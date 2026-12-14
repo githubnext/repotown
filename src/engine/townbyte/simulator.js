@@ -6,7 +6,7 @@ import { highlightTownByte } from "./highlight.js";
 const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyZ", "KeyX"];
 const LABELS = ["Left", "Right", "Up", "Down", "A", "B"];
 
-export function createSimulator(h, octicon, world, id, active, sync) {
+export function createSimulator(h, octicon, world, id, active, sync, onReady) {
   const ref = h("span"), status = h("strong", { role: "status" });
   const screen = h("canvas", { tabIndex: 0, "aria-label": "Game screen. Arrow keys to move, Z for A and X for B." });
   const message = h("pre"), source = h("pre"), code = h("details", {}, h("summary", {}, "main.tb"), source);
@@ -25,6 +25,7 @@ export function createSimulator(h, octicon, world, id, active, sync) {
     h("div", { class: "ccity-byte-info" }, ref, status), conflicts, screen, controls, hint, message, retry, code);
   const doc = panel.ownerDocument, win = doc.defaultView;
   let connection, display, current, revision, review, repo, state, latest, control = false, displayError = null;
+  let presented = false;
   const inputs = new Map();
   const send = (type, mask = 0) => connection?.send(type, mask);
   function buttons() {
@@ -91,6 +92,13 @@ export function createSimulator(h, octicon, world, id, active, sync) {
     control = data.control;
     if (data.pixels) display.draw(data.pixels);
     if (displayError) return;
+    if (onReady && !presented && !data.error && data.frame > 0) {
+      const item = world.model.byId.get(id);
+      if (item?.sourceRevision === data.revision) {
+        presented = true;
+        onReady(item);
+      }
+    }
     if (data.state === state && state === "Playing" && status.textContent === (control ? "Playing" : "Spectating")) return;
     const { error, debug } = data;
     if (error) {
@@ -120,6 +128,7 @@ export function createSimulator(h, octicon, world, id, active, sync) {
     inputs.clear();
     buttons();
     latest = null;
+    presented = false;
     display?.destroy(discardCanvas);
     display = null;
     displayError = null;
@@ -164,7 +173,7 @@ export function createSimulator(h, octicon, world, id, active, sync) {
     if (panel.hidden || doc.hidden || !active()) { stop(); return; }
     const item = world.model.byId.get(id), text = gameSource(item);
     if (!item) { stop(); return; }
-    const name = item.kind === "hall" ? item.label : item.branch || item.ref || item.id;
+    const name = item.kind === "hall" || item.kind === "deployment" ? item.label : item.branch || item.ref || item.id;
     showConflicts(item.sourceMerge);
     ref.textContent = `${name}${item.sourceRevision ? ` · ${item.sourceRevision}` : ""}`;
     if (current === text && revision === item.sourceRevision && repo === world.model.name && state) return;

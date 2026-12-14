@@ -135,8 +135,8 @@ function teamPanel(env) {
 }
 
 export function inspectorTabs(env, content, hall, people, simulator) {
-  const { h, prefix } = env;
-  const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": hall ? "Town Hall" : "Pull request" });
+  const { h, prefix, inspectorLabel } = env;
+  const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": hall ? "Town Hall" : inspectorLabel || "Pull request" });
   const team = hall && people ? teamPanel(env) : null;
   const panels = [];
   function add(label, panel) {

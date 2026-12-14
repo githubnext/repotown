@@ -1,6 +1,39 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("a Pages Actions run opens the published TownByte snapshot, not main", async ({ evaluate, send }) => {
+  const point = await evaluate(`(() => {
+    const v = town.viewer;
+    const files = content => [{path:"main.tb", content}];
+    v.update({name:"town/pages", branch:{files:files("clear(7)\\nflip()")},
+      runs:[{id:"pages",status:"success",workflow:{on:["workflow_dispatch"],jobs:[{id:"deploy"}]}},
+            {id:"test",status:"success",workflow:{on:["workflow_dispatch"],jobs:[{id:"test"}]}}],
+      deployments:[{id:"site",environment:"github-pages",status:"success"}]});
+    const next = RepoTown.toState(v.world.model);
+    next.branch.files = files("clear(2)\\nflip()");
+    v.update(next);
+    v.fit();
+    const { x, y } = v.locate("pages"), rect = v.el.querySelector("canvas.ccity-gl").getBoundingClientRect();
+    return { x: rect.x + x, y: rect.y + y };
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
+  }
+  const result = await evaluate(`(async () => {
+    const v = town.viewer;
+    v.world.step();
+    const panel = v.el.querySelector(".ccity-byte");
+    for (let i=0; i<100 && panel?.querySelector("strong").textContent !== "Finished"; i++) await frames2();
+    const published = [panel?.querySelector("strong").textContent, panel?.querySelector("details pre").textContent,
+      v.el.querySelector('.ccity-details [role=tablist]').getAttribute("aria-label")];
+    v.inspect("site");
+    const airport = v.el.querySelector(".ccity-byte details pre")?.textContent;
+    v.inspect("test");
+    return [published, airport, !!v.el.querySelector(".ccity-byte")];
+  })()`);
+  assert.deepEqual(result, [["Finished", "clear(7)\nflip()", "Actions run"], "clear(7)\nflip()", false]);
+});
+
 cityTest("Town Hall highlights incomplete .tb source without interpreting markup or changing text", async ({ evaluate }) => {
   const content = "if held(A) and x >= 2:  # <b>flip()</b>\n    clear(";
   const result = await evaluate(`(() => {

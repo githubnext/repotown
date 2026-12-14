@@ -42,7 +42,7 @@ level numbers; `requires` can only name earlier entries. The catalog is
 separate from HUD extensions and NPC playbooks.
 
 For example, this entry reuses two existing game revisions. Insert it after
-`agent-scope` as an optional exercise, or require it from the next lesson
+`agent-context` as an optional exercise, or require it from the next lesson
 to make it part of the main progression.
 
 ```json
@@ -52,7 +52,7 @@ to make it part of the main progression.
   "level": {
     "goal": "Check the paddle at both edges",
     "icon": "code",
-    "requires": ["agent-scope"],
+    "requires": ["agent-context"],
     "features": ["task", "merge"],
     "events": ["tile", "task", "review"],
     "brief": "Move the paddle with Left and Right. Keep the whole paddle visible.",
@@ -61,7 +61,7 @@ to make it part of the main progression.
       "Hold Right until the paddle stops. Is the entire paddle visible?",
       "Hold Left to reach the opposite edge. Can you move back toward the center?"
     ],
-    "townbyte": { "base": "paddle", "head": "movement" },
+    "townbyte": { "base": "drop", "head": "movement" },
     "metric": { "name": "pullsMerged", "target": 1 },
     "config": {
       "data": { "name": "octo/three-in-a-row", "host": false },
@@ -75,11 +75,13 @@ to make it part of the main progression.
 
 Store each runnable TownByte revision
 once as a named array of lines in `sources` (end with `""` for a final newline).
-Players can choose **Play pull request** before approving; merging publishes
+Players can choose **Play pull request** before approving; Mona merges
 the reviewed head to main. Use the same source on both sides when the lesson
 changes a workflow rather than the game. Scenarios are independent, so seed
 each lesson with its intended starting revision instead of assuming progress
-persists. Fixed snapshots and structural rules are authored examples, not
+persists. Set `inherits` to an earlier lesson ID to seed its installed Actions
+and agent workflows; the new lesson's `townbyte.base` still selects its game.
+Fixed snapshots and structural rules are authored examples, not
 proof that Copilot interpreted a prompt or that a workflow ran.
 
 For an automation lesson, put the proposed configuration in `level.adds.agents`
@@ -92,7 +94,7 @@ then open `?practice&level=paddle-boundaries` (substitute your ID). Inspect
 Town Hall for the starting game. Assign the task, play the PR and try each
 review criterion. Close the simulator without merging: main should still
 have the starting game. Reopen the review, approve and check Town Hall
-again. Verify prerequisites and saved progress separately outside practice
+again after Mona merges. Verify prerequisites and saved progress separately outside practice
 mode. Update campaign expectations in `test/levels.test.mjs` and
 `test/play.browser.test.mjs` when changing the sequence.
 

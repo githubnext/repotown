@@ -39,6 +39,8 @@ import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as pla
 import { inspectorTabs } from "./ui/team.js";
 import { createSimulator } from "./townbyte/simulator.js";
 import { fileContents } from "./townbyte/highlight.js";
+import { isPages } from "./deployments.js";
+import { deploysPages } from "./actions.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
@@ -2101,8 +2103,15 @@ function view(container, input, options = {}, surface = {}) {
     return rows;
   }
   let simulator;
-  function hasSimulator(e) {
-    return !live && !world.live && (e?.kind === "hall" || e?.kind === "pull") && !!model.branch.townbyte;
+  function simulatorTarget(e) {
+    if (live || world.live) return null;
+    if ((e?.kind === "hall" || e?.kind === "pull") && model.branch.townbyte) return e;
+    if (e?.kind === "deployment" && isPages(e.environment) && e.files && e.sourceRevision) return e;
+    if (e?.kind === "run" && deploysPages(e.workflow)) {
+      return model.entities.find(item => item.kind === "deployment" && isPages(item.environment) &&
+        item.run === e.id && item.files && item.sourceRevision) ?? null;
+    }
+    return null;
   }
   // A maintainer's repository security advisory transitions. Draft advisories are private, so a shared (room or
   // multiplayer) or live city never offers them.
@@ -2132,7 +2141,8 @@ function view(container, input, options = {}, surface = {}) {
   function showDetails(e, origin = null) {
     hideTooltip();
     simulator?.destroy();
-    simulator = hasSimulator(e) ? createSimulator(h, octicon, world, e.id, () => active, sync) : null;
+    const target = simulatorTarget(e);
+    simulator = target ? createSimulator(h, octicon, world, target.id, () => active, sync, options.onSimulatorReady) : null;
     inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
     const title = itemTitle(`${tooltip.id}-title`, true);
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
@@ -2201,7 +2211,7 @@ function view(container, input, options = {}, surface = {}) {
     refreshDetails = () => {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
-      if (!!simulator !== hasSimulator(item)) { showDetails(item, origin); return; }
+      if ((target?.id ?? null) !== (simulatorTarget(item)?.id ?? null)) { showDetails(item, origin); return; }
       title.render(item, item.kind === "hall" ? model.name : item.label);
       if (extension) {
         extension.summary.textContent = item.summary;
@@ -2256,7 +2266,7 @@ function view(container, input, options = {}, surface = {}) {
     if (islands) content.append(...islands.links(e, () => details.close()));
     content.append(inspectorActions, actions);
     if (content !== details) {
-      hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
+      hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
         content, e.kind === "hall", features.people !== false, simulator);
       details.append(hall.tabs, ...hall.panels);
     }
@@ -2422,7 +2432,7 @@ function view(container, input, options = {}, surface = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if ((centered || item.kind === "portal" || canEditPlaybooks(item) || hasSimulator(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || item.kind === "portal" || canEditPlaybooks(item) || simulatorTarget(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -2823,7 +2833,7 @@ function view(container, input, options = {}, surface = {}) {
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
     if (canEditPlaybooks(e)) return editPlaybooks(e.id);
-    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e) || hasSimulator(e)) { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e) || simulatorTarget(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
