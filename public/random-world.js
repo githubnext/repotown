@@ -9,6 +9,9 @@ import { dbName, listSaved, openSaved } from "./engine/modules/saved.js";
 const storage = { database: `${dbName()}:worlds` };
 const MAP_SIZE = 9;
 
+// Round cumulative totals so small repositories don't skew the overall mix.
+const share = (count, percent) => Math.floor(count / 100) * percent + Math.round(count % 100 * percent / 100);
+
 export function randomWorld(input, first = 1) {
   const config = recipe(input);
   whole(first, 1, config.repos, "repo");
@@ -27,8 +30,6 @@ function repository(config, number, maxRepos) {
   const teamName = index => `Team ${index + 1}`;
   const offset = (number - 1) * base + Math.min(number - 1, extra);
   const developers = {};
-  // Round cumulative totals so small repositories don't skew the overall mix.
-  const share = (n, percent) => Math.floor(n / 100) * percent + Math.round(n % 100 * percent / 100);
   const before = share(offset, affinity), after = share(offset + count, affinity);
   let delegates = after - before, experts = share(after, experience) - share(before, experience);
   const people = Array.from({ length: count }, (_, i) => {
@@ -98,6 +99,7 @@ export async function openWorld(town, practice = false) {
     throw error;
   }
   const savers = [];
+  const flush = () => Promise.all(savers.map(saver => saver.flush()));
   function start(world) {
     const name = world.model.name, repo = byName.get(name);
     if (!repo.lots && world.playbooks) enableStarters(world, town.config.profile);
@@ -106,13 +108,13 @@ export async function openWorld(town, practice = false) {
     savers.push(autosave(world, { repo: name, put: (_, value) => store.put(name, value) }));
   }
   if (!store) console.warn("Town storage unavailable. Bookmark the address to keep the starting town.");
-  const flush = () => Promise.all(savers.map(saver => saver.flush()));
   window.addEventListener("pagehide", flush);
-  return { start, flush, stop() {
+  function stop() {
     window.removeEventListener("pagehide", flush);
     for (const saver of savers) saver.stop();
     if (store) flush().finally(store.close);
-  } };
+  }
+  return { start, flush, stop };
 }
 
 export function worldDialog(theme, current, practice = false, display = new URLSearchParams()) {

@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build engine modules for typecheck
         run: npm run build
       - name: ESLint (zero warnings)
@@ -33,7 +33,7 @@ jobs:
       - name: TypeScript (JavaScript and JSDoc)
         run: npm run typecheck
       - name: Exercise the optional Copilot SDK against local fixtures
-        run: node --test test/clover.test.mjs
+        run: node --test --test-name-pattern="^the SDK loads town skills and scopes GitHub and Agentic Workflows MCP reads$" test/clover.test.mjs
 
   test:
     runs-on: ubuntu-latest

@@ -42,6 +42,14 @@ function town(grid, townHall) {
 /** @type {LevelEvent[]} */
 const guided = ["tile", "task", "mona-merge"];
 const mona = { id: "mona", avatar: "mona", label: "Mona", script: "guide" };
+
+function validateEvents(id, events) {
+  const task = events?.[0] === "tile" ? 1 : 0;
+  if (!Array.isArray(events) || events.length !== task + 2 || events[task] !== "task" || !["review", "mona-merge"].includes(events[task + 1])) {
+    throw new Error(`Invalid event sequence for level ${id}`);
+  }
+}
+
 /** @type {Level[]} */
 export const levels = [
   {
@@ -151,10 +159,7 @@ export function createLevels(definitions, host = window) {
     const { id, requires = [], metric, events = ["task", "review"] } = definition;
     if (!id || byId.has(id)) throw new Error(`Missing or duplicate level id: ${id}`);
     if (!Number.isSafeInteger(metric.target) || metric.target < 1) throw new Error(`Invalid target for level ${id}`);
-    const task = events?.[0] === "tile" ? 1 : 0;
-    if (!Array.isArray(events) || events.length !== task + 2 || events[task] !== "task" || !["review", "mona-merge"].includes(events[task + 1])) {
-      throw new Error(`Invalid event sequence for level ${id}`);
-    }
+    validateEvents(id, events);
     // Only earlier levels can be prerequisites, so a chain can never lock itself.
     const prerequisites = requires.map(required => {
       if (!byId.has(required)) throw new Error(`Level ${id} requires an earlier level: ${required}`);

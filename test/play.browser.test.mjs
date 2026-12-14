@@ -13,6 +13,18 @@ import { safeSlug } from "../src/engine/safe-names.js";
 import { cityTest } from "./city-browser.mjs";
 
 const chrome = findChrome();
+cityTest("Page configuration reports invalid options and view settings", async ({ evaluate, navigate }) => {
+  const failure = async config => {
+    await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}`);
+    return evaluate(`document.querySelector("#startup-error pre").textContent`);
+  };
+  assert.match(await failure({ unexpected: true }), /Unknown option: unexpected/);
+  assert.match(await failure({ view: { motion: true } }), /view\.motion: only false is accepted/);
+  assert.match(await failure({ view: { focus: 1 } }), /view\.focus: expected an item id/);
+  assert.match(await failure({ world: { seed: 1, size: 2, affinity: 50, experience: 50, workload: 1 }, view: { minimap: false } }),
+    /Unknown world view option: minimap/);
+});
+
 cityTest("Demo refreshes keep closed issues for one game day without bringing them back", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer, w = v.world;

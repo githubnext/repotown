@@ -11,6 +11,28 @@ import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 window.RepoTown = RepoTown;
 window.citySim = citySim;
 
+function validateConfig(config, generated) {
+  const allowed = generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"];
+  for (const key of Object.keys(config)) {
+    if (!allowed.includes(key)) throw new Error(`Unknown option: ${key}`);
+  }
+}
+
+function validateView(view, generated) {
+  if (typeof view !== "object" || view === null || Array.isArray(view)) throw new Error("view: expected an object");
+  for (const [key, value] of Object.entries(view)) {
+    if (key === "renderBudget") continue;
+    if (generated) throw new Error(`Unknown world view option: ${key}`);
+    if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
+    if (key === "motion" || key === "sound" || key === "editor") {
+      if (value !== false) throw new Error(`view.${key}: only false is accepted`);
+      continue;
+    }
+    if (key !== "select" && key !== "focus") throw new Error(`Unknown view option: ${key}`);
+    if (typeof value !== "string") throw new Error(`view.${key}: expected an item id`);
+  }
+}
+
 (async () => {
   const trace = document.getElementById("trace");
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
@@ -151,9 +173,7 @@ window.citySim = citySim;
       configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) : null;
-    for (const key of Object.keys(config)) {
-      if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
-    }
+    validateConfig(config, !!generated);
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks");
     const playbookLibrary = libraryKey ? fetch("/.repotown/playbooks", {
@@ -168,18 +188,7 @@ window.citySim = citySim;
     const sampleGame = { ...citySim.game, production: params.has("production"),
       ...(params.has("demo") && !creative && { features: { npcEditor: false } }) };
     const initialView = config.view ?? {};
-    if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
-    for (const [key, value] of Object.entries(initialView)) {
-      if (key === "renderBudget") continue;
-      if (generated) throw new Error(`Unknown world view option: ${key}`);
-      if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
-      if (key === "motion" || key === "sound" || key === "editor") {
-        if (value !== false) throw new Error(`view.${key}: only false is accepted`);
-        continue;
-      }
-      if (key !== "select" && key !== "focus") throw new Error(`Unknown view option: ${key}`);
-      if (typeof value !== "string") throw new Error(`view.${key}: expected an item id`);
-    }
+    validateView(initialView, !!generated);
     const counters = params.get("counters");
     const navigation = params.get("navigationButtons");
     if (navigation !== null && navigation !== "0" && navigation !== "1") throw new Error("navigationButtons: expected 0 or 1");
