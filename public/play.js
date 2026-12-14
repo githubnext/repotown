@@ -12,7 +12,8 @@ window.RepoTown = RepoTown;
 window.citySim = citySim;
 
 (async () => {
-  const trace = document.getElementById("trace"), button = trace.querySelector("button"), output = trace.querySelector("pre");
+  const trace = document.getElementById("trace");
+  const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const themes = menu.querySelector("#theme");
   let theme = "night";
@@ -33,18 +34,30 @@ window.citySim = citySim;
   }
   class MissingLevelError extends Error {}
   let startupError;
-  button.addEventListener("click", () => {
+  function captureTrace() {
+    const viewer = window.town?.viewer;
+    if (!viewer) {
+      return {
+        state: null,
+        navigation: null,
+        events: { total: 0, items: [] },
+        errors: { total: 1, items: [{ phase: "startup", message: startupError.message }] },
+        entities: { total: 0, items: [] },
+      };
+    }
+    const query = what => RepoTown.query(viewer.debugId, { what, limit: 12 });
+    return {
+      state: query("state"),
+      navigation: query("navigation"),
+      events: query("events"),
+      errors: query("errors"),
+      entities: query("entities"),
+    };
+  }
+  captureButton.addEventListener("click", () => {
     try {
-      const viewer = window.town?.viewer;
-      const query = what => RepoTown.query(viewer.debugId, { what, limit: 12 });
       output.setAttribute("role", "status");
-      output.textContent = JSON.stringify({
-        state: viewer ? query("state") : null,
-        navigation: viewer ? query("navigation") : null,
-        events: viewer ? query("events") : { total: 0, items: [] },
-        errors: viewer ? query("errors") : { total: 1, items: [{ phase: "startup", message: startupError.message }] },
-        entities: viewer ? query("entities") : { total: 0, items: [] },
-      }, null, 2);
+      output.textContent = JSON.stringify(captureTrace(), null, 2);
     } catch (error) {
       output.setAttribute("role", "alert");
       output.textContent = `City trace could not be captured: ${error.message}`;
@@ -92,7 +105,7 @@ window.citySim = citySim;
     document.title = missing ? "Level not found · RepoTown" : "City unavailable · RepoTown";
     heading.focus();
     trace.hidden = false;
-    button.disabled = false;
+    captureButton.disabled = false;
     output.textContent = "";
     console.error(error);
   }
@@ -487,7 +500,7 @@ window.citySim = citySim;
         try { viewer.fitEntities(params.getAll("cityFit").flatMap(value => value.split(",").map(ref => ref.trim()))); }
         catch (error) { console.warn("RepoTown cityFit:", error.message); }
       }
-      button.disabled = false;
+      captureButton.disabled = false;
     }
     function showTrace(viewer) {
       bindSettings(viewer);
@@ -514,7 +527,7 @@ window.citySim = citySim;
           return result;
         }),
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
-        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); button.disabled = true; },
+        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); captureButton.disabled = true; },
       });
       if (!stageVisible) window.town.viewer?.cancel();
     };
