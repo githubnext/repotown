@@ -1,8 +1,8 @@
 import { fail } from "../util.js";
 import { draw, fields } from "./manifest.js";
-import { machine } from "./fsm.js";
-import developerCoding from "./developer-coding.fsm.json" with { type: "json" };
-import agentCoding from "./agent-coding.fsm.json" with { type: "json" };
+import { machine } from "./statebyte.js";
+import developerCoding from "./developer-coding.sb.json" with { type: "json" };
+import agentCoding from "./agent-coding.sb.json" with { type: "json" };
 
 export const coding = action => action === "code" || action === "repair";
 const checks = ["build", "test", "use"];

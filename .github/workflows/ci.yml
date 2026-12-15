@@ -138,6 +138,22 @@ jobs:
           [[ "$digest" == sha256:* ]] || { echo "Missing tla2tools.jar digest: '$digest'"; exit 1; }
           curl -fsSL --retry 3 -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           echo "${digest#sha256:}  tla2tools.jar" | sha256sum -c -
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check StateByte exports against the JSON checker
+        run: |
+          set -euo pipefail
+          cp spec/StateByte.cfg "$RUNNER_TEMP/"
+          for model in spec/*.sb.json src/engine/playbooks/*.sb.json; do
+            echo "Checking $model"
+            node skills/repotown/scripts/statebyte.mjs --tla "$model" > "$RUNNER_TEMP/StateByte.tla"
+            count=$(node skills/repotown/scripts/statebyte.mjs --json "$model" | jq -er '.[0].configurations')
+            (cd "$RUNNER_TEMP" && java -cp tla2tools.jar tlc2.TLC -workers 1 -cleanup StateByte) | tee "$RUNNER_TEMP/statebyte.log"
+            actual=$(sed -nE 's/^.*generated, ([0-9,]+) distinct states found,.*$/\1/p' "$RUNNER_TEMP/statebyte.log" | tr -d ',')
+            test "$actual" = "$count" || { echo "TLC: $actual, StateByte: $count"; exit 1; }
+          done
       - name: Check replication, Watch delivery, room, Clover, playbooks, advisories and production
         working-directory: spec
         run: |
