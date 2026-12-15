@@ -54,26 +54,34 @@ export function scoreTrajectories(arms, design) {
     passed: !failures.length };
 }
 
-export function trajectories(design, policies, candidate, authority = 1, reference = null, timings = [], championAuthority = 1) {
-  const arms = {}, observed = [], { horizons, warmup } = design.simulation;
-  for (const [name, policy] of Object.entries({ ...policies, candidate })) {
-    if (name !== "candidate" && reference) { arms[name] = reference.arms[name]; continue; }
-    const rows = [];
-    for (const family of design.workloads) for (const population of design.populations) {
-      for (const [i, seed] of design.seeds.simulation.entries()) {
+// Runs every arm on one matched town before moving to the next, so live observers see pairs as they finish.
+// Each arm keeps its workload, population and seed order, so the sealed result does not depend on observation.
+export function trajectories(design, policies, candidate, authority = 1, reference = null, timings = [], championAuthority = 1, progress = null) {
+  const entries = Object.entries({ ...policies, candidate });
+  const arms = Object.fromEntries(entries.map(([name]) => [name, reference && name !== "candidate" ? reference.arms[name] : []]));
+  const running = entries.filter(([name]) => !reference || name === "candidate");
+  const observed = [], { horizons, warmup } = design.simulation;
+  const total = running.length * design.workloads.length * design.populations.length * design.seeds.simulation.length;
+  let completed = 0;
+  progress?.({ type: "start", total, arms: running.map(([name]) => name) });
+  for (const family of design.workloads) for (const population of design.populations) {
+    for (const [i, seed] of design.seeds.simulation.entries()) {
+      for (const [name, policy] of running) {
         const input = scenario(seed, family, population, i, design.conditions?.[family]);
         const start = performance.now();
         const level = name === "candidate" ? authority : name === "champion" ? championAuthority : 1;
-        const result = simulate(input, { policy, authority: level, horizons, warmup, cohort: design.cohort });
+        const cell = { arm: name, seed, index: i, family, population };
+        const observe = progress && ((world, hour, hours) => progress({ type: "town", ...cell, hour, hours, world }));
+        const result = simulate(input, { policy, authority: level, horizons, warmup, cohort: design.cohort, ...(observe && { observe }) });
         timings.push({ name, seed, family, population, authority: level, durationMs: performance.now() - start, latency: describe(result.timings) });
         const { windows, intervals, metrics, violations, state } = result;
         if (name === "candidate") observed.push(...result.run.decisions);
-        rows.push({ seed, family, population, initial: input.meta.stateHash, schedule: digest(result.schedule), windows, intervals, metrics, violations, state,
+        arms[name].push({ seed, family, population, initial: input.meta.stateHash, schedule: digest(result.schedule), windows, intervals, metrics, violations, state,
           exposure: cohortExposure(result.run.decisions, design.cohort),
           ...(name === "candidate" && { applied: replayLog(result.run) }) });
+        progress?.({ type: "run", completed: ++completed, total, ...cell, metrics });
       }
     }
-    arms[name] = rows;
   }
   const result = scoreTrajectories(arms, design);
   const windows = horizons.map((horizon, i) => ({ horizon, start: horizons[i - 1] ?? 0, phase: i === 0 ? "transient" : "later",

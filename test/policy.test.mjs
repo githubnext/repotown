@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import RepoTown from "../src/engine/index.js";
 import { index, QUANTUM } from "../src/engine/playbooks/decision.js";
 import { infer } from "../src/engine/playbooks/inference.js";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
@@ -23,6 +24,7 @@ import { equivalence } from "../scripts/policy/benchmark.mjs";
 import { registry, transition } from "../scripts/policy/registry.mjs";
 import { deploy, reproduce, run } from "../scripts/policy/lifecycle.mjs";
 import { dashboardReport } from "../scripts/policy/dashboard.mjs";
+import { serveStudy, studyProgress } from "../scripts/policy/live-study.mjs";
 import { cli } from "../scripts/policy.mjs";
 
 function pilot(prefix = "policy-test") {
@@ -36,6 +38,40 @@ function pilot(prefix = "policy-test") {
   d.training.configurations = 2;
   return d;
 }
+
+test("study server shows matched pairs and towns without providing editing routes", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-live-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = registry(root), study = store.create(pilot());
+  const { server, url } = await serveStudy(store, study.id, root);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const read = async path => {
+    const response = await fetch(new URL(path, url));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.equal((await read("status")).live, null);
+  assert.equal((await fetch(new URL("town", url))).status, 204);
+  let clock = 0;
+  const progress = studyProgress(root, study.id, study.design.primary, () => clock);
+  const cell = { seed: "s", index: 0, family: "standard", population: 6 };
+  progress({ type: "start", total: 4, arms: ["utility", "candidate"] });
+  progress({ type: "run", completed: 1, total: 4, arm: "utility", ...cell, metrics: { cappedHours: 5 } });
+  assert.deepEqual((await read("status")).live.objectives[0].pairs, []);
+  progress({ type: "run", completed: 2, total: 4, arm: "candidate", ...cell, metrics: { cappedHours: 3 } });
+  const { live } = await read("status");
+  assert.deepEqual([live.completed, live.arms, live.objectives[0].pairs.map(p => [p.candidate, p.utility])],
+    [2, { utility: 1, candidate: 1 }, [[3, 5]]]);
+  const world = RepoTown.createWorld({ name: "study/town", pulls: [{ id: "p1", state: "open" }] });
+  progress({ type: "town", arm: "candidate", ...cell, hour: 1, hours: 6, world });
+  progress({ type: "town", arm: "candidate", ...cell, hour: 2, hours: 6, world: null });
+  const view = await read("town");
+  assert.deepEqual([view.hour, view.data.name, view.data.pulls.length], [1, "study/town", 1]);
+  assert.equal((await fetch(new URL("status", url), { method: "POST" })).status, 405);
+  assert.equal((await fetch(new URL("play.js", url))).status, 404);
+  assert.equal((await fetch(new URL("engine/city.js", url))).status, 200);
+  assert.equal(store.open(study.id).entries.length, 1);
+});
 
 const design = validateDesign(pilot());
 const data = acquire(design, { engine: digest("test"), experiment: digest(design) });
@@ -401,13 +437,22 @@ test("drift needs repeated, sufficiently sampled, unexpected shifts; shadow cann
   assert.ok(!("settlement" in distributions(validation, candidate, .1)));
   const scoped = { ...design, cohort: { owners: ["slot-0"] }, simulation: { ...design.simulation, auditEvery: design.seeds.monitor.length } };
   const policies = baselinePolicies(training, validation, design, null);
-  const { reference: ref } = trajectories(scoped, policies, candidate, .1);
-  const observed = scoped.seeds.simulation.flatMap((seed, i) => simulate(scenario(seed, "standard", 6, i), {
+  const result = trajectories(scoped, policies, candidate, .1), runs = [];
+  // Observing a run reads every town state but must not change sealed evidence.
+  const observed = trajectories(scoped, policies, candidate, .1, null, [], 1, step => {
+    if (step.type === "town") RepoTown.toState(step.world.model);
+    else if (step.type === "run") runs.push(step);
+  });
+  assert.equal(digest(observed), digest(result));
+  const arms = Object.keys(result.arms);
+  assert.deepEqual(runs.slice(0, arms.length).map(step => [step.arm, step.index]), arms.map(arm => [arm, 0]));
+  const { reference: ref } = result;
+  const sampled = scoped.seeds.simulation.flatMap((seed, i) => simulate(scenario(seed, "standard", 6, i), {
     policy: candidate, cohort: scoped.cohort, authority: .1, horizons: scoped.simulation.horizons,
   }).run.decisions.filter(d => d.slot === 0));
-  assert.ok(observed.length);
-  assert.deepEqual(ref.selected, observed.map(d => d.action));
-  assert.deepEqual(ref.settlement, observed.map(d => d.outcome?.status ?? "unresolved"));
+  assert.ok(sampled.length);
+  assert.deepEqual(ref.selected, sampled.map(d => d.action));
+  assert.deepEqual(ref.settlement, sampled.map(d => d.outcome?.status ?? "unresolved"));
   const first = monitor(scoped, candidate, .1, ref, "utility", [], null, true);
   const continued = monitor(scoped, candidate, .1, ref, "utility", [], first);
   assert.equal(first.complete, false);

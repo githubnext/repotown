@@ -265,6 +265,8 @@ export function simulate(input, options = {}) {
     }
     if (onDuty(start + tick * 900)) capacity += 900 * meta.population;
     world.step();
+    // Observers read the world after each step; they must not edit it.
+    options.observe?.(world, (tick + 1) / 4, hours);
     if (tick + 1 === warmup * 4) base = snapshot(tick + 1);
     if (horizons.includes((tick + 1) / 4 - warmup)) snapshots.push(snapshot(tick + 1));
   }

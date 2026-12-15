@@ -177,7 +177,7 @@ async function compute(store, study, operation, timings, options = {}) {
       passed: !failures.length, failures };
   }
   if (operation === "simulate") {
-    const paired = trajectories(d, policies, model, d.authority.at(-1), null, timings);
+    const paired = trajectories(d, policies, model, d.authority.at(-1), null, timings, 1, options.progress);
     const branch = last("counterfactual") ? load("counterfactual") : await compute(store, study, "counterfactual", []);
     if (branch.violations.length || !branch.effects.length) paired.failures.push("Invalid or incomplete counterfactual");
     return { ...paired, branch, passed: paired.passed && !paired.failures.length };

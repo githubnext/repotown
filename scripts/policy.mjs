@@ -17,6 +17,7 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   serving | challenge ID | incident ID | deprecate|quarantine|retire ID [--reason TEXT]
   audit ID [--catalog FILE] [--replacement ID] | synthesize ID
   dataset-card | model-card | diagnostics | dashboard | compare ID ID
+  serve ID [--port PORT]                 Read-only live study dashboard on loopback
   dataset validate|analyze|coverage|split --file DATASET.json [--options CONFIG.json]
   Use --full for report payloads, --human for cards. Acquisition exports training runs only until retirement.
   No deployment operation is implicit. Training and research checkpoints are not deployable.`;
@@ -29,10 +30,11 @@ export async function cli(args) {
     registry: { type: "string", default: ".policy" }, json: { type: "boolean" }, human: { type: "boolean" },
     full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" },
     authority: { type: "string" }, file: { type: "string" }, options: { type: "string" }, catalog: { type: "string" },
-    reason: { type: "string" }, replacement: { type: "string" },
+    reason: { type: "string" }, replacement: { type: "string" }, port: { type: "string" },
   } });
   const words = [...positionals], command = words.shift();
   if (!command || values.help || command === "help") return help;
+  if (values.port !== undefined && command !== "serve") throw new Error("--port is for the study dashboard only");
   const operation = ["dataset", "experiment"].includes(command) ? words.shift() : command;
   if (values.catalog && command !== "audit" && !(command === "experiment" && ["create", "catalog"].includes(operation)))
     throw new Error("--catalog is for catalog inspection, registration or audit only");
@@ -70,6 +72,13 @@ export async function cli(args) {
     throw new Error("Unknown dataset command");
   if (operation === "deploy") return deploy(store, words[0]);
   const study = store.open(words[0]);
+  if (operation === "serve") {
+    const port = values.port === undefined ? 0 : Number(values.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535 || values.port === "") throw new Error("Invalid study port");
+    const { serveStudy } = await import("./policy/live-study.mjs");
+    const { url } = await serveStudy(store, study.id, resolve(values.registry), port);
+    return url;
+  }
   if (operation === "compare") return compare(study, store.open(words[1]));
   if (operation === "diagnostics") return { version: 1, ...summarize(study), phases, entries: study.entries,
     ...(values.full && { telemetry: study.entries.filter(e => e.timing).map(e => ({
@@ -79,8 +88,10 @@ export async function cli(args) {
     return dashboardReport(store, study);
   }
   const op = operation === "cross-validate" && values.nested ? "nested" : operation;
+  const { studyProgress } = await import("./policy/live-study.mjs");
   const value = await run(store, study, op, { authority: values.authority == null ? null : Number(values.authority),
-    reason: values.reason, catalog: extension, replacement: values.replacement });
+    reason: values.reason, catalog: extension, replacement: values.replacement,
+    progress: studyProgress(resolve(values.registry), study.id, study.design.primary) });
   if (op === "acquire" && values.full && study.state !== "Retired") {
     const quality = await run(store, study, "validate");
     if (!quality.valid) return quality;
