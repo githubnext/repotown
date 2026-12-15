@@ -1,4 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { parseArgs } from "node:util";
 import { isMain } from "../is-main.mjs";
 import { findChrome, launch } from "./browser.mjs";
@@ -16,7 +18,19 @@ const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [
   offset=N                   Skip N matches in each list; ui also accepts customOnly=true
   --limit N                  Maximum list length (1-500, default 40)
   --game seconds | --wall seconds   Advance a local simulation (0-3600)
-  --out FILE                 Save a screenshot or tile PNG (default: city.png or tile.png)`;
+  --out FILE                 Save a screenshot or tile PNG (default: city.png or tile.png)
+
+  node src/runtime/diagnose.mjs session --preview http://127.0.0.1:PORT/ --port 0
+  POST JSON to the printed session URL, one command at a time:
+  nav        {"url":"?config=%7B%7D&cityTime"} (relative to --preview)
+  press      {"key":"Alt+Enter"} (or a single key such as Escape)
+  type       {"text":"search text"}
+  focus      {"name":"Buildings","role":"button"} (exact accessible name; role optional)
+  wait-game  {"game":2,"city":"town"} (simulation seconds, requires ?cityTime)
+  query      {"args":["town","navigation","after=0"],"limit":10} (same args as city)
+  shot       {} (640x400 PNG response; redirect to a file)
+  logs       {} (drain recent console warnings and errors)
+  close      {} (close this browser and session server)`;
 
 export function parseCLI(args) {
   const { values, positionals: [raw, command, ...rest] } = parseArgs({
@@ -75,7 +89,7 @@ export function cityQuery(args, limit) {
   return { target, query };
 }
 
-export async function inspectCity(send, { target, query, advance }) {
+export async function inspectCity(send, { target, query, advance = undefined }) {
   const { result, exceptionDetails } = await send("Runtime.evaluate", {
     expression: `(async ({ target, query, advance }) => {
       await window.town?.loading;
@@ -97,6 +111,206 @@ export async function inspectCity(send, { target, query, advance }) {
   });
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
   return result.value;
+}
+
+function previewURL(raw) {
+  const url = new URL(raw);
+  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || url.username || url.password)
+    throw new Error("Expected an HTTP preview URL on 127.0.0.1");
+  return url;
+}
+
+const KEYS = {
+  Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Home: 36, End: 35,
+  PageUp: 33, PageDown: 34, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Space: 32,
+};
+const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+
+async function pressKey(send, shortcut) {
+  if (typeof shortcut !== "string") throw new Error("press requires a key");
+  const parts = shortcut.split("+"), name = parts.pop();
+  const modifiers = parts.reduce((mask, part) => {
+    if (!Object.hasOwn(MODIFIERS, part)) throw new Error(`Unknown modifier: ${part}`);
+    return mask | MODIFIERS[part];
+  }, 0);
+  const char = /^[a-z0-9]$/i.test(name);
+  if (!char && !Object.hasOwn(KEYS, name)) throw new Error(`Unknown key: ${name}`);
+  const upper = name.toUpperCase();
+  const key = name === "Space" ? " " : char && (modifiers & 8) ? upper : name;
+  const code = char ? (/^\d$/.test(name) ? `Digit${name}` : `Key${upper}`) : name;
+  const windowsVirtualKeyCode = char ? upper.charCodeAt(0) : KEYS[name];
+  const text = modifiers & 7 ? "" : name === "Enter" ? "\r" : char || name === "Space" ? key : "";
+  const event = { key, code, windowsVirtualKeyCode, modifiers };
+  await send("Input.dispatchKeyEvent", { ...event, type: text ? "keyDown" : "rawKeyDown", text });
+  await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+  return { key };
+}
+
+export async function startSession({ preview, port = 0 }) {
+  const base = previewURL(preview);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Expected --port between 0 and 65535");
+  const chrome = findChrome();
+  if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
+  const browser = launch(chrome, []);
+  const server = createServer();
+  let closed;
+  const close = () => closed ??= (async () => {
+    if (server.listening) await new Promise(resolve => server.close(() => resolve(undefined)));
+    await browser.close();
+  })();
+  try {
+    const { targetInfos } = await browser.send("Target.getTargets");
+    const target = targetInfos.find(info => info.type === "page" && info.url === "about:blank");
+    if (!target) throw new Error("Chrome did not open its blank tab");
+    const { sessionId } = await browser.send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+    const send = (method, params) => browser.send(method, params, sessionId);
+    const logs = [];
+    let onLoad, interceptionError;
+    browser.on(({ sessionId: id, method, params }) => {
+      if (id !== sessionId) return;
+      if (method === "Fetch.requestPaused") {
+        const { requestId, request } = params;
+        const allowed = new URL(request.url).origin === base.origin;
+        const command = allowed ? send("Fetch.continueRequest", { requestId })
+          : send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+        void command.catch(error => { interceptionError = error; });
+      } else if (method === "Page.lifecycleEvent" && params.name === "load") {
+        onLoad?.(params.loaderId);
+      } else if (method === "Runtime.exceptionThrown") {
+        appendLog("exception", params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+      } else if (method === "Runtime.consoleAPICalled" && ["warning", "error"].includes(params.type)) {
+        appendLog(params.type, params.args.map(arg => arg.value ?? arg.description ?? "").join(" "));
+      }
+    });
+    function appendLog(level, message) {
+      logs.push({ level, message: message.slice(0, 400) });
+      if (logs.length > 40) logs.shift();
+    }
+    await send("Page.enable");
+    await send("Page.setLifecycleEventsEnabled", { enabled: true });
+    await send("Runtime.enable");
+    await send("Network.enable");
+    await send("Network.setBlockedURLs", { urls: ["ws://*", "wss://*"] });
+    await send("Fetch.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 640, height: 400, deviceScaleFactor: 1, mobile: false });
+
+    /** @type {Map<string, (args: object) => unknown>} */
+    const handlers = new Map(Object.entries({
+      async nav({ url = "" }) {
+        if (typeof url !== "string") throw new Error("nav requires a URL string");
+        const page = previewURL(new URL(url, base).href);
+        if (page.origin !== base.origin) throw new Error("Navigation must stay on the preview origin");
+        let timer, loaderId;
+        const loadedIds = new Set();
+        const loaded = new Promise(resolve => {
+          onLoad = id => {
+            loadedIds.add(id);
+            if (id === loaderId) resolve(true);
+          };
+          timer = setTimeout(() => resolve(false), 30000);
+        });
+        try {
+          const result = await send("Page.navigate", { url: page.href });
+          if (result.errorText) throw new Error(result.errorText);
+          loaderId = result.loaderId;
+          if (loaderId && !loadedIds.has(loaderId) && !await loaded) throw new Error("Preview did not finish loading");
+          return await inspectCity(send, { target: null, query: null });
+        } finally {
+          clearTimeout(timer);
+          onLoad = undefined;
+        }
+      },
+      press: ({ key }) => pressKey(send, key),
+      async type({ text }) {
+        if (typeof text !== "string") throw new Error("type requires text");
+        await send("Input.insertText", { text });
+        return { typed: true };
+      },
+      async focus({ name, role }) {
+        if (typeof name !== "string" || !name || (role !== undefined && typeof role !== "string"))
+          throw new Error("focus requires an accessible name and optional role");
+        const { nodes } = await send("Accessibility.getFullAXTree");
+        const matches = nodes.filter(node => !node.ignored && node.backendDOMNodeId && node.name?.value === name &&
+          (role === undefined || node.role?.value === role) &&
+          node.properties?.some(prop => prop.name === "focusable" && prop.value.value) &&
+          !node.properties?.some(prop => prop.name === "disabled" && prop.value.value));
+        if (matches.length !== 1) throw new Error(`Expected one focusable match, found ${matches.length}`);
+        const { backendDOMNodeId } = matches[0];
+        await send("DOM.focus", { backendNodeId: backendDOMNodeId });
+        const result = await send("Accessibility.getPartialAXTree", { backendNodeId: backendDOMNodeId, fetchRelatives: false });
+        if (!result.nodes[0]?.properties?.some(prop => prop.name === "focused" && prop.value.value))
+          throw new Error("Control did not receive focus");
+        return { focused: name };
+      },
+      "wait-game": ({ game, city = null }) => {
+        if (!Number.isFinite(game) || game < 0 || game > 3600 || (city !== null && typeof city !== "string"))
+          throw new Error("Expected 0 to 3600 game seconds and an optional city ID");
+        return inspectCity(send, { target: city, query: { what: "state" }, advance: { game } });
+      },
+      query: ({ args = [], limit = 10 }) => {
+        if (!Array.isArray(args) || args.some(arg => typeof arg !== "string") || !Number.isInteger(limit) || limit < 1 || limit > 100)
+          throw new Error("Expected city arguments and a limit between 1 and 100");
+        const options = cityQuery(args, limit);
+        if (["fit", "screenshot", "tile"].includes(options.query?.what)) throw new Error("Use shot for a session screenshot");
+        return inspectCity(send, options);
+      },
+      async shot() {
+        const { data } = await send("Page.captureScreenshot", { format: "png" });
+        return Buffer.from(data, "base64");
+      },
+      logs: () => logs.splice(0),
+      close: () => ({ closed: true }),
+    }));
+
+    let busy = false;
+    server.requestTimeout = 10000;
+    server.on("request", async (req, res) => {
+      const json = (status, data) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(data));
+      const handler = handlers.get(req.url?.slice(1));
+      // Only local CLI clients, not browser requests or rebinding hosts.
+      if (req.headers.host !== new URL(sessionURL).host || req.headers.origin || req.headers["sec-fetch-site"])
+        return json(403, { error: "Local CLI requests only" });
+      if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+        return json(415, { error: "Expected POST application/json" });
+      if (!handler) return json(404, { error: "Unknown session command" });
+      if (busy || closed) return json(409, { error: "Session is busy or closing" });
+      busy = true;
+      try {
+        let body = "";
+        req.setEncoding("utf8");
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          body += chunk;
+          if (body.length > 16384) {
+            res.setHeader("Connection", "close");
+            return json(413, { error: "Command exceeds 16 KiB" });
+          }
+        }
+        const args = JSON.parse(body);
+        if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Expected a JSON object");
+        if (interceptionError && req.url !== "/close") throw interceptionError;
+        const result = await handler(args);
+        if (Buffer.isBuffer(result)) res.writeHead(200, { "content-type": "image/png" }).end(result);
+        else json(200, result);
+        if (req.url === "/close") void close();
+      } catch (error) {
+        const message = error.message.startsWith("Chrome exited") ? "Chrome exited unexpectedly" : error.message;
+        json(400, { error: message });
+      } finally {
+        busy = false;
+      }
+    });
+    const listening = once(server, "listening");
+    server.listen(port, "127.0.0.1");
+    await listening;
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Session did not bind a TCP port");
+    const sessionURL = `http://127.0.0.1:${address.port}`;
+    return { url: sessionURL, close, finished: once(server, "close").then(() => close()) };
+  } catch (error) {
+    await close();
+    if (error.message.startsWith("Chrome exited")) throw new Error("Chrome exited during session startup");
+    throw error;
+  }
 }
 
 async function run(options) {
@@ -127,7 +341,27 @@ async function run(options) {
 }
 
 if (isMain(import.meta.url)) {
-  const options = parseCLI(process.argv.slice(2));
-  if (options.help) console.log(HELP);
-  else await run(options);
+  const args = process.argv.slice(2);
+  if (args[0] === "session") {
+    const { values } = parseArgs({ args: args.slice(1), options: {
+      help: { type: "boolean" }, preview: { type: "string" }, port: { type: "string", default: "0" },
+    } });
+    if (values.help) console.log(HELP);
+    else {
+      if (!values.preview || !/^\d+$/.test(values.port)) throw new Error("Expected --preview URL and numeric --port");
+      const session = await startSession({ preview: values.preview, port: Number(values.port) });
+      const stop = () => void session.close();
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+      console.log(`session: ${session.url}`);
+      try { await session.finished; } finally {
+        process.off("SIGINT", stop);
+        process.off("SIGTERM", stop);
+      }
+    }
+  } else {
+    const options = parseCLI(args);
+    if (options.help) console.log(HELP);
+    else await run(options);
+  }
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
-import { cityQuery, parseCLI, inspectCity } from "../src/runtime/diagnose.mjs";
+import { cityQuery, parseCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
 import { onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -46,6 +46,53 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
 });
 
 const browserOptions = { skip: !chrome && "Chrome/Chromium is not installed", timeout: 120000 };
+
+test("diagnose session replays player input and time on the same loopback tab", browserOptions, async t => {
+  const server = await serve(ROOT);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/` });
+  t.after(session.close);
+  const request = (verb, args = {}, headers = {}) => fetch(`${session.url}/${verb}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(args),
+  });
+  const call = async (verb, args) => {
+    const res = await request(verb, args);
+    const result = await res.json();
+    assert.ok(res.ok, `${verb}: ${JSON.stringify(result)}`);
+    return result;
+  };
+  assert.equal((await request("query", {}, { origin: "http://example.test" })).status, 403);
+  assert.equal((await request("nav", { url: "http://127.0.0.1:1/" })).status, 400);
+  assert.equal((await request("eval")).status, 404);
+  const initial = await call("nav", { url: "?config=%7B%7D&cityTime" });
+  assert.partialDeepStrictEqual(initial.cities[0], { id: "town", live: false, frame: 0 });
+
+  await call("focus", { name: "1 OPEN ISSUES", role: "button" });
+  await call("press", { key: "Enter" });
+  const navigation = after => call("query", { args: ["town", "navigation", `after=${after}`] });
+  const opened = await navigation(initial.cities[0].navigationStep);
+  assert.equal(opened.picker, "issues");
+  assert.ok(opened.items.some(step => step.type === "picker"));
+  await call("press", { key: "Escape" });
+  const closed = await navigation(opened.navigationStep);
+  assert.partialDeepStrictEqual(closed, { picker: null, focused: { id: "issues" } });
+  assert.ok(closed.items.some(step => step.type === "closePicker"));
+
+  const stepped = await call("wait-game", { city: "town", game: 2 });
+  const state = await call("query", { args: ["town", "state"] });
+  assert.equal(state.time, 2);
+  assert.equal(state.frame, stepped.frame);
+  const shot = await request("shot");
+  assert.equal(shot.headers.get("content-type"), "image/png");
+  const png = Buffer.from(await shot.arrayBuffer());
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [640, 400]);
+  assert.ok(Array.isArray(await call("logs")));
+  assert.deepEqual(await call("close"), { closed: true });
+  await session.finished;
+  await assert.rejects(() => request("query"));
+});
 
 async function page(t, flags = []) {
   const server = await serve(ROOT);
