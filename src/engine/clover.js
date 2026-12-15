@@ -224,11 +224,8 @@ export async function cloverConsole(viewer, key, footer) {
         }
       } }, label);
     }
-    const inspect = action("inspectPull", "Inspect PR");
-    row.append("\n", inspect);
+    row.append("\n", action("inspectPull", "Inspect PR"));
     if (viewer.model.byId.get(pull.closes)?.kind === "issue") row.append(" · ", action("relatedIssue", "Show related issue", true));
-    open();
-    inspect.focus();
   }
   // The input path supplies the permission level, never a resident ID, job or message field.
   function runLocal(text, level) {
@@ -463,10 +460,12 @@ export async function cloverConsole(viewer, key, footer) {
     const local = builtins.get(text);
     if (!text || text === "/" || (busy && !local)) return;
     const search = selectedSearch?.draft === input.value && selectedSearch.search;
-    selectedSearch = null;
-    hide();
     if (history.at(-1) !== text) history.push(text);
     if (history.length > 100) history.shift();
+    cursor = history.length;
+    replaceDraft("");
+    suggest();
+    input.focus({ preventScroll: true });
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;
     const lesson = levelCommand.exec(text);
     if (lesson) {
@@ -478,8 +477,16 @@ export async function cloverConsole(viewer, key, footer) {
     const request = guideRequest(text);
     if (search) {
       message("You", text);
-      const action = viewer.ui.searches.includes(search) && viewer.guide(`list:${search.id}`);
-      message("Clover", action ? action.label : "That saved search is no longer available or has no matches.");
+      if (viewer.ui.searches.includes(search)) {
+        hide();
+        const action = viewer.guide(`list:${search.id}`);
+        if (action) {
+          message("Clover", action.label);
+          return;
+        }
+        open();
+      }
+      message("Clover", "That saved search is no longer available or has no matches.");
       return;
     }
     const question = blockerQuestion.exec(request ?? text);
@@ -496,7 +503,8 @@ export async function cloverConsole(viewer, key, footer) {
     }
     message("You", text);
     const waiting = message("Clover", "Thinking…", false);
-    busy = send.disabled = true;
+    busy = true;
+    updateSend();
     try {
       const { name, entities, people } = viewer.model;
       const items = [...entities, ...people].map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
@@ -509,10 +517,11 @@ export async function cloverConsole(viewer, key, footer) {
         if (result.plan || result.contributes) showProposal(result);
       }
     } catch {
-      message("Clover", "Could not reach the local server. Press T, then Up to try again.");
+      message("Clover", "Could not reach the local server. Press Up in chat to try again.");
     } finally {
       waiting.remove();
-      busy = send.disabled = false;
+      busy = false;
+      updateSend();
     }
   };
 }

@@ -1489,7 +1489,7 @@ cityTest("Clover submits only the selected live search, not an edited or stale c
     const type = text => { input.value = text; input.dispatchEvent(new Event("input")); };
     const start = () => {
       v.closeVital();
-      v.el.querySelector(".clover-toggle").click();
+      if (input.form.hidden) v.el.querySelector(".clover-toggle").click();
       type("/clover merge th");
       return [...v.el.querySelectorAll(".clover-suggestions button")];
     };

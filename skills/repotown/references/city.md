@@ -417,7 +417,8 @@ alias, to narrow the suggestions. Cycle with
 Submit a selected search unchanged to open that exact list. If the search
 was replaced, removed or emptied, Clover tells you instead. A free-form
 `/clover` request shows help; it does not open a list.
-Press **Enter** to submit or **Escape** to close chat.
+Press **Enter** to send and keep typing, or **Escape** to close chat.
+Opening a selected saved search hands keyboard focus to its results.
 
 Choose **+** (Browse, Alt+K in chat, Option+K on macOS) to filter saved searches, including
 disabled zero-match rows, and actions on the selected town item. Use arrows

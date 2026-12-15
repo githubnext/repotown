@@ -37,7 +37,6 @@ window.CracktroDeck.slide({
         if (skills) {
           input.value = "/skills";
           form.requestSubmit();
-          toggle.click();
         }
         input.value = "checks";
         input.dispatchEvent(new w.Event("input", { bubbles: true }));

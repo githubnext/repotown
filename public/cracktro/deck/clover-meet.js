@@ -37,7 +37,6 @@ window.CracktroDeck.slide({
         if (action !== "/") {
           type(input, action);
           form.requestSubmit();
-          toggle.click();
         }
         type(input, "/");
       });
