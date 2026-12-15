@@ -221,6 +221,7 @@ function createWorld(state, gameInput, options = {}) {
         n.x = n.px = at.x; n.z = n.pz = at.z; n.seated = null;
       },
       walkTo: target => go(n, r, target, false),
+      enter: target => go(n, r, target, false, { x: 0, z: 0 }),
       sit: target => go(n, r, target, true),
       stop() { endWalk(n, r, false); },
       speed(value) {

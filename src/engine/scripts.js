@@ -135,7 +135,7 @@ function* developer(npc, api) {
 function* coder(npc, api) {
   const issueId = npc.person.visits[0];
   const mine = () => (e => e?.kind === "issue" && e.state === "open" && e.assignee === npc.person.avatar)(api.get(issueId));
-  api.place(HALL);
+  api.place(api.lot(HALL));
   if (mine()) {
     npc.memory.coding = true;
     api.say("On it!");
@@ -169,7 +169,7 @@ function* coder(npc, api) {
       yield 1.5;
     }
   }
-  yield api.walkTo(HALL);
+  yield api.enter(HALL);
   api.leave();
 }
 

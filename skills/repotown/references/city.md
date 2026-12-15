@@ -1971,7 +1971,7 @@ The coding agent is a person the simulation adds, such as
 `{ avatar: "copilot", label: "Copilot coding agent", visits: [issueId], script: "coder" }`.
 It is drawn with its engine's badge and runs the built-in `coder` script:
 
-1. It walks from the central plaza to the issue's plot and sits on it: it is
+1. It walks out of Town Hall to the issue's plot and sits on it: it is
    now the agent working on that task, drawn on a cushion in the middle of the
    tile. The issue's tooltip names it, and its own tooltip names the issue.
 2. From its seat, it thinks and opens a small draft when it starts editing.
@@ -1983,7 +1983,7 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
    pull request becomes a new floor of that feature. Otherwise it stands on the
    free lot nearest the plot.
 3. It writes tests, builds, runs automated tests and marks the pull request ready for review, still seated.
-4. It stands up, walks back to the plaza and leaves the city.
+4. It stands up and walks back inside Town Hall before disappearing.
 
 If the issue is closed, removed or reassigned, the agent stops work. Any
 existing draft keeps its last edit and the agent does not mark it ready.

@@ -1300,11 +1300,14 @@ test("guidance affects only the running Copilot factory job", () => {
     ["Tests: Add regression tests", "Tests: changes"]);
 });
 
-test("a coding agent sits on its issue's plot while it works, then stands up and walks home", () => {
+test("a coding agent walks out of Town Hall, works seated on its issue and walks back inside", () => {
   const world = C.createWorld(state(), { seed: 4, economy: false });
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
-  run(world, 0.1);
+  world.step();
   const agentId = world.model.people.find(p => p.script === "coder").id, npc = () => world.npc(agentId), plot = world.plan.lots.get(id);
+  const hall = world.plan.lots.get(C.HALL);
+  assert.deepEqual([npc().px, npc().pz, npc().target], [hall.x, hall.z, id]);
+  assert.ok(npc().walking && npc().x !== hall.x, "it steps out of Town Hall toward the issue");
   const construction = [];
   for (const event of ["pull:built", "pull:edited", "pull:ready"]) world.on(event, ({ id: pullId }) => {
     const pr = world.resolve(pullId);
@@ -1316,7 +1319,7 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
   assert.deepEqual([npc().x, npc().z, npc().lot, npc().walking], [plot.x, plot.z, id, false], "in the middle of the tile");
   assert.equal(world.snapshot().npcs.find(n => n.id === agentId).seated, id);
   const phases = [];
-  for (let i = 0; i < 8 * 30; i++) {
+  for (let i = 0; i < 8 * 30 && npc().seated; i++) {
     world.step();
     const phase = npc()?.memory.phase;
     if (phase && phase !== phases.at(-1)) phases.push(phase);
@@ -1330,8 +1333,11 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
   assert.ok(edit.size > 0 && edit.height > start.height);
   assert.equal(ready.height, edit.height);
   assert.equal(world.model.entities.find(e => e.kind === "pull" && e.closes === id)?.state, "open");
-  assert.ok(!npc() || npc().seated === null, "it stood up to leave");
-  run(world, 40);
+  assert.deepEqual([npc().seated, npc().walking, npc().target], [null, true, C.HALL]);
+  for (let i = 0; i < 30 * 20 && npc().walking; i++) world.step();
+  assert.deepEqual([npc().lot, npc().x, npc().z, npc().seated], [C.HALL, hall.x, hall.z, null]);
+  assert.notEqual(npc().px, hall.x, "it walks the last step inside before leaving");
+  world.step();
   assert.equal(world.npc(agentId), null, "and left the city");
   assert.deepEqual(world.errors, []);
 });
