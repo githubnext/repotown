@@ -1594,7 +1594,7 @@ ranked: 2026-12-15
 why: The route inventory and dashboard compete with the merge counter; the final frame shows neither.
 fix: “Add a merge counter that opens the exact PRs it counts” — progressively reveal stock HUD, installed manifest and matching PRs.
 
-### HUD extensions turn live town facts into goals, trends, alerts and explanations {#ext-hud}
+### Fix the last red check and the HUD alert disappears {#ext-hud}
 
 #### Notes
 
@@ -1602,43 +1602,59 @@ illustrative
 
 #### Summary
 
-A synthetic town, demo/ops-deck, starts with three open bugs and four pull requests: one with failing checks, one awaiting review and one draft. Two variants share the data and seed. Without shows the built-in HUD; With extension adds one manifest, chosen by the tab. World buttons change the synthetic data in the running town (file or close a bug, open or approve a pull request, fail or fix checks). Switching variants reloads the same changed data, so the comparison stays fair.
+A synthetic town, demo/ops-deck, starts with three open bugs and four pull requests. Only PR #12, Include the final export row, is open with failing checks; PR #13 awaits review and PR #14 is a draft. One manifest, demo.check-watch, adds a saved search for open pull requests with failing checks (picker.views) and a HUD alert badge (alerts) that shows while that search has a match. Its words state the condition, its tone rises from warn to fail above one match, and View opens the same search.
 
-hud.widgets adds four things. A goal card reads "{openIssues} issues left" and disappears at zero. A counter bound to the built-in Pull requests awaiting review search has a trend sparkline, turns to warning above one and opens that search when clicked. A three-series categorical chart also prints its values as text. A toolbar button runs the host's Map toggle; toolbar buttons cannot open searches. alerts adds a saved search for open pull requests with failing checks and a badge that shows while the search has matches. Its words state the condition, its tone rises from warn to fail above one, and View opens the same list. legend.items explains the light on top of each pull request, which the built-in Legend leaves out. While checks fail, the row becomes a button to the built-in failing checks search. settings.controls moves Music to the top as Town music and adds hints bound to live sound and language values. The deck opens Settings and searches it; extensions cannot change a value. notifications.filters adds a recipe to hide notifications for dependency bump pull requests. Only signed-in live towns have a notification bell, so here the recipe installs and validates but draws nothing. A filter without conditions is rejected.
+Before the town loads, the Before the fix frame is drawn from the data with the manifest's own rule: the search matches PR #12, so the alert reads "Failing checks on an open PR: fix before merging". The After PR #12's checks pass frame stays open ("? matches", dashed, "Nothing has changed yet") until the player acts; the lede says the badge shows while the search matches. Both frames are drawn from town state by the manifest's rule; the status line reports the live HUD badge. Three steps follow the alert in the running town, with the camera on PR #12 throughout. Read the alert reads the badge and the search's matches from the town. Open its search presses the alert's View and lists the same saved search. Fix PR #12 is the explicit action: a pushed fix makes PR #12's checks pass (simulated), and the After frame fills in from the running town: zero matches, no alert, the badge gone from the same spot. Nothing else changes; Back rewinds to the starting data.
+
+An optional disclosure shows the manifest and keeps the other HUD points: Compare without extension reloads the same data and seed with the built-in HUD only; four buttons add one more manifest each (hud.widgets goal card, awaiting review counter with trend, chart with values as text and Map button; legend.items Rooftop light row; settings.controls Town music and live hints; notifications.filters dependency-bump recipe), and a button fails PR #12's checks again so the alert returns.
 
 Gaps:
-- Synthetic towns have no notification inbox, so a notifications.filters recipe cannot be previewed without signing in.
+- Synthetic towns have no notification inbox, so a notifications.filters recipe installs and validates but draws nothing without signing in.
 - HUD toolbar buttons cannot open saved searches; only counters, alert badges and legend rows can.
-- The HUD trend history is local to the viewer and resets when the town reloads or the contribution is reinstalled.
+- Alerts have no viewer API; the deck reads the badge and presses View in the town's HUD.
 
 #### Keywords
 
-extensions, contributes, hud.widgets, goal card, counter, trend, sparkline, chart, categorical palette, toolbar button, host command, alerts, badge, highlight, legend.items, Legend, settings.controls, Settings, hints, bindings, pickerCount, saved search, picker.views, awaitingReview, checksFailing, notifications.filters, notification bell, accessible color, live, gap
+extensions, contributes, alerts, badge, saved search, picker.views, pickerCount, failing checks, checks, View, tone, warn, fail, HUD, before and after, prediction, hud.widgets, goal card, counter, trend, legend.items, settings.controls, notifications.filters, illustrative
 
 #### Captions
 
-- What can an extension add to the HUD beyond one counter?
-- A goal card that counts down open bugs, a counter with a trend line that warns above one, and a chart that prints its values. Close the last bug and the goal card goes away.
-- And when something goes wrong?
-- An alert badge appears while a saved search matches. It says what's wrong in words, gets more urgent above one, and View opens the same list.
-- Can it explain what I'm looking at?
-- Yes. A Legend row explains the light on top of each pull request. While checks fail, clicking the row lists those pull requests. Settings rows can also be reordered and get live hints.
-- What about notifications?
-- A manifest can suggest a filter for the bell. The bell only exists in a signed-in live town, so here we can only install it and check that it's valid.
+- The last slide built a counter from JSON. Can a manifest also tell me when something's wrong?
+- Yes, with an alert. This one shows while a saved search, open pull requests with failing checks, has a match. Here only pull request twelve matches, so the badge says fix before merging.
+- And what does View open?
+- The same saved search the alert counts. One list, one rule: the badge and the list can't disagree.
+- So how do I make it go away?
+- Fix what it counts. Push a fix, pull request twelve's checks pass, the search is empty and the alert disappears from the same spot. The extension never fixed anything; it just followed the facts.
+- And it's not just alerts?
+- No. Goal cards, trend counters, Legend rows and Settings hints work the same way. Next, extensions change the map to show what's holding up a release.
+
+#### Steps
+
+- Read the alert: read the failing-checks badge and the search's matches from the running town, with the camera on PR #12.
+- Open its search: press the alert's View and list the same saved search (PR #12).
+- Fix PR #12: push a fix so its checks pass; the search empties and the alert disappears from the same spot.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/ops-deck: three open bugs; four pull requests (one with failing checks, one awaiting review, one draft). Variants: Without (built-in HUD) and With extension (one manifest per tab). Deck buttons change the synthetic data in place."},
-  {"type":"table","caption":"Contribution points shown on this slide","columns":["Point","What the With town adds","Interaction","Status"],"rows":[
-    ["hud.widgets","Goal card '{openIssues} issues left'; awaiting review counter with trend and warn above 1; 3-series chart with values as text; Map toggle button","File/close bugs, open/approve PRs; click the counter to open its search","implemented"],
-    ["alerts","Badge while open PRs fail checks; warn, then fail above 1; View button","Fail or fix checks; press View","implemented"],
-    ["legend.items","Rooftop light row explaining PR check lights; clickable while checks fail","Open Legend; click the row","implemented"],
-    ["settings.controls","Town music first, live hints for music, sound and language","Open Settings, search 'town' or 'locale'","implemented"],
-    ["notifications.filters","Dependency bumps hide recipe (no visible change in a synthetic town)","Query installed contributions; try a filter with no condition (rejected)","live"]]},
+  {"type":"text","text":"ILLUSTRATIVE. Synthetic town demo/ops-deck: three open bugs and four pull requests; only PR #12 is open with failing checks. One manifest adds a saved search (open pull requests with failing checks) and a HUD alert that shows while it has a match. Steps read the alert, open its search, then fix PR #12 and watch the alert disappear."},
+  {"type":"table","caption":"Before and after, from the manifest's rule","columns":["Frame","Saved search matches","HUD alert"],"rows":[
+    ["Before the fix","PR #12 Include the final export row","Failing checks on an open PR: fix before merging (warn, View)"],
+    ["After PR #12's checks pass","0","Hidden"]]},
+  {"type":"table","caption":"Steps","columns":["Step","Town action","Reading"],"rows":[
+    ["Read the alert","Select PR #12","Badge text and search matches from the running town"],
+    ["Open its search","Press the alert's View","Open PRs with failing checks: PR #12"],
+    ["Fix PR #12","PR #12 checks pass (explicit, simulated)","Search empty; alert gone from the same spot"]]},
   {"type":"code","text":"{\"version\":1,\"id\":\"demo.check-watch\",\"contributes\":[{\"id\":\"failing-prs\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Open PRs with failing checks\",\"aliases\":[\"red checks\"],\"filter\":{\"kind\":\"pull\",\"state\":\"open\",\"checks\":\"failure\"},\"secondary\":\"review\"}},{\"id\":\"checks-alert\",\"point\":\"alerts\",\"widget\":{\"type\":\"badge\",\"tone\":\"warn\",\"picker\":\"failing-prs\",\"visible\":{\"pickerCount\":\"failing-prs\",\"above\":0},\"highlight\":{\"when\":{\"pickerCount\":\"failing-prs\",\"above\":1},\"tone\":\"fail\"},\"value\":{\"when\":{\"pickerCount\":\"failing-prs\",\"above\":1},\"then\":\"Failing checks on several open PRs: fix before merging\",\"else\":\"Failing checks on an open PR: fix before merging\"}}}]}"}
 ]
+
+#### Visualization
+
+slide-type: concept
+techniques: small-multiples, map
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, direct-labels
 
 #### Evidence
 
