@@ -97,7 +97,8 @@ cityTest("Random town validates a local recipe and opens synthetic PRs with revi
 });
 
 cityTest("Random town shares a recipe and resumes local work from Previous towns", async ({ navigate, evaluate, waitForNavigation }) => {
-  await navigate();
+  // Generate in practice so the real-time preview cannot autosave before the manual clock starts.
+  await navigate("?practice");
   const loaded = waitForNavigation();
   await evaluate(({ document }) => {
     document.querySelector("#generate").click();
@@ -113,7 +114,11 @@ cityTest("Random town shares a recipe and resumes local work from Previous towns
     if (!window.town) throw Error(JSON.stringify([window.location.search, window.errors, window.document.body.innerText.slice(0, 300)]));
   };
   await evaluate(ready);
-  const search = await evaluate(({ location }) => location.search);
+  const search = await evaluate(({ location }) => {
+    const query = new URLSearchParams(location.search);
+    query.delete("practice");
+    return `?${query}`;
+  });
   const { world } = JSON.parse(new URLSearchParams(search).get("config"));
   assert.equal(world.size, 8);
   assert.equal(world.repos, 2);
@@ -1942,20 +1947,20 @@ cityTest("Cracktro steps follow town variants, nested inspectors and live offer 
   assert.deepEqual(await evaluate(({ deck, until, active }) => { deck.go("auto-mixed"); return until(() => active(".rt-side .rt-primary:not(:disabled)")); }), [0, 1]);
   assert.deepEqual(await evaluate(({ deck, until }) => { deck.step(1); return until(w => w.RepoTown.query("town", "navigation").inspected === "patch"); }), [1, 1]);
   assert.equal(await evaluate(({ active }) => active(".rt-side .rt-primary").textContent), "File issue");
-  await evaluate(({ deck, active, until }) => {
-    deck.go("ext-hud"); active('[aria-label="Show the settings.controls contribution"]').click();
-    return until(() => true);
-  });
-  assert.equal(await evaluate(async ({ deck, until, active }) => {
+  assert.deepEqual(await evaluate(({ deck, until, active }) => {
+    deck.go("ext-hud");
+    active(".s-eh-steps button").click();
+    return until(w => w.document.querySelector('[data-pick="failing-prs"]') && active(".s-eh-out").textContent.includes("Live badge"));
+  }), [1, 3]);
+  assert.deepEqual(await evaluate(({ deck, until }) => {
     deck.step(1);
+    return until(w => w.document.querySelector('.ccity-pick:not([hidden]) [data-id="p12"]'));
+  }), [2, 3]);
+  assert.deepEqual(await evaluate(({ deck, until, active }) => {
     deck.step(1);
-    deck.step(1);
-    await new Promise(requestAnimationFrame);
-    deck.step(1);
-    await until(() => true);
-    await new Promise(resolve => setTimeout(resolve, 200));
-    return active(".s-eh-tabs [aria-pressed=true]").textContent;
-  }), "notifications.filters");
+    return until(w => active(".s-eh-out").textContent.includes("Town confirms: 0 matches") &&
+      !w.document.querySelector('[data-pick="failing-prs"]'));
+  }), [3, 3]);
 });
 
 cityTest("Cracktro playbook examples select real editor states without saving a playbook", async ({ evaluate, send, waitForNavigation }) => {
@@ -2072,7 +2077,16 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   await evaluate(({ panel, readyTowns }) => { panel.querySelector('.rt-seg [aria-pressed="false"]').click(); return readyTowns(1); });
   assert.ok(await evaluate(({ oldFrame, framesOnSlide }) => !oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
     framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href));
-  await evaluate(({ deck, readyTowns }) => { deck.go("ext-hud"); return readyTowns(1); });
+  await evaluate(async ({ deck, readyTowns, document }) => {
+    deck.go("ext-hud");
+    await readyTowns(1);
+    const more = document.querySelector(".slide.active .rt-side details");
+    const opened = new Promise(resolve => more.addEventListener("toggle", resolve, { once: true }));
+    more.querySelector("summary").click();
+    await opened;
+    more.querySelector('[aria-label*="hud.widgets"]').click();
+    await readyTowns(1);
+  });
   assert.ok(await evaluate(({ framesOnSlide }) => framesOnSlide()[0].contentDocument.querySelector('.ccity-bar [title="Show or hide the Map"]')?.offsetHeight > 0));
   await evaluate(({ deck, readyTowns }) => { deck.go("auto-factory"); return readyTowns(1); });
   assert.ok(await evaluate(({ framesOnSlide }) => {
@@ -2897,7 +2911,7 @@ test("the presenter can build R&D and reopen its cloud conversation without runn
   await key(".ccity-chat-tools:not([open]) summary", "Enter");
   const tool = await send("DOM.describeNode", { nodeId: await find(".ccity-chat-tools[open] pre"), depth: 1 });
   assert.equal(tool.node.children[0].nodeValue, "Bash: Run tests\n$ npm test\n<b>Passed</b>");
-  await key(".ccity-chat button[aria-label]", "Enter");
+  await key('.ccity-chat .ccity-details-bar button[aria-label="Close conversation"]', "Enter");
   await key(".ccity button[data-id=lab-sample-1]", "Enter");
   await find(output);
   await find(".ccity-chat button[type=button]:not([hidden]):not(:disabled):not([aria-label])");

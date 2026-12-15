@@ -4,6 +4,8 @@
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
 import { agentLoop, copilotPullBody, copilotReadyBody } from "./playbooks/coding.js";
+import { ACTION_TARGETS, materialize, REPLAY_BOOKS } from "./playbooks/manifest.js";
+import { threshold } from "./playbooks/board.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -230,6 +232,39 @@ function* agent(npc, api) {
 const greeter = {
   run: patrol,
   on: { wave(_npc, e, api) { api.say(`hi ${String(e.client ?? "there").slice(0, 40)}`); } },
+};
+
+// Evaluate the offer on the pre-event town. A nudge changes priority, not
+// query eligibility, and a failed attempt never blocks the historical log.
+export const replay = {
+  init(_npc, api) { api.place(HALL); },
+  on: {
+    "replay:nudge"(npc, { actor, target, action, text, intent }, api) {
+      if (actor !== npc.id) return;
+      const work = ACTION_TARGETS[action] === "hall" ? HALL : action === "code" ? intent?.closes : target;
+      let best;
+      if (work) for (const book of REPLAY_BOOKS) {
+        for (const rule of materialize(book, api.world.model).rules) {
+          if (!rule.targets.has(work) || threshold(rule)) continue;
+          const score = rule.priority + (rule.action.id === action ? 20 : 0);
+          if (!best || best.score < score) best = { book: book.id, action: rule.action.id, score };
+        }
+      }
+      npc.memory.playbook = best?.action === action ? best.book : null;
+      const destination = npc.memory.playbook && action !== "chat" ? work : target;
+      const chosen = npc.memory.playbook ? best.action : null;
+      api.emit("replay:choice", { target, destination, playbook: npc.memory.playbook, action: chosen });
+      const applied = !!chosen && !!api.perform(chosen, target, intent, text);
+      api.emit("replay:attempt", { target, action, applied, playbook: npc.memory.playbook });
+      api.say(npc.memory.playbook ? `${npc.memory.playbook}: ${text}` : text);
+      api.walkTo(api.lot(destination) ? destination : HALL);
+    },
+    "replay:activity"(npc, { actor, target, action, text }, api) {
+      if (actor !== npc.id || action) return;
+      api.say(text);
+      api.walkTo(api.lot(target) ? target : HALL);
+    },
+  },
 };
 
 export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent, guide });

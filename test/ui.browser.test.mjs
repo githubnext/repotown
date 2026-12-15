@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
 
 cityTest("project queries follow issues and PRs, guard moves and survive failed reloads", async ({ evaluate }) => {
   const result = await evaluate(({ town, RepoTown, document }) => {
@@ -1868,7 +1869,7 @@ cityTest("PR review choices wait for submission and share the draft across compa
   await press("Enter", 13, "\r");
   assert.deepEqual(await evaluate(({ control, inspector, document, review, pull }) => {
     const input = control("review");
-    const out = [inspector.querySelector('[role=tab][aria-selected=true]').textContent, document.activeElement === input,
+    const out = [inspector.querySelector('[role=tab][aria-selected=true]').textContent, document.activeElement === control("comment"),
       control("comment").checked, review.scrollWidth === review.clientWidth, review.scrollHeight === review.clientHeight];
     control("requestChanges").click();
     input.value = "   ";
@@ -1879,13 +1880,20 @@ cityTest("PR review choices wait for submission and share the draft across compa
     return [...out, pull().review, pull().timeline.length];
   }), ["Simulator", true, true, true, true, true, "true", true, "Write a comment before submitting.", "pending", 0]);
   await press("Escape", 27);
-  const out = await evaluate(async ({ control, inspector, document, review, pull, hardware, before, frames2 }) => {
+  const out = await evaluate(async ({ town, control, inspector, document, review, pull, hardware, before, frames2 }) => {
     const button = control("reviewChanges"), input = control("review");
     const result = { dismissed: [inspector.open, !review.open, document.activeElement === button, pull().timeline.length] };
     const tab = name => inspector.querySelector('[role=tab][id$="-' + name + '"]').click();
+    async function submitAndReopen() {
+      control("submit").click();
+      await frames2();
+      if (inspector.open || document.activeElement !== town.viewer.el.querySelector(".ccity-gl")) throw Error("Review did not return focus to town");
+      town.viewer.inspect("change");
+      await frames2();
+    }
     tab("files"); button.click();
     result.retained = [input.value, control("requestChanges").checked, pull().review];
-    control("submit").click();
+    await submitAndReopen();
     result.requested = [pull().review, inspector.querySelector(".ccity-review summary").innerText, review.open];
     tab("simulator");
     const summary = inspector.querySelector(".ccity-review summary");
@@ -1893,12 +1901,12 @@ cityTest("PR review choices wait for submission and share the draft across compa
     tab("details"); button.click();
     result.fresh = [input.value, control("comment").checked];
     input.value = "Also try the right edge.";
-    control("submit").click();
+    await submitAndReopen();
     result.commented = pull().review;
     tab("simulator"); button.click();
     control("approve").click();
     result.pending = [pull().review, pull().timeline.length];
-    control("submit").click(); await frames2();
+    await submitAndReopen();
     result.approved = [pull().review, JSON.stringify(hardware()) === before, button.getBoundingClientRect().bottom <= innerHeight];
     inspector.querySelector(".ccity-review summary").click();
     result.bodies = [...inspector.querySelectorAll(".ccity-review li p")].map(p => p.textContent);
@@ -2219,6 +2227,55 @@ cityTest("alert and legend pickers retain their labels, keyboard focus and live 
   }), ["second", "second", [null, true, true, "Open: 0"], true, true]);
 });
 
+cityTest("read-only replay details load on dialog open, keep the excerpt on errors and render current text literally", async ({ evaluate, send, waitForNavigation }) => {
+  let calls = 0;
+  const preview = await startPreview({ port: 0, multiplayer: { port: 0, host: "127.0.0.1",
+    replay: { name: "sample/test", stars: 1, issues: [{ id: "issue-1", number: 1, title: "Recorded title", body: "First sentence." }] } },
+    async resolveReplayItem(_repo, { id }) {
+      if (++calls === 1) throw Error("Offline");
+      return { title: `Current ${id}`, body: "More text <b>here</b>" };
+    } });
+  try {
+    const loaded = waitForNavigation();
+    await send("Page.navigate", { url: preview.play });
+    await loaded;
+    assert.deepEqual(await evaluate(async window => {
+      for (let i = 0; i < 100 && !window.town?.viewer; i++) await new Promise(r => setTimeout(r, 20));
+      const v = window.town.viewer;
+      await v.ui.ready;
+      window.citySim.skin("daylight");
+      v.select("issue-1");
+      v.el.querySelector(".ccity-sr [data-id=branch]").dispatchEvent(new MouseEvent("click", { altKey: true }));
+      const dialog = v.el.querySelector(".ccity-details");
+      const disabled = dialog.querySelector(".ccity-stars").disabled;
+      dialog.close();
+      return [window.location.hash, disabled, v.el.textContent.includes("Replay (read only)")];
+    }), ["", true, true]);
+    assert.equal(calls, 0);
+    assert.deepEqual(await evaluate(async ({ town, citySim }) => {
+      const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+      v.el.querySelector(".ccity-sr [data-id=issue-1]").dispatchEvent(new MouseEvent("click", { altKey: true }));
+      const button = dialog.querySelector('[data-control="replay.item"]');
+      async function settled() {
+        await Promise.resolve();
+        for (let i = 0; i < 100 && button.disabled; i++) await new Promise(r => setTimeout(r, 20));
+      }
+      await settled();
+      const offline = dialog.textContent.includes("Offline") && dialog.querySelector("article p").textContent === "First sentence." && !button.disabled;
+      citySim.skin("night");
+      button.click();
+      await settled();
+      const current = button.nextElementSibling;
+      const result = [offline, current.textContent, !current.querySelector("b"), v.world.resolve("issue-1").body];
+      button.click();
+      dialog.close();
+      for (let i = 0; i < 100 && current.isConnected; i++) await new Promise(r => setTimeout(r, 20));
+      return [...result, current.hidden, current.isConnected];
+    }), [true, "Current issue-1More text <b>here</b>", true, "First sentence.", true, false]);
+    assert.equal(calls, 2);
+  } finally { preview.server.close(); }
+});
+
 cityTest("work dialogs show state, branch direction and safe descriptions across navigation", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
   assert.deepEqual(await evaluate(({ town }) => {
@@ -2448,7 +2505,11 @@ cityTest("Related work follows blockers to closing PRs and restores focus across
     ["Patch #2", true, "https://github.com/other/town/issues/1", true]);
   assert.equal(await evaluate(({ back, update, document, edge }) => { back().click(); update(true); return document.activeElement === edge("closedBy"); }), true);
   assert.equal(await evaluate(({ back, document, edge }) => { back().click(); return document.activeElement === edge("blockedBy"); }), true);
-  assert.equal(await evaluate(({ edge, update, back, document }) => { edge("blockedBy").click(); update(false); return back().hidden && document.activeElement.title === "Close"; }), true);
+  assert.equal(await evaluate(({ edge, update, back, document }) => {
+    edge("blockedBy").click();
+    update(false);
+    return back().hidden && document.activeElement.matches('.ccity-back[aria-label="Close"]');
+  }), true);
 });
 
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {

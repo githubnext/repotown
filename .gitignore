@@ -1,5 +1,7 @@
 /node_modules/
 /.policy/
+*.sqlite
+*.sqlite-*
 /public/engine/city.js
 /public/engine/recipes.json
 /public/engine/modules/

@@ -184,7 +184,8 @@ function normalize(input, previous = null) {
     ...(branch.files != null ? { files: branchFiles(branch.files, "branch", true) } : {}), url: link(branch.url, "branch.url"), number: 0, repo: "" });
   list("features").forEach((o, i) => {
     const id = idOf(o, `features[${i}]`), where = `feature ${id}`;
-    add({ id, kind: "feature", label: text(o.title, `${where} title`) || id, state: "planned", url: link(o.url, `${where} url`), number: 0, repo: "" });
+    add({ id, kind: "feature", label: text(o.title, `${where} title`) || id, state: "planned",
+      ...(o.body && { body: issueBody(o.body, `${where} body`) }), url: link(o.url, `${where} url`), number: 0, repo: "" });
   });
   list("planetariums").forEach(tile => add(planetariumOf(tile)));
   const commentMemory = (o, where) => {

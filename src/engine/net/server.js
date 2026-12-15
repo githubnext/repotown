@@ -13,9 +13,10 @@ import { gameMethods } from "../townbyte/stream.js";
 
 // Keep the v1 wire name for existing replicas on a shared room.
 const SERVICE = "cracktro.city.v1.City";
+export const replayDenied = () => new CityError(Code.PERMISSION_DENIED, "RepoTown: historical replay is read-only");
 const METHODS = Object.freeze(["Transact", "Watch"]);
 const WINDOW = 4, MAX_EVENTS = 256, MAX_EVENT_CHARS = 4096, MAX_CLIENT = 64;
-const LOT_KINDS = ["feature", "issue", "pull", "run", "deployment", "agent", "memory", "queue", "scan"];
+const LOT_KINDS = ["feature", "issue", "pull", "run", "deployment", "agent", "memory", "queue", "scan", "advisory"];
 const round = v => Math.round(v * 1000) / 1000;
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
@@ -39,9 +40,10 @@ function createServer(data, gameInput, options = {}) {
   const interval = 1 / rate, map = game.map ? mapInput(game.map) : null;
   const rows = new Map(), tombstones = new Map(), clients = new Map(), watchers = new Map(), events = [];
   let revision = 1, ord = 0, evSeq = 0, timer = null, soon = null, paused = false;
-  for (const [key, value] of rowsOf(data)) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
+  const replay = options.replay === true;
+  for (const [key, value] of rowsOf(data, { replay })) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
   const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
-  const world = createWorld(dataOf(entries()), game, { replicated: true, playbooks: options.playbooks === true });
+  const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true });
   if (world.model.branch.townbyte) rows.get("branch").value.townbyte = world.model.branch.townbyte;
   let committed = world.model;
 
@@ -86,7 +88,7 @@ function createServer(data, gameInput, options = {}) {
   // input against normalized defaults, so unrelated rows keep their original shape and compare-and-set revision.
   function syncWorld() {
     if (committed === world.model) return;
-    const before = splitRows(toState(committed)), after = splitRows(toState(world.model)), writes = new Map();
+    const before = splitRows(toState(committed), { replay }), after = splitRows(toState(world.model), { replay }), writes = new Map();
     for (const [key, value] of after) {
       if (key.startsWith("people/") && !rows.has(key)) continue;
       const old = before.get(key);
@@ -110,7 +112,7 @@ function createServer(data, gameInput, options = {}) {
     if (seq <= c.ack) return { seq, revision, duplicate: true };
     // Acknowledged whether it commits or not: the ack tells the client to stop predicting this transaction.
     c.ack = seq; later();
-    const { writes, emits } = applyOps(key => rows.get(key), request.ops);
+    const { writes, emits } = applyOps(key => rows.get(key), request.ops, { replay });
     for (const [key, value] of writes) if (value === null ? !rows.has(key) : same(rows.get(key)?.value, value)) writes.delete(key);
     if (writes.size) {
       // world.update validates the whole next state (normalize, script names) before it changes anything.
@@ -138,12 +140,13 @@ function createServer(data, gameInput, options = {}) {
       npcs.set(n.id, { json: JSON.stringify(rec), rec });
     }
     const economy = world.economy();
-    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, episodes: world.episodes(), changes: new Map(), movements: new Map() };
+    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, episodes: world.episodes?.() ?? null, changes: new Map(), movements: new Map() };
   }
   function delta(w, { npcs, economy, economyKey, production, episodes, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
-    if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval });
+    if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval,
+      ...(replay && { replay: true }) });
     if (full || revision > w.sent) {
       if (!changes.has(w.sent)) {
         const list = [], removed = [];
@@ -287,7 +290,10 @@ function createServer(data, gameInput, options = {}) {
       };
       const rpc = rpcServe(endpoint, {
         ...(options.subscribeGame && gameMethods(options.subscribeGame, as)),
-        [`/${SERVICE}/Transact`]: { handler: request => transact(as(request)) },
+        [`/${SERVICE}/Transact`]: { handler(request) {
+          if (replay) throw replayDenied();
+          return transact(as(request));
+        } },
         [`/${SERVICE}/Watch`]: {
           stream: true,
           handler(request, ctx) {

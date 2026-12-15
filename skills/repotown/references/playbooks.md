@@ -124,6 +124,31 @@ but leaves the tile. Accepted jobs retain their terms unless invalidated.
 Enrolled PRs still require valid reviews. If they stall, inspect the PR and
 assign a suitable playbook rather than bypassing the requirement.
 
+### Rehearse historical work
+
+In [GitHub replay](city.md#replay-a-github-window), the server sends a
+`replay:nudge` to the recorded actor **before** applying a log entry. The
+replay-only NPC script evaluates playbook queries and metric thresholds
+against the current town. For state changes the driver compares the current
+row with the next recorded state. For example, an open issue going to
+`closed` gives the recorded closer's `town.closeIssue` offer 20 extra priority
+points. The nudge cannot make a closed issue eligible for `town.code`.
+
+When the matching offer wins, the NPC performs a local operation: file or
+assign an issue, delegate it, open a linked draft, review, repair or comment.
+Replay also offers `town.closeIssue`, `town.reopenIssue`, `town.ready`
+and `town.merge` for the corresponding transitions. These playbooks are
+not assignable in normal simulations. A close uses the recorded reason
+when available; if GitHub doesn't identify the actor, only the log applies
+the change. `replay:choice` reports the action and playbook
+(`null` without a matching rule); `replay:attempt` reports whether it applied.
+These attempts do not run unrelated jobs, dispatch Actions or write to GitHub.
+
+The next `replay:activity` marks the recorded result. The server reconciles
+all changed rows, even if the NPC couldn't act. For example, a failed check
+can block the NPC's merge attempt, but the recorded merge still arrives
+without manufacturing a successful check.
+
 ### Lock NPC behavior
 
 Decide whether players should **change the rules** or **observe the results**.

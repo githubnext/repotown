@@ -1,7 +1,7 @@
 // The replicated document: a repository state stored as keyed rows, and the transaction ops both the server (to
 // commit) and clients (to predict) apply. A row is one issue, pull request, run, agent, person or flow, plus three
 // singletons: "repo" ({ name, host, stars }), "branch" and "events". Keys are "features/<id>", "issues/<id>", "pulls/<id>", "runs/<id>",
-// "deployments/<id>", "releases/<id>", "agents/<id>", "dependencies/<id>", "codeScanning/<id>", "memories/<branch>", "queues/<id>", "people/<id>" and "flows/<from>><to>". Ops:
+// "deployments/<id>", "releases/<id>", "agents/<id>", "dependencies/<id>", "codeScanning/<id>", "advisories/<id>", "memories/<branch>", "queues/<id>", "people/<id>" and "flows/<from>><to>". Ops:
 //   { op: "put", key, value, rev? }     create or replace a row
 //   { op: "merge", key, value, rev? }   JSON Merge Patch (RFC 7386) an existing row; null removes a field
 //   { op: "delete", key, rev? }         remove a row (idempotent)
@@ -11,13 +11,13 @@ import { fail, isObject } from "../util.js";
 import { normalize } from "../model.js";
 import { Code, CityError } from "./rpc.js";
 
-const COLLECTIONS = ["features", "issues", "pulls", "runs", "deployments", "releases", "agents", "dependencies", "codeScanning", "memories", "queues", "people", "flows"];
+const COLLECTIONS = ["features", "issues", "pulls", "runs", "deployments", "releases", "agents", "dependencies", "codeScanning", "advisories", "memories", "queues", "people", "flows"];
 const SINGLETONS = ["repo", "branch", "events"];
-const COLLECTION = { feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", memory: "memories", queue: "queues", person: "people" };
+const COLLECTION = { feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", advisory: "advisories", memory: "memories", queue: "queues", person: "people" };
 const MAX_OPS = 4096, MAX_ID = 120;
 // Events each client raises itself; a world event with one of these names would reach other replicas as if local.
 const LOCAL_EVENTS = ["model:changed", "tx:rejected", "disconnected"];
-const KEY = /^(features|issues|pulls|runs|deployments|releases|agents|dependencies|codeScanning|memories|queues|people|flows)\/(.+)$/s;
+const KEY = /^(features|issues|pulls|runs|deployments|releases|agents|dependencies|codeScanning|advisories|memories|queues|people|flows)\/(.+)$/s;
 
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -49,9 +49,9 @@ function parseKey(key) {
 }
 
 /** Splits a repository state into rows: a Map of key -> JSON value in document order. Validates it first. */
-function rowsOf(data) {
+function rowsOf(data, options = {}) {
   normalize(data);
-  const rows = splitRows(data);
+  const rows = splitRows(data, options);
   for (const [key, value] of rows) rows.set(key, clone(value));
   return rows;
 }
@@ -63,18 +63,21 @@ function repoFields(value) {
 }
 
 /** Also used for states exported from an already validated simulation model. */
-function splitRows(data) {
+function splitRows(data, { replay = false } = {}) {
   const rows = new Map();
   rows.set("repo", repoFields(data));
   rows.set("branch", data.branch ?? {});
   rows.set("events", data.events ?? []);
-  for (const c of COLLECTIONS) for (const item of data[c] || []) rows.set(keyOf(c, item), item);
+  for (const c of COLLECTIONS) {
+    if (c === "advisories" && !replay) continue;
+    for (const item of data[c] || []) rows.set(keyOf(c, item), item);
+  }
   return rows;
 }
 
 /** Joins rows (an iterable of [key, value] in document order) back into a repository state. */
 function dataOf(entries) {
-  const data = { features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], memories: [], queues: [], people: [], flows: [] };
+  const data = { features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], queues: [], people: [], flows: [] };
   for (const [key, value] of entries) {
     if (key === "repo") Object.assign(data, repoFields(value));
     else if (key === "branch") data.branch = value;
@@ -107,7 +110,7 @@ function shape(where, value) {
  * Applies a transaction's ops to a read view. get(key) returns { value, rev } or undefined. Returns
  * { writes: Map key -> value (null deletes), emits } without mutating anything; throws a CityError (all or nothing).
  */
-function applyOps(get, ops) {
+function applyOps(get, ops, { replay = false } = {}) {
   if (!Array.isArray(ops)) reject(Code.INVALID_ARGUMENT, "ops must be an array");
   if (ops.length > MAX_OPS) reject(Code.INVALID_ARGUMENT, `a transaction holds at most ${MAX_OPS} ops`);
   const writes = new Map(), emits = [];
@@ -122,6 +125,7 @@ function applyOps(get, ops) {
       return;
     }
     const where = parseKey(op.key);
+    if (where.collection === "advisories" && !replay) reject(Code.PERMISSION_DENIED, "advisory rows are replay-only");
     if (op.rev != null) {
       if (!Number.isSafeInteger(op.rev) || op.rev < 0) reject(Code.INVALID_ARGUMENT, `ops[${i}] rev must be a non-negative integer`);
       const rev = get(op.key)?.rev ?? 0;
