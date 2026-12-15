@@ -375,6 +375,29 @@ test("authored TownByte heads are attached only to the assigned lesson PR", () =
   assert.equal(world.model.byId.get(other).files, undefined);
 });
 
+test("a PR inspector review hands the lesson to Mona only while the player approves", () => {
+  const [first] = createLevels([{ ...levels[0], events: ["task", "review"] }], { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(first.config.data, first.config.game);
+  const mission = playLevel(first, world, () => {});
+  for (let i = 0; i < 62; i++) world.step();
+  mission.action().run();
+  for (let i = 0; i < 600 && !mission.action().play; i++) world.step();
+  const id = mission.action().play;
+  world.approve(id, "You");
+  for (let i = 0; i < 5; i++) world.step();
+  assert.equal(mission.busy, true);
+  world.requestChanges(id, "You", "Please check the edges.");
+  world.comment(id, "Both sides.", "You");
+  for (let i = 0; i < 300; i++) world.step();
+  assert.equal(world.resolve(id).review, "changes");
+  assert.equal(mission.action().play, id);
+  assert.equal(first.complete, false);
+  world.approve(id, "You");
+  for (let i = 0; i < 300 && !first.complete; i++) world.step();
+  assert.equal(first.complete, true);
+  assert.equal(world.resolve(id).state, "merged");
+});
+
 test("a player merge cannot substitute for Mona's review and merge", () => {
   const [first] = createLevels([{ ...levels[0], events: ["task", "mona-merge"] }], { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);

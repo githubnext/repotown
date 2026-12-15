@@ -1567,8 +1567,8 @@ The world adds:
   issue in place (keys left out keep their value; `state` is `open` or
   `closed`; a new `about` replaces its `about` flow) and returns the changed
   keys, `[]` when nothing changed.
-- `comment(id, body, by)` posts to an open or closed issue (up to 4,000
-  characters) or an open or draft pull request (one line, up to 80 characters).
+- `comment(id, body, by)` posts up to 4,000 characters to an open or closed
+  issue or an open or draft pull request without changing the review verdict.
   It returns `false` for a blank message or unavailable target. A successful
   post emits `comment:added` and can trigger `issue_comment` workflows.
 - `episodes()`: in a simulation or replica, returns a cached, read-only
@@ -1584,7 +1584,8 @@ The world adds:
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
   `null` when the game turns it off.
 - Developer actions on [floors](#features-and-floors). Each throws on an
-  unknown id and returns `false` (or `""`) when it does not apply: `approve(id, by)`, `requestChanges(id, by)`,
+  unknown id and returns `false` (or `""`) when it does not apply: `approve(id, by, body)`, `requestChanges(id, by, body)`
+  (optional review text up to 4,000 characters),
   `repair(id, producer, by)` (redraws the floor's health from the producer's
   distribution and keeps the better value), `merge(id, by)` (only a ready
   floor), `markReady(id, by)` (draft to open) and `build(feature, producer,
@@ -1594,6 +1595,12 @@ The world adds:
   person. On a draft, `api.edit(id, files)` replaces the proposed files;
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.
+
+  In a local simulation, review a PR from Simulator, Files or Details.
+  **Approve** records a verdict, not a merge. In player-review lessons it
+  asks Mona to merge the assigned PR. **Request changes** blocks that merge
+  until approval; **Comment** leaves the verdict alone. Drafts accept only
+  comments. The PR timeline retains the last 12 entries, including review text.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
   unknown id, returns `false` when the dependency is already healthy and emits

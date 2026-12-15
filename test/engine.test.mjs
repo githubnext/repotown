@@ -1466,6 +1466,27 @@ test("issue descriptions preserve Markdown and the timeline follows the issue th
   assert.equal(reopened.model.byId.get(id).body, "");
 });
 
+test("PR feedback survives save and comments leave the review verdict alone", () => {
+  const world = C.createWorld({ pulls: [{ id: "p", state: "draft", checks: "failure" }] });
+  const comments = [], verdicts = [];
+  world.on("comment:added", e => comments.push(e.text));
+  world.on("pull:reviewed", e => verdicts.push(e.verdict));
+  assert.equal(world.approve("p", "You"), false);
+  assert.equal(world.comment("p", "Still working?", "You"), true);
+  world.markReady("p");
+  const feedback = `Check the boundary:\n${"x".repeat(100)}`;
+  assert.ok(world.requestChanges("p", "You", feedback));
+  assert.ok(world.comment("p", "See the last frame.", "You"));
+  assert.equal(world.resolve("p").review, "changes");
+  assert.ok(world.approve("p", "You", "Looks good."));
+  world.step();
+  const saved = C.createWorld(C.toState(world.model)).resolve("p");
+  assert.deepEqual(comments, ["Still working?", "See the last frame."]);
+  assert.deepEqual(verdicts, ["changes", "approved"]);
+  assert.deepEqual(saved.timeline.map(entry => entry.body), [comments[0], feedback, comments[1], "Looks good."]);
+  assert.deepEqual([saved.review, saved.checks, saved.state], ["approved", "failure", "open"]);
+});
+
 test("issue comments keep Markdown in saved activity and fire issue_comment without editing the issue", () => {
   const world = C.createWorld({ issues: [{ id: "i", state: "closed", body: "Unchanged" }],
     agents: [{ id: "a", engine: "copilot", workflow: { on: "issue_comment", outputs: ["noop"] } }] }, { seed: 1 });
