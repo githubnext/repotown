@@ -3,7 +3,7 @@
 // Data and clients choose scripts by name and never supply code.
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
-import { agentLoop } from "./playbooks/coding.js";
+import { agentLoop, copilotPullBody } from "./playbooks/coding.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -145,7 +145,7 @@ function* coder(npc, api) {
     for (const phase of agentLoop) {
       npc.memory.phase = phase;
       if (phase === "edit") {
-        pr = mine() ? api.code(issueId, npc.memory.files && api.get(HALL).files) : "";
+        pr = mine() ? api.code(issueId, npc.person.avatar === "copilot" ? copilotPullBody : "", npc.memory.files && api.get(HALL).files) : "";
         if (!pr) break;
         npc.memory.editing = pr;
       }

@@ -318,6 +318,18 @@ When changing the public `contributes` contract, update the
 4. Update the relevant manual in this skill. Put breaking changes and
    migrations under Unreleased in the checkout's `release-notes.md`.
 
+In `cityTest` browser tests, pass JavaScript functions to `evaluate`, never
+script strings. The callback runs in Chrome with the current `window` as its
+first argument. Pass JSON fixture values explicitly after the callback;
+Node variables and imports are not captured. For example:
+
+```js
+const label = await evaluate(async ({ town, frames2 }, id) => {
+  await frames2();
+  return town.viewer.model.byId.get(id)?.label;
+}, issueId);
+```
+
 To share a patch, propose an upstream pull request from your branch or fork.
 Include the player task, the behavior that changed, and the smallest way to
 verify it. If you have feedback rather than a patch, use

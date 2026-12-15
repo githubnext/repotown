@@ -1267,6 +1267,7 @@ test("an issue assigned to a coding agent summons its NPC, who opens a draft pul
   run(world, 1);
   assert.equal(world.model.people.length, 2, "issues assigned in the initial data summon no one");
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
+  assert.deepEqual(world.model.byId.get(id).timeline.map(e => e.text), ["Mona opened this issue", "Mona assigned Copilot"]);
   run(world, 0.1);
   const agent = world.model.people.find(p => p.avatar === "copilot");
   assert.deepEqual([agent.label, agent.visits, agent.script], ["Copilot coding agent", [id], "coder"]);
@@ -1276,6 +1277,8 @@ test("an issue assigned to a coding agent summons its NPC, who opens a draft pul
   run(world, 40);
   const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === id);
   assert.deepEqual([pr.label, pr.state, pr.author], ["Add dark mode", "open", "copilot"], "it built a pull request that closes the issue and marked it ready");
+  assert.equal(pr.body, "**I'm working on this issue.**");
+  assert.equal(C.createWorld(C.toState(world.model)).model.byId.get(pr.id).body, pr.body);
   const lot = world.plan.lots.get(pr.id), plot = world.plan.lots.get(id);
   assert.ok(Math.max(Math.abs(lot.bx - plot.bx), Math.abs(lot.bz - plot.bz)) <= 1, "the pull request stands beside the issue's plot");
   assert.equal(world.model.byId.has(agent.id), false, "the agent left");
@@ -1411,6 +1414,7 @@ test("assigning an existing issue to an engine summons one coding agent, who bui
   run(world, 40);
   const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === "i2");
   assert.deepEqual([pr.feature, pr.author], ["f", "claude"]);
+  assert.equal(pr.body, "", "other engines do not inherit Copilot's description");
   assert.equal(world.model.people.some(p => p.script === "coder"), false);
   assert.throws(() => world.code("i1", "octocat"), /producer/);
   assert.throws(() => world.code("nope"), /unknown issue/);
@@ -1533,6 +1537,19 @@ test("PR feedback survives save and comments leave the review verdict alone", ()
   assert.deepEqual(verdicts, ["changes", "approved"]);
   assert.deepEqual(saved.timeline.map(entry => entry.body), [comments[0], feedback, comments[1], "Looks good."]);
   assert.deepEqual([saved.review, saved.checks, saved.state], ["approved", "failure", "open"]);
+});
+
+test("issue assignments and removals appear once in the saved timeline", () => {
+  const world = C.createWorld({ issues: [{ id: "i" }] }, { seed: 1 });
+  world.editIssue("i", { assignee: "copilot" }, "Mona");
+  world.editIssue("i", { assignee: "copilot" }, "Mona");
+  world.editIssue("i", { assignee: "ducky", title: "New title" }, "Mona");
+  world.editIssue("i", { assignee: "" }, "Mona");
+  const saved = C.createWorld(C.toState(world.model));
+  assert.deepEqual(saved.model.byId.get("i").timeline.map(e => e.text), [
+    "Mona assigned Copilot", "Mona edited this issue (title)", "Mona unassigned Copilot",
+    "Mona assigned Ducky", "Mona unassigned Ducky",
+  ]);
 });
 
 test("issue comments keep Markdown in saved activity and fire issue_comment without editing the issue", () => {

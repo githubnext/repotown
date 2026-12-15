@@ -249,7 +249,7 @@ function createWorld(state, gameInput, options = {}) {
       markReady: ref => workflows.markReady(idOf(ref), n.person.label),
       build: ref => workflows.build(idOf(ref), n.person.avatar, n.person.label),
       // Coding agents (see the coder script): open a draft pull request that closes an issue, and leave the city.
-      code: (ref, baseFiles) => workflows.code(idOf(ref), n.person.avatar, n.person.label, null, baseFiles),
+      code: (ref, body, baseFiles) => workflows.code(idOf(ref), n.person.avatar, n.person.label, null, body, baseFiles),
       edit: (ref, files) => workflows.editPull(idOf(ref), files, n.person.label),
       leave: () => workflows.leave(n.id),
       waitFor(type, filter) {
@@ -811,9 +811,9 @@ function createWorld(state, gameInput, options = {}) {
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       awaitsAdoption: economy.awaitsAdoption,
-      submit: (id, producer, by, work, checks, debtPlan, size) => workflows.code(id, producer, by, {
+      submit: (id, producer, by, work, checks, debtPlan, size, body) => workflows.code(id, producer, by, {
         debtPlan, base: model.branch.label, work, checks, size,
-      }),
+      }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);
   }
