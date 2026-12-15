@@ -74,7 +74,7 @@ cityTest("an NPC edit raises the same draft's WebGL beams without moving its fou
 cityTest("Selection highlights the factory surface without painting the road", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, frames2, document }) => {
     const v = town.viewer;
-    const factory = v.model.entities.find(e => e.kind === "agent" && v.layout.lots.get(e.id)?.slot === 3);
+    const factory = v.model.entities.find(e => e.kind === "agent" && v.layout.lots.get(e.id)?.slot === 2);
     v.select(factory.id);
     v.focus(factory.id);
     await frames2();
@@ -84,7 +84,7 @@ cityTest("Selection highlights the factory surface without painting the road", a
       const ctx = document.createElement("canvas").getContext("2d");
       const scale = image.width / v.el.querySelector(".ccity-gl").clientWidth;
       const { zoom, pitch } = v.camera();
-      const offset = zoom * scale * 0.8 * Math.sin(pitch * Math.PI / 180);
+      const offset = zoom * scale * 1.1 * Math.sin(pitch * Math.PI / 180);
       return [-1, 1].map(side => {
         ctx.drawImage(image, image.width / 2 - 6, image.height / 2 + side * offset - 6, 12, 12, 0, 0, 12, 12);
         return ctx.canvas.toDataURL();

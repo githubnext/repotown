@@ -375,7 +375,9 @@ cityTest("Edit with an Agent opens an editable workflow prompt and builds a near
       const lab = v.model.entities.find(e => e.lab);
       const from = v.layout.lots.get("docs"), to = v.layout.lots.get(lab.id);
       out.prompt = lab.sessionPrompt;
-      out.distance = Math.hypot(from.x - to.x, from.z - to.z);
+      // A workflow occupies a 2x1 lot, so measure from its nearer tile.
+      const tiles = from.wide ? [from.x - 0.5, from.x + 0.5] : [from.x];
+      out.distance = Math.min(...tiles.map(x => Math.hypot(x - to.x, from.z - to.z)));
       return out;
     } finally { v.destroy(); box.remove(); }
   });

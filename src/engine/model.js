@@ -265,11 +265,14 @@ function normalize(input, previous = null) {
     if (!Number.isInteger(memory) || memory < 0 || memory > MAX_MEMORY) fail(`${where}: memory must be an integer from 0 to ${MAX_MEMORY}`);
     const sessionPrompt = o.lab === true && o.sessionPrompt != null ? defineSessionPrompt(o.sessionPrompt) : "";
     const pending = sessionPrompt && o.status === "pending";
+    if (o.threat != null && typeof o.threat !== "boolean") fail(`${where}: threat must be a boolean`);
     if (pending && o.queuePosition != null && (!Number.isSafeInteger(o.queuePosition) || o.queuePosition < 1))
       fail(`${where}: queuePosition must be a positive integer`);
     add({ id, kind: "agent", label: text(o.name, `${where} name`) || id, engine: workflow.engine ?? oneOf(o.engine, ENGINES, `${where} engine`),
       state: pending ? "pending" : oneOf(o.status ?? "idle", STATES.agent, `${where} status`), for: o.for == null ? "" : String(o.for), url: link(o.url, `${where} url`),
       workflow, memory, farm: isFarm(workflow, o.lab), ...(o.lab === true ? { lab: true } : {}),
+      // Threat detection blocked the run's safe outputs, which fails the run.
+      ...(o.threat && o.status === "failure" && o.lab !== true ? { threat: true } : {}),
       ...(o.dispatchRole != null ? { dispatchRole: oneOf(o.dispatchRole, ["orchestrator", "worker"], `${where} dispatchRole`) } : {}),
       ...(sessionPrompt ? { sessionPrompt, sessionHistory: defineSessionHistory(o.sessionHistory),
         sessionAic: credits(o.sessionAic ?? 0, `${where} sessionAic`, true) } : {}), ...github(o, where) });

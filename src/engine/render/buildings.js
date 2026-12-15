@@ -13,27 +13,163 @@ import { ATLAS_SLOTS, signOf } from "./atlas.js";
 // Output docks share the east edge: dock i of n spans this z range.
 const dockSpan = (i, n, z) => { const w = 0.8 / Math.max(n, 1); return [z - 0.4 + i * w + 0.015, z - 0.4 + (i + 1) * w - 0.015]; };
 
-// The barn ridge supports the usual tool units; the schedule clock sits over the grain silo.
-function farm({ T, solid: g, c }, x, z, t0) {
-  const trim = c([0.97, 0.91, 0.76]), barn = c([0.76, 0.19, 0.12]);
-  box(g, x - 0.42, 0, z - 0.42, x + 0.42, 0.06, z + 0.42, c(mix(T.park, T.ok, 0.32)), t0);
-  box(g, x - 0.21, 0.06, z - 0.26, x + 0.21, 0.32, z + 0.12, barn, t0);
-  gable(g, x - 0.23, z - 0.28, x + 0.23, z + 0.14, 0.32, 0.44, c(T.roof), t0);
-  box(g, x - 0.11, 0.06, z + 0.12, x + 0.11, 0.29, z + 0.13, trim, t0);
-  box(g, x - 0.09, 0.06, z + 0.13, x + 0.09, 0.27, z + 0.14, barn, t0);
-  for (const dx of [-0.09, 0.09]) beam(g, [x - dx, 0.07, z + 0.145], [x + dx, 0.26, z + 0.145], 0.022, trim, t0);
-  ring(g, x - 0.31, z, 0, 0.1, 0.06, 0.74, trim, t0, 12);
-  pyramid(g, x - 0.31, z, 0.105, 0.74, 0.89, barn, t0);
-  for (let i = 0; i < 5; i++) {
-    const px = x - 0.18 + i * 0.09;
-    box(g, px - 0.032, 0.06, z + 0.17, px + 0.032, 0.12, z + 0.4, c(i % 2 ? T.ok : T.warn), t0);
+// An agentic workflow is a 2 x 1 building (see layout); its lot sits midway between the tiles. The west tile is the
+// sandbox: a glass greenhouse with the agent's avatar inside. The east tile is threat detection: every safe output
+// rides a conveyor through an X-ray machine before it reaches its dock, and a blocked one drops into the quarantine
+// cage. A factory has a steel and glass lab with a cargo gantry scanner; a farm (a daily improver) has a gabled
+// glasshouse with a produce tunnel.
+const WEST = -0.5, EAST = 0.5;
+const WHITE = [0.95, 0.95, 0.93], STEEL = [0.72, 0.76, 0.8], WOOD = [0.55, 0.38, 0.22], GRASS = [0.36, 0.55, 0.3], BARN = [0.76, 0.19, 0.12];
+const GREENHOUSE = { x0: -0.36, x1: 0.3, lab: { z: 0.32, h: 0.32 }, farm: { z: 0.3, eaves: 0.24, ridge: 0.44 } };
+// The agent's avatar stands on a pad inside the glass, never above the roof.
+const AVATAR = { x: -0.03, y: 0.2, size: 0.1 };
+// The status mast between the tiles carries the state light and the dispatch role.
+const MAST = { x: 0, z: -0.14, top: 0.66 };
+// The X-ray machines, relative to the east tile's centre: a factory's gantry arch, a farm's tunnel. Each has a beam,
+// a roof (top, where the alarm sits), the operator's monitor (x, z, y) and the quarantine cage (x, z).
+const XRAY = {
+  gantry: { x0: -0.12, x1: -0.04, y0: 0.06, y1: 0.46, w: 0.17, top: 0.54, monitor: [0.06, 0.32, 0.12], cage: [0.08, -0.3] },
+  tunnel: { x0: -0.22, x1: 0.06, y0: 0.12, y1: 0.22, w: 0.1, top: 0.3, monitor: [-0.2, 0.32, 0.16], cage: [0.12, -0.27] },
+};
+// One tool unit per tool: on the lab's rooftop rack or along the glasshouse ridge.
+function toolSpots(e, x, z, n) {
+  const ax = x + WEST, { lab, farm } = GREENHOUSE;
+  const [x0, x1, y, tz] = e.farm ? [ax + GREENHOUSE.x0 + 0.1, ax + GREENHOUSE.x1 - 0.1, farm.ridge + 0.016, z] : [ax - 0.22, ax + 0.16, lab.h + 0.1, z - 0.24];
+  return Array.from({ length: n }, (_, i) => [n === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1), y, tz]);
+}
+function toolUnits({ T, solid: g, c }, spots, t0) {
+  for (const [px, y, pz] of spots) {
+    box(g, px - 0.03, y, pz - 0.03, px + 0.03, y + 0.06, pz + 0.03, c(mix(T.roof, T.fg, 0.15)), t0, c(T.roof));
+    box(g, px - 0.007, y + 0.06, pz - 0.007, px + 0.007, y + 0.12, pz + 0.007, c(mix(T.fg, T.bg, 0.35)), t0);
   }
 }
+// The factory greenhouse: a flat steel and glass hall with a purple rim, seed benches and a raised glass lantern.
+function labHouse(ctx, ax, z, rim, t0) {
+  const { T, solid: g, c } = ctx, { z: d, h } = GREENHOUSE.lab, steel = c(mix(STEEL, T.building, 0.35));
+  const x0 = ax + GREENHOUSE.x0, x1 = ax + GREENHOUSE.x1, z0 = z - d, z1 = z + d;
+  box(g, x0, 0.04, z0, x1, 0.05, z1, c(mix(T.road, T.fg, 0.18)), t0);
+  for (const bz of [z - 0.22, z + 0.2]) {
+    box(g, x0 + 0.06, 0.04, bz - 0.05, x1 - 0.06, 0.1, bz + 0.05, c(mix(T.building, T.fg, 0.1)), t0);
+    for (let i = 0; i < 6; i++) box(g, x0 + 0.1 + i * 0.09, 0.1, bz - 0.025, x0 + 0.13 + i * 0.09, 0.13, bz + 0.025, c(mix(T.ok, GRASS, 0.3), 1, 0.2), t0);
+  }
+  for (let i = 0; i <= 4; i++) {
+    const x = x0 + ((x1 - x0) * i) / 4;
+    for (const zz of [z0, z1]) box(g, x - 0.008, 0.04, zz - 0.008, x + 0.008, h, zz + 0.008, steel, t0);
+  }
+  for (const zz of [z0 + 0.16, z, z1 - 0.16]) for (const x of [x0, x1]) box(g, x - 0.008, 0.04, zz - 0.008, x + 0.008, h, zz + 0.008, steel, t0);
+  for (const [a, b] of [[[x0, z0], [x1, z0]], [[x0, z1], [x1, z1]], [[x0, z0], [x0, z1]], [[x1, z0], [x1, z1]]]) bar(g, a[0], a[1], b[0], b[1], 0.016, h - 0.01, h + 0.01, rim, t0);
+  const lx0 = ax - 0.22, lx1 = ax + 0.16, lz0 = z - 0.14, lz1 = z + 0.14;
+  for (const [x, zz] of [[lx0, lz0], [lx1, lz0], [lx1, lz1], [lx0, lz1]]) box(g, x - 0.007, h, zz - 0.007, x + 0.007, h + 0.1, zz + 0.007, steel, t0);
+  box(g, lx0 - 0.06, h + 0.09, z - 0.28, lx1 + 0.06, h + 0.1, z - 0.2, steel, t0);
+}
+// The farm greenhouse: a gabled glasshouse with a white frame, a purple ridge, crop beds and a schedule clock.
+function farmHouse(ctx, ax, z, rim, t0) {
+  const { T, solid: g, c } = ctx, { z: d, eaves: h, ridge } = GREENHOUSE.farm, frame = c(WHITE);
+  const x0 = ax + GREENHOUSE.x0, x1 = ax + GREENHOUSE.x1, z0 = z - d, z1 = z + d;
+  box(g, x0 - 0.02, 0.04, z0 - 0.02, x1 + 0.02, 0.07, z1 + 0.02, c(mix(WOOD, T.building, 0.35)), t0);
+  for (const bz of [z - 0.19, z + 0.19]) {
+    box(g, x0 + 0.04, 0.07, bz - 0.07, x1 - 0.04, 0.1, bz + 0.07, c(mix(WOOD, T.bg, 0.35)), t0);
+    for (let i = 0; i < 6; i++) for (const dz of [-0.035, 0.035]) {
+      const px = x0 + 0.08 + i * 0.1;
+      box(g, px - 0.02, 0.1, bz + dz - 0.02, px + 0.02, 0.15, bz + dz + 0.02, c(mix(T.ok, GRASS, 0.35), 1, 0.2), t0);
+    }
+  }
+  for (let i = 0; i <= 5; i++) {
+    const x = x0 + ((x1 - x0) * i) / 5;
+    for (const zz of [z0, z1]) box(g, x - 0.007, 0.07, zz - 0.007, x + 0.007, h, zz + 0.007, frame, t0);
+    for (const s of [z0, z1]) quad(g, [x - 0.007, h, s], [x + 0.007, h, s], [x + 0.007, ridge, z], [x - 0.007, ridge, z], frame, t0, [x, 0, z]);
+  }
+  for (const zz of [z0, z1]) bar(g, x0, zz, x1, zz, 0.012, h - 0.008, h + 0.008, frame, t0);
+  bar(g, x0, z, x1, z, 0.022, ridge - 0.004, ridge + 0.016, rim, t0);
+  for (const x of [x0, x1]) box(g, x - 0.007, 0.07, z - 0.007, x + 0.007, ridge, z + 0.007, frame, t0);
+  const cx = x1 + 0.004, cy = 0.33;
+  box(g, cx, cy - 0.045, z - 0.045, cx + 0.004, cy + 0.045, z + 0.045, frame, t0);
+  box(g, cx + 0.004, cy - 0.004, z - 0.03, cx + 0.008, cy + 0.004, z, c(T.bg), t0);
+  box(g, cx + 0.004, cy, z - 0.004, cx + 0.008, cy + 0.035, z + 0.004, c(T.bg), t0);
+}
+// The quarantine cage for blocked outputs, fed by a diverter arm off the belt.
+function quarantine({ T, solid: g, c }, x, z, t0) {
+  const cage = c(T.warn, 1, 0.4);
+  box(g, x - 0.07, 0.04, z - 0.07, x + 0.07, 0.06, z + 0.07, c(mix(T.road, T.fg, 0.2)), t0);
+  for (const [px, pz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(g, x + px * 0.07 - 0.008, 0.04, z + pz * 0.07 - 0.008, x + px * 0.07 + 0.008, 0.2, z + pz * 0.07 + 0.008, cage, t0);
+  for (const y of [0.12, 0.2]) for (const [x0, z0, x1, z1] of [[-1, -1, 1, -1], [-1, 1, 1, 1], [-1, -1, -1, 1], [1, -1, 1, 1]]) {
+    bar(g, x + x0 * 0.07, z + z0 * 0.07, x + x1 * 0.07, z + z1 * 0.07, 0.006, y - 0.008, y, cage, t0);
+  }
+}
+// The operator's monitor faces the camera (+z) and shows a crate's X-ray: its outline and the agent's purple payload.
+function monitor({ T, solid: g, c }, x, z, y, housing, t0) {
+  box(g, x - 0.012, 0.04, z - 0.012, x + 0.012, y, z + 0.012, c(mix(T.fg, T.bg, 0.45)), t0);
+  box(g, x - 0.09, y, z - 0.015, x + 0.09, y + 0.12, z + 0.015, c(housing), t0);
+  box(g, x - 0.075, y + 0.012, z + 0.015, x + 0.075, y + 0.108, z + 0.018, c(mix(T.info, T.bg, 0.55), 1, 1), t0);
+  const s = c(mix(T.info, WHITE, 0.6), 1, 1), y0 = y + 0.03, y1 = y + 0.09;
+  for (const [x0, ya, x1, yb] of [[-0.04, y0, 0.04, y0 + 0.006], [-0.04, y1 - 0.006, 0.04, y1], [-0.04, y0, -0.034, y1], [0.034, y0, 0.04, y1]]) box(g, x + x0, ya, z + 0.018, x + x1, yb, z + 0.021, s, t0);
+  box(g, x - 0.018, y + 0.045, z + 0.018, x + 0.012, y + 0.075, z + 0.021, c(T.agent, 1, 1), t0);
+}
+// A cargo gantry: an arch over the belt with an emitter head, a detector column and a control booth.
+function gantry(ctx, bx, z, t0) {
+  const { T, solid: g, c } = ctx, body = mix(T.building, T.fg, 0.08), x = bx - 0.08, col = c(body);
+  for (const [z0, z1] of [[-0.24, -0.17], [0.17, 0.24]]) box(g, x - 0.04, 0.04, z + z0, x + 0.04, 0.5, z + z1, col, t0);
+  box(g, x - 0.05, 0.46, z - 0.25, x + 0.05, 0.54, z + 0.25, c(mix(body, T.fg, 0.1)), t0);
+  box(g, x - 0.035, 0.4, z - 0.05, x + 0.035, 0.46, z + 0.05, c(T.info, 1, 0.9), t0);
+  for (let i = 0; i < 6; i++) box(g, x - 0.02, 0.08 + i * 0.06, z + 0.165, x + 0.02, 0.12 + i * 0.06, z + 0.17, c(T.info, 1, 0.8), t0);
+  const cx = bx - 0.26, cz = z + 0.28;
+  box(g, cx - 0.1, 0.04, cz - 0.08, cx + 0.08, 0.24, cz + 0.1, c(body), t0, c(T.roof));
+  box(g, cx - 0.07, 0.13, cz + 0.1, cx + 0.05, 0.21, cz + 0.103, c(mix(T.info, T.bg, 0.6), 1, 0.5), t0);
+  const { monitor: [mx, mz, my], cage: [qx, qz] } = XRAY.gantry;
+  monitor(ctx, bx + mx, z + mz, my, mix(T.building, T.fg, 0.1), t0);
+  quarantine(ctx, bx + qx, z + qz, t0);
+  bar(g, bx + 0.04, z - 0.05, bx + 0.07, z - 0.22, 0.012, 0.13, 0.15, c(T.warn, 1, 0.4), t0);
+}
+// A produce tunnel: a barn-red housing over the belt with strip curtains, an emitter stripe and a viewing window.
+function tunnel(ctx, bx, z, t0) {
+  const { T, solid: g, c } = ctx, body = mix(BARN, T.building, 0.25), x0 = bx - 0.22, x1 = bx + 0.06, col = c(body), roof = c(mix(body, T.fg, 0.12));
+  box(g, x0, 0.04, z - 0.16, x1, 0.3, z - 0.1, col, t0, roof);
+  box(g, x0, 0.04, z + 0.1, x1, 0.1, z + 0.16, col, t0, roof);
+  box(g, x0, 0.22, z + 0.1, x1, 0.3, z + 0.16, col, t0, roof);
+  for (const x of [x0, bx - 0.06, x1]) box(g, x - 0.02, 0.1, z + 0.1, x + 0.02, 0.22, z + 0.16, col, t0, roof);
+  box(g, x0, 0.24, z - 0.1, x1, 0.3, z + 0.1, col, t0, roof);
+  for (const x of [x0, x1]) for (let i = 0; i < 5; i++) {
+    const zz = z - 0.09 + i * 0.04;
+    box(g, x - 0.004, 0.13, zz, x + 0.004, 0.24, zz + 0.03, c(mix(T.bg, T.road, 0.3)), t0);
+  }
+  for (const [y0, y1] of [[0.22, 0.3], [0.04, 0.1]]) box(g, bx - 0.08, y0, z + 0.16, bx - 0.04, y1, z + 0.165, c(T.info, 1, 1), t0);
+  const { monitor: [mx, mz, my], cage: [qx, qz] } = XRAY.tunnel;
+  monitor(ctx, bx + mx, z + mz, my, mix(WOOD, T.building, 0.3), t0);
+  quarantine(ctx, bx + qx, z + qz, t0);
+  bar(g, bx + 0.1, z - 0.05, bx + 0.12, z - 0.2, 0.012, 0.13, 0.15, c(T.warn, 1, 0.4), t0);
+}
+// The X-ray glow, brighter and pulsing while the workflow runs, with the scanned crate as a bright ghost.
+function xrayField({ T, alpha: a, c, time, still }, x, z, scan, running, t0) {
+  const on = running ? (still ? 0.8 : 0.6 + 0.4 * Math.sin(time * 6)) : 0.3;
+  box(a, x + scan.x0, scan.y0, z - scan.w, x + scan.x1, scan.y1, z + scan.w, c(T.info, 0.22 * on, 1), t0);
+  if (!running) return;
+  const p = still ? 0.5 : (time * 0.5) % 1, cx = x + scan.x0 + 0.03 + p * (scan.x1 - scan.x0 - 0.06);
+  box(a, cx - 0.035, 0.12, z - 0.035, cx + 0.035, 0.19, z + 0.035, c(mix(T.info, WHITE, 0.6), 0.55, 1), t0);
+}
+// Threat detection flagged the run's safe outputs: the beam turns red, the operator's monitor shows the flagged
+// payload, an alarm flashes on the machine's roof and the flagged crate sits locked in the quarantine cage. Nothing
+// reaches the docks.
+function threatAlarm({ T, solid: g, alpha: a, c, sprite, time, still }, x, z, scan, t0) {
+  const on = still ? 1 : 0.45 + 0.55 * Math.max(0, Math.sin(time * 7)), red = c(T.fail, 1, 1);
+  box(a, x + scan.x0, scan.y0, z - scan.w, x + scan.x1, scan.y1, z + scan.w, c(T.fail, 0.3 * on, 1), t0);
+  const [mx, mz, my] = scan.monitor;
+  box(g, x + mx - 0.075, my + 0.012, z + mz + 0.019, x + mx + 0.075, my + 0.108, z + mz + 0.022, c(mix(T.fail, T.bg, 0.5), 1, 1), t0);
+  box(g, x + mx - 0.03, my + 0.035, z + mz + 0.022, x + mx + 0.03, my + 0.085, z + mz + 0.025, c(T.fail, 1, on), t0);
+  const ax = x + (scan.x0 + scan.x1) / 2;
+  box(g, ax - 0.03, scan.top, z - 0.03, ax + 0.03, scan.top + 0.06, z + 0.03, c(T.fail, 1, on), t0);
+  box(a, ax - 0.07, scan.top, z - 0.07, ax + 0.07, scan.top + 0.1, z + 0.07, c(T.fail, 0.25 * on, 1), t0);
+  const [qx, qz] = scan.cage, cx = x + qx, cz = z + qz;
+  box(g, cx - 0.055, 0.06, cz - 0.055, cx + 0.055, 0.17, cz + 0.055, red, t0);
+  box(g, cx - 0.056, 0.105, cz - 0.015, cx + 0.056, 0.13, cz + 0.015, c(T.warn, 1, 1), t0);
+  box(a, cx - 0.085, 0.04, cz - 0.085, cx + 0.085, 0.24, cz + 0.085, c(T.fail, 0.25 * on, 1), t0);
+  sprite(ATLAS_SLOTS.indexOf("agent:threat"), cx, 0.4, cz, 0.08, t0);
+}
 
-// Agentic workflow memory, an addon on the factory's front (+z) side, which the default view faces. cache-memory is
-// a storage tank at the front-west corner whose liquid level is the stored entries; repo-memory is an archive of
-// commit slabs, one per entry, beside a git-branch rail. Both fill with e.memory, up to MAX_MEMORY.
-const MEMORY = { tank: { x: -0.31, z: 0.31, r: 0.085, y0: 0.06, y1: 0.5 }, archive: { x0: -0.17, x1: 0.05, z0: 0.32, z1: 0.41, base: 0.09, step: 0.045, rail: 0.1 } };
+// Agentic workflow memory, addons between the greenhouse and the X-ray machine, relative to the lot's centre. cache-memory
+// is a storage tank at the back whose liquid level is the stored entries, piped into the greenhouse; repo-memory is an
+// archive of commit slabs on the front (+z) side, which the default view faces, one per entry beside a git-branch rail.
+// Both fill with e.memory, up to MAX_MEMORY.
+const MEMORY = { tank: { x: 0.15, z: -0.3, r: 0.085, y0: 0.06, y1: 0.5 }, archive: { x0: -0.14, x1: 0.03, z0: 0.32, z1: 0.41, base: 0.09, step: 0.045, rail: 0.08 } };
 const hasTool = (wf, tool) => wf.tools.includes(tool);
 const memoryLevel = e => Math.max(0, Math.min(MAX_MEMORY, e.memory || 0)) / MAX_MEMORY;
 function memory(ctx, e, lot, wf, wall, t0) {
@@ -45,8 +181,8 @@ function memory(ctx, e, lot, wf, wall, t0) {
     ring(g, tx, tz, 0, k.r, fill, k.y1, shell, t0, 16);
     for (const y of [0.2, 0.36]) ring(g, tx, tz, k.r, k.r + 0.008, y, y + 0.015, c(T.roof), t0, 16);
     pyramid(g, tx, tz, k.r * 0.8, k.y1, k.y1 + 0.07, c(T.roof), t0);
-    // A pipe feeds the hall's wall.
-    box(g, tx + k.r - 0.01, 0.3, tz - 0.06, x - 0.22, 0.33, tz - 0.035, c(mix(T.fg, T.bg, 0.35)), t0);
+    // A pipe feeds the greenhouse's east wall.
+    box(g, x + WEST + GREENHOUSE.x1, 0.28, tz - 0.0125, tx - k.r + 0.01, 0.31, tz + 0.0125, c(mix(T.fg, T.bg, 0.35)), t0);
   }
   if (hasTool(wf, "repo-memory")) {
     const a = MEMORY.archive, n = Math.round(memoryLevel(e) * MAX_MEMORY), zc = z + (a.z0 + a.z1) / 2;
@@ -335,8 +471,9 @@ const STRUCTURES = {
     const door = e.state === "running" ? c(T.run, 1, 1) : c(mix(wall, T.bg, 0.5));
     box(g, x - 0.2, 0, z + 0.34, x + 0.04, 0.2, z + 0.35, door, t0);
   },
-  // An agent factory shows its workflow: the trigger intake on the west side (WHEN), one rooftop unit per tool (DO)
-  // and one loading dock per safe output on the east side (THEN).
+  // An agentic workflow is a 2 x 1 building that reads left to right: the trigger intake on the greenhouse's west
+  // wall (WHEN), the agent sandboxed in the greenhouse with one unit per tool (DO), and the X-ray machine that
+  // inspects every safe output before it reaches its dock on the east side (THEN). A lab keeps a 1 x 1 glass tower.
   agent(ctx, e, lot, t0) {
     const { T, solid: g, c } = ctx, x = lot.x, z = lot.z, wf = e.workflow || DEFAULT_WORKFLOW;
     if (e.lab) {
@@ -349,56 +486,37 @@ const STRUCTURES = {
       pyramid(g, x, z, 0.22, 0.84, 1.04, c(T.roof), t0);
       return;
     }
-    const wall = e.state === "idle" ? mix(T.building, T.bg, 0.2) : T.building, tone = TRIGGERS[wf.on][2];
-    if (e.farm) farm(ctx, x, z, t0);
-    else {
-      box(g, x - 0.42, 0, z - 0.42, x + 0.42, 0.06, z + 0.42, c(mix(T.road, T.fg, 0.08)), t0);
-      box(g, x - 0.22, 0.06, z - 0.3, x + 0.22, 0.42, z + 0.3, c(wall), t0, c(T.roof));
-      box(g, x - 0.221, 0.3, z - 0.301, x + 0.221, 0.35, z + 0.301, c(T.agent, 1, e.state === "running" ? 0.9 : 0.35), t0);
-      // Conveyor from the intake through the hall to the docks.
-      box(g, x - 0.4, 0.06, z - 0.05, x + 0.4, 0.09, z + 0.05, c(mix(T.road, T.fg, 0.25)), t0);
-    }
-    const intake = c(mix(T[tone], wall, 0.35)), glow = c(T[tone], 1, 0.6);
-    if (wf.on === "schedule") {
-      if (!e.farm) {
-        box(g, x - 0.38, 0.06, z - 0.1, x - 0.24, 0.86, z + 0.1, intake, t0, c(T.roof));
-        box(g, x - 0.381, 0.62, z - 0.07, x - 0.379, 0.78, z + 0.07, glow, t0);
-        pyramid(g, x - 0.31, z, 0.09, 0.86, 1.0, c(T.roof), t0);
-      }
-    } else if (wf.on === "workflow_dispatch") {
-      box(g, x - 0.4, 0.06, z - 0.14, x - 0.24, 0.2, z + 0.14, intake, t0);
-      box(g, x - 0.36, 0.2, z - 0.08, x - 0.28, 0.27, z + 0.08, glow, t0);
-    } else if (wf.on === "issue_comment") {
-      box(g, x - 0.38, 0.06, z - 0.12, x - 0.24, 0.3, z + 0.12, intake, t0, c(T.roof));
-      box(g, x - 0.32, 0.3, z - 0.012, x - 0.3, 0.72, z + 0.012, c(mix(T.fg, T.bg, 0.3)), t0);
-      box(g, x - 0.35, 0.68, z - 0.04, x - 0.27, 0.75, z + 0.04, glow, t0);
-    } else {
-      // A hopper: issues, pull requests and pushes are loaded in from the street.
-      box(g, x - 0.38, 0.06, z - 0.1, x - 0.24, 0.36, z + 0.1, intake, t0);
-      box(g, x - 0.42, 0.36, z - 0.16, x - 0.2, 0.46, z + 0.16, glow, t0);
-    }
-    wf.tools.forEach((_tool, i) => {
-      const n = wf.tools.length, px = x - 0.16 + (n === 1 ? 0.16 : (0.32 * i) / (n - 1)), h = 0.1 + 0.04 * (i % 2);
-      box(g, px - 0.045, 0.42, z - 0.12, px + 0.045, 0.42 + h, z - 0.02, c(mix(T.roof, T.fg, 0.15)), t0, c(T.roof));
-      box(g, px - 0.012, 0.42 + h, z - 0.08, px + 0.012, 0.42 + h + 0.12, z - 0.056, c(mix(T.fg, T.bg, 0.35)), t0);
-    });
+    const ax = x + WEST, bx = x + EAST, wall = e.state === "idle" ? mix(T.building, T.bg, 0.2) : T.building, tone = TRIGGERS[wf.on][2];
+    const rim = c(T.agent, 1, e.state === "running" ? 0.9 : 0.35);
+    box(g, ax - 0.46, 0, z - 0.44, bx + 0.46, 0.04, z + 0.44, c(e.farm ? mix(GRASS, T.road, 0.3) : mix(T.road, T.fg, 0.08)), t0);
+    (e.farm ? farmHouse : labHouse)(ctx, ax, z, rim, t0);
+    toolUnits(ctx, toolSpots(e, x, z, wf.tools.length), t0);
+    // The trigger intake on the west wall, in the trigger's tone.
+    box(g, ax - 0.44, 0.04, z - 0.09, ax + GREENHOUSE.x0, 0.18, z + 0.09, c(mix(T[tone], wall, 0.35)), t0, c(T.roof));
+    box(g, ax - 0.445, 0.1, z - 0.05, ax - 0.44, 0.15, z + 0.05, c(T[tone], 1, 0.6), t0);
+    // The belt leaves the sandbox through a sealed purple hatch, crosses the scanner and feeds every dock.
+    const belt = c(mix(T.bg, T.road, 0.4)), leg = c(mix(T.fg, T.bg, 0.45));
+    box(g, ax + 0.3, 0.09, z - 0.06, bx + 0.24, 0.12, z + 0.06, belt, t0);
+    for (let px = ax + 0.34; px < bx + 0.24; px += 0.14) box(g, px - 0.01, 0.04, z - 0.055, px + 0.01, 0.09, z + 0.055, leg, t0);
+    box(g, bx + 0.18, 0.09, z - 0.38, bx + 0.28, 0.12, z + 0.38, belt, t0);
+    box(g, ax + 0.28, 0.08, z - 0.08, ax + 0.33, 0.16, z + 0.08, rim, t0);
+    (e.farm ? tunnel : gantry)(ctx, bx, z, t0);
     wf.outputs.forEach((out, i) => {
-      const [sz0, sz1] = dockSpan(i, wf.outputs.length, z);
-      box(g, x + 0.22, 0.06, sz0, x + 0.42, 0.14, sz1, c(mix(T.road, T.fg, 0.18)), t0);
-      box(g, x + 0.3, 0.14, (sz0 + sz1) / 2 - 0.04, x + 0.38, 0.22, (sz0 + sz1) / 2 + 0.04, c(mix(T[OUTPUTS[out][2]], wall, 0.25), 1, 0.3), t0);
+      const [sz0, sz1] = dockSpan(i, wf.outputs.length, z), zm = (sz0 + sz1) / 2;
+      box(g, bx + 0.3, 0.04, sz0, bx + 0.44, 0.1, sz1, c(mix(T.road, T.fg, 0.2)), t0);
+      box(g, bx + 0.33, 0.1, zm - 0.04, bx + 0.41, 0.18, zm + 0.04, c(mix(T[OUTPUTS[out][2]], wall, 0.25), 1, 0.3), t0);
     });
-    box(g, x - 0.015, e.farm ? 0.32 : 0.42, z + 0.1, x + 0.015, 0.95, z + 0.13, c(mix(T.fg, T.bg, 0.3)), t0);
+    // The status mast between the tiles carries the state light and the dispatch role.
+    const mx = x + MAST.x, mz = z + MAST.z, top = MAST.top;
+    box(g, mx - 0.012, 0.04, mz - 0.012, mx + 0.012, top, mz + 0.012, c(mix(T.fg, T.bg, 0.3)), t0);
     if (e.dispatchRole === "orchestrator") {
-      // A branching signal mast, with one beacon at each end.
-      box(g, x - 0.2, 0.85, z + 0.09, x + 0.2, 0.89, z + 0.14, c(T.fg), t0);
-      for (const dx of [-0.2, 0, 0.2]) {
-        const y = dx ? 0.85 : 0.95;
-        box(g, x + dx - 0.05, y, z + 0.065, x + dx + 0.05, y + 0.1, z + 0.165, c(T.agent, 1, 0.6), t0);
-      }
+      // A branching signal bar, with one beacon at each end.
+      box(g, mx - 0.14, top - 0.03, mz - 0.015, mx + 0.14, top, mz + 0.015, c(T.fg), t0);
+      for (const dx of [-0.14, 0.14]) box(g, mx + dx - 0.035, top, mz - 0.035, mx + dx + 0.035, top + 0.07, mz + 0.035, c(T.agent, 1, 0.6), t0);
     } else if (e.dispatchRole === "worker") {
       // A receiving hopper with a wide rim and a narrow feed.
-      box(g, x - 0.075, 0.67, z + 0.04, x + 0.075, 0.8, z + 0.19, c(T.roof), t0);
-      box(g, x - 0.15, 0.8, z - 0.01, x + 0.15, 0.9, z + 0.24, c(T.info), t0, c(T.bg));
+      box(g, mx - 0.04, top - 0.1, mz - 0.04, mx + 0.04, top - 0.02, mz + 0.04, c(T.roof), t0);
+      box(g, mx - 0.09, top - 0.02, mz - 0.09, mx + 0.09, top + 0.04, mz + 0.09, c(T.info), t0, c(T.bg));
     }
     memory(ctx, e, lot, wf, wall, t0);
   },
@@ -777,21 +895,37 @@ const EFFECTS = {
       sprite(ATLAS_SLOTS.indexOf(signOf(e)), x, 1.4, z, 0.17, t0);
       return;
     }
-    box(solid, x - 0.035, 0.95, z + 0.08, x + 0.035, 1.0, z + 0.15, c(stateColor(e), 1, 0.9), t0);
-    if (running && !still) {
-      // Work items cross the conveyor or the crop rows on their way to the docks.
-      for (let i = 0; i < 3; i++) {
-        const p = (time * 0.35 + i / 3 + seed) % 1, px = x - 0.36 + p * 0.72;
-        const py = e.farm ? 0.14 : 0.09, pz = e.farm ? z + 0.2 : z;
-        box(solid, px - 0.035, py, pz - 0.035, px + 0.035, py + 0.07, pz + 0.035, c(e.farm ? T.warn : T.agent, 1, 0.7), t0);
-      }
-      const p = (time * 0.6 + seed) % 1, r = 0.35 + p * 0.5;
-      for (const [x0, z0, x1, z1] of [[x - r, z - r, x + r, z - r + 0.04], [x - r, z + r - 0.04, x + r, z + r], [x - r, z - r, x - r + 0.04, z + r], [x + r - 0.04, z - r, x + r, z + r]]) flat(alpha, x0, z0, x1, z1, 0.03, c(T.agent, 0.5 * (1 - p), 1), ALWAYS);
+    const ax = x + WEST, bx = x + EAST, { lab, farm } = GREENHOUSE, glass = c(mix(T.info, WHITE, e.farm ? 0.45 : 0.35), 0.16, 0.25);
+    if (e.farm) {
+      box(alpha, ax + GREENHOUSE.x0, 0.07, z - farm.z, ax + GREENHOUSE.x1, farm.eaves, z + farm.z, glass, t0);
+      gable(alpha, ax + GREENHOUSE.x0, z - farm.z, ax + GREENHOUSE.x1, z + farm.z, farm.eaves, farm.ridge, glass, t0);
+    } else {
+      box(alpha, ax + GREENHOUSE.x0, 0.05, z - lab.z, ax + GREENHOUSE.x1, lab.h, z + lab.z, glass, t0);
+      box(alpha, ax - 0.22, lab.h, z - 0.14, ax + 0.16, lab.h + 0.1, z + 0.14, glass, t0);
     }
-    wf.tools.forEach((_tool, i) => {
-      const n = wf.tools.length, px = x - 0.16 + (n === 1 ? 0.16 : (0.32 * i) / (n - 1)), h = 0.1 + 0.04 * (i % 2);
+    // The agent's avatar stands on a purple pad inside the sandbox.
+    ring(solid, ax + AVATAR.x, z, 0, 0.07, 0.07, 0.085, c(T.agent, 1, running ? 1 : 0.5), t0, 18);
+    const bob = still ? 0 : Math.sin(time * 2 + seed * 6) * 0.01;
+    sprite(ATLAS_SLOTS.indexOf(e.engine), ax + AVATAR.x, AVATAR.y + bob, z, AVATAR.size, t0);
+    const scan = e.farm ? XRAY.tunnel : XRAY.gantry;
+    if (e.threat) threatAlarm(ctx, bx, z, scan, t0);
+    else xrayField(ctx, bx, z, scan, running, t0);
+    if (e.farm) box(alpha, bx + scan.x0, 0.1, z + 0.12, bx + scan.x1, 0.22, z + 0.14, c(mix(T.info, WHITE, 0.4), 0.18, 0.4), t0);
+    // The state light tops the status mast.
+    const top = MAST.top + (e.dispatchRole === "worker" ? 0.04 : 0);
+    box(solid, x + MAST.x - 0.03, top, z + MAST.z - 0.03, x + MAST.x + 0.03, top + 0.06, z + MAST.z + 0.03, c(stateColor(e), 1, 0.9), t0);
+    if (running && !still) {
+      // Work items leave the greenhouse on the belt and pass through the X-ray on their way to the docks.
+      for (let i = 0; i < 3; i++) {
+        const p = (time * 0.35 + i / 3 + seed) % 1, px = ax + 0.36 + p * (bx - ax - 0.12);
+        box(solid, px - 0.03, 0.12, z - 0.03, px + 0.03, 0.18, z + 0.03, c(mix(T.agent, e.farm ? [0.93, 0.78, 0.36] : T.building, 0.35), 1, 0.5), t0);
+      }
+      const p = (time * 0.6 + seed) % 1, rx = 0.94 + p * 0.3, rz = 0.44 + p * 0.3;
+      for (const [x0, z0, x1, z1] of [[x - rx, z - rz, x + rx, z - rz + 0.04], [x - rx, z + rz - 0.04, x + rx, z + rz], [x - rx, z - rz, x - rx + 0.04, z + rz], [x + rx - 0.04, z - rz, x + rx, z + rz]]) flat(alpha, x0, z0, x1, z1, 0.03, c(T.agent, 0.5 * (1 - p), 1), ALWAYS);
+    }
+    toolSpots(e, x, z, wf.tools.length).forEach(([px, y, pz], i) => {
       const on = running ? (still ? 1 : 0.4 + 0.6 * Math.max(0, Math.sin(time * 5 + i * 1.7))) : 0.15;
-      box(solid, px - 0.02, 0.54 + h, z - 0.088, px + 0.02, 0.58 + h, z - 0.048, c(running ? T.run : T.idle, 1, on), t0);
+      box(solid, px - 0.018, y + 0.12, pz - 0.018, px + 0.018, y + 0.155, pz + 0.018, c(running ? T.run : T.idle, 1, on), t0);
     });
     if (running) {
       // The run reads and writes its memory: the tank's level glows and the archive's next commit pulses in.
@@ -805,16 +939,12 @@ const EFFECTS = {
         box(alpha, x + a.x0, y, z + a.z0, x + a.x1, y + a.step - 0.01, z + a.z1, c(T.info, 0.45 * on, 1), t0);
       }
     }
-    const bob = still ? 0 : Math.sin(time * 2 + seed * 6) * 0.04;
-    sprite(ATLAS_SLOTS.indexOf(e.engine), x, 1.32 + bob, z, 0.2, t0);
-    // The engine mark carries the factory's identity; a small Octicon badge beside it carries its status.
-    sprite(ATLAS_SLOTS.indexOf(signOf(e)), x + b.right[0] * 0.2, 1.2 + bob, z + b.right[2] * 0.2, 0.1, t0);
-    // WHEN and THEN badges: the trigger over its intake, each safe output over its dock.
-    const top = { schedule: 1.1, issue_comment: 0.9, workflow_dispatch: 0.42 }[wf.on] ?? 0.62;
-    sprite(ATLAS_SLOTS.indexOf(`on:${wf.on}`), x - 0.31, top, z, 0.11, t0);
+    // A small Octicon badge beside the state light carries the status; WHEN and THEN badges mark the intake and docks.
+    sprite(ATLAS_SLOTS.indexOf(signOf(e)), x + MAST.x + b.right[0] * 0.1, top + 0.14, z + MAST.z + b.right[2] * 0.1, 0.09, t0);
+    sprite(ATLAS_SLOTS.indexOf(`on:${wf.on}`), ax - 0.4, 0.3, z, 0.1, t0);
     wf.outputs.forEach((out, i) => {
       const [sz0, sz1] = dockSpan(i, wf.outputs.length, z);
-      sprite(ATLAS_SLOTS.indexOf(`out:${out}`), x + 0.34, 0.36, (sz0 + sz1) / 2, 0.08, t0);
+      sprite(ATLAS_SLOTS.indexOf(`out:${out}`), bx + 0.37, 0.3, (sz0 + sz1) / 2, 0.08, t0);
     });
   },
   // A data center's status LEDs blink while a workflow writes to its branch; the next empty bay pulses in.

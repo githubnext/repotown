@@ -36,7 +36,7 @@ test("workflow factories show their configured engine mark alongside the status 
   const model = C.normalize({ agents: ENGINES.map(engine => ({ id: engine, engine, status: "idle" })) });
   for (const engine of ENGINES) {
     const marks = [];
-    const ctx = { solid: buffer(), c: rgb => [...rgb, 1, 0], stateColor: () => [0, 0, 0],
+    const ctx = { T: new Proxy({}, { get: () => [0.4, 0.5, 0.6] }), solid: buffer(), alpha: buffer(), c: rgb => [...rgb, 1, 0], stateColor: () => [0, 0, 0],
       sprite: slot => marks.push(ATLAS_SLOTS[slot]), basis: { right: [1, 0, 0] }, still: true };
     EFFECTS.agent(ctx, model.byId.get(engine), { x: 0, z: 0 }, 0);
     assert.deepEqual(marks.slice(0, 2), [engine, "agent:idle"]);
@@ -464,11 +464,47 @@ test("only daily issue and PR producers become farms, including after workflow e
     const vertices = solid.view();
     assert.ok(vertices.every(Number.isFinite));
     for (let i = 0; i < vertices.length; i += STRIDE) {
-      assert.ok(Math.abs(vertices[i]) <= 0.5 && Math.abs(vertices[i + 2]) <= 0.5);
+      assert.ok(Math.abs(vertices[i]) <= 1 && Math.abs(vertices[i + 2]) <= 0.5, "within the 2x1 lot");
     }
     return vertices;
   };
   assert.notDeepEqual(draw(agent), draw(edit("schedule", "create-discussion")));
+});
+
+test("an agentic workflow takes a 2x1 lot and an R&D lab stays 1x1", () => {
+  const world = C.createWorld({ agents: [{ id: "a", engine: "copilot" }, { id: "lab", engine: "copilot", lab: true }] });
+  const a = world.plan.lots.get("a"), lab = world.plan.lots.get("lab");
+  assert.equal(a.wide, true);
+  assert.equal(a.slot % 2, 0);
+  const slots = world.plan.blocks.get(`${a.bx},${a.bz}`).slots;
+  assert.equal(slots[a.slot], "a");
+  assert.equal(slots[a.slot + 1], "a");
+  assert.ok(!lab.wide);
+  assert.equal(world.plan.blocks.get(`${lab.bx},${lab.bz}`).slots.filter(id => id === "lab").length, 1);
+});
+
+test("threat detection marks a failed run's safe outputs as quarantined until the next run", () => {
+  const model = flagged => C.normalize({ agents: [{ id: "a", engine: "copilot", ...flagged }] }).byId.get("a");
+  assert.equal(model({ status: "failure", threat: true }).threat, true);
+  assert.equal(model({ status: "success", threat: true }).threat, undefined, "only a failed run can be flagged");
+  assert.equal(model({ status: "failure", threat: true, lab: true }).threat, undefined);
+  assert.throws(() => model({ status: "failure", threat: "yes" }), /threat must be a boolean/);
+  assert.equal(C.normalize(C.toState(C.normalize({ agents: [{ id: "a", engine: "copilot", status: "failure", threat: true }] }))).byId.get("a").threat, true);
+
+  const world = C.createWorld({ agents: [{ id: "a", engine: "copilot", status: "failure", threat: true, workflow: { on: "workflow_dispatch" } }] });
+  assert.equal(world.model.byId.get("a").threat, true);
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] }), solid = buffer(), alpha = buffer();
+  const ctx = { T, solid, alpha, c: rgb => rgb, stateColor: () => [1, 0, 0], sprite: () => {}, basis: { right: [1, 0, 0] }, time: 0, still: true };
+  const e = world.model.byId.get("a"), lot = world.plan.lots.get("a");
+  EFFECTS.agent(ctx, e, lot, 0);
+  const flaggedAlpha = alpha.view().length;
+  const clear = { ...e, threat: undefined }, calm = buffer();
+  EFFECTS.agent({ ...ctx, solid: buffer(), alpha: calm }, clear, lot, 0);
+  assert.ok(flaggedAlpha > calm.view().length, "the alarm and quarantine glow draw over the scan");
+  assert.equal(world.dispatch("a"), true);
+  for (let i = 0; i < 300 && world.model.byId.get("a").state !== "running"; i++) world.step();
+  assert.equal(world.model.byId.get("a").state, "running");
+  assert.equal(world.model.byId.get("a").threat, undefined, "starting the next run clears the flag");
 });
 
 test("PR buildings grow with changed lines and keep their lot and stack order", () => {
