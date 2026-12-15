@@ -305,6 +305,8 @@ The `list`, `help`, `controls` and `skills` templates run `/list`, `/help`,
 `/controls` and `/skills` in local chat. NPCs have permission level 0,
 regardless of their job or name. They cannot change the world through chat,
 send Copilot prompts, run SDK skills or post GitHub comments.
+See the [Clover chat command reference](chat-command.md) for command behavior
+and permission levels.
 Disabling Clover makes chat work unavailable.
 
 ### Program managers

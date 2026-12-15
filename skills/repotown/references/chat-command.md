@@ -1,0 +1,34 @@
+# Clover chat command reference
+
+Type `/help` for examples, `/controls` for keyboard shortcuts or `/skills`
+to list enabled Copilot SDK commands and additional local skills. Without
+arguments, these commands reply in the browser, even while Clover is
+thinking. They send nothing to Copilot and use no credits. Adding text,
+such as `/help with failing checks`, asks Clover through Fusion instead.
+
+## Local commands
+
+| Command | Permission | Purpose |
+| --- | --- | --- |
+| `/help` | Player (level 0+) | Show chat help and examples. |
+| `/controls` | Player (level 0+) | Show keyboard shortcuts. |
+| `/skills` | Player (level 0+) | List enabled SDK commands and local skills. |
+| `/list` | Player (level 0+) | Show the residents in town. |
+| `/clear` | Player (level 0+) | Clear the conversation log, pending proposal, command history and chat session. Accepts no arguments. |
+| `/levels [search]`, `/level [id]` | Local player | Browse campaign goals or inspect a goal and its review criteria. Runs locally without a model and never starts or completes work. |
+| `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local production simulation, override the weather or return control to the simulation. |
+
+Like Minecraft, commands have a minimum permission level. NPCs are regular
+players (level 0): assigned chat templates can run `/list`, `/help`,
+`/controls` and `/skills` locally. Commands that change the world require
+operator level 2 or higher. Only the local player has operator privileges
+(level 4). NPC commands never reach Copilot, local model downloads or checkout
+skills.
+
+## Copilot SDK commands
+
+`/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)
+enabled by default. Add `--copilot-sdk-research` alongside `--copilot-sdk`
+to enable the SDK's built-in `/research` command. Clover handles these with
+her existing read-only tools, without web browsing, subagents or file writes.
+Other SDK commands and aliases are unavailable.
