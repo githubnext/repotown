@@ -68,7 +68,7 @@ function* guide(_npc, api) {
     const ready = () => {
       const pr = api.get(id);
       return pr?.kind === "pull" && pr.closes === issue && pr.author === "copilot" &&
-        pr.state === "open" && (pr.checks !== "failure" || pr.requireCI === false) && api.get(issue)?.state === "open";
+        pr.state === "open" && pr.review !== "changes" && (pr.checks !== "failure" || pr.requireCI === false) && api.get(issue)?.state === "open";
     };
     if (!ready()) continue;
     api.say("I'll review this one!");

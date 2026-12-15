@@ -1,5 +1,7 @@
 import { SIGNS } from "../catalog.js";
+import { MAX_BODY } from "../issues.js";
 import { withImages } from "./images.js";
+import { createTimeline } from "./timeline.js";
 import hud from "./hud.json" with { type: "json" };
 
 export function bindTabs(tabs, panels, changed = () => {}) {
@@ -174,7 +176,75 @@ export function dialogLayout({ form, status, footer }, fields, actions, captions
   return { arrange, status(entry) {
     const node = fields[entry.control]?.[0] ?? actions[entry.control];
     const mounted = !!node && layout.includes(entry);
-    const open = mounted && !form.closest("[hidden]");
+    const open = mounted && form.isConnected && !form.closest("[hidden], dialog:not([open])");
     return { mounted, visible: open && !node.hidden, open, enabled: null };
   } };
+}
+
+export function pullReview(h, prefix, submit) {
+  const input = h("textarea", { rows: 1, maxLength: MAX_BODY, "data-control": "pull.review" });
+  const help = h("small", { id: `${prefix}-review-help`, hidden: true });
+  const composer = h("div", {}, input, help);
+  const status = h("div", { role: "status" });
+  const timeline = createTimeline(h);
+  timeline.el.hidden = false;
+  const summary = h("summary", { "aria-live": "polite" });
+  const history = h("details", { hidden: true }, summary, timeline.el);
+  const footer = h("div", { class: "ccity-review-actions" });
+  const form = h("section", { class: "ccity-review", hidden: true });
+  let id, message, field;
+  function captions() {
+    if (!message || !field) return;
+    form.setAttribute("aria-label", message("review.label"));
+    input.setAttribute("aria-label", field.label ?? message("review.label"));
+    input.placeholder = field.placeholder ?? message("review.placeholder");
+    help.hidden = !field.guidance;
+    help.textContent = field.guidance ?? "";
+    if (field.guidance) input.setAttribute("aria-describedby", help.id);
+    else input.removeAttribute("aria-describedby");
+    for (const [key, button] of Object.entries(actions)) button.textContent = message(`review.${key}`);
+  }
+  function action(key) {
+    const button = h("button", { type: "button", "data-control": `pull.${key}` });
+    button.onclick = () => {
+      if (!form.closest("dialog[open]") || form.hidden || footer.hidden || button.hidden) return;
+      const body = input.value.trim();
+      if (!body && key !== "approve") {
+        status.textContent = message("review.required");
+        input.focus();
+        return;
+      }
+      try {
+        if (!submit(id, key, body)) {
+          status.textContent = message("review.unavailable");
+          return;
+        }
+        input.value = status.textContent = "";
+      } catch (err) { status.textContent = err.message; }
+    };
+    return button;
+  }
+  const actions = { approve: action("approve"), requestChanges: action("requestChanges"), comment: action("comment") };
+  input.oninput = () => { status.textContent = ""; };
+  const layout = dialogLayout({ form, status, footer }, { review: [composer], timeline: [history] }, actions,
+    new Map([["review", entry => { field = entry; captions(); }]]));
+  return { ...layout, form,
+    localize(translate) { message = translate; captions(); },
+    render(item) {
+      if (id !== item?.id) {
+        input.value = status.textContent = "";
+        history.open = false;
+        id = item?.id;
+      }
+      if (!item) { form.hidden = true; return; }
+      const latest = item.timeline.at(-1);
+      history.hidden = !latest;
+      const label = latest ? `${latest.text} (${item.timeline.length})` : "";
+      if (summary.textContent !== label) summary.textContent = label;
+      timeline.render(item.timeline);
+      actions.approve.hidden = actions.requestChanges.hidden = item.state !== "open";
+      composer.hidden = footer.hidden = item.state !== "open" && item.state !== "draft";
+      form.hidden = history.hidden && footer.hidden;
+    },
+  };
 }

@@ -112,6 +112,11 @@
     { "id": "issue.cancel", "point": "dialog.actions", "dialog": { "target": "issue", "control": "cancel", "order": 20 } },
     { "id": "issue.state", "point": "dialog.actions", "dialog": { "target": "issue", "control": "state", "order": 30 } },
     { "id": "issue.submit", "point": "dialog.actions", "dialog": { "target": "issue", "control": "submit", "order": 40 } },
+    { "id": "pull.timeline", "point": "dialog.timeline", "dialog": { "target": "pull", "control": "timeline", "order": 10 } },
+    { "id": "pull.review", "point": "dialog.fields", "dialog": { "target": "pull", "control": "review", "order": 20 } },
+    { "id": "pull.approve", "point": "dialog.actions", "dialog": { "target": "pull", "control": "approve", "order": 10 } },
+    { "id": "pull.request-changes", "point": "dialog.actions", "dialog": { "target": "pull", "control": "requestChanges", "order": 20 } },
+    { "id": "pull.comment", "point": "dialog.actions", "dialog": { "target": "pull", "control": "comment", "order": 30 } },
     { "id": "item-click", "point": "interactions", "interaction": { "itemClick": "centerThenOpen", "ctrlClick": "openLink" } },
     { "id": "show-blocker", "point": "actions", "action": {
       "title": "Show blocking PR", "command": "inspect.blockingPR", "placements": ["clover"],

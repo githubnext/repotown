@@ -221,7 +221,7 @@ function normalize(input, previous = null) {
       branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255), ...workOf(o.work, `${where}.work`, true),
       ...(files && { files }),
       requireCI: o.work?.requireCI ?? branch.requireCI,
-      body: issueBody(o.body, `${where} body`),
+      body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
       author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...github(o, where) });
   });

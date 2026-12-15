@@ -3,6 +3,13 @@ import { shortcuts } from "./shortcuts.js";
 import { FEATURES } from "../features.js";
 
 const controls = {
+  "review.label": "Review pull request",
+  "review.placeholder": "Leave a review…",
+  "review.approve": "Approve",
+  "review.requestChanges": "Request changes",
+  "review.comment": "Comment",
+  "review.required": "Write a comment before submitting.",
+  "review.unavailable": "This action is unavailable for this pull request.",
   "airport.name": "airport",
   "airport.health": "Production",
   "airport.weather": "Weather",

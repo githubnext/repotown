@@ -91,7 +91,10 @@
           { "required": ["lot"], "properties": { "recipe": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "lots" }, "interaction": false, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["interaction"], "properties": { "recipe": false, "lot": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "interactions" }, "dialog": false, "view": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.fields" },
-            "dialog": { "properties": { "control": { "enum": ["title", "description", "comment"] } } },
+            "dialog": { "anyOf": [
+              { "properties": { "target": { "const": "issue" }, "control": { "enum": ["title", "description", "comment"] } } },
+              { "properties": { "target": { "const": "pull" }, "control": { "const": "review" } } }
+            ] },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
           { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.users" },
             "dialog": { "properties": { "control": { "const": "assignee" }, "label": false, "placeholder": false, "guidance": false } },
@@ -103,7 +106,10 @@
             "dialog": { "properties": { "control": { "const": "timeline" }, "label": false, "placeholder": false, "guidance": false } },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
           { "required": ["dialog"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.actions" },
-            "dialog": { "properties": { "control": { "enum": ["github", "cancel", "state", "submit"] }, "label": false, "placeholder": false, "guidance": false } },
+            "dialog": { "properties": { "label": false, "placeholder": false, "guidance": false }, "anyOf": [
+              { "properties": { "target": { "const": "issue" }, "control": { "enum": ["github", "cancel", "state", "submit"] } } },
+              { "properties": { "target": { "const": "pull" }, "control": { "enum": ["approve", "requestChanges", "comment"] } } }
+            ] },
             "widget": false, "layer": false, "item": false, "view": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "point": { "const": "picker.views" }, "view": { "$ref": "#/definitions/pickerView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "dialog.views" }, "view": { "$ref": "#/definitions/dialogView" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },

@@ -169,10 +169,10 @@ function toState(model, includeDebt = true) {
     const base = pick(e, ["number", "repo", "url", "commentMemory", "work"]);
     if (e.explicitRelated?.length) base.related = e.explicitRelated.map(link => ({ ...link }));
     if (e.reviewers?.length) base.reviewers = [...e.reviewers];
+    if (e.timeline?.length) base.timeline = e.timeline.map(entry => ({ ...entry }));
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
-    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]),
-      ...(e.timeline.length ? { timeline: e.timeline.map(entry => ({ ...entry })) } : {}), ...base });
+    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]),
       ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
@@ -814,12 +814,14 @@ function createRunner(host) {
     return true;
   }
   /** A developer reviews an open pull request: "approved" unblocks its floor, "changes" asks for rework. */
-  function review(id, verdict = "approved", by = "") {
+  function review(id, verdict = "approved", by = "", body = "") {
     const pull = pullOf(id, "review");
     if (pull.state !== "open" || !["approved", "changes"].includes(verdict) || host.permits?.(pull.id, "review") === false) return false;
+    const message = issueBody(body, "review");
     edit(state => {
       const o = state.pulls.find(x => x.id === pull.id);
       o.review = verdict;
+      recordActivity(o, `${by || "Someone"} ${verdict === "approved" ? "approved" : "requested changes"}`, message);
       say(state, `${by ? `${by} ` : ""}${verdict === "approved" ? "approved" : "requested changes on"} ${pull.label}`);
     });
     host.emit("pull:reviewed", { id: pull.id, verdict, by });
@@ -910,7 +912,7 @@ function createRunner(host) {
       if (issue.state !== "open" || !closes.has(issue.id)) continue;
       issue.state = "closed";
       issue.closeReason = "completed";
-      recordIssue(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
+      recordActivity(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
     }
   }
   /** Merges an approved pull with all required checks passing and every floor below it merged. */
@@ -953,10 +955,10 @@ function createRunner(host) {
   function comment(id, body, by = "") {
     const target = host.model.byId.get(id), issue = target?.kind === "issue";
     if (!issue && (target?.kind !== "pull" || !["open", "draft"].includes(target.state))) return false;
-    const message = issue ? issueBody(body, "comment") : text(body, "comment", 80);
+    const message = issueBody(body, "comment");
     if (!message.trim()) return false;
     edit(state => {
-      if (issue) recordIssue(state.issues.find(x => x.id === id), `${by || "Someone"} commented`, message);
+      recordActivity((issue ? state.issues : state.pulls).find(x => x.id === id), `${by || "Someone"} commented`, message);
       say(state, `${by} on ${id}: ${text(message, "comment", 80)}`);
     });
     host.emit("comment:added", { target: id, by, text: message, depth: 0 });
@@ -1068,8 +1070,7 @@ function createRunner(host) {
     host.emit("agent:left", { id: String(personId) });
     return true;
   }
-  // ----- people file issues -----
-  function recordIssue(row, summary, body = "") {
+  function recordActivity(row, summary, body = "") {
     const seconds = Math.floor(host.time);
     const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     row.timeline = [...(row.timeline || []), { time, text: summary, ...(body ? { body } : {}) }].slice(-MAX_TIMELINE);
@@ -1086,7 +1087,7 @@ function createRunner(host) {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
       id = uid(state, "issue");
       const row = { id, title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
-      recordIssue(row, by ? `${by} opened this issue` : "Issue opened");
+      recordActivity(row, by ? `${by} opened this issue` : "Issue opened");
       state.issues.push(row);
       if (issue.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: id, to: issue.about, label: "about", active: true });
       own(id, "issue", state);
@@ -1112,7 +1113,7 @@ function createRunner(host) {
             `Deliver and verify a focused ${domain} improvement.`,
           work: { domain, priority: "maintenance", unplaced: true },
           ...(i > 0 && { related: [{ relation: "parent", ref: ids[0] }] }) };
-        recordIssue(row, `${by} opened this issue`);
+        recordActivity(row, `${by} opened this issue`);
         state.issues.push(row);
         ids.push(id);
       }
@@ -1157,7 +1158,7 @@ function createRunner(host) {
       const fields = changed.filter(k => k !== "state").map(k => k === "body" ? "description" : k);
       const action = changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited";
       const reason = action === "closed" && patch.closeReason ? ` as ${patch.closeReason}` : "";
-      recordIssue(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
+      recordActivity(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
       say(state, `${by ? `${by} ${action}${reason}` : "Edited"}: ${next.title}`);
     });
     const { title, labels, assignee, about, state } = next;

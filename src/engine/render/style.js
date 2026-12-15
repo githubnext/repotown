@@ -452,6 +452,18 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-details.ccity-work{width:min(760px,94vw);padding:clamp(16px,3vw,28px)}
 .ccity-is.ccity-work{width:min(560px,calc(100% - 20px));padding:20px}
 .ccity-work-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ccity-review:not([hidden]){display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--_cc-line);font-size:13px;container-type:inline-size}
+.ccity-review textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;padding:8px 10px;border:1px solid var(--_cc-line);border-radius:8px;background:var(--_cc-bg);color:var(--_cc-fg);font:inherit;line-height:1.4;min-height:36px;max-height:24dvh;field-sizing:content}
+.ccity-review textarea::placeholder,.ccity-review small{color:var(--_cc-muted);opacity:1}
+.ccity-review summary{cursor:pointer;font-weight:600}
+.ccity-review [role=status]:empty,.ccity-review-actions button[hidden]{display:none}
+.ccity-review [role=status]{color:var(--_cc-fail)}
+.ccity-review-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px}
+.ccity-review-actions button:not([hidden]){flex:1 0 auto;min-height:32px;padding:5px 10px;background:var(--_work-subtle);color:var(--_cc-fg);border:1px solid var(--_cc-line);font:inherit;font-weight:600}
+.ccity-review-actions button[data-control="pull.approve"]{background:color-mix(in srgb,var(--_cc-ok) 22%,var(--_cc-bg));border-color:var(--_cc-ok)}
+.ccity-review-actions button:hover,.ccity-review textarea:focus-visible{outline:2px solid var(--_cc-accent);outline-offset:1px}
+@container (max-width:335px){.ccity-review-actions button:not([hidden]){font-size:12px;padding:4px}}
+@media(max-height:700px){.ccity-work:has(>.ccity-byte:not([hidden])) .ccity-review{margin-top:0;padding-top:6px;gap:5px}}
 .ccity-work-head .ccity-details-bar{flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:40%}
 .ccity-work h2{font:500 clamp(20px,3vw,26px)/1.35 var(--sans,system-ui,sans-serif);letter-spacing:normal;margin:0;min-width:0}
 .ccity-work .ccity-item-ref,.ccity-work .ccity-item-ref a{color:var(--_cc-muted);font-weight:400}

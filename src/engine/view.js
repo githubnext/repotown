@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { workDetails } from "./ui/dialog.js";
+import { pullReview, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -2151,7 +2151,15 @@ function view(container, input, options = {}, surface = {}) {
     ["close", "Close advisory", "shield-x", a => a.state === "triage" || a.state === "draft"],
     ["reopen", "Reopen advisory", "shield", a => a.state === "closed"],
   ];
-  const canAdvise = () => !live && !world.live && !world.replicated && !inRoom() && !options.playlist && typeof world.advisory === "function";
+  const localActions = () => !live && !world.live && !world.replicated && !inRoom() && !options.playlist;
+  const canAdvise = () => localActions() && typeof world.advisory === "function";
+  const review = localActions() && typeof world.approve === "function" ? pullReview(h, tooltip.id, (id, action, body) => {
+    if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    const ok = action === "comment" ? world.comment(id, body, "You") :
+      action === "approve" ? world.approve(id, "You", body) : world.requestChanges(id, "You", body);
+    sync();
+    return ok;
+  }) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
@@ -2265,6 +2273,7 @@ function view(container, input, options = {}, surface = {}) {
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
       if (work) renderRelated(item);
+      review?.render(item.kind === "pull" && localActions() ? item : null);
       hud.inspect(itemFacts(item));
       hall?.refresh();
       refreshWork?.();
@@ -2309,6 +2318,7 @@ function view(container, input, options = {}, surface = {}) {
         content, e.kind === "hall", features.people !== false, simulator, files);
       details.append(hall.tabs, ...hall.panels);
     }
+    if (review && e.kind === "pull") details.append(review.form);
     refreshDetails();
     if (chat || simChat) hud.command("session.create", e.kind === "hall" ? null : {
       run() {
@@ -2345,6 +2355,7 @@ function view(container, input, options = {}, surface = {}) {
     refreshDetails = null;
     refreshWork = null;
     inspectedPull = null;
+    review?.render(null);
     hud.inspect(null);
     hud.command("session.create", null);
   });
@@ -3173,6 +3184,7 @@ function view(container, input, options = {}, surface = {}) {
   let message, numbers;
   function localeChanged(translate, language) {
     message = translate;
+    review?.localize(translate);
     numbers = new Intl.NumberFormat(language);
     host.lang = language;
     delete daylight.dataset.period;
@@ -3211,7 +3223,7 @@ function view(container, input, options = {}, surface = {}) {
       .finally(() => { analyticsRunning = null; });
     return analyticsRunning;
   }
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog, pull: review }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
     counters: options.counters, navigationButtons: options.navigationButtons,
     analyticsChanged(enabled) {
       analyticsEnabled = enabled;

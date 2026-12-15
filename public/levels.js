@@ -81,6 +81,16 @@ export function playLevel(level, world, refresh) {
     if (step() === "mona-merge") world.emit("level:review", { id, issue });
     refresh();
   });
+  world.on("pull:reviewed", ({ id, by, verdict }) => {
+    if (id !== pull || by !== "You" || !["review", "mona-merge"].includes(step())) return;
+    const pr = world.model.byId.get(id);
+    if (pr?.state !== "open" || pr.review !== verdict) return;
+    if (verdict === "approved" && !reviewing) {
+      reviewing = true;
+      world.emit("level:review", { id, issue });
+    } else if (verdict === "changes") reviewing = false;
+    refresh();
+  });
   function finish() {
     level.record("pullsMerged");
     index = level.complete ? level.events.length : 0;
@@ -133,15 +143,12 @@ export function playLevel(level, world, refresh) {
       return { label: "Play on GitHub Pages", inspect: run.id };
     }
     if (reviewing) return { label: "Mona is merging…" };
-    if (step() === "mona-merge") return { label: "Mona is reviewing…" };
+    if (step() === "mona-merge" && world.model.byId.get(pull).review !== "changes") return { label: "Mona is reviewing…" };
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
       criteria: level.reviewCriteria, submit: "Approve", play: level.townbyte ? pull : null,
       run() {
         if (reviewing || !world.approve(pull, "You")) throw new Error("This pull request is not ready for approval.");
-        reviewing = true;
-        world.emit("level:review", { id: pull, issue });
-        refresh();
       },
     };
   }
