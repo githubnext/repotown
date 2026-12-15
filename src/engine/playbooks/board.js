@@ -40,6 +40,8 @@ export function overflow(ctx) {
 }
 
 // Any red required check needs a new push, including an unexplained flake nobody reran.
+// A switched-off feature is the least actionable blocker; never let it hide one about the work itself.
+const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled"]);
 export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || e.requireCI !== false) ||
   (p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
 
@@ -172,7 +174,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           }
           if (!reason && ctx.cooldowns.size && ctx.cooldowns.get(cooldownKey(rule.id, target)) > ctx.now) reason = "Cooling down";
           if (!reason && action === "delegate" && count >= person.sessionLimit) reason = "Session limit reached";
-          if (reason) { reject(rule, reason, target); continue; }
+          if (reason) { reject(rule, reason, target, DISABLED.has(reason) ? -0.5 : 0); continue; }
           const offer = price(ctx, person, binding, rule, p, preference);
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);

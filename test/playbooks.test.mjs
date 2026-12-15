@@ -1447,6 +1447,15 @@ test("only the most recent fixer, the author and the sponsor are excluded from r
   assert.deepEqual([p.votes, p.reviewers], [[], []]);
 });
 
+test("a disabled feature never hides an actionable blocker in a resident's status", () => {
+  const chat = C.playbooks.find(b => b.id === "town.chat");
+  const w = C.createWorld(data({ issues: [{ id: "i", assignee: "mona" }] }), { ...game(), features: { clover: false } });
+  w.playbooks.enable(chat, ["ducky"]);
+  w.playbooks.enable(code, ["ducky"]);
+  w.step();
+  assert.equal(w.playbooks.status("ducky").reason, "Already assigned");
+});
+
 test("push checks use the latest merged tree, not PR checks or an earlier push", () => {
   const pull = (id, build) => ({ ...green(id), review: "approved", work: { regions: ["form"],
     files: [{ path: "ui:form", build, test: true, use: true }] } });

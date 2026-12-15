@@ -249,7 +249,7 @@ Closing an edit restores the original definition.
 | --- | --- | --- |
 | `town.triage` | `investigate` a failing PR | One claim per unresolved failure episode across all books |
 | `town.review` | `review` a green PR | One review or repair at a time on a PR |
-| `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
+| `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change, red required check or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
 | `town.code` | `code` an open issue on a branch off main | One personal or delegated implementation per issue |
 | `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot; Copilot supplies a brief Markdown PR description |
 | `town.createIssue` | `createIssue` at the town hall | One planning claim at the hall |
@@ -436,7 +436,8 @@ The board does not spawn substitutes or teach people new skills.
   (-100 to 100) changes willingness, not competence.
 - `work.priority` adds 6 for `security`, 2 for `maintenance` (default) or
   0 for `ux` on non-investigation work. Reviewers get +4 for a buddy author
-  or +2 for a teammate, never both. A nonresident third party gets no
+  or +2 for a teammate, never both. Authors and sponsors get +4 to repair
+  their own PR. A nonresident third party gets no
   automatic bonus. A different resident team requires a current briefing.
 - PR `size` in changed lines multiplies review work by 1 below 100, 2 at
   100-499 and 4 at 500 or more. The risk penalty is
@@ -798,7 +799,8 @@ never flake. Coverage and deterministic file failures are separate.
 Timed PR and agent checks report a flake as a failed check. For a retry
 policy, copy **Investigate failing PRs**, set the outcome distribution
 to e.g. `[["rerun", 95], ["inconclusive", 5]]`, then assign a developer.
-The default triage rule only reports. An investigation that finishes with
+The default triage rule only reports. Without a rerun, the PR stays red until
+an assigned repairer pushes a new head, which costs a full repair. An investigation that finishes with
 `rerun` can restart an unexplained timed failure on the current head if
 the repository still has a PR test workflow. No rerun for an imported
 status, diagnosed file break, test finding or a second failure in the
@@ -876,7 +878,8 @@ External red checks alone are not a diagnosed defect.
    weights 50/35/15, capped at 100. One edited behavior risks a regression
    at the new Q. Improving Q does not erase a surviving defect.
 5. **Recheck.** A new head invalidates outstanding claims and votes and
-   reruns configured CI. Exclude authors, sponsors and fixers from independent review.
+   reruns configured CI. Exclude the author, the sponsor and the most recent fixer
+   from independent review, like GitHub's most-recent-push rule. Earlier fixers may approve.
    Require distinct approvals on the current head (`work.requiredReviewers`
    overrides the town's `requiredReviewers`, default 1). Quorum does not
    override changes requested, conflicts, required checks, earlier floors or adoption.
