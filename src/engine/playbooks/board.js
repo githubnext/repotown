@@ -39,8 +39,11 @@ export function overflow(ctx) {
   return null;
 }
 
+// Any red required check needs a new push, including an unexplained flake nobody reran.
+// Switched-off features and epics are never claimable; never let them hide a blocker on actual work.
+const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled", "Implement the child issues"]);
 export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || e.requireCI !== false) ||
-  p.failedCheck && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
+  (p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
 
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
@@ -99,11 +102,13 @@ function price(ctx, d, binding, rule, p, preference) {
   const expectedMinutes100 = delay + (agent ? 100 * (steering.brief + steering.verify) + (60 + steering.answering) * steering.clarify :
     100 * (60 + overhead + (estimate?.extra ?? 0) + (review || action === "repair" ? 432 * p.conflicts : 0)) + work * size);
   const author = review && p.author ? developer(config, p.author) : null;
+  // Authors and sponsors usually address feedback on their own pull requests.
+  const owns = action === "repair" && (d.id === p.author || d.id === p.sponsor);
   const parts = {
     base: binding.priority ?? rule.priority,
     preference: quantile(model.preferenceOffset, draw(100, ...key, "preference")),
     affinity: d.affinity[p.domain] ?? 0,
-    relationship: !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0,
+    relationship: owns ? 4 : !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0,
     urgency: triage ? 0 : URGENCY[p.priority],
     risk: review ? -d.riskAversion * (size - 1 + (p.conflicts ? 2 : 0)) : 0,
     switching: agent && assigned(ctx, d.id) ? -d.switchCost : 0,
@@ -171,7 +176,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           }
           if (!reason && ctx.cooldowns.size && ctx.cooldowns.get(cooldownKey(rule.id, target)) > ctx.now) reason = "Cooling down";
           if (!reason && action === "delegate" && count >= person.sessionLimit) reason = "Session limit reached";
-          if (reason) { reject(rule, reason, target); continue; }
+          if (reason) { reject(rule, reason, target, DISABLED.has(reason) ? -0.5 : 0); continue; }
           const offer = price(ctx, person, binding, rule, p, preference);
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);
