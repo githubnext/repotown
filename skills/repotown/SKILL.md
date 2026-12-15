@@ -99,3 +99,20 @@ Chrome CLI where available, as described in the [runtime guide](references/runti
 Read the [source workflow](references/design.md#modify-the-engine) and
 its verification rules. For playtests, use synthetic data on loopback;
 never start live writes, cloud tasks, workflows, or releases.
+
+To check long-run stability and pacing headlessly, run seeded random towns
+with the perf bench's `--days` probe mode. Each seed prints one compact JSON
+line, and several seeds add a `mean` line. The command exits 1 on exceptions,
+world errors or non-finite numbers. `stalled` counts repositories with no
+merge for `--stall` days (default 10). `stale` counts open pull requests
+unchanged for `--stale` days (default 2). Explain any stall with `waitTop` and
+`idleTop` before treating it as a bug. A red check with no rerun policy is a
+faithful stall.
+
+```sh
+npm run --silent perf -- --days 30                        # 1 seed, 1 repo, a few seconds
+npm run --silent perf -- --seed 1-10 --repos 4 --days 300 --ci
+```
+
+Compare policies with `--playbooks`, `--policy '{"requiredReviewers":2}'` or
+`--disable town.triage`. Add `--trace` for one line per simulated day.

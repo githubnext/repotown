@@ -10,6 +10,11 @@ agentic workflows are farms or agent factories.
 Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
+Finished work reads from the buildings themselves: merged pull requests and
+completed issues hide their floating sign until you zoom to street level
+(zoom 60 or closer), hover or select them, so the skyline's signs point at
+work that still needs someone. Until you pan, zoom or rotate, the fitted
+camera (and the repository map) eases out as towns grow.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 They walk without announcing their destination. Stationary residents show
 a clock when idle or paused and an action icon while working. Packages for
@@ -26,6 +31,23 @@ Item details show incoming and outgoing flow counts without drawing routes on th
 
 Designers working on the engine can start with the [design guide](design.md).
 See [GitHub branding](branding.md) before changing how the game looks.
+
+## Section index
+
+| Heading | Purpose |
+|---|---|
+| [Standalone play](#standalone-play) | Local startup, controls, recipes, Clover and campaign levels |
+| [Hosted GitHub App sign-in](#hosted-github-app-sign-in) / [Shared multiplayer](#shared-multiplayer) | Hosted access and room play |
+| [Loading](#loading) / [Data](#data) | Embed the engine and shape the repository data it consumes |
+| [GitHub references](#github-references) / [Agentic workflows](#agentic-workflows) | Entity references and simulation of workflow runs |
+| [Sound](#sound) / [Theme](#theme) | Presentation settings and theme API |
+| [API](#api) | Viewer controls, events, queries and extension hooks |
+| [Debugging](#debugging) | [Screenshot framing](#screenshot-framing), [WebMCP](#webmcp-and-agent-access), [paired playtests](#paired-playtests) and [time travel](#time-travel) |
+| [Engine](#engine) / [Maps](#maps) | Simulation internals and town layout |
+| [Games and NPC scripts](#games-and-npc-scripts) / [NPC playbooks](#npc-playbooks) | Scenario rules, scripts and assignments |
+| [Server and clients](#server-and-clients) / [Presenter-only Copilot cloud tasks](#presenter-only-copilot-cloud-tasks) | Replication and presenter handoffs |
+| [For real mode](#for-real-mode) / [Repo picker](#repo-picker) | Live GitHub operations and selecting repositories |
+| [History playlists](#history-playlists) / [Source layout](#source-layout) | Mine and replay history; find engine source files |
 
 ## Standalone play
 
@@ -131,7 +153,10 @@ footer and automatic trace while keeping the chosen counters and in-town
 labels. Explicit `&debug` still shows the trace. Standalone tabs ignore `minimal`.
 `counters=` hides all built-in counters; omit it for the normal HUD. The list
 filters the usual live counters, without changing their order, visibility
-conditions, pickers or extension widgets. `navigationButtons=0` removes only
+conditions, pickers or extension widgets. Like GitHub without Actions, a town
+shows **builds running** and **failing** only once it has workflows, **agents
+active** only with agentic workflows, and AI Credits and Value only when it has
+or can build agentic workflows. `navigationButtons=0` removes only
 rotate, zoom and fit buttons; keyboard shortcuts, gestures and game actions
 still work. These URL settings override `config.view` and also work on lessons
 and random worlds. In `config.view` or options to `RepoTown.mount` and
@@ -1951,7 +1976,10 @@ to open its crafting table, headed by the issue title and state. Edit the title,
 To give an open issue to Copilot in a local simulation, choose **Copilot**
 under **Assignee** in the new or existing issue draft. **File issue** or
 **Save issue** confirms the assignment; **Cancel** discards it.
-The timeline below the description shows recent edits and comments. Under
+The timeline below the description shows recent edits and comments. When a
+pull request will close the issue, **Development** beside the issue state
+links to it; select one to open that pull request's inspector. A coding agent
+that opens such a pull request also records it on the issue's timeline. Under
 **Add a comment**, write up to 4,000 characters of Markdown, then select
 **Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the
 comment without saving other edits or closing the table. Post or clear a
@@ -2025,7 +2053,8 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
    `{ id, by, size }`. Main stays unchanged until merge. The pull request
    takes the issue's title, and its health is drawn from the engine's quality.
    Copilot's `copilot-coding.json` playbook definition supplies a brief
-   Markdown description.
+   Markdown description while it works and a summary (`Fixes <issue>` and the
+   changes it made) when it marks the pull request ready.
    When the issue is `about` a feature, or one of that feature's floors, the
    pull request becomes a new floor of that feature. Otherwise it stands on the
    free lot nearest the plot.
@@ -2037,6 +2066,21 @@ existing draft keeps its last edit and the agent does not mark it ready.
 Each open issue gets one coding agent at a time. Agents survive data updates
 that leave them out, until they leave.
 Reviewing and merging the pull request is left to developers.
+In a local simulation, the player reviews from the pull request's inspector:
+**Review changes** comments, approves or requests changes, and the merge box
+below the details shows what blocks the merge (review required, changes
+requested, required checks failing or pending, or a merge conflict). Select
+**Merge pull request** once it reads **Ready to merge**; the merge closes the
+linked issue and is recorded on the timeline. Lessons pass `merge: false`
+because Mona merges their pull requests.
+
+As on GitHub, a coding agent acts on feedback only when it is mentioned. A
+review or comment that mentions `@copilot` (or the agent's engine id) on its
+own open pull request brings the agent back from Town Hall. It works beside
+the building, pushes changes (a fresh quality draw and more lines), clears the
+previous verdict so the pull request needs a new review, records
+`Copilot pushed changes to address review feedback` and leaves. The world
+emits `agent:revising` and `pull:revised`. One agent works on a pull request at a time.
 A game can replace the `coder` script to change what coding agents do.
 
 ## Sound
@@ -3167,6 +3211,11 @@ town.viewer.guide("entity:fix"); // Select and centre the pull.
 town.viewer.inspect("#2");      // Inspect, then use Close or closeInspector().
 ```
 
+For CLI replay, run `node src/runtime/diagnose.mjs session --preview URL --port 0`
+against the printed loopback preview URL. Both agents can send requests to
+the printed `session:` URL; the observer should use only `query`. Run
+`node src/runtime/diagnose.mjs session --help` for the request formats.
+
 The observer uses only `repotown_city_query` or `RepoTown.query`:
 
 ```js
@@ -3239,7 +3288,9 @@ const shot = RepoTown.query("town", "screenshot");
 At the default speed, `{ wall: 4 }` and `{ game: 2 }` both advance the viewer clock
 four seconds and the simulation two seconds, including with reduced motion. Pass exactly one
 increment (0–3600 seconds, fractions allowed). `advanceTime` returns the
-updated summary. State and screenshots include `wallTime` alongside `time`
+updated summary. Buildings that appear during a jump are stamped when they
+appear, so a long jump ends with them fully grown rather than mid-animation.
+State and screenshots include `wallTime` alongside `time`
 (completed game ticks) and `frame`; partial ticks carry over. The city stays
 frozen between calls. Reload and replay inputs to reach an earlier state.
 

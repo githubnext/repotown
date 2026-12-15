@@ -3,7 +3,7 @@
 // Data and clients choose scripts by name and never supply code.
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
-import { agentLoop, copilotPullBody } from "./playbooks/coding.js";
+import { agentLoop, copilotPullBody, copilotReadyBody } from "./playbooks/coding.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -134,6 +134,7 @@ function* developer(npc, api) {
 // and goes home. It gives up and leaves when the issue is closed, removed or reassigned.
 function* coder(npc, api) {
   const issueId = npc.person.visits[0];
+  if (api.get(issueId)?.kind === "pull") return yield* revise(npc, api, issueId);
   const mine = () => (e => e?.kind === "issue" && e.state === "open" && e.assignee === npc.person.avatar)(api.get(issueId));
   api.place(api.lot(HALL));
   if (mine()) {
@@ -165,7 +166,38 @@ function* coder(npc, api) {
     npc.memory.coding = false;
     if (pr) {
       if (npc.memory.guidance) api.repair(pr);
-      api.markReady(pr); api.say("Ready for review");
+      const issue = api.get(issueId);
+      api.markReady(pr, npc.person.avatar === "copilot" ? copilotReadyBody(issue?.ref || issue?.label || "") : "");
+      api.say("Ready for review");
+      yield 1.5;
+    }
+  }
+  yield api.enter(HALL);
+  api.leave();
+}
+
+// Review feedback that mentions the agent brings it back to its own pull request: it walks over, works through the
+// same loop beside the building and pushes the changes, which asks for a fresh review. It leaves early if the pull
+// request is merged or closed meanwhile.
+function* revise(npc, api, pullId) {
+  const open = () => ["open", "draft"].includes(api.get(pullId)?.state);
+  api.place(api.lot(HALL));
+  if (open()) {
+    api.say("On it!");
+    yield api.walkTo(pullId);
+    npc.memory.coding = true;
+    npc.memory.editing = pullId;
+    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 1, test: 1 };
+    for (const phase of agentLoop) {
+      npc.memory.phase = phase;
+      yield durations[phase] ?? 0.5;
+      if (!open()) break;
+    }
+    delete npc.memory.editing;
+    delete npc.memory.phase;
+    npc.memory.coding = false;
+    if (open() && api.revise(pullId)) {
+      api.say("Pushed changes");
       yield 1.5;
     }
   }

@@ -431,7 +431,7 @@ cityTest("Markdown images open above the inspector and Escape restores the previ
   assert.ok(await evaluate(({ document }) => document.activeElement.matches(".ccity-work:modal .ccity-image") && !document.querySelector(".ccity-image-view")));
 });
 
-cityTest("new issue descriptions reach GitHub links, the saved plot and the inspector as text", async ({ evaluate }) => {
+cityTest("new issue descriptions keep source text and render bold markup without interpreting HTML", async ({ evaluate }) => {
   const result = await evaluate(({ town }) => {
     const v = town.viewer;
     v.update({ name: "example/town", issues: [{ id: "i", title: "Clock", number: 1 }] });
@@ -444,10 +444,13 @@ cityTest("new issue descriptions reach GitHub links, the saved plot and the insp
     const issue = v.model.entities.find(e => e.kind === "issue" && e.id !== "i");
     v.el.querySelector('.ccity-sr [data-id="' + issue.id + '"]').dispatchEvent(new MouseEvent("click", { altKey: true }));
     const section = v.el.querySelector(".ccity-details[open] article");
-    return { link, saved: issue.body, description: section.querySelector("p").textContent, safe: !section.querySelector("b") };
+    const description = section.querySelector("p");
+    return { link, saved: issue.body, description: description.textContent,
+      bold: description.querySelector("strong")?.textContent, safe: !description.querySelector("b") };
   });
   const body = "**Steps**\n<b>Check & repair</b>";
-  assert.deepEqual(result, { link: `${body}\n\nRelated to #1`, saved: body, description: body, safe: true });
+  assert.deepEqual(result, { link: `${body}\n\nRelated to #1`, saved: body,
+    description: "Steps\n<b>Check & repair</b>", bold: "Steps", safe: true });
 });
 
 cityTest("live issue creation sends the description only after confirmation", async ({ evaluate }) => {

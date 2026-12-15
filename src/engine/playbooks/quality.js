@@ -104,7 +104,8 @@ export function revise(ctx, p, fixer) {
     p.quality = Math.min(100, p.quality + sample([[3, 50], [7, 35], [12, 15]], ...key, "gain"));
   const score = p.history.length ? p.history.reduce((sum, row) => sum + burst(row), 0) / p.history.length : 0;
   introduce(ctx, p, `edit:${p.revision}`, score);
-  if (!p.contributors.includes(fixer.id)) p.contributors.push(fixer.id);
+  // Like GitHub's most-recent-push rule: earlier fixers may approve a later head.
+  p.contributors = [...new Set([p.author, p.sponsor, fixer.id].filter(Boolean))];
   p.votes = [];
   p.reviewers = [];
   p.head = `playbook:${p.episode}:${p.revision}`;

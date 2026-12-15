@@ -249,13 +249,14 @@ Closing an edit restores the original definition.
 | --- | --- | --- |
 | `town.triage` | `investigate` a failing PR | One claim per unresolved failure episode across all books |
 | `town.review` | `review` a green PR | One review or repair at a time on a PR |
-| `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
+| `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change, red required check or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
 | `town.code` | `code` an open issue on a branch off main | One personal or delegated implementation per issue |
 | `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot; Copilot supplies a brief Markdown PR description |
 | `town.createIssue` | `createIssue` at the town hall | One planning claim at the hall |
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
 | `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
 | `town.assign` | `assign` a placed open issue | Same issue seat as implementation; assigns an exact resident ID |
+| `town.closeEpic` | `closeEpic` from the town hall once no sub-issue is open | Same issue seat; closes the parent as completed |
 | `town.chat` | `chat` at the town hall | One chat claim at a time, separate from planning |
 
 ### Post to chat
@@ -287,8 +288,8 @@ Set a resident's `game.simulation.developers[id].role` to `"pm"` (the
 default role is `"developer"`), then explicitly enable PM
 starters for that resident. PMs plan and release work rather than implement
 or review it. Generated towns add one **Program manager** per developer team
-in addition to the requested developer count, with creation and placement
-enabled. Enable `town.assign` separately when PMs should hand work to a
+in addition to the requested developer count, with creation, placement
+and epic closing enabled. Enable `town.assign` separately when PMs should hand work to a
 specific developer instead of letting developers choose.
 The PM uses **Waypoint**, the elephant matriarch mascot (`avatar: "waypoint"`);
 the developer delegation and experience percentages remain unchanged.
@@ -309,9 +310,13 @@ filed by players or authored without this flag still appear immediately.
 
 An epic is an issue with ordinary `parent`/`subIssue` relationships, not a
 new building kind. PMs place the parent and children independently, and
-implementation and assignment playbooks skip the parent. PM-created parents
-keep their `epic` label after closed children expire, so they remain
-coordination issues for the player to track and close.
+implementation and assignment playbooks skip the parent. As on GitHub,
+closing every child does not close the parent, and PM-created parents keep
+their `epic` label after closed children expire. Open parents count toward
+`planningLimit`, so PMs need the `town.closeEpic` starter (enabled for PMs
+in generated towns) to close an epic as completed from the town hall once
+none of its sub-issues is open. Without it, finished epics stay open for the
+player to close and can fill the backlog until planning stops.
 Assignment chooses a qualified developer with an enabled, matching
 `code` or `delegate` playbook, preferring fewer open assigned issues and
 then resident ID. Without one, the PM reports a blocker. An assignment
@@ -436,7 +441,8 @@ The board does not spawn substitutes or teach people new skills.
   (-100 to 100) changes willingness, not competence.
 - `work.priority` adds 6 for `security`, 2 for `maintenance` (default) or
   0 for `ux` on non-investigation work. Reviewers get +4 for a buddy author
-  or +2 for a teammate, never both. A nonresident third party gets no
+  or +2 for a teammate, never both. Authors and sponsors get +4 to repair
+  their own PR. A nonresident third party gets no
   automatic bonus. A different resident team requires a current briefing.
 - PR `size` in changed lines multiplies review work by 1 below 100, 2 at
   100-499 and 4 at 500 or more. The risk penalty is
@@ -798,7 +804,8 @@ never flake. Coverage and deterministic file failures are separate.
 Timed PR and agent checks report a flake as a failed check. For a retry
 policy, copy **Investigate failing PRs**, set the outcome distribution
 to e.g. `[["rerun", 95], ["inconclusive", 5]]`, then assign a developer.
-The default triage rule only reports. An investigation that finishes with
+The default triage rule only reports. Without a rerun, the PR stays red until
+an assigned repairer pushes a new head, which costs a full repair. An investigation that finishes with
 `rerun` can restart an unexplained timed failure on the current head if
 the repository still has a PR test workflow. No rerun for an imported
 status, diagnosed file break, test finding or a second failure in the
@@ -876,7 +883,8 @@ External red checks alone are not a diagnosed defect.
    weights 50/35/15, capped at 100. One edited behavior risks a regression
    at the new Q. Improving Q does not erase a surviving defect.
 5. **Recheck.** A new head invalidates outstanding claims and votes and
-   reruns configured CI. Exclude authors, sponsors and fixers from independent review.
+   reruns configured CI. Exclude the author, the sponsor and the most recent fixer
+   from independent review, like GitHub's most-recent-push rule. Earlier fixers may approve.
    Require distinct approvals on the current head (`work.requiredReviewers`
    overrides the town's `requiredReviewers`, default 1). Quorum does not
    override changes requested, conflicts, required checks, earlier floors or adoption.

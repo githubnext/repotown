@@ -244,9 +244,10 @@ function createWorld(state, gameInput, options = {}) {
       approve: ref => workflows.review(idOf(ref), "approved", n.person.label),
       requestChanges: ref => workflows.review(idOf(ref), "changes", n.person.label),
       repair: ref => workflows.repair(idOf(ref), n.person.avatar, n.person.label),
+      revise: ref => workflows.revise(idOf(ref), n.person.avatar, n.person.label),
       merge: ref => workflows.merge(idOf(ref), n.person.label),
       upgrade: ref => workflows.upgrade(idOf(ref), n.person.label),
-      markReady: ref => workflows.markReady(idOf(ref), n.person.label),
+      markReady: (ref, body) => workflows.markReady(idOf(ref), n.person.label, body),
       build: ref => workflows.build(idOf(ref), n.person.avatar, n.person.label),
       // Coding agents (see the coder script): open a draft pull request that closes an issue, and leave the city.
       code: (ref, body, baseFiles) => workflows.code(idOf(ref), n.person.avatar, n.person.label, null, body, baseFiles),
@@ -810,6 +811,7 @@ function createWorld(state, gameInput, options = {}) {
       },
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
+      closeIssue: (id, by) => workflows.editIssue(id, { state: "closed", closeReason: "completed" }, by),
       awaitsAdoption: economy.awaitsAdoption,
       submit: (id, producer, by, work, checks, debtPlan, size, body) => workflows.code(id, producer, by, {
         debtPlan, base: model.branch.label, work, checks, size,

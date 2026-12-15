@@ -72,13 +72,14 @@ const LIVE_ASSIGNEES = [["", "Nobody"], ["mona", "You (Mona)"], ["copilot", "Cop
 // Why Run workflow is off for an Actions run, by runStatus() reason.
 const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, so GitHub cannot run it by hand" };
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
-  assign: "Assigning", place: "Placing" };
+  assign: "Assigning", place: "Placing", closeEpic: "Closing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
 const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
   think: "Thinking about", writeTests: "Writing tests for",
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", answering: "Answering Copilot about", verify: "Verifying" };
 const BADGE_RADIUS = 9;
+const SETTLED_SIGNS = new Set(["pull:merged", "issue:closed"]), SETTLED_SIGN_ZOOM = 60;
 const BADGE_OFFSETS = [[0.8, 0.8], [-0.8, 0.8], [0, 1.15], [1.15, 0], [-1.15, 0]];
 
 // Prefer the lower corners, keeping the space above the avatar free for speech and names.
@@ -325,6 +326,14 @@ function view(container, input, options = {}, surface = {}) {
       return true;
     },
     onOpen: () => { navigate("issue", permit.editing); sound?.ui("editor"); },
+    ...(!live && {
+      inspectPull(id) {
+        const pull = model.byId.get(id);
+        if (pull?.kind !== "pull") return;
+        permit.close(false);
+        showDetails(pull);
+      },
+    }),
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the issues district.`);
@@ -730,12 +739,15 @@ function view(container, input, options = {}, surface = {}) {
     return left >= right ? { available: left, center: left / 2 } : { available: right, center: width - right / 2 };
   }
   let lastFit;
+  const sameView = (a, b) => ["x", "z", "k", "yaw"].every(key => Math.abs(a[key] - b[key]) < 1e-6);
   function refitTown(duration = 420) {
-    // Follow the available space only while the player is still looking at the fitted town.
+    // Follow the available space and a growing town only while the player is still looking at the fitted town.
     const target = motion?.to ?? camera;
-    if (lastFit && ["x", "z", "k", "yaw"].every(key => Math.abs(target[key] - lastFit[key]) < 1e-6)) {
-      moveTo(fitCamera(target.yaw), duration);
-    }
+    if (!lastFit || !sameView(target, lastFit)) return;
+    const previous = lastFit, next = fitCamera(target.yaw);
+    // Ignore sub-pixel drift so a busy town doesn't keep the camera in motion.
+    if (Math.abs(next.k / previous.k - 1) < 0.01 && Math.hypot(next.x - previous.x, next.z - previous.z) * next.k < 2) lastFit = previous;
+    else moveTo(next, duration);
   }
   function fitCamera(yaw = camera.yaw) {
     // Frame the built-up lots (plus a street of margin), not the parkland around them.
@@ -1075,7 +1087,7 @@ function view(container, input, options = {}, surface = {}) {
           const lot = viewer.layout.lots.get(e.id);
           if (!lot) continue;
           const sign = signOf(e);
-          if (!islands.overview && sign && e.kind !== "agent") {
+          if (!islands.overview && sign && e.kind !== "agent" && !quietSign(e, sign)) {
             neighbor.sprite(ATLAS_SLOTS.indexOf(sign), lot.x + signShift(e), signHeight(e, lot), lot.z, Math.max(0.2, 9 / camera.k), ALWAYS);
           }
           tileFor(e).effect?.(neighbor, e, lot, ALWAYS);
@@ -1101,7 +1113,7 @@ function view(container, input, options = {}, surface = {}) {
         const avatar = ATLAS_SLOTS.indexOf(world.model.byId.get(fx.production.owner)?.avatar);
         if (avatar >= 0) addSprite(b, avatar, x + lot.airport.towerX, lot.airport.height + 0.24, z + lot.airport.towerZ, 0.2, t0);
       }
-      if (!islands?.overview && sign && e.kind !== "agent" && !(arrival && e.kind === "portal")) {
+      if (!islands?.overview && sign && e.kind !== "agent" && !(arrival && e.kind === "portal") && !quietSign(e, sign)) {
         const y = signHeight(e, lot) + (still ? 0 : Math.sin(time * 1.5 + seed * 6) * 0.025);
         const img = ownerPhotos.get(e.ownerAvatar);
         if (img?.naturalWidth) {
@@ -1217,6 +1229,9 @@ function view(container, input, options = {}, surface = {}) {
       if (interactive) npcAt.set(n.id, { x, y, z });
     }
   }
+  // Finished work reads from its lit windows or tidy plot; at street level, or when singled out, it shows its sign again.
+  // This keeps the skyline's signs for work that still needs someone.
+  const quietSign = (e, sign) => SETTLED_SIGNS.has(sign) && camera.k < SETTLED_SIGN_ZOOM && e.id !== selected && e.id !== hovered;
   const growthAlpha = t0 => t0 < -100 ? 1 : clamp((clock() - t0 - 0.6) / 0.3, 0, 1);
   function addSprite(b, cell, x, y, z, s, t0) {
     if (spriteCount + 6 > spriteData.length / 6) { const d = new Float32Array(spriteData.length * 2); d.set(spriteData); spriteData = d; }
@@ -1300,10 +1315,12 @@ function view(container, input, options = {}, surface = {}) {
     for (let i = 1; elapsed < seconds; i++) {
       const next = Math.min(seconds, (i - fraction) * step);
       wall = from + next / gameRate;
+      simTime += next - elapsed;
       advanceTowns(next - elapsed);
       elapsed = next;
+      // Stamp births and flashes when they happen, not when the jump ends with a frozen clock.
+      if (world.version !== seenVersion) sync();
     }
-    simTime += seconds;
     win.cancelAnimationFrame(frame);
     render();
   }
@@ -2159,7 +2176,14 @@ function view(container, input, options = {}, surface = {}) {
       action === "approve" ? world.approve(id, "You", body) : world.requestChanges(id, "You", body);
     sync();
     return ok;
-  }) : null;
+  }, options.merge !== false && typeof world.merge === "function" ? id => {
+    if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    const ok = world.merge(id, "You");
+    sync();
+    const pull = model.byId.get(id), issue = relatedItem(pull, "closes");
+    if (ok) announceText(`Merged ${pull.ref || pull.label}${issue?.state === "closed" ? ` and closed ${issue.ref || issue.label}` : ""}.`);
+    return ok;
+  } : null) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
@@ -2340,6 +2364,7 @@ function view(container, input, options = {}, surface = {}) {
       details.append(open);
     }
     if (islands) content.append(...islands.links(e, () => details.close()));
+    if (review?.merge && e.kind === "pull") content.append(review.merge);
     content.append(inspectorActions, actions);
     if (content !== details) {
       hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
@@ -3313,7 +3338,7 @@ function view(container, input, options = {}, surface = {}) {
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {
     ledger = readEconomy();
-    hud.update(economy(ledger));
+    hud.update(economy(ledger, !!agentTable || model.entities.some(e => e.kind === "agent")));
     renderDaylight();
   }
   // All islands draw into one context. Move its canvas and GPU resources together
@@ -3401,7 +3426,7 @@ function view(container, input, options = {}, surface = {}) {
   function sync() {
     if (destroyed || (world.model === source && seenVersion === world.version && !catalog?.dirty)) return api;
     seenVersion = world.version;
-    const before = model.byId;
+    const before = model.byId, bounds = plan.bounds;
     source = world.model;
     if (catalog) ({ model, plan } = catalog.project(plan));
     else { model = source; plan = world.plan; }
@@ -3435,6 +3460,8 @@ function view(container, input, options = {}, surface = {}) {
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
     if (menuLot && !lotAt(plan, menuLot.x, menuLot.z)) closeBuild(false);
+    // A town that grows past its frame stays in view until the player moves the camera; the map follows its towns.
+    if (!islands?.overview && ["minBx", "maxBx", "minBz", "maxBz"].some(key => plan.bounds[key] !== bounds[key])) refitTown();
     rebuildDistricts(); staticDirty = true; refreshHud(); dashboardView.refreshProject(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); chat?.refresh(); schedule();
     return api;
   }
@@ -3503,7 +3530,7 @@ function view(container, input, options = {}, surface = {}) {
           Object.assign(camera, { x: from.x + t.x - t.cx, z: from.z + t.z - t.cz, k: from.zoom });
         }
         moveTo(fitCamera(), origin || scene?.overview ? 420 : 0);
-      }
+      } else if (scene?.overview) refitTown();
       cullTowns();
       schedule();
     },

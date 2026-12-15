@@ -1,3 +1,4 @@
 {
-  "pullRequestBody": "**I'm working on this issue.**"
+  "pullRequestBody": "**I'm working on this issue.**",
+  "readyBody": "Fixes {issue}\n\n**Changes**\n- Implemented the change requested in the issue\n- Added tests covering it\n- Built the project and ran the automated tests"
 }

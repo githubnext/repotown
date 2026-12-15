@@ -8,7 +8,7 @@ import { EXAMPLES } from "../src/engine/playbooks/examples.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
-import { burst, changeHistory, faultTickets } from "../src/engine/playbooks/quality.js";
+import { burst, changeHistory, defectLedger, faultTickets, revise, suites } from "../src/engine/playbooks/quality.js";
 import { workDetails } from "../src/engine/playbooks/table.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
@@ -272,6 +272,34 @@ test("PM epics atomically create an issue with two linked children, never an imp
   assert.deepEqual(w.errors, []);
 });
 
+test("PMs close epics only after their child issues are closed, freeing the planning backlog", () => {
+  const options = pmGame({ planningLimit: 3 }), w = C.createWorld(data({ people: [manager] }), options);
+  const closeEpic = C.playbooks.find(book => book.id === "town.closeEpic");
+  w.playbooks.enable(short(createEpic, 1), [manager.id]);
+  w.playbooks.enable(short(place, 1), [manager.id]);
+  ticks(w, 400);
+  w.playbooks.disable(createEpic.id);
+  const epic = w.model.entities.find(e => e.kind === "issue" && e.labels.includes("epic"));
+  const children = epic.related.filter(link => link.relation === "subIssue").map(link => link.id);
+  assert.ok(w.plan.lots.has(epic.id));
+  const pending = w.playbooks.preview(closeEpic, [manager.id]).choices[0];
+  assert.equal(pending.pick, null);
+  assert.ok(pending.reasons.some(r => r.target === epic.id && r.reason === "Child issues still open"));
+  for (const id of children) w.editIssue(id, { state: "closed" });
+  ticks(w, 1441);
+  assert.ok(children.every(id => !w.model.byId.has(id)));
+  assert.equal(w.resolve(epic.id).state, "open");
+  const plan = () => w.playbooks.preview(createEpic, [manager.id]).choices[0].reasons.map(r => r.reason);
+  assert.ok(plan().includes("Planning backlog limit reached"));
+  w.playbooks.enable(short(closeEpic, 1), [manager.id]);
+  ticks(w, 300);
+  assert.equal(w.resolve(epic.id).state, "closed");
+  assert.equal(w.resolve(epic.id).closeReason, "completed");
+  assert.match(w.playbooks.status(manager.id).last.result, new RegExp(`Closed ${epic.id}`));
+  assert.ok(!plan().includes("Planning backlog limit reached"));
+  assert.deepEqual(w.errors, []);
+});
+
 test("PM assignment selects a qualified resident, not every developer sharing their avatar", () => {
   const people = [manager, ...["b-dev", "c-dev"].map(id => ({ id, avatar: "ducky", script: "idle" }))];
   const w = C.createWorld(data({ people, issues: [{ id: "task", work: { domain: "api" } }] }), pmGame({
@@ -313,6 +341,13 @@ test("PMs choose unplaced backlog issues and expose their lots for developers to
   assert.equal(b.status("dev").reason, "Waiting for placement");
   assert.equal(b.preview(assign, [manager.id]).choices[0].reason, "Waiting for placement");
   assert.equal(b.preview(delegate, ["dev"]).choices[0].reason, "Waiting for placement");
+  const quiet = C.createWorld(data({
+    people: [{ id: "dev", avatar: "ducky", script: "idle" }],
+    issues: [{ id: "queued", work: { domain: "api", regions: ["search"], requireCI: false, unplaced: true } }],
+  }), { ...options, features: { clover: false } });
+  quiet.playbooks.enable(json(C.playbooks.find(p => p.id === "town.chat")), ["dev"]);
+  quiet.playbooks.enable(short(code, 120), ["dev"]);
+  assert.equal(quiet.playbooks.status("dev").reason, "Waiting for placement");
   assert.equal(w.code("queued", "ducky"), "");
   const events = [];
   w.on("issue:placed", event => events.push(event));
@@ -1228,6 +1263,27 @@ test("concurrent branches overwrite shared files in merge order, preserve unrela
   assert.throws(() => C.createWorld(data({ pulls: [pull("bad", ["a"], [b])] }), game()), /file/);
 });
 
+test("simulated pull requests are bounded while open, not over the town's lifetime, across saves", () => {
+  const options = game(), w = C.createWorld(data({ issues: [{ id: "x" }] }), options);
+  w.playbooks.enable(code, ["ducky"]);
+  for (let i = 0; i < 220; i++) {
+    const id = w.code("x");
+    assert.ok(id, `pull ${i}`);
+    const state = C.toState(w.model);
+    state.pulls.find(p => p.id === id).state = "closed";
+    w.update(state);
+  }
+  const copy = restore(json(saveOf(w)), options);
+  const open = [];
+  for (let id; (id = copy.code("x"));) open.push(id);
+  assert.equal(open.length, 200);
+  const state = C.toState(copy.model);
+  state.pulls.find(p => p.id === open[0]).state = "closed";
+  copy.update(state);
+  assert.ok(copy.code("x"));
+  assert.deepEqual([...w.errors, ...copy.errors], []);
+});
+
 test("PR Actions catch the same submitted break independently of whether the merge rule requires CI", () => {
   const run = (workflow, requireCI) => {
     const work = { regions: ["7", "14"], ...(requireCI != null && { requireCI }) };
@@ -1417,6 +1473,47 @@ test("a failed PR stays red until an assigned investigator requests a single sam
     }
     assert.deepEqual(json(copy.playbooks.snapshot()), json(replay.playbooks.snapshot()));
   }
+});
+
+test("an assigned repairer pushes a new head to a PR left red by an unexplained flake", () => {
+  const options = { ...game({ flakePercent: 50 }), seed: 2 };
+  const w = C.createWorld(data({ runs, pulls: [{ id: "p", author: "copilot", health: 100, work: { regions: ["x"] } }] }), options);
+  w.playbooks.enable(review, ["mona"]);
+  ticks(w, 30);
+  assert.equal(w.resolve("p").checks, "failure");
+  assert.equal(w.playbooks.inspect("p").failedCheck, undefined);
+  const head = w.playbooks.inspect("p").head;
+  w.playbooks.enable(short(repair, 2), ["ducky"]);
+  for (let i = 0; i < 400 && !w.playbooks.snapshot().stats.repairs; i++) w.step();
+  assert.equal(w.playbooks.snapshot().stats.repairs, 1);
+  assert.notEqual(w.playbooks.inspect("p").head, head);
+  assert.equal(w.resolve("p").checks, "pending");
+  assert.equal(w.playbooks.snapshot().stats.retries, 0);
+  conserved(w.playbooks);
+});
+
+test("only the most recent fixer, the author and the sponsor are excluded from review", () => {
+  const ctx = { seed: 1, ledger: defectLedger(), suites: suites({ coverage: {} }), config: { burstStrengthPercent: 50 } };
+  const p = { key: "k", revision: 0, bugs: [], history: [], quality: 80, domain: "ui", author: "mona", sponsor: "cat",
+    contributors: ["mona", "cat"], votes: ["eve"], reviewers: ["eve"] };
+  revise(ctx, p, { id: "ducky", skills: { ui: 90 } });
+  assert.deepEqual(p.contributors, ["mona", "cat", "ducky"]);
+  revise(ctx, p, { id: "eve", skills: { ui: 90 } });
+  assert.deepEqual(p.contributors, ["mona", "cat", "eve"]);
+  assert.deepEqual([p.votes, p.reviewers], [[], []]);
+});
+
+test("a disabled feature or an epic never hides an actionable blocker in a resident's status", () => {
+  const chat = C.playbooks.find(b => b.id === "town.chat");
+  const w = C.createWorld(data({ issues: [{ id: "i", assignee: "mona" }] }), { ...game(), features: { clover: false } });
+  w.playbooks.enable(chat, ["ducky"]);
+  w.playbooks.enable(code, ["ducky"]);
+  w.step();
+  assert.equal(w.playbooks.status("ducky").reason, "Already assigned");
+  const epic = C.createWorld(data({ issues: [{ id: "a", labels: ["epic"] }, { id: "b", assignee: "mona" }] }), game());
+  epic.playbooks.enable(code, ["ducky"]);
+  epic.step();
+  assert.equal(epic.playbooks.status("ducky").reason, "Already assigned");
 });
 
 test("push checks use the latest merged tree, not PR checks or an earlier push", () => {

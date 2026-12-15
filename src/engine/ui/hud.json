@@ -241,10 +241,10 @@
       "label": "blocked PRs", "title": "Open pull requests awaiting approval or earlier constructions to merge"
     }},
     { "id": "counter.running", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "sync", "tone": "run", "picker": "running", "label": "builds running"
+      "type": "counter", "icon": "sync", "tone": "run", "picker": "running", "visible": { "field": "runs" }, "label": "builds running"
     }},
     { "id": "counter.failing", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "x-circle", "tone": "fail", "picker": "failing",
+      "type": "counter", "icon": "x-circle", "tone": "fail", "picker": "failing", "visible": { "field": "runs" },
       "label": { "when": { "field": "failing" }, "then": "! failing", "else": "failing" }
     }},
     { "id": "counter.deployments", "point": "hud.widgets", "widget": {
@@ -256,7 +256,7 @@
       "label": "releases", "title": "Shipyard: GitHub releases"
     }},
     { "id": "counter.agents", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "agent", "tone": "agent", "value": { "template": "{activeAgents}/{agents}" }, "label": "agents active", "command": "pick.agents"
+      "type": "counter", "icon": "agent", "tone": "agent", "visible": { "field": "agents" }, "value": { "template": "{activeAgents}/{agents}" }, "label": "agents active", "command": "pick.agents"
     }},
     { "id": "counter.queues", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "stack", "tone": "warn", "value": { "field": "waiting" }, "visible": { "field": "queues" },
@@ -280,13 +280,13 @@
       "type": "counter", "icon": "people", "value": { "field": "people" }, "label": "people", "command": "pick.people"
     }},
     { "id": "credits", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "aic", "tone": "accent", "visible": { "field": "economy" }, "highlight": { "when": { "field": "low" }, "tone": "fail" },
+      "type": "counter", "icon": "aic", "tone": "accent", "visible": { "field": "spending" }, "highlight": { "when": { "field": "low" }, "tone": "fail" },
       "value": { "when": { "field": "broken" }, "then": "! {wallet}/{budget}", "else": "{wallet}/{budget}" },
       "label": { "when": { "field": "broken" }, "then": "AIC: broken", "else": "AIC{stalled}" },
       "title": { "when": { "field": "broken" }, "then": "AI Credits left this month (1 AIC = $0.01): the budget ran out, every agent factory is broken until next month", "else": "AI Credits left this month (1 AIC = $0.01)" }
     }},
     { "id": "value", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "operational-value", "tone": "done", "visible": { "field": "economy" }, "value": { "field": "value" },
+      "type": "counter", "icon": "operational-value", "tone": "done", "visible": { "field": "spending" }, "value": { "field": "value" },
       "label": "value", "title": "Operational Value earned from adopted agent outputs"
     }},
     { "id": "rest", "point": "hud.widgets", "widget": {

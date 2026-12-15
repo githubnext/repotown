@@ -1277,13 +1277,43 @@ test("an issue assigned to a coding agent summons its NPC, who opens a draft pul
   run(world, 40);
   const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === id);
   assert.deepEqual([pr.label, pr.state, pr.author], ["Add dark mode", "open", "copilot"], "it built a pull request that closes the issue and marked it ready");
-  assert.equal(pr.body, "**I'm working on this issue.**");
+  assert.equal(pr.body, "Fixes Add dark mode\n\n**Changes**\n- Implemented the change requested in the issue\n- Added tests covering it\n- Built the project and ran the automated tests");
   assert.equal(C.createWorld(C.toState(world.model)).model.byId.get(pr.id).body, pr.body);
+  assert.equal(world.model.byId.get(id).timeline.at(-1).text, "Copilot linked a pull request that will close this issue");
   const lot = world.plan.lots.get(pr.id), plot = world.plan.lots.get(id);
   assert.ok(Math.max(Math.abs(lot.bx - plot.bx), Math.abs(lot.bz - plot.bz)) <= 1, "the pull request stands beside the issue's plot");
   assert.equal(world.model.byId.has(agent.id), false, "the agent left");
   assert.equal(world.npc(agent.id), null);
   assert.deepEqual(events.map(e => e.type), ["agent:assigned", "pull:built", "pull:ready", "agent:left"]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("Copilot returns to its pull request to address review feedback that mentions @copilot", () => {
+  const world = C.createWorld(state(), { seed: 1, economy: false }), events = [];
+  world.on("*", e => { if (["agent:revising", "pull:revised", "agent:left"].includes(e.type)) events.push(e.type); });
+  const issue = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
+  run(world, 40);
+  const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === issue);
+  assert.equal(pr.state, "open");
+  events.length = 0;
+  world.requestChanges(pr.id, "You", "Looks off, but no mention");
+  run(world, 10);
+  assert.deepEqual(events, [], "Copilot only acts on feedback that mentions it");
+  const size = world.model.byId.get(pr.id).size;
+  world.requestChanges(pr.id, "You", "@copilot please add a test for the contrast");
+  run(world, 0.1);
+  const agent = world.model.people.find(p => p.avatar === "copilot");
+  assert.deepEqual(agent?.visits, [pr.id], "the agent works on the pull request itself");
+  world.comment(pr.id, "@copilot and update the docs", "You");
+  run(world, 0.1);
+  assert.equal(world.model.people.filter(p => p.avatar === "copilot").length, 1, "one agent per pull request");
+  run(world, 40);
+  const after = world.model.byId.get(pr.id);
+  assert.equal(after.state, "open");
+  assert.equal(after.review, "", "pushing changes asks for a fresh review");
+  assert.ok(after.size > size);
+  assert.match(after.timeline.at(-1).text, /Copilot pushed changes/);
+  assert.deepEqual(events, ["agent:revising", "pull:revised", "agent:left"]);
   assert.deepEqual(world.errors, []);
 });
 

@@ -413,7 +413,7 @@ cityTest("typed slots preserve shared references and independent conditions thro
       strategy:!!window.field("rule strategy"), missingNames:[...window.pb.querySelectorAll(".ccity-program :is(input,select,button)")]
         .filter(e => !e.getAttribute("aria-label")).length };
   });
-  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", actions:["code", "delegate", "assign", "place"],
+  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", actions:["code", "delegate", "assign", "place", "closeEpic"],
     targets:["failures", "query2"], checks:false, sources:["pull"], denominator:["failures", "query2"],
     locked:true, strategy:false, missingNames:0 });
   for (const type of ["keyDown", "keyUp"])
@@ -507,7 +507,7 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   });
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:23, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:24, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
@@ -596,7 +596,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   const { evaluate, send } = browser;
   await fixture(browser);
   const ids = await evaluate(({ tables }) => tables().map(t => t.id));
-  assert.equal(ids.length, 13);
+  assert.equal(ids.length, 14);
   assert.deepEqual(await evaluate(async ({ v, tables }) => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
@@ -634,7 +634,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.editing, "playbook:+");
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
-    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.meeting", "town.standup", "town.chat"]);
+    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.closeEpic", "town.meeting", "town.standup", "town.chat"]);
 });
 
 cityTest("playbooks share the workflow craft table, and keyboard saves never assign work", async browser => {
@@ -870,7 +870,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
-  assert.equal(result.count, 15);
+  assert.equal(result.count, 16);
 });
 
 cityTest("saving shared rules preserves existing resident assignments and personal priorities", async browser => {
@@ -1003,7 +1003,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
   }, rows);
-  assert.deepEqual(result, { fits:true, added:true, count:15, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
+  assert.deepEqual(result, { fits:true, added:true, count:16, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, assignmentHint:true, source:true, simulation:null });
 });
 

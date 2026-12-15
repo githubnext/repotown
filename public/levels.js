@@ -295,6 +295,8 @@ export function createLevels(definitions, host = window) {
         ...definition.config, issues: enabled("issues"), editor: enabled("editor") || enabled("npcEditor"),
         data: { ...data, ...seeded, people: [mona, ...people] },
         sessions: enabled("sessions"), minimap: enabled("minimap"),
+        // Mona reviews and merges lesson pull requests, so players approve but never merge them.
+        merge: false,
         game: {
           ...definition.config.game,
           simulation: { ...definition.config.game.simulation, meetings: [] },

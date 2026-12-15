@@ -1953,6 +1953,55 @@ cityTest("PR review contributions preserve player input and cannot enable verdic
   });
 });
 
+cityTest("players merge an approved PR once its required checks pass", async ({ evaluate }) => {
+  const out = await evaluate(async ({ town, document, frames2 }) => {
+    const v = town.viewer;
+    v.update({ name: "town/merge", issues: [{ id: "bug", number: 1, title: "Fix the clock" }], pulls: [
+      { id: "red", number: 2, title: "Red", review: "approved", checks: "failure" },
+      { id: "fix", number: 3, title: "Fix it", review: "pending", checks: "success", closes: "bug" },
+      { id: "wip", number: 4, title: "Draft", state: "draft" }] });
+    v.inspect("red");
+    const root = v.el.querySelector(".ccity-review"), merge = v.el.querySelector('.ccity-details [data-control="pull.merge"]');
+    const status = () => [merge.hidden, merge.disabled, document.getElementById(merge.getAttribute("aria-describedby")).textContent];
+    const result = { red: status() };
+    v.inspect("wip");
+    result.draft = merge.hidden;
+    v.inspect("fix");
+    result.review = status();
+    root.querySelector('[data-control="pull.reviewChanges"]').click();
+    root.querySelector('[data-control="pull.approve"]').click();
+    root.querySelector('[data-control="pull.submit"]').click();
+    v.world.step(); await frames2();
+    result.approved = status();
+    merge.focus();
+    merge.click();
+    v.world.step(); await frames2();
+    result.merged = [v.world.model.byId.get("fix").state, v.world.model.byId.get("bug").state, merge.hidden,
+      root.querySelector("summary").innerText, document.activeElement === root.querySelector("summary"),
+      v.el.querySelector(".ccity-info").textContent];
+    return result;
+  });
+  assert.deepEqual(out, {
+    red: [false, true, "Required checks are failing"], draft: true, review: [false, true, "Review required"],
+    approved: [false, false, "Ready to merge"], merged: ["merged", "closed", true, "You merged this pull request (2)", true, "Merged #3 and closed #1."],
+  });
+});
+
+cityTest("an issue's Development links open the pull requests that will close it", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", number: 1, title: "Repair the clock" }],
+      pulls: [{ id: "p", number: 2, title: "Fix the clock", closes: "i" }] });
+    v.editIssue("i");
+    const link = v.el.querySelector(".ccity-is-development button");
+    const text = link?.textContent;
+    link?.click();
+    const result = [text, v.editingIssue(), v.el.querySelector(".ccity-details[open] h2")?.textContent];
+    v.closeInspector();
+    return result;
+  }), ["PR #2 Fix the clock (open)", null, "Fix the clock #2"]);
+});
+
 cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(({ town }) => {
     const v = town.viewer;
@@ -1964,6 +2013,40 @@ cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) =
     v.closeIssue();
     return result;
   }), [false, true]);
+});
+
+cityTest("a player can take a Copilot issue through feedback to merge in one town", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 640, height: 400, deviceScaleFactor: 1, mobile: false });
+  const result = await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer;
+    v.update({ name: "town/delivery", issues: [{ id: "clock", number: 1, title: "Repair the clock" }] });
+    v.world.editIssue("clock", { assignee: "copilot" }, "You");
+    RepoTown.advanceTime(v.debugId, { game: 40 });
+    v.editIssue("clock");
+    const link = v.el.querySelector(".ccity-is-development button");
+    link.click();
+    const panel = v.el.querySelector(".ccity-details[open]");
+    const control = name => panel.querySelector(`[data-control="pull.${name}"]`);
+    const pull = () => v.world.model.entities.find(e => e.kind === "pull" && e.closes === "clock");
+    const ready = pull().state;
+    control("reviewChanges").click();
+    control("requestChanges").click();
+    const input = control("review");
+    input.value = "@copilot please cover the clock reset";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    control("submit").click();
+    const blocked = control("merge").disabled;
+    RepoTown.advanceTime(v.debugId, { game: 40 });
+    const revised = pull().timeline.at(-1)?.text;
+    const awaitingReview = control("merge").disabled;
+    control("reviewChanges").click();
+    control("approve").click();
+    control("submit").click();
+    control("merge").click();
+    return { ready, blocked, revised, awaitingReview, pull: pull().state, issue: v.world.model.byId.get("clock").state };
+  });
+  assert.deepEqual(result, { ready: "open", blocked: true, revised: "Copilot pushed changes to address review feedback",
+    awaitingReview: true, pull: "merged", issue: "closed" });
 });
 
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {

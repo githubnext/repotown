@@ -7,6 +7,7 @@ import copilotCoding from "./copilot-coding.json" with { type: "json" };
 
 export const coding = action => action === "code" || action === "repair";
 export const copilotPullBody = copilotCoding.pullRequestBody;
+export const copilotReadyBody = issue => copilotCoding.readyBody.replace("{issue}", issue);
 const checks = ["build", "test", "use"];
 const events = { think: "plan", edit: "edit", writeTests: "write", debug: "retry" };
 const success = phase => checks.includes(phase) ? "pass" : events[phase];

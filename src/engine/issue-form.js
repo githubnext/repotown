@@ -126,7 +126,20 @@ function createIssueForm(env) {
     header.render(issue, issue ? issue.label : "File an issue");
     el.classList.toggle("ccity-work", !!issue);
     close.setAttribute("aria-label", issue ? "Cancel the edit (Escape)" : "Cancel the issue (Escape)");
-    if (issue) about.replaceChildren(workState(h, octicon, issue), target ? `About: ${named(target)}` : "");
+    if (issue) {
+      // GitHub's Development section: the pull requests that will close this issue.
+      const pulls = env.inspectPull ? issue.related.filter(link => link.relation === "closedBy" && model.byId.get(link.id)?.kind === "pull") : [];
+      const development = pulls.length ? h("span", { class: "ccity-is-development" }, "Development:", ...pulls.map(link => {
+        const pull = model.byId.get(link.id);
+        const button = h("button", { type: "button", class: "ccity-relation", "data-pull": pull.id },
+          `PR ${pull.ref || ""} ${pull.label} (${pull.state})`.replace(/\s+/g, " "));
+        button.addEventListener("click", () => env.inspectPull(pull.id));
+        return button;
+      })) : "";
+      const focused = el.ownerDocument.activeElement?.dataset?.pull;
+      about.replaceChildren(workState(h, octicon, issue), target ? `About: ${named(target)}` : "", development);
+      if (focused) [...about.querySelectorAll("[data-pull]")].find(b => b.dataset.pull === focused)?.focus({ preventScroll: true });
+    }
     else about.textContent = target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
     renderState(issue);
