@@ -499,11 +499,13 @@ an impossible one.
 
 ### Developer coding loop
 
-See the [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md)
-for the transition contract, merge example and formal model boundaries.
-
-This loop models the developer's local checkout only. Submission ends it.
-The board simulates remote CI, review and merge separately.
+The [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md#executable-task-machines)
+links the four [JSON state machines](fsm.md#playbook-machines) the engine runs.
+`DeveloperTask` handles personal work and calls `DeveloperCoding` for
+`code` or `repair`. `AgentSession` calls `AgentCoding` after briefing or
+redirection. Finishing the local loop hands files back to the task, not a
+passing check or an approval. The playbook still chooses **what** to offer;
+no machine definitions belong in a player's playbook.
 
 `code` and `repair` each reserve one developer for the whole loop, not
 one claim per phase. Hover the resident or focus them in the list to see
@@ -903,6 +905,15 @@ data survives a save and which is derived. Include a counterexample such as
 an old completion arriving exactly as a new head replaces it. Require
 progress only under stated assumptions: an unfunded or unstaffed seat may
 remain open indefinitely.
+
+For one finite task, turn the rows into a [JSON state machine](fsm.md).
+Write a `never` pattern for the bad outcome and a `reach` pattern to show
+that the intended path is possible. Check the actual events in that witness.
+For an existing developer phase, edit the corresponding `*.fsm.json` under
+`src/engine/playbooks/` and run `npm run fsm`. Keep time, work units, seeded
+tickets, file effects and CI outcomes in the engine. Test the handoff to
+the next machine in a seeded town, including a save and reload.
+Use the TLA+ models below for interference or progress under fairness assumptions.
 
 Keep decisions pure. A world update changes the matching ID sets immediately;
 even recovery and failure between frames must be distinguishable. At a

@@ -148,6 +148,8 @@
     .rt-btn.rt-primary { border-color: var(--rt-accent, var(--rt-green)); }
     .rt-btn svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
     .rt-seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+    .rt-town-stage { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; min-width: 0; min-height: 0; }
+    .rt-slide-controls .rt-note { display: block; margin-top: 8px; color: var(--rt-muted); font: 500 18px/1.3 var(--sans); }
     .rt-frame { position: relative; min-height: 0; }
     .rt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0d1117; color-scheme: normal; }
     .rt-idle { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 32px;
@@ -336,7 +338,7 @@
 
     /**
      * A real, lazily loaded RepoTown in an iframe.
-     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, hint, delay, onPlay(playing) }
+     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, slideControls, hint, delay, onPlay(playing) }
      * Returns { el, enter, leave, reset, resetButton, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
@@ -371,15 +373,17 @@
       const open = h("a", { class: "rt-btn", target: "_blank", rel: "noopener", "aria-label": `Open ${opts.title} in a new tab` }, svg(ICON.open), "Open");
       const seg = variants.length > 1 ? h("div", { class: "rt-seg", role: "group", "aria-label": `${opts.title} variants` },
         variants.map((v, i) => button(v.label, null, { "aria-pressed": String(i === index), onclick: () => show(i) }))) : null;
-      const bar = h("div", { class: "rt-bar" }, name, seg, play, reset, open);
-      const hint = h("div", { class: "rt-hint" }, opts.hint ?? "Play focuses the town. Shift+Esc or Tab returns to the slides.");
-      const el = h("div", { class: "rt-town rt-has-hint", ...(opts.style && { style: opts.style }) }, bar, box, hint);
+      const controls = opts.slideControls && seg ? h("div", { class: "rt-slide-controls" },
+        seg, h("small", { class: "rt-note" }, opts.hint ?? "Click or Tab into the town. Shift+Esc returns to the selected map.")) : null;
+      const bar = controls ? null : h("div", { class: "rt-bar" }, name, seg, play, reset, open);
+      const hint = controls ? null : h("div", { class: "rt-hint" }, opts.hint ?? "Play focuses the town. Shift+Esc or Tab returns to the slides.");
+      const el = h("div", { class: `rt-town ${controls ? "rt-minimal" : "rt-has-hint"}`, ...(opts.style && { style: opts.style }) }, bar, box, hint);
       // current() is only available after Cracktro has built the slides.
       function configureHud(id) {
         const comparison = opts.minimal == null && comparisonSlides.has(id);
         const minimal = opts.minimal ?? (minimalSlides.has(id) || comparison);
         quiet = minimal || (opts.minimal == null && guidedSlides.has(id));
-        if (!minimal || toggle) return;
+        if (controls || !minimal || toggle) return;
         toggle = button("", "more", { "aria-label": `Town controls for ${opts.title}`, title: "Town controls",
           "aria-expanded": "false", onclick: () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")) });
         if (comparison) el.prepend(name);
@@ -409,7 +413,14 @@
       function startPreview() {
         if (!visible()) return;
         if (!controller && !timer) load();
-        else if (frame && !box.inert) flushWaiters();
+        else if (frame && !box.inert) {
+          if (controls) enableFrame(frame);
+          flushWaiters();
+        }
+      }
+      function enableFrame(f) {
+        f.inert = false;
+        f.tabIndex = 0;
       }
       function flushWaiters() {
         const viewer = frame?.contentWindow?.town?.viewer;
@@ -437,12 +448,17 @@
         controller = window.CracktroDeck.interactiveFrame(box, { src: href, title: `${opts.title}: interactive RepoTown`, label: "Play" });
         controller.enter();
         const activate = box.querySelector(".cr-interactive-frame-activate");
-        // Keep the stable toolbar Play button (some slides add their own focus targets).
+        const f = frame = box.querySelector("iframe");
+        // Return focus to a stable control on the slide.
         activate.classList.add("cr-live");
         activate.tabIndex = -1;
-        activate.addEventListener("focus", () => { (toggle || play).focus({ preventScroll: true }); });
+        activate.addEventListener("focus", () => {
+          if (controls) {
+            enableFrame(f);
+            seg.children[index].focus({ preventScroll: true });
+          } else (toggle || play).focus({ preventScroll: true });
+        });
         idle.hidden = true;
-        const f = frame = box.querySelector("iframe");
         f.dataset.repotownSilent = "";
         f.allow = "fullscreen";
         f.referrerPolicy = "no-referrer";
@@ -481,7 +497,7 @@
         if (active) load();
       }
       return {
-        el, resetButton: reset, variants: seg ? [...seg.children] : [], initial: opts.initial ?? 0,
+        el, controls, resetButton: reset, variants: seg ? [...seg.children] : [], initial: opts.initial ?? 0,
         get index() { return index; },
         enter() {
           if (active) return;
@@ -651,7 +667,8 @@
      */
     function slide(opts) {
       const towns = opts.towns ?? [];
-      const stage = opts.stage ?? h("div", { class: `rt-stage${towns.length === 2 ? " rt-two" : ""}` }, towns.map(t => t.el));
+      const stage = opts.stage ?? h("div", { class: `rt-stage${towns.length === 2 ? " rt-two" : ""}` },
+        towns.map(t => t.controls ? h("div", { class: "rt-town-stage" }, t.controls, t.el) : t.el));
       const el = h("section", { class: `slide rt${opts.layout ? " rt-" + opts.layout : ""}` },
         head(opts.kicker, opts.title, opts.lede),
         h("div", { class: "rt-body" }, opts.side ? h("div", { class: "rt-side" }, opts.side) : null, stage));

@@ -51,8 +51,8 @@ export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
     if (path === "public/engine/city.js") data = Buffer.from(stampRuntime(data.toString(), tag));
     if (path === "package.json") {
       // The release is prebuilt: omit development dependencies and lifecycle hooks.
-      const { name, type, engines, scripts: { start, serve, diagnose } } = JSON.parse(data.toString());
-      data = Buffer.from(JSON.stringify({ name, private: true, type, engines, scripts: { start, serve, diagnose } }, null, 2) + "\n");
+      const { name, type, engines, scripts: { start, serve, diagnose, fsm } } = JSON.parse(data.toString());
+      data = Buffer.from(JSON.stringify({ name, private: true, type, engines, scripts: { start, serve, diagnose, fsm } }, null, 2) + "\n");
     }
     return [path, data];
   });

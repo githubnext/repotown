@@ -262,6 +262,8 @@ cityTest("/clover works without the Copilot SDK, asks once with the shared downl
     for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
     const input = document.querySelector(".clover-console input"), log = document.querySelector(".clover-log");
     document.querySelector(".clover-toggle").click();
+    input.value = "o";
+    input.dispatchEvent(new Event("input"));
     [...document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "Open issues").click();
     input.form.requestSubmit();
     await frames2();
@@ -294,6 +296,8 @@ cityTest("/clover works without the Copilot SDK, asks once with the shared downl
     await frames2();
     const picked = [document.querySelector(".ccity-pick:not([hidden]) .ccity-build-head")?.textContent, log.lastElementChild.textContent];
     document.querySelector(".clover-toggle").click();
+    input.value = "f";
+    input.dispatchEvent(new Event("input"));
     [...document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "find").click();
     if (input.value !== "find ") throw Error("Follow-up should not repeat the skill prefix");
     input.value += "the PR about baking bread";

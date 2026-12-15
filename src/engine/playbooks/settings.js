@@ -1,7 +1,7 @@
 import { fail, isObject, oneOf } from "../util.js";
 import { MAX_PEOPLE } from "../catalog.js";
 import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } from "./manifest.js";
-import { pathsOf, validateFiles } from "./coding.js";
+import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
@@ -77,7 +77,7 @@ export function settings(input = {}) {
     fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks"], where);
     if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
     if ("localChecks" in person) {
-      oneOf(person.localChecks, ["use", "both", "test"], `${where}.localChecks`);
+      oneOf(person.localChecks, checkProfiles, `${where}.localChecks`);
       if (!values.manualMinutes && person.localChecks !== "test") fail(`${where}.localChecks requires positive manualMinutes`);
     }
     for (const name of ["skills", "affinity"]) if (name in person) {
@@ -110,7 +110,7 @@ export function developer(config, id) {
     sessionLimit: 2, proficiency: "practiced", ...profile };
 }
 export const localChecks = (config, person) => person.localChecks ??
-  (config.manualMinutes ? ["use", "both", "test"][draw(3, "localChecks", person.id)] : "test");
+  (config.manualMinutes ? checkProfiles[draw(checkProfiles.length, "localChecks", person.id)] : "test");
 export const competency = (person, domain) => person.skills ? person.skills[domain] : 60 + draw(36, "competency", person.id, domain);
 export const sizeOf = e => e.size >= 500 ? 4 : e.size >= 100 ? 2 : 1;
 export const domainOf = e => e.work?.domain ?? "ui";

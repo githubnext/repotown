@@ -2,6 +2,7 @@ import { globSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineFiles, engineRoot, PUBLIC_FILES } from "../src/engine-files.mjs";
+import { checkMachine, readModel } from "../skills/repotown/scripts/fsm.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SKILL = "skills/repotown";
@@ -15,7 +16,8 @@ export const RUNTIME_FILES = [
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
   ...readdirSync(join(ROOT, REFERENCES), { recursive: true, encoding: "utf8" })
     .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
-  `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`, `${SKILL}/scripts/fetch-runtime.mjs`,
+  `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`,
+  ...["fetch-runtime.mjs", "fsm.mjs", "fsm.schema.json"].map(name => `${SKILL}/scripts/${name}`),
   ...["aw", "dev", "research"].map(name => `.repotown/skills/${name}/SKILL.md`),
   "package.json",
   "LICENSE", "README.md", "spec/city.proto", "release-notes.md",
@@ -28,8 +30,12 @@ export function checkRuntimeJSON(files = RUNTIME_FILES) {
   for (const name of globSync("**/*.json", { cwd: root })) {
     const file = name.replaceAll("\\", "/");
     const source = readFileSync(join(root, file));
-    try { JSON.parse(source.toString()); }
-    catch (error) { throw new Error(`Invalid src/engine/${file}: ${error.message}`, { cause: error }); }
+    try {
+      if (file.endsWith(".fsm.json")) checkMachine(readModel(source.toString()));
+      else JSON.parse(source.toString());
+    } catch (error) {
+      throw new Error(`Invalid src/engine/${file}${error.pointer ?? ""}: ${error.message}`, { cause: error });
+    }
     for (const path of [`src/engine/${file}`, `public/engine/modules/${file}`]) {
       const target = packaged.get(path);
       if (!target) throw new Error(`Runtime package is missing ${path}`);

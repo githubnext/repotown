@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "creative",
+  "contributes": [
+    { "id": "issues", "point": "metrics", "view": {
+      "query": "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'", "interval": 2, "capacity": 360
+    } },
+    { "id": "pulls", "point": "metrics", "view": {
+      "query": "SELECT COUNT(*) AS value FROM pulls WHERE state IN ('open', 'draft')", "interval": 2, "capacity": 360
+    } },
+    { "id": "pulse", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2",
+      "title": "Town pulse",
+      "duration": "5m",
+      "panels": [
+        {
+          "id": "issues", "title": "Issues", "type": "stat",
+          "targets": [{ "refId": "open", "rawSql": "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'" }]
+        },
+        {
+          "id": "pulls", "title": "Pull requests", "type": "stat",
+          "description": "Includes drafts.",
+          "targets": [{ "refId": "open", "rawSql": "SELECT COUNT(*) AS value FROM pulls WHERE state IN ('open', 'draft')" }]
+        },
+        {
+          "id": "trend", "title": "Open work over time", "type": "timeseries",
+          "options": { "seriesField": "series" },
+          "targets": [{ "refId": "work", "rawSql": "SELECT time, value, CASE WHEN metric = 'creative:issues' THEN 'Issues' ELSE 'Pull requests' END AS series FROM observations WHERE metric IN ('creative:issues', 'creative:pulls') AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+        },
+        {
+          "id": "reviews", "title": "Latest open pull requests", "type": "table",
+          "description": "The five newest open pull requests, including drafts.",
+          "options": { "columns": [
+            { "name": "ref", "label": "PR" }, { "name": "checks", "label": "Checks" }, { "name": "review", "label": "Review" }
+          ] },
+          "targets": [{ "refId": "latest", "rawSql": "SELECT ref, checks, review FROM pulls WHERE state IN ('open', 'draft') ORDER BY number DESC LIMIT 5" }]
+        }
+      ]
+    } }
+  ]
+}

@@ -128,21 +128,19 @@ function* coder(npc, api) {
     npc.memory.coding = true;
     api.say("On it!");
     yield api.sit(issueId);
-    const edit = 0.5 + api.random();
-    npc.memory.phase = "think";
-    yield 0.5;
-    npc.memory.phase = "edit";
-    yield edit;
-    const pr = mine() ? api.code(issueId) : "";
+    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 0, test: 1 };
+    let pr;
+    for (const phase of agentLoop) {
+      npc.memory.phase = phase;
+      if (phase === "build") api.say("Building...", durations.build);
+      yield durations[phase];
+      if (phase === "edit") {
+        pr = mine() ? api.code(issueId) : "";
+        if (!pr) break;
+        durations.build = (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1) - 2;
+      }
+    }
     if (pr) {
-      const duration = (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1);
-      npc.memory.phase = "writeTests";
-      yield 1;
-      npc.memory.phase = "build";
-      api.say("Building...", duration - 2);
-      yield duration - 2;
-      npc.memory.phase = "test";
-      yield 1;
       delete npc.memory.phase;
       npc.memory.coding = false;
       if (api.get(pr)?.state === "draft") {
