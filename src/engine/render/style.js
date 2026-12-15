@@ -452,18 +452,31 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-details.ccity-work{width:min(760px,94vw);padding:clamp(16px,3vw,28px)}
 .ccity-is.ccity-work{width:min(560px,calc(100% - 20px));padding:20px}
 .ccity-work-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.ccity-review:not([hidden]){display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--_cc-line);font-size:13px;container-type:inline-size}
-.ccity-review textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;padding:8px 10px;border:1px solid var(--_cc-line);border-radius:8px;background:var(--_cc-bg);color:var(--_cc-fg);font:inherit;line-height:1.4;min-height:36px;max-height:24dvh;field-sizing:content}
-.ccity-review textarea::placeholder,.ccity-review small{color:var(--_cc-muted);opacity:1}
+.ccity-review:not([hidden]){display:flex;align-items:center;min-height:46px;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--_cc-line);background:var(--_cc-bg);font-size:13px}
+.ccity-work:not(:has(>.ccity-byte:not([hidden]))) .ccity-review:not(:has(details[open])){position:sticky;bottom:0}
+.ccity-review details{flex:1;min-width:0}
+.ccity-review:has(details[open]){flex-wrap:wrap}.ccity-review details[open]{flex-basis:100%}
 .ccity-review summary{cursor:pointer;font-weight:600}
-.ccity-review [role=status]:empty,.ccity-review-actions button[hidden]{display:none}
-.ccity-review [role=status]{color:var(--_cc-fail)}
-.ccity-review-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px}
-.ccity-review-actions button:not([hidden]){flex:1 0 auto;min-height:32px;padding:5px 10px;background:var(--_work-subtle);color:var(--_cc-fg);border:1px solid var(--_cc-line);font:inherit;font-weight:600}
-.ccity-review-actions button[data-control="pull.approve"]{background:color-mix(in srgb,var(--_cc-ok) 22%,var(--_cc-bg));border-color:var(--_cc-ok)}
-.ccity-review-actions button:hover,.ccity-review textarea:focus-visible{outline:2px solid var(--_cc-accent);outline-offset:1px}
-@container (max-width:335px){.ccity-review-actions button:not([hidden]){font-size:12px;padding:4px}}
-@media(max-height:700px){.ccity-work:has(>.ccity-byte:not([hidden])) .ccity-review{margin-top:0;padding-top:6px;gap:5px}}
+.ccity-review details:not([open]) summary{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ccity-review dialog{width:min(460px,94vw);max-width:94vw;max-height:calc(100dvh - 24px);padding:clamp(14px,4vw,20px);overscroll-behavior:contain;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-bg);color:inherit;box-shadow:0 12px 48px #0005;font:14px/1.45 var(--sans,system-ui,sans-serif)}
+.ccity-review dialog::backdrop{background:#01040980}
+.ccity-review h3{margin:0 0 12px;font-size:16px}
+.ccity-review form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.ccity-review textarea{display:block;width:100%;resize:vertical;padding:8px 10px;border:1px solid var(--_cc-line);border-radius:6px;background:var(--_cc-bg);color:inherit;font:inherit;min-height:54px;max-height:24dvh}
+.ccity-review textarea::placeholder,.ccity-review small{color:var(--_cc-muted);opacity:1}
+.ccity-review form small:not([hidden]){display:block;font-size:13px}
+.ccity-review fieldset{min-width:0;margin:0;padding:0;border:0}
+.ccity-review label{display:flex;gap:9px;padding:7px 0;cursor:pointer}
+.ccity-review label:has(:disabled){color:var(--_cc-muted);cursor:default}
+.ccity-review input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--_work-info);cursor:inherit}
+.ccity-review [role=alert]:empty,.ccity-review button[hidden]{display:none}
+.ccity-review [role=alert]{color:var(--_cc-fail)}.ccity-review textarea[aria-invalid]{border-color:var(--_cc-fail)}
+.ccity-review-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-top:14px;border-top:1px solid var(--_cc-line)}
+.ccity-review button:not([hidden]){padding:5px 14px;background:var(--_work-subtle);color:var(--_cc-fg);border:1px solid var(--_cc-line);font:600 13px/1.5 var(--sans,system-ui,sans-serif)}
+.ccity-review>button{margin-inline-start:auto;max-width:100%}
+.ccity-review button[data-control]{background:color-mix(in srgb,var(--_cc-ok) 80%,var(--_cc-fg));color:var(--_cc-bg);border-color:transparent}
+.ccity-review button:hover,.ccity-review :focus-visible{outline:2px solid var(--_cc-accent);outline-offset:2px}
+@media(max-height:700px){.ccity-work:has(>.ccity-byte:not([hidden])) .ccity-review{margin-top:0;padding-top:6px}}
 .ccity-work-head .ccity-details-bar{flex:none;flex-wrap:wrap;justify-content:flex-end;max-width:40%}
 .ccity-work h2{font:500 clamp(20px,3vw,26px)/1.35 var(--sans,system-ui,sans-serif);letter-spacing:normal;margin:0;min-width:0}
 .ccity-work .ccity-item-ref,.ccity-work .ccity-item-ref a{color:var(--_cc-muted);font-weight:400}
