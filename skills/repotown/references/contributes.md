@@ -83,7 +83,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Show worker-computed analytics | `dashboards` | TownSignal JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
-| Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
+| Show the current town event in the footer | `hud.widgets` | `ticker` with `value`, optional `label` and `visible` bindings to `eventText` and `eventTime`; see [Ticker widgets](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Trace relationships on town streets | `city.layers` | [Layer](#connect-buildings-with-city-layers) with a name and relation types, a flow label or explicit connections |

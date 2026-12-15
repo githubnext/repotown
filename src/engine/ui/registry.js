@@ -438,7 +438,7 @@ export function createUI(host) {
     const value = w.type === "sourceBrowser" ? read({ field: "branchSource" }, null) :
       w.picker && w.type === "counter" ? () => commands.get(w.command).count :
       w.type === "progress" ? numeric(w.value) : caption("value", optional ? null : "\u2014");
-    const title = caption("title"), label = caption("label"), max = numeric(w.max);
+    const title = caption("title"), label = caption("label", w.type === "ticker" ? "" : "\u2014"), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     // The work header supplies these built-in rows, but tooltips still need them.
     const inHeader = ext.manifest.id === hud.id && ["itemCondition", "itemAuthor"].includes(w.value?.field);

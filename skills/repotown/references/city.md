@@ -909,7 +909,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   people: [{ id, avatar: "mona" | "ducky" | "waypoint" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
-  events: [{ text, time }],               // the Advisor ticker, oldest first
+  events: [{ text, time }],               // the footer ticker, oldest first
 }
 ```
 
@@ -2339,7 +2339,7 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 ```
 
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, goal cards, toolbar
-buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alerts`
+buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
 `minimap.layers` (a [picker or query](#minimap-layers) under
@@ -2516,7 +2516,7 @@ facts. Use the schema's `field` enum for exact names: repository summary,
 queue counts, simulation credits and calendar, live mode, API budgets,
 `minimapOpen` (expanded, independent of viewer size) and `minimapLayer`
 (active layer id). A disabled map reports `false` and `null` respectively.
-`eventText` and `eventTime` describe the current Advisor event; both are empty
+`eventText` and `eventTime` describe the current town event; both are empty
 when there are no events, and `eventTime` is empty for an untimed event.
 Bindings using these fields evaluate on the host so event text never enters
 the binding worker.
@@ -2559,27 +2559,26 @@ remain authoritative; GitHub write button labels are not customizable.
 The one `minimap` widget is already installed. Its summary, **N** and any
 `button` with `"command": "minimap.toggle"` share the same host action.
 
-**Advisor ticker.** The bundled HUD defines Advisor as a top-level
-`hud.widgets` contribution with `"type": "ticker"`. Its label, message
-template and visibility are data-driven:
+**Ticker widgets.** Extensions can add a top-level `hud.widgets` contribution
+with `"type": "ticker"`. For example:
 
 ```json
 {
-  "id": "advisor", "point": "hud.widgets",
+  "id": "event-feed", "point": "hud.widgets",
   "widget": {
-    "type": "ticker", "label": "Advisor", "visible": { "field": "eventText" },
+    "type": "ticker", "visible": { "field": "eventText" },
     "value": { "when": { "field": "eventTime" },
       "then": "{eventTime} · {eventText}", "else": "{eventText}" }
   }
 }
 ```
 
-Ticker widgets render in the footer and require `label` and `value`.
+Ticker widgets render in the footer and require `value`; `label` is optional.
 They support the usual `title`, `visible`, `tone` and `highlight` bindings,
-but no commands, icons or children. Extensions add their own tickers; the
-bundled definition controls the default Advisor. The viewer still selects
-the latest event after an update and rotates every six seconds while active.
-Reduced motion keeps the current event instead of rotating.
+but no commands, icons or children. The bundled HUD does not include one.
+Tickers bound to `eventText` and `eventTime` show the latest town event after
+an update and rotate every six seconds while active. Reduced motion keeps the
+current event instead of rotating.
 
 **Tooltips.** `tooltip.fields` adds up to three compact, read-only `field`
 widgets across installed extensions without replacing host facts. Bindings use
@@ -2739,7 +2738,7 @@ advance when available. Existing theme, campaign, compact and overview
 styles apply to the same slots. The same manifest supplies the inspector
 rows, notes and session action, plus the footer Legend and Map with its Status, Activity
 and Attention layers. The trusted canvas handles projection, drawing and
-pointer navigation; repository rows stay in the viewer. The ticker
+pointer navigation; repository rows stay in the viewer. Any contributed ticker
 and editors are separate.
 
 After a build, run `node --test test/ui.test.mjs test/ui.browser.test.mjs`
@@ -4083,7 +4082,7 @@ People: playlists never carry logins or emails. Copilot becomes the `copilot`
 engine, bots have no author, maintainers become Mona, and everyone else
 becomes Ducky. Maintainers default to whoever merged pull requests (github),
 or pass `--maintainers` logins, names or emails. Mona visits recent merges and
-closes, and Ducky visits new work. The ticker shows the latest events.
+closes, and Ducky visits new work. Town events remain in simulation data.
 
 The default branch is always green. Merged pull requests show passing checks
 and an approved review, and open ones show pending checks. A playlist replays
