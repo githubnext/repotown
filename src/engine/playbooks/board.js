@@ -96,7 +96,7 @@ function price(ctx, d, binding, rule, p, preference) {
   const strategy = (agent || action === "code") && ctx.model.debt ?
     rule.action.strategy ?? e.work?.strategy ?? ctx.model.debt.config.strategy : null;
   const estimate = strategy && quoteDebt(ctx.model.debt, e, p.regions, Math.round(work / 100), strategy, competency(d, p.domain));
-  const expectedMinutes100 = delay + (agent ? 100 * (steering.brief + steering.verify) + steering.redirect * steering.clarify :
+  const expectedMinutes100 = delay + (agent ? 100 * (steering.brief + steering.verify) + (60 + steering.answering) * steering.clarify :
     100 * (60 + overhead + (estimate?.extra ?? 0) + (review || action === "repair" ? 432 * p.conflicts : 0)) + work * size);
   const author = review && p.author ? developer(config, p.author) : null;
   const parts = {

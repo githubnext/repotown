@@ -290,9 +290,9 @@ skill alone contains the checker, not the game.
 
 | File | Inputs and boundary |
 | --- | --- |
-| `developer-task.sb.json` | Preparation and travel lead to local coding or ordinary work and validation. A conflict can send a repair or review back to work. |
+| `developer-task.sb.json` | Preparation and travel lead to local coding, ordinary work and validation, or `answering` a delegated agent. A conflict can send a repair or review back to work. |
 | `developer-coding.sb.json` | `select` takes `use`, `both` or `test` once. This makes every profile checkable without allowing a developer to change preference on retry. Keep the domain order stable: it indexes seeded preferences. |
-| `agent-session.sb.json` | The briefing can lead to one clarification. Local completion selects `runCI` or `skipCI` according to configured workflows. Verification, not CI, ends the session. |
+| `agent-session.sb.json` | An interactive session can enter `ask` once and waits for `answered` from the supervisor's task. Local completion selects `runCI` or `skipCI` according to configured workflows. Verification, not CI, ends the session. |
 | `agent-coding.sb.json` | Every edit requires writing tests. Both coding loops allow one debug cycle; the next failure returns the still-broken files. |
 
 The [playbook scheduler](playbooks.md#developer-coding-loop) supplies one

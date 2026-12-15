@@ -1070,29 +1070,95 @@ test("a delegated agent writes and runs automated tests independently of a manua
   assert.ok(pull.work.files.some(f => !f.use));
 });
 
-test("a redirected agent resumes through one local retry, CI and human verification before submitting red", () => {
+test("Copilot waits for its supervisor to arrive and answer before retry, CI and human verification", () => {
   const options = { ...game({ developers: { ducky: { proficiency: "learning" } }, flakePercent: 99, coverage: coverage(0) }), seed: 8 };
   let w = C.createWorld(data({ runs, issues: [{ id: "x", work: { regions: ["a", "b"] } }] }), options);
   w.playbooks.enable(short(delegate, 2), ["ducky"]);
-  const phases = [];
-  for (let i = 0; i < 90; i++) {
+  const phases = [], response = [];
+  for (let i = 0; i < 160; i++) {
     w.step();
     const { doing, sessions } = w.playbooks.status("ducky"), phase = sessions[0]?.phase;
     if (!phase) break;
+    if (phase === "ask") {
+      assert.equal(w.playbooks.currentWork("ducky").phase, doing.phase);
+      assert.equal(doing.target, "x");
+      assert.ok(w.playbooks.inspect("x").files.every(f => f.test));
+      assert.equal(w.playbooks.snapshot().stats.calls, 0);
+      if (response.at(-1) !== doing.phase) {
+        response.push(doing.phase);
+        if (doing.phase === "traveling") assert.equal(w.npc("ducky").target, "x");
+        else assert.equal(w.npc("ducky").lot, "x");
+        w = restore(json(saveOf(w)), options);
+      }
+    } else assert.equal(doing?.phase, ["brief", "verify"].includes(phase) ? phase : undefined);
     if (phase === phases.at(-1)) continue;
     phases.push(phase);
-    assert.equal(doing?.phase, ["brief", "redirect", "verify"].includes(phase) ? phase : undefined);
     assert.ok(!w.model.entities.some(e => e.closes === "x"));
-    if (phase === "redirect") assert.ok(w.playbooks.inspect("x").files.every(f => f.test));
-    if (["brief", "redirect", "ci", "verify"].includes(phase)) w = restore(json(saveOf(w)), options);
+    if (["brief", "ci", "verify"].includes(phase)) w = restore(json(saveOf(w)), options);
   }
   const loop = ["think", "edit", "writeTests", "build", "test"];
-  assert.deepEqual(phases, ["brief", "think", "edit", "redirect", ...loop, "debug", ...loop, "ci", "verify"]);
+  assert.deepEqual(response, ["traveling", "answering"]);
+  assert.deepEqual(phases, ["brief", "think", "edit", "ask", ...loop, "debug", ...loop, "ci", "verify"]);
   const pull = w.model.entities.find(e => e.closes === "x");
   assert.ok(pull.work.files.every(f => f.test));
   assert.equal(pull.checks, "failure");
   const { calls, prFlakes, retries } = w.playbooks.snapshot().stats;
   assert.deepEqual([calls, prFlakes, retries], [2, 1, 0]);
+});
+
+test("off-shift questions wait for their supervisor and get answered one at a time, oldest first", () => {
+  const options = { ...game({ developers: { ducky: { proficiency: "learning" } } }), seed: 2 };
+  let w = C.createWorld(data({ issues: [{ id: "x" }, { id: "y" }] }), options);
+  w.playbooks.enable(short(delegate, 480), ["ducky"]);
+  ticks(w, 550);
+  const waiting = () => w.playbooks.status("ducky").sessions.filter(j => j.phase === "ask").map(j => j.target);
+  assert.deepEqual(waiting(), ["x", "y"]);
+  assert.equal(w.playbooks.currentWork("ducky"), null);
+  w = restore(json(saveOf(w)), options);
+  ticks(w, 890);
+  assert.deepEqual(waiting(), ["x", "y"]);
+  assert.equal(w.playbooks.snapshot().stats.travelSeconds, 0);
+  const answers = [];
+  for (let i = 0; i < 140; i++) {
+    w.step();
+    const work = w.playbooks.currentWork("ducky");
+    if (work?.phase === "answering") {
+      assert.equal(w.npc("ducky").lot, work.target);
+      assert.equal(waiting()[0], work.target);
+      answers.push(work.target);
+    }
+  }
+  assert.deepEqual(answers, [...Array(9).fill("x"), ...Array(9).fill("y")]);
+  assert.deepEqual(waiting(), []);
+});
+
+test("a question waits through a meeting and the supervisor resumes the same interrupted review", () => {
+  const options = { ...game({ developers: { ducky: { proficiency: "learning" } }, meetings: [{ start: 570, minutes: 10 }] }), seed: 8 };
+  const input = data({ issues: [{ id: "x" }], pulls: [green("p")] });
+  for (const work of [2, 80]) {
+    let w = C.createWorld(input, options);
+    w.playbooks.enable(short(review, 210), [{ id: "ducky", priority: 80 }]);
+    w.playbooks.enable(short(delegate, work), ["ducky"]);
+    ticks(w, 35);
+    assert.equal(w.npc("ducky").lot, C.MEETING_ROOM);
+    if (work === 2) {
+      assert.equal(w.playbooks.status("ducky").sessions[0].phase, "ask");
+      assert.equal(w.playbooks.currentWork("ducky"), null);
+    }
+    w = restore(json(saveOf(w)), options);
+    for (let i = 0; i < 140 && w.playbooks.currentWork("ducky")?.phase !== "answering"; i++) w.step();
+    const { doing, interrupted } = w.playbooks.status("ducky");
+    assert.equal(doing.phase, "answering");
+    assert.equal(interrupted.target, "p");
+    assert.equal(w.npc("ducky").lot, "x");
+    ticks(w, 10);
+    assert.equal(w.npc("ducky").target, "p");
+    w = restore(json(saveOf(w)), options);
+    ticks(w, 90);
+    assert.equal(w.npc("ducky").lot, "p");
+    assert.equal(w.playbooks.currentWork("ducky").phase, "working");
+    assert.equal(claims(w.playbooks).filter(c => c.target === "p").length, 1);
+  }
 });
 
 test("manual-only developers skip automated failures across a retry and reload", () => {
@@ -1432,7 +1498,7 @@ test("one personal coding identity survives exclusive attention for parallel age
   assert.ok(b.snapshot().stats.steeringSeconds <= 10 * 60);
   ticks(w, 600);
   assert.equal(b.status("ducky").paused, "Off shift");
-  assert.ok(b.status("ducky").sessions.every(j => ["verify", "redirect"].includes(j.phase)));
+  assert.ok(b.status("ducky").sessions.every(j => ["verify", "ask"].includes(j.phase)));
   const paused = b.save().jobs.find(([, j]) => j.action === "code")[1];
   ticks(w, 500);
   assert.deepEqual(b.save().jobs.find(([, j]) => j.action === "code")[1], paused);

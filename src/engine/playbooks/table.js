@@ -11,6 +11,8 @@ import { craftItem } from "../ui/craft.js";
 import { authorTiles } from "./author.js";
 
 export const DEV_STATE = {
+  ask: { label: "Waiting for an answer", icon: "comment-discussion" },
+  answering: { label: "Answering Copilot", icon: "comment-discussion" },
   think: { label: "Thinking", icon: "comment-discussion" },
   edit: { label: "Editing", icon: "pencil" },
   writeTests: { label: "Writing tests", icon: "file-code" },
