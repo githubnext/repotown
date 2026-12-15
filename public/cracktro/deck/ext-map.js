@@ -171,7 +171,7 @@ window.CracktroDeck.slide({
         items.push(at(link(n ? "blocked by ↓" : "waits on ↓"), 1));
         items.push(at(node(i.id, `#${i.number}`, i.title, n < all.length - 1 ? `blocked by #${all[n + 1].number}` : "first blocker", n < all.length - 1 ? "" : "blocker"), 1));
       });
-      if (pull) items.push(at(link("closed by ↓"), 3), at(node(pull.id, `PR #${pull.number}`, pull.title,
+      if (pull) items.push(at(link(`PR to close #${chain[0]?.number} ↓`), 3), at(node(pull.id, `PR #${pull.number}`, pull.title,
         pull.checks === "failure" ? "✗ checks failed" : `checks ${pull.checks}`, pull.checks === "failure" ? "fail" : ""), 3));
       const step = path.dataset.step;
       path.replaceChildren(...items);
@@ -191,6 +191,12 @@ window.CracktroDeck.slide({
     const state = (v, w) => w.RepoTown.toState(v.world.model);
     const after = ms => new Promise(r => setTimeout(r, ms));
 
+    // The reason the release Attention manifest authors for a pull request, read from the same rules the town runs.
+    function authored(pull) {
+      const when = pull && { failing: pull.checks === "failure", poorHealth: pull.health < 50 };
+      const rule = when && MANIFESTS.attention.contributes[0].view.rules.find(r => r.kind === "pull" && when[r.when]);
+      return rule?.reason.replace(/\{(\w+)\}/g, (_, k) => pull[k] ?? "");
+    }
     let step = 0;
     function mark(n) {
       path.dataset.step = String(n);
@@ -214,14 +220,16 @@ window.CracktroDeck.slide({
         `${epic.title} (#${epic.number}) is waiting on something, but the built-in streets don't say what. Press Next to light the manifest's Release path.`,
         `Epic #${epic.number} waits on ${[...chain].reverse().map(i => `#${i.number}`).join(" ← ")}. Lighting its Release path wires…`,
         `#${first.number} is first in the chain: it blocks #${chain[1]?.number ?? epic.number}, so nothing downstream can finish first.`,
-        pull ? `PR #${pull.number} closes #${first.number}. In the data: checks ${pull.checks === "failure" ? "failing" : pull.checks}, review ${pull.review}.` : `No open pull request closes #${first.number}.`,
-        "Opening the Map's Attention layer to read the release rule's reason…",
+        pull ? `PR #${pull.number} would close #${first.number} when merged. In the data: checks ${pull.checks === "failure" ? "failing" : pull.checks}, review ${pull.review}.` : `No open pull request would close #${first.number}.`,
+        authored(pull) ? `The release Attention manifest's rule for PR #${pull.number}: "${authored(pull)}". Opening the Map to read it from the town…`
+          : "No authored Attention rule matches that pull request.",
       ][n];
     }
     async function apply(n) {
       step = n;
       mark(n);
       if (plain()) { variants[0] = withVariant; compare.setAttribute("aria-pressed", "false"); t.reset(); }
+      if (n === 4 && !why.textContent) { const r = authored(releasePath(current).pull); why.textContent = r ? `Attention rule: ${r}` : ""; mark(4); }
       say(preview(n), n === 3 && releasePath(current).pull?.checks === "failure" ? "bad" : "ok");
       // An invisible, finite animation keeps the step unsettled while the town answers, so captures show its reading.
       const pulse = out.animate?.({ outlineColor: ["transparent", "transparent"] }, { duration: 8000 });
@@ -240,6 +248,7 @@ window.CracktroDeck.slide({
         if (n === 1) {
           v.select(epic.id); v.fitEntities([epic, ...chain].map(x => x.id));
           await after(400);
+          if (step !== n) return;
           return say(`Release path on, epic #${epic.number} selected: ${wires(w, "path")} wires join ${chain.map(i => `#${i.number}`).join(", ")} to it. Unrelated wires dim.`, "ok");
         }
         if (n === 2) {
@@ -248,10 +257,11 @@ window.CracktroDeck.slide({
           return say(`#${first.number} has no open blocker of its own, but ${second ? `it blocks #${second.number}, and the chain runs on to the epic` : "it holds the epic"}. Nothing downstream can finish first.`, "ok");
         }
         if (n === 3) {
-          if (!pull) return say(`No open pull request closes #${chain[0].number}.`, "bad");
+          if (!pull) return say(`No open pull request would close #${chain[0].number}.`, "bad");
           v.select(pull.id); v.focus(pull.id);
           await after(400);
-          return say(`PR #${pull.number} closes #${chain[0].number} (Shipping PRs wire). In the running town: checks ${pull.checks === "failure" ? "failing" : pull.checks}, review ${pull.review}.`, pull.checks === "failure" ? "bad" : "ok");
+          if (step !== n) return;
+          return say(`PR #${pull.number} would close #${chain[0].number} (Shipping PRs wire). In the running town: checks ${pull.checks === "failure" ? "failing" : pull.checks}, review ${pull.review}.`, pull.checks === "failure" ? "bad" : "ok");
         }
         if (n === 4) {
           v.select(pull.id);
@@ -259,9 +269,10 @@ window.CracktroDeck.slide({
           const map = w.document.querySelector(".ccity-minimap canvas");
           map?.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
           await after(200);
+          if (step !== n) return;
           const items = [...w.document.querySelectorAll(".ccity-map-data li")].map(li => li.textContent.trim());
           const reason = items.find(x => x.includes(pull.title));
-          why.textContent = reason ? `Attention: ${reason.replace(pull.title, "").replace(/^[\s:·—-]+/, "")}` : "";
+          why.textContent = reason ? `Attention: ${reason.replace(pull.title, "").replace(/^[\s:·—-]+/, "")}` : "Attention: no reason shown for this pull request";
           mark(4);
           return say(reason ? `The Map's Attention layer flags PR #${pull.number} with the release rule's reason, in words.` : "Attention has no reading for that pull request.", reason ? "ok" : "bad");
         }
@@ -270,7 +281,7 @@ window.CracktroDeck.slide({
     const STEPS = [
       ["Light the path", "epic #1", "Select epic #1 and light the Release path"],
       ["Find the blocker", "first in chain", "Select the first blocker on the Release path"],
-      ["See what holds it", "closing PR", "Select the pull request that closes the first blocker"],
+      ["See what holds it", "closing PR", "Select the pull request that would close the first blocker"],
       ["Read the reason", "Attention", "Open the Map's Attention layer and read why the pull request blocks the release"],
     ];
     const cards = STEPS.map(([name, sub, label], i) => h("button", { type: "button", class: "rt-card", "aria-pressed": "false",

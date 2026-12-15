@@ -1672,9 +1672,9 @@ illustrative
 
 #### Summary
 
-A synthetic town, demo/release-train, holds epic #1 (Ship v2.0, release candidate v2.0.0-rc.1) with sub-issues #2, #3 and #4 chained by blockers. Open PR #6, Settings store adapter, closes #2; its checks have failed and its review is pending. The slide adds extension manifests to that town and follows a single story: which work holds up the release, and why.
+A synthetic town, demo/release-train, holds epic #1 (Ship v2.0, release candidate v2.0.0-rc.1) with sub-issues #2, #3 and #4 chained by blockers. Open PR #6, Settings store adapter, would close #2 when merged; its checks have failed and its review is pending. The slide adds extension manifests to that town and follows a single story: which work holds up the release, and why.
 
-The side panel builds the release path from the town's data before the town loads, reading from the release down to its cause and revealing one row per step: epic #1 opens alone; the chain appears with the path (#1 waits on #4, #4 is blocked by #3, #3 by #2, the first blocker); and PR #6, which closes #2, appears last. Four steps follow the same path in the running town. The town opens on its built-in streets with the Release path off. Light the path turns on the Release path street layer (city.layers relations blocks plus parent), selects the epic and reports its wire count; unrelated wires dim. Find the blocker selects #2, the first issue in the chain. See what holds it adds the Shipping PRs layer (closes) and selects PR #6, reading its checks and review from the running town. Read the reason opens the Map's Attention layer, whose rules a second manifest replaces through minimap.attention, and shows the reason it gives for PR #6: Checks failed: fix before the release. The checks stay red until someone or a configured workflow acts; the layer only changes what the town draws and how it explains it.
+The side panel builds the release path from the town's data before the town loads, reading from the release down to its cause and revealing one row per step: epic #1 opens alone; the chain appears with the path (#1 waits on #4, #4 is blocked by #3, #3 by #2, the first blocker); and PR #6, linked as the PR to close #2, appears last. Four steps follow the same path in the running town. The town opens on its built-in streets with the Release path off. Light the path turns on the Release path street layer (city.layers relations blocks plus parent), selects the epic and reports its wire count; unrelated wires dim. Find the blocker selects #2, the first issue in the chain. See what holds it adds the Shipping PRs layer (closes) and selects PR #6, reading its checks and review from the running town. Read the reason first shows the authored Attention rule that matches PR #6, taken from the second manifest's minimap.attention rules (Checks failed: fix before the release), even before the town loads; it then opens the Map's Attention layer and replaces that with the reason the running town gives, or reports that none was shown. The checks stay red until someone or a configured workflow acts; the layer only changes what the town draws and how it explains it.
 
 An optional disclosure shows the two manifests and keeps the other map points: Compare without extensions reloads the same data and seed with built-in streets only, Review state and PR size switch to SQL Map layers (PR size uses the colour-blind-safe Cividis scale), and Build menu opens the relabelled lots.actions menu. Bars over buildings are still replaced by city.bars in the running town.
 
@@ -1694,7 +1694,7 @@ extensions, contributes, city.layers, street layer, Release path, wires, blocks,
 - Where does the chain start?
 - Walk it down: the epic waits on four, four is blocked by three, three by two. Issue two is first; nothing downstream can finish before it.
 - So what's holding issue two?
-- Pull request six closes it, and its checks have failed. The layer doesn't fix that; the checks stay red until someone acts.
+- Pull request six would close it, and its checks have failed. The layer doesn't fix that; the checks stay red until someone acts.
 - Does the town say why it matters?
 - A second manifest rewrites Attention: open the Map and PR six reads "Checks failed: fix before the release". Next, extensions surface triage facts.
 
@@ -1708,12 +1708,12 @@ extensions, contributes, city.layers, street layer, Release path, wires, blocks,
 #### Reading
 
 [
-  {"type":"text","text":"Synthetic town demo/release-train: epic #1 Ship v2.0 (release candidate v2.0.0-rc.1) with sub-issues #2, #3, #4 chained by blockers. Open PR #6, Settings store adapter, closes #2 with failed checks and a pending review. One manifest adds street layers and another adds release Attention rules; the steps follow the path down from the epic to its first blocker and the pull request holding it."},
+  {"type":"text","text":"Synthetic town demo/release-train: epic #1 Ship v2.0 (release candidate v2.0.0-rc.1) with sub-issues #2, #3, #4 chained by blockers. Open PR #6, Settings store adapter, would close #2, with failed checks and a pending review. One manifest adds street layers and another adds release Attention rules; the steps follow the path down from the epic to its first blocker and the pull request holding it."},
   {"type":"table","caption":"Release path drawn on the slide, revealed top to bottom","columns":["From","Relation","To","State"],"rows":[
     ["#1 Ship v2.0","waits on","#4 Write the v2.0 upgrade guide","blocked by #3"],
     ["#4 Write the v2.0 upgrade guide","blocked by","#3 Sync offline edits","blocked by #2"],
     ["#3 Sync offline edits","blocked by","#2 Move settings to the new store","first blocker"],
-    ["#2 Move settings to the new store","closed by","PR #6 Settings store adapter","checks failed"]]},
+    ["#2 Move settings to the new store","PR to close it","PR #6 Settings store adapter","checks failed"]]},
   {"type":"table","caption":"Steps","columns":["Step","Town action","Reading"],"rows":[
     ["Light the path","Release path layer on (off at first); select epic #1","Release path wire count; unrelated wires dim"],
     ["Find the blocker","Select #2","First issue in the chain"],
