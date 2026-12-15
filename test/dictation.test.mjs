@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { correction, messages } from "../src/engine/dictation/correct.js";
-import { cityTest } from "./city-browser.mjs";
+import { cityTest, pageEvaluator } from "./city-browser.mjs";
 
 test("dictation bundles project vocabulary, keeps speech out of instructions and rejects replies", () => {
   const vocabulary = readFileSync(new URL("../DICTATION.md", import.meta.url), "utf8").trim();
@@ -20,7 +20,7 @@ test("dictation bundles project vocabulary, keeps speech out of instructions and
 });
 
 cityTest("first push checks local storage only; cancelling preserves the draft and asks again", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ navigator, Worker, town, document, frames2 }) => {
     const commands = [];
     let microphones = 0;
     navigator.mediaDevices.getUserMedia = async () => { microphones++; throw new Error("Unexpected microphone"); };
@@ -41,14 +41,14 @@ cityTest("first push checks local storage only; cancelling preserves the draft a
       await frames2();
     }
     return { initial, commands, microphones, focused: document.activeElement === field, value: field.value };
-  })()`);
+  });
   const check = { action: "check", model: "speech" };
   assert.deepEqual(result, { initial: 0, commands: [check, check], microphones: 0, focused: true, value: "Fix clock" });
 });
 
 cityTest("model files survive a new cache connection and preserve chunk boundaries", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
-    const { modelCache } = await import("./engine/modules/dictation/cache.js");
+  assert.deepEqual(await evaluate(async () => {
+    const { modelCache } = await import(new URL("./engine/modules/dictation/cache.js", location.href).href);
     const bytes = new Uint8Array(17 * 1024 * 1024);
     bytes[0] = 11; bytes[bytes.length - 1] = 42;
     const cache = await modelCache();
@@ -57,85 +57,87 @@ cityTest("model files survive a new cache connection and preserve chunk boundari
     const response = await reopened.match("model");
     const result = new Uint8Array(await response.arrayBuffer());
     return [[...await reopened.keys()], await reopened.match("other") === undefined, result.length, result[0], result.at(-1)];
-  })()`), [["model"], true, 17 * 1024 * 1024, 11, 42]);
+  }), [["model"], true, 17 * 1024 * 1024, 11, 42]);
 });
 
 cityTest("a confirmed download enables hold-to-talk, selection replacement and cancellation", async ({ evaluate, send }) => {
-  const { exceptionDetails } = await send("Runtime.evaluate", { userGesture: true, expression: `
+  const gesture = pageEvaluator(send, { userGesture: true });
+  await gesture(window => {
     window.context = new AudioContext();
-    window.oscillator = context.createOscillator();
-    oscillator.start();
+    window.oscillator = window.context.createOscillator();
+    window.oscillator.start();
     window.streams = [];
-    navigator.mediaDevices.getUserMedia = async () => {
-      const dest = context.createMediaStreamDestination();
-      oscillator.connect(dest);
-      streams.push(dest.stream);
+    window.navigator.mediaDevices.getUserMedia = async () => {
+      const dest = window.context.createMediaStreamDestination();
+      window.oscillator.connect(dest);
+      window.streams.push(dest.stream);
       return dest.stream;
     };
     window.commands = [];
     window.Worker = class {
+      onmessage;
       constructor() { window.worker = this; }
       postMessage(data) {
-        commands.push(data.audio?.length ?? data.model + ":" + data.action);
+        window.commands.push(data.audio?.length ?? data.model + ":" + data.action);
         if (data.action === "check") this.reply({ cached: false });
         if (data.action === "download") this.reply({ ready: true });
       }
       reply(data) { this.onmessage({ data }); }
       terminate() { this.terminated = true; }
     };
-    window.push = (type = "keydown", repeat = false) => document.activeElement.dispatchEvent(new KeyboardEvent(type,
+    window.push = (type = "keydown", repeat = false) => window.document.activeElement.dispatchEvent(new KeyboardEvent(type,
       { code: "Space", key: " ", ctrlKey: true, shiftKey: true, repeat, bubbles: true, cancelable: true }));
-    town.viewer.newIssue();
-    window.field = document.activeElement;
-    field.value = "Fix old now";
-    field.setSelectionRange(4, 7);
+    window.town.viewer.newIssue();
+    window.field = window.document.activeElement;
+    window.field.value = "Fix old now";
+    window.field.setSelectionRange(4, 7);
     window.events = [];
-    for (const type of ["input", "change", "submit"]) field.form.addEventListener(type, () => events.push(type));
-    push();
-    document.querySelector(".ccity-download button:last-child").click();
-  ` });
-  assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
-  assert.deepEqual(await evaluate(`frames2().then(() => [commands, streams.length, document.activeElement === field])`), [["speech:check", "speech:download"], 0, true]);
-  const point = await evaluate(`(() => {
+    for (const type of ["input", "change", "submit"]) window.field.form.addEventListener(type, () => window.events.push(type));
+    window.push();
+    window.document.querySelector(".ccity-download button:last-child").click();
+  });
+  assert.deepEqual(await evaluate(({ frames2, commands, streams, document, field }) => frames2().then(() => [commands, streams.length, document.activeElement === field])), [["speech:check", "speech:download"], 0, true]);
+  const point = await evaluate(({ document }) => {
     const rect = document.querySelector(".ccity-mic [aria-keyshortcuts='Control+Shift+Space']").getBoundingClientRect();
     return { x: rect.x + 14, y: rect.y + 14 };
-  })()`);
+  });
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 });
-  await evaluate(`new Promise(r => setTimeout(r, 650))`);
+  await evaluate(() => new Promise(r => setTimeout(r, 650)));
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 20, y: 20, button: "left", clickCount: 1 });
-  assert.deepEqual(await evaluate(`(async () => {
-    for (let i = 0; i < 100 && commands.length < 3; i++) await new Promise(r => setTimeout(r, 20));
-    if (commands.length !== 3 || !(commands[2] > 0)) throw Error("No recorded samples: " + document.querySelector(".ccity-mic").textContent);
-    worker.reply({ text: "git hub" });
-    return [field.value, field.selectionStart, field.selectionEnd, events, streams[0].active, commands.length];
-  })()`), ["Fix git hub now", 11, 11, ["input", "change"], false, 3]);
-  assert.deepEqual(await evaluate(`(async () => {
-    const area = document.createElement("textarea");
-    town.viewer.el.append(area);
+  assert.deepEqual(await evaluate(async window => {
+    for (let i = 0; i < 100 && window.commands.length < 3; i++) await new Promise(r => setTimeout(r, 20));
+    if (window.commands.length !== 3 || !(window.commands[2] > 0)) throw Error("No recorded samples: " + window.document.querySelector(".ccity-mic").textContent);
+    window.worker.reply({ text: "git hub" });
+    return [window.field.value, window.field.selectionStart, window.field.selectionEnd, window.events, window.streams[0].active, window.commands.length];
+  }), ["Fix git hub now", 11, 11, ["input", "change"], false, 3]);
+  assert.deepEqual(await evaluate(async window => {
+    const area = window.document.createElement("textarea");
+    window.town.viewer.el.append(area);
     area.focus();
-    push(); push("keydown", true);
-    await frames2();
+    window.push(); window.push("keydown", true);
+    await window.frames2();
     area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    push("keyup");
-    const cancelled = [streams.length, streams.at(-1).active, area.value, commands.length];
+    window.push("keyup");
+    const cancelled = [window.streams.length, window.streams.at(-1).active, area.value, window.commands.length];
     // Granting permission after the key is released must never start a take.
+    /** @type {(stream: MediaStream) => void} */
     let grant;
-    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grant = resolve; });
-    push(); push("keyup");
-    const late = context.createMediaStreamDestination().stream;
+    window.navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grant = resolve; });
+    window.push(); window.push("keyup");
+    const late = window.context.createMediaStreamDestination().stream;
     grant(late);
-    await frames2();
-    const readonly = document.createElement("input");
+    await window.frames2();
+    const readonly = window.document.createElement("input");
     readonly.readOnly = true;
-    town.viewer.el.append(readonly);
+    window.town.viewer.el.append(readonly);
     readonly.focus();
-    await context.close();
-    return [cancelled, late.active, !!document.querySelector(".ccity-mic")];
-  })()`), [[2, false, "", 3], false, false]);
+    await window.context.close();
+    return [cancelled, late.active, !!window.document.querySelector(".ccity-mic")];
+  }), [[2, false, "", 3], false, false]);
 });
 
 cityTest("the cleanup wand stays visible across empty and populated issue fields, even without recording support", async ({ evaluate }) => {
-  await evaluate(`(() => {
+  await evaluate(window => {
     function check(viewer, recording) {
       viewer.editIssue(viewer.model.entities.find(e => e.kind === "issue").id);
       for (const field of viewer.el.querySelectorAll(".ccity-is-name, .ccity-is-body, .ccity-is-comment")) {
@@ -149,75 +151,76 @@ cityTest("the cleanup wand stays visible across empty and populated issue fields
         }
       }
     }
-    check(town.viewer, true);
-    town.viewer.closeIssue();
+    check(window.town.viewer, true);
+    window.town.viewer.closeIssue();
     window.MediaRecorder = undefined;
-    const box = document.createElement("div");
-    document.body.append(box);
-    check(RepoTown.view(box, { issues: [{ id: "i", title: "Clock" }] }, { renderer: "none" }), false);
-  })()`);
+    const box = window.document.createElement("div");
+    window.document.body.append(box);
+    check(window.RepoTown.view(box, { issues: [{ id: "i", title: "Clock" }] }, { renderer: "none" }), false);
+  });
 });
 
 cityTest("issue wands stay visible and clean the selected text or whole field without recording", async ({ evaluate, send }) => {
-  const point = await evaluate(`(() => {
+  const point = await evaluate(window => {
     window.commands = [];
     window.microphones = 0;
-    navigator.mediaDevices.getUserMedia = async () => { microphones++; throw Error("Unexpected microphone"); };
+    window.navigator.mediaDevices.getUserMedia = async () => { window.microphones++; throw Error("Unexpected microphone"); };
     window.Worker = class {
+      onmessage;
       constructor() { window.worker = this; }
       postMessage(data) {
-        commands.push(data);
+        window.commands.push(data);
         if (data.action === "check") this.reply({ cached: false });
         if (data.action === "download") this.reply({ ready: true });
       }
       reply(data) { this.onmessage({ data }); }
       terminate() {}
     };
-    const v = town.viewer;
+    const v = window.town.viewer;
     v.editIssue(v.model.entities.find(e => e.kind === "issue").id);
     const dialog = v.el.querySelector(".ccity-is");
     window.field = dialog.querySelector(".ccity-is-name");
     window.body = dialog.querySelector(".ccity-is-body");
     window.titleWand = dialog.querySelector(".ccity-is-name + .ccity-cleanup");
     window.bodyWand = dialog.querySelector(".ccity-is-body + .ccity-cleanup");
-    field.value = "Fix git hub in repo town";
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    field.setSelectionRange(4, 11);
-    field.dispatchEvent(new KeyboardEvent("keydown", { code: "Period", ctrlKey: true, shiftKey: true, bubbles: true }));
-    if (document.activeElement !== titleWand || commands.length || document.querySelector(".ccity-download[open]")) {
+    window.field.value = "Fix git hub in repo town";
+    window.field.dispatchEvent(new Event("input", { bubbles: true }));
+    window.field.setSelectionRange(4, 11);
+    window.field.dispatchEvent(new KeyboardEvent("keydown", { code: "Period", ctrlKey: true, shiftKey: true, bubbles: true }));
+    if (window.document.activeElement !== window.titleWand || window.commands.length || window.document.querySelector(".ccity-download[open]")) {
       throw Error("Focusing the wand must not start cleanup setup");
     }
-    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    if (document.activeElement !== field) throw Error("Escape must return to the field");
-    body.value = "";
-    bodyWand.click();
-    if (document.activeElement !== body || commands.length) throw Error("Empty cleanup should only focus the description");
-    const rect = titleWand.getBoundingClientRect();
-    const mic = document.querySelector(".ccity-mic button").getBoundingClientRect();
-    if (!rect.width || !bodyWand.offsetWidth || !dialog.querySelector(".ccity-is-comment + .ccity-cleanup").offsetWidth ||
-        mic.right > bodyWand.getBoundingClientRect().left) throw Error("Expected three wands and a separate microphone");
+    window.document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (window.document.activeElement !== window.field) throw Error("Escape must return to the field");
+    window.body.value = "";
+    window.bodyWand.click();
+    if (window.document.activeElement !== window.body || window.commands.length) throw Error("Empty cleanup should only focus the description");
+    const rect = window.titleWand.getBoundingClientRect();
+    const mic = window.document.querySelector(".ccity-mic button").getBoundingClientRect();
+    if (!rect.width || !window.bodyWand.offsetWidth || !dialog.querySelector(".ccity-is-comment + .ccity-cleanup").offsetWidth ||
+        mic.right > window.bodyWand.getBoundingClientRect().left) throw Error("Expected three wands and a separate microphone");
     return { x: rect.x + 14, y: rect.y + 14 };
-  })()`);
+  });
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-  assert.deepEqual(await evaluate(`(async () => {
-    const dialog = document.querySelector(".ccity-download[open]");
+  assert.deepEqual(await evaluate(async window => {
+    const dialog = window.document.querySelector(".ccity-download[open]");
     if (!dialog?.textContent.includes("Qwen") || dialog.textContent.includes("Whisper")) throw Error("Expected cleanup-only setup");
-    if (commands.length !== 1) throw Error("Download before confirmation");
+    if (window.commands.length !== 1) throw Error("Download before confirmation");
     dialog.querySelector("button:last-child").click();
-    await frames2();
-    worker.reply({ text: "GitHub" });
-    const selected = field.value;
-    titleWand.click();
-    worker.reply({ text: "Fix GitHub in RepoTown" });
-    const whole = field.value;
-    titleWand.click();
-    field.setSelectionRange(0, 3);
-    worker.reply({ text: "Stale result" });
-    body.value = "First line\\nrepo town";
-    bodyWand.click();
-    worker.reply({ text: "First line\\nRepoTown" });
-    return { selected, whole, current: field.value, description: body.value, microphones, commands };
-  })()`), {
+    await window.frames2();
+    window.worker.reply({ text: "GitHub" });
+    const selected = window.field.value;
+    window.titleWand.click();
+    window.worker.reply({ text: "Fix GitHub in RepoTown" });
+    const whole = window.field.value;
+    window.titleWand.click();
+    window.field.setSelectionRange(0, 3);
+    window.worker.reply({ text: "Stale result" });
+    window.body.value = "First line\nrepo town";
+    window.bodyWand.click();
+    window.worker.reply({ text: "First line\nRepoTown" });
+    return { selected, whole, current: window.field.value, description: window.body.value, microphones: window.microphones, commands: window.commands };
+  }), {
     selected: "Fix GitHub in repo town", whole: "Fix GitHub in RepoTown", current: "Fix GitHub in RepoTown", description: "First line\nRepoTown", microphones: 0,
     commands: [
       { action: "check", model: "cleanup" }, { action: "download", model: "cleanup" },
@@ -227,11 +230,11 @@ cityTest("issue wands stay visible and clean the selected text or whole field wi
 });
 
 cityTest("cleanup stays available without recording support, but not on locked fields", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(window => {
     window.MediaRecorder = undefined;
-    const box = document.createElement("div");
-    document.body.append(box);
-    const v = RepoTown.view(box, { issues: [{ id: "i", title: "Cache misses on CI" }] }, { renderer: "none" });
+    const box = window.document.createElement("div");
+    window.document.body.append(box);
+    const v = window.RepoTown.view(box, { issues: [{ id: "i", title: "Cache misses on CI" }] }, { renderer: "none" });
     try {
       v.editIssue("i");
       const title = box.querySelector(".ccity-is-name"), body = box.querySelector(".ccity-is-body");
@@ -242,16 +245,17 @@ cityTest("cleanup stays available without recording support, but not on locked f
       title.disabled = true;
       return [before, mic, visible()];
     } finally { v.destroy(); box.remove(); }
-  })()`), [3, false, 1]);
+  }), [3, false, 1]);
 });
 
 cityTest("/clover works without the Copilot SDK, asks once with the shared download dialog and treats no match and change requests as no-ops", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async window => {
     window.commands = [];
     window.Worker = class {
+      onmessage;
       constructor() { window.worker = this; }
       postMessage(data) {
-        commands.push(data.action + ":" + data.model);
+        window.commands.push(data.action + ":" + data.model);
         if (data.action === "check") this.reply({ cached: false });
         if (data.action === "download") this.reply({ ready: true });
         if (data.action === "run") window.prompt = data.messages.at(-1).content;
@@ -259,57 +263,57 @@ cityTest("/clover works without the Copilot SDK, asks once with the shared downl
       reply(data) { this.onmessage({ data }); }
       terminate() {}
     };
-    for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
-    const input = document.querySelector(".clover-console input"), log = document.querySelector(".clover-log");
-    document.querySelector(".clover-toggle").click();
+    for (let i = 0; i < 60 && !window.document.querySelector(".clover-toggle"); i++) await window.frames2();
+    const input = window.document.querySelector(".clover-console input"), log = window.document.querySelector(".clover-log");
+    window.document.querySelector(".clover-toggle").click();
     input.value = "o";
     input.dispatchEvent(new Event("input"));
-    [...document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "Open issues").click();
+    [...window.document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "Open issues").click();
     input.form.requestSubmit();
-    await frames2();
-    if (commands.length || town.viewer.pickingVital() !== "issues") throw Error("Saved searches should bypass model setup");
-    town.viewer.closeVital();
+    await window.frames2();
+    if (window.commands.length || window.town.viewer.pickingVital() !== "issues") throw Error("Saved searches should bypass model setup");
+    window.town.viewer.closeVital();
     const say = async text => {
-      document.querySelector(".clover-toggle").click();
+      window.document.querySelector(".clover-toggle").click();
       input.value = text;
       input.form.requestSubmit();
-      await frames2();
+      await window.frames2();
     };
-    document.querySelector(".clover-toggle").click();
+    window.document.querySelector(".clover-toggle").click();
     input.focus();
     input.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " ", ctrlKey: true, shiftKey: true, bubbles: true }));
     input.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " ", bubbles: true }));
-    await frames2();
-    const speech = document.querySelector(".ccity-download[open]");
+    await window.frames2();
+    const speech = window.document.querySelector(".ccity-download[open]");
     if (!speech?.textContent.includes("Whisper")) throw Error("Expected dictation setup");
     speech.querySelector("button").click();
-    await frames2();
+    await window.frames2();
     input.value = "/clover show me the PR with failing checks";
     input.form.requestSubmit();
-    await frames2();
-    const dialog = document.querySelector(".ccity-download[open]");
+    await window.frames2();
+    const dialog = window.document.querySelector(".ccity-download[open]");
     if (dialog !== speech || !dialog.textContent.includes("Qwen") || !dialog.textContent.includes("Clover")) throw Error("Expected the shared Qwen download dialog");
     dialog.querySelector("button:last-child").click();
-    await frames2();
-    const id = /^(A\\d+): Search pull requests with failing checks$/m.exec(prompt)[1];
-    worker.reply({ choice: id });
-    await frames2();
-    const picked = [document.querySelector(".ccity-pick:not([hidden]) .ccity-build-head")?.textContent, log.lastElementChild.textContent];
-    document.querySelector(".clover-toggle").click();
+    await window.frames2();
+    const id = /^(A\d+): Search pull requests with failing checks$/m.exec(window.prompt)[1];
+    window.worker.reply({ choice: id });
+    await window.frames2();
+    const picked = [window.document.querySelector(".ccity-pick:not([hidden]) .ccity-build-head")?.textContent, log.lastElementChild.textContent];
+    window.document.querySelector(".clover-toggle").click();
     input.value = "f";
     input.dispatchEvent(new Event("input"));
-    [...document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "find").click();
+    [...window.document.querySelectorAll(".clover-suggestions button")].find(b => b.textContent === "find").click();
     if (input.value !== "find ") throw Error("Follow-up should not repeat the skill prefix");
     input.value += "the PR about baking bread";
     input.form.requestSubmit();
-    await frames2();
-    worker.reply({ choice: "none" });
-    await frames2();
+    await window.frames2();
+    window.worker.reply({ choice: "none" });
+    await window.frames2();
     const none = log.lastElementChild.textContent;
     await say("ok merge the PR with failing checks");
     const change = log.lastElementChild.textContent;
-    return { commands, picked, none, change, dialogs: document.querySelectorAll(".ccity-download[open]").length };
-  })()`), {
+    return { commands: window.commands, picked, none, change, dialogs: window.document.querySelectorAll(".ccity-download[open]").length };
+  }), {
     commands: ["check:speech", "check:commands", "download:commands", "run:commands", "run:commands"],
     picked: ["Pull requests with failing checks", "<Clover> Search pull requests with failing checks"],
     none: "<Clover> I couldn’t match that to anything in town. Try a number, a name or a state such as failing.",

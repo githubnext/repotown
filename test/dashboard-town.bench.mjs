@@ -11,8 +11,8 @@ cityTest("dashboard cost in a 64-person simulated town", async ({ evaluate, navi
   const manifest = example.extensions[0];
   delete example.extensions;
   await navigate(`?config=${encodeURIComponent(JSON.stringify(example))}&cityTime`);
-  const result = await evaluate(`(async () => {
-    const viewer = town.viewer, manifest = ${JSON.stringify(manifest)};
+  const result = await evaluate(async ({ town, RepoTown }, manifest) => {
+    const viewer = town.viewer;
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
     const measure = async action => {
@@ -51,7 +51,7 @@ cityTest("dashboard cost in a 64-person simulated town", async ({ evaluate, navi
     return { population: viewer.world.model.people.length, baseline, install, closed, active, accelerated,
       concurrent, retrieval, hotReload, snapshotBytes: new Blob([JSON.stringify(data)]).size,
       historySamples: history.samples.length, cacheHits: diagnostics.hits, cacheMisses: diagnostics.misses };
-  })()`);
+  }, manifest);
   assert.equal(result.population, 64);
   assert.ok(result.historySamples > 0);
   console.log(JSON.stringify(result));
