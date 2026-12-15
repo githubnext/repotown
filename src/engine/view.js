@@ -20,6 +20,7 @@ import { DAY } from "./economy.js";
 import { flightAt } from "./production.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
+import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
@@ -720,11 +721,13 @@ function view(container, input, options = {}, surface = {}) {
     const spare = Math.max(0, out.top + out.bottom - height * 2 / 3);
     return spare ? { top: out.top * (1 - spare / (out.top + out.bottom)), bottom: out.bottom * (1 - spare / (out.top + out.bottom)) } : out;
   }
-  function townWidth() {
-    if (!minimap?.open || !minimap.el.checkVisibility({ visibilityProperty: true })) return width;
+  function townSpace() {
+    if (!minimap?.open || !minimap.el.checkVisibility({ visibilityProperty: true })) return { available: width, center: width / 2 };
     // A tutorial can scale its whole viewer. Convert the panel edge back to canvas pixels.
     const rect = canvas.getBoundingClientRect(), panel = minimap.el.getBoundingClientRect();
-    return rect.width && panel.left > rect.left ? Math.min(width, (panel.left - rect.left) * width / rect.width) : width;
+    const scale = width / (rect.width || 1);
+    const left = (panel.left - rect.left) * scale, right = (rect.right - panel.right) * scale;
+    return left >= right ? { available: left, center: left / 2 } : { available: right, center: width - right / 2 };
   }
   let lastFit;
   function refitTown(duration = 420) {
@@ -753,10 +756,10 @@ function view(container, input, options = {}, surface = {}) {
     // inset: screen bands (CSS px) covered by host controls.
     const inset = insets(), top = inset.top + (overview ? 54 : 0);
     const room = Math.max(1, height - top - inset.bottom - (overview ? 16 : 0));
-    const available = townWidth();
+    const { available, center } = townSpace();
     const k = clamp(Math.min((available * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands ? 1 : 6, 160);
     camera.k = k;
-    const g = ground(basis(), width - available / 2 + ((x0 + x1) / 2 - width / 2) * k,
+    const g = ground(basis(), width - center + ((x0 + x1) / 2 - width / 2) * k,
       height - (top + room * (overview ? 0.5 : 0.53)) + ((y0 + y1) / 2 - height / 2) * k);
     lastFit = { x: g.x, z: g.z, k, yaw };
     Object.assign(camera, saved);
@@ -793,10 +796,10 @@ function view(container, input, options = {}, surface = {}) {
         if (signOf(e)) include(project(b, at.x + signShift(e), signHeight(e, at), at.z), 0.23 * camera.k);
       }
     }
-    const inset = insets(), room = height - inset.top - inset.bottom, available = townWidth();
+    const inset = insets(), room = height - inset.top - inset.bottom, space = townSpace();
     // Leave room around the group for labels and nearby streets, even on large displays.
-    const scale = Math.min(0.8 * available / (right - left), 0.8 * room / (bottom - top), 180 / camera.k);
-    const center = ground(b, (left + right) / 2 + (width - available) / (2 * scale), (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
+    const scale = Math.min(0.8 * space.available / (right - left), 0.8 * room / (bottom - top), 180 / camera.k);
+    const center = ground(b, (left + right) / 2 + (width / 2 - space.center) / scale, (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
     moveTo({ ...center, k: camera.k * scale }, 0);
     return { city: debugId, ids: [...ids], camera: api.camera() };
   }
@@ -2555,7 +2558,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   // The middle of the widest part of the view that the open crafting table or permit leaves free, in canvas pixels.
   function clearSpot() {
-    const centre = { x: townWidth() / 2, y: height / 2 }, panels = [...(editor?.id ? [editor.el] : []), ...(permit?.isOpen ? [permit.el] : [])];
+    const centre = { x: townSpace().center, y: height / 2 }, panels = [...(editor?.id ? [editor.el] : []), ...(permit?.isOpen ? [permit.el] : [])];
     if (!panels.length) return centre;
     const c = canvas.getBoundingClientRect(), scale = c.width / (canvas.clientWidth || c.width) || 1;
     let box = null;
@@ -3305,6 +3308,7 @@ function view(container, input, options = {}, surface = {}) {
       },
     },
     dialogId: `repotown-city-dashboard-${tooltipId}`, request: hud.analytics, beforeSnapshot: feedAnalytics });
+  listeners.push(panelDrag(host, map, foot, on));
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {

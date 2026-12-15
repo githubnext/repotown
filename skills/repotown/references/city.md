@@ -2774,12 +2774,20 @@ the rendered output, and reports install time and median worker, DOM patch
 and forced layout times separately. These exclude GPU paint; compare runs
 on the same machine and browser.
 
+### Moving HUD panels
+
+Drag the title of Map, Legend, a project or dashboard, the goal, or
+Notifications to move it. Panels snap near the edges of the town and beside
+other panels. Click the title without dragging to use its usual action.
+Drag inside the map to pan the camera, or drag a project card to move it
+between columns.
+
 ### Minimap
 
 The minimap starts collapsed when entering a world. Click **Map** or press
 **N** to expand it; pass `minimap: { open: true }` to start expanded.
 When the panel is visible, the initial view, `fit()`, `fitEntities()` and
-`focus()` center their subjects in the space to its left. In a viewer that
+`focus()` center their subjects on the wider side of the map. In a viewer that
 starts with the map expanded, toggling it also reframes the fitted town
 unless the player has moved the camera.
 

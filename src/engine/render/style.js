@@ -201,7 +201,10 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-ticker{flex:0 1 320px;min-width:0;max-width:min(320px,32vw);min-height:32px;margin-left:auto;padding:7px 8px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-panel);backdrop-filter:blur(10px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .ccity-ticker[hidden]{display:none}.ccity-ticker b{font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-accent);margin-right:6px}
 .ccity-minimap[hidden]{display:none}.ccity-minimap{flex:none;padding:6px 10px 8px;border:1px solid var(--_cc-line);border-radius:12px;background:color-mix(in srgb,var(--_cc-bg) 55%,transparent);backdrop-filter:blur(4px)}
-.ccity-minimap summary{cursor:pointer}
+.ccity :is(.ccity-minimap,.ccity-legend)>summary,.ccity :is(.ccity-dashboard,.ccity-goal,.ccity-notifications)>header,.ccity .ccity-dashboard .ccity-dashboard-toggle{cursor:grab;touch-action:none;user-select:none;pointer-events:auto}
+.ccity :is(.ccity-minimap,.ccity-legend,.ccity-goal).ccity-floating{position:relative}
+.ccity .ccity-front{z-index:5}
+.ccity .ccity-front>.ccity-drag,.ccity .ccity-dashboard>.ccity-drag .ccity-dashboard-toggle{cursor:grabbing}
 .ccity-minimap-layers{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;width:272px;max-height:80px;overflow:auto}.ccity .ccity-minimap-layers button{flex:1;min-height:24px;min-width:max-content;padding:2px 4px;border-radius:6px;font:600 10px var(--mono,ui-monospace,monospace);letter-spacing:0;text-transform:uppercase;color:var(--_cc-muted)}
 .ccity .ccity-minimap-layers button[aria-pressed=true]{color:var(--_cc-fg);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg))}
 .ccity-town-layer{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:4px 6px;border-radius:6px;background:var(--_cc-bg);color:var(--_cc-fg);font-size:12px;cursor:pointer}.ccity-town-layer input{margin:0;accent-color:var(--_cc-accent)}

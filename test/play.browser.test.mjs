@@ -229,6 +229,44 @@ cityTest("the town keeps running after P and while the menu is open", async ({ e
   }
 });
 
+cityTest("HUD titles drag without toggling and snap to the town and each other", async ({ evaluate, navigate, send }) => {
+  await navigate("?creative&cityTime&project=creative%3Aproject");
+  await evaluate(async ({ town }) => {
+    await town.viewer.ui.ready;
+    for (let i = 0; i < 120 && !document.querySelector(".ccity-project[open] [data-card]"); i++) await new Promise(requestAnimationFrame);
+  });
+  const rect = selector => evaluate(({ document }, s) => document.querySelector(s).getBoundingClientRect().toJSON(), selector);
+  async function move(selector, handle, left, top) {
+    const box = await rect(selector), title = await rect(`${selector} ${handle}`);
+    const x = title.x + 14, y = title.y + title.height / 2;
+    const mouse = (type, x, y, buttons) => send("Input.dispatchMouseEvent", { type, x, y, buttons, button: "left", clickCount: 1 });
+    await mouse("mousePressed", x, y, 1);
+    const endX = x + left - box.x, endY = y + top - box.y;
+    await mouse("mouseMoved", endX, endY, 1);
+    await mouse("mouseReleased", endX, endY, 0);
+    await evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  const board = ".ccity-project", map = ".ccity-minimap";
+  await move(board, ".ccity-dashboard-toggle", 17, 150);
+  const project = await rect(board);
+  assert.equal(project.left, 10);
+  assert.equal(project.top, 150);
+  await move(map, "summary", project.right + 13, 220);
+  assert.equal((await rect(map)).left, project.right + 8);
+  assert.equal(await evaluate(({ document }) => document.querySelector(".ccity-minimap").open), false);
+  const moved = await rect(map);
+  await move(map, "summary", moved.left, moved.top);
+  assert.equal(await evaluate(({ document }) => document.querySelector(".ccity-minimap").open), true);
+  await move(map, "summary", 15, 16);
+  assert.equal((await rect(map)).left, 10);
+  assert.equal((await rect(map)).top, 10);
+  assert.ok(await evaluate(({ town }) => {
+    town.viewer.focus("branch");
+    const edge = document.querySelector(".ccity-minimap").getBoundingClientRect().right;
+    return Math.abs(town.viewer.locate("branch").x - (edge + innerWidth) / 2) < 1;
+  }));
+});
+
 cityTest("Creative's Project docks compact single-line issues and moves them with the default labels", async ({ evaluate, navigate }) => {
   await navigate("?creative&cityTime&project=creative%3Aproject");
   const result = await evaluate(async ({ town, document }) => {
