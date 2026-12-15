@@ -111,6 +111,35 @@ not watch local files. These are study definitions, not viewer extensions.
 
 ## Evidence and commands
 
+### Watch a study live
+
+After registering a design, start study mode in the source checkout (after
+`npm run build`) and open the printed loopback URL. Run the study in a
+separate terminal with the same experiment ID and registry:
+
+```sh
+node scripts/policy.mjs serve "$ID" [--port PORT]
+node scripts/policy.mjs qualify "$ID"
+```
+
+Add `--registry DIR` to both commands for a non-default registry. Agents
+should follow the [study mode checklist](neural-npc-evolution.md#run-a-study-in-study-mode). The
+dashboard is read only: it has no game controls, editors or write routes and
+cannot start, modify, qualify or activate an experiment. It shows:
+
+- the evidence pipeline, from registration to qualification, as sealed phases arrive;
+- the RepoTown city of the town currently being simulated, with its arm,
+  seed, workload and simulated hour. Snapshots come from the simulator and
+  never feed back into it;
+- matched-arm progress. Every arm runs a seed before the next seed starts;
+- the primary metric's running candidate-minus-utility difference over
+  matched towns, with a provisional normal-approximation band, and each
+  town's paired difference. These are not seed-block intervals or gates;
+- once sealed, the registered seed-block bootstrap comparisons, guardrails
+  and held-out prediction scores.
+
+### Phase reference
+
 Supply the experiment ID after each command. Research commands run missing
 prerequisites and reuse sealed results. A failed study may still produce
 diagnostics; later successes cannot undo a mandatory failure.
