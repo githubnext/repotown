@@ -6,9 +6,9 @@ import defects from "./defects.json" with { type: "json" };
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
 export const STEERING = freeze({
-  learning: { brief: 12, redirect: 9, verify: 12, clarify: 45 },
-  practiced: { brief: 7, redirect: 6, verify: 10, clarify: 25 },
-  experienced: { brief: 4, redirect: 4, verify: 8, clarify: 15 },
+  learning: { brief: 12, answering: 9, verify: 12, clarify: 45 },
+  practiced: { brief: 7, answering: 6, verify: 10, clarify: 25 },
+  experienced: { brief: 4, answering: 4, verify: 8, clarify: 15 },
 });
 export const URGENCY = { security: 6, maintenance: 2, ux: 0 };
 const bounds = {

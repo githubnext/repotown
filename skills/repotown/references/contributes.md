@@ -83,10 +83,11 @@ payload. Combine entries only when the player needs both behaviors.
 | Show worker-computed analytics | `dashboards` | TownSignal JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
-| Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
+| Show the current town event in the footer | `hud.widgets` | `ticker` with `value`, optional `label` and `visible` bindings to `eventText` and `eventTime`; see [Ticker widgets](city.md#ui-extensions) |
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Trace relationships on town streets | `city.layers` | [Layer](#connect-buildings-with-city-layers) with a name and relation types, a flow label or explicit connections |
+| Replace a building or terrain mesh | `city.tiles` | [Tile geometry](tiles.md) with `view.kind` and WebGL `draws` |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
@@ -700,6 +701,12 @@ known PR reference), `conflict`, `alert`, `poorHealth` (below 50), `blocked`,
 `outdated` and `lowHealth` (below 75). Use `{blocker}`, `{blocked}` or
 `{health}` in the corresponding reason. The host computes these facts.
 The last installed list wins; disposing it restores the previous list.
+
+## Design a tile
+
+Follow the [tile design guide](tiles.md) to write a `city.tiles` mesh and
+preview it as a PNG before installing it. For district colors, paving and
+scene selection, use [lots](#theme-lots) instead.
 
 ## Theme lots
 

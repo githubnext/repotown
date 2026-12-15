@@ -20,7 +20,7 @@ enabled rules and reserves one seat and its payment at acceptance.
 
 A developer has at most one personal task and one foreground action at a
 time. Autonomous sessions and CI can progress independently. Briefing,
-redirecting or verifying an agent takes foreground attention away from
+answering or verifying an agent takes foreground attention away from
 personal work. Meetings, off-duty time and on-call unavailability also
 pause personal progress. Resume the same job, not a new claim.
 
@@ -32,12 +32,15 @@ tables used by the playbook engine, not a second description of its code.
 | Task | Outer machine | Local `coding` action |
 | --- | --- | --- |
 | `code`, `repair` | [DeveloperTask](../src/engine/playbooks/developer-task.sb.json) handles preparation, travel and rework. Other personal tasks take its `work` path through validation instead. | [DeveloperCoding](../src/engine/playbooks/developer-coding.sb.json) selects the developer's checks, edits and checks the branch. |
-| `delegate` | [AgentSession](../src/engine/playbooks/agent-session.sb.json) handles briefing, an optional redirect, configured CI and human verification. | [AgentCoding](../src/engine/playbooks/agent-coding.sb.json) writes and runs automated tests regardless of the supervisor's preferences. |
+| `delegate` | [AgentSession](../src/engine/playbooks/agent-session.sb.json) handles briefing, an optional question, configured CI and human verification. | [AgentCoding](../src/engine/playbooks/agent-coding.sb.json) writes and runs automated tests regardless of the supervisor's preferences. |
 
 The [scheduler](../src/engine/playbooks/attention.js) connects the two
-machines. Entering `coding` starts the local loop. A request for clarification
-interrupts the agent before its first edit takes effect. Redirection returns
-to thinking; a conflicting merge can also restart a personal repair without
+machines. Entering `coding` starts the local loop. An interactive session
+can enter `ask` before its first edit takes effect. The session retains its
+seat while its supervisor runs a `DeveloperTask` to travel to the issue and
+answer. Only completion of `answering` sends `answered` and restarts `think`.
+Agentic workflows use the autonomous coding loop without this handoff.
+A conflicting merge can also restart a personal repair without
 renewing its retry budget. Local `complete` returns to the outer machine at
 the same simulated instant. Only outer `complete` requests settlement.
 The job exposes and saves the current concrete phase, never the `coding`

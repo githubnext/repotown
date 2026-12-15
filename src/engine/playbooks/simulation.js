@@ -7,7 +7,7 @@ import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, validateChat, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
-import { assignment, buildBand, calendar, ciSeconds, finishAttempt, interval, meeting, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, validTaskPhase } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, finishAttempt, humanPhase, interval, meeting, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
 import { coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
@@ -16,6 +16,8 @@ const SCALE = 1000000, TRACE = 100;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
 const isTarget = e => e?.kind === "hall" || isWork(e) && e.state === "open";
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
+const visiting = job => job.response && job.response.phase !== "preparing";
+const onSite = (ctx, id) => sessions(ctx, id).find(visiting) ?? assigned(ctx, id);
 const linked = model => new Set(model.entities.filter(e => e.kind === "pull" && e.state !== "closed" && e.closes).map(e => e.closes));
 const booksOf = ctx => [...ctx.books.values()].map(({ manifest, developers, enabled }) => ({ manifest, developers, enabled }));
 const activeIds = ctx => [...new Set([...ctx.books.values()].filter(b => b.enabled).flatMap(b => b.developers.map(d => d.id)))].sort();
@@ -301,7 +303,10 @@ function restore(host, step, input) {
         !Array.isArray(job.key) || job.phase === "ci" && !job.ci ||
         job.ci && (job.ci.target != null || job.ci.attempt || !validBuild(job.ci, job.phase === "verify")) ||
         job.ciFailure != null && (!job.ci || job.phase !== "verify" || !["build", "test", "flake"].includes(job.ciFailure)) ||
-        job.phase === "traveling" && job.left && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner))
+        job.returning != null && (job.action === "delegate" || !Number.isSafeInteger(job.returning) || job.returning < 0 || job.returning > HOUR) ||
+        visiting(job) && attention(ctx, job.owner) !== job ||
+        travelLeft(job) && onSite(ctx, job.owner) === job && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner) ||
+        job.response?.phase === "answering" && !ctx.meeting?.room?.seats[job.owner] && actors.get(job.owner).lot !== job.target)
       fail("Invalid saved playbook claim");
     if (coding(job.action) || job.action === "delegate") {
       const checks = job.action === "delegate" ? "test" : localChecks(ctx.config, developer(ctx.config, job.owner));
@@ -359,7 +364,22 @@ export function createPlaybooks(host, saved) {
     host.emit(`playbook:${type}`, structuredClone(event));
     version++;
   }
+  // A detour replaces the actor's route, not their personal claim or remaining work.
+  function resumePersonal(id) {
+    const job = assigned(ctx, id);
+    if (!job || job.phase === "preparing") return;
+    const seat = ctx.meeting?.room?.seats[id];
+    if (seat) {
+      seat.trip = true;
+      if (!travelLeft(job)) job.returning = HOUR;
+      return;
+    }
+    const travel = host.travel(id, destination(job));
+    if (travel === false) release(job, "route unavailable", false);
+    else if (!travelLeft(job)) job.returning = travel;
+  }
   function release(job, result, valid) {
+    const walking = travelLeft(job) && onSite(ctx, job.owner) === job;
     if (!ctx.jobs.delete(job.seat)) return;
     const { payroll, now } = ctx, { owner, target, action, rule, pay } = job;
     payroll.reserved -= pay;
@@ -369,7 +389,8 @@ export function createPlaybooks(host, saved) {
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
     if (action === "investigate" && p?.alert) p.alert.outcome = result;
-    if (job.phase === "traveling" && !ctx.meeting?.room?.seats[owner]) host.stop(owner);
+    if (walking && !ctx.meeting?.room?.seats[owner]) host.stop(owner);
+    if (visiting(job) && host.roster().includes(owner)) resumePersonal(owner);
     const previous = ctx.last.get(owner);
     const last = { owner, action, rule, target, result, time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0) };
     ctx.last.set(owner, last);
@@ -565,24 +586,24 @@ export function createPlaybooks(host, saved) {
   function convene(was) {
     const m = ctx.meeting;
     if (was?.room && was !== m) for (const [id, s] of Object.entries(was.room.seats)) {
-      const job = assigned(ctx, id);
-      if (s.trip && ctx.held.has(id) && job?.phase === "traveling" && job.left) host.travel(id, destination(job));
+      const job = onSite(ctx, id);
+      if (s.trip && ctx.held.has(id) && travelLeft(job)) host.travel(id, destination(job));
     }
     if (!m) return;
     if (!m.room) {
       const ids = m.people.filter(id => ctx.held.has(id)), walk = Math.floor((m.end - ctx.now) / 4);
       m.room = { leave: m.end - walk, seats: {}, walkers: {} };
       if (walk) ids.forEach((id, i) => {
-        const { lot, seated } = host.actor(id), job = assigned(ctx, id);
+        const { lot, seated } = host.actor(id), job = onSite(ctx, id);
         if (!host.meet(id, i, ids.length)) return;
-        m.room.seats[id] = { lot, sit: !!lot && seated === lot, trip: job?.phase === "traveling" && job.left > 0 };
+        m.room.seats[id] = { lot, sit: !!lot && seated === lot, trip: travelLeft(job) > 0 };
         m.room.walkers[id] = walk;
       });
       ctx.dirty = true;
     } else if (ctx.now >= m.room.leave && !m.room.adjourned) {
       m.room.adjourned = true;
       for (const [id, s] of Object.entries(m.room.seats)) {
-        const job = assigned(ctx, id), lot = !s.trip ? s.lot : job?.phase === "traveling" && job.left ? null : HALL;
+        const job = onSite(ctx, id), lot = !s.trip ? s.lot : travelLeft(job) ? null : HALL;
         if (lot && ctx.held.has(id) && host.walk(id, lot, !s.trip && s.sit)) m.room.walkers[id] = m.end - ctx.now;
       }
       ctx.dirty = true;
@@ -600,8 +621,10 @@ export function createPlaybooks(host, saved) {
       record("main-checks", { target: run.target, checks: status, failedCheck: flake ? "test" : failure, flake, flakePercent: run.flakePercent });
     }
     for (const job of [...ctx.jobs.values()].sort(byOwner)) {
-      if (ctx.jobs.get(job.seat) !== job || job.phase === "preparing") continue;
+      if (ctx.jobs.get(job.seat) !== job || humanPhase(job) === "preparing") continue;
+      const answering = job.response?.phase === "answering";
       const event = transition(ctx, job, host);
+      if (answering && !job.response) resumePersonal(job.owner);
       if (event === "complete") finish(job);
       else if (event) release(job, event, false);
     }
@@ -619,7 +642,7 @@ export function createPlaybooks(host, saved) {
     const was = ctx.meeting;
     calendar(ctx);
     convene(was);
-    for (const job of ctx.jobs.values()) if (job.phase === "preparing" && !job.left) {
+    for (const job of ctx.jobs.values()) if (humanPhase(job) === "preparing" && !job.left) {
       const event = transition(ctx, job, host);
       if (event) release(job, event, false);
     }
@@ -814,7 +837,7 @@ export function createPlaybooks(host, saved) {
     catalogVersion++;
     record("disabled", { id });
   }
-  const activity = job => ({ action: job.action, target: job.target, phase: job.recovery ? "recovering" : job.phase });
+  const activity = job => ({ action: job.action, target: job.target, phase: job.recovery && !job.returning ? "recovering" : humanPhase(job) });
   const paused = id => !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" : null;
   // The map needs current work without ranking offers or copying the inspector history each frame.
   function currentWork(id) {
@@ -832,7 +855,7 @@ export function createPlaybooks(host, saved) {
     return structuredClone({
       doing: !preempted && doing ? details(doing) : null,
       interrupted: preempted && doing ? details(doing) : personal && personal !== doing ? details(personal) : null,
-      awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(details),
+      awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(job => ({ ...details(job), phase: job.phase })),
       paused: paused(id),
       reason: result.reason, todo: result.todo.map(describe), rejected: result.reasons, last: ctx.last.get(id),
     });
