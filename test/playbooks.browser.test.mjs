@@ -97,15 +97,19 @@ cityTest("the local operator can override production weather and restore automat
     const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     for (let i = 0; i < 60 && !v.world.production; i++) await frames2();
     const input = v.el.querySelector(".clover-console input");
-    const command = value => {
+    const log = v.el.querySelector(".clover-log");
+    const command = async value => {
+      const previous = log.childElementCount;
       input.value = "/weather " + value;
       input.form.requestSubmit();
-      return v.el.querySelector(".clover-log").lastElementChild.textContent;
+      for (let i = 0; i < 60 && log.childElementCount === previous; i++) await frames2();
+      if (log.childElementCount === previous) throw Error(`Clover did not reply to /weather ${value}`);
+      return log.lastElementChild.textContent;
     };
-    const reply = command("storm");
+    const reply = await command("storm");
     for (let i = 0; i < 14; i++) v.world.step();
     for (let i = 0; i < 60 && v.world.production.weather !== "storm"; i++) await frames2();
-    return [reply, v.world.production.weather, command("auto")];
+    return [reply, v.world.production.weather, await command("auto")];
   }), ["<Clover> Production weather: storm.", "storm", "<Clover> Production weather: auto."]);
 });
 

@@ -33,11 +33,14 @@ import * as net from "./net/worker.js";
 import { editTownByte } from "./townbyte/client.js";
 import { hostRoom, roomEndpoint } from "./net/room.js";
 import { joinCity } from "./net/join.js";
+import { joinScreens } from "./net/screens.js";
 import { live } from "./real.js";
 import { publicRepo, fromRest, parseRepo } from "./github.js";
 import { openSaved, listSaved, dbName } from "./saved.js";
 import { emptyCity } from "./picker.js";
 import { query, diagnostics, advanceTime, fitEntities, QUERIES } from "./debug.js";
+import { createTrace, createTraceReplay } from "./trace.js";
+import { replayTrace } from "./trace-view.js";
 
 const api = {
   commit: /** @type {string | null} */ (null),
@@ -52,11 +55,12 @@ const api = {
   definePlaylist, play, playlist: Object.freeze({ format: PLAYLIST }),
   defineEconomy, sampleRun, economy: Object.freeze({ cost: COST, value: VALUE, defaults: DEFAULTS, dayLength: DAY, days: DAYS }),
   live, publicRepo, fromRest, parseRepo, openSaved, dbName, listSaved, emptyCity, lotsOf,
-  createServer, connect, spawn: net.spawn, joinCity, hostRoom, roomEndpoint, worker: net.worker,
+  createServer, connect, spawn: net.spawn, joinCity, joinScreens, hostRoom, roomEndpoint, worker: net.worker,
   Code, CityError, portEndpoint, protocol: Object.freeze({ service: SERVICE, methods: METHODS }),
   quality: QUALITY, defineDebt,
   features: FEATURES,
   diagnostics, query, advanceTime, fitEntities, queries: QUERIES,
+  createTrace, createTraceReplay, replayTrace,
   HALL, MEETING_ROOM, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
 };

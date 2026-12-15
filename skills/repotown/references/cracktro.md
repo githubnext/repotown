@@ -55,6 +55,9 @@ window.CracktroDeck.slide({
 Pass `config` or `level` to `town()`. Pass `towns` to `slide()` for automatic
 iframe cleanup. Set `slideControls: true` on a town to show just the map
 choices and keyboard hint on the slide above the town frame.
+`town()` hosts the game through Cracktro's native `CracktroDeck.interactiveFrame`
+API, which owns lazy loading, focus handoff and cleanup. Keep slide integrations
+on `town()` rather than creating or managing a separate iframe.
 Register the slide under `public/cracktro/` as above. Follow
 `.github/cracktro.md` to regenerate metadata, build, preview and run browser
 tests. Check **Play** takes focus, **Shift+Esc** returns it, **Open** shows

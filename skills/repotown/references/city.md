@@ -629,6 +629,13 @@ grant additional tools or permissions.
 
 ### Levels
 
+A bare load opens the title screen (`public/landing.js`). It is a classic
+script with no imports, so it paints before the engine modules load and
+shows their progress. **Tutorial** resumes at the first unfinished unlocked
+level. **Creative** opens Creative mode, **All levels** opens the in-game
+menu and **Random town** generates a new town. Deep links, embeds and live rooms
+show only the loading bar, which closes once the town is ready.
+
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
@@ -885,6 +892,32 @@ The [hosted authentication specification](hosted-auth-spec.md) defines the
 protocol, threat model, normative controls and conformance checks.
 
 ## Shared multiplayer
+
+### Multiple screens
+
+For a Node-hosted world, open the same `play:` or `join:` link **including
+its fragment** in each window. Each window gets its own client, camera and
+selection. The address bar no longer contains the token after joining.
+
+Without a multiplayer server, open `/?screens=wall` in multiple windows
+of the same browser profile on the same origin (HTTPS or localhost).
+Use another name for a separate world. The first window holds a Web Lock
+and runs the simulation. All windows, including that one, use separate
+City clients over BroadcastChannel. The host's `config.data` and `config.game`
+initialize the town; `config.view` stays local to each screen. Ordinary
+pages without `screens` remain independent. This mode is for synthetic
+towns, not live repositories, campaigns, or room sessions.
+
+If the host exits, the next window starts a new simulation from its last
+confirmed repository rows. The clock and NPCs restart; in-flight edits
+may be lost. Closing every window discards the world. Use Node when the
+simulation must continue uninterrupted. A multiplayer page always uses
+Node, never a browser fallback after an unsuccessful join.
+
+Embeds can call `await RepoTown.joinScreens({ name, data, game })` and
+mount `session.client` as `world`. Call `session.close()` on teardown.
+
+### Node host
 
 Run `node src/runtime/serve.mjs --multiplayer` to play one city with friends. It
 does not need a room, presenter or phone page. The server runs the
@@ -2288,6 +2321,9 @@ call `attach(world)` and then `active(true)`.
     where `ref` is an id or a GitHub reference.
   - `fitEntities(refs)` immediately frames a group without selecting it.
     See [screenshot framing](#screenshot-framing).
+  - `follow(["mona", "dev"])` follows positioned entity IDs as they move.
+    Pass a function returning IDs for a changing group. `stopFollowing()`
+    leaves the camera where it is.
   - `open()`: opens the selection on GitHub; returns `false` without a link.
   - `fullscreen(on)`, `pick(x, y)`.
   - `locate(id)`: canvas-internal pixels. Scale by
@@ -3387,6 +3423,90 @@ locked rooms), live GitHub, picker saves, externally driven worlds including
 worker replicas, and history playlists are incompatible.
 An incompatible viewer retains normal playback and stepping throws. Neither
 WebMCP nor `query()` can step the clock.
+
+#### Slice traces and replay
+
+In a local simulation, choose **Trace slice** in the toolbar. Enter an item
+query using the [minimap SQL dialect](#minimap-layers), optionally include
+derived work or all connected items, and choose **Start recording**.
+An optional **NPC ID** waits for that resident's next `playbook:claimed`
+event. **Stop and replay** opens a separate, read-only city with a time
+slider, Previous/Next, Play/Pause, query controls and a layer selector.
+Closing the dialog releases its recorder and replay. Recording does not
+pause, rewind or change the original simulation.
+
+Use **Follow** during playback or while scrubbing. Pick a resident by ID,
+**Visible NPCs** for the team, **Query results** for just the current matches,
+or **All tracked items** to include earlier matches and related work.
+For a specific team, apply `SELECT id FROM people WHERE id IN ('mona', 'dev')`
+with your residents' IDs and choose **Query results**. If no target has a
+position, the camera holds its last shot until one returns. Pan, zoom, rotate,
+focus, fit or choose **Free camera** to take over.
+
+Following uses [Cinemachine-style group framing](https://docs.unity3d.com/Packages/com.unity.cinemachine@6.7/manual/CinemachineGroupFraming.html):
+the projected group bounds drive pan and zoom, with damped motion and a
+small dead zone. The view turns gently to separate teammates on screen.
+Reduced motion reframes immediately without turning.
+
+The same feature is available through the engine API:
+
+```js
+const recorder = RepoTown.createTrace(town.viewer.world, {
+  query: "SELECT id FROM issues WHERE id = 'repair-clock'",
+  derived: true,
+  connected: false,
+  layer: "status",
+  trigger: { type: "playbook:claimed", owner: "mona", target: "repair-clock" },
+  interval: 0.5,
+  maxFrames: 600
+});
+// Let the simulation run. Omit trigger to start immediately.
+recorder.stop();
+if (recorder.length) {
+  const player = RepoTown.replayTrace(container, recorder.snapshot());
+  await player.ready;
+  player.seek(0); // Frame index, not seconds; the slider displays simulation time.
+  player.configure({ connected: true, layer: "activity" });
+  // player.destroy() releases the view and playback timer.
+}
+```
+
+`trigger` matches all supplied event fields exactly and fires once; supported
+fields are `type`, `owner`, `from`, `target`, `action` and `id`.
+The matching action's actor and target seed the tracked set in addition to
+query matches. A baseline before delivery of the matching event is retained.
+Events are delivered by the engine on the following simulation tick, so
+these are tick snapshots, not instruction-level stepping.
+
+Queries run against each recorded frame, in chronological order. Once an
+item matches, it stays tracked for the rest of the recording, even if its
+status changes. New downstream items join when recorded relationships connect
+them to the tracked set. **Derived** follows directed flows, issue-to-closing-PR,
+PR-to-feature, target-to-run/agent, blocking/parent/mention links and queue work.
+**Connected** traverses those relationships in both directions. Cycles are
+safe. These are structural relationships, not proof of causal attribution;
+nearby events or later unrelated actions by the same NPC are not automatically
+treated as consequences. Only entities present at the selected time are shown.
+Town Hall and the recorded street layout remain as navigation context.
+
+The API requires a world with `onStep` and `on` (not a worker replica).
+`interval` samples otherwise quiet ticks (default 0.5 simulation seconds);
+ticks with delivered events are also captured. `maxFrames` includes the
+baseline (2–2000, default 600). At the limit the recorder stops and detaches,
+preserving the beginning rather than silently discarding it.
+`recording`, `started` and `length` report status; `snapshot().reason` is
+`"limit"`, `"stopped"` or null while active. A trigger that never matched
+has no replayable frames.
+
+Snapshots are detached, structured-cloneable **in-memory** objects with Maps;
+they are not JSON playlists or resumable simulation saves. For headless
+analysis use `RepoTown.createTraceReplay(snapshot, overrides)`, exposing
+`seek(index)`, `configure(options)`, `position`, `length`, `time`, `matches`
+(current query IDs), `tracked`,
+filtered `events`, and the read-only viewer-world interface. Reconfiguring
+recomputes membership from the baseline; seeking backwards does not leak
+future state. Layer IDs are existing minimap layer IDs; custom layers can be
+supplied in `replayTrace`'s `minimap.layers` option.
 
 ## Engine
 

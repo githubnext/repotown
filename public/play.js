@@ -13,6 +13,8 @@ window.RepoTown = RepoTown;
 window.citySim = citySim;
 
 (async () => {
+  const landing = window.RepoTownLanding;
+  landing?.boot();
   const trace = document.getElementById("trace");
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
@@ -108,6 +110,7 @@ window.citySim = citySim;
     main.classList.add("failed");
     main.replaceChildren(failure);
     if (menu.open) menu.close();
+    landing?.dismiss();
     document.title = missing ? "Level not found · RepoTown" : "City unavailable · RepoTown";
     heading.focus();
     trace.hidden = false;
@@ -216,7 +219,13 @@ window.citySim = citySim;
     const initialPlaybooks = config.playbooks ?? [];
     if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
     const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
-    const shared = !practice && !generated && document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
+    const multiplayer = document.querySelector('meta[name="repotown-multiplayer"]');
+    const screens = params.has("screens") && !multiplayer && !live && !practice && !generated &&
+      !globalThis.RepoTownRoom && !globalThis.CracktroRoom && !document.querySelector('meta[name="repotown-hosted"]');
+    const shared = !practice && !generated && multiplayer ? joinShared() : screens ? RepoTown.joinScreens({
+      name: params.get("screens") || "default", data: config.data ?? (configured ? sample : citySim.snapshot()),
+      game: config.game ?? (configured ? { game: "town", seed: "playtest" } : sampleGame),
+    }) : null;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     const hashLevels = !live && !shared && !configured && !generated && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
@@ -487,8 +496,17 @@ window.citySim = citySim;
         menu.querySelector("h2").textContent = "Choose a level";
         showLevels();
         menu.show();
+        const next = campaign.find(level => !level.blockedBy && !level.complete) ?? campaign.findLast(level => !level.blockedBy);
+        landing?.ready(next && {
+          tutorial: () => location.assign(levelUrl(next)),
+          tutorialLabel: `${campaign.some(level => level.count) ? "Continue with" : "Start with"} Level ${next.number} of ${campaign.length}: ${next.goal}`,
+          creative: document.getElementById("creative").getAttribute("href"),
+          levels: () => /** @type {HTMLElement} */ (menu.querySelector("#levels a"))?.focus(),
+          random: () => document.getElementById("generate").click(),
+        });
         return;
       }
+      landing?.ready(null);
       if (active) {
         document.querySelector("main").classList.add("campaign");
         menu.querySelector("p").textContent = active.brief;
@@ -640,7 +658,7 @@ window.citySim = citySim;
         }
       });
     }
-    if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
+    if (shared) shared.then(session => { options = { ...initialView, world: session.client, session }; start(); }).catch(failed);
     else start();
   } catch (error) {
     failed(error);

@@ -20,6 +20,7 @@ import { DAY } from "./economy.js";
 import { flightAt } from "./production.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
+import { traceControls } from "./trace-view.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
@@ -468,6 +469,7 @@ function view(container, input, options = {}, surface = {}) {
     selected: () => selected,
     district: kind => plan.map.districts[kind] || KIND_NAMES[kind] || kind, describe: e => describe(e),
     center(x, z, animate) {
+      stopFollowing();
       hideTooltip();
       if (animate) moveTo({ x, z }); else { camera.x = x; camera.z = z; motion = null; schedule(); }
     },
@@ -536,7 +538,8 @@ function view(container, input, options = {}, surface = {}) {
     schedule();
   }
   const systemReduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const reducedMotion = () => options.motion === false || systemReduced?.matches;
+  const reduceCameraMotion = () => options.motion === false || systemReduced?.matches;
+  const reducedMotion = () => options.staticScene || reduceCameraMotion();
   const gameRate = options.realTime === true ? 1 : GAME_SECONDS_PER_SECOND;
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
@@ -743,6 +746,7 @@ function view(container, input, options = {}, surface = {}) {
   let lastFit;
   const sameView = (a, b) => ["x", "z", "k", "yaw"].every(key => Math.abs(a[key] - b[key]) < 1e-6);
   function refitTown(duration = 420) {
+    if (following) return;
     // Follow the available space and a growing town only while the player is still looking at the fitted town.
     const target = motion?.to ?? camera;
     if (!lastFit || !sameView(target, lastFit)) return;
@@ -780,6 +784,7 @@ function view(container, input, options = {}, surface = {}) {
     return lastFit;
   }
   function moveTo(target, duration = 420) {
+    stopFollowing();
     if (reducedMotion() || duration <= 0) { Object.assign(camera, target); motion = null; schedule(); return; }
     motion = { from: { ...camera }, to: { ...camera, ...target }, at: clock(), duration: duration / 1000 }; schedule();
   }
@@ -789,18 +794,23 @@ function view(container, input, options = {}, surface = {}) {
       throw new TypeError("fitEntities requires 1-500 non-empty string refs");
     }
     if (islands?.overview || width <= 1 || height <= 1) throw new Error("fitEntities requires a visible town");
-    const b = basis(), ids = new Set();
+    const targets = new Map();
+    for (const ref of refs) {
+      const e = resolveRef(model, ref), at = e && focusPosition(e);
+      if (!at) throw new Error(`fitEntities: no position for ${ref}`);
+      targets.set(e.id, { e, at });
+    }
+    moveTo(groupFrame(targets, basis(), 180), 0);
+    return { city: debugId, ids: [...targets.keys()], camera: api.camera() };
+  }
+  function groupFrame(targets, b, maxZoom) {
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
     function include(p, radius = 0) {
       left = Math.min(left, p.x - radius); right = Math.max(right, p.x + radius);
       top = Math.min(top, p.y - radius); bottom = Math.max(bottom, p.y + radius);
     }
     // Union projected spans, not the world-space box (which includes empty corners).
-    for (const ref of refs) {
-      const e = resolveRef(model, ref), at = e && focusPosition(e);
-      if (!at) throw new Error(`fitEntities: no position for ${ref}`);
-      if (ids.has(e.id)) continue;
-      ids.add(e.id);
+    for (const { e, at } of targets.values()) {
       if (e.kind === "person") {
         include(project(b, at.x, at.y ?? 0.3, at.z), 0.28 * camera.k);
       } else {
@@ -812,10 +822,55 @@ function view(container, input, options = {}, surface = {}) {
     }
     const inset = insets(), room = height - inset.top - inset.bottom, space = townSpace();
     // Leave room around the group for labels and nearby streets, even on large displays.
-    const scale = Math.min(0.8 * space.available / (right - left), 0.8 * room / (bottom - top), 180 / camera.k);
+    const scale = Math.min(0.8 * Math.max(1, space.available) / (right - left), 0.8 * room / (bottom - top), maxZoom / camera.k);
     const center = ground(b, (left + right) / 2 + (width / 2 - space.center) / scale, (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
-    moveTo({ ...center, k: camera.k * scale }, 0);
-    return { city: debugId, ids: [...ids], camera: api.camera() };
+    return { ...center, k: camera.k * scale };
+  }
+  let following = null;
+  function stopFollowing() {
+    const previous = following;
+    following = null;
+    previous?.onStop?.();
+  }
+  function follow(ids, onStop = undefined) {
+    if (!Array.isArray(ids) && typeof ids !== "function") fail("follow requires an array of IDs or a target provider");
+    motion = null;
+    following = { ids, onStop, yaw: following?.yaw ?? camera.yaw, at: clock() };
+    schedule();
+  }
+  function trackGroup(now) {
+    const shot = following, dt = Math.max(0, now - shot.at);
+    shot.at = now;
+    const targets = new Map();
+    for (const id of typeof shot.ids === "function" ? shot.ids() : shot.ids) {
+      const e = model.byId.get(id), at = e && focusPosition(e);
+      if (at) targets.set(id, { e, at });
+    }
+    if (!targets.size) return;
+    const still = reduceCameraMotion();
+    // Steer toward a broadside view using the group's horizontal/depth covariance.
+    // A fixed reference and bounded arc avoid flipping as walkers cross paths.
+    const c = Math.cos(shot.yaw), s = Math.sin(shot.yaw);
+    let x = 0, z = 0, cross = 0, spread = 0;
+    for (const { at } of targets.values()) { x += at.x; z += at.z; }
+    x /= targets.size; z /= targets.size;
+    for (const { at } of targets.values()) {
+      const dx = at.x - x, dz = at.z - z;
+      cross += (dx * c - dz * s) * (dx * s + dz * c);
+      spread += dx * dx + dz * dz;
+    }
+    const yaw = shot.yaw - Math.PI / 4 * cross / (spread + targets.size);
+    if (!still && Math.abs(yaw - camera.yaw) > 0.005) camera.yaw += (yaw - camera.yaw) * (1 - Math.exp(-dt * 2));
+    const target = groupFrame(targets, basis(), Math.min(115, height / 4));
+    // Exponential damping in real time, with faster pullback and a small dead zone.
+    const pan = Math.hypot(target.x - camera.x, target.z - camera.z) * camera.k;
+    if (still || pan > 2) {
+      const amount = still ? 1 : 1 - Math.exp(-dt * 9);
+      camera.x += (target.x - camera.x) * amount;
+      camera.z += (target.z - camera.z) * amount;
+    }
+    const zoom = Math.log(target.k / camera.k);
+    if (still || Math.abs(zoom) > 0.015) camera.k *= Math.exp(zoom * (still ? 1 : 1 - Math.exp(-dt * (zoom < 0 ? 12 : 5))));
   }
   function rotate(steps = 1) {
     yawStep = ((yawStep + steps) % 4 + 4) % 4;
@@ -826,12 +881,14 @@ function view(container, input, options = {}, surface = {}) {
     announceText(`Rotated to view ${["south-east", "north-east", "north-west", "south-west"][yawStep]}.`);
   }
   function zoom(factor, sx = width / 2, sy = height / 2) {
+    stopFollowing();
     const b = basis(), before = ground(b, sx, sy);
     camera.k = clamp(camera.k * factor, islands ? 1 : 6, 220); sound?.ui("zoom", { factor });
     const after = ground(basis(), sx, sy);
     camera.x += before.x - after.x; camera.z += before.z - after.z; motion = null; schedule();
   }
   function pan(dx, dy) {
+    stopFollowing();
     const b = basis(), a = ground(b, width / 2, height / 2), c = ground(b, width / 2 - dx, height / 2 - dy);
     camera.x += c.x - a.x; camera.z += c.z - a.z; motion = null; schedule();
   }
@@ -1358,6 +1415,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     if (staticDirty) { buildStatic(); if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false; }
     const glow = buildDynamic(simTime, still);
+    if (following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
     const night = updateLighting();
     const b = basis();
     if (gl && !gl.isContextLost()) {
@@ -3573,7 +3631,7 @@ function view(container, input, options = {}, surface = {}) {
     },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
-    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, fullscreen, pick: (x, y) => pick(x, y),
+    update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, follow, stopFollowing, fullscreen, pick: (x, y) => pick(x, y),
     isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
     setSpotlight(enabled, animate = options.motion !== false) {
@@ -3708,11 +3766,13 @@ function view(container, input, options = {}, surface = {}) {
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       if (!options.world) world.disposeProduction?.();
+      disposeTrace?.();
       notifications?.destroy();
       planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
+  const disposeTrace = !observed && typeof world.onStep === "function" ? traceControls(api, bar) : null;
   if (options.select != null) select(options.select);
   if (options.focus != null) focus(options.focus);
   if (options.screen) fullscreen(true);
