@@ -36,12 +36,10 @@ cityTest("policy reports replace fixed-axis dashboards without advancing the tow
     const report = { version: 1, experiment: "a".repeat(64), state: "Trained", model: null, artifacts: { history: [] },
       rows: [1, 2].map(step => ({ panel: "loss", label: "Epoch " + step, value: 1 / step, step, detail: "Training", low: null, high: null })) };
     await v.ui.loadPolicyReport(report);
-    const button = v.el.querySelector('[data-control="dashboards.open"]');
-    for (let i = 0; i < 60 && button.hidden; i++) await frames2();
-    button.click();
-    const dialog = v.el.querySelector(".ccity-dashboard"), selector = dialog.querySelector('select[aria-label="Dashboard"]');
-    selector.value = "policy.lab:learning";
-    selector.dispatchEvent(new Event("change"));
+    const button = () => v.el.querySelector('[data-dashboard="policy.lab:learning"]');
+    for (let i = 0; i < 60 && !button(); i++) await frames2();
+    button().click();
+    const dialog = v.el.querySelector(".ccity-dashboard");
     const chart = () => dialog.querySelector('[data-panel="trend"] svg[role="img"]');
     for (let i = 0; i < 60 && !chart(); i++) await frames2();
     const label = chart()?.getAttribute("aria-label"), table = dialog.querySelector("table caption")?.textContent;
@@ -56,7 +54,7 @@ cityTest("policy reports replace fixed-axis dashboards without advancing the tow
     const after = await read();
     return { label, table, invalid, preserved, refreshed: after.contextRevision > before.contextRevision,
       epoch: after.panelsById.trend.domain.end, status: dialog.querySelector('[role="status"]').textContent,
-      range: !!dialog.querySelector('[aria-label="Simulation time range"]'), n: selector.options.length,
+      range: !!dialog.querySelector('[aria-label="Simulation time range"]'), n: v.el.querySelectorAll("[data-dashboard]").length,
       unchanged: v.world.frame === start, metadata: await query("policyReport") };
   });
   assert.match(result.label, /1 epoch to 2 epoch/);
@@ -71,6 +69,24 @@ cityTest("policy reports replace fixed-axis dashboards without advancing the tow
   assert.deepEqual(result.metadata.available, ["history"]);
 });
 
+cityTest("dashboard toggles remain visible in repository overview", async ({ evaluate, navigate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8"));
+  config.game = { game: "town", seed: "overview-dashboard", maxRepos: 3 };
+  await navigate(`?islands&cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
+  assert.deepEqual(await evaluate(async ({ town }) => {
+    const viewer = town.viewer;
+    for (let i = 0; i < 120 && !viewer.el.querySelector('[data-dashboard="community:overview"]'); i++) {
+      await new Promise(requestAnimationFrame);
+    }
+    const toggle = viewer.el.querySelector('[data-dashboard="community:overview"]');
+    for (let i = 0; i < 120 && !viewer.el.classList.contains("ccity-overview"); i++) {
+      await new Promise(requestAnimationFrame);
+    }
+    return [viewer.el.classList.contains("ccity-overview"), toggle.checkVisibility(),
+      getComputedStyle(viewer.el.querySelector(".ccity-foot")).display !== "none"];
+  }), [true, true, true]);
+});
+
 cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, frames2 }) => {
     const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);
@@ -83,8 +99,11 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
       el.append(...children.flat(Infinity).filter(value => value != null));
       return el;
     };
-    const host = document.createElement("div"), bar = document.createElement("div");
-    document.body.append(host, bar);
+    const host = document.createElement("div"), foot = document.createElement("div"), buttonDock = document.createElement("div");
+    const mapButton = document.createElement("details");
+    mapButton.className = "ccity-minimap";
+    foot.append(buttonDock, mapButton);
+    document.body.append(host, foot);
     /** @type {AbortSignal} */
     let activeSignal;
     const request = (message, signal) => {
@@ -99,22 +118,23 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
       });
       throw new Error("unexpected request");
     };
-    const overlay = dashboardOverlay({ h, doc: document, host, bar, request, beforeSnapshot: () => Promise.resolve() });
+    const overlay = dashboardOverlay({ h, doc: document, map: host, buttonDock, dialogId: "cancel-dashboard",
+      request, beforeSnapshot: () => Promise.resolve() });
     overlay.changed();
-    for (let i = 0; i < 60 && bar.querySelector("button").hidden; i++) await frames2();
-    bar.querySelector("button").click();
+    for (let i = 0; i < 60 && !buttonDock.querySelector("button"); i++) await frames2();
+    buttonDock.querySelector("button").click();
     for (let i = 0; i < 60 && !activeSignal; i++) await frames2();
-    bar.querySelector("button").click();
+    buttonDock.querySelector("button").click();
     await frames2();
     const result = { aborted: activeSignal?.aborted, status: host.querySelector('[role="status"]').textContent };
-    overlay.destroy(); host.remove(); bar.remove();
+    overlay.destroy(); host.remove(); foot.remove();
     return result;
   });
   assert.equal(result.aborted, true);
   assert.doesNotMatch(result.status, /cancelled/);
 });
 
-cityTest("dashboard URL restore switches cleanly when another dashboard is already open", async ({ evaluate }) => {
+cityTest("each dashboard toggle docks on its preferred side and switches without a selector", async ({ evaluate }) => {
   const result = await evaluate(async window => {
     const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);
     const previous = window.location.href;
@@ -129,8 +149,11 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
       el.append(...children.flat(Infinity).filter(value => value != null));
       return el;
     };
-    const host = window.document.createElement("div"), bar = window.document.createElement("div");
-    window.document.body.append(host, bar);
+    const host = window.document.createElement("div"), foot = window.document.createElement("div"), buttonDock = window.document.createElement("div");
+    const mapButton = window.document.createElement("details");
+    mapButton.className = "ccity-minimap";
+    foot.append(buttonDock, mapButton);
+    window.document.body.append(host, foot);
     let dashboards = [{ id: "demo:one", name: "One" }];
     const def = (panelId, title) => ({
       definition: { title, panels: [{ id: panelId, title, type: "stat", targets: [] }] },
@@ -148,27 +171,40 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
       }
       throw new Error("unexpected " + message.op);
     };
-    const overlay = dashboardOverlay({ h, doc: window.document, host, bar, request, beforeSnapshot: () => Promise.resolve() });
+    const overlay = dashboardOverlay({ h, doc: window.document, map: host, buttonDock, dialogId: "switch-dashboard",
+      request, beforeSnapshot: () => Promise.resolve() });
+    const active = () => host.querySelector(".ccity-dashboard-stats strong")?.textContent;
+    const pressed = () => [...buttonDock.querySelectorAll("button")].map(button => button.getAttribute("aria-pressed"));
     try {
       overlay.changed();
-      for (let i = 0; i < 60 && bar.querySelector("button").hidden; i++) await window.frames2();
-      bar.querySelector("button").click();
-      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:one"; i++) await window.frames2();
-      dashboards = [{ id: "demo:one", name: "One" }, { id: "demo:two", name: "Two" }];
+      for (let i = 0; i < 60 && !buttonDock.querySelector("button"); i++) await window.frames2();
+      buttonDock.querySelector("button").click();
+      for (let i = 0; i < 60 && active() !== "demo:one"; i++) await window.frames2();
+      dashboards = [{ id: "demo:one", name: "One" }, { id: "demo:two", name: "Two", dock: "left" }];
       overlay.changed();
-      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:two"; i++) await window.frames2();
-      await overlay.refresh();
-      return {
-        open: host.querySelector("dialog").open,
-        title: host.querySelector("h2").textContent,
-        value: host.querySelector(".ccity-dashboard-stats strong")?.textContent,
-      };
+      for (let i = 0; i < 60 && (buttonDock.querySelectorAll("button").length < 2 || active() !== "demo:one"); i++) await window.frames2();
+      const dialog = host.querySelector("dialog");
+      const before = [active(), dialog.dataset.side, pressed()];
+      const names = [...buttonDock.querySelectorAll("button")].map(button => button.textContent);
+      buttonDock.querySelectorAll("button")[1].click();
+      for (let i = 0; i < 60 && active() !== "demo:two"; i++) await window.frames2();
+      const after = [active(), dialog.dataset.side, pressed()];
+      const selector = !!dialog.querySelector("select");
+      dashboards = dashboards.slice(0, 1);
+      overlay.changed();
+      for (let i = 0; i < 60 && dialog.open; i++) await window.frames2();
+      return { before, names, after, selector, removed: !buttonDock.querySelector('[data-dashboard="demo:two"]') && !dialog.open,
+        remaining: [...buttonDock.querySelectorAll("button")].map(button => button.textContent),
+        dockBeforeMap: foot.children[0] === buttonDock && foot.children[1] === mapButton,
+        url: new URL(window.location.href).searchParams.get("dashboard") };
     } finally {
-      overlay.destroy(); host.remove(); bar.remove();
+      overlay.destroy(); host.remove(); foot.remove();
       window.history.replaceState(window.history.state, "", previous);
     }
   });
-  assert.deepEqual(result, { open: true, title: "Two", value: "demo:two" });
+  assert.deepEqual(result, { before: ["demo:one", "right", ["true", "false"]], names: ["One", "Two"],
+    after: ["demo:two", "left", ["false", "true"]], selector: false, removed: true, remaining: ["One"],
+    dockBeforeMap: true, url: null });
 });
 
 cityTest("dashboard inspection waits for initial worldState and destroy during persist does not hang", async ({ evaluate }) => {
@@ -210,8 +246,9 @@ cityTest("dashboard contributions activate atomically after worker validation", 
     try {
       await handle.ready; await ui.ready;
       const before = window.town.viewer.el.textContent.includes("Community");
-      const trigger = window.town.viewer.el.querySelector('[data-control="dashboards.open"]');
-      for (let i = 0; i < 60 && trigger.hidden; i++) await window.frames2();
+      const button = () => window.town.viewer.el.querySelector('[data-dashboard="dashboard.demo:community"]');
+      for (let i = 0; i < 60 && !button(); i++) await window.frames2();
+      const trigger = button();
       const camera = JSON.stringify(window.town.viewer.camera()), selected = window.town.viewer.selected;
       trigger.focus();
       trigger.click();
@@ -332,13 +369,13 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   await navigate(search);
   await evaluate(window => { window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
   const result = await evaluate(async ({ town, frames2, RepoTown, document, location }) => {
-    const viewer = town.viewer, button = viewer.el.querySelector('[data-control="dashboards.open"]');
-    for (let i = 0; i < 120 && button.hidden; i++) await frames2();
+    const viewer = town.viewer, button = () => viewer.el.querySelector('[data-dashboard="community:overview"]');
+    for (let i = 0; i < 120 && !button(); i++) await frames2();
     for (let i = 0; i < 3; i++) {
       RepoTown.advanceTime(viewer.debugId, { wall: 5 });
       await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
     }
-    button.focus(); button.click();
+    button().focus(); button().click();
     const dialog = viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 120 && !dialog.querySelector(".ccity-dashboard-chart svg"); i++) await frames2();
     const chart = dialog.querySelector(".ccity-dashboard-chart");
@@ -393,8 +430,14 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
       if (filtered.variables.state === "merged") break;
     }
     const merged = await RepoTown.query(viewer.debugId, { what: "dashboardSnapshot", ref: "community:overview" });
-    const range = dialog.querySelector('[aria-label="Simulation time range"]');
-    range.value = "300"; range.dispatchEvent(new Event("change"));
+    const range = dialog.querySelector('input[type="range"][aria-label="Simulation time range"]');
+    const stops = [];
+    for (let i = 0; i <= Number(range.max); i++) {
+      range.value = String(i);
+      range.dispatchEvent(new Event("input"));
+      stops.push(range.getAttribute("aria-valuetext"));
+    }
+    range.value = "0"; range.dispatchEvent(new Event("change"));
     for (let i = 0; i < 120 && new URL(location.href).searchParams.get("dashboardRange") !== "300"; i++) await frames2();
     return { open: dialog.open, chart: !!dialog.querySelector("svg"), visual, history: history.samples.length,
       metric: metrics.metrics.find(metric => metric.id === "community:open-pulls"),
@@ -402,7 +445,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
       throughput: initial.panelsById.throughput,
       state: filtered.variables.state,
       url: new URL(location.href).searchParams.get("dashboardVar.state"),
-      range: new URL(location.href).searchParams.get("dashboardRange") };
+      range: new URL(location.href).searchParams.get("dashboardRange"), stops };
   });
   await send("Emulation.setEmulatedMedia", { features: [
     { name: "prefers-reduced-motion", value: "reduce" }, { name: "forced-colors", value: "active" },
@@ -462,17 +505,18 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   assert.equal(result.state, "merged");
   assert.equal(result.url, "merged");
   assert.equal(result.range, "300");
+  assert.deepEqual(result.stops, ["Last 5 minutes", "Last hour", "Last 6 hours", "Last day"]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   assert.equal(await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-dashboard").open), false);
-  await navigate(`${search}&dashboard=community%3Aoverview&dashboardVar.state=merged&dashboardRange=300`);
+  await navigate(`${search}&dashboard=community%3Aoverview&dashboardVar.state=merged&dashboardRange=900`);
   await evaluate(window => { window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
   assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 120 && (!dialog.open || !dialog.querySelector('input[type="text"]')); i++) await frames2();
     return [dialog.open, dialog.querySelector('input[type="text"]')?.value,
-      dialog.querySelector('[aria-label="Simulation time range"]')?.value];
-  }), [true, "merged", "300"]);
+      dialog.querySelector('[aria-label="Simulation time range"]')?.getAttribute("aria-valuetext")];
+  }), [true, "merged", "Last 900 seconds"]);
 });
 
 cityTest("dashboard cards follow array order even when a later stat fits an earlier gap", async ({ evaluate, navigate }) => {
@@ -502,15 +546,18 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
     const bar = viewer.el.querySelector(".ccity-bar").getBoundingClientRect();
     const minimap = viewer.el.querySelector(".ccity-minimap").getBoundingClientRect();
     const toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
+    const buttonDock = viewer.el.querySelector(".ccity-dashboard-dock");
     const zoom = viewer.camera().zoom;
     viewer.el.querySelector(".ccity-gl").focus();
     return { open: dialog.open, modal: dialog.matches(":modal"), expanded: toggle.getAttribute("aria-expanded"),
-      pressed: viewer.el.querySelector('[data-control="dashboards.open"]').getAttribute("aria-pressed"),
+      pressed: viewer.el.querySelector('[data-dashboard="community:pulse"]').getAttribute("aria-pressed"),
+      buttonsBeforeMap: buttonDock.nextElementSibling === viewer.el.querySelector(".ccity-minimap"),
       right: Math.round(map.right - box.right), width: box.width, belowBar: box.top >= bar.bottom, aboveMinimap: box.bottom <= minimap.top,
       stats: [...dialog.querySelectorAll('[data-kind="stat"]')].map(card => Math.round(card.getBoundingClientRect().width)), zoom };
   });
   assert.deepEqual([docked.open, docked.modal, docked.expanded, docked.pressed], [true, false, "true", "true"]);
   assert.equal(docked.right, 10);
+  assert.equal(docked.buttonsBeforeMap, true);
   assert.ok(docked.width <= 296);
   assert.ok(docked.belowBar && docked.aboveMinimap);
   assert.equal(docked.stats.length, 2);
@@ -546,7 +593,7 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
   await evaluate(window => { window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
   assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
-    for (let i = 0; i < 240 && (!dialog.open || dialog.querySelector("h2").textContent === "Dashboards"); i++) await frames2();
+    for (let i = 0; i < 240 && (!dialog.open || !dialog.querySelector("h2").textContent); i++) await frames2();
     return [dialog.open, dialog.querySelector('[data-control="dashboards.toggle"]').getAttribute("aria-expanded"), dialog.querySelector("h2").textContent];
   }), [true, "false", "Community pulse"]);
 });
@@ -566,9 +613,9 @@ cityTest("read-only embedded towns allow dashboard filters without protected wri
       const handle = viewer.ui.install(config.extensions[0]);
       await handle.ready;
       const before = JSON.stringify(RepoTown.toState(viewer.world.model));
-      const button = box.querySelector('[data-control="dashboards.open"]');
-      for (let i = 0; i < 240 && button.hidden; i++) await frames2();
-      button.click();
+      const button = () => box.querySelector('[data-dashboard="community:overview"]');
+      for (let i = 0; i < 240 && !button(); i++) await frames2();
+      button().click();
       const dialog = box.querySelector(".ccity-dashboard");
       for (let i = 0; i < 240 && !dialog.querySelector('input[type="text"]'); i++) await frames2();
       const input = dialog.querySelector('input[type="text"]');
@@ -802,18 +849,18 @@ cityTest("notification recipes preview locally and filter future alerts only aft
   await evaluate(({ v }) => v.destroy());
 });
 
-cityTest("Advisor is a declarative footer ticker with host-local, configurable event bindings", async ({ evaluate }) => {
+cityTest("Ticker extensions render events; the bundled HUD has no default ticker", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, Worker, RepoTown }) => {
     const v = town.viewer, messages = [], post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function(...args) { messages.push(JSON.stringify(args[0])); return post.apply(this, args); };
     try {
-      const read = el => [el.firstElementChild.textContent, el.lastChild.textContent];
+      const read = el => [el.querySelector("b")?.textContent ?? "", el.lastChild.textContent];
       const update = async events => {
         v.update({ name: "sample/clock", host: false, events });
         await v.ui.ready;
       };
       await update([{ text: "Older event" }, { text: "Private event <b>text</b>", time: "12:10" }]);
-      const advisor = v.el.querySelector(".ccity-ticker"), base = read(advisor);
+      const noDefault = !v.el.querySelector(".ccity-ticker");
       const manifest = label => ({ version: 1, id: "sample.ticker", contributes: [{
         id: "activity", point: "hud.widgets", widget: {
           type: "ticker", label, value: { template: "{eventText} at {eventTime}" },
@@ -823,34 +870,33 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
       const ext = v.ui.install(manifest("Activity"));
       await v.ui.ready;
       const nodes = [...v.el.querySelectorAll(".ccity-foot > .ccity-ticker")];
-      const configured = read(nodes[1]);
+      const ticker = nodes[0], configured = read(ticker);
       ext.reload(manifest("Updates"));
       await v.ui.ready;
-      const reloaded = read([...v.el.querySelectorAll(".ccity-ticker")][1]);
-      const retained = advisor === v.el.querySelector(".ccity-ticker");
-      const safe = advisor.querySelectorAll("b").length === 1 && nodes[1].querySelectorAll("b").length === 1;
+      const updatedTicker = v.el.querySelector(".ccity-ticker");
+      const reloaded = read(updatedTicker);
+      const safe = updatedTicker.querySelectorAll("b").length === 1 && updatedTicker.querySelector("b").textContent === "Updates" &&
+        updatedTicker.lastChild.textContent === "Private event <b>text</b> at 12:10";
       await update([{ text: "Untimed event" }]);
-      const untimed = read(v.el.querySelector(".ccity-ticker"));
-      const hidden = v.el.querySelectorAll(".ccity-ticker").length === 1;
+      const hidden = !v.el.querySelector(".ccity-ticker");
       ext.dispose();
       await v.ui.ready;
       await update([]);
       const empty = !v.el.querySelector(".ccity-ticker");
       await update([{ text: "Back again", time: "12:11" }]);
-      const restored = advisor === v.el.querySelector(".ccity-ticker") && v.el.querySelectorAll(".ccity-ticker").length === 1;
-      const contribution = RepoTown.query("town", { what: "ui", match: "advisor" }).contributions.items
-        .find(c => c.id === "advisor");
-      return { base, configured, reloaded, retained, safe, untimed, hidden, empty, restored,
-        registered: contribution.point === "hud.widgets" && contribution.visible,
+      const absentAfterDisposal = !v.el.querySelector(".ccity-ticker");
+      const defaultContribution = RepoTown.query("town", { what: "ui", match: "advisor" }).contributions.items
+        .some(c => c.id === "advisor");
+      return { noDefault, configured, reloaded, safe, hidden, empty, absentAfterDisposal,
+        defaultContribution,
         private: !messages.some(m => /Private event|12:10|Untimed event|Back again|12:11/.test(m)) };
     } finally { Worker.prototype.postMessage = post; }
   });
   assert.deepEqual(result, {
-    base: ["Advisor", "12:10 \u00b7 Private event <b>text</b>"],
+    noDefault: true,
     configured: ["Activity", "Private event <b>text</b> at 12:10"],
-    reloaded: ["Updates", "Private event <b>text</b> at 12:10"], retained: true, safe: true,
-    untimed: ["Advisor", "Untimed event"], hidden: true, empty: true, restored: true,
-    registered: true, private: true,
+    reloaded: ["Updates", "Private event <b>text</b> at 12:10"], safe: true,
+    hidden: true, empty: true, absentAfterDisposal: true, defaultContribution: false, private: true,
   });
 });
 
@@ -892,24 +938,61 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
   });
 });
 
-cityTest("Advisor keeps its event rotation and reduced-motion behavior after configuration", async ({ evaluate, navigate, send }) => {
-  const config = encodeURIComponent(JSON.stringify({
-    data: { name: "sample/clock", host: false, events: [{ text: "First" }, { text: "Latest", time: "12:10" }] },
-    game: "stroll",
-  }));
-  for (const motion of ["no-preference", "reduce"]) {
-    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
-    await navigate(`?config=${config}&cityTime`);
-    const result = await evaluate(async ({ town, document, RepoTown }) => {
-      await town.viewer.ui.ready;
-      const text = () => document.querySelector(".ccity-ticker").textContent;
-      const latest = text();
-      RepoTown.advanceTime("town", { wall: 7 });
-      await town.viewer.ui.ready;
-      return [latest, text()];
-    });
-    assert.deepEqual(result, ["Advisor12:10 \u00b7 Latest", motion === "reduce" ? "Advisor12:10 \u00b7 Latest" : "AdvisorFirst"]);
-  }
+cityTest("islands sharing a canvas resolve tile overrides per viewer, even with identical entity IDs", async ({ evaluate }) => {
+  const counts = await evaluate(({ town, RepoTown, document }) => {
+    town.destroy();
+    const viewers = [];
+    const data = name => ({ ...RepoTown.emptyCity(name), issues: [{ id: "same", state: "open", title: "An issue" }] });
+    const map = RepoTown.mount(document.querySelector("main"), { data: data("octo/home"),
+      game: RepoTown.defineGame({ maxRepos: 2 }), islands: "map", neighbors: [{ data: data("octo/away") }],
+      onReady: viewer => viewers.push(viewer) });
+    try {
+      const home = map.viewer, away = viewers.find(v => v !== home);
+      const count = () => { home.snapshot(); return home.stats().triangles; };
+      const extension = { version: 1, id: "alternate", contributes: [
+        { id: "plot", point: "city.tiles", view: { kind: "issue", ref: "same", draws: [
+          { mode: "LINES", vertices: [0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0] },
+        ] } },
+      ] };
+      const original = count(), neighbor = away.ui.install(extension);
+      const one = count(), local = home.ui.install(extension);
+      const both = count();
+      neighbor.dispose();
+      const other = count();
+      local.dispose();
+      return { original, one, both, other, restored: count() };
+    } finally { map.destroy(); }
+  });
+  assert.ok(counts.original > counts.one && counts.one > counts.both);
+  assert.equal(counts.one, counts.other);
+  assert.equal(counts.original, counts.restored);
+});
+
+cityTest("startup scenery geometry applies inside open and park tiles until the whole lot is replaced", async ({ evaluate, navigate }) => {
+  const draws = [{ mode: "LINES", tone: "accent", vertices: [
+    0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0,
+    0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0,
+  ] }];
+  const config = { extensions: [{ version: 1, id: "grove", contributes: [
+    { id: "fill", point: "lots", lot: { district: "open", scenes: ["trees"] } },
+    { id: "trees", point: "city.tiles", view: { kind: "trees", draws } },
+  ] }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
+  const result = await evaluate(async ({ RepoTown, town }, draws) => {
+    await town.viewer.ui.ready;
+    const sample = kind => {
+      const { triangles, lines } = RepoTown.query("town", { what: "tile", kind });
+      return [triangles, lines];
+    };
+    const original = town.viewer.snapshot();
+    const handle = town.viewer.ui.install({ version: 1, id: "bare", contributes: [
+      { id: "lot", point: "city.tiles", view: { kind: "open", draws } },
+    ] });
+    const replaced = sample("open"), changed = original !== town.viewer.snapshot();
+    handle.dispose();
+    return { replaced, changed, open: sample("open"), park: sample("park"), restored: original === town.viewer.snapshot() };
+  }, draws);
+  assert.deepEqual(result, { replaced: [0, 1], changed: true, open: [2, 1], park: [2, 1], restored: true });
 });
 
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
@@ -1254,7 +1337,7 @@ cityTest("Clover finds words and aliases, and Browse keeps empty searches visibl
       return [...el.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
     };
     const out = [suggest("sign")];
-    el.querySelector('.clover-line [aria-keyshortcuts="Alt+K"]').click();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "k", altKey: true, bubbles: true }));
     const filter = el.querySelector(".ccity-catalog input");
     filter.value = "SIGN"; filter.dispatchEvent(new Event("input"));
     const row = () => el.querySelector(".ccity-catalog [data-search=waiting]");
@@ -1864,7 +1947,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   });
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics", "city.tiles"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
@@ -2047,7 +2130,8 @@ cityTest("city layers draw independent street circuits and track extensions and 
     const builtIn = () => input("repotown.hud:layers.closes"), custom = () => input("team.delivery:publishing");
     await frames2();
     const baseline = v.snapshot(), labels = canvas.toDataURL();
-    const result = [panel.open, builtIn().checked, builtIn().parentElement.lastChild.textContent];
+    const result = [panel.open, builtIn().checked, builtIn().nextElementSibling.textContent,
+      builtIn().parentElement.lastChild.textContent, !panel.querySelector("details, ul")];
     builtIn().click(); await frames2();
     const single = v.snapshot();
     if (canvas.toDataURL() !== labels) throw new Error("Street wires painted on top of the 3D scene");
@@ -2063,7 +2147,7 @@ cityTest("city layers draw independent street circuits and track extensions and 
     result.push(!custom(), builtIn().checked);
     builtIn().click(); panel.querySelector("button").click(); await frames2();
     return [...result, !panel.open, v.snapshot() === baseline];
-  }), [true, false, "1", true, true, "2", true, true, true, true, "1", true, true, true, true]);
+  }), [true, false, "Closing PRs", "1", true, true, true, "2", true, true, true, true, "1", true, true, true, true]);
 });
 
 cityTest("Episodes filters synthetic work components without inventing workflow runs", async ({ evaluate }) => {
@@ -2079,13 +2163,11 @@ cityTest("Episodes filters synthetic work components without inventing workflow 
     const input = panel.querySelector('[data-layer="repotown.hud:layers.episodes"]');
     input.click(); await frames2();
     const count = () => input.parentElement.lastChild.textContent;
-    const list = input.parentElement.nextElementSibling.nextElementSibling;
     const select = panel.querySelector(".ccity-episodes select");
-    const out = [count(), select.options.length, list.textContent.includes("Scenario handoff")];
+    const out = [count(), [...select.options].map(option => option.textContent)];
     select.selectedIndex = 2; select.dispatchEvent(new Event("change")); await frames2();
-    return [...out, count(), list.textContent.includes("Patch → Bug"), list.textContent.includes("Checks → Patch"),
-      !list.textContent.includes("Scenario handoff"), !list.textContent.includes("undefined"), v.world.episodes().runs];
-  }), ["3", 3, true, "2", true, true, true, true, 0]);
+    return [...out, count(), v.world.episodes().runs];
+  }), ["3", ["All episodes", "Work group 1", "Work group 2"], "2", 0]);
 });
 
 cityTest("inactive replicas redraw graph-only changes and preserve the selected work group across edge reordering", async ({ evaluate }) => {
@@ -2145,14 +2227,13 @@ cityTest("Episodes mines synthetic gameplay locally and resets when the reposito
     input.click(); await frames2();
     const empty = input.parentElement.lastChild.textContent;
     RepoTown.advanceTime(v.debugId, { game: 10 }); await frames2();
-    const out = [empty, input.checkVisibility(), input.parentElement.lastChild.textContent, panel.textContent.includes("Issue opened"),
-      panel.textContent.includes("Report → Triage"), panel.textContent.includes("1 → 2")];
+    const out = [empty, input.checkVisibility(), input.parentElement.lastChild.textContent, v.world.episodes().runs];
     v.update({ name: "other/city", agents }); await frames2();
-    return [...out, input.parentElement.lastChild.textContent, v.world.episodes().runs, !panel.textContent.includes("Report → Triage")];
-  }), ["0", true, "2", true, true, true, "0", 0, true]);
+    return [...out, input.parentElement.lastChild.textContent, v.world.episodes().runs];
+  }), ["0", true, "2", 2, "0", 0]);
 });
 
-cityTest("gh-aw episode connections show recorded runs and filter street wires without mining on open", async ({ evaluate }) => {
+cityTest("gh-aw episodes filter recorded street wires without mining on open", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); document.body.append(box);
     box.style.cssText = "position:fixed;inset:0";
@@ -2186,23 +2267,23 @@ cityTest("gh-aw episode connections show recorded runs and filter street wires w
       ] };
       await client.refresh(); await frames2();
       const all = triangles();
-      out.push(reads, count(), all > baseline, panel.textContent.includes("Fix → Review"), panel.textContent.includes("Workflow dispatch × 2"));
+      out.push(reads, count(), all > baseline, panel.innerText.includes("Runs sampled: 5"));
       const filter = panel.querySelector("select");
       filter.selectedIndex = 1; filter.dispatchEvent(new Event("change")); await frames2();
       episodes.episodes[0].reverse();
       await client.refresh(); await frames2();
-      out.push(filter.selectedIndex, !panel.textContent.includes("4 → 5"));
+      out.push(filter.selectedIndex, count());
       filter.selectedIndex = 2; filter.dispatchEvent(new Event("change")); await frames2();
-      out.push(count(), triangles() > baseline && triangles() < all, panel.textContent.includes("4 → 5"), !panel.textContent.includes("1 → 2"));
+      out.push(count(), triangles() > baseline && triangles() < all);
       input.click(); await frames2();
       out.push(triangles() === baseline);
       input.click(); await frames2();
       episodes.episodes.reverse();
       episodes.error = true;
       await client.refresh(); await frames2();
-      return [...out, reads, count(), panel.innerText.includes("out of date"), panel.textContent.includes("4 → 5")];
+      return [...out, reads, count(), panel.innerText.includes("out of date"), filter.selectedIndex];
     } finally { v.destroy(); box.remove(); }
-  }), [1, "0", true, 2, "2", true, true, true, 1, true, "1", true, true, true, true, 4, "1", true, true]);
+  }), [1, "0", true, 2, "2", true, true, 1, "2", "1", true, true, 4, "1", true, 1]);
 });
 
 cityTest("Related work follows blockers to closing PRs and restores focus across hops and refreshes", async ({ evaluate, send }) => {

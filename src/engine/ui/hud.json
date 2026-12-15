@@ -561,10 +561,6 @@
     { "id": "level", "point": "hud.widgets", "widget": { "type": "button", "command": "level" }},
     { "id": "roster", "point": "hud.widgets", "widget": { "type": "button", "command": "players" }},
     { "id": "next", "point": "hud.widgets", "widget": { "type": "button", "command": "story.next", "label": "Next step" }},
-    { "id": "advisor", "point": "hud.widgets", "widget": {
-      "type": "ticker", "label": "Advisor", "visible": { "field": "eventText" },
-      "value": { "when": { "field": "eventTime" }, "then": "{eventTime} · {eventText}", "else": "{eventText}" }
-    }},
     { "id": "minimap", "point": "hud.widgets", "widget": {
       "type": "minimap", "command": "minimap.toggle", "label": "Map", "title": "Minimap"
     }},

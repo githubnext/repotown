@@ -220,10 +220,13 @@ cityTest("hovering a deployment airport previews its site without changing the p
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
   const details = await evaluate(({ town, preview }) => {
     const dialog = town.viewer.el.querySelector(".ccity-details[open]"), a = dialog.querySelector("a");
-    return [dialog.textContent, a.href, a.target, a.rel, !!preview()];
+    const screen = dialog.querySelector(".ccity-promptbyte");
+    return [dialog.textContent, a.href, a.target, a.rel, !!preview(), screen?.dataset.state,
+      screen?.querySelectorAll("button").length, screen?.getAttribute("aria-label")];
   });
-  assert.match(details[0], /GitHub Pages.*View site.*success/);
-  assert.deepEqual(details.slice(1), [at.href, "_blank", "noopener noreferrer", false]);
+  assert.match(details[0], /GitHub Pages.*View site.*success.*PROMPTBYTE.*DEPLOYMENT.*environment github-pages.*status success/);
+  assert.deepEqual(details.slice(1), [at.href, "_blank", "noopener noreferrer", false, "success", 0,
+    "PromptByte deployment screen: github-pages environment, success"]);
 });
 
 cityTest("production details distinguish service health from deployment status and identify the on-call developer", async ({ evaluate }) => {
@@ -242,7 +245,9 @@ cityTest("production details distinguish service health from deployment status a
       v.closeInspector();
       return text;
     };
-    const result = [read("prod"), read("test"), read("ada"), v.world.production.weather, v.world.production.at];
+    const sample = args => RepoTown.query(v.debugId, { what: "tile", ...args }).triangles;
+    const result = [read("prod"), read("test"), read("ada"), v.world.production.weather, v.world.production.at,
+      sample({ ref: "prod" }), sample({ ref: "test" }), sample({ kind: "deployment" })];
     v.destroy(); box.remove();
     return result;
   });
@@ -251,6 +256,8 @@ cityTest("production details distinguish service health from deployment status a
   assert.match(rows[2], /On call.*ada.*Fatigue.*Night pages.*Efficiency/);
   assert.equal(rows[3], "storm");
   assert.ok(rows[4] >= .5);
+  assert.ok(rows[5] > rows[6], "Only the production airport preview includes the storm");
+  assert.equal(rows[6], rows[7]);
 });
 
 cityTest("deployment previews fail closed without credentialless support", async ({ evaluate }) => {

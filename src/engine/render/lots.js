@@ -1,5 +1,5 @@
 // Free lots: every lot without a building shows a small scene (a lawn, trees, a meadow, a garden or a parking lot) picked
-// by its hash, so the open city reads as varied parkland rather than one repeated pattern. Park terrain is always wooded.
+// by its hash, so the open city reads as varied parkland rather than one repeated pattern.
 import { hash, random } from "../util.js";
 import { box, flat, pyramid, WATER } from "./mesh.js";
 import { mix } from "./style.js";
@@ -63,10 +63,15 @@ function drawDistrictLot(ctx, { tone, pattern, scenes }, x, z, r, occupied) {
   // The first scene dominates; split the remaining lots between the alternatives.
   const scene = !scenes ? lotSceneOf(r) : scenes.length === 1 || r < 0.65 ? scenes[0] :
     scenes[1 + Math.floor((r - 0.65) / 0.35 * (scenes.length - 1))];
-  SCENES[scene](ctx, x, z, r);
+  ctx.tile(scene, x, z, r);
 }
 
-const SCENES = {
+export const SCENES = {
+  open(ctx, x, z, r) {
+    if (ctx.openStyle) drawDistrictLot(ctx, ctx.openStyle, x, z, r, false);
+    else drawFreeLot(ctx, x, z, r);
+  },
+  park(ctx, x, z) { drawFreeLot(ctx, x, z, 0.5, "trees"); },
   lawn() {},
   trees({ T, solid, c, born }, x, z, r) {
     const trees = r < 0.2 ? 1 : 2;
@@ -122,8 +127,8 @@ const SCENES = {
 
 /** Draws the free lot centred at (x, z): its grass and the scene r picks (or the one named by scene). */
 function drawFreeLot(ctx, x, z, r, scene = lotSceneOf(r)) {
-  flat(ctx.solid, x - 0.48, z - 0.48, x + 0.48, z + 0.48, 0.003, ctx.c(ctx.T.park), ctx.born);
-  SCENES[scene](ctx, x, z, r);
+  ctx.tile("grass", x, z, r);
+  ctx.tile(scene, x, z, r);
   return scene;
 }
 

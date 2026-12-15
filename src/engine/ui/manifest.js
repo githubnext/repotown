@@ -1,5 +1,5 @@
 import schema from "./extension.schema.json" with { type: "json" };
-import { BRANCH_STATES, CHECKS, REVIEWS, SCAN_SEVERITIES, SEVERITIES, STATES } from "../catalog.js";
+import { CHECKS, REVIEWS, SCAN_SEVERITIES, SEVERITIES, STATES } from "../catalog.js";
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer, TABLES } from "../minimap.js";
@@ -10,6 +10,7 @@ import { dependencies } from "./bindings.js";
 import { canonicalLocale, messages } from "./locales.js";
 import { MAX_BODY } from "../issues.js";
 import { contrast, rgbHex } from "../render/palette.js";
+import { buildingStates, compileTile } from "../render/tiles.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -105,7 +106,6 @@ function check(ok, message) {
   if (!ok) throw new TypeError(message);
 }
 
-const buildingStates = { hall: BRANCH_STATES, ...STATES };
 const allStates = [...new Set(Object.values(buildingStates).flat())];
 
 function checkFilterState({ kind, state }, path) {
@@ -199,7 +199,7 @@ function validateManifest(input, picks) {
   let minimap = false;
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
-  const bars = [], cityLayers = [], locales = new Map(), settings = new Map();
+  const bars = [], cityLayers = [], tiles = [], locales = new Map(), settings = new Map();
   const dashboards = [], metrics = [];
   let attention, queueCards, projection;
   const interactions = {};
@@ -377,6 +377,12 @@ function validateManifest(input, picks) {
     if (point === "dashboards" || point === "metrics" || point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
         point === "navigation.groups" || point === "lots.actions" || point === "issue.templates") continue;
     const path = `extension.contributes[${index}]`;
+    if (point === "city.tiles") {
+      check(!tiles.some(t => t.kind === view.kind && t.state === view.state && t.ref === view.ref), `${path}.view: duplicate tile selector`);
+      tiles.push({ ...compileTile(view, `${path}.view`), extension: manifest.id, id });
+      nodes++;
+      continue;
+    }
     if (point === "session.prompts") {
       check(view.kind !== "person" || view.state == null, `${path}.view.state: requires a building`);
       checkFilterState(view, `${path}.view`);
@@ -517,5 +523,5 @@ function validateManifest(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, cityLayers, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics };
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics };
 }

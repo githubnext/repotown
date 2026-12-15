@@ -121,6 +121,10 @@ function advanceTask(job, event) {
 }
 
 export function validTaskPhase(job) {
+  if (job.phase === "ask") return job.action === "delegate" && job.clarify === true && !job.retry &&
+    ["preparing", "traveling", "answering"].includes(job.response?.phase) &&
+    (job.response.phase !== "preparing" || !job.left);
+  if (job.response || job.phase === "answering") return false;
   if (job.action === "delegate" && (typeof job.clarify !== "boolean" ||
       job.clarify && (job.retry || !["brief", "think", "edit"].includes(job.phase)))) return false;
   if (inCoding(job)) return true;
@@ -216,8 +220,12 @@ function agentPhase(ctx, job) {
   if (job.phase === "brief") {
     plan(ctx, job);
     event = job.clarify ? "question" : "ready";
-  } else if (job.phase === "redirect") job.effort = 30 * 60;
-  else if (job.phase === "ci") {
+  } else if (job.phase === "ask") {
+    if (personal.step(job.response, "done") !== "complete") return;
+    delete job.response;
+    job.effort = 30 * 60;
+    event = "answered";
+  } else if (job.phase === "ci") {
     job.ciFailure = finishAttempt(ctx, job.ci, job.key, job.files);
     charge(ctx, ctx.now - job.ci.start);
   } else if (inCoding(job)) {
@@ -234,30 +242,41 @@ function agentPhase(ctx, job) {
   job.ready = ctx.now;
   if (!suspended(job)) {
     const profile = STEERING[developer(ctx.config, job.owner).proficiency];
-    job.left = profile[job.phase] * 60;
+    if (job.phase === "ask") job.response = { phase: personal.start };
+    else job.left = profile[job.phase] * 60;
     interrupt(ctx, assigned(ctx, job.owner), true);
   }
   ctx.dirty = true;
 }
 
+// A question holds the session's seat while its owner runs a separate DeveloperTask.
+export const humanPhase = job => job.returning ? "traveling" : job.response?.phase ?? job.phase;
+export const travelLeft = job => job?.returning || (job && humanPhase(job) === "traveling" ? job.left : 0);
+
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
-  if (job.left || job.recovery || (job.phase === "ci" && job.ci.due > ctx.now)) return;
+  if (job.returning || job.left || job.recovery || (job.phase === "ci" && job.ci.due > ctx.now)) return;
   if (!suspended(job) && !host.capacity(job.owner)) return;
-  if (job.action === "delegate") return agentPhase(ctx, job);
-  if (job.phase === "preparing") {
+  const task = job.response ?? job;
+  if (task.phase === "preparing") {
     if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
     const travel = host.travel(job.owner, destination(job));
     if (travel === false) return "route unavailable";
-    advanceTask(job, "depart");
+    personal.step(task, "depart");
     job.left = travel;
     if (travel) return;
   }
-  if (job.phase === "traveling") {
+  if (task.phase === "traveling") {
     if (!host.arrived(job.owner, destination(job))) return "route unavailable";
+    if (job.response) {
+      personal.step(task, "answer");
+      job.left = STEERING[developer(ctx.config, job.owner).proficiency].answering * 60;
+      return;
+    }
     advanceTask(job, coding(job.action) ? "code" : "work");
     if (job.left) return;
   }
+  if (job.action === "delegate") return agentPhase(ctx, job);
   if (job.phase === "working" || job.phase === "edit") {
     if (job.units > 0) {
       if (job.action !== "investigate" && !job.flow && job.streak && job.streak % WINDOW === 0) {
@@ -296,7 +315,7 @@ export function interval(ctx, end, host) {
     }
     if (!suspended(job) && (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job)) continue;
     active.push(job);
-    if (job.recovery || job.left) dt = Math.min(dt, job.recovery || job.left);
+    if (job.returning || job.recovery || job.left) dt = Math.min(dt, job.returning || job.recovery || job.left);
     else {
       dt = Math.min(dt, Math.ceil(job.units / workRate(ctx, job)));
       if (!job.flow && job.action !== "investigate") dt = Math.min(dt, WINDOW - job.streak % WINDOW);
@@ -311,13 +330,15 @@ export function interval(ctx, end, host) {
     else delete walkers[id];
   }
   for (const job of active) {
-    if (job.action === "delegate" && !suspended(job)) ctx.stats.steeringSeconds += dt;
-    if (job.recovery) job.recovery -= dt;
+    const travel = travelLeft(job);
+    if (travel) {
+      ctx.stats.travelSeconds += dt;
+      host.move(job.owner, dt, travel);
+      if (job.returning) job.returning -= dt;
+      else job.left -= dt;
+    } else if (job.recovery) job.recovery -= dt;
     else if (job.left) {
-      if (job.phase === "traveling") {
-        ctx.stats.travelSeconds += dt;
-        host.move(job.owner, dt, job.left);
-      }
+      if (job.action === "delegate" && !suspended(job)) ctx.stats.steeringSeconds += dt;
       job.left -= dt;
     } else {
       job.units = Math.max(0, job.units - dt * workRate(ctx, job));

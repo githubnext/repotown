@@ -476,7 +476,7 @@ an impossible one.
 - One person has one foreground task. A personal coding or repair slot
   remains occupied through its CI even when attention is free. Set
   `sessionLimit` to 0 for no supervision, or 1-8 (default 2) for concurrent
-  agent sessions. Briefing, redirecting and verifying compete for that same
+  agent sessions. Briefing, answering questions and verifying compete for that same
   attention; oldest ready request first. `proficiency` (`learning`,
   `practiced`, `experienced`) changes those durations and the chance of
   clarification, not coding skill. Verification submits a PR, not a vote.
@@ -503,7 +503,7 @@ The [developer task specification](https://github.com/githubnext/repotown/blob/m
 links the four [JSON state machines](statebyte.md#playbook-machines) the engine runs.
 `DeveloperTask` handles personal work and calls `DeveloperCoding` for
 `code` or `repair`. `AgentSession` calls `AgentCoding` after briefing or
-redirection. Finishing the local loop hands files back to the task, not a
+an answer. Finishing the local loop hands files back to the task, not a
 passing check or an approval. The playbook still chooses **what** to offer;
 no machine definitions belong in a player's playbook.
 
@@ -537,11 +537,19 @@ ends local work and submits the branch **with the break**. There is only
 one local retry and one payment per completed task.
 The offer estimate includes thinking and planned checks, not speculative retries.
 
-After briefing or redirection, a delegated agent runs `think`, `edit`,
+After briefing, a delegated agent runs `think`, `edit`,
 `writeTests` (one minute), `build` and `test` independently of its supervisor.
 It uses the same debug and retry budget, but never runs `use`, even if its
 supervisor only tests manually. Follow the phases in `board.status(id).sessions`.
 Remote CI, when available, and human verification follow the local loop.
+
+An interactive `delegate` session can stop once in `ask` before its first
+edit takes effect. The session waits while its supervisor is unavailable
+or handling an older request. Watch `board.currentWork(id)` for `traveling`
+to the issue and then `answering` there. The answer takes 9, 6 or 4 minutes
+for a learning, practiced or experienced supervisor. Copilot resumes at
+`think` only after the answer. The supervisor returns to any interrupted
+work. Agentic workflows run in autopilot and never ask.
 
 Each issue branches directly from the default branch (`main` by default)
 at planning time. Its ordered write set is the chosen `domain:region`

@@ -196,6 +196,17 @@ window.citySim = citySim;
     const shared = !practice && !generated && document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
+    const hashLevels = !live && !shared && !configured && !generated && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
+      !["creative", "demo", "town", "islands", "picker", "history", "build", "review", "story", "room"].some(key => params.has(key));
+    if (hashLevels && params.has("level")) {
+      const hash = fragment();
+      if (!hash.has("level")) hash.set("level", params.get("level"));
+      params.delete("level");
+      const url = new URL(location.href);
+      url.searchParams.delete("level");
+      url.hash = hash.toString();
+      history.replaceState(history.state, "", url);
+    }
     if (live || shared) menu.querySelector("nav").hidden = true;
     else worldDialog(() => theme, generated?.config, practice, display);
     // A shared practice link starts at the named lesson without reading or writing campaign saves.
@@ -298,17 +309,12 @@ window.citySim = citySim;
     }
     let levelViewer;
     let celebrated = false;
-    const hashLevels = !live && !shared && !configured && !generated && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
-      !["creative", "demo", "town", "islands", "picker", "history", "build", "review", "story", "room"].some(key => params.has(key));
     function levelUrl(level) {
-      if (!hashLevels) {
-        const query = new URLSearchParams({ level: level.id });
-        display.forEach((value, key) => query.set(key, value));
-        if (practice) query.set("practice", "");
-        if (theme !== "night") query.set("theme", theme);
-        return `?${query}`;
-      }
-      return `#${new URLSearchParams({ level: level.id, theme })}`;
+      const hash = `#${new URLSearchParams({ level: level.id, theme })}`;
+      if (hashLevels) return hash;
+      const query = new URLSearchParams(display);
+      if (practice) query.set("practice", "");
+      return `${location.pathname}${query.size ? `?${query}` : ""}${hash}`;
     }
     function celebrate() {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;

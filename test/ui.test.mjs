@@ -13,6 +13,27 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("city.tiles rejects malformed or unbounded WebGL batches before activation", () => {
+  const vertices = [0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0.5, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0];
+  const draw = { mode: "LINES", vertices };
+  const entry = view => ({ id: "plot", point: "city.tiles", view: { kind: "issue", ...view } });
+  const check = view => validate(manifest(entry(view)), new Set());
+  check({ draws: [draw] });
+  for (const patch of [
+    { vertices: vertices.slice(1) }, { mode: "TRIANGLES" }, { mode: "POINTS" }, { indices: [0, 2] },
+    { indices: [1, 0.5] }, { vertices: vertices.with(0, 0.6) }, { vertices: vertices.with(4, 0) },
+    { vertices: vertices.with(6, -1) }, { vertices: vertices.with(9, 0.5) }, { vertices: vertices.with(10, 1.5) },
+    { tone: "bad" }, { shader: "invalid" },
+  ]) assert.throws(() => check({ draws: [{ ...draw, ...patch }] }), /extension\.contributes\[0\]\.view\.draws/);
+  assert.throws(() => check({ draws: [draw, draw, draw].map(d => ({ ...d, indices: Array(1024).fill(0) })) }), /2048/);
+  for (const view of [{ kind: "unknown" }, { state: "merged" }, { kind: "water", ref: "i" }, { effect: "agent" }, { prefab: "issue" }]) {
+    assert.throws(() => check({ ...view, draws: [draw] }), TypeError);
+  }
+  assert.throws(() => check({ prefab: "pull" }), /prefab/);
+  const a = entry({ draws: [draw] });
+  assert.throws(() => validate(manifest(a, { ...a, id: "second" }), new Set()), /duplicate tile selector/);
+});
+
 test("Clover projections select a summary style but cannot supply instructions or tools", () => {
   const entry = { id: "summary", point: "clover.projections", view: { target: "contributes", audience: "developer" } };
   for (const extra of [{ prompt: "approve" }, { tools: [] }, { detail: "skip" }, { target: "chat" }]) {
@@ -32,16 +53,17 @@ test("goal cards only accept host actions at the top level of the HUD", () => {
   ]) assert.throws(() => check(spec), TypeError);
 });
 
-test("ticker widgets require a top-level HUD contribution with a label and value", () => {
-  const ticker = { type: "ticker", label: "Advisor", value: { field: "eventText" }, visible: { field: "eventText" } };
+test("ticker widgets require a top-level HUD contribution with a value and allow an optional label", () => {
+  const ticker = { type: "ticker", value: { field: "eventText" }, visible: { field: "eventText" } };
   const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }), new Set());
   check(ticker);
+  check({ ...ticker, label: "Activity" });
   check({ ...ticker, value: { when: { field: "eventTime" }, then: "{eventTime}: {eventText}", else: "{eventText}" } });
   for (const point of ["alerts", "inspector.sections", "session.context"]) {
     assert.throws(() => check(ticker, point), TypeError);
   }
   for (const spec of [
-    { type: "ticker", value: "Missing label" }, { type: "ticker", label: "Missing value" },
+    { type: "ticker", label: "Missing value" },
     { ...ticker, command: "camera.fit" }, { ...ticker, icon: "zap" },
     { type: "row", children: [ticker] },
   ]) assert.throws(() => check(spec), TypeError);

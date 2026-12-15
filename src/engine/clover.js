@@ -309,7 +309,7 @@ export async function cloverConsole(viewer, key, footer) {
     cursor = history.length;
     input.value = prefix;
     if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot uses credits.`
-      : `Hi! ${guideHelp} It runs on this device.`);
+      : "Hi!");
     suggest();
     log.scrollTop = log.scrollHeight;
     input.focus();
@@ -339,6 +339,31 @@ export async function cloverConsole(viewer, key, footer) {
       return { who, text: row === thinking ? row.lastChild.textContent : text };
     }),
   }));
+  function tileComparison(tiles) {
+    const preview = h("div", { class: "clover-tiles" });
+    const select = h("select", { "aria-label": "Tile to compare" },
+      tiles.map(({ id, view }, i) => h("option", { value: i }, `${id} (${view.kind})`)));
+    const images = h("div", { class: "clover-tile-pair" }), size = h("div");
+    function render() {
+      const { view } = tiles[select.selectedIndex];
+      const { kind, state } = view;
+      const ref = view.ref ?? viewer.model.entities.find(e => e.kind === kind && (!state || e.state === state))?.id;
+      try {
+        const { dimensions, dataUrl, currentDataUrl } = query(viewer.debugId, { what: "tile", tile: view, ref, compare: true });
+        const figure = (label, src) => h("figure", {}, h("img", { src, alt: `${label} ${kind} tile` }), h("figcaption", {}, label));
+        images.replaceChildren(figure("Current", currentDataUrl), figure("Proposed", dataUrl));
+        const { width, depth, height } = dimensions;
+        size.textContent = `${ref ?? kind} · ${width} × ${depth} footprint · ${Number(height.toFixed(3))} high`;
+      } catch (error) {
+        images.replaceChildren();
+        size.textContent = `Cannot preview ${kind}: ${error.message}`;
+      }
+    }
+    select.onchange = render;
+    preview.append(...(tiles.length > 1 ? [select] : []), size, images);
+    render();
+    return preview;
+  }
   function showProposal({ plan, contributes, summary, proposal: proposalId }) {
     const approval = { chat: chatId, proposal: proposalId };
     const manifest = contributes && { version: 1, id: tileId, contributes };
@@ -378,9 +403,12 @@ export async function cloverConsole(viewer, key, footer) {
     const title = manifest ? "Clover’s UI extension" : "Clover’s plan";
     proposal.setAttribute("aria-label", manifest ? title : "Create Agent Session");
     const steps = h("div", { class: "clover-steps", tabIndex: 0 });
-    if (manifest) steps.append(h("div", { class: "clover-summary" }, summary),
-      h("details", {}, h("summary", {}, "Review JSON"), h("code", {}, JSON.stringify(manifest, null, 2))));
-    else steps.textContent = plan;
+    if (manifest) {
+      steps.append(h("div", { class: "clover-summary" }, summary));
+      const tiles = contributes.filter(entry => entry.point === "city.tiles");
+      if (tiles.length) steps.append(tileComparison(tiles));
+      steps.append(h("details", {}, h("summary", {}, "Review JSON"), h("code", {}, JSON.stringify(manifest, null, 2))));
+    } else steps.textContent = plan;
     proposal.replaceChildren(h("strong", {}, title), steps,
       h("small", {}, hint), error, h("div", { class: "clover-actions" }, create, dismiss));
     proposal.hidden = false;
@@ -471,11 +499,10 @@ export async function cloverConsole(viewer, key, footer) {
     event.preventDefault();
     const text = input.value.trim();
     const local = builtins.get(text);
-    if (busy && !local) return;
+    if (!text || text === "/" || (busy && !local)) return;
     const search = selectedSearch?.draft === input.value && selectedSearch.search;
     selectedSearch = null;
     hide();
-    if (!text || text === "/") return;
     if (history.at(-1) !== text) history.push(text);
     if (history.length > 100) history.shift();
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;

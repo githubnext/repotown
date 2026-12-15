@@ -1,31 +1,29 @@
+const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"]];
+
 // Presentation only: query results, formatting and chart coordinates come from the worker.
 // Dashboards dock beside the town as a compact non-modal column, like the minimap, so the town stays interactive.
-export function dashboardOverlay({ h, doc, host, map = host, bar, request, beforeSnapshot }) {
+export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot }) {
   const win = doc.defaultView;
-  const button = h("button", { type: "button", hidden: true, "data-control": "dashboards.open", "aria-pressed": "false" }, "Dashboards");
+  const buttons = new Map();
   // The title is the collapse toggle, with the same disclosure marker as the minimap's summary.
-  const title = h("span", {}, "Dashboards");
-  const select = h("select", { "aria-label": "Dashboard" });
+  const title = h("span", { id: `${dialogId}-title` });
   const filters = h("div", { class: "ccity-dashboard-filters" });
   const status = h("p", { role: "status", "aria-live": "polite" });
   const panels = h("div", { class: "ccity-dashboard-grid" });
   const toggle = h("button", { type: "button", class: "ccity-dashboard-toggle", "data-control": "dashboards.toggle", "aria-expanded": "true", title: "Collapse dashboard" },
     h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), title);
-  const dialog = h("dialog", { class: "ccity-dashboard", "aria-label": "Dashboards", "data-side": "right" },
+  const dialog = h("dialog", { id: dialogId, class: "ccity-dashboard", "aria-labelledby": title.id, "data-side": "right" },
     h("header", {}, h("h2", {}, toggle)),
-    h("div", { class: "ccity-dashboard-controls" }, h("label", {}, "Dashboard ", select), filters),
-    status, panels);
-  bar.append(button);
+    filters, status, panels);
   map.append(dialog);
   let selected = "", definition = null, renderedKey = "", serial = 0, listSerial = 0, running = false, dirty = false, destroyed = false;
-  let definitions = [], previousFocus = null, restored = false, refreshController = null;
+  let previousFocus = null, restorePending = true, refreshController = null;
   let collapsed = false, side = "right", lastSnapshot = null;
   const url = new URL(win.location.href);
   const initialDashboard = url.searchParams.get("dashboard");
   const initialRange = Number(url.searchParams.get("dashboardRange"));
   const initialCollapsed = url.searchParams.has("dashboardCollapsed");
   const resized = typeof win.ResizeObserver === "function" ? new win.ResizeObserver(() => place()) : null;
-  const sideOf = id => definitions.find(item => item.id === id)?.dock ?? "right";
 
   // Keep the column clear of the HUD above it and the minimap, legend or ticker below it.
   function place() {
@@ -65,7 +63,6 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
   }
   function present() {
     if (!dialog.open) dialog.show();
-    button.setAttribute("aria-pressed", "true");
     place();
     observe();
     writeURL(lastSnapshot);
@@ -212,18 +209,41 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       if (dirty) { dirty = false; refresh(); }
     }
   }
-  async function configure() {
+  async function configure(restore = false) {
     if (!selected || !dialog.open) return;
-    const token = ++serial;
+    const token = ++serial, id = selected;
+    const current = () => !destroyed && token === serial && dialog.open;
     refreshController?.abort();
     definition = null;
     renderedKey = "";
     lastSnapshot = null;
     status.textContent = "Loading dashboard…";
+    filters.replaceChildren();
     panels.replaceChildren();
     try {
-      const dashboard = await request({ op: "getDashboard", dashboard: selected });
-      if (token !== serial || !dialog.open) return;
+      let dashboard = await request({ op: "getDashboard", dashboard: id });
+      if (!current()) return;
+      if (restore) {
+        const variables = {};
+        for (const { name, constant } of dashboard.definition.variables ?? []) {
+          const value = url.searchParams.get(`dashboardVar.${name}`);
+          if (!constant && value !== null && value.length <= 512) variables[name] = value;
+        }
+        const hasVariables = Object.keys(variables).length > 0;
+        const hasRange = !dashboard.fixed && Number.isFinite(initialRange) && initialRange > 0 && initialRange <= 1e9;
+        if (hasVariables) {
+          await request({ op: "updateVariables", dashboard: id, variables });
+          if (!current()) return;
+        }
+        if (hasRange) {
+          await request({ op: "setTimeRange", dashboard: id, duration: initialRange });
+          if (!current()) return;
+        }
+        if (hasVariables || hasRange) {
+          dashboard = await request({ op: "getDashboard", dashboard: id });
+          if (!current()) return;
+        }
+      }
       definition = dashboard.definition;
       title.textContent = definition.title;
       const controls = [];
@@ -233,119 +253,116 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
           const current = ++serial;
           refreshController?.abort();
           try {
-            await request({ op: "updateVariables", dashboard: selected, variables: { [name]: input.value } });
+            await request({ op: "updateVariables", dashboard: id, variables: { [name]: input.value } });
             if (current === serial) { lastSnapshot = null; refresh(); }
           } catch (error) { if (current === serial) status.textContent = error.message; }
         });
         controls.push(h("label", {}, `${name} `, input));
       }
-      const range = h("select", { "aria-label": "Simulation time range" });
-      for (const [value, label] of [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"]]) {
-        range.append(h("option", { value: String(value) }, label));
+      if (!dashboard.fixed) {
+        const duration = dashboard.range.duration;
+        const ranges = timeRanges.some(([seconds]) => seconds === duration) ? timeRanges :
+          [...timeRanges, [duration, `Last ${duration} seconds`]].sort(([a], [b]) => a - b);
+        const range = h("input", { type: "range", min: 0, max: ranges.length - 1,
+          value: ranges.findIndex(([seconds]) => seconds === duration), "aria-label": "Simulation time range" });
+        const label = h("span", { class: "ccity-dashboard-range-value", "aria-hidden": "true" });
+        function describe() {
+          const [seconds, text] = ranges[Number(range.value)];
+          label.textContent = text;
+          range.setAttribute("aria-valuetext", text);
+          return seconds;
+        }
+        describe();
+        range.addEventListener("input", describe);
+        range.addEventListener("change", async () => {
+          const seconds = describe(), current = ++serial;
+          refreshController?.abort();
+          try {
+            await request({ op: "setTimeRange", dashboard: id, duration: seconds });
+            if (current === serial) refresh();
+          } catch (error) { if (current === serial) status.textContent = error.message; }
+        });
+        controls.push(h("label", { class: "ccity-dashboard-range" }, "Time range", label, range));
       }
-      if (![300, 3600, 21600, 86400].includes(dashboard.range.duration)) {
-        range.append(h("option", { value: String(dashboard.range.duration) }, `Last ${dashboard.range.duration} seconds`));
-      }
-      range.value = String(dashboard.range.duration);
-      range.addEventListener("change", async () => {
-        const current = ++serial;
-        refreshController?.abort();
-        try {
-          await request({ op: "setTimeRange", dashboard: selected, duration: Number(range.value) });
-          if (current === serial) refresh();
-        } catch (error) { if (current === serial) status.textContent = error.message; }
-      });
-      if (!dashboard.fixed) controls.push(h("label", {}, "Time range ", range));
       filters.replaceChildren(...controls);
       await refresh();
     } catch (error) {
       if (token === serial && dialog.open) status.textContent = error.message;
     }
   }
+  function openDashboard(id, restore = false) {
+    restorePending = false;
+    buttons.get(selected)?.setAttribute("aria-pressed", "false");
+    selected = id;
+    const button = buttons.get(id);
+    previousFocus = restore ? doc.activeElement : button;
+    button.setAttribute("aria-pressed", "true");
+    title.textContent = button.lastElementChild.textContent;
+    lastSnapshot = null;
+    definition = null;
+    dockTo(button.dataset.side);
+    collapse(restore && initialCollapsed);
+    present();
+    return configure(restore);
+  }
+  function dismissed() {
+    if (!selected || dialog.open || destroyed) return;
+    serial++;
+    refreshController?.abort();
+    resized?.disconnect();
+    buttons.get(selected)?.setAttribute("aria-pressed", "false");
+    selected = "";
+    writeURL();
+    previousFocus?.focus({ preventScroll: true });
+  }
+  function closeDashboard() {
+    dialog.close();
+    dismissed();
+  }
   async function changed(listToken, token) {
-    const response = await request({ op: "listDashboards" });
+    const { dashboards } = await request({ op: "listDashboards" });
     if (destroyed || listToken !== listSerial) return;
-    definitions = response.dashboards;
-    button.hidden = !definitions.length;
-    select.replaceChildren(...definitions.map(item => h("option", { value: item.id }, item.name)));
-    if (token !== serial) {
-      if (!definitions.some(item => item.id === selected)) selected = definitions[0]?.id ?? "";
-      select.value = selected;
-      return;
+    const ids = new Set(dashboards.map(item => item.id));
+    for (const [id, button] of buttons) {
+      if (ids.has(id)) continue;
+      button.remove();
+      buttons.delete(id);
     }
-    if (!restored && initialDashboard && definitions.some(item => item.id === initialDashboard)) {
-      restored = true;
-      selected = initialDashboard;
-      definition = null;
-      renderedKey = "";
-      panels.replaceChildren();
-      dockTo(sideOf(selected));
-      if (!dialog.open) previousFocus = doc.activeElement;
-      collapse(initialCollapsed);
-      present();
-      const dashboard = await request({ op: "getDashboard", dashboard: selected });
-      if (destroyed || token !== serial || !dialog.open) return;
-      const variables = {};
-      for (const { name, constant } of dashboard.definition.variables ?? []) {
-        const value = url.searchParams.get(`dashboardVar.${name}`);
-        if (!constant && value !== null && value.length <= 512) variables[name] = value;
+    for (const { id, name, dock } of dashboards) {
+      const nextSide = dock === "left" ? "left" : "right";
+      let button = buttons.get(id);
+      if (!button) {
+        button = h("button", { type: "button", class: "ccity-dashboard-button", "data-dashboard": id,
+          "aria-controls": dialog.id, "aria-pressed": "false" },
+        h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), h("span", {}));
+        button.addEventListener("click", () => {
+          if (dialog.open && selected === id) closeDashboard();
+          else openDashboard(id);
+        });
+        buttons.set(id, button);
       }
-      if (Object.keys(variables).length) {
-        await request({ op: "updateVariables", dashboard: selected, variables });
-        if (destroyed || token !== serial || !dialog.open) return;
-      }
-      if (Number.isFinite(initialRange) && initialRange > 0 && initialRange <= 1e9) {
-        await request({ op: "setTimeRange", dashboard: selected, duration: initialRange });
-        if (destroyed || token !== serial || !dialog.open) return;
-      }
+      button.lastElementChild.textContent = name;
+      button.dataset.side = nextSide;
+      if (button.parentNode !== buttonDock) buttonDock.append(button);
     }
-    if (!definitions.some(item => item.id === selected)) selected = definitions[0]?.id ?? "";
-    if (!selected) {
-      if (dialog.open) dialog.close();
-      definition = null;
-      renderedKey = "";
-      title.textContent = "Dashboards";
-      filters.replaceChildren();
-      panels.replaceChildren();
-      return;
-    }
-    select.value = selected;
-    if (dialog.open) {
-      dockTo(sideOf(selected));
-      await configure();
+    buttonDock.parentNode?.insertBefore(buttonDock, buttonDock.parentNode.querySelector(".ccity-minimap"));
+    if (restorePending && buttons.has(initialDashboard)) return openDashboard(initialDashboard, true);
+    if (selected && dialog.open) {
+      const button = buttons.get(selected);
+      if (!button) { closeDashboard(); return; }
+      dockTo(button.dataset.side);
+      if (token === serial) await configure();
     }
   }
-  button.addEventListener("click", () => {
-    if (dialog.open) { dialog.close(); return; }
-    previousFocus = doc.activeElement;
-    selected ||= definitions[0]?.id ?? "";
-    select.value = selected;
-    dockTo(sideOf(selected));
-    collapse(false);
-    present();
-    configure();
-  });
-  select.addEventListener("change", () => {
-    selected = select.value;
-    dockTo(sideOf(selected));
-    configure();
-  });
   toggle.addEventListener("click", () => collapse(!collapsed));
   // Non-modal dialogs do not cancel on Escape, so the column closes itself.
   dialog.addEventListener("keydown", event => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
-    dialog.close();
+    closeDashboard();
   });
-  dialog.addEventListener("close", () => {
-    serial++;
-    refreshController?.abort();
-    resized?.disconnect();
-    button.setAttribute("aria-pressed", "false");
-    writeURL();
-    previousFocus?.focus();
-  });
+  dialog.addEventListener("close", dismissed);
   return {
     get open() { return dialog.open; },
     contains(node) { return dialog.open && dialog.contains(node); },
@@ -358,6 +375,14 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       });
     },
     refresh,
-    destroy() { destroyed = true; serial++; refreshController?.abort(); resized?.disconnect(); if (dialog.open) dialog.close(); dialog.remove(); button.remove(); },
+    destroy() {
+      if (dialog.open) closeDashboard();
+      destroyed = true;
+      serial++;
+      refreshController?.abort();
+      resized?.disconnect();
+      dialog.remove();
+      for (const button of buttons.values()) button.remove();
+    },
   };
 }

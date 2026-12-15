@@ -291,7 +291,8 @@ news with the starting town. Boats never install updates or write to GitHub.
 Clover is the calf who helps you explore GitHub activity from town.
 She is available by default, including in guided levels. Set
 `game.features.clover` to `false` to disable her. Press **T** or click her
-avatar, then type `/clover` and a request, for example
+avatar. The rounded composer outlines the prompt when it has keyboard focus.
+Type `/clover` and a request, for example
 `/clover show me the PR with failing checks`. This on-device skill searches
 GitHub activity in this town: failing checks, open PRs, workflows, and more.
 A local model picks one search, item or island from the town's current list,
@@ -318,7 +319,7 @@ Submit a selected search unchanged to open that exact list without loading
 the model. If the search was replaced, removed or emptied, Clover tells you
 instead. Editing the completion or typing a heading yourself uses normal routing.
 Without the Copilot SDK, choosing a suggestion in a
-fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
+fresh chat inserts `/clover` for you. Press **Enter** to submit or **Escape** to close chat.
 
 Choose **+** (Browse, Alt+K in chat, Option+K on macOS) to filter saved searches, including
 disabled zero-match rows, and actions on the selected town item. Use arrows
@@ -588,7 +589,8 @@ Town Hall or the Pages preview. With reduced motion, only the completion
 message appears. Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
-the selected lessons. Existing `?level=` links still work. Only the current level's task
+the selected lessons. Existing standalone `?level=` links open the same lesson
+and move it to `#level=` in the address bar. Only the current level's task
 counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
@@ -907,7 +909,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   people: [{ id, avatar: "mona" | "ducky" | "waypoint" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
-  events: [{ text, time }],               // the Advisor ticker, oldest first
+  events: [{ text, time }],               // the footer ticker, oldest first
 }
 ```
 
@@ -1335,8 +1337,8 @@ motion leaves the arrows in place without moving dots. See
 
 Turn on **Layers → Episodes** to explore connected work and factory
 handoffs. The graph updates even when the layer is off. Each arrow
-represents a distinct pair of buildings. Expand the connections to see
-the relationship, or filter to isolate one group.
+represents a distinct pair of buildings. Use the filter to isolate one
+group and follow its arrows through the town.
 
 **Work groups** are mined from the current synthetic town, even before
 any workflows run. For example, a CI run points to its pull request,
@@ -1346,8 +1348,8 @@ parents, mentions, agent targets, feature floors, queued work and town
 flows. It skips unresolved references and people. A configured dispatch
 route is a relationship, not proof that either factory ran.
 
-**Run episodes** show observed handoffs separately, with trigger counts
-and parent and child run IDs. A shared work target never creates a call.
+**Run episodes** show observed handoffs separately. A shared work target
+never creates a call.
 
 In a simulation, the town samples changed links and the last 20 started
 factory runs at most once per game second, without contacting GitHub.
@@ -2337,9 +2339,10 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 ```
 
 **Registry.** `viewer.ui.points` lists `hud.widgets` (vital signs, goal cards, toolbar
-buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alerts`
+buttons and the built-in `legend` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
+[`city.tiles`](contributes.md#design-a-tile) (building, scenery and terrain geometry),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 [`tooltip.fields`](contributes.md#add-a-tooltip-field) (hover and keyboard facts),
@@ -2514,7 +2517,7 @@ facts. Use the schema's `field` enum for exact names: repository summary,
 queue counts, simulation credits and calendar, live mode, API budgets,
 `minimapOpen` (expanded, independent of viewer size) and `minimapLayer`
 (active layer id). A disabled map reports `false` and `null` respectively.
-`eventText` and `eventTime` describe the current Advisor event; both are empty
+`eventText` and `eventTime` describe the current town event; both are empty
 when there are no events, and `eventTime` is empty for an untimed event.
 Bindings using these fields evaluate on the host so event text never enters
 the binding worker.
@@ -2557,27 +2560,26 @@ remain authoritative; GitHub write button labels are not customizable.
 The one `minimap` widget is already installed. Its summary, **N** and any
 `button` with `"command": "minimap.toggle"` share the same host action.
 
-**Advisor ticker.** The bundled HUD defines Advisor as a top-level
-`hud.widgets` contribution with `"type": "ticker"`. Its label, message
-template and visibility are data-driven:
+**Ticker widgets.** Extensions can add a top-level `hud.widgets` contribution
+with `"type": "ticker"`. For example:
 
 ```json
 {
-  "id": "advisor", "point": "hud.widgets",
+  "id": "event-feed", "point": "hud.widgets",
   "widget": {
-    "type": "ticker", "label": "Advisor", "visible": { "field": "eventText" },
+    "type": "ticker", "visible": { "field": "eventText" },
     "value": { "when": { "field": "eventTime" },
       "then": "{eventTime} · {eventText}", "else": "{eventText}" }
   }
 }
 ```
 
-Ticker widgets render in the footer and require `label` and `value`.
+Ticker widgets render in the footer and require `value`; `label` is optional.
 They support the usual `title`, `visible`, `tone` and `highlight` bindings,
-but no commands, icons or children. Extensions add their own tickers; the
-bundled definition controls the default Advisor. The viewer still selects
-the latest event after an update and rotates every six seconds while active.
-Reduced motion keeps the current event instead of rotating.
+but no commands, icons or children. The bundled HUD does not include one.
+Tickers bound to `eventText` and `eventTime` show the latest town event after
+an update and rotate every six seconds while active. Reduced motion keeps the
+current event instead of rotating.
 
 **Tooltips.** `tooltip.fields` adds up to three compact, read-only `field`
 widgets across installed extensions without replacing host facts. Bindings use
@@ -2714,8 +2716,8 @@ points to the second contribution's conditional binding. A failed reload
 leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
-2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 45 picker views, 32 city layers, 32 minimap layers
+only. Limits per viewer, **including all bundled extensions and tiles**: 66 extensions,
+2,048 nodes (widgets, translated messages, legend items, tile declarations, up to 16 actions, 45 picker views, 32 city layers, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -2737,7 +2739,7 @@ advance when available. Existing theme, campaign, compact and overview
 styles apply to the same slots. The same manifest supplies the inspector
 rows, notes and session action, plus the footer Legend and Map with its Status, Activity
 and Attention layers. The trusted canvas handles projection, drawing and
-pointer navigation; repository rows stay in the viewer. The ticker
+pointer navigation; repository rows stay in the viewer. Any contributed ticker
 and editors are separate.
 
 After a build, run `node --test test/ui.test.mjs test/ui.browser.test.mjs`
@@ -3001,6 +3003,7 @@ code.
   | `dashboards` | Asynchronous. Lists installed dashboards and reports the TownSignal language name, supported schema versions and visualization types. |
   | `dashboardSnapshot` | Asynchronous. Use the [namespaced dashboard ID](contributes.md#dashboards-and-metrics) as `ref` to inspect numerical rows, panel errors and revision metadata. |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
+  | `tile` | [Isolated WebGL sample](tiles.md#preview-before-installing) by building `ref`, `kind` and optional `state`, or draft `tile` view. Returns PNG `dataUrl`, `contribution`, `triangles` and `lines` without changing the viewer. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
   | `npc` | One NPC by `ref` (id or person reference), with visited lots, script memory and `playbook` activity when assigned. |
   | `entities` | Buildings (including local playbook tables) and people, by `kind` and `state`, with their lot. |
@@ -3084,6 +3087,9 @@ tools and two navigation commands for the page:
   recent chat even after closing the console. Sent messages and replies are
   untrusted text. The query excludes unsent drafts and approval data and
   cannot send messages or accept proposals.
+  For `what: "tile"`, pass a [tile JSON view](tiles.md#preview-before-installing)
+  in `tile` to receive a PNG image block and structured metadata. Add
+  `compare: true` for current and proposed images at the same scale.
 - `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
   It changes only that viewer's camera. Follow with `repotown_city_query`
   using `{"city":"town","what":"screenshot"}` for an immediate PNG.
@@ -3110,6 +3116,7 @@ Each command opens a fresh page, not an existing browser session:
 ```sh
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
+node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town tile kind=deployment --out airport.png
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
 node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town fit bug fix
 node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town screenshot fit=bug,fix --game 2 --out city.png
@@ -3212,9 +3219,9 @@ follows common sim-game patterns:
   - `playbook:enabled`, `playbook:disabled`, `playbook:claimed`,
     `playbook:completed`, `playbook:cancelled`, `playbook:checks`,
     `playbook:merged` and `playbook:blocked` for [NPC playbooks](#npc-playbooks)
-- **Data-driven content.** Maps are ASCII grids. Building kinds are prefabs in
-  the renderer's registry (`src/engine/render/buildings.js`), with a static
-  structure and per-frame effects.
+- **Data-driven content.** Maps are ASCII grids. The [tile registry](contributes.md#design-a-tile)
+  in `src/engine/ui/tiles.json` selects indexed meshes, procedural structures
+  and optional per-frame effects through `city.tiles`.
 
 Each step does the following, in order:
 
@@ -4081,7 +4088,7 @@ People: playlists never carry logins or emails. Copilot becomes the `copilot`
 engine, bots have no author, maintainers become Mona, and everyone else
 becomes Ducky. Maintainers default to whoever merged pull requests (github),
 or pass `--maintainers` logins, names or emails. Mona visits recent merges and
-closes, and Ducky visits new work. The ticker shows the latest events.
+closes, and Ducky visits new work. Town events remain in simulation data.
 
 The default branch is always green. Merged pull requests show passing checks
 and an approved review, and open ones show pending checks. A playlist replays
@@ -4159,7 +4166,7 @@ fails when a required output is missing or stale.
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
 | `debt.js` | Work quotes, regional debt and feature balances, merge journal and forecasts |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
-| `render/` | Theme tokens, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
+| `render/` | Theme tokens, tile compiler and preview, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
 | `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |
 | `net/rpc.js` | gRPC-style unary and server-streaming calls over a port, status codes and credits |
 | `net/store.js` | Row keys, ops and merge patch shared by server and client |
