@@ -69,6 +69,24 @@ cityTest("policy reports replace fixed-axis dashboards without advancing the tow
   assert.deepEqual(result.metadata.available, ["history"]);
 });
 
+cityTest("dashboard toggles remain visible in repository overview", async ({ evaluate, navigate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8"));
+  config.game = { game: "town", seed: "overview-dashboard", maxRepos: 3 };
+  await navigate(`?islands&cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
+  assert.deepEqual(await evaluate(async ({ town }) => {
+    const viewer = town.viewer;
+    for (let i = 0; i < 120 && !viewer.el.querySelector('[data-dashboard="community:overview"]'); i++) {
+      await new Promise(requestAnimationFrame);
+    }
+    const toggle = viewer.el.querySelector('[data-dashboard="community:overview"]');
+    for (let i = 0; i < 120 && !viewer.el.classList.contains("ccity-overview"); i++) {
+      await new Promise(requestAnimationFrame);
+    }
+    return [viewer.el.classList.contains("ccity-overview"), toggle.checkVisibility(),
+      getComputedStyle(viewer.el.querySelector(".ccity-foot")).display !== "none"];
+  }), [true, true, true]);
+});
+
 cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, frames2 }) => {
     const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);

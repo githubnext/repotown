@@ -103,9 +103,10 @@ const CSS = `
 .ccity-layers label{min-height:40px;cursor:pointer;overflow-wrap:anywhere}
 .ccity-layers input{accent-color:var(--_cc-accent);width:16px;height:16px;flex:none}
 .ccity-layers label span:last-child{margin-left:auto;border-left:5px solid var(--wire);padding-left:8px;font:12px var(--mono,monospace)}
-.ccity[hidden],.ccity-overview .ccity-head:not(:has(.ccity-dashboard-dock:not(:empty))),.ccity-overview .ccity-head>:not(.ccity-dashboard-dock),.ccity-overview .ccity-foot{display:none}
+.ccity[hidden],.ccity-overview .ccity-head{display:none}
+.ccity-overview .ccity-foot:not(:has(.ccity-dashboard-dock:not(:empty))){display:none}
+.ccity-overview .ccity-foot .ccity-daylight{display:none}
 .ccity-overview .ccity-hud{justify-content:flex-end}
-.ccity-overview .ccity-hud:has(.ccity-dashboard-dock:not(:empty)){justify-content:space-between}
 .ccity-overview .ccity-bar{max-width:100%}
 .ccity-gl.ccity-island-hit{cursor:pointer}
 .ccity .ccity-island-nav{order:-2;max-width:min(48vw,26ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
