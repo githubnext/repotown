@@ -89,4 +89,6 @@ To host a multiplayer town or change the game, see the [contributor guide](CONTR
 
 RepoTown started from the MIT-licensed City engine in
 [githubnext/cracktro](https://github.com/githubnext/cracktro/tree/96048f87f2f3be1d0ea5dd39d6ae5b8c26d4cdcb/skills/cracktro).
+The original idea for RepoTown came from Alexandra Savelieva's
+[Dagstuhl Seminar 26492](https://www.dagstuhl.de/seminars/seminar-calendar/seminar-details/26492).
 See [LICENSE](LICENSE).
