@@ -1576,7 +1576,9 @@ test("players build on free lots in any district: lotAt finds them, and new issu
   const slot = issues.slots.indexOf(null), x = L.PITCH * issues.bx + (slot % 2) - 0.5, z = L.PITCH * issues.bz + (slot >> 1) - 0.5;
   assert.ok(slot >= 0, "the issues district has a free lot");
   const free = L.lotAt(plan, x + 0.3, z - 0.3);
-  assert.deepEqual(free, { bx: issues.bx, bz: issues.bz, slot, x, z, kinds: ["issue", "agent"], district: "issue" });
+  // A factory is 2x1, so it needs the free lot's row partner too.
+  const kinds = issues.slots[slot ^ 1] == null ? ["issue", "agent"] : ["issue"];
+  assert.deepEqual(free, { bx: issues.bx, bz: issues.bz, slot, x, z, kinds, district: "issue" });
   const taken = plan.lots.get("i1");
   assert.equal(L.lotAt(plan, taken.x, taken.z), null, "a built lot is not free");
   assert.equal(L.lotAt(plan, 0, 0), null, "nor is the town hall block");
@@ -1588,14 +1590,15 @@ test("players build on free lots in any district: lotAt finds them, and new issu
   const id = world.fileIssue({ title: "Here" }, "You", { lot: free });
   assert.deepEqual([world.plan.lots.get(id).bx, world.plan.lots.get(id).bz, world.plan.lots.get(id).slot], [free.bx, free.bz, free.slot]);
   const agent = world.addWorkflow({}, { lot: park });
-  assert.deepEqual([world.plan.lots.get(agent).bx, world.plan.lots.get(agent).bz, world.plan.lots.get(agent).slot], [park.bx, park.bz, park.slot]);
+  assert.deepEqual([world.plan.lots.get(agent).bx, world.plan.lots.get(agent).bz, world.plan.lots.get(agent).slot], [park.bx, park.bz, park.slot & ~1], "the 2x1 factory takes the chosen lot's row");
   const beside = L.lotAt(world.plan, L.PITCH * park.bx + 0.5 - (park.slot % 2), L.PITCH * park.bz + 0.5 - (park.slot >> 1));
   assert.equal(beside.district, "agent", "the factory zoned its block for agents");
   const there = world.fileIssue({ title: "Among the factories" }, "You", { lot: beside });
   assert.deepEqual([world.plan.lots.get(there).bx, world.plan.lots.get(there).bz, world.plan.lots.get(there).slot], [beside.bx, beside.bz, beside.slot], "an issue builds in the agents district");
-  const pulls = [...world.plan.blocks.values()].find(b => b.kind === "pull" && !b.pinned && b.slots.includes(null));
-  assert.ok(pulls, "a pull request block has a free lot");
-  const pullSlot = pulls.slots.indexOf(null), pullLot = L.lotAt(world.plan, L.PITCH * pulls.bx + (pullSlot % 2) - 0.5, L.PITCH * pulls.bz + (pullSlot >> 1) - 0.5);
+  const pairOf = b => [0, 2].find(i => b.slots[i] == null && b.slots[i + 1] == null) ?? -1;
+  const pulls = [...world.plan.blocks.values()].find(b => b.kind === "pull" && !b.pinned && pairOf(b) >= 0);
+  assert.ok(pulls, "a pull request block has a free row");
+  const pullSlot = pairOf(pulls), pullLot = L.lotAt(world.plan, L.PITCH * pulls.bx + (pullSlot % 2) - 0.5, L.PITCH * pulls.bz + (pullSlot >> 1) - 0.5);
   assert.deepEqual([pullLot.kinds, pullLot.district], [["issue", "agent"], "pull"], "pull request blocks take issues and factories too");
   const factory = world.addWorkflow({}, { lot: pullLot });
   assert.deepEqual([world.plan.lots.get(factory).bx, world.plan.lots.get(factory).bz, world.plan.lots.get(factory).slot], [pulls.bx, pulls.bz, pullSlot]);

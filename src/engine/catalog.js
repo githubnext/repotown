@@ -80,7 +80,7 @@ const SIGNS = {
   "deployment:success": ["rocket", "ok"], "deployment:failure": ["x-circle", "fail"],
   "deployment:inactive": ["circle-slash", "idle"], "deployment:unknown": ["globe", "idle"],
   "release:published": ["tag", "ok"], "release:prerelease": ["hourglass", "run"],
-  "agent:idle": ["agent", "idle"], "agent:pending": ["clock", "idle"], "agent:running": ["agent", "agent"], "agent:success": ["check-circle", "ok"], "agent:failure": ["x-circle", "fail"],
+  "agent:idle": ["agent", "idle"], "agent:pending": ["clock", "idle"], "agent:running": ["agent", "agent"], "agent:success": ["check-circle", "ok"], "agent:failure": ["x-circle", "fail"], "agent:threat": ["shield-x", "fail"],
   "dependency:healthy": ["package", "ok"], "dependency:outdated": ["hourglass", "warn"], "dependency:alert": ["zap", "fail"],
   "scan:open": ["shield", "warn"], "scan:fixed": ["shield-check", "done"], "scan:dismissed": ["shield-x", "idle"],
   "advisory:triage": ["shield", "fail"], "advisory:draft": ["shield-lock", "fail"], "advisory:published": ["megaphone", "done"],

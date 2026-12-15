@@ -420,7 +420,7 @@
         "itemEnvironment", "itemSite", "itemPublished", "itemAssets", "itemScript", "itemSeat", "itemError",
         "itemLabels", "itemAssignee", "itemAgent", "itemRelatedPRs", "itemChecks", "itemReview", "itemHealth", "itemFeature",
         "itemDebtDelta", "itemDebt", "itemInterest",
-        "itemConflict", "itemBlockingPR", "itemBlocked", "itemReady", "itemSize", "itemAuthor", "itemCloses", "itemFloors",
+        "itemConflict", "itemBlockingPR", "itemBlocked", "itemThreat", "itemReady", "itemSize", "itemAuthor", "itemCloses", "itemFloors",
         "itemFacility", "itemEngine", "itemTrigger", "itemTools", "itemMemory", "itemOutputs", "itemFiles",
         "itemWriters", "itemWaiting", "itemUpstream", "itemEcosystem", "itemVersion", "itemLatest",
         "itemSeverity", "itemTool", "itemRule", "itemLocation", "itemMessage", "itemGhsa", "itemCve", "itemPackage", "itemReporter", "itemJobs", "itemOn", "itemFor", "itemFlows",

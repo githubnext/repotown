@@ -353,11 +353,11 @@
     }},
     { "id": "legend.agents", "point": "legend.items", "item": {
       "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "agent", "tone": "agent" }],
-      "value": { "template": "Agent factory: agentic workflow with its engine mark; the intake shows the trigger, roof units the tools and docks the safe outputs{agentHint}" }
+      "value": { "template": "Agent factory: agentic workflow. The agent works in a glass sandbox; its safe outputs pass an X-ray threat scan before the docks, and flagged ones are quarantined{agentHint}" }
     }},
     { "id": "legend.farm", "point": "legend.items", "item": {
       "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "clock", "tone": "run" }, { "icon": "agent", "tone": "agent" }],
-      "value": "Farm: a daily agentic workflow that creates issues or pull requests"
+      "value": "Farm: a daily improver, a glasshouse sandbox with a produce X-ray tunnel for its issues or pull requests"
     }},
     { "id": "legend.dependencies", "point": "legend.items", "item": {
       "visible": { "field": "dependenciesEnabled" }, "markers": [{ "icon": "package", "tone": "ok" }, { "icon": "hourglass", "tone": "warn" }, { "icon": "zap", "tone": "fail" }],
@@ -442,6 +442,7 @@
     { "id": "item.blocked", "point": "inspector.sections", "widget": { "type": "field", "label": "Blocked", "value": { "field": "itemBlocked" }, "visible": { "field": "itemKind", "equals": "feature" } }},
     { "id": "item.facility", "point": "inspector.sections", "widget": { "type": "field", "label": "Facility", "value": { "field": "itemFacility" } }},
     { "id": "item.engine", "point": "inspector.sections", "widget": { "type": "field", "label": "Engine", "value": { "field": "itemEngine" } }},
+    { "id": "item.threat", "point": "inspector.sections", "widget": { "type": "field", "label": "Threat detected", "value": { "field": "itemThreat" } }},
     { "id": "item.trigger", "point": "inspector.sections", "widget": { "type": "field", "label": "Trigger", "value": { "field": "itemTrigger" } }},
     { "id": "item.tools", "point": "inspector.sections", "widget": { "type": "field", "label": "Tools", "value": { "field": "itemTools" } }},
     { "id": "item.memory", "point": "inspector.sections", "widget": { "type": "field", "label": "Memory", "value": { "field": "itemMemory" } }},

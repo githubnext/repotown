@@ -17,7 +17,22 @@ const roadAt = k => PITCH * k - 1.5;
 const keyOf = (bx, bz) => `${bx},${bz}`;
 // A pull request that names a feature is a floor of that feature's building, not a building of its own.
 const floorOf = e => e.kind === "pull" && !!e.feature;
-const lotOf = (e, bx, bz, slot) => ({ id: e.id, kind: e.kind, bx, bz, slot, x: PITCH * bx + (slot % 2) - 0.5, z: PITCH * bz + (slot >> 1) - 0.5 });
+// An agentic workflow is a 2 x 1 building: its greenhouse and X-ray machine fill one row of its block (slots 0 and 1,
+// or 2 and 3). Its lot sits midway between the two tiles and keeps the row's first slot. A Copilot lab stays 1 x 1.
+const wideOf = e => e.kind === "agent" && !e.lab;
+const lotOf = (e, bx, bz, slot) => {
+  if (!wideOf(e)) return { id: e.id, kind: e.kind, bx, bz, slot, x: PITCH * bx + (slot % 2) - 0.5, z: PITCH * bz + (slot >> 1) - 0.5 };
+  slot &= 2;
+  return { id: e.id, kind: e.kind, bx, bz, slot, x: PITCH * bx, z: PITCH * bz + (slot >> 1) - 0.5, wide: true };
+};
+const fits = (block, e, slot) => wideOf(e) ? block.slots[slot & 2] == null && block.slots[(slot & 2) + 1] == null : block.slots[slot] == null;
+const freeSlot = (block, e) => wideOf(e) ? [0, 2].find(slot => fits(block, e, slot)) ?? -1 : block.slots.indexOf(null);
+function take(lots, block, e, slot) {
+  const lot = lotOf(e, block.bx, block.bz, slot);
+  block.slots[lot.slot] = e.id;
+  if (lot.wide) block.slots[lot.slot + 1] = e.id;
+  lots.set(e.id, lot);
+}
 
 /**
  * Assigns every building a lot. Pass the previous layout to keep surviving buildings where they were, and a map
@@ -52,8 +67,9 @@ function layout(model, previous, map, wanted, features = previous?.features) {
         break;
       }
       if (!block) { block = { kind: zoneOf(e.kind), bx, bz, slots: [null, null, null, null], pinned: true }; blocks.set(key, block); }
-      const slot = block.slots.indexOf(null);
-      block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); pinnedIds.add(e.id);
+      const slot = freeSlot(block, e);
+      if (slot < 0) continue;
+      take(lots, block, e, slot); pinnedIds.add(e.id);
     }
   }
   const pending = Object.fromEntries(KINDS.map(k => [k, []])), hinted = [], docks = [], boats = [], tables = [], airports = [];
@@ -72,9 +88,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
       // A block keeps its district even when a player built another kind on one of its lots.
       if (!blocks.has(key)) blocks.set(key, { kind: KINDS.includes(previous.blocks?.get(key)?.kind) ? previous.blocks.get(key).kind : zone, bx: old.bx, bz: old.bz, slots: [null, null, null, null] });
       const block = blocks.get(key);
-      if (block.slots[old.slot] == null) {
-        block.slots[old.slot] = e.id; lots.set(e.id, lotOf(e, old.bx, old.bz, old.slot)); continue;
-      }
+      if (fits(block, e, old.slot)) { take(lots, block, e, old.slot); continue; }
     }
     pending[zone].push(e);
   }
@@ -85,7 +99,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     const key = keyOf(bx, bz), zone = zoneOf(e.kind);
     if (!blocks.has(key) && !terrain.has(key) && !map.pinned.has(key)) blocks.set(key, { kind: zone, bx, bz, slots: [null, null, null, null] });
     const block = blocks.get(key);
-    if (block && block.kind !== "hall" && !block.pinned && block.slots[slot] == null) { block.slots[slot] = e.id; lots.set(e.id, lotOf(e, bx, bz, slot)); }
+    if (block && block.kind !== "hall" && !block.pinned && fits(block, e, slot)) take(lots, block, e, slot);
     else pending[zone].push(e);
   }
   // Keep each dispatch component together, including shared workers and cycles. Existing lots anchor new neighbours.
@@ -113,7 +127,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     pending.agent = ordered.concat([...remaining.values()]);
   }
   const cost = (bx, bz, kind) => Math.hypot(bx, bz) - 0.5 * (bx * zones[kind][0] + bz * zones[kind][1]) / Math.hypot(zones[kind][0], zones[kind][1]);
-  const total = Object.values(pending).reduce((n, list) => n + Math.ceil(list.length / 4), 0) + blocks.size + terrain.size + 3 * airports.length;
+  const total = Object.values(pending).reduce((n, list) => n + Math.ceil(list.reduce((w, e) => w + (wideOf(e) ? 2 : 1), 0) / 4), 0) + blocks.size + terrain.size + 3 * airports.length;
   const e0 = map.extent;
   const radius = Math.max(Math.ceil(Math.sqrt(total)) + 3, e0 ? Math.max(-e0.minBx, e0.maxBx, -e0.minBz, e0.maxBz) + 2 : 0);
   const better = (a, b) => a.c < b.c - 1e-9 || (Math.abs(a.c - b.c) <= 1e-9 && (a.bz < b.bz || (a.bz === b.bz && a.bx < b.bx)));
@@ -160,7 +174,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     let best = null;
     const near = [...(neighbours.get(e.id) || [])].map(id => lots.get(id)).filter(Boolean);
     const score = (bx, bz) => cost(bx, bz, kind) + near.reduce((sum, lot) => sum + 3 * Math.hypot(bx - lot.bx, bz - lot.bz), 0);
-    for (const b of blocks.values()) if (b.kind === kind && !b.pinned && b.slots.includes(null)) {
+    for (const b of blocks.values()) if (b.kind === kind && !b.pinned && freeSlot(b, e) >= 0) {
       const candidate = { c: score(b.bx, b.bz), bx: b.bx, bz: b.bz, block: b };
       if (!best || better(candidate, best)) best = candidate;
     }
@@ -174,8 +188,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
       best.block = { kind, bx: best.bx, bz: best.bz, slots: [null, null, null, null] };
       blocks.set(keyOf(best.bx, best.bz), best.block);
     }
-    const slot = best.block.slots.indexOf(null);
-    best.block.slots[slot] = e.id; lots.set(e.id, lotOf(e, best.bx, best.bz, slot));
+    take(lots, best.block, e, freeSlot(best.block, e));
   };
   // Round-robin across zones so the districts grow at the same pace.
   const cursor = Object.fromEntries(KINDS.map(k => [k, 0]));
@@ -254,7 +267,7 @@ function withPlaybookLots(plan, tiles, previous) {
 const BUILDABLE = ["issue", "agent"];
 /**
  * The free lot of plan under the world point (x, z), or null: { bx, bz, slot, x, z, kinds, district } where kinds
- * lists the buildable kinds the lot takes (every one: districts do not restrict building) and district is the kind of
+ * lists the buildable kinds the lot takes (districts do not restrict building, but an agent needs its row partner free) and district is the kind of
  * its block's district, or null on open parkland. The town hall, terrain, pinned blocks and the streets are never free lots.
  */
 function lotAt(plan, x, z) {
@@ -268,7 +281,9 @@ function lotAt(plan, x, z) {
   const block = plan.blocks.get(key), slot = (dx < 0 ? 0 : 1) + (dz < 0 ? 0 : 2);
   if (block && (block.pinned || block.slots[slot] != null)) return null;
   const district = block?.kind || plan.map?.zoned?.get(key) || null;
-  return { bx, bz, slot, x: PITCH * bx + (slot % 2) - 0.5, z: PITCH * bz + (slot >> 1) - 0.5, kinds: BUILDABLE.filter(kind => plan.features?.[KIND_FEATURE[kind]] !== false), district };
+  // An agentic workflow needs the whole row: both lots beside each other on the same side of the block.
+  const kinds = BUILDABLE.filter(kind => plan.features?.[KIND_FEATURE[kind]] !== false && (kind !== "agent" || !block || block.slots[slot ^ 1] == null));
+  return { bx, bz, slot, x: PITCH * bx + (slot % 2) - 0.5, z: PITCH * bz + (slot >> 1) - 0.5, kinds, district };
 }
 
 const waterfront = lot => lot.kind === "release" || lot.kind === "dependency";
@@ -340,7 +355,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "run") return 1.1;
   if (e.kind === "deployment") return AIRPORT.height;
   if (e.kind === "release") return 1.05;
-  if (e.kind === "agent") return 1.15;
+  if (e.kind === "agent") return e.lab ? 1.15 : 0.8;
   if (e.kind === "dependency") return 0.8;
   if (e.kind === "memory") return 0.55;
   if (e.kind === "planetarium") return 0.76;

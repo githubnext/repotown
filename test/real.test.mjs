@@ -347,8 +347,10 @@ Private prompt`;
   assert.equal(model.byId.get("agent-12").dispatchRole, undefined);
   assert.ok(!JSON.stringify(data).includes("Private prompt"));
   const block = id => { const { bx, bz } = plan.lots.get(id); return [bx, bz]; };
+  // A block holds two 2x1 factories, so the three-factory component fills one block and continues next door.
   assert.deepEqual(block("agent-11"), block("agent-16"));
-  assert.deepEqual(block("agent-11"), block("agent-17"));
+  const [[ax, az], [cx, cz]] = [block("agent-11"), block("agent-17")];
+  assert.equal(Math.abs(ax - cx) + Math.abs(az - cz), 1);
   assert.deepEqual(C.toState(model).flows, data.flows);
   await city.poll();
   assert.equal(gh.calls.filter(c => c[1]?.includes("/contents/")).length, 7, "source metadata is cached");

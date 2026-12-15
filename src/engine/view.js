@@ -1036,7 +1036,7 @@ function view(container, input, options = {}, surface = {}) {
       // A feature casts its whole building's shadow; its floors cast none of their own.
       if (entity.kind === "pull" && entity.stack?.feature) continue;
       const hgt = heightOf(entity, lot), sx = hgt * 0.32, sz = hgt * 0.2;
-      const rx = lot.airport ? lot.airport.width / 2 : lot.hall ? lot.hall.width * 0.41 : 0.4;
+      const rx = lot.airport ? lot.airport.width / 2 : lot.hall ? lot.hall.width * 0.41 : lot.wide ? 0.9 : 0.4;
       const rz = lot.airport ? lot.airport.depth / 2 : lot.hall ? lot.hall.depth * 0.41 : 0.4;
       const x0 = lot.x - rx, x1 = lot.x + rx, z0 = lot.z - rz, z1 = lot.z + rz, sh = c([0, 0, 0], T.light ? 0.12 : 0.28), y = 0.008;
       const hexagon = [[x0, z0], [x1, z0], [x1 + sx, z0 + sz], [x1 + sx, z1 + sz], [x0 + sx, z1 + sz], [x0, z1]];
@@ -1136,7 +1136,7 @@ function view(container, input, options = {}, surface = {}) {
       const lot = lotOf(id), r = lot.kind === "release" || lot.kind === "dependency" ? 0.71 : 0.5, w = 0.05, y = lot.airport ? 0.045 : 0.025;
       const offset = id === highlighted && !still ? 0.03 * Math.sin(time * 5) : 0;
       const footprint = lot.hall ?? lot.airport;
-      const rx = (footprint ? footprint.width / 2 : r) + offset, rz = (footprint ? footprint.depth / 2 : r) + offset;
+      const rx = (footprint ? footprint.width / 2 : lot.wide ? 1 : r) + offset, rz = (footprint ? footprint.depth / 2 : r) + offset;
       const col = c(T.accent, strength, 1);
       flat(dynSolid, lot.x - rx, lot.z - rz, lot.x + rx, lot.z - rz + w, y, col, ALWAYS);
       flat(dynSolid, lot.x - rx, lot.z + rz - w, lot.x + rx, lot.z + rz, y, col, ALWAYS);
@@ -1664,11 +1664,11 @@ function view(container, input, options = {}, surface = {}) {
       return;
     }
     const spans = spansOf(e);
-    if (e.kind === "agent") spans[0][1] += 0.35;
+    if (e.kind === "agent" && e.lab) spans[0][1] += 0.35;
     if (e.kind === "dependency") {
       const cross = Math.abs(Math.cos(lot.angle ?? Math.PI / 2)), along = Math.abs(Math.sin(lot.angle ?? Math.PI / 2));
       consider(lot, spans, 0.68 * cross + 0.31 * along, 0.68 * along + 0.31 * cross);
-    } else consider(lot, spans, e.kind === "release" ? 0.68 : 0.42, 0.42);
+    } else consider(lot, spans, e.kind === "release" ? 0.68 : lot.wide ? 0.92 : 0.42, 0.42);
   }
 
   // ----- HUD -----
@@ -1700,6 +1700,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "feature" && e.stack.health != null) s += `, health ${e.stack.health}`;
     if (e.kind === "agent") s += `, ${ENGINE_NAMES[e.engine]}${e.farm ? ", farm" : ""}`;
     if (e.dispatchRole) s += `, ${e.dispatchRole}`;
+    if (e.threat) s += ", safe outputs blocked by threat detection";
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
@@ -1911,6 +1912,7 @@ function view(container, input, options = {}, surface = {}) {
       const outputs = e.workflow.outputs.map(o => OUTPUTS[o][0]);
       if (e.dispatchRole === "orchestrator") outputs.push("Dispatch workflow");
       facts.itemOutputs = outputs.join(", ") || "none";
+      if (e.threat) facts.itemThreat = "Safe outputs flagged and quarantined; none were applied";
     }
     if (e.kind === "memory") {
       facts.itemBranch = e.branch;

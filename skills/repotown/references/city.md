@@ -1473,10 +1473,29 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 | `imports` | gh-aw `imports:`, up to 8 workflow paths such as `shared/mcp/tavily.md` |
 | `memoryBranch` | gh-aw `tools: repo-memory: branch-name:`, such as `memory/triage`; `""` is `memory/default` |
 
-City draws a **farm** when `on: "schedule"` (daily) has `create-issue` or
-`create-pull-request` among its safe outputs. A red barn, grain silo and crop
-rows replace the factory hall and clock tower. Editing the trigger or outputs
-changes the building automatically without changing how the agent runs.
+An agentic workflow is a 2x1 building on a block row's two slots. A
+`memory/default` data center can still share the block. The west tile is the
+sandbox: a glass greenhouse with the agent's engine avatar standing on a pad
+inside it, never above the roof. The east tile is threat detection: while the
+workflow runs, crates ride a conveyor out of the greenhouse through an X-ray
+machine to the loading docks. A status mast between the tiles carries the
+state light and the status Octicon. R&D labs stay 1x1.
+
+A **factory** has a steel and glass lab with tools on a rooftop rack, and a
+cargo X-ray gantry with a control booth. City draws a **farm**, a daily
+improver, when `on: "schedule"` (daily) has `create-issue` or
+`create-pull-request` among its safe outputs. A farm has a gabled glasshouse
+with crop beds and a barn-red produce X-ray tunnel. Editing the trigger or
+outputs changes the building automatically without changing how the agent
+runs.
+
+An agent with `threat: true` and `status: "failure"` shows a run whose safe
+outputs gh-aw's threat detection flagged. In gh-aw, threat detection runs after the agent job. When it flags the
+outputs, the safe-output jobs do not run and the run fails. The X-ray beam and
+the operator's monitor turn red, an alarm flashes on the machine, and the
+flagged crate is locked in the quarantine cage under a `shield-x` sign.
+Nothing reaches the docks. The inspector shows **Threat detected**. The flag
+is ignored on any other status and on labs. Starting the next run clears it.
 
 In GitHub towns, an **orchestrator** has a branching signal mast and declares
 `safe-outputs.dispatch-workflow` in its Markdown frontmatter. Its local
@@ -1488,9 +1507,9 @@ These are configured capabilities, not observed runs. They never start work.
 Synthetic towns can set `dispatchRole: "orchestrator"` or `"worker"` on agents
 and supply directed `flows` with `label: "dispatch-workflow"` and `active: false`.
 
-The building's 3D model shows the workflow. The intake or silo carries the
-trigger's Octicon, one roof unit stands for each tool, and one loading dock
-per safe output carries that output's Octicon. Each simulated output leaves
+The building's 3D model shows the workflow. The intake on the greenhouse's
+west wall carries the trigger's Octicon, one tool unit stands for each tool,
+and one loading dock per safe output carries that output's Octicon. Each simulated output leaves
 the factory with its own agent NPC, wearing the engine mark and carrying a
 crate with the output's sign, without a separate activity badge.
 Couriers leave a quarter game second apart
@@ -1507,8 +1526,9 @@ or an external update takes a new building's id, `workflow:cancelled`
 reports the dropped delivery. All three events include the cargo fields
 and `carrier` (the NPC id).
 
-A workflow with cache or repo memory gets a memory addon on the front of its
-factory. `cache-memory` is a storage tank at the front corner, filled with
+A workflow with cache or repo memory gets a memory addon between the
+greenhouse and the X-ray machine. `cache-memory` is a storage tank piped into
+the greenhouse, filled with
 liquid up to its level, and `repo-memory` is an archive of commit slabs, one
 per entry, beside a git-branch rail with a node per commit. The empty part of
 the archive is staked out as a wireframe. The agent's `memory` (0 to 8,
