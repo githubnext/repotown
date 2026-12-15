@@ -156,6 +156,8 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
         const gate = threshold(rule);
         if (gate || !rule.targets.size) { reject(rule, gate ?? "No matching work"); continue; }
         const action = rule.action.id;
+        // A disabled feature is not a work blocker; let any real blocker explain the wait.
+        if (action === "chat" && !ctx.canChat) { reject(rule, "Clover chat disabled", null, -0.5); continue; }
         // Incremental insertions need not have the same order as a rebuild from a save.
         if (!targets.has(rule)) targets.set(rule, onlyTarget == null ? [...rule.targets].sort() : [onlyTarget]);
         for (const target of targets.get(rule)) {

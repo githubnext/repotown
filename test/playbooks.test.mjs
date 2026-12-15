@@ -313,6 +313,13 @@ test("PMs choose unplaced backlog issues and expose their lots for developers to
   assert.equal(b.status("dev").reason, "Waiting for placement");
   assert.equal(b.preview(assign, [manager.id]).choices[0].reason, "Waiting for placement");
   assert.equal(b.preview(delegate, ["dev"]).choices[0].reason, "Waiting for placement");
+  const quiet = C.createWorld(data({
+    people: [{ id: "dev", avatar: "ducky", script: "idle" }],
+    issues: [{ id: "queued", work: { domain: "api", regions: ["search"], requireCI: false, unplaced: true } }],
+  }), { ...options, features: { clover: false } });
+  quiet.playbooks.enable(json(C.playbooks.find(p => p.id === "town.chat")), ["dev"]);
+  quiet.playbooks.enable(short(code, 120), ["dev"]);
+  assert.equal(quiet.playbooks.status("dev").reason, "Waiting for placement");
   assert.equal(w.code("queued", "ducky"), "");
   const events = [];
   w.on("issue:placed", event => events.push(event));
