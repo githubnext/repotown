@@ -1977,12 +1977,13 @@ cityTest("players merge an approved PR once its required checks pass", async ({ 
     merge.click();
     v.world.step(); await frames2();
     result.merged = [v.world.model.byId.get("fix").state, v.world.model.byId.get("bug").state, merge.hidden,
-      root.querySelector("summary").innerText, document.activeElement === root.querySelector("summary")];
+      root.querySelector("summary").innerText, document.activeElement === root.querySelector("summary"),
+      v.el.querySelector(".ccity-info").textContent];
     return result;
   });
   assert.deepEqual(out, {
     red: [false, true, "Required checks are failing"], draft: true, review: [false, true, "Review required"],
-    approved: [false, false, "Ready to merge"], merged: ["merged", "closed", true, "You merged this pull request (2)", true],
+    approved: [false, false, "Ready to merge"], merged: ["merged", "closed", true, "You merged this pull request (2)", true, "Merged #3 and closed #1."],
   });
 });
 

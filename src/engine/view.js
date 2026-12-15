@@ -2163,6 +2163,8 @@ function view(container, input, options = {}, surface = {}) {
     if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
     const ok = world.merge(id, "You");
     sync();
+    const pull = model.byId.get(id), issue = relatedItem(pull, "closes");
+    if (ok) announceText(`Merged ${pull.ref || pull.label}${issue?.state === "closed" ? ` and closed ${issue.ref || issue.label}` : ""}.`);
     return ok;
   } : null) : null;
   function advisoryButtons(item, status) {
