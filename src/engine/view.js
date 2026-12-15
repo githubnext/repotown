@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { pullReview, workDetails } from "./ui/dialog.js";
+import { backBar, phoneLayout, pullReview, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -68,7 +68,7 @@ const PREVIEW_PERMISSIONS = ["autoplay", "camera", "microphone", "geolocation", 
 const root = globalThis;
 
 // In a live city you are Mona: the permit assigns you (@me), Copilot or nobody; Ducky stands for everyone else.
-const LIVE_ASSIGNEES = [["", "Nobody"], ["mona", "You (Mona)"], ["copilot", "Copilot"]];
+const LIVE_ASSIGNEES = [["copilot", "Copilot"], ["mona", "You (Mona)"]];
 // Why Run workflow is off for an Actions run, by runStatus() reason.
 const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, so GitHub cannot run it by hand" };
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
@@ -317,6 +317,7 @@ function view(container, input, options = {}, surface = {}) {
   const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
+    avatar: id => AVATAR_FILES[id] ? face(id) : id === "copilot" ? octicon("copilot", "currentColor") : null,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
     postComment(id, body) {
@@ -2170,11 +2171,18 @@ function view(container, input, options = {}, surface = {}) {
     ["reopen", "Reopen advisory", "shield", a => a.state === "closed"],
   ];
   const canAdvise = () => localActions() && typeof world.advisory === "function";
-  const review = localActions() && typeof world.approve === "function" ? pullReview(h, tooltip.id, (id, action, body) => {
+  const review = localActions() && typeof world.approve === "function" ? pullReview(h, octicon, tooltip.id, (id, action, body) => {
     if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
     const ok = action === "comment" ? world.comment(id, body, "You") :
       action === "approve" ? world.approve(id, "You", body) : world.requestChanges(id, "You", body);
     sync();
+    // A full-screen pull request returns to the town so the player can watch what happens next.
+    if (ok && details.open && phoneLayout(details)) queueMicrotask(() => {
+      const pull = model.byId.get(id);
+      details.close();
+      canvas.focus({ preventScroll: true });
+      announceText(`${{ comment: "Commented on", approve: "Approved", requestChanges: "Requested changes on" }[action]} ${pull?.ref || pull?.label || id}.`);
+    });
     return ok;
   }, options.merge !== false && typeof world.merge === "function" ? id => {
     if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
@@ -2198,6 +2206,11 @@ function view(container, input, options = {}, surface = {}) {
       return button;
     });
   }
+  let detailsReturn = null;
+  const detailsBack = backBar(h, octicon, () => {
+    if (detailsReturn?.isConnected && !detailsReturn.hidden) detailsReturn.click();
+    else details.close();
+  });
   function showDetails(e, origin = null) {
     hideTooltip();
     simulator?.destroy();
@@ -2240,6 +2253,9 @@ function view(container, input, options = {}, surface = {}) {
     const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
     const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
       model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
+    detailsReturn = back;
+    detailsBack.button.setAttribute("aria-label", back ? back.textContent : "Close");
+    const dismiss = () => phoneLayout(details) ? detailsBack.button : close;
     const source = () => {
       const pull = model.byId.get(origin.id);
       if (origin.edge) return pull?.related?.some(link => link.id === e.id && link.relation === origin.edge) ? pull : null;
@@ -2329,17 +2345,17 @@ function view(container, input, options = {}, surface = {}) {
       const controls = [];
       if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
       inspectorActions.replaceChildren(...controls, ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
-      if (focused === retry) (focused.isConnected ? focused : close).focus({ preventScroll: true });
+      if (focused === retry) (focused.isConnected ? focused : dismiss()).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);
-        (next ?? close).focus({ preventScroll: true });
+        (next ?? dismiss()).focus({ preventScroll: true });
       }
       if (focused?.dataset.action) {
         const next = [...inspectorActions.children].find(b => b.dataset.action === focused.dataset.action && !b.disabled);
-        (next ?? close).focus({ preventScroll: true });
+        (next ?? dismiss()).focus({ preventScroll: true });
       }
-      if (focused?.dataset.edge) (edgeButton(focused.dataset.edge, focused.dataset.id) ?? close).focus({ preventScroll: true });
-      else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
+      if (focused?.dataset.edge) (edgeButton(focused.dataset.edge, focused.dataset.id) ?? dismiss()).focus({ preventScroll: true });
+      else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) dismiss().focus();
     };
     const content = simulator || files || (e.kind === "hall" && features.people !== false) ? h("section") : details;
     if (summary) {
@@ -2372,6 +2388,7 @@ function view(container, input, options = {}, surface = {}) {
       details.append(hall.tabs, ...hall.panels);
     }
     if (review && e.kind === "pull") details.append(review.form);
+    details.prepend(detailsBack.el);
     refreshDetails();
     if (chat || simChat) hud.command("session.create", e.kind === "hall" ? null : {
       run() {
@@ -2382,7 +2399,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!details.open) details.showModal();
     inspected = e.id;
     navigate("inspect", inspected);
-    (simulator ? hall.tabs.firstChild : back && !back.hidden ? back : close).focus();
+    (simulator ? hall.tabs.firstChild : phoneLayout(details) ? detailsBack.button : back && !back.hidden ? back : close).focus();
     details.scrollTop = 0;
     return hall;
   }

@@ -1949,10 +1949,17 @@ Players build the way a city builder places a zone:
    example, a failing run suggests `Fix failing run: <name>` with the `bug`
    label, and a feature suggests `<name>: next step` with `enhancement`. Add
    an optional Markdown description (up to 4,000 characters). Pick
-   label stickers (the GitHub default labels) and an assignee (Nobody, Mona,
-   Ducky, Copilot, or the agent factory's engine), then press **File issue**
-   or `Enter`. `I` opens the permit about the selection directly, placed in
+   label stickers (the GitHub default labels) and an assignee (Copilot, Mona,
+   Ducky or Waypoint, each shown with an avatar; press the selected assignee
+   again to unassign), then press **File issue** or `Enter`. `I` opens the permit about the selection directly, placed in
    the issues district.
+
+On phones (viewport 640px wide or less) the permit, inspector, review and
+agent session dialogs fill the screen and show a sticky **Back** button
+instead of the close button. Touch screens never autofocus text fields on
+open, so the keyboard stays down and the page does not zoom. Text fields use
+16px type there. Submitting a pull request review on a phone closes the
+inspector and returns focus to the town.
 
 A zoned plot is staked out on the chosen lot, selected, with an `about` flow to its
 building, and every agent factory `on: issues` fires. When the repository has
@@ -4044,7 +4051,7 @@ With `--city-write`, and only then:
   query, separate from the shared count.
 - `I` opens the permit to file an issue in the issues district. Clicking an
   issue's plot (or `Enter` on it) opens **Edit issue** for its title, description,
-  labels, assignee (Nobody, You or Copilot) and open or closed state. Labels are limited to the repository's existing labels.
+  labels, assignee (Copilot or You, with avatars; press the selected one again to unassign) and open or closed state. Labels are limited to the repository's existing labels.
   The timeline below the description shows recent GitHub activity: opening, closing,
   comments and the latest update. **Comment** posts directly to the GitHub
   issue as the signed-in account. Use the issue link for its full GitHub history.

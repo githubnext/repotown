@@ -1,6 +1,7 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { keyLabel } from "./dom.js";
 import { withImages } from "./ui/images.js";
+import { backBar, phoneLayout, touchScreen } from "./ui/dialog.js";
 
 function matchingSessionPrompts(prompts, item, intent = null) {
   const scoped = [], generic = [];
@@ -77,8 +78,9 @@ function conversation(h, octicon, cloud, resolveFacts) {
     h("div", { class: "ccity-chat-composer" }, prompt, h("div", { class: "ccity-chat-controls" }, hint, send)),
     h("small", {}, cloud ? "Messages run in GitHub Copilot cloud and may use credits. No local agent runs."
       : "This session is simulated. No real agent runs and nothing is sent to GitHub."));
+  const back = backBar(h, octicon, () => el.close(), close.getAttribute("aria-label"));
   const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": cloud ? "Copilot cloud task" : "Simulated Copilot session" },
-    h("div", { class: "ccity-details-bar" }, octicon("copilot", "currentColor"), cloud ? "Copilot / Cloud" : "Copilot / Simulation", status, close),
+    back.el, h("div", { class: "ccity-details-bar" }, octicon("copilot", "currentColor"), cloud ? "Copilot / Cloud" : "Copilot / Simulation", status, close),
     h("div", { class: "ccity-chat-title" }, heading, top), context, log, form);
   el.addEventListener("close", () => { if (!el.open) showContext(null); });
   function mode(existing, waiting = false) {
@@ -132,7 +134,12 @@ function conversation(h, octicon, cloud, resolveFacts) {
     if (!event.repeat && !send.disabled) form.requestSubmit();
   });
   close.addEventListener("click", () => el.close());
-  return { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources,
+  // On touch screens, wait for the player to tap the message before raising the keyboard.
+  function focusPrompt() {
+    if (!touchScreen(el)) prompt.focus();
+    else (phoneLayout(el) ? back.button : close).focus({ preventScroll: true });
+  }
+  return { el, focusPrompt, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources,
     prefill, setPrompts: next => { prompts = next; } };
 }
 
@@ -193,7 +200,7 @@ function initialPrompt(item, live = null) {
 // Only the live presenter client advertises cloud tasks. Keep transcripts out of the
 // city model and fetch them only while the owner has the conversation open.
 function taskDialog(h, octicon, live, selected, resolveFacts) {
-  const { el, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources, prefill, setPrompts } = conversation(h, octicon, true, resolveFacts);
+  const { el, focusPrompt, status, heading, log, prompt, error, send, form, mode, show, setContext, showContext, showReview, sources, prefill, setPrompts } = conversation(h, octicon, true, resolveFacts);
   const pull = h("button", { type: "button" }, "Create draft PR");
   const link = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer" }, "Open on GitHub \u2197");
   const actions = h("div", { class: "ccity-is-actions" }, link, pull);
@@ -278,7 +285,7 @@ function taskDialog(h, octicon, live, selected, resolveFacts) {
     log.replaceChildren(); render(); el.showModal();
     const n = ++generation;
     if (id) read(n);
-    if (!prompt.disabled) prompt.focus();
+    if (!prompt.disabled) focusPrompt();
     if (item) prompt.scrollTop = 0;
     return true;
   } };
@@ -290,7 +297,7 @@ export function sessionStatus(session) {
 }
 
 function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts, economyMetrics }) {
-  const { el, status, heading, log, prompt, error, form, mode, show, setContext, showContext, showReview, sources, prefill, setPrompts } = conversation(h, octicon, false, resolveFacts);
+  const { el, focusPrompt, status, heading, log, prompt, error, form, mode, show, setContext, showContext, showReview, sources, prefill, setPrompts } = conversation(h, octicon, false, resolveFacts);
   const metrics = h("div", { class: "ccity-economy" });
   heading.after(metrics);
   let lot, id, source;
@@ -346,7 +353,7 @@ function simulatedTaskDialog({ h, octicon, world, sync, selected, resolveFacts, 
     log.replaceChildren(); mode(!!id);
     el.showModal();
     if (id) refresh();
-    prompt.focus();
+    focusPrompt();
     if (item) prompt.scrollTop = 0;
     return true;
   } };

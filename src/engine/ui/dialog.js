@@ -98,6 +98,20 @@ export function workDetails(h, octicon, authorFace, load) {
   return { meta, card, render };
 }
 
+// Keep in sync with the full-screen dialog rules in render/style.js.
+const PHONE = "(max-width: 640px)";
+const media = (node, query) => !!node.ownerDocument?.defaultView?.matchMedia?.(query).matches;
+export const phoneLayout = node => media(node, PHONE);
+// Focusing a text field on a touch screen raises the keyboard and zooms the page.
+export const touchScreen = node => phoneLayout(node) || media(node, "(pointer: coarse)");
+
+// Phones show dialogs full screen with a back button at the top, like GitHub Mobile.
+export function backBar(h, octicon, onBack, label = "Back") {
+  const button = h("button", { type: "button", class: "ccity-back", "aria-label": label }, octicon("chevron-left", "currentColor"), "Back");
+  button.addEventListener("click", onBack);
+  return { el: h("div", { class: "ccity-back-bar" }, button), button };
+}
+
 export function dialogForm({ h, octicon, tableHeader }, id, prefix, onCancel, onSubmit) {
   const about = h("p", { class: "ccity-is-about" });
   const close = h("button", { type: "button", "data-control": `${prefix}.dismiss`, class: "ccity-wf-x",
@@ -108,11 +122,12 @@ export function dialogForm({ h, octicon, tableHeader }, id, prefix, onCancel, on
   const submit = h("button", { type: "submit", "data-control": `${prefix}.submit`, class: "ccity-is-file" });
   const footer = h("div", { class: "ccity-is-actions" }, cancel, submit);
   const form = h("form", { class: "ccity-is-form", noValidate: true }, status, footer);
-  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, header.el, form);
+  const back = backBar(h, octicon, onCancel);
+  const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, back.el, header.el, form);
   close.addEventListener("click", onCancel);
   cancel.addEventListener("click", onCancel);
   form.addEventListener("submit", e => { e.preventDefault(); if (!submit.disabled) onSubmit(); });
-  return { el, header, about, close, form, status, footer, cancel, submit };
+  return { el, header, about, close, back: back.button, form, status, footer, cancel, submit };
 }
 
 export function dialogField(h, input, caption = "") {
@@ -193,7 +208,7 @@ function mergeState(item) {
   return "unavailable";
 }
 
-export function pullReview(h, prefix, submit, merge = null) {
+export function pullReview(h, octicon, prefix, submit, merge = null) {
   const open = h("button", { type: "button", "data-control": "pull.reviewChanges", "aria-haspopup": "dialog" });
   const mergeStatus = h("small", { id: `${prefix}-merge-status`, class: "ccity-merge-status", hidden: true });
   const mergeButton = h("button", { type: "button", "data-control": "pull.merge", "aria-describedby": mergeStatus.id, hidden: true });
@@ -208,7 +223,8 @@ export function pullReview(h, prefix, submit, merge = null) {
   const cancel = h("button", { type: "button" });
   const send = h("button", { type: "submit", "data-control": "pull.submit" });
   const editor = h("form", { noValidate: true }, input, help, footer, draft, status, h("div", { class: "ccity-review-actions" }, cancel, send));
-  const dialog = h("dialog", { "aria-labelledby": heading.id, closedby: "any" }, heading, editor);
+  const back = backBar(h, octicon, () => dialog.close());
+  const dialog = h("dialog", { "aria-labelledby": heading.id, closedby: "any" }, back.el, heading, editor);
   const timeline = createTimeline(h);
   timeline.el.hidden = false;
   const summary = h("summary", { id: `${prefix}-review-latest`, "aria-live": "polite" });
@@ -262,6 +278,10 @@ export function pullReview(h, prefix, submit, merge = null) {
   open.onclick = () => {
     if (!form.closest("dialog[open]") || form.hidden || open.hidden) return;
     clearError();
+    // Let touch players pick a verdict before the keyboard covers the choices.
+    const touch = touchScreen(dialog);
+    input.autofocus = !touch;
+    for (const radio of [comment, approve, changes]) radio.autofocus = touch && radio.checked;
     dialog.showModal();
   };
   cancel.onclick = () => dialog.close();
