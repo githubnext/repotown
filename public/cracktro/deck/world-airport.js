@@ -80,7 +80,9 @@ window.CracktroDeck.slide({
 
     // This seed puts a critical incident across the first weekly rotation.
     const checkpoints = [167, 167.25, 167.5, 167.75, 168, 168.5, 169.5, 169.75, 170.5];
+    let cancelWait;
     function advance(start = false) {
+      cancelWait?.();
       busy(true);
       if (start) log.textContent = "Advancing to the last hour of the first shift…";
       t.run(async (v, w) => {
@@ -95,7 +97,11 @@ window.CracktroDeck.slide({
             log.textContent = "The simulation stopped. Choose Reset to reload the airport.";
             return;
           }
-          await new Promise(resolve => requestAnimationFrame(resolve));
+          const ready = await new Promise(resolve => {
+            const frame = requestAnimationFrame(() => { cancelWait = undefined; resolve(true); });
+            cancelWait = () => { cancelAnimationFrame(frame); cancelWait = undefined; resolve(false); };
+          });
+          if (!ready) return;
         }
         if (w !== t.win()) return;
         v.select("airport");
@@ -127,6 +133,7 @@ window.CracktroDeck.slide({
       stateButtons: () => [inspect, owner],
       restoreOverview: () => t.run(v => v.closeInspector()),
       enter() { busy(true); log.textContent = "Loading the airport…"; },
+      leave() { cancelWait?.(); },
       notes: "The deployment airport is implemented. Production and on-call coverage are experimental. This synthetic town starts with a successful deployment and two developers in a weekly rotation. Seed 546 and fixed storm weather put a simulated outage just before the first handoff. Step through detection, acknowledgement, transfer, emergency fix and verified recovery. The error budget uses delayed observations, not cumulative metrics. Reset repeats the run.",
     });
     out.el.classList.add("s-world-airport");

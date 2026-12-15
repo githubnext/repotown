@@ -280,10 +280,26 @@ window.CracktroDeck.slide({
       perf.setAttribute("aria-label", `Median wall time to advance 30 simulated minutes and census 64 residents: ${ms == null ? "not measured yet" : `${ms.toFixed(0)} milliseconds`}. Longest single engine call: ${st.peak ? `${st.peak.toFixed(0)} milliseconds` : "not measured yet"}. Median frame time: ${st.frame ? `${st.frame.toFixed(0)} milliseconds` : "not measured yet"}.`);
       drawArea(); drawLines();
     }
-    const frameTime = w => new Promise(res => {
+    const pendingSamples = new Set();
+    const cancelFrameTime = () => { for (const cancel of pendingSamples) cancel(); };
+    const frameTime = w => new Promise(resolve => {
       const times = [];
-      const f = ts => { times.push(ts); if (times.length < 31) w.requestAnimationFrame(f); else res(median(times.slice(1).map((x, i) => x - times[i]))); };
-      w.requestAnimationFrame(f);
+      const cancelAnimationFrame = w.cancelAnimationFrame.bind(w);
+      let frame = w.requestAnimationFrame(sample);
+      const cancel = () => {
+        cancelAnimationFrame(frame);
+        pendingSamples.delete(cancel);
+        resolve(null);
+      };
+      pendingSamples.add(cancel);
+      function sample(ts) {
+        times.push(ts);
+        if (times.length < 31) frame = w.requestAnimationFrame(sample);
+        else {
+          pendingSamples.delete(cancel);
+          resolve(median(times.slice(1).map((x, i) => x - times[i])));
+        }
+      }
     });
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const still = () => window.CracktroDeck.reducedMotion?.() || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -307,14 +323,17 @@ window.CracktroDeck.slide({
         }
         if (g !== gen) return;
         const now = live.v.world.playbooks.snapshot().now;
-        st.frame = await frameTime(live.w);
+        const frame = await frameTime(live.w);
         if (g !== gen) return;
+        st.frame = frame;
         render(now);
         const r = st.series[st.series.length - 1];
         const busiest = ACTIVITY_BANDS.filter(b => b.key !== "idle").sort((a, b) => r[b.key] - r[a.key])[0];
         say.textContent = `${clock(now)}: ${st.opened} PRs opened, ${st.merged} merged; busiest: ${busiest.label} (${r[busiest.key]}).` +
           (cut ? " Paused to keep the deck responsive; press again to continue." : st.why ? ` Top idle reason: “${st.why[0]}” (${st.why[1]}).` : "");
-      } finally { busy = false; sync(); }
+      } finally {
+        if (g === gen) { busy = false; sync(); }
+      }
     }
     const b2 = button("2 hours", "play", { "aria-label": "Advance the paused clock by two simulated working hours, sampling every 30 minutes", onclick: () => run(2) });
     const bd = button("1 day", "play", { "aria-label": "Advance the paused clock by one simulated working day, sampling every 30 minutes", onclick: () => run(8) });
@@ -330,14 +349,16 @@ window.CracktroDeck.slide({
 
     function start() {
       const g = ++gen;
+      cancelFrameTime();
       busy = false; st = blank(); render(null); sync();
       say.textContent = "Loading 64 residents…";
       t.run((v, w) => ({ v, w })).then(async live => {
         if (g !== gen || !live) return;
         counters(live.v, live.w);
         st.series.length = 0;
-        st.frame = await frameTime(live.w);
+        const frame = await frameTime(live.w);
         if (g !== gen) return;
+        st.frame = frame;
         render(live.v.world.playbooks.snapshot().now);
         say.textContent = "Monday 09:00, nobody has claimed work yet. Advance the clock.";
       });
@@ -357,7 +378,7 @@ window.CracktroDeck.slide({
       ],
       towns: [t],
       enter: start,
-      leave: () => { gen++; },
+      leave() { gen++; cancelFrameTime(); },
       notes: "One synthetic town, demo/commons, with 64 residents, the most a RepoTown town accepts. A seeded generator gives them six playbook mixes: 18 builders hold the starter Code and Repair playbooks, 12 reviewers only Review, 12 generalists Code, Review and Repair, 10 agent supervisors Delegate and Review, 6 triagers Triage and Repair, and 6 newcomers only Code with learning proficiency. Each resident also gets their own skills across six domains, a team, risk aversion and sometimes an affinity. The backlog is 90 open issues and 12 open pull requests, a quarter of them with failing checks. The clock is paused; the buttons advance it in 30-minute steps during working hours and skip nights and weekends. After every step the slide asks the playbook board what each resident is doing and stacks the counts: coding, reviewing, repair or triage, steering agents, waiting on CI or an agent session, in the daily briefing, or idle. The second chart follows pull requests opened, merged and still open. The bottom line measures how long the engine takes per simulated half hour and the frame time with 64 residents on screen. Everything here is simulated by RepoTown's models; it is an environment for asking questions about programmable developer communities, not a measurement of a real community.",
     });
     out.el.classList.add("s-com-population");

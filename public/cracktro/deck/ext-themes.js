@@ -145,7 +145,7 @@ window.CracktroDeck.slide({
     const needsWith = () => { if (withExt()) return false; say("This town has no extension: press With extension first.", "bad"); return true; };
 
     // The product's own palette module: the same tone resolution and contrast maths the viewer uses.
-    const paletteP = import(new URL("../engine/modules/render/palette.js", location.href).href);
+    const paletteP = import("../../engine/modules/render/palette.js");
 
     // Installs a manifest into the running town and reports acceptance or the validator's exact message.
     let trial = null;
