@@ -39,8 +39,9 @@ export function overflow(ctx) {
   return null;
 }
 
+// Any red required check needs a new push, including an unexplained flake nobody reran.
 export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || e.requireCI !== false) ||
-  p.failedCheck && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
+  (p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
 
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
@@ -99,11 +100,13 @@ function price(ctx, d, binding, rule, p, preference) {
   const expectedMinutes100 = delay + (agent ? 100 * (steering.brief + steering.verify) + (60 + steering.answering) * steering.clarify :
     100 * (60 + overhead + (estimate?.extra ?? 0) + (review || action === "repair" ? 432 * p.conflicts : 0)) + work * size);
   const author = review && p.author ? developer(config, p.author) : null;
+  // Authors and sponsors usually address feedback on their own pull requests.
+  const owns = action === "repair" && (d.id === p.author || d.id === p.sponsor);
   const parts = {
     base: binding.priority ?? rule.priority,
     preference: quantile(model.preferenceOffset, draw(100, ...key, "preference")),
     affinity: d.affinity[p.domain] ?? 0,
-    relationship: !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0,
+    relationship: owns ? 4 : !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0,
     urgency: triage ? 0 : URGENCY[p.priority],
     risk: review ? -d.riskAversion * (size - 1 + (p.conflicts ? 2 : 0)) : 0,
     switching: agent && assigned(ctx, d.id) ? -d.switchCost : 0,

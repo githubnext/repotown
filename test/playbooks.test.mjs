@@ -8,7 +8,7 @@ import { EXAMPLES } from "../src/engine/playbooks/examples.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
 import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
-import { burst, changeHistory, faultTickets } from "../src/engine/playbooks/quality.js";
+import { burst, changeHistory, defectLedger, faultTickets, revise, suites } from "../src/engine/playbooks/quality.js";
 import { workDetails } from "../src/engine/playbooks/table.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
@@ -1417,6 +1417,34 @@ test("a failed PR stays red until an assigned investigator requests a single sam
     }
     assert.deepEqual(json(copy.playbooks.snapshot()), json(replay.playbooks.snapshot()));
   }
+});
+
+test("an assigned repairer pushes a new head to a PR left red by an unexplained flake", () => {
+  const options = { ...game({ flakePercent: 50 }), seed: 2 };
+  const w = C.createWorld(data({ runs, pulls: [{ id: "p", author: "copilot", health: 100, work: { regions: ["x"] } }] }), options);
+  w.playbooks.enable(review, ["mona"]);
+  ticks(w, 30);
+  assert.equal(w.resolve("p").checks, "failure");
+  assert.equal(w.playbooks.inspect("p").failedCheck, undefined);
+  const head = w.playbooks.inspect("p").head;
+  w.playbooks.enable(short(repair, 2), ["ducky"]);
+  for (let i = 0; i < 400 && !w.playbooks.snapshot().stats.repairs; i++) w.step();
+  assert.equal(w.playbooks.snapshot().stats.repairs, 1);
+  assert.notEqual(w.playbooks.inspect("p").head, head);
+  assert.equal(w.resolve("p").checks, "pending");
+  assert.equal(w.playbooks.snapshot().stats.retries, 0);
+  conserved(w.playbooks);
+});
+
+test("only the most recent fixer, the author and the sponsor are excluded from review", () => {
+  const ctx = { seed: 1, ledger: defectLedger(), suites: suites({ coverage: {} }), config: { burstStrengthPercent: 50 } };
+  const p = { key: "k", revision: 0, bugs: [], history: [], quality: 80, domain: "ui", author: "mona", sponsor: "cat",
+    contributors: ["mona", "cat"], votes: ["eve"], reviewers: ["eve"] };
+  revise(ctx, p, { id: "ducky", skills: { ui: 90 } });
+  assert.deepEqual(p.contributors, ["mona", "cat", "ducky"]);
+  revise(ctx, p, { id: "eve", skills: { ui: 90 } });
+  assert.deepEqual(p.contributors, ["mona", "cat", "eve"]);
+  assert.deepEqual([p.votes, p.reviewers], [[], []]);
 });
 
 test("push checks use the latest merged tree, not PR checks or an earlier push", () => {
