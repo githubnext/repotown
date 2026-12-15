@@ -800,6 +800,50 @@ cityTest("the minimap starts collapsed and can be opened by players or options",
   assert.deepEqual(configured, [false, false, true]);
 });
 
+cityTest("tutorial framing centers the town and its targets beside the visible minimap", async ({ evaluate }) => {
+  const result = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:40px;top:0;width:800px;height:600px;transform:scale(.75)";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "demo/tutorial", issues: [{ id: "one" }, { id: "two" }] },
+      { motion: false, minimap: { open: true } });
+    try {
+      await frames2();
+      const canvas = v.el.querySelector(".ccity-gl"), panel = v.el.querySelector(".ccity-minimap");
+      const rect = canvas.getBoundingClientRect();
+      const free = (panel.getBoundingClientRect().left - rect.left) * canvas.clientWidth / rect.width;
+      const hall = () => v.locate("branch").x;
+      // The hall's distance from the town center in world units is independent of zoom.
+      const offset = w => (hall() - w / 2) / v.camera().zoom;
+      const initial = offset(free);
+      v.minimap(false);
+      const full = offset(canvas.clientWidth);
+      v.minimap(true);
+      const reopened = offset(free);
+      v.focus("branch");
+      const focused = hall(), camera = v.camera();
+      v.minimap(false);
+      const preserved = v.camera();
+      v.minimap(true);
+      v.fitEntities(["branch"]);
+      const group = hall();
+      v.fit();
+      const fitted = offset(free);
+      box.style.width = "500px";
+      await frames2();
+      return { initial, full, reopened, focused, camera, preserved, group, fitted, free,
+        hidden: panel.hidden, narrow: offset(canvas.clientWidth) };
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  for (const key of ["initial", "reopened", "fitted", "narrow"]) {
+    assert.ok(Math.abs(result[key] - result.full) < 0.01, `${key} centers the town in the available width`);
+  }
+  assert.ok(result.hidden);
+  assert.ok(Math.abs(result.focused - result.free / 2) < 1);
+  assert.ok(Math.abs(result.group - result.free / 2) < 1);
+  assert.deepEqual(result.preserved, result.camera, "toggling the map does not reset a custom camera");
+});
+
 cityTest("the minimap switches data layers, recentres the camera and selects buildings", async ({ send, evaluate }) => {
   await evaluate(`town.viewer.minimap(true); town.viewer.minimapLayer("status"); frames2()`);
   const panel = await evaluate(`(() => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();

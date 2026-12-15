@@ -2698,6 +2698,10 @@ on the same machine and browser.
 
 The minimap starts collapsed when entering a world. Click **Map** or press
 **N** to expand it; pass `minimap: { open: true }` to start expanded.
+When the panel is visible, the initial view, `fit()`, `fitEntities()` and
+`focus()` center their subjects in the space to its left. In a viewer that
+starts with the map expanded, toggling it also reframes the fitted town
+unless the player has moved the camera.
 
 The **Map** panel in the HUD's bottom-right corner draws the whole city as a
 flat 2D plan, north up with the river along the top. Its height follows the
