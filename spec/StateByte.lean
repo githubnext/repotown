@@ -137,4 +137,28 @@ theorem simulation {m : Machine} {a b : Config} {r : Row} {e f : Event}
     | literal => simp [Row.apply, w]
     | capture => simpa [Row.apply, w] using captures k t w ht
 
+-- A completed search must include the initial state and cover each successor
+-- up to the observations used by this model, not just up to control state.
+def Closed (m : Machine) (visited : Config → Prop) : Prop :=
+  visited m.initial ∧ ∀ a e b, visited a → Step m a e b → ∃ d, visited d ∧ Agree m b d
+
+theorem coverage {m : Machine} {visited : Config → Prop} (closed : Closed m visited)
+    {c : Config} (path : Reachable m c) : ∃ d, visited d ∧ Agree m c d := by
+  induction path with
+  | start => exact ⟨_, closed.1, rfl, fun _ _ _ => Iff.rfl⟩
+  | @next a e b _ step ih =>
+    obtain ⟨v, hv, agree⟩ := ih
+    obtain ⟨r, hr, enabled, rfl⟩ := step
+    obtain ⟨ev, same⟩ := simulation agree hr enabled (f := e) rfl enabled.2.1
+      (fun _ _ _ _ => Iff.rfl)
+    obtain ⟨d, hd, next⟩ := closed.2 v e (r.apply v e) hv ⟨r, hr, ev, rfl⟩
+    exact ⟨d, hd, same.1.trans next.1, fun k t h => (same.2 k t h).trans (next.2 k t h)⟩
+
+theorem checkedSafety {m : Machine} {visited : Config → Prop} (closed : Closed m visited)
+    (checked : ∀ d, visited d → ∀ p ∈ m.never, ¬ p.holds d) : Safe m := by
+  intro c path p hp bad
+  obtain ⟨d, hd, agree⟩ := coverage closed path
+  exact checked d hd p hp ((patternAgreement agree p
+    (fun _ _ ht => Or.inr ⟨p, List.mem_append_left _ hp, ht⟩)).mp bad)
+
 end StateByte

@@ -170,11 +170,12 @@ test("a fractional goal cannot round to an integer witness during JSON parsing",
 });
 
 test("raw JSON errors point at the exact duplicate or rounded value", () => {
-  const bad = run(["--json", "-"], JSON.stringify(gate).replace('"when":{"approved":true}', '"when":{"approved":false,"\\u0061pproved":true}'));
+  const bad = run(["--json", "-"], JSON.stringify(gate).replace('"when":{"approved":true}', '"when":{"approved":false,\r\n"\\u0061pproved":true}'));
   assert.equal(bad.status, 1);
   const [failure] = JSON.parse(bad.stdout);
   assert.match(failure.error, /Duplicate JSON key 'approved'/);
   assert.equal(failure.pointer, "/transitions/5/when/approved");
+  assert.equal(failure.errorLine, 2);
   assert.throws(() => readModel('{"a~/b":[[],{"value":1e-400}]}'), { pointer: "/a~0~1b/1/value" });
 });
 
@@ -204,6 +205,7 @@ test("partitions are checked after guards, with a concrete gap or overlap after 
     assert.equal(result.status, 1);
     const [failure] = JSON.parse(result.stdout);
     assert.equal(failure.pointer, pointer);
+    assert.match(failure.error, /\/transitions\/3 ends at \d+, \/transitions\/2 starts at 80/);
     assert.deepEqual(failure.example, { event: "score", input });
     assert.deepEqual(failure.trace.map(s => s.event), [null, "toggle"]);
   }

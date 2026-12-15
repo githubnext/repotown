@@ -221,8 +221,12 @@ it does not expand variable combinations. `--json` instead emits an array:
   Each witness has `pointer`, `goal` and `trace`.
 - `ok: false` includes `error`, a `pointer` within the input object (empty
   for the root) and a `trace` when there is a path to the problem. An
-  unreachable goal has no path. A gap or overlap includes an `example`
-  with `event` and `input` to try **after** the trace. Any failure makes the command exit nonzero.
+  unreachable goal has no path. For duplicate keys and rounded fractions,
+  `errorLine` locates the token while `line` still locates the model.
+  A gap or overlap reports the adjacent bounds and an `example` with
+  `event` and `input` to try **after** the trace. Check both rows: the
+  pointer alone cannot tell which bound the policy intended. Any failure
+  makes the command exit nonzero.
 - A trace starts with `event: null`, `pointer: "/start"` and the initial
   `config`. Later steps name the event, its `input` if any, the zero-based rule pointer and
   show the resulting configuration. Shortest means fewest events, not time.
@@ -273,6 +277,8 @@ events and unused rows. The export shares the checker's cell construction.
 validated, normalized rows. It proves frame and shared-capture laws,
 determinism given unique enabled rows, interval cut agreement and a
 simulation step when a representative preserves all receiving tests.
+It also proves that checking `never` on a set containing the start and
+closed under successors up to test agreement implies safety.
 It does not verify the JSON parser, JavaScript implementation or exporter.
 
 ## Playbook machines

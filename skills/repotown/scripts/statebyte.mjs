@@ -202,16 +202,18 @@ function partition(event, rows, domain, node) {
     if (rows.length > 1) throw new MachineError(rows[1].pointer, `Ambiguous '${event}'; ${rows[0].pointer} also applies`, node);
     return;
   }
-  function gap(input) {
-    throw new MachineError(`/inputs/${event}`, `No '${event}' row for input ${input} in '${node.config.state}'; check inclusive ranges after when filtering`, node, { event, input });
-  }
   let previous;
+  function gap(input, following = undefined) {
+    const left = previous ? `${previous.pointer} ends at ${previous.range.max}` : `domain starts at ${domain.min}`;
+    const right = following ? `${following.pointer} starts at ${following.range.min}` : `domain ends at ${domain.max}`;
+    throw new MachineError(`/inputs/${event}`, `No '${event}' row for input ${input} in '${node.config.state}'; ${left}, ${right}`, node, { event, input });
+  }
   for (const row of rows.toSorted((a, b) => a.range.min - b.range.min)) {
     const input = row.range.min;
     if (previous && input <= previous.range.max)
-      throw new MachineError(row.pointer, `Ambiguous '${event}' for input ${input}; ${previous.pointer} also applies`, node, { event, input });
+      throw new MachineError(row.pointer, `Ambiguous '${event}' for input ${input}; ${previous.pointer} ends at ${previous.range.max}, ${row.pointer} starts at ${input}`, node, { event, input });
     const next = previous ? previous.range.max + 1 : domain.min;
-    if (input > next) gap(next);
+    if (input > next) gap(next, row);
     previous = row;
   }
   if (previous.range.max < domain.max) gap(previous.range.max + 1);
@@ -384,8 +386,13 @@ export function readModel(source) {
   // JSON.parse can silently overwrite a guard or round a fraction to an integer.
   const stack = [];
   let path = "";
+  function malformed(index, message) {
+    const lineOffset = source.slice(0, index).split(/\r\n?|\n/).length - 1;
+    throw Object.assign(new MachineError(path, message), { lineOffset });
+  }
   const tokens = /"(?:[^"\\]|\\.)*"\s*:?|[{}[\],]|-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?/g;
-  for (const [token, whole, fraction = "", exponent = "0"] of source.matchAll(tokens)) {
+  for (const match of source.matchAll(tokens)) {
+    const [token, whole, fraction = "", exponent = "0"] = match;
     const parent = stack.at(-1);
     if (token === "{") stack.push({ path, keys: new Set() });
     else if (token === "[") {
@@ -396,12 +403,12 @@ export function readModel(source) {
     else if (token.endsWith(":")) {
       const key = JSON.parse(token.slice(0, -1));
       path = child(parent.path, key);
-      if (parent.keys.has(key)) throw new MachineError(path, `Duplicate JSON key '${key}'`);
+      if (parent.keys.has(key)) malformed(match.index, `Duplicate JSON key '${key}'`);
       parent.keys.add(key);
     } else if (whole && Number.isSafeInteger(Number(token))) {
       const places = fraction.length - Number(exponent);
       if (places > 0 && /[1-9]/.test((whole + fraction).slice(-places)))
-        throw new MachineError(path, `Expected an exact integer; ${token} would round to ${Number(token)}`);
+        malformed(match.index, `Expected an exact integer; ${token} would round to ${Number(token)}`);
     }
   }
   return model;
@@ -432,9 +439,10 @@ function main() {
   function failure(file, line, error) {
     process.exitCode = 1;
     const { pointer, trace } = error instanceof MachineError ? error : { pointer: "", trace: null };
-    results.push({ file, line, ok: false, pointer, error: error.message, trace, example: error.example });
+    const errorLine = error.lineOffset === undefined ? undefined : line + error.lineOffset;
+    results.push({ file, line, ok: false, pointer, error: error.message, trace, example: error.example, errorLine });
     if (!values.json) {
-      console.error(`${file}:${line}${pointer ? ` ${pointer}` : ""}: ${error.message}`);
+      console.error(`${file}:${errorLine ?? line}${pointer ? ` ${pointer}` : ""}: ${error.message}`);
       if (trace) console.error(`  ${pathText(trace)}`);
     }
   }
