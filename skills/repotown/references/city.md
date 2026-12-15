@@ -40,6 +40,10 @@ and **Audio** for music and sound. Search settings across all available tabs
 in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
+Turn off **Preferences → Show issue labels** to hide the Labels section when
+filing or editing issues. The browser remembers this choice. Hiding the picker
+doesn't change assigned labels or template defaults. Embeds can call
+`viewer.setIssueLabelsVisible(false)` to hide it or pass `true` to show it.
 Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
@@ -538,9 +542,10 @@ merges it. In the other lessons Mona reviews and merges it herself.
 Select **Show instructions** or the level button for directions. Close the
 dialog with **Close** or `Esc`; it never performs the task. Choose an outlined
 tile or press `B` to open the issue draft. Review or edit its description,
-choose **Assign to Agent** under **Assignee**, then **File issue**. If you
-already filed it, select its plot and press `Enter` to assign it, then
-**Save issue**. Nothing is sent to GitHub.
+choose **Copilot** under **Assignee**, then **File issue**. If you
+already filed it, select its plot and press `Enter` (`Return` on Mac) to
+edit it. Choose **Copilot** under **Assignee**, then **Save issue**.
+Nothing is sent to GitHub.
 
 1. **Draw a paddle** (`?level=poem-generator`). Start the TownByte game
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
@@ -577,8 +582,10 @@ that workflow has run or that its output was reviewed. Simulated workflow
 runs produce their configured safe outputs rather than interpreting the
 prompt or checking the game contents.
 
-When the pull request merges, the issue closes. Finishing the lesson triggers
-confetti (a static message with reduced motion). Follow **Next** or select
+When the pull request merges, the issue closes. Finishing the lesson saves
+progress immediately. Confetti waits until you close any open dialog, such as
+Town Hall or the Pages preview. With reduced motion, only the completion
+message appears. Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
 the selected lessons. Existing `?level=` links still work. Only the current level's task
@@ -1605,11 +1612,13 @@ The world adds:
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.
 
-  In a local simulation, review a PR from Simulator, Files or Details.
-  **Approve** records a verdict, not a merge. In player-review lessons it
-  asks Mona to merge the assigned PR. **Request changes** blocks that merge
-  until approval; **Comment** leaves the verdict alone. Drafts accept only
-  comments. The PR timeline retains the last 12 entries, including review text.
+  In a local simulation, select **Review changes** from Simulator, Files or
+  Details. Choose a verdict, write feedback (optional for **Approve**) and
+  select **Submit review**. **Comment** is the default and leaves the verdict
+  alone. Drafts accept only comments. **Approve** records a verdict, not a
+  merge. In player-review lessons it asks Mona to merge the assigned PR.
+  **Request changes** blocks that merge until approval. The PR timeline
+  retains the last 12 entries, including review text.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
   unknown id, returns `false` when the dependency is already healthy and emits
@@ -1913,10 +1922,9 @@ to its district as usual.
 Click an issue's centred plot (or press `Enter` on it, or activate it in the building list)
 to open its crafting table, headed by the issue title and state. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
-In a local simulation, **Assign to Agent** selects Copilot in the issue
-draft. From the open issue's inspector it opens the same draft for review.
-Only **File issue** or **Save issue** confirms the assignment; **Cancel**
-discards it.
+To give an open issue to Copilot in a local simulation, choose **Copilot**
+under **Assignee** in the new or existing issue draft. **File issue** or
+**Save issue** confirms the assignment; **Cancel** discards it.
 The timeline below the description shows recent edits and comments. Under
 **Add a comment**, write up to 4,000 characters of Markdown, then select
 **Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the
@@ -1975,12 +1983,14 @@ Assigning an open issue to an [engine](#crafting-table) summons that
 engine's coding agent. The issue can be filed with the
 assignee, edited to assign it, or a data update can assign it. Issues that are already assigned in
 the data the world starts from summon no one.
+Filing or editing an issue records assignee changes in its timeline, including
+unassignments; assigning through an NPC playbook records them there too.
 
 The coding agent is a person the simulation adds, such as
 `{ avatar: "copilot", label: "Copilot coding agent", visits: [issueId], script: "coder" }`.
 It is drawn with its engine's badge and runs the built-in `coder` script:
 
-1. It walks from the central plaza to the issue's plot and sits on it: it is
+1. It walks out of Town Hall to the issue's plot and sits on it: it is
    now the agent working on that task, drawn on a cushion in the middle of the
    tile. The issue's tooltip names it, and its own tooltip names the issue.
 2. From its seat, it thinks and opens a small draft when it starts editing.
@@ -1988,11 +1998,13 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
    the branch, resizing the same draft and emitting `pull:edited` with
    `{ id, by, size }`. Main stays unchanged until merge. The pull request
    takes the issue's title, and its health is drawn from the engine's quality.
+   Copilot's `copilot-coding.json` playbook definition supplies a brief
+   Markdown description.
    When the issue is `about` a feature, or one of that feature's floors, the
    pull request becomes a new floor of that feature. Otherwise it stands on the
    free lot nearest the plot.
 3. It writes tests, builds, runs automated tests and marks the pull request ready for review, still seated.
-4. It stands up, walks back to the plaza and leaves the city.
+4. It stands up and walks back inside Town Hall before disappearing.
 
 If the issue is closed, removed or reassigned, the agent stops work. Any
 existing draft keeps its last edit and the agent does not mark it ready.

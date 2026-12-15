@@ -1267,6 +1267,7 @@ test("an issue assigned to a coding agent summons its NPC, who opens a draft pul
   run(world, 1);
   assert.equal(world.model.people.length, 2, "issues assigned in the initial data summon no one");
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
+  assert.deepEqual(world.model.byId.get(id).timeline.map(e => e.text), ["Mona opened this issue", "Mona assigned Copilot"]);
   run(world, 0.1);
   const agent = world.model.people.find(p => p.avatar === "copilot");
   assert.deepEqual([agent.label, agent.visits, agent.script], ["Copilot coding agent", [id], "coder"]);
@@ -1276,6 +1277,8 @@ test("an issue assigned to a coding agent summons its NPC, who opens a draft pul
   run(world, 40);
   const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === id);
   assert.deepEqual([pr.label, pr.state, pr.author], ["Add dark mode", "open", "copilot"], "it built a pull request that closes the issue and marked it ready");
+  assert.equal(pr.body, "**I'm working on this issue.**");
+  assert.equal(C.createWorld(C.toState(world.model)).model.byId.get(pr.id).body, pr.body);
   const lot = world.plan.lots.get(pr.id), plot = world.plan.lots.get(id);
   assert.ok(Math.max(Math.abs(lot.bx - plot.bx), Math.abs(lot.bz - plot.bz)) <= 1, "the pull request stands beside the issue's plot");
   assert.equal(world.model.byId.has(agent.id), false, "the agent left");
@@ -1300,11 +1303,14 @@ test("guidance affects only the running Copilot factory job", () => {
     ["Tests: Add regression tests", "Tests: changes"]);
 });
 
-test("a coding agent sits on its issue's plot while it works, then stands up and walks home", () => {
+test("a coding agent walks out of Town Hall, works seated on its issue and walks back inside", () => {
   const world = C.createWorld(state(), { seed: 4, economy: false });
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
-  run(world, 0.1);
+  world.step();
   const agentId = world.model.people.find(p => p.script === "coder").id, npc = () => world.npc(agentId), plot = world.plan.lots.get(id);
+  const hall = world.plan.lots.get(C.HALL);
+  assert.deepEqual([npc().px, npc().pz, npc().target], [hall.x, hall.z, id]);
+  assert.ok(npc().walking && npc().x !== hall.x, "it steps out of Town Hall toward the issue");
   const construction = [];
   for (const event of ["pull:built", "pull:edited", "pull:ready"]) world.on(event, ({ id: pullId }) => {
     const pr = world.resolve(pullId);
@@ -1316,7 +1322,7 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
   assert.deepEqual([npc().x, npc().z, npc().lot, npc().walking], [plot.x, plot.z, id, false], "in the middle of the tile");
   assert.equal(world.snapshot().npcs.find(n => n.id === agentId).seated, id);
   const phases = [];
-  for (let i = 0; i < 8 * 30; i++) {
+  for (let i = 0; i < 8 * 30 && npc().seated; i++) {
     world.step();
     const phase = npc()?.memory.phase;
     if (phase && phase !== phases.at(-1)) phases.push(phase);
@@ -1330,8 +1336,11 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
   assert.ok(edit.size > 0 && edit.height > start.height);
   assert.equal(ready.height, edit.height);
   assert.equal(world.model.entities.find(e => e.kind === "pull" && e.closes === id)?.state, "open");
-  assert.ok(!npc() || npc().seated === null, "it stood up to leave");
-  run(world, 40);
+  assert.deepEqual([npc().seated, npc().walking, npc().target], [null, true, C.HALL]);
+  for (let i = 0; i < 30 * 20 && npc().walking; i++) world.step();
+  assert.deepEqual([npc().lot, npc().x, npc().z, npc().seated], [C.HALL, hall.x, hall.z, null]);
+  assert.notEqual(npc().px, hall.x, "it walks the last step inside before leaving");
+  world.step();
   assert.equal(world.npc(agentId), null, "and left the city");
   assert.deepEqual(world.errors, []);
 });
@@ -1405,6 +1414,7 @@ test("assigning an existing issue to an engine summons one coding agent, who bui
   run(world, 40);
   const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === "i2");
   assert.deepEqual([pr.feature, pr.author], ["f", "claude"]);
+  assert.equal(pr.body, "", "other engines do not inherit Copilot's description");
   assert.equal(world.model.people.some(p => p.script === "coder"), false);
   assert.throws(() => world.code("i1", "octocat"), /producer/);
   assert.throws(() => world.code("nope"), /unknown issue/);
@@ -1527,6 +1537,19 @@ test("PR feedback survives save and comments leave the review verdict alone", ()
   assert.deepEqual(verdicts, ["changes", "approved"]);
   assert.deepEqual(saved.timeline.map(entry => entry.body), [comments[0], feedback, comments[1], "Looks good."]);
   assert.deepEqual([saved.review, saved.checks, saved.state], ["approved", "failure", "open"]);
+});
+
+test("issue assignments and removals appear once in the saved timeline", () => {
+  const world = C.createWorld({ issues: [{ id: "i" }] }, { seed: 1 });
+  world.editIssue("i", { assignee: "copilot" }, "Mona");
+  world.editIssue("i", { assignee: "copilot" }, "Mona");
+  world.editIssue("i", { assignee: "ducky", title: "New title" }, "Mona");
+  world.editIssue("i", { assignee: "" }, "Mona");
+  const saved = C.createWorld(C.toState(world.model));
+  assert.deepEqual(saved.model.byId.get("i").timeline.map(e => e.text), [
+    "Mona assigned Copilot", "Mona edited this issue (title)", "Mona unassigned Copilot",
+    "Mona assigned Ducky", "Mona unassigned Ducky",
+  ]);
 });
 
 test("issue comments keep Markdown in saved activity and fire issue_comment without editing the issue", () => {

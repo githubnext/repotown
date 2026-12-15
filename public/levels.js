@@ -1,6 +1,7 @@
 import RepoTown from "./engine/city.js";
 import { lotAt } from "./engine/modules/layout.js";
 import { deploysPages } from "./engine/modules/actions.js";
+import { keyLabel } from "./engine/modules/dom.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
@@ -52,11 +53,27 @@ export const levels = catalog.contributes.map(({ id, point, level }) => {
   return definition;
 });
 
+// Keep the running world's configuration and attempt intact. Validate the entire
+// edit before changing any lesson, including those reached via hash navigation.
+export function updateTutorialCopy(campaign, next) {
+  const structure = data => JSON.stringify(data, (key, value) => key === "level"
+    ? { ...value, goal: undefined, brief: undefined, changes: undefined, reviewCriteria: undefined } : value);
+  if (structure(next) !== structure(catalog)) throw new Error("Campaign structure changed; use a page reload.");
+  const text = value => typeof value === "string" && value.trim().length > 0;
+  const copy = next.contributes.map(({ id, level: { goal, brief, changes, reviewCriteria } }) => {
+    if (![goal, brief, changes].every(text) || reviewCriteria !== undefined &&
+        !(Array.isArray(reviewCriteria) && reviewCriteria.every(text))) throw new Error(`Invalid lesson text for ${id}`);
+    return { goal, brief, changes, reviewCriteria };
+  });
+  campaign.forEach((level, index) => Object.assign(level, copy[index]));
+}
+
 /** Run one attempt independently of the saved completion count, including on replays.
  * @param {ReturnType<typeof createLevels>[number]} level
  */
 export function playLevel(level, world, refresh) {
   let index = -1, lot, issue, agentId, pull, reviewing = false;
+  const enter = keyLabel("Enter");
   const step = () => level.events[index];
   const pages = level.pages;
   const canBuild = tile => !issue && (step() === "tile" || step() === "task") && tile?.district === "issue";
@@ -150,7 +167,7 @@ export function playLevel(level, world, refresh) {
     if (step() === "tile" || step() === "task") {
       const item = world.model.byId.get(issue);
       const draft = "Choose an outlined tile or press B to open the issue draft.";
-      const edit = "Select the issue plot and press Enter.";
+      const edit = `Select the issue plot and press ${enter}.`;
       if (item?.state === "closed") return {
         label: "Reopen the issue", title: item.label, text: level.brief, hint: edit,
         directions: "Choose Reopen issue. If Copilot is still assigned, reopening starts the task again.",
@@ -158,7 +175,7 @@ export function playLevel(level, world, refresh) {
       return {
         label: step() === "tile" ? "Choose a tile" : "Assign work to Copilot",
         title: item?.label ?? level.goal, text: level.brief, hint: item ? edit : draft,
-        directions: `Under Assignee, choose Assign to Agent to select Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
+        directions: `Under Assignee, choose Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
       };
     }
     if (!pull) return { label: "Copilot is working…" };
@@ -171,7 +188,7 @@ export function playLevel(level, world, refresh) {
       const run = world.model.byId.get(pages.id);
       if (run.state === "failure") return {
         label: "Retry Pages deployment", title: run.label, text: "The Pages workflow failed.",
-        hint: "Select the Actions factory and press Enter.", directions: "Choose Run workflow to try publishing again.",
+        hint: `Select the Actions factory and press ${enter}.`, directions: "Choose Run workflow to try publishing again.",
       };
       if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) return { label: "Deploying to GitHub Pages…" };
       return {
@@ -184,7 +201,7 @@ export function playLevel(level, world, refresh) {
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
       criteria: level.reviewCriteria,
-      hint: "Open the PR building beside the issue plot, or choose it from PRs and press Enter if needed.",
+      hint: `Open the PR building beside the issue plot, or choose it from PRs and press ${enter} if needed.`,
       directions: `${level.townbyte ? "Try Simulator and inspect Files. " : ""}Choose Review changes. If the change meets the goal, select Approve, then Submit review. Mona will merge it.`,
     };
   }

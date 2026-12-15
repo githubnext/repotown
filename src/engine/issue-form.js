@@ -39,14 +39,6 @@ function createIssueForm(env) {
   const timeline = createTimeline(h);
   const labels = createLabels(h, selected => { draft.labels = selected; render(); });
   const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = id; render(); });
-  const assign = h("button", { type: "button", "data-control": "issue.assignAgent", title: "Select Copilot as the assignee" },
-    octicon("copilot", "currentColor"), "Assign to Agent");
-  assign.addEventListener("click", selectAgent);
-  function selectAgent() {
-    draft.assignee = "copilot";
-    render();
-    submit.focus();
-  }
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
   const changeState = h("button", { type: "button", "data-control": "issue.state", class: "ccity-is-state" });
@@ -139,10 +131,7 @@ function createIssueForm(env) {
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
     renderState(issue);
     labels.render(offered(), draft.labels);
-    const offerAgent = env.canAssignAgent(issue) && draft.assignee !== "copilot";
-    assignee.render(offerAgent ? choices.filter(([id]) => id !== "copilot") : choices,
-      draft.assignee, ENGINE_NAMES[draft.assignee] || draft.assignee);
-    if (offerAgent) assignee.group.append(assign);
+    assignee.render(choices, draft.assignee, ENGINE_NAMES[draft.assignee] || draft.assignee);
     status.textContent = busy ? "Saving on GitHub\u2026" : error || (loading ? "Loading issue from GitHub\u2026" : loadError);
     status.classList.toggle("ccity-is-pending", busy || loading);
     submit.disabled = busy || loading || posting;
@@ -214,6 +203,9 @@ function createIssueForm(env) {
 
   const api = {
     el, dialog,
+    setLabelsVisible(visible) {
+      for (const node of labels.nodes) node.hidden = !visible;
+    },
     get isOpen() { return !el.hidden; },
     /** The id of the issue being edited, or null. */
     get editing() { return el.hidden ? null : editing; },
@@ -228,12 +220,11 @@ function createIssueForm(env) {
       return show(next, at, target || null);
     },
     /** Opens the permit to edit the issue id; returns false when it is not an issue or the world cannot edit issues. */
-    edit(id, assignAgent = false) {
+    edit(id) {
       const issue = world.model.byId.get(String(id));
       if (issue?.kind !== "issue" || (typeof world.editIssue !== "function" && !env.submit)) return false;
       editing = issue.id;
       show({ title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(world.model, issue.id) }, null, issue);
-      if (assignAgent && assign.isConnected) selectAgent();
       return true;
     },
     close(restore = true) {

@@ -2,7 +2,7 @@
 // (THEN). This module validates workflow specs, exports them as gh-aw markdown and simulates them inside a world.
 import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { planName, safeSlug } from "./safe-names.js";
-import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
+import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_NAMES, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { COST, DAY, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
@@ -941,7 +941,12 @@ function createRunner(host) {
   function publish(changes, event) {
     edit(state => {
       if (changes.has("branch")) state.branch.status = changes.get("branch").status;
-      for (const row of [...state.pulls, ...state.issues]) if (changes.has(row.id)) Object.assign(row, changes.get(row.id));
+      for (const row of [...state.pulls, ...state.issues]) if (changes.has(row.id)) {
+        const change = changes.get(row.id);
+        if (state.issues.includes(row) && Object.hasOwn(change, "assignee") && row.assignee !== change.assignee)
+          recordAssignment(row, row.assignee, change.assignee, event?.by);
+        Object.assign(row, change);
+      }
     });
     if (event) host.emit(event.type, event);
   }
@@ -1023,10 +1028,11 @@ function createRunner(host) {
    * feature the issue is about (an "about" flow to a feature, or to one of its floors); otherwise it stands on the
    * free lot nearest the issue's plot. Returns its id, or "".
    */
-  function code(issueId, producer, by = "", submission = null, baseFiles = null) {
+  function code(issueId, producer, by = "", submission = null, body = "", baseFiles = null) {
     const issue = host.model.byId.get(String(issueId));
     if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
     if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
+    body = issueBody(body, "code: body");
     if (issue.state !== "open" || issue.work?.unplaced || created >= MAX_CREATED) return "";
     const about = host.model.flows.filter(f => f.from === issue.id).map(f => host.model.byId.get(f.to));
     const feature = about.map(e => e?.kind === "feature" ? e : e?.kind === "pull" && e.feature ? host.model.byId.get(e.feature) : null)
@@ -1035,7 +1041,7 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${issue.id}-pr`);
-      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(feature ? { feature: feature.id } : {}),
+      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(body ? { body } : {}), ...(feature ? { feature: feature.id } : {}),
         ...(submission ? { state: "open", ...submission } :
           { state: "draft", size: 0, ...(baseFiles && { files: baseFiles }), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
       created++; own(id, "pull", state);
@@ -1076,6 +1082,11 @@ function createRunner(host) {
     const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     row.timeline = [...(row.timeline || []), { time, text: summary, ...(body ? { body } : {}) }].slice(-MAX_TIMELINE);
   }
+  function recordAssignment(row, previous, next, by) {
+    const actor = by || "Someone", name = id => ENGINE_NAMES[id] || AVATAR_NAMES[id] || id;
+    if (previous) recordActivity(row, `${actor} unassigned ${name(previous)}`);
+    if (next) recordActivity(row, `${actor} assigned ${name(next)}`);
+  }
   /**
    * Files a new open issue (see issues.js): a zoned plot is staked out in the issues district, linked to the building it is about
    * by a flow, and every agent factory on: issues fires. options.lot ({ bx, bz, slot }, see lotAt) stakes it on that
@@ -1089,6 +1100,7 @@ function createRunner(host) {
       id = uid(state, "issue");
       const row = { id, title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
       recordActivity(row, by ? `${by} opened this issue` : "Issue opened");
+      if (issue.assignee) recordAssignment(row, "", issue.assignee, by);
       state.issues.push(row);
       if (issue.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: id, to: issue.about, label: "about", active: true });
       own(id, "issue", state);
@@ -1156,10 +1168,12 @@ function createRunner(host) {
         state.flows = state.flows.filter(f => !(f.from === issue.id && f.label === "about"));
         if (next.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: issue.id, to: next.about, label: "about", active: true });
       }
-      const fields = changed.filter(k => k !== "state").map(k => k === "body" ? "description" : k);
+      const fields = changed.filter(k => k !== "state" && k !== "assignee").map(k => k === "body" ? "description" : k);
       const action = changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited";
       const reason = action === "closed" && patch.closeReason ? ` as ${patch.closeReason}` : "";
-      recordActivity(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
+      if (changed.includes("state") || fields.length)
+        recordActivity(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
+      if (changed.includes("assignee")) recordAssignment(o, was.assignee, next.assignee, by);
       say(state, `${by ? `${by} ${action}${reason}` : "Edited"}: ${next.title}`);
     });
     const { title, labels, assignee, about, state } = next;

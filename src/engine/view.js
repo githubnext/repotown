@@ -307,13 +307,11 @@ function view(container, input, options = {}, surface = {}) {
   // Clicking an issue's plot reopens the permit to edit it.
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
-  const canAssignAgent = issue => editingIssues && localActions() && features.people !== false && features.pulls !== false &&
-    (!issue || issue.state === "open" && !issue.work?.unplaced);
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
   const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
-    h, octicon, world, links: options.links, tableHeader, canAssignAgent,
+    h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
     postComment(id, body) {
@@ -2186,12 +2184,6 @@ function view(container, input, options = {}, surface = {}) {
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const work = e.kind === "pull" || e.kind === "issue";
-    const assign = e.kind === "issue" && h("button", { type: "button", "data-control": "issue.assignAgent",
-      class: "ccity-context-action", onclick() {
-        if (!canAssignAgent(world.model.byId.get(e.id))) return;
-        details.close();
-        permit.edit(e.id, true);
-      } }, octicon("copilot", "currentColor"), "Assign to Agent");
     const retry = e.kind === "run" && deploysPages(e.workflow) && !actionsTable && localActions() && h("button", {
       type: "button", "data-control": "run.dispatch", class: "ccity-context-action", onclick() {
         if (!localActions() || !world.dispatchRun(e.id)) { title.status.textContent = "The workflow cannot run right now."; return; }
@@ -2292,10 +2284,9 @@ function view(container, input, options = {}, surface = {}) {
       hall?.refresh();
       refreshWork?.();
       const controls = [];
-      if (assign && canAssignAgent(item) && item.assignee !== "copilot") controls.push(assign);
       if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
       inspectorActions.replaceChildren(...controls, ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
-      if (focused === assign || focused === retry) (focused.isConnected ? focused : close).focus({ preventScroll: true });
+      if (focused === retry) (focused.isConnected ? focused : close).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);
         (next ?? close).focus({ preventScroll: true });
@@ -3529,6 +3520,7 @@ function view(container, input, options = {}, surface = {}) {
      * false when filing is unavailable.
      */
     newIssue: ref => fileAbout(ref ?? null),
+    setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
     /** Opens the issue permit to edit an issue (an id or GitHub reference); returns false for other buildings or replicas. */
     editIssue: ref => { const e = resolveRef(model, ref); return editingIssues && e?.kind === "issue" && edit(e); },
     /** The id of the issue the permit is editing, or null. */

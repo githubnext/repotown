@@ -180,8 +180,8 @@ function read(entry, q) {
   switch (what) {
     case "levels":
     case "level": {
-      const { attempt = null, progress = [] } = entry.campaign?.() ?? {};
-      const rows = campaign.contributes.map(({ id, level }, index) => ({
+      const { attempt = null, progress = [], catalog = campaign } = entry.campaign?.() ?? {};
+      const rows = catalog.contributes.map(({ id, level }, index) => ({
         id, number: index + 1, goal: level.goal, requires: level.requires ?? [], metric: level.metric,
         progress: progress.find(row => row.id === id) ?? null,
       }));
@@ -191,9 +191,9 @@ function read(entry, q) {
       if (!ref) bad("level needs ref when no lesson is active");
       const row = rows.find(item => item.id === ref);
       if (!row) bad(`unknown level ${ref}`);
-      const { level } = campaign.contributes[row.number - 1];
+      const { level } = catalog.contributes[row.number - 1];
       const refs = level.townbyte;
-      const sources = refs && { base: campaign.sources[refs.base].join("\n"), head: campaign.sources[refs.head].join("\n") };
+      const sources = refs && { base: catalog.sources[refs.base].join("\n"), head: catalog.sources[refs.head].join("\n") };
       return structuredClone({ city: entry.id, ...row, level, sources, attempt: attempt?.id === ref ? attempt : null });
     }
     case "policyReport":

@@ -96,6 +96,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Show a fact on hover or keyboard focus | `tooltip.fields` | `field` widget with optional `target` |
 | Assemble a kind-specific details dialog | `dialog.views` | `view` with a `target` and ordered `rows` |
 | Arrange the issue permit and editor | `dialog.fields`, `dialog.timeline`, `dialog.labels`, `dialog.users`, `dialog.actions` | `dialog` with `target`, `control` and numeric `order` |
+| Arrange the [pull request review](#arrange-a-pull-request-review) | `dialog.fields`, `dialog.timeline`, `dialog.actions` | `dialog` with `target: "pull"`, `control` and numeric `order` |
 | Choose a next step from Clover, a result row or the inspector | `actions` | `action` with a title, host command and placements |
 | Set how players click town items | `interactions` | `interaction` with `itemClick`, `ctrlClick` or both |
 | Review source details above a new session prompt | `session.context` | `widget` of type `field` or `section` |
@@ -379,7 +380,8 @@ control. For example, move Music to the top and explain why it is silent:
 }
 ```
 
-Preferences contains `language` and `lighting`. Audio contains `sound`, `music` and
+Preferences contains `language`, `lighting` and `issueLabels` (the label picker
+in new and existing issues). Audio contains `sound`, `music` and
 `effects`. In Creative, `townHall` appears in Town and `features` controls
 the shared label, hint and order of the switches across Town, Work, Delivery
 and Agents. Search matches tab names, labels and hints
@@ -858,8 +860,48 @@ Issue `dialog.fields` may also set a plain-text `label`, `placeholder` and
 One extension per target and control may override the default. Removing it
 restores that control without closing the dialog or clearing drafts.
 `issue` targets the issue permit and editor, not the [playbook crafting table](playbooks.md#choose-what-to-edit)
-that shares their controls. `pull` controls are reserved for a future
-editor; use `dialog.views` for the existing pull request inspector.
+that shares their controls.
+
+## Arrange a pull request review
+
+In a local simulation, **Review changes** opens the same form from **Simulator**,
+**Files** or **Details**. **Comment** is selected by default and leaves the
+current verdict unchanged. **Comment** and **Request changes** require text;
+**Approve** can stand alone. Only **Submit review** posts to the simulated
+timeline. **Cancel** or Escape keeps the unsent review while the player
+checks another tab of the same PR. Closing the inspector or switching PRs
+clears it. Draft PRs allow only comments; merged and closed PRs show history
+without the form. The widget never writes to GitHub.
+
+| Point | Control and default order |
+| --- | --- |
+| `dialog.timeline` | `timeline` 10 (expand the latest activity to read the history) |
+| `dialog.fields` | `review` 20 (opens the review form and supplies the comment field copy) |
+| `dialog.actions` | `comment` 10, `approve` 20, `requestChanges` 30 |
+
+The shared footer and the radio choices sort independently. For example,
+put **Request changes** first and tell the reviewer what to check:
+
+```json
+{
+  "version": 1, "id": "team.reviews",
+  "contributes": [
+    { "id": "feedback", "point": "dialog.fields", "dialog": {
+      "target": "pull", "control": "review", "order": 20,
+      "label": "Paddle feedback", "placeholder": "What happened at the edge?",
+      "guidance": "Try both edges before approving."
+    } },
+    { "id": "changes", "point": "dialog.actions", "dialog": {
+      "target": "pull", "control": "requestChanges", "order": 5
+    } }
+  ]
+}
+```
+
+The `label` is the textarea's accessible name; `guidance` is visible and
+linked as its description. Reordering choices never selects one. Extensions
+cannot supply a verdict, draft text or submission command. Use `dialog.views`
+for additional read-only rows in **Details**.
 
 ## Item clicks
 

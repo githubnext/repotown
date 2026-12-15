@@ -57,43 +57,47 @@ export function exercise(task, env, copilotSdk, observations) {
   const row = { ...task, result: "startup", elapsedMs: 0, uiReads: 0 };
   observations.push(row);
   cityTest(`${format}: ${subject}`, async ({ send, evaluate, navigate }) => {
-    const wait = async (expression, timeout = 10000) => {
+    const wait = async (condition, timeout = 10000) => {
       const deadline = Date.now() + timeout;
       while (Date.now() < deadline) {
-        if (await evaluate(expression)) return true;
+        if (await condition()) return true;
         await delay(200);
       }
       return false;
     };
     const visit = async count => {
       await navigate(sample(subject, count));
-      assert.ok(await wait(`!!document.querySelector('[aria-label="Chat with Clover"]')`));
-      assert.equal(await evaluate(`RepoTown.query("town", "state").live`), false);
+      assert.ok(await wait(() => evaluate(({ document }) => !!document.querySelector('[aria-label="Chat with Clover"]'))));
+      assert.equal(await evaluate(({ RepoTown }) => RepoTown.query("town", "state").live), false);
     };
-    const ui = `RepoTown.query("town", {what:"ui",customOnly:true})`;
+    const ui = () => evaluate(({ RepoTown }) => RepoTown.query("town", { what: "ui", customOnly: true }));
     await visit(2);
-    assert.equal(await evaluate(`${ui}.contributions.total`), 0);
-    await evaluate(`document.querySelector('[aria-label="Chat with Clover"]').click()`);
-    assert.equal(await evaluate(`document.activeElement.getAttribute("aria-label")`), "Message Clover");
+    assert.equal((await ui()).contributions.total, 0);
+    await evaluate(({ document }) => document.querySelector('[aria-label="Chat with Clover"]').click());
+    assert.equal(await evaluate(({ document }) => document.activeElement.getAttribute("aria-label")), "Message Clover");
     const start = Date.now();
-    const requests = `performance.getEntriesByType("resource")
-      .filter(entry => new URL(entry.name).pathname === "/.repotown/clover").length`;
+    const requests = () => performance.getEntriesByType("resource")
+      .filter(entry => new URL(entry.name).pathname === "/.repotown/clover").length;
     const before = await evaluate(requests);
     await send("Input.insertText", { text: prompt });
-    await evaluate(`document.querySelector('[aria-label="Clover chat"] button[type=submit]').click()`);
-    const button = text => `[...document.querySelectorAll('[aria-label="Clover chat"] button, summary')].find(b=>b.textContent===${JSON.stringify(text)})`;
-    const log = `document.querySelector('[aria-label="Clover conversation"]').textContent`;
+    await evaluate(({ document }) => document.querySelector('[aria-label="Clover chat"] button[type=submit]').click());
+    const button = (text, click = false) => evaluate(({ document }, text, click) => {
+      const target = [...document.querySelectorAll('[aria-label="Clover chat"] button, summary')].find(b => b.textContent === text);
+      if (click) target.click();
+      return !!target;
+    }, text, click);
+    const log = () => evaluate(({ document }) => document.querySelector('[aria-label="Clover conversation"]').textContent);
     row.result = "timeout";
-    if (!await wait(`!${log}.includes("Thinking…")`, 145000)) return;
+    if (!await wait(async () => !(await log()).includes("Thinking…"), 145000)) return;
     row.elapsedMs = Date.now() - start;
     // Each viewer query continues the original POST, including independent review.
     row.uiReads = await evaluate(requests) - before - 1;
-    if (!await evaluate(`!!${button("Install extension")}`)) {
-      row.result = await evaluate(`/unavailable|sign-in|could not reach|SDK not found/i.test(${log})`) ? "unavailable" : "no proposal";
+    if (!await button("Install extension")) {
+      row.result = /unavailable|sign-in|could not reach|SDK not found/i.test(await log()) ? "unavailable" : "no proposal";
       return;
     }
-    await evaluate(`${button("Review JSON")}.click()`);
-    const entries = await evaluate(`JSON.parse(document.querySelector('[aria-label="Clover chat"] details[open] code').textContent).contributes`);
+    await button("Review JSON", true);
+    const entries = await evaluate(({ document }) => JSON.parse(document.querySelector('[aria-label="Clover chat"] details[open] code').textContent).contributes);
     row.result = "unexpected proposal";
     const widget = entries.find(c => c.point === "hud.widgets")?.widget;
     const picker = entries.find(c => c.point === "picker.views");
@@ -101,21 +105,20 @@ export function exercise(task, env, copilotSdk, observations) {
         widget.type !== (format === "text" ? "text" : "counter") ||
         format === "search" && (!picker || widget.picker !== picker.id) ||
         format === "trend" && !widget.trend) return;
-    if (await evaluate(`${ui}.contributions.total`)) { row.result = "changed before approval"; return; }
-    await evaluate(`${button("Install extension")}.click()`);
+    if ((await ui()).contributions.total) { row.result = "changed before approval"; return; }
+    await button("Install extension", true);
     for (const count of [2, 3]) {
       row.result = count === 2 ? "install failed" : "restore failed";
       if (count === 3) await visit(count);
-      if (!await wait(`${ui}.extensions.items.includes("clover.planetarium")`)) return;
+      if (!await wait(async () => (await ui()).extensions.items.includes("clover.planetarium"))) return;
       const expected = format === "text" ? `${label}: ${count}` : `${count}${label}`;
       row.result = `wrong HUD at ${count}`;
-      if (!await wait(`[...document.querySelectorAll('[role=list] [role=listitem]')].some(item => {
+      if (!await wait(() => evaluate(({ document }, format, expected) => [...document.querySelectorAll('[role=list] [role=listitem]')].some(item => {
         const target = item.querySelector("button, [aria-describedby]") ?? item;
-        return (${format !== "search"} || target.matches("button:enabled")) &&
-          target.checkVisibility() && target.innerText.replace(/\\s/g,"").toLowerCase() ===
-          ${JSON.stringify(expected.replace(/\s/g, "").toLowerCase())};
-      })`, 2500)) return;
-      const snapshot = await evaluate(ui);
+        return (format !== "search" || target.matches("button:enabled")) &&
+          target.checkVisibility() && target.innerText.replace(/\s/g, "").toLowerCase() === expected;
+      }), format, expected.replace(/\s/g, "").toLowerCase()), 2500)) return;
+      const snapshot = await ui();
       if (snapshot.diagnostics.total || !snapshot.contributions.items.some(c => c.point === "hud.widgets" && c.visible)) return;
       if (format === "search") {
         row.result = `wrong search at ${count}`;
@@ -123,8 +126,8 @@ export function exercise(task, env, copilotSdk, observations) {
       }
       if (format === "trend") {
         row.result = `wrong trend at ${count}`;
-        if (!await evaluate(`[...document.querySelectorAll('[role=tooltip] [role=img]')].some(chart =>
-          chart.getAttribute("aria-label") === ${JSON.stringify(`${label} trend: ${count}`)})`)) return;
+        if (!await evaluate(({ document }, title) => [...document.querySelectorAll('[role=tooltip] [role=img]')].some(chart =>
+          chart.getAttribute("aria-label") === title), `${label} trend: ${count}`)) return;
       }
     }
     row.result = "passed";

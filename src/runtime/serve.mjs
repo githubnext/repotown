@@ -4,6 +4,7 @@ import { PUBLIC_FILES } from "../engine-files.mjs";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { access, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,6 +77,7 @@ const inside = (root, path) => {
   return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
 };
 const failure = (status, message) => Object.assign(new Error(message), { status });
+const TUTORIAL_PATH = "/.repotown/tutorial";
 
 export function parseCLI(args) {
   const { values } = parseArgs({
@@ -259,6 +261,9 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     } else if (!res.writableEnded) res.destroy(error);
   }
 
+  // Only the source preview offers reload, not packaged runtimes or shared games.
+  const tutorials = !hostedOptions && !roomOptions && !sharedOptions && !cityOptions &&
+    existsSync(new URL("../../scripts/build.mjs", import.meta.url)) ? new Set() : null;
   let hosts = new Set(), shared = null;
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -275,6 +280,25 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
       if (clover && req.url === CLOVER_PATH) return await clover.handle(req, res);
+      if (tutorials && req.url === TUTORIAL_PATH) {
+        const { origin, host, "sec-fetch-site": site } = req.headers;
+        if (!directLoopback(req) || origin && origin !== `http://${host}` || site && site !== "same-origin")
+          throw failure(403, "A direct, same-origin loopback connection is required");
+        if (req.method === "GET") {
+          res.writeHead(200, { "Content-Type": "text/event-stream" });
+          res.write(": connected\n\n");
+          tutorials.add(res);
+          res.on("close", () => tutorials.delete(res));
+          return;
+        }
+        if (req.method !== "POST") throw failure(405, "Only GET and POST are supported");
+        const mode = req.headers["x-repotown-reload"];
+        if (mode !== "copy" && mode !== "page") throw failure(400, "Set X-RepoTown-Reload to copy or page");
+        if (!tutorials.size) throw failure(409, "No local tutorial tabs connected");
+        for (const tab of tutorials) tab.write(`data: ${mode}\n\n`);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        return res.end(JSON.stringify({ notified: tutorials.size }));
+      }
       if (libraryKey && req.url === PLAYBOOKS_PATH) {
         if (req.method !== "GET") throw failure(405, "Only GET is supported");
         const denied = localAccessError(req, libraryKey);
@@ -296,6 +320,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
         }
       }
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
+        (tutorials && directLoopback(req) ? `<meta name="repotown-tutorial" content="${TUTORIAL_PATH}">` : "") +
         (libraryKey && directLoopback(req) ? `<meta name="repotown-playbooks" content="${PLAYBOOKS_PATH}">` : "") +
         (hosted ? '<meta name="repotown-hosted" content="true">' : "") +
         (clover ? clover.meta(req) : "") +
@@ -336,11 +361,11 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     return `${url}#${parts.join("&")}`;
   }
   log("listening on %s:%d (requested %d), allowed hosts %s", hosted?.host ?? "127.0.0.1", bound, port, [...hosts].join(" "));
-  if (hosted) {
+  if (hosted || tutorials) {
     const close = server.close.bind(server);
     server.close = callback => { server.closeAllConnections(); return close(callback); };
-    return { server, url, root };
   }
+  if (hosted) return { server, url, root };
   if (real) {
     const close = server.close.bind(server);
     server.close = callback => { server.closeAllConnections(); return close(callback); };

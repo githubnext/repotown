@@ -98,6 +98,27 @@ again after Mona merges. Verify prerequisites and saved progress separately outs
 mode. Update campaign expectations in `test/levels.test.mjs` and
 `test/play.browser.test.mjs` when changing the sequence.
 
+**Hot reload an open tutorial.** In a source checkout, run
+`node src/runtime/serve.mjs --city --port 4329` and open
+`http://127.0.0.1:4329/#level=poem-generator&theme=night`. After changing
+`goal`, `brief`, `changes` or `reviewCriteria` in the catalog, you or a
+coding agent can run this from the same checkout (substitute the preview port):
+
+```sh
+npm run build && curl -fsS -X POST -H 'X-RepoTown-Reload: copy' http://127.0.0.1:4329/.repotown/tutorial
+```
+
+This notifies all open, top-level lesson tabs on that local simulation
+server. `{"notified":1}` means one tab was notified, not that the edit
+was valid. HTTP 409 means no lesson is connected. Check the visible text
+or query `level` in that tab. Invalid text or structural changes leave the
+last good copy in place and report an error in the browser console.
+`copy` keeps the attempt and does not rewrite issues or pull requests.
+For code, markup, TownByte or structural changes, use `X-RepoTown-Reload: page`
+instead. This reloads the same URL, **restarting the attempt and discarding
+unsaved edits**. Neither trigger is available on hosted, shared, live or
+packaged previews.
+
 **Inspect without changing the attempt.** In [Clover](city.md#clover-console),
 use `/levels paddle` and `/level paddle-boundaries`. With the SDK skill
 available, try `/level-design Review paddle-boundaries for regressions`.
@@ -296,6 +317,18 @@ When changing the public `contributes` contract, update the
    checks and keep screenshots or traces free of private data.
 4. Update the relevant manual in this skill. Put breaking changes and
    migrations under Unreleased in the checkout's `release-notes.md`.
+
+In `cityTest` browser tests, pass JavaScript functions to `evaluate`, never
+script strings. The callback runs in Chrome with the current `window` as its
+first argument. Pass JSON fixture values explicitly after the callback;
+Node variables and imports are not captured. For example:
+
+```js
+const label = await evaluate(async ({ town, frames2 }, id) => {
+  await frames2();
+  return town.viewer.model.byId.get(id)?.label;
+}, issueId);
+```
 
 To share a patch, propose an upstream pull request from your branch or fork.
 Include the player task, the behavior that changed, and the smallest way to
