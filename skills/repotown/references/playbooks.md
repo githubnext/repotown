@@ -251,7 +251,7 @@ Closing an edit restores the original definition.
 | `town.review` | `review` a green PR | One review or repair at a time on a PR |
 | `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
 | `town.code` | `code` an open issue on a branch off main | One personal or delegated implementation per issue |
-| `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot |
+| `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot; Copilot supplies a brief Markdown PR description |
 | `town.createIssue` | `createIssue` at the town hall | One planning claim at the hall |
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
 | `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |

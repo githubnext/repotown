@@ -14,36 +14,35 @@ const rows = {
 async function fixture({ navigate, evaluate }, data = rows, simulation = {}, theme = "night") {
   const game = { seed: "triage", step: 1 / 72, simulation: { meetings: [], ...simulation } };
   await navigate(`?cityTime&theme=${theme}&config=${encodeURIComponent(JSON.stringify({ data, game }))}`);
-  await evaluate(`(async () => {
-    window.v = town.viewer;
-    await v.ui.ready;
-    window.board = v.world.playbooks;
+  await evaluate(async window => {
+    window.v = window.town.viewer;
+    await window.v.ui.ready;
+    window.board = window.v.world.playbooks;
     window.paint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    window.pb = v.el.querySelector('[data-table="playbook"]');
-    window.find = s => pb.querySelector(s);
-    window.control = key => find('[data-control="playbooks.' + key + '"],[data-tab="' + key + '"]') ||
-      (key === "dismiss" ? find('[data-act="close"]') : null);
-    window.act = key => control(key).click();
+    window.pb = window.v.el.querySelector('[data-table="playbook"]');
+    window.find = s => window.pb.querySelector(s);
+    window.control = key => window.find('[data-control="playbooks.' + key + '"],[data-tab="' + key + '"]') ||
+      (key === "dismiss" ? window.find('[data-act="close"]') : null);
+    window.act = key => window.control(key).click();
     window.assignBook = (resident, id) => {
-      v.editPlaybooks(resident);
-      const grid = v.el.querySelector('[data-table="person"]');
+      window.v.editPlaybooks(resident);
+      const grid = window.v.el.querySelector('[data-table="person"]');
       grid.querySelector('[data-inv="playbook:' + id + '"]').dispatchEvent(new MouseEvent("click", { bubbles:true, shiftKey:true }));
       grid.querySelector(".ccity-wf-result").click();
-      v.closeEditor();
+      window.v.closeEditor();
     };
-    window.bookNav = () => RepoTown.query("town", "navigation");
+    window.bookNav = () => window.RepoTown.query("town", "navigation");
     window.input = (field, text) => { field.value = text; field.dispatchEvent(new Event(field.type === "select-one" ? "change" : "input")); };
-    window.tables = () => v.model.entities.filter(e => e.kind === "playbook");
-    await paint();
-  })()`);
+    window.tables = () => window.v.model.entities.filter(e => e.kind === "playbook");
+    await window.paint();
+  });
 }
 
 cityTest("pull details show merge history at opening, not latent defects", async browser => {
   const data = { ...rows, pulls: ["a", "b"].map((id, i) => ({ id, number: i + 1, checks: "success", work: { regions: ["form"] } })) };
   await fixture(browser, data);
-  const text = await browser.evaluate(`(() => {
+  const text = await browser.evaluate(({ assignBook, v }, data) => {
     assignBook("ducky", "town.triage");
-    const data = ${JSON.stringify(data)};
     const details = id => {
       v.inspect(id);
       const dialog = v.el.querySelector(".ccity-details[open]");
@@ -59,7 +58,7 @@ cityTest("pull details show merge history at opening, not latent defects", async
     data.pulls.push({ id: "next", checks: "success", work: { regions: ["form"] } });
     v.update(data);
     return [before, details("next")];
-  })()`);
+  }, data);
   assert.doesNotMatch(text[0], /Merges at opening/);
   assert.match(text[1], /Merges at opening: form/i);
   assert.match(text[1], /2 in the last day, 0 in the previous 6 days/);
@@ -67,7 +66,7 @@ cityTest("pull details show merge history at opening, not latent defects", async
 
 cityTest("NPC slash commands run locally without operator privileges or player impersonation", async browser => {
   await fixture(browser, rows, { setupMinutes: 0, manualMinutes: 0 });
-  assert.deepEqual(await browser.evaluate(`(() => {
+  assert.deepEqual(await browser.evaluate(({ v, act, input, find, assignBook }) => {
     v.editPlaybooks("town.chat");
     act("rules");
     input(find('select[aria-label="chat template"]'), "list");
@@ -84,7 +83,7 @@ cityTest("NPC slash commands run locally without operator privileges or player i
       v.world.step();
     }
     return [draft.value, calls, [...log.children].map(row => row.textContent)];
-  })()`), ["/weather storm", [], ["<NPC: Ducky> /list", "<Clover> Residents (2): Ducky, Mona",
+  }), ["/weather storm", [], ["<NPC: Ducky> /list", "<Clover> Residents (2): Ducky, Mona",
     "<NPC: You> /weather storm", "<Clover> /weather requires an operator.",
     "<NPC: You> /plan build something", "<Clover> That command is unavailable to NPCs."]]);
 });
@@ -93,7 +92,7 @@ cityTest("the local operator can override production weather and restore automat
   const data = { ...rows, deployments: [{ id: "prod", status: "success" }] };
   const game = { production: { baseline: 0 } };
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data, game }))}`);
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town }) => {
     const v = town.viewer;
     const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     for (let i = 0; i < 60 && !v.world.production; i++) await frames2();
@@ -107,12 +106,12 @@ cityTest("the local operator can override production weather and restore automat
     for (let i = 0; i < 14; i++) v.world.step();
     for (let i = 0; i < 60 && v.world.production.weather !== "storm"; i++) await frames2();
     return [reply, v.world.production.weather, command("auto")];
-  })()`), ["<Clover> Production weather: storm.", "storm", "<Clover> Production weather: auto."]);
+  }), ["<Clover> Production weather: storm.", "storm", "<Clover> Production weather: auto."]);
 });
 
 cityTest("chat posts only after assignment and leaves Clover's draft untouched", async browser => {
   await fixture(browser, rows, { setupMinutes: 0, manualMinutes: 0 });
-  assert.deepEqual(await browser.evaluate(`(() => {
+  assert.deepEqual(await browser.evaluate(({ v, act, input, find, assignBook, bookNav }) => {
     v.editPlaybooks("town.chat");
     act("rules");
     input(find('select[aria-label="chat template"]'), "failing");
@@ -128,36 +127,36 @@ cityTest("chat posts only after assignment and leaves Clover's draft untouched",
     const refs = [...log.querySelectorAll("button.clover-ref")];
     refs[1].click();
     return [before, log.childElementCount, log.textContent, draft.value, bookNav().selected];
-  })()`), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2 (#1, #2).", "Still typing", "p1"]);
+  }), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2 (#1, #2).", "Still typing", "p1"]);
 });
 
 for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {
   await fixture(browser, rows, {}, theme);
-  assert.deepEqual(await browser.evaluate(`(async () => {
-    v.editPlaybooks("town.standup");
-    act("rules");
-    const field = name => find('[aria-label="standup meeting ' + name + '"]');
+  assert.deepEqual(await browser.evaluate(async window => {
+    window.v.editPlaybooks("town.standup");
+    window.act("rules");
+    const field = name => window.find('[aria-label="standup meeting ' + name + '"]');
     const defaults = [field("start").value, field("minutes").value, field("attendance").value, field("sharing (%)").value];
     const minimum = field("minutes").min;
-    input(field("minutes"), "45");
-    input(field("sharing (%)"), "60");
-    const inert = board.snapshot() === null;
-    act("save");
-    const saved = board.entries().find(entry => entry.manifest.id === "town.standup");
-    assignBook("ducky", "town.standup");
-    RepoTown.advanceTime("town", { game: 0.1 });
-    await paint();
-    const session = board.room().session;
-    const room = v.model.entities.find(e => e.kind === "meeting");
-    v.inspect(room.id);
-    await paint();
+    window.input(field("minutes"), "45");
+    window.input(field("sharing (%)"), "60");
+    const inert = window.board.snapshot() === null;
+    window.act("save");
+    const saved = window.board.entries().find(entry => entry.manifest.id === "town.standup");
+    window.assignBook("ducky", "town.standup");
+    window.RepoTown.advanceTime("town", { game: 0.1 });
+    await window.paint();
+    const session = window.board.room().session;
+    const room = window.v.model.entities.find(e => e.kind === "meeting");
+    window.v.inspect(room.id);
+    await window.paint();
     return { defaults, minimum, inert,
       meeting: saved.manifest.contributes.find(c => c.rule).rule.action.meeting,
       attendees: session.people, mandatory: session.mandatory,
-      visible: !!v.locate(room.id),
-      details: v.el.textContent.includes("Standup: Weekdays 09:00, 45 min, mandatory, knowledge 60% / team size"),
-      errors: v.world.errors };
-  })()`), { defaults: ["540", "30", "mandatory", "100"], minimum: "30", inert: true,
+      visible: !!window.v.locate(room.id),
+      details: window.v.el.textContent.includes("Standup: Weekdays 09:00, 45 min, mandatory, knowledge 60% / team size"),
+      errors: window.v.world.errors };
+  }), { defaults: ["540", "30", "mandatory", "100"], minimum: "30", inert: true,
     meeting: { start: 540, minutes: 45, mandatory: true, sharingPercent: 60 },
     attendees: ["ducky"], mandatory: true, visible: true, details: true, errors: [] });
 });
@@ -166,7 +165,7 @@ for (const theme of ["night", "day"]) cityTest(`Waypoint plans and places an epi
   await fixture(browser, { name: "sample/pm", host: false, issues: [], pulls: [],
     people: [{ id: "pm", avatar: "waypoint", label: "Program manager", script: "idle" }] },
   { developers: { pm: { role: "pm" } }, meetings: [] }, theme);
-  assert.deepEqual(await browser.evaluate(`(async () => {
+  assert.deepEqual(await browser.evaluate(async ({ v, act, find, assignBook, RepoTown, paint }) => {
     v.editPlaybooks("pm");
     const image = v.el.querySelector('[data-table="person"] .ccity-wf-result img');
     await image.decode();
@@ -193,30 +192,30 @@ for (const theme of ["night", "day"]) cityTest(`Waypoint plans and places an epi
     return { avatar, hall, offer, issues:issues.length,
       children:epic.related.filter(link => link.relation === "subIssue").length,
       staged, placed, visible:!!v.locate("pm"), errors:v.world.errors };
-  })()`), { avatar: [true, 160], hall: "hall", offer: "createEpic", issues: 3, children: 2, staged: true, placed: true, visible: true, errors: [] });
+  }), { avatar: [true, 160], hall: "hall", offer: "createEpic", issues: 3, children: 2, staged: true, placed: true, visible: true, errors: [] });
 });
 
 cityTest("Town Hall crafts a team from inventory and opens a resident's personal editor", async browser => {
   const { evaluate } = browser;
   await fixture(browser, { ...rows, people: [] });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(window => {
     window.openTeam = () => {
-      v.inspect("branch");
-      const hall = v.el.querySelector(".ccity-details[open]");
+      window.v.inspect("branch");
+      const hall = window.v.el.querySelector(".ccity-details[open]");
       return hall.querySelector('[role=tabpanel]:not([hidden])');
     };
-    const team = openTeam();
+    const team = window.openTeam();
     const empty = team.querySelectorAll(".ccity-wf-empty").length;
     team.querySelector('[data-inv][aria-label$="Ducky"]').click();
     team.querySelector('[data-slot="5"]').click();
-    const staged = board.roster().length;
+    const staged = window.board.roster().length;
     team.querySelector(".ccity-wf-result").click();
-    const [id] = board.roster();
+    const [id] = window.board.roster();
     team.querySelector('[data-slot="5"][data-block]').click();
     team.querySelector(".ccity-wf-result").click();
-    return [empty, staged, v.world.npc(id).person.avatar, v.editing() === id, board.snapshot(), tables().length > 0];
-  })()`), [9, 0, "ducky", true, null, true]);
-  assert.deepEqual(await evaluate(`(() => {
+    return [empty, staged, window.v.world.npc(id).person.avatar, window.v.editing() === id, window.board.snapshot(), window.tables().length > 0];
+  }), [9, 0, "ducky", true, null, true]);
+  assert.deepEqual(await evaluate(({ v, openTeam, board, tables }) => {
     v.closeEditor();
     const team = openTeam();
     const transfer = new DataTransfer();
@@ -231,9 +230,9 @@ cityTest("Town Hall crafts a team from inventory and opens a resident's personal
     team.querySelector('[data-inv][aria-label$="Ducky"]').dispatchEvent(new MouseEvent("click",{bubbles:true,shiftKey:true}));
     team.querySelector(".ccity-wf-result").click();
     return [empty, ...[...team.querySelectorAll("[data-slot][data-block]")].map(tile => [tile.dataset.slot, tile.querySelector("img").src.split("/").pop()])];
-  })()`), [[1, 0, 0, 0], ["0", "ducky.jpg"], ["7", "mona.jpg"]]);
+  }), [[1, 0, 0, 0], ["0", "ducky.jpg"], ["7", "mona.jpg"]]);
   await fixture(browser, { ...rows, people: [...rows.people, { id: "robot", avatar: "copilot" }] });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ v, document }) => {
     v.inspect("branch");
     const hall = v.el.querySelector(".ccity-details[open]");
     const [team, code] = hall.querySelectorAll("[role=tab]");
@@ -244,13 +243,13 @@ cityTest("Town Hall crafts a team from inventory and opens a resident's personal
     const names = /Mona|Ducky/.test(panel.innerText);
     team.dispatchEvent(new KeyboardEvent("keydown", { key:"ArrowRight" }));
     return [initial, counts, icons, names, panel.hidden, document.activeElement === code];
-  })()`), [["Team", "Code", "true"], [false, false, true], true, false, true, true]);
+  }), [["Team", "Code", "true"], [false, false, true], true, false, true, true]);
 });
 
 cityTest("resident Octicons persist through hover and idle while PR details appear on hover", async browser => {
   const pull = { id: "p1", number: 42, author: "copilot", checks: "success" };
   await fixture(browser, { ...rows, pulls: [pull] });
-  const labels = await browser.evaluate(`(() => {
+  const labels = await browser.evaluate((window, review, clock) => {
     const proto = CanvasRenderingContext2D.prototype, original = proto.fillText;
     const drawn = [], paths = [];
     const Path = window.Path2D;
@@ -264,23 +263,22 @@ cityTest("resident Octicons persist through hover and idle while PR details appe
     try {
       const frame = game => {
         drawn.length = paths.length = 0;
-        RepoTown.advanceTime("town", { game });
+        window.RepoTown.advanceTime("town", { game });
         return [drawn.slice(), paths.includes(review), paths.includes(clock)];
       };
-      const review = ${JSON.stringify(OCTICONS["git-pull-request"][0])}, clock = ${JSON.stringify(OCTICONS.clock[0])};
-      board.enable(RepoTown.playbooks[1], ["ducky"]);
-      const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect();
+      window.board.enable(window.RepoTown.playbooks[1], ["ducky"]);
+      const canvas = window.v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect();
       const hover = () => {
-        const p = v.locate("ducky");
+        const p = window.v.locate("ducky");
         canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
         return frame(0.1);
       };
       frame(2.2);
-      const walking = v.world.npc("ducky").walking, traveling = hover();
+      const walking = window.v.world.npc("ducky").walking, traveling = hover();
       canvas.dispatchEvent(new PointerEvent("pointerleave"));
       return [walking, traveling, frame(0.5), hover(), frame(120)];
     } finally { proto.fillText = original; window.Path2D = Path; }
-  })()`);
+  }, OCTICONS["git-pull-request"][0], OCTICONS.clock[0]);
   assert.deepEqual(labels, [true, [[], false, true], [[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
 });
 
@@ -288,32 +286,31 @@ for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge foll
   await fixture(browser, { ...rows, people: rows.people.slice(0, 1), pulls: [],
     issues: [{ id: "x", number: 1, work: { regions: ["a"] } }] },
   { setupMinutes: 0, manualMinutes: 2, developers: { ducky: { localChecks: "both" } } }, theme);
-  const states = await browser.evaluate(`(() => {
-    const book = structuredClone(RepoTown.playbooks.find(p => p.id === "town.code"));
+  const states = await browser.evaluate((window, icons) => {
+    const book = structuredClone(window.RepoTown.playbooks.find(p => p.id === "town.code"));
     const model = book.contributes.at(-1).rule.model;
     delete model.workHours;
     model.workMinutes = [[2, 50], [3, 50]];
-    board.enable(book, ["ducky"]);
-    const tick = () => RepoTown.advanceTime("town", { game: 1/72 });
-    for (let i = 0; i < 100 && board.currentWork("ducky")?.phase !== "think"; i++) tick();
-    const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("ducky");
+    window.board.enable(book, ["ducky"]);
+    const tick = () => window.RepoTown.advanceTime("town", { game: 1/72 });
+    for (let i = 0; i < 100 && window.board.currentWork("ducky")?.phase !== "think"; i++) tick();
+    const canvas = window.v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = window.v.locate("ducky");
     canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
-    const tip = v.el.querySelector(".ccity-tip"), Path = window.Path2D, paths = [], result = [];
-    const icons = ${JSON.stringify(Object.fromEntries(["comment-discussion", "pencil", "tools", "check-circle", "search", "browser", "clock"].map(k => [OCTICONS[k][0], k])))};
+    const tip = window.v.el.querySelector(".ccity-tip"), Path = window.Path2D, paths = [], result = [];
     window.Path2D = class extends Path { constructor(d) { super(d); if (icons[d]) paths.push(icons[d]); } };
     try {
       for (let i = 0; i < 20; i++) {
         paths.length = 0;
         if (i) tick();
-        else RepoTown.advanceTime("town", { game: 0 });
-        const phase = board.currentWork("ducky")?.phase;
+        else window.RepoTown.advanceTime("town", { game: 0 });
+        const phase = window.board.currentWork("ducky")?.phase;
         const field = [...tip.querySelectorAll("dt")].find(dt => dt.textContent === "Developer state");
         if (phase !== result.at(-1)?.[0]) result.push([phase, tip.hidden ? "hidden" : field?.nextElementSibling.textContent, paths.at(-1)]);
         if (!phase) break;
       }
       return result;
     } finally { window.Path2D = Path; }
-  })()`);
+  }, Object.fromEntries(["comment-discussion", "pencil", "tools", "check-circle", "search", "browser", "clock"].map(k => [OCTICONS[k][0], k])));
   const edit = ["edit", "Editing", "pencil"], build = ["build", "Building", "tools"], test = ["test", "Running automated tests", "check-circle"];
   const think = ["think", "Thinking", "comment-discussion"];
   assert.deepEqual(states, [think, edit, build, test, ["debug", "Debugging", "search"], think, edit, build, test,
@@ -323,7 +320,7 @@ for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge foll
 cityTest("simulated agent tooltips follow automated work without manual testing", async browser => {
   await fixture(browser, { ...rows, people: [{ id: "bot", avatar: "copilot", script: "agent", visits: ["x"] }],
     pulls: [], issues: [{ id: "x", number: 1 }] });
-  const labels = await browser.evaluate(`(() => {
+  const labels = await browser.evaluate(({ v, RepoTown }) => {
     const bot = v.world.npc("bot"), tick = () => RepoTown.advanceTime("town", { game: 0.1 });
     for (let i = 0; i < 300 && !bot.memory.phase; i++) tick();
     const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("bot");
@@ -337,14 +334,14 @@ cityTest("simulated agent tooltips follow automated work without manual testing"
       tick();
     }
     return result;
-  })()`);
+  });
   assert.deepEqual(labels, ["Thinking", "Editing", "Writing tests", "Building", "Running automated tests", "Thinking"]);
 });
 
 cityTest("the review badge stays on the side away from the PR as the camera turns", async browser => {
   const pull = { id: "p1", number: 42, author: "copilot", checks: "success" };
   await fixture(browser, { ...rows, pulls: [pull] });
-  const clear = await browser.evaluate(`(() => {
+  const clear = await browser.evaluate(({ board, RepoTown, v }) => {
     board.enable(RepoTown.playbooks[1], ["ducky"]);
     RepoTown.advanceTime("town", { game: 2.8 });
     const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), arc = ctx.arc;
@@ -360,69 +357,69 @@ cityTest("the review badge stays on the side away from the PR as the camera turn
         return away;
       });
     } finally { ctx.arc = arc; }
-  })()`);
+  });
   assert.deepEqual(clear, [true, true, true, true]);
 });
 
 cityTest("typed slots preserve shared references and independent conditions through keyboard edits, undo and save", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
-  const choices = await evaluate(`(() => {
-    v.editPlaybooks("playbook:+");
-    find("[data-template=blank]").click();
-    window.field = label => find('.ccity-wf-panel[role=tabpanel]:not([hidden]) [aria-label="' + label + '"]');
-    window.options = label => [...field(label).options].map(o => o.value);
-    window.set = (label, value) => input(field(label), value);
-    const lastRule = () => [...pb.querySelectorAll("[role=tabpanel]:not([hidden]) [data-row]")].at(-1).dataset.row;
-    set("Query", "pull");
-    field("query filter").click();
-    const check = field("Add query Check status"), tip = find(".ccity-program [role=tooltip]");
-    const opened = field("query filter").getAttribute("aria-expanded")==="true" &&
-      document.activeElement.closest(".ccity-wf-row")?.contains(check);
+  const choices = await evaluate(window => {
+    window.v.editPlaybooks("playbook:+");
+    window.find("[data-template=blank]").click();
+    window.field = label => window.find('.ccity-wf-panel[role=tabpanel]:not([hidden]) [aria-label="' + label + '"]');
+    window.options = label => [...window.field(label).options].map(o => o.value);
+    window.set = (label, value) => window.input(window.field(label), value);
+    const lastRule = () => [...window.pb.querySelectorAll("[role=tabpanel]:not([hidden]) [data-row]")].at(-1).dataset.row;
+    window.set("Query", "pull");
+    window.field("query filter").click();
+    const check = window.field("Add query Check status"), tip = window.find(".ccity-program [role=tooltip]");
+    const opened = window.field("query filter").getAttribute("aria-expanded")==="true" &&
+      window.document.activeElement.closest(".ccity-wf-row")?.contains(check);
     check.focus();
     const palette = opened && check.matches(".ccity-wf-row > button.ccity-wf-slot") &&
       !tip.hidden && check.getAttribute("aria-describedby")===tip.id && tip.textContent.includes("Match the PR's check status.");
-    const domain = field("Add query Domain");
+    const domain = window.field("Add query Domain");
     domain.querySelector("svg path").dispatchEvent(new PointerEvent("pointermove", {bubbles:true}));
     const hover = !check.hasAttribute("aria-describedby") && domain.getAttribute("aria-describedby")===tip.id &&
       tip.querySelector("strong").textContent==="Domain" && tip.getBoundingClientRect().bottom<=domain.getBoundingClientRect().top;
     check.click();
-    set("query Check status", "failure");
-    set("Query", "@query");
-    act("metrics");
-    set("Metric", "query");
-    set("metric numerator", "query2");
-    act("rules");
-    set("Rule", "query2");
-    set("rule condition", "metric");
-    set("rule threshold (%)", 70);
-    set("work condition", "metric");
-    set("work threshold (%)", 20);
-    act("queries");
-    const rename = field("query identifier");
+    window.set("query Check status", "failure");
+    window.set("Query", "@query");
+    window.act("metrics");
+    window.set("Metric", "query");
+    window.set("metric numerator", "query2");
+    window.act("rules");
+    window.set("Rule", "query2");
+    window.set("rule condition", "metric");
+    window.set("rule threshold (%)", 70);
+    window.set("work condition", "metric");
+    window.set("work threshold (%)", 20);
+    window.act("queries");
+    const rename = window.field("query identifier");
     rename.value = "failures";
     rename.dispatchEvent(new Event("change"));
-    const checks = !!field("Add open Check status"), sources = options("failures source");
-    act("metrics");
-    const denominator = options("metric denominator"), locked = field("Remove metric").disabled;
-    act("rules");
-    field("Move rule up").click();
+    const checks = !!window.field("Add open Check status"), sources = window.options("failures source");
+    window.act("metrics");
+    const denominator = window.options("metric denominator"), locked = window.field("Remove metric").disabled;
+    window.act("rules");
+    window.field("Move rule up").click();
     const moved = lastRule();
-    act("undo");
+    window.act("undo");
     const undone = lastRule();
-    control("rules").focus();
-    return { palette, hover, moved, undone, actions:options("work offer"), targets:options("rule targets"),
+    window.control("rules").focus();
+    return { palette, hover, moved, undone, actions:window.options("work offer"), targets:window.options("rule targets"),
       checks, sources, denominator, locked,
-      strategy:!!field("rule strategy"), missingNames:[...pb.querySelectorAll(".ccity-program :is(input,select,button)")]
+      strategy:!!window.field("rule strategy"), missingNames:[...window.pb.querySelectorAll(".ccity-program :is(input,select,button)")]
         .filter(e => !e.getAttribute("aria-label")).length };
-  })()`);
+  });
   assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", actions:["code", "delegate", "assign", "place"],
     targets:["failures", "query2"], checks:false, sources:["pull"], denominator:["failures", "query2"],
     locked:true, strategy:false, missingNames:0 });
   for (const type of ["keyDown", "keyUp"])
     await send("Input.dispatchKeyEvent", { type, key:"ArrowRight", code:"ArrowRight", windowsVirtualKeyCode:39 });
-  assert.ok(await evaluate(`document.activeElement === control("queries") && control("queries").getAttribute("aria-selected")==="true"`));
-  assert.deepEqual(await evaluate(`(() => {
+  assert.ok(await evaluate(({ document, control }) => document.activeElement === control("queries") && control("queries").getAttribute("aria-selected")==="true"));
+  assert.deepEqual(await evaluate(({ act, find, field, document, set, control, board }) => {
     act("rules");
     const model = find('[data-model="work"]');
     model.open = true;
@@ -445,7 +442,7 @@ cityTest("typed slots preserve shared references and independent conditions thro
       saved.contributes.find(c => c.id==="query2").query.from, saved.contributes.find(c => c.metric).metric.ratioOfCounts,
       saved.contributes.filter(c => c.rule).map(c => c.rule.when.abovePercent),
       savedWork.model.workMinutes, board.snapshot()];
-  })()`), [true, true, true, true, true, -9, ["open", "work", "failures", "query2", "metric", "rule"],
+  }), [true, true, true, true, true, -9, ["open", "work", "failures", "query2", "metric", "rule"],
     "failures", ["query2", "failures"], [20, 70], [[230, 50], [6, 35], [18, 15]], null]);
 });
 
@@ -453,16 +450,16 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   const { evaluate, send } = browser;
   await send("Emulation.setDeviceMetricsOverride", { width:360, height:720, deviceScaleFactor:1, mobile:false });
   await fixture(browser);
-  const result = await evaluate(`(async () => {
-    v.editPlaybooks("playbook:+");
-    const gallery = find(".ccity-tile-gallery");
+  const result = await evaluate(async window => {
+    window.v.editPlaybooks("playbook:+");
+    const gallery = window.find(".ccity-tile-gallery");
     gallery.open = true;
-    await paint();
-    const select = find('[aria-label="Gallery page"]');
+    await window.paint();
+    const select = window.find('[aria-label="Gallery page"]');
     const tiles = [...gallery.querySelectorAll('[data-gallery=catalog] [data-tile]')];
     const pages = [...select.options].map(o => o.value);
     const overflow = [], contrast = [], iconContrast = [];
-    const ctx = document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+    const ctx = window.document.createElement("canvas").getContext("2d",{willReadFrequently:true});
     const light = value => {
       ctx.fillStyle = value;
       ctx.fillRect(0,0,1,1);
@@ -476,29 +473,29 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
       return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
     };
     for (const skin of ["daylight","night"]) {
-      citySim.skin(skin); await paint();
+      window.citySim.skin(skin); await window.paint();
       for (const page of pages) {
-        input(select,page);
+        window.input(select,page);
         const section = gallery.querySelector("[data-gallery]:not([hidden])");
-        if (section.dataset.gallery!==page || section.scrollWidth>section.clientWidth || pb.scrollWidth>pb.clientWidth) overflow.push(page);
+        if (section.dataset.gallery!==page || section.scrollWidth>section.clientWidth || window.pb.scrollWidth>window.pb.clientWidth) overflow.push(page);
         contrast.push(ratio(section.querySelector(".ccity-tile-card")));
         iconContrast.push(ratio(section.querySelector(".ccity-wf-item")));
       }
     }
     for (const page of pages.slice(1)) {
-      input(select,page);
+      window.input(select,page);
       gallery.querySelector("[data-gallery]:not([hidden]) button").click();
       for (const tab of ["queries","metrics","rules"]) {
-        act(tab);
-        const visible = pb.querySelectorAll("[role=tabpanel]:not([hidden])");
-        if (visible.length!==1 || visible[0].id!==control(tab).getAttribute("aria-controls") ||
-            pb.scrollWidth>pb.clientWidth) overflow.push(page+":"+tab);
+        window.act(tab);
+        const visible = window.pb.querySelectorAll("[role=tabpanel]:not([hidden])");
+        if (visible.length!==1 || visible[0].id!==window.control(tab).getAttribute("aria-controls") ||
+            window.pb.scrollWidth>window.pb.clientWidth) overflow.push(page+":"+tab);
       }
-      act("templates");
+      window.act("templates");
     }
-    act("dismiss");
-    v.inspect("playbook:town.review");
-    const compact = v.el.querySelector("dialog[open] .ccity-program");
+    window.act("dismiss");
+    window.v.inspect("playbook:town.review");
+    const compact = window.v.el.querySelector("dialog[open] .ccity-program");
     const offer = compact.querySelector("[data-tile=review]");
     offer.focus();
     const tip = compact.querySelector("[role=tooltip]");
@@ -506,8 +503,8 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
         !t.textContent && !!t.querySelector(":scope > .ccity-wf-item > svg.ccity-oct path")),
       described:!tip.hidden && tip.textContent.includes("Offer: review") && offer.getAttribute("aria-describedby")===tip.id,
       compact:!!compact?.querySelector("[data-tile=pull]") && !compact.querySelector("[data-row=open],input,select,button"),
-      overflow, contrast:Math.min(...contrast), iconContrast:Math.min(...iconContrast), entries:board.entries(), active:board.snapshot() };
-  })()`);
+      overflow, contrast:Math.min(...contrast), iconContrast:Math.min(...iconContrast), entries:window.board.entries(), active:window.board.snapshot() };
+  });
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
   assert.deepEqual(result, { count:23, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
@@ -521,10 +518,10 @@ cityTest("tile catalog and expanded playbooks match the visual gallery snapshot"
   const sansFont = readFileSync(new URL("../public/cracktro/fonts/MonaSansVF.woff2", import.meta.url), "base64");
   const monoFont = readFileSync(new URL("../public/cracktro/fonts/MonaspaceNeonVF.woff", import.meta.url), "base64");
   // Arrange the actual gallery panels on one opaque contact sheet, independent of the animated town.
-  const clip = await evaluate(`(async () => {
+  const clip = await evaluate(async ({ document, v, find, paint, pb }, sansFont, monoFont) => {
     for (const [family, url] of [
-      ["RepoTownTestSans", "url(data:font/woff2;base64,${sansFont})"],
-      ["RepoTownTestMono", "url(data:font/woff;base64,${monoFont})"],
+      ["RepoTownTestSans", `url(data:font/woff2;base64,${sansFont})`],
+      ["RepoTownTestMono", `url(data:font/woff;base64,${monoFont})`],
     ]) {
       const face = new FontFace(family, url, { weight: "200 900" });
       document.fonts.add(await face.load());
@@ -548,13 +545,13 @@ cityTest("tile catalog and expanded playbooks match the visual gallery snapshot"
     }
     await paint();
     return { x:0, y:0, width:sheet.offsetWidth, height:sheet.offsetHeight, scale:1 };
-  })()`);
+  }, sansFont, monoFont);
   const { data } = await send("Page.captureScreenshot", { clip, captureBeyondViewport:true });
   const file = new URL("./fixtures/playbook-gallery.png", import.meta.url);
   if (process.env.UPDATE_TILE_SNAPSHOTS === "1") writeFileSync(file, Buffer.from(data, "base64"));
   const baseline = readFileSync(file, "base64");
   if (data === baseline) return;
-  const diff = await evaluate(`(async () => {
+  const diff = await evaluate(async ({ document }, baseline, data) => {
     async function pixels(data) {
       const image = new Image();
       image.src = "data:image/png;base64," + data; await image.decode();
@@ -564,14 +561,14 @@ cityTest("tile catalog and expanded playbooks match the visual gallery snapshot"
       ctx.drawImage(image,0,0);
       return { width: image.width, height: image.height, data: ctx.getImageData(0,0,image.width,image.height).data };
     }
-    const a = await pixels("${baseline}"), b = await pixels("${data}");
+    const a = await pixels(baseline), b = await pixels(data);
     if (a.width !== b.width || a.height !== b.height)
       return { mismatch: 1, expected: a.width + "x" + a.height, actual: b.width + "x" + b.height };
     let changed = 0;
     for (let i=0;i<a.data.length;i+=4)
       if (Math.max(Math.abs(a.data[i]-b.data[i]),Math.abs(a.data[i+1]-b.data[i+1]),Math.abs(a.data[i+2]-b.data[i+2]))>32) changed++;
     return { mismatch: changed*4/a.data.length, expected: a.width + "x" + a.height, actual: b.width + "x" + b.height };
-  })()`);
+  }, baseline, data);
   // Allow up to 3% pixel variance for CoreText vs FreeType variable-font rasterization across OSes.
   if (diff.mismatch >= 0.03 && process.env.TILE_SNAPSHOT_ACTUAL)
     writeFileSync(process.env.TILE_SNAPSHOT_ACTUAL, Buffer.from(data, "base64"));
@@ -581,14 +578,14 @@ cityTest("tile catalog and expanded playbooks match the visual gallery snapshot"
 });
 
 async function clickMap({ evaluate, send }, id, { sign = false, modifiers = 0 } = {}) {
-  const point = await evaluate(`(async () => {
+  const point = await evaluate(async ({ v, paint, document }, id, sign) => {
     v.fit(); await paint();
     const canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
-    const p = v.locate(${JSON.stringify(id)}), { zoom, pitch } = v.camera();
-    if (${sign}) p.y -= 0.3 * zoom * Math.cos(pitch * Math.PI / 180);
+    const p = v.locate(id), { zoom, pitch } = v.camera();
+    if (sign) p.y -= 0.3 * zoom * Math.cos(pitch * Math.PI / 180);
     const at = { x: r.x + p.x * r.width / canvas.clientWidth, y: r.y + p.y * r.height / canvas.clientHeight };
     return { at, hit: v.pick(p.x, p.y), visible: document.elementFromPoint(at.x, at.y) === canvas };
-  })()`);
+  }, id, sign);
   assert.equal(point.hit, id);
   assert.ok(point.visible, id);
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
@@ -598,29 +595,29 @@ async function clickMap({ evaluate, send }, id, { sign = false, modifiers = 0 } 
 cityTest("each playbook and the empty crafting table opens from its own lot, not Town Hall", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
-  const ids = await evaluate(`tables().map(t => t.id)`);
+  const ids = await evaluate(({ tables }) => tables().map(t => t.id));
   assert.equal(ids.length, 13);
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ v, tables }) => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
     ] });
     v.sync(); await v.ui.ready;
     return [v.model.byId.get("lesson").kind, v.el.querySelector('.ccity-sr [data-id="playbook:+"]').textContent, tables().map(t => t.id)];
-  })()`), ["planetarium", "Rule: New playbook", ids]);
-  assert.equal(await evaluate(`new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size`), ids.length);
-  assert.ok(await evaluate(`v.stats().renderer === "webgl" && tables().every(t => !v.world.resolve(t.id) &&
-    v.guideActions().some(a => a.id === "entity:" + t.id) && !v.buildMenu(v.layout.lots.get(t.id)))`));
-  assert.deepEqual(await evaluate(`v.minimapQuery("SELECT id FROM playbooks").map(r => r.id)`), ids);
-  assert.equal(await evaluate(`v.inspect("branch"); !!v.el.querySelector("dialog[open] [data-control=playbooks]")`), false);
-  assert.equal(await evaluate(`v.closeInspector(); v.editPlaybooks("branch")`), false);
+  }), ["planetarium", "Rule: New playbook", ids]);
+  assert.equal(await evaluate(({ tables, v }) => new Set(tables().map(t => { const l = v.layout.lots.get(t.id); return l.x + "," + l.z; })).size), ids.length);
+  assert.ok(await evaluate(({ v, tables }) => v.stats().renderer === "webgl" && tables().every(t => !v.world.resolve(t.id) &&
+    v.guideActions().some(a => a.id === "entity:" + t.id) && !v.buildMenu(v.layout.lots.get(t.id)))));
+  assert.deepEqual(await evaluate(({ v }) => v.minimapQuery("SELECT id FROM playbooks").map(r => r.id)), ids);
+  assert.equal(await evaluate(({ v }) => { v.inspect("branch"); return !!v.el.querySelector("dialog[open] [data-control=playbooks]"); }), false);
+  assert.equal(await evaluate(({ v }) => { v.closeInspector(); return v.editPlaybooks("branch"); }), false);
   for (const id of ids) {
     await clickMap(browser, id);
-    assert.deepEqual(await evaluate(`[v.editing(), v.open(), find('[aria-label="Playbook ID"]').checkVisibility() ? find('[aria-label="Playbook ID"]').value : null]`),
+    assert.deepEqual(await evaluate(({ v, find }) => [v.editing(), v.open(), find('[aria-label="Playbook ID"]').checkVisibility() ? find('[aria-label="Playbook ID"]').value : null]),
       [id, false, id === "playbook:+" ? null : id.slice("playbook:".length)]);
-    await evaluate("v.closeEditor()");
+    await evaluate(({ v }) => v.closeEditor());
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ paint, v, tables }) => {
     await paint();
     const missed = [];
     for (let i = 0; i < 4; ++i) {
@@ -631,9 +628,9 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
       }
     }
     return missed;
-  })()`), []);
+  }), []);
   await clickMap(browser, "playbook:+", { sign: true });
-  const gallery = await evaluate(`RepoTown.query("town", "navigation")`);
+  const gallery = await evaluate(({ RepoTown }) => RepoTown.query("town", "navigation"));
   assert.equal(gallery.editing, "playbook:+");
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
@@ -648,7 +645,7 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code,
       modifiers, ...(key === "Enter" && type === "keyDown" && { text: "\r" }) });
   };
-  const opened = await evaluate(`(() => {
+  const opened = await evaluate(({ v, find, document, pb, input, control }) => {
     v.editWorkflow("a");
     const workflow = v.el.querySelector("[data-table=agent]"), width = workflow.offsetWidth;
     const start = v.el.querySelector('.ccity-sr [data-id="playbook:+"]');
@@ -666,94 +663,102 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
     input(field, "team.code");
     control("save").focus();
     return out;
-  })()`);
+  });
   assert.deepEqual(opened, { focused:true, width:true, templates:"templates", shared:true, separate:true });
   await key("Tab", 9);
-  assert.ok(await evaluate(`document.activeElement === control("dismiss")`));
+  assert.ok(await evaluate(({ document, control }) => document.activeElement === control("dismiss")));
   await key("Tab", 9, 8);
-  assert.ok(await evaluate(`document.activeElement === control("save")`));
-  await evaluate(`find('[aria-label="Playbook ID"]').focus()`);
+  assert.ok(await evaluate(({ document, control }) => document.activeElement === control("save")));
+  await evaluate(({ find }) => find('[aria-label="Playbook ID"]').focus());
   await key("Enter", 13);
-  assert.deepEqual(await evaluate(`[v.editing(), bookNav().selected, document.activeElement.dataset.id, board.snapshot(),
-    v.world.model.entities.filter(e => e.kind === "issue").map(e => e.id)]`), [null, "playbook:team.code", "playbook:team.code", null, ["i"]]);
+  assert.deepEqual(await evaluate(({ v, bookNav, document, board }) => [v.editing(), bookNav().selected, document.activeElement.dataset.id, board.snapshot(),
+    v.world.model.entities.filter(e => e.kind === "issue").map(e => e.id)]), [null, "playbook:team.code", "playbook:team.code", null, ["i"]]);
   await key("Enter", 13);
-  const draft = await evaluate(`(() => {
+  const draft = await evaluate(({ find, act, input, document }) => {
     const header = find("h2");
     act("rules");
     input(find('[aria-label="work priority"]'), 23);
     find('[aria-label="Playbook ID"]').focus();
     return [header.getAttribute("aria-label"), header.querySelector(".ccity-item-ref").textContent,
       !find('[aria-label="Assignees"],[data-control="playbooks.enable"]'), document.activeElement === find('[aria-label="Playbook ID"]')];
-  })()`);
+  });
   assert.deepEqual(draft, ["Edit playbook: Code an open issue team.code", "team.code", true, true]);
   await key("Enter", 13);
-  assert.deepEqual(await evaluate(`[v.editing(), board.snapshot(), board.entries()[0].manifest.contributes.at(-1).rule.priority]`), [null, null, 23]);
-  await evaluate(`v.editPlaybooks(); act("rules"); input(find('[aria-label="work priority"]'), 17)`);
-  assert.ok(await evaluate(`control("save").focus(); RepoTown.advanceTime("town", { game:0.1 });
-    document.activeElement === control("save")`));
-  await evaluate(`act("dismiss")`);
-  assert.deepEqual(await evaluate(`[v.editing(), document.activeElement.dataset.id]`), [null, "playbook:team.code"]);
-  assert.deepEqual(await evaluate(`v.editPlaybooks(); act("rules"); [board.entries()[0].developers, find('[aria-label="work priority"]').value]`), [[], "23"]);
-  await evaluate(`input(find('[aria-label="Playbook ID"]'), "invalid id")`);
+  assert.deepEqual(await evaluate(({ v, board }) => [v.editing(), board.snapshot(), board.entries()[0].manifest.contributes.at(-1).rule.priority]), [null, null, 23]);
+  await evaluate(({ v, act, input, find }) => { v.editPlaybooks(); act("rules"); return input(find('[aria-label="work priority"]'), 17); });
+  assert.ok(await evaluate(({ control, RepoTown, document }) => {
+    control("save").focus(); RepoTown.advanceTime("town", { game:0.1 });
+    return document.activeElement === control("save");
+  }));
+  await evaluate(({ act }) => act("dismiss"));
+  assert.deepEqual(await evaluate(({ v, document }) => [v.editing(), document.activeElement.dataset.id]), [null, "playbook:team.code"]);
+  assert.deepEqual(await evaluate(({ v, act, board, find }) => {
+    v.editPlaybooks(); act("rules"); return [board.entries()[0].developers, find('[aria-label="work priority"]').value];
+  }), [[], "23"]);
+  await evaluate(({ input, find }) => input(find('[aria-label="Playbook ID"]'), "invalid id"));
   await key("Escape", 27);
-  assert.deepEqual(await evaluate(`v.editPlaybooks(); [find("[role=alert]").textContent, find('[aria-label="Playbook ID"]').value, board.snapshot()]`),
+  assert.deepEqual(await evaluate(({ v, find, board }) => {
+    v.editPlaybooks(); return [find("[role=alert]").textContent, find('[aria-label="Playbook ID"]').value, board.snapshot()];
+  }),
     ["", "team.code", null]);
-  assert.deepEqual(await evaluate(`act("dismiss"); v.editIssue("i"); [v.editing(), v.editingIssue(), v.el.querySelector(".ccity-is-name").value]`),
+  assert.deepEqual(await evaluate(({ act, v }) => {
+    act("dismiss"); v.editIssue("i"); return [v.editing(), v.editingIssue(), v.el.querySelector(".ccity-is-name").value];
+  }),
     [null, "i", "Investigate checks"]);
 });
 
 cityTest("playbook tabs edit tiles only; a new ID copies without reassigning accepted work", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
-  const preview = await evaluate(`(async () => {
-    v.editPlaybooks("town.triage");
-    const tabs = [...pb.querySelectorAll("[role=tab]")].map(t=>t.textContent);
-    const id = find('[aria-label="Playbook ID"]');
-    const unlabelled = id.checkVisibility() && !pb.innerText.includes("Playbook ID");
-    act("rules");
-    const threshold = find('[aria-label*="threshold"]');
-    const initial = find("[data-preview]").innerText;
-    input(threshold, 40);
-    const equal = find("[data-preview]").innerText;
+  const preview = await evaluate(async window => {
+    window.v.editPlaybooks("town.triage");
+    const tabs = [...window.pb.querySelectorAll("[role=tab]")].map(t=>t.textContent);
+    const id = window.find('[aria-label="Playbook ID"]');
+    const unlabelled = id.checkVisibility() && !window.pb.innerText.includes("Playbook ID");
+    window.act("rules");
+    const threshold = window.find('[aria-label*="threshold"]');
+    const initial = window.find("[data-preview]").innerText;
+    window.input(threshold, 40);
+    const equal = window.find("[data-preview]").innerText;
     const pct = Number(threshold.value);
-    input(threshold, 101);
-    const invalid = !!find("[role=alert]").textContent && control("save").disabled;
-    input(threshold, 25);
-    input(id, "team.triage");
-    act("save");
-    const before = [v.editing(), bookNav().selected, board.snapshot(), board.entries()[0].developers];
-    v.editPlaybooks();
-    const badge = () => find(".ccity-work-state").textContent;
-    const unassigned = [badge(), board.entries()[0].developers, find("[data-preview]").innerText.includes("resident's crafting grid")];
-    assignBook("ducky", "team.triage");
-    assignBook("mona", "team.triage");
-    v.select("playbook:team.triage");
-    v.editPlaybooks("team.triage");
-    const applied = [badge(), board.entries()[0].developers, find("[data-preview]").innerText];
-    act("rules");
-    input(find('[aria-label="investigate priority"]'), 11);
-    const unsaved = find(".ccity-wf-meta").textContent.includes("Unsaved");
-    input(id, "town.review");
-    const duplicate = control("save").disabled && control("disable").hidden;
-    input(id, "team.copy");
-    act("save");
-    const copy = board.entries().find(b => b.manifest.id === "team.copy");
-    v.editPlaybooks("team.triage");
-    act("rules");
-    const restored = badge() === "Enabled" && find('[aria-label="investigate priority"]').value==="10";
-    const removedControls = ["import", "export", "cancel", "redo"].every(key => !control(key)) &&
-      !find('[type="file"]') && !find("[data-explanation]") && !pb.innerText.includes("More");
-    const timeline = !!find(".ccity-is-timeline");
-    const tilesOnly = !find("textarea") && !control("json") && !control("tiles") && !pb.innerText.includes("JSON");
-    RepoTown.advanceTime("town", { game: 0.1 });
-    const jobs = ["ducky", "mona"].map(id => RepoTown.query("town", { what:"npc", ref:id }).playbook.doing);
-    const activity = [...pb.querySelectorAll(".ccity-is-timeline li > span")].map(e => e.textContent);
-    act("disable");
-    const held = board.save().jobs.length;
-    const disabled = !v.editing() && v.editPlaybooks() && badge();
-    return { tabs, unlabelled, tilesOnly, renderer: v.stats().renderer, editing:v.editing(), initial, equal, pct, invalid, before, unassigned, jobs, held, activity, disabled,
-      applied, unsaved, duplicate, copy:[copy.enabled, copy.developers], restored, removedControls, timeline, enabled:board.entries().some(e => e.enabled) };
-  })()`);
+    window.input(threshold, 101);
+    const invalid = !!window.find("[role=alert]").textContent && window.control("save").disabled;
+    window.input(threshold, 25);
+    window.input(id, "team.triage");
+    window.act("save");
+    const before = [window.v.editing(), window.bookNav().selected, window.board.snapshot(), window.board.entries()[0].developers];
+    window.v.editPlaybooks();
+    const badge = () => window.find(".ccity-work-state").textContent;
+    const unassigned = [badge(), window.board.entries()[0].developers, window.find("[data-preview]").innerText.includes("resident's crafting grid")];
+    window.assignBook("ducky", "team.triage");
+    window.assignBook("mona", "team.triage");
+    window.v.select("playbook:team.triage");
+    window.v.editPlaybooks("team.triage");
+    const applied = [badge(), window.board.entries()[0].developers, window.find("[data-preview]").innerText];
+    window.act("rules");
+    window.input(window.find('[aria-label="investigate priority"]'), 11);
+    const unsaved = window.find(".ccity-wf-meta").textContent.includes("Unsaved");
+    window.input(id, "town.review");
+    const duplicate = window.control("save").disabled && window.control("disable").hidden;
+    window.input(id, "team.copy");
+    window.act("save");
+    const copy = window.board.entries().find(b => b.manifest.id === "team.copy");
+    window.v.editPlaybooks("team.triage");
+    window.act("rules");
+    const restored = badge() === "Enabled" && window.find('[aria-label="investigate priority"]').value==="10";
+    const removedControls = ["import", "export", "cancel", "redo"].every(key => !window.control(key)) &&
+      !window.find('[type="file"]') && !window.find("[data-explanation]") && !window.pb.innerText.includes("More");
+    const timeline = !!window.find(".ccity-is-timeline");
+    const tilesOnly = !window.find("textarea") && !window.control("json") && !window.control("tiles") && !window.pb.innerText.includes("JSON");
+    window.RepoTown.advanceTime("town", { game: 0.1 });
+    const jobs = ["ducky", "mona"].map(id => window.RepoTown.query("town", { what:"npc", ref:id }).playbook.doing);
+    const activity = [...window.pb.querySelectorAll(".ccity-is-timeline li > span")].map(e => e.textContent);
+    window.act("disable");
+    const held = window.board.save().jobs.length;
+    const disabled = !window.v.editing() && window.v.editPlaybooks() && badge();
+    return { tabs, unlabelled, tilesOnly, renderer: window.v.stats().renderer, editing:window.v.editing(), initial, equal, pct, invalid, before, unassigned, jobs, held, activity, disabled,
+      applied, unsaved, duplicate, copy:[copy.enabled, copy.developers], restored, removedControls, timeline, enabled:window.board.entries().some(e => e.enabled) };
+  });
   assert.deepEqual(preview.tabs, ["Queries", "Metrics", "Rules"]);
   assert.ok(preview.unlabelled && preview.tilesOnly);
   assert.equal(preview.renderer, "webgl");
@@ -776,14 +781,14 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
   assert.equal(preview.held, 2);
   assert.equal(preview.enabled, false);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  const closed = await evaluate(`(() => {
+  const closed = await evaluate(({ town, document, RepoTown }) => {
     const v = town.viewer, focused = document.activeElement === v.el.querySelector("canvas.ccity-gl");
     v.inspect("ducky");
     const doing = v.el.querySelector("dialog[open] .ccity-pb-activity").innerText;
     RepoTown.advanceTime("town", { game: 120 });
     const last = v.el.querySelector("dialog[open] .ccity-pb-activity").innerText;
     return { focused, id:v.editing(), doing, last, count:v.world.playbooks.snapshot().trace.filter(e => e.type==="claimed").length };
-  })()`);
+  });
   assert.equal(closed.id, null);
   assert.ok(closed.focused);
   assert.match(closed.doing, /Doing\s+investigate #/);
@@ -795,63 +800,63 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
 cityTest("the empty table makes independent template copies and blank designs without taking work", async browser => {
   const { evaluate } = browser;
   await fixture(browser);
-  const result = await evaluate(`(() => {
-    v.select("p0");
-    v.editPlaybooks();
-    const empty = v.editing(), start = v.layout.lots.get(empty);
-    const choose = template => find('[data-template="' + template + '"]').click();
-    const field = label => find('[aria-label="' + label + '"]');
+  const result = await evaluate(window => {
+    window.v.select("p0");
+    window.v.editPlaybooks();
+    const empty = window.v.editing(), start = window.v.layout.lots.get(empty);
+    const choose = template => window.find('[data-template="' + template + '"]').click();
+    const field = label => window.find('[aria-label="' + label + '"]');
     choose("town.triage");
-    act("rules");
-    input(find('[aria-label*="threshold"]'), 40);
-    const strict = find("[data-preview]").innerText;
-    input(find('[aria-label*="threshold"]'), 25);
-    act("save");
-    const created = [v.editing(), bookNav().selected];
-    v.editPlaybooks(empty);
+    window.act("rules");
+    window.input(window.find('[aria-label*="threshold"]'), 40);
+    const strict = window.find("[data-preview]").innerText;
+    window.input(window.find('[aria-label*="threshold"]'), 25);
+    window.act("save");
+    const created = [window.v.editing(), window.bookNav().selected];
+    window.v.editPlaybooks(empty);
     choose("town.triage");
     const unique = field("Playbook ID").value;
-    act("templates");
+    window.act("templates");
     choose("blank");
-    input(field("Playbook ID"), "my.triage");
-    const duplicate = control("save").disabled && find("[role=alert]").innerText.includes("already has a tile");
-    input(field("Playbook ID"), "team.investigate");
-    input(field("open source"), "pull");
+    window.input(field("Playbook ID"), "my.triage");
+    const duplicate = window.control("save").disabled && window.find("[role=alert]").innerText.includes("already has a tile");
+    window.input(field("Playbook ID"), "team.investigate");
+    window.input(field("open source"), "pull");
     field("open filter").click();
     field("Add open Check status").click();
-    input(field("open Check status"), "failure");
+    window.input(field("open Check status"), "failure");
     field("open filter").click();
     field("Add open Domain").click();
-    input(field("open Domain"), "ui");
-    act("rules");
-    input(field("work offer"), "investigate");
-    input(field("work priority"), 19);
-    input(field("work cooldown (min)"), 60);
-    const targets = find("[data-preview]").innerText;
-    act("save");
-    const [q,r] = board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
-    const saved = bookNav().selected;
-    v.editPlaybooks(saved);
+    window.input(field("open Domain"), "ui");
+    window.act("rules");
+    window.input(field("work offer"), "investigate");
+    window.input(field("work priority"), 19);
+    window.input(field("work cooldown (min)"), 60);
+    const targets = window.find("[data-preview]").innerText;
+    window.act("save");
+    const [q,r] = window.board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
+    const saved = window.bookNav().selected;
+    window.v.editPlaybooks(saved);
     field("Remove open Check status").click();
-    input(field("open source"), "issue");
-    act("rules");
-    input(field("work offer"), "delegate");
-    input(field("work strategy"), "refactor");
-    act("save");
-    const edited = board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
-    v.editPlaybooks(empty); choose("blank"); v.closeEditor();
-    v.editPlaybooks("ducky");
-    const person = v.el.querySelector('[data-table="person"]');
+    window.input(field("open source"), "issue");
+    window.act("rules");
+    window.input(field("work offer"), "delegate");
+    window.input(field("work strategy"), "refactor");
+    window.act("save");
+    const edited = window.board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
+    window.v.editPlaybooks(empty); choose("blank"); window.v.closeEditor();
+    window.v.editPlaybooks("ducky");
+    const person = window.v.el.querySelector('[data-table="person"]');
     person.querySelector('[data-inv="playbook:my.triage"]').dispatchEvent(new MouseEvent("click", { bubbles:true, shiftKey:true }));
     const during = person.querySelector("[data-preview]").innerText;
-    RepoTown.advanceTime("town", { game:7 });
+    window.RepoTown.advanceTime("town", { game:7 });
     const after = person.querySelector("[data-preview]").innerText;
-    const end = v.layout.lots.get(empty);
+    const end = window.v.layout.lots.get(empty);
     return { created, strict, unique, duplicate, saved, targets, during, after, query:q.query, settings:[r.rule.priority, r.rule.cooldownMinutes],
       changed:[edited[0].query, edited[1].rule.action.id, edited[1].rule.action.strategy, !!edited[1].rule.model.workMinutes],
-      active:board.snapshot(), pins:board.entries().map(e => [e.manifest.id, e.enabled, e.developers]),
-      count:tables().length, same:start.x === end.x && start.z === end.z && v.model.byId.get(empty).state === "empty" };
-  })()`);
+      active:window.board.snapshot(), pins:window.board.entries().map(e => [e.manifest.id, e.enabled, e.developers]),
+      count:window.tables().length, same:start.x === end.x && start.z === end.z && window.v.model.byId.get(empty).state === "empty" };
+  });
   assert.match(result.strict, /40% is not above 40%/);
   assert.deepEqual(result.created, [null, "playbook:my.triage"]);
   assert.equal(result.unique, "my.triage-2");
@@ -871,27 +876,27 @@ cityTest("the empty table makes independent template copies and blank designs wi
 cityTest("saving shared rules preserves existing resident assignments and personal priorities", async browser => {
   const { evaluate } = browser;
   await fixture(browser);
-  const result = await evaluate(`(() => {
-    board.setAssignments("ducky", [{ manifest:RepoTown.playbooks[0], priority:12 }]);
-    assignBook("mona", "town.triage");
-    v.editPlaybooks("town.triage");
-    const clean = control("save").disabled;
-    act("rules");
-    input(find('[aria-label*="threshold"]'), 30);
-    const staged = [control("save").disabled, board.entries()[0].manifest.contributes.at(-1).rule.when.abovePercent];
-    act("save");
-    const saved = board.entries()[0], closed = !v.editing();
-    v.editPlaybooks("town.triage");
-    act("disable");
-    v.editPlaybooks("town.triage");
-    act("rules");
-    input(find('[aria-label*="threshold"]'), 35);
-    act("save");
-    const revised = board.entries()[0];
+  const result = await evaluate(window => {
+    window.board.setAssignments("ducky", [{ manifest:window.RepoTown.playbooks[0], priority:12 }]);
+    window.assignBook("mona", "town.triage");
+    window.v.editPlaybooks("town.triage");
+    const clean = window.control("save").disabled;
+    window.act("rules");
+    window.input(window.find('[aria-label*="threshold"]'), 30);
+    const staged = [window.control("save").disabled, window.board.entries()[0].manifest.contributes.at(-1).rule.when.abovePercent];
+    window.act("save");
+    const saved = window.board.entries()[0], closed = !window.v.editing();
+    window.v.editPlaybooks("town.triage");
+    window.act("disable");
+    window.v.editPlaybooks("town.triage");
+    window.act("rules");
+    window.input(window.find('[aria-label*="threshold"]'), 35);
+    window.act("save");
+    const revised = window.board.entries()[0];
     return { clean, staged, closed, enabled:saved.enabled, developers:saved.developers,
       threshold:saved.manifest.contributes.at(-1).rule.when.abovePercent,
       afterDisable:[revised.enabled, revised.developers, revised.manifest.contributes.at(-1).rule.when.abovePercent] };
-  })()`);
+  });
   const developers = [{ id:"ducky", priority:12 }, { id:"mona" }];
   assert.deepEqual(result, { clean:true, staged:[false, 25], closed:true, enabled:true,
     developers, threshold:30, afterDisable:[false, developers, 35] });
@@ -902,30 +907,30 @@ cityTest("residents sharing a doorway have independent crafting grids, prioritie
   const escape = () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", windowsVirtualKeyCode: 27 });
   await fixture(browser);
   await clickMap(browser, "ducky");
-  const ducky = await evaluate(`(() => {
-    window.person = v.el.querySelector('[data-table=person]');
-    window.block = id => person.querySelector('[data-inv="playbook:town.' + id + '"]');
-    window.slot = i => person.querySelector('[data-slot="' + i + '"]');
-    window.grid = () => [...person.querySelectorAll("[data-slot][data-block]")].map(e => e.dataset.block);
+  const ducky = await evaluate(window => {
+    window.person = window.v.el.querySelector('[data-table=person]');
+    window.block = id => window.person.querySelector('[data-inv="playbook:town.' + id + '"]');
+    window.slot = i => window.person.querySelector('[data-slot="' + i + '"]');
+    window.grid = () => [...window.person.querySelectorAll("[data-slot][data-block]")].map(e => e.dataset.block);
     window.shift = node => node.dispatchEvent(new MouseEvent("click", { bubbles:true, shiftKey:true }));
-    window.bindings = () => board.entries().map(({manifest, developers}) => [manifest.id, developers]);
-    block("triage").click(); slot(1).click();
+    window.bindings = () => window.board.entries().map(({manifest, developers}) => [manifest.id, developers]);
+    window.block("triage").click(); window.slot(1).click();
     const dataTransfer = new DataTransfer();
-    block("review").dispatchEvent(new DragEvent("dragstart", { bubbles:true, dataTransfer }));
-    slot(3).dispatchEvent(new DragEvent("drop", { bubbles:true, cancelable:true, dataTransfer }));
-    const placed = grid();
-    person.querySelector("[data-tab=settings]").click();
-    const priority = person.querySelector('[data-key="priority:town.triage"]'), apply = person.querySelector(".ccity-wf-save");
+    window.block("review").dispatchEvent(new DragEvent("dragstart", { bubbles:true, dataTransfer }));
+    window.slot(3).dispatchEvent(new DragEvent("drop", { bubbles:true, cancelable:true, dataTransfer }));
+    const placed = window.grid();
+    window.person.querySelector("[data-tab=settings]").click();
+    const priority = window.person.querySelector('[data-key="priority:town.triage"]'), apply = window.person.querySelector(".ccity-wf-save");
     priority.focus();
-    input(priority, 101);
-    const invalid = apply.disabled && person.querySelector("[role=alert]").innerText.includes("priority");
-    input(priority, 60);
-    const preview = person.querySelector("[data-preview]").innerText, focused = document.activeElement === priority;
-    const before = board.save();
+    window.input(priority, 101);
+    const invalid = apply.disabled && window.person.querySelector("[role=alert]").innerText.includes("priority");
+    window.input(priority, 60);
+    const preview = window.person.querySelector("[data-preview]").innerText, focused = window.document.activeElement === priority;
+    const before = window.board.save();
     apply.focus(); apply.click();
-    return { who:v.editing(), placed, invalid, focused, preview, before, after:bindings(), applied:apply.disabled,
-      enabled:v.model.byId.get("playbook:town.triage").state };
-  })()`);
+    return { who:window.v.editing(), placed, invalid, focused, preview, before, after:window.bindings(), applied:apply.disabled,
+      enabled:window.v.model.byId.get("playbook:town.triage").state };
+  });
   assert.equal(ducky.who, "ducky");
   assert.deepEqual(ducky.placed, ["playbook:town.triage", "playbook:town.review"]);
   assert.ok(ducky.invalid && ducky.focused && ducky.applied);
@@ -934,30 +939,32 @@ cityTest("residents sharing a doorway have independent crafting grids, prioritie
   assert.equal(ducky.enabled, "enabled");
   assert.deepEqual(ducky.after, [["town.review", [{ id:"ducky" }]], ["town.triage", [{ id:"ducky", priority:60 }]]]);
   await escape();
-  assert.equal(await evaluate("v.editing()"), null);
+  assert.equal(await evaluate(({ v }) => v.editing()), null);
   await clickMap(browser, "mona");
-  assert.deepEqual(await evaluate("[v.editing(), grid()]"), ["mona", []]);
-  await evaluate(`shift(block("triage")); person.querySelector(".ccity-wf-result").focus()`);
+  assert.deepEqual(await evaluate(({ v, grid }) => [v.editing(), grid()]), ["mona", []]);
+  await evaluate(({ shift, block, person }) => { shift(block("triage")); person.querySelector(".ccity-wf-result").focus(); });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
   await escape();
-  assert.deepEqual(await evaluate(`bindings()[1][1]`), [{ id: "ducky", priority: 60 }, { id: "mona" }]);
+  assert.deepEqual(await evaluate(({ bindings }) => bindings()[1][1]), [{ id: "ducky", priority: 60 }, { id: "mona" }]);
   await clickMap(browser, "ducky", { modifiers: 1 });
-  assert.deepEqual(await evaluate(`[v.editing(), RepoTown.query("town","navigation").inspected]`), [null, "ducky"]);
-  await evaluate(`v.closeInspector(); v.pickVital("people"); v.el.querySelector('.ccity-pick button[data-id="ducky"]').click();
-    shift(block("triage")); block("repair").click()`);
+  assert.deepEqual(await evaluate(({ v, RepoTown }) => [v.editing(), RepoTown.query("town","navigation").inspected]), [null, "ducky"]);
+  await evaluate(({ v, shift, block }) => {
+    v.closeInspector(); v.pickVital("people"); v.el.querySelector('.ccity-pick button[data-id="ducky"]').click();
+    shift(block("triage")); block("repair").click();
+  });
   await escape();
-  assert.deepEqual(await evaluate(`[v.editing(), grid()]`), ["ducky", ["playbook:town.review"]]);
+  assert.deepEqual(await evaluate(({ v, grid }) => [v.editing(), grid()]), ["ducky", ["playbook:town.review"]]);
   await escape();
-  assert.deepEqual(await evaluate(`v.editPlaybooks("ducky"); grid()`), ducky.placed);
-  assert.deepEqual(await evaluate(`shift(block("triage")); person.querySelector(".ccity-wf-save").click(); bindings()[1][1]`), [{ id: "mona" }]);
+  assert.deepEqual(await evaluate(({ v, grid }) => { v.editPlaybooks("ducky"); return grid(); }), ducky.placed);
+  assert.deepEqual(await evaluate(({ shift, block, person, bindings }) => { shift(block("triage")); person.querySelector(".ccity-wf-save").click(); return bindings()[1][1]; }), [{ id: "mona" }]);
 });
 
 cityTest("delayed checkout tiles join the open inventory by ID without enrolling residents or replacing pinned rules", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }, rows) => {
     const box = document.body.appendChild(document.createElement("div"));
     box.style.cssText = "position:fixed;inset:0";
-    const data = ${JSON.stringify(rows)};
+    const data = rows;
     data.people.push({ id:"other", avatar:"ducky" }, { id:"robot", avatar:"copilot" });
     const view = options => RepoTown.view(box, data, { renderer:"none", active:false, ...options });
     const locked = [{ editor:false }, { playbooks:false }, { playlist:{} }].map(options => {
@@ -965,6 +972,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
       try { return !locked.editPlaybooks() && !locked.model.entities.some(e => e.kind === "playbook"); }
       finally { locked.destroy(); }
     });
+    /** @type {(library: object) => void} */
     let deliver;
     const v = view({ playbookLibrary:new Promise(r => { deliver = r; }) });
     try {
@@ -994,16 +1002,16 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         warning:book.innerText.includes("1 playbook warning"), assignmentHint:book.innerText.includes("resident's crafting grid"),
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
-  })()`);
+  }, rows);
   assert.deepEqual(result, { fits:true, added:true, count:15, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, assignmentHint:true, source:true, simulation:null });
 });
 
 cityTest("lessons opt into NPC crafting independently of workflows and locked residents keep working in the inspector", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
-    const { createLevels, levels } = await import("./levels.js");
+  const result = await evaluate(async ({ document, RepoTown }, rows) => {
+    const { createLevels, levels } = await import(new URL("./levels.js", location.href).href);
     const sample = levels.find(level => level.id === "pages-action");
-    const data = { ...${JSON.stringify(rows)}, runs:sample.adds.runs };
+    const data = { ...rows, runs:sample.adds.runs };
     const config = { ...sample.config, data, game:{ ...sample.config.game, simulation:{ meetings:[] } } };
     const [author, lesson] = createLevels(["npcEditor", "editor"].map(id => ({
       ...sample, id, requires:[], inherits:undefined, config, features:["task", "merge", id]
@@ -1042,7 +1050,7 @@ cityTest("lessons opt into NPC crafting independently of workflows and locked re
       const readOnly = team.querySelectorAll("[data-block]").length > 0 && !team.querySelector("[data-block]:enabled, [data-inv]");
       return { edits, actions, picker, locked, doing, done, pull, readOnly, errors:v.world.errors };
     } finally { app.destroy(); box.remove(); }
-  })()`);
+  }, rows);
   assert.deepEqual(result.edits, [false, false, true, true]);
   assert.ok(result.readOnly);
   assert.equal(result.actions, true);
@@ -1057,7 +1065,7 @@ cityTest("lessons opt into NPC crafting independently of workflows and locked re
 cityTest("playbook editor keeps rules unassigned without file transfer controls", async browser => {
   const { evaluate } = browser;
   await fixture(browser);
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, control, input, find, act }) => {
     const v = town.viewer, board = v.world.playbooks;
     v.editPlaybooks("playbook:+");
     const table = v.el.querySelector('[data-table="playbook"]');
@@ -1071,14 +1079,14 @@ cityTest("playbook editor keeps rules unassigned without file transfer controls"
     const saved = board.entries().find(entry => entry.manifest.id === "library.review");
     return { editing:v.editing(), removedControls, priority:saved?.manifest.contributes.find(c => c.rule)?.rule.priority,
       developers:saved?.developers, active:board.snapshot(), fits:table.scrollWidth <= table.clientWidth };
-  })()`);
+  });
   assert.deepEqual(result, { editing:null, removedControls:true, priority:12, developers:[], active:null, fits:true });
 });
 
 cityTest("picker saves playbook-only changes in IndexedDB and opens old towns fresh", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown }, rows) => {
     const box = document.body.appendChild(document.createElement("div"));
-    const database = "test:playbooks", data = ${JSON.stringify(rows)};
+    const database = "test:playbooks", data = rows;
     const choice = { kind:"synthetic", repo:data.name, sample:true };
     const db = await RepoTown.openSaved(data.name, { database });
     await db.put("state", { format:"repotown-city-save/1", data: { ...data, pulls:[] }, lots:{p0:{bx:5,bz:5,slot:1}} });
@@ -1102,7 +1110,7 @@ cityTest("picker saves playbook-only changes in IndexedDB and opens old towns fr
       return { fresh, dormant, format:saved.format, book:board.entries()[0].manifest.id, owner:board.save().jobs[0][1].owner,
         claims:board.snapshot().trace.filter(t => t.type==="claimed").length };
     } finally { app.destroy(); box.remove(); db.close(); }
-  })()`);
+  }, rows);
   assert.deepEqual(result, { fresh: true, dormant:"playbook:my.triage", format: "repotown-city-save/2", book: "my.triage", owner: "ducky", claims: 1 });
 });
 
@@ -1110,48 +1118,52 @@ cityTest("?config= seeds playbook assignments and the initial selection", async 
   const config = { data: rows, game: { seed: "triage", step: 1 / 72, simulation: { meetings: [] } },
     playbooks: [{ manifest: "town.review", developers: ["mona"] }], view: { select: "p3" } };
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, RepoTown }) => {
     const v = town.viewer; await v.ui.ready;
     const save = v.world.playbooks.save();
     return [save.books.map(b => [b.manifest.id, b.enabled, b.developers.map(d => d.id)]), RepoTown.query("town", "navigation").selected];
-  })()`), [[["town.review", true, ["mona"]]], "p3"]);
+  }), [[["town.review", true, ["mona"]]], "p3"]);
 });
 
 cityTest("?configz= loads the same scenario from compressed JSON", async ({ navigate, evaluate }) => {
   const config = { data: rows, game: { seed: "triage", step: 1 / 72, simulation: { meetings: [] } }, view: { select: "p3" } };
   const z = deflateRawSync(JSON.stringify(config)).toString("base64url");
   await navigate(`?cityTime&configz=${z}`);
-  assert.equal(await evaluate(`(async () => {
+  assert.equal(await evaluate(async window => {
     while (!window.town?.viewer) await new Promise(r => setTimeout(r, 20));
-    await town.viewer.ui.ready; return RepoTown.query("town", "navigation").selected; })()`), "p3");
+    await window.town.viewer.ui.ready; return window.RepoTown.query("town", "navigation").selected; }), "p3");
 });
 
 cityTest("briefed residents gather in the meeting room, which shows the schedule and who is at the table", async browser => {
   const { evaluate, navigate } = browser;
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: rows, game: { seed: "triage", step: 1 / 72 } }))}`);
-  await evaluate(`(async () => {
-    window.v = town.viewer;
-    await v.ui.ready;
+  await evaluate(async window => {
+    window.v = window.town.viewer;
+    await window.v.ui.ready;
     window.paint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    v.world.playbooks.enable(RepoTown.playbooks[0], ["ducky", "mona"]);
-    await paint();
-  })()`);
+    window.v.world.playbooks.enable(window.RepoTown.playbooks[0], ["ducky", "mona"]);
+    await window.paint();
+  });
   await clickMap(browser, "meeting:room");
-  await evaluate(`v.inspect("meeting:room")`);
-  const read = `(() => {
+  await evaluate(({ v }) => v.inspect("meeting:room"));
+  const read = async ({ RepoTown, paint, v }, game) => {
+    if (game) {
+      RepoTown.advanceTime("town", { game });
+      await paint();
+    }
     const room = v.model.byId.get("meeting:room"), dialog = v.el.querySelector("dialog[open]");
     return { state: room.state, lots: v.world.npcs.map(n => n.lot), activity: dialog?.querySelector(".ccity-pb-activity").innerText };
-  })()`;
+  };
   const idle = await evaluate(read);
   assert.equal(idle.state, "idle");
   assert.match(idle.activity, /Schedule\s+Weekdays 10:00, 20 min/);
   assert.match(idle.activity, /Now\s+Free/);
-  const meeting = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.97 }); await paint(); return ${read}; })()`);
+  const meeting = await evaluate(read, 0.97);
   assert.equal(meeting.state, "active");
   assert.deepEqual(meeting.lots, ["meeting:room", "meeting:room"]);
   assert.match(meeting.activity, /Now\s+Meeting until Mon 10:20/);
   assert.match(meeting.activity, /At the table\s+\S+, \S+/);
-  const after = await evaluate(`(async () => { RepoTown.advanceTime("town", { game: 0.25 }); await paint(); return ${read}; })()`);
+  const after = await evaluate(read, 0.25);
   assert.equal(after.state, "idle");
   assert.ok(!after.lots.includes("meeting:room"));
   assert.match(after.activity, /Now\s+Free/);

@@ -161,7 +161,7 @@ export function dialogChip(h, text, pressed, color, onClick) {
 }
 
 // Contributions position host-owned nodes, never commands or draft values.
-export function dialogLayout({ form, status, footer }, fields, actions, captions) {
+export function dialogLayout({ form, footer }, fields, actions, captions) {
   let layout = [];
   function arrange(next) {
     if (layout.length === next.length && layout.every((c, i) => c === next[i])) return;
@@ -170,69 +170,116 @@ export function dialogLayout({ form, status, footer }, fields, actions, captions
     const active = form.ownerDocument.activeElement;
     const restore = form.contains(active);
     footer.replaceChildren(...layout.flatMap(({ control }) => actions[control] ?? []));
-    form.replaceChildren(...layout.flatMap(({ control }) => fields[control] ?? []), status, footer);
+    // Move the contributed fields without detaching the host's open review dialog.
+    form.prepend(...layout.flatMap(({ control }) => fields[control] ?? []));
     if (restore) active.focus({ preventScroll: true });
   }
   return { arrange, status(entry) {
     const node = fields[entry.control]?.[0] ?? actions[entry.control];
     const mounted = !!node && layout.includes(entry);
-    const open = mounted && form.isConnected && !form.closest("[hidden], dialog:not([open])");
+    const open = mounted && node.isConnected && !node.parentElement.closest("[hidden], dialog:not([open])");
     return { mounted, visible: open && !node.hidden, open, enabled: null };
   } };
 }
 
 export function pullReview(h, prefix, submit) {
-  const input = h("textarea", { rows: 1, maxLength: MAX_BODY, "data-control": "pull.review" });
+  const open = h("button", { type: "button", "data-control": "pull.reviewChanges", "aria-haspopup": "dialog" });
+  const heading = h("h3", { id: `${prefix}-review-title` });
+  const input = h("textarea", { rows: 4, maxLength: MAX_BODY, autofocus: true, "data-control": "pull.review" });
   const help = h("small", { id: `${prefix}-review-help`, hidden: true });
-  const composer = h("div", {}, input, help);
-  const status = h("div", { role: "status" });
+  const draft = h("small", { hidden: true });
+  const footer = h("fieldset", { "aria-labelledby": heading.id });
+  const status = h("div", { role: "alert", id: `${prefix}-review-error` });
+  const cancel = h("button", { type: "button" });
+  const send = h("button", { type: "submit", "data-control": "pull.submit" });
+  const editor = h("form", { noValidate: true }, input, help, footer, draft, status, h("div", { class: "ccity-review-actions" }, cancel, send));
+  const dialog = h("dialog", { "aria-labelledby": heading.id, closedby: "any" }, heading, editor);
   const timeline = createTimeline(h);
   timeline.el.hidden = false;
-  const summary = h("summary", { "aria-live": "polite" });
+  const summary = h("summary", { id: `${prefix}-review-latest`, "aria-live": "polite" });
   const history = h("details", { hidden: true }, summary, timeline.el);
-  const footer = h("div", { class: "ccity-review-actions" });
-  const form = h("section", { class: "ccity-review", hidden: true });
+  const form = h("section", { class: "ccity-review", hidden: true }, dialog);
+  const actions = {};
+  const choices = [];
+  function choice(key) {
+    const title = h("strong", { id: `${prefix}-review-${key}` });
+    const hint = h("small", { id: `${title.id}-hint` });
+    const radio = h("input", { type: "radio", name: "verdict", value: key, "data-control": `pull.${key}`,
+      "aria-labelledby": title.id, "aria-describedby": hint.id, defaultChecked: key === "comment" });
+    choices.push({ key, title, hint });
+    actions[key] = h("label", {}, radio, h("span", {}, title, hint));
+    return radio;
+  }
+  const comment = choice("comment"), approve = choice("approve"), changes = choice("requestChanges");
   let id, message, field;
   function captions() {
     if (!message || !field) return;
     form.setAttribute("aria-label", message("review.label"));
-    input.setAttribute("aria-label", field.label ?? message("review.label"));
+    open.textContent = message("review.open");
+    heading.textContent = message("review.heading");
+    input.setAttribute("aria-label", field.label ?? message("review.body"));
     input.placeholder = field.placeholder ?? message("review.placeholder");
     help.hidden = !field.guidance;
     help.textContent = field.guidance ?? "";
     if (field.guidance) input.setAttribute("aria-describedby", help.id);
     else input.removeAttribute("aria-describedby");
-    for (const [key, button] of Object.entries(actions)) button.textContent = message(`review.${key}`);
+    for (const { key, title, hint } of choices) {
+      title.textContent = message(`review.${key}`);
+      hint.textContent = message(`review.${key}Hint`);
+    }
+    draft.textContent = message("review.draft");
+    cancel.textContent = message("review.cancel");
+    send.textContent = message("review.submit");
   }
-  function action(key) {
-    const button = h("button", { type: "button", "data-control": `pull.${key}` });
-    button.onclick = () => {
-      if (!form.closest("dialog[open]") || form.hidden || footer.hidden || button.hidden) return;
-      const body = input.value.trim();
-      if (!body && key !== "approve") {
-        status.textContent = message("review.required");
-        input.focus();
+  function clearError() {
+    status.textContent = "";
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-errormessage");
+    input.required = !approve.checked;
+  }
+  function reset() {
+    dialog.close();
+    editor.reset();
+    clearError();
+  }
+  open.onclick = () => {
+    if (!form.closest("dialog[open]") || form.hidden || open.hidden) return;
+    clearError();
+    dialog.showModal();
+  };
+  cancel.onclick = () => dialog.close();
+  editor.oninput = clearError;
+  editor.onsubmit = event => {
+    event.preventDefault();
+    if (!dialog.open || !form.closest("dialog[open]") || form.hidden || open.hidden) return;
+    const key = footer.querySelector("input:checked:enabled")?.value;
+    const body = input.value.trim();
+    if (!key) {
+      status.textContent = message("review.unavailable");
+      return;
+    }
+    if (!body && key !== "approve") {
+      status.textContent = message("review.required");
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-errormessage", status.id);
+      input.focus();
+      return;
+    }
+    try {
+      if (!submit(id, key, body)) {
+        status.textContent = message("review.unavailable");
         return;
       }
-      try {
-        if (!submit(id, key, body)) {
-          status.textContent = message("review.unavailable");
-          return;
-        }
-        input.value = status.textContent = "";
-      } catch (err) { status.textContent = err.message; }
-    };
-    return button;
-  }
-  const actions = { approve: action("approve"), requestChanges: action("requestChanges"), comment: action("comment") };
-  input.oninput = () => { status.textContent = ""; };
-  const layout = dialogLayout({ form, status, footer }, { review: [composer], timeline: [history] }, actions,
+      reset();
+    } catch (err) { status.textContent = err.message; }
+  };
+  const layout = dialogLayout({ form, footer }, { review: [open], timeline: [history] }, actions,
     new Map([["review", entry => { field = entry; captions(); }]]));
   return { ...layout, form,
     localize(translate) { message = translate; captions(); },
     render(item) {
       if (id !== item?.id) {
-        input.value = status.textContent = "";
+        reset();
         history.open = false;
         id = item?.id;
       }
@@ -240,11 +287,21 @@ export function pullReview(h, prefix, submit) {
       const latest = item.timeline.at(-1);
       history.hidden = !latest;
       const label = latest ? `${latest.text} (${item.timeline.length})` : "";
-      if (summary.textContent !== label) summary.textContent = label;
+      if (summary.textContent !== label) summary.textContent = summary.title = label;
+      if (latest) open.setAttribute("aria-describedby", summary.id);
+      else open.removeAttribute("aria-describedby");
       timeline.render(item.timeline);
-      actions.approve.hidden = actions.requestChanges.hidden = item.state !== "open";
-      composer.hidden = footer.hidden = item.state !== "open" && item.state !== "draft";
-      form.hidden = history.hidden && footer.hidden;
+      draft.hidden = item.state !== "draft";
+      approve.disabled = changes.disabled = item.state !== "open";
+      if (approve.disabled && !comment.checked) {
+        // Never submit a pending verdict as a comment if the PR becomes a draft.
+        dialog.close();
+        comment.checked = true;
+        clearError();
+      }
+      open.hidden = item.state !== "open" && item.state !== "draft";
+      if (open.hidden) dialog.close();
+      form.hidden = history.hidden && open.hidden;
     },
   };
 }

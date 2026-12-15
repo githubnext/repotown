@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("HUD worker evaluation and DOM update cost", async ({ evaluate }) => {
-  const results = await evaluate(`(async () => {
+  const results = await evaluate(async ({ document, RepoTown }) => {
     const results = [];
     for (const count of [10, 100, 1000]) {
       const box = document.body.appendChild(document.createElement("div"));
@@ -38,7 +38,7 @@ cityTest("HUD worker evaluation and DOM update cost", async ({ evaluate }) => {
       } finally { v.destroy(); box.remove(); }
     }
     return results;
-  })()`);
+  });
   for (const row of results) {
     assert.equal(row.subscriptions, row.count + 1);
     console.log(`${row.count} counters: install ${row.install.toFixed(2)} ms; median worker ${row.evaluation.toFixed(2)} ms, DOM ${row.render.toFixed(2)} ms, layout ${row.layout.toFixed(2)} ms`);

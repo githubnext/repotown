@@ -283,6 +283,7 @@ test("PM assignment selects a qualified resident, not every developer sharing th
   ticks(w, 90);
   assert.equal(w.resolve("task").assignee, "ducky");
   assert.equal(w.resolve("task").work.assigneeId, "c-dev");
+  assert.match(w.resolve("task").timeline.at(-1).text, /assigned Ducky/);
   assert.match(b.status(manager.id).last.result, /Assigned to c-dev/);
   assert.equal(b.status("c-dev").doing.target, "task");
   const copy = restore(json(saveOf(w)), pmGame());
@@ -1436,7 +1437,9 @@ test("one personal coding identity survives exclusive attention for parallel age
   ticks(w, 500);
   assert.deepEqual(b.save().jobs.find(([, j]) => j.action === "code")[1], paused);
   ticks(w, 420);
-  assert.ok(w.model.entities.some(p => p.kind === "pull" && p.author === "copilot" && p.work.sponsor === "ducky"));
+  const delegated = w.model.entities.find(p => p.kind === "pull" && p.author === "copilot" && p.work.sponsor === "ducky");
+  assert.ok(delegated);
+  assert.equal(delegated.body, "**I'm working on this issue.**");
   assert.equal(b.snapshot().stats.calls, 4);
   assert.equal(b.snapshot().stats.hits, 2);
   conserved(b);
