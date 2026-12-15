@@ -498,7 +498,8 @@ function view(container, input, options = {}, surface = {}) {
   let lastMap = minimapState(minimap);
   function refreshMinimap() {
     const next = minimapState(minimap);
-    if (next.minimapOpen !== lastMap.minimapOpen) navigate(next.minimapOpen ? "openMap" : "closeMap", next.minimapLayer);
+    const toggled = next.minimapOpen !== lastMap.minimapOpen;
+    if (toggled) navigate(next.minimapOpen ? "openMap" : "closeMap", next.minimapLayer);
     if (next.minimapLayer !== lastMap.minimapLayer) navigate("mapLayer", next.minimapLayer);
     lastMap = next;
     refreshQueryList();
@@ -507,6 +508,8 @@ function view(container, input, options = {}, surface = {}) {
       toggleMap.pressed = minimap.open;
       hud.command("minimap.toggle", toggleMap);
     }
+    // Only follow toggles in a map-first presentation. Opening Map during ordinary play keeps the camera still.
+    if (toggled && options.minimap?.open && !minimap.el.hidden) refitTown();
     schedule();
   }
   const systemReduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -717,6 +720,20 @@ function view(container, input, options = {}, surface = {}) {
     const spare = Math.max(0, out.top + out.bottom - height * 2 / 3);
     return spare ? { top: out.top * (1 - spare / (out.top + out.bottom)), bottom: out.bottom * (1 - spare / (out.top + out.bottom)) } : out;
   }
+  function townWidth() {
+    if (!minimap?.open || !minimap.el.checkVisibility({ visibilityProperty: true })) return width;
+    // A tutorial can scale its whole viewer. Convert the panel edge back to canvas pixels.
+    const rect = canvas.getBoundingClientRect(), panel = minimap.el.getBoundingClientRect();
+    return rect.width && panel.left > rect.left ? Math.min(width, (panel.left - rect.left) * width / rect.width) : width;
+  }
+  let lastFit;
+  function refitTown(duration = 420) {
+    // Follow the available space only while the player is still looking at the fitted town.
+    const target = motion?.to ?? camera;
+    if (lastFit && ["x", "z", "k", "yaw"].every(key => Math.abs(target[key] - lastFit[key]) < 1e-6)) {
+      moveTo(fitCamera(target.yaw), duration);
+    }
+  }
   function fitCamera(yaw = camera.yaw) {
     // Frame the built-up lots (plus a street of margin), not the parkland around them.
     let e = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
@@ -736,11 +753,14 @@ function view(container, input, options = {}, surface = {}) {
     // inset: screen bands (CSS px) covered by host controls.
     const inset = insets(), top = inset.top + (overview ? 54 : 0);
     const room = Math.max(1, height - top - inset.bottom - (overview ? 16 : 0));
-    const k = clamp(Math.min((width * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands ? 1 : 6, 160);
-    camera.k = k; const g = ground(basis(), width / 2 + ((x0 + x1) / 2 - width / 2) * k, height / 2 + ((y0 + y1) / 2 - height / 2) * k + height / 2 - (top + room * (overview ? 0.5 : 0.53)));
-    const target = { x: g.x, z: g.z, k, yaw };
+    const available = townWidth();
+    const k = clamp(Math.min((available * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands ? 1 : 6, 160);
+    camera.k = k;
+    const g = ground(basis(), width - available / 2 + ((x0 + x1) / 2 - width / 2) * k,
+      height - (top + room * (overview ? 0.5 : 0.53)) + ((y0 + y1) / 2 - height / 2) * k);
+    lastFit = { x: g.x, z: g.z, k, yaw };
     Object.assign(camera, saved);
-    return target;
+    return lastFit;
   }
   function moveTo(target, duration = 420) {
     if (reducedMotion() || duration <= 0) { Object.assign(camera, target); motion = null; schedule(); return; }
@@ -773,10 +793,10 @@ function view(container, input, options = {}, surface = {}) {
         if (signOf(e)) include(project(b, at.x + signShift(e), signHeight(e, at), at.z), 0.23 * camera.k);
       }
     }
-    const inset = insets(), room = height - inset.top - inset.bottom;
+    const inset = insets(), room = height - inset.top - inset.bottom, available = townWidth();
     // Leave room around the group for labels and nearby streets, even on large displays.
-    const scale = Math.min(0.8 * width / (right - left), 0.8 * room / (bottom - top), 180 / camera.k);
-    const center = ground(b, (left + right) / 2, (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
+    const scale = Math.min(0.8 * available / (right - left), 0.8 * room / (bottom - top), 180 / camera.k);
+    const center = ground(b, (left + right) / 2 + (width - available) / (2 * scale), (top + bottom) / 2 + (inset.bottom - inset.top) / (2 * scale));
     moveTo({ ...center, k: camera.k * scale }, 0);
     return { city: debugId, ids: [...ids], camera: api.camera() };
   }
@@ -2469,7 +2489,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!e) fail(`focus: unknown id ${id}`);
     if (e.work?.unplaced) return;
     const at = focusPosition(e) ?? { x: 0, z: 0 };
-    // Land the item where it shows: the view's centre, or beside an open crafting table or permit.
+    // Land the item where it shows, clear of open panels.
     const saved = { ...camera }, spot = clearSpot();
     Object.assign(camera, { x: at.x, z: at.z, k: Math.max(camera.k, 60) });
     const g = ground(basis(), width - spot.x, height - spot.y), target = { x: g.x, z: g.z, k: camera.k };
@@ -2480,7 +2500,8 @@ function view(container, input, options = {}, surface = {}) {
   }
   // The middle of the widest part of the view that the open crafting table or permit leaves free, in canvas pixels.
   function clearSpot() {
-    const centre = { x: width / 2, y: height / 2 }, panels = [...(editor?.id ? [editor.el] : []), ...(permit?.isOpen ? [permit.el] : [])];
+    const centre = { x: townWidth() / 2, y: height / 2 }, panels = [...(editor?.id ? [editor.el] : []), ...(permit?.isOpen ? [permit.el] : [])];
+    if (!panels.length) return centre;
     const c = canvas.getBoundingClientRect(), scale = c.width / (canvas.clientWidth || c.width) || 1;
     let box = null;
     for (const r of panels.map(el => el.getBoundingClientRect()).filter(r => r.width && r.height)) {
@@ -3034,6 +3055,7 @@ function view(container, input, options = {}, surface = {}) {
 
   function resize() {
     if (canvas.parentNode !== cover) return;
+    const previousWidth = width, previousHeight = height;
     const r = canvas.getBoundingClientRect();
     width = Math.max(1, canvas.clientWidth || r.width); height = Math.max(1, canvas.clientHeight || r.height);
     ratio = Math.min(surface.lowPower ? 1 : 2, win.devicePixelRatio || 1);
@@ -3044,14 +3066,14 @@ function view(container, input, options = {}, surface = {}) {
     // A small viewer (an embed, a phone) has no room for the minimap; it would cover the city.
     if (minimap) minimap.el.hidden = width < 560 || height < 420;
     if (!pickMenu.hidden && pickAnchor === minimap?.listButton) positionPick();
+    if (lastFit && width > 1 && (width !== previousWidth || height !== previousHeight)) {
+      if (previousWidth === 1 || islands?.overview) Object.assign(camera, fitCamera());
+      else if (minimap?.open) refitTown(0);
+    }
     schedule();
   }
   const observer = new win.ResizeObserver(() => {
-    if (host.hidden || canvas.parentNode !== cover) return;
-    const previousWidth = width, previousHeight = height;
-    resize();
-    const changed = width !== previousWidth || height !== previousHeight;
-    if (changed && (previousWidth === 1 || islands?.overview) && width > 1) Object.assign(camera, fitCamera());
+    if (!host.hidden) resize();
   });
   observer.observe(labels);
   function applyTheme(next) {
