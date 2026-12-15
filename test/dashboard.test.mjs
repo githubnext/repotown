@@ -17,7 +17,7 @@ const dashboard = () => ({
   }],
 });
 
-test("worker dashboard validation compiles Grafana-style SQL targets", () => {
+test("worker dashboard validation compiles TownSignal SQL targets", () => {
   const runtime = createAnalytics(), definition = dashboard();
   const result = runtime.dispatch({ op: "validateDashboard", definition });
   assert.ok("queries" in result && Array.isArray(result.queries));
@@ -129,6 +129,7 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.equal(listing.dashboards[0].name, "Community");
   assert.equal(listing.dashboards[0].extension, "sample");
   assert.equal(listing.dashboards[0].contribution, "community");
+  assert.equal(listing.language, "TownSignal");
   assert.deepEqual(listing.schemaVersions, ["repotown.dev/v1alpha2"]);
   assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table"]);
   const panel = runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "pulls" });

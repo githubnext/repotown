@@ -311,6 +311,18 @@ then takes the page offline and runs synthetic typed and spoken-style searches
 through the same Qwen worker as [`/clover`](city.md#clover-console), without
 the Copilot SDK, microphone or GitHub access.
 
+### Evaluate TownSignal authoring
+
+After `npm ci`, run `node scripts/eval-townsignal.mjs` with a Copilot-enabled
+`COPILOT_GITHUB_TOKEN` or `GH_TOKEN`. This makes live Copilot model calls
+using Clover and the extension skill, with synthetic town data and no GitHub
+repository access. It checks live stat/table values, simulation-time history,
+and editing a dashboard without changing unrelated contributions. Each case
+must pass on one proposal attempt, with one or two UI reads and at most
+four authoring tool calls.
+The output reports tool calls, available authoring output tokens, and wall
+time including the independent review.
+
 Compare the production prompt against the generated variants and the first
 ranked result. Review the missed queries, adjust the rules in the evaluator,
 and repeat on the development set. Malformed replies count as errors, not
