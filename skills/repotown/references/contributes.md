@@ -81,6 +81,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
 | Show worker-computed analytics | `dashboards` | TownSignal JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
+| Triage issues or track PRs in a docked board | `projects` | [Project board](#project-boards) `view` with label and SQL columns |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `value`, optional `label` and `visible` bindings to `eventText` and `eventTime`; see [Ticker widgets](city.md#ui-extensions) |
@@ -111,6 +112,51 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+### Project boards
+
+Use `projects` to show one compact row per issue or pull request. For
+example, add this entry to `contributes`:
+
+```json
+{
+  "id": "delivery", "point": "projects",
+  "view": {
+    "title": "Delivery", "dock": "left",
+    "columns": [
+      { "id": "todo", "title": "To do", "label": null },
+      { "id": "doing", "title": "In progress", "label": "working",
+        "accept": "SELECT id FROM issues WHERE assignee = 'mona'" },
+      { "id": "review", "title": "Review", "query": "SELECT id FROM pulls WHERE state = 'open' ORDER BY number DESC" },
+      { "id": "done", "title": "Done", "query": "SELECT id FROM issues WHERE state = 'closed' UNION SELECT id FROM pulls WHERE state = 'merged'" }
+    ]
+  }
+}
+```
+
+Choose the named toggle beside the map, or use `?project=sample:delivery`
+for extension `sample`. The board shares the dashboard dock (`right` by
+default). Select its title to collapse it back into the dock, use the arrows to scroll, or
+press Escape inside to close. Select a row to open the town item.
+
+- **Query columns** follow the current repository without making edits.
+  Use RepoTown SQL `SELECT id` from `issues`, `pulls` or `entities`.
+  Only issues and PRs appear. The first matching query wins, even over a label.
+- **Label columns** show remaining open issues. The first matching label
+  wins (case-insensitive). `"label": null` collects issues with no matching
+  project label. Without that column, unmatched issues stay off the board.
+- **Moves** in an editable local simulation use drag-and-drop or the row's
+  **⋯** menu. A move replaces all labels managed by this board with the
+  destination label, or clears them for `null`. Other labels stay intact.
+  An optional `accept` query on a label column limits incoming moves to the
+  issue IDs it returns. It does not hide existing cards. In the example,
+  only Mona's issues can move into **In progress**. Query columns, live
+  repositories, rooms and playback are read-only on the board.
+
+Use distinct column IDs and labels, one `label` or `query` per column,
+1–12 columns per board and at most 16 boards per viewer. Queries are limited
+to 512 characters. See [Creative's built-in project](../../../src/engine/ui/creative-dashboard.json)
+for the default issue labels.
 
 ### Dashboards and metrics
 

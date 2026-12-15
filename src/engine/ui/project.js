@@ -1,0 +1,158 @@
+import { rows } from "../query.js";
+
+// Queries describe repository state, never edits. Give each card to the first
+// matching query, then the first matching label, then the unassigned column.
+export function projectColumns(project, model, database) {
+  const claimed = new Set();
+  let db;
+  const columns = project.columns.map(column => {
+    const matches = column.compiled && rows(column.compiled, db ??= database());
+    const items = [];
+    if (column.query) for (const { id } of matches) {
+      const item = model.byId.get(id);
+      if (claimed.has(id) || !["issue", "pull"].includes(item?.kind)) continue;
+      claimed.add(id);
+      items.push(item);
+    }
+    return { ...column, items, accepts: column.accept && new Set(matches.map(row => row.id)) };
+  });
+  const fallback = columns.find(column => column.label === null);
+  for (const item of model.entities) {
+    if (item.kind !== "issue" || item.state !== "open" || claimed.has(item.id)) continue;
+    const labels = item.labels.map(label => label.toLowerCase());
+    const match = columns.find(column => column.label && labels.includes(column.label.toLowerCase()));
+    (match ?? fallback)?.items.push(item);
+  }
+  return columns;
+}
+
+export function projectBoard({ h, panels, tools, status, close, model, database, sync, canEdit, editLabels, inspect, icon, octicon }, project) {
+  let dragging = null, queryError = false;
+  const cards = new Map();
+  const lanes = project.columns.map(column => {
+    const count = h("span", { class: "ccity-project-count" });
+    const list = h("ul", { "aria-label": column.title });
+    const hint = column.query ?? (column.label ? `Label: ${column.label}` : "No project label");
+    const lane = h("section", { "data-column": column.id, "aria-label": column.title },
+      h("h3", { title: hint }, octicon(column.query ? "search" : "tag", "currentColor"), column.title, count), list);
+    lane.addEventListener("dragover", event => {
+      if (!dragging?.targets.includes(column.id)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      lane.setAttribute("data-drop", "");
+    });
+    lane.addEventListener("dragleave", event => {
+      if (!lane.contains(event.relatedTarget)) lane.removeAttribute("data-drop");
+    });
+    lane.addEventListener("drop", event => {
+      if (!dragging) return;
+      event.preventDefault();
+      const { id } = dragging;
+      endDrag();
+      move(id, column.id);
+    });
+    panels.append(lane);
+    return { lane, list, count };
+  });
+  function endDrag() {
+    dragging = null;
+    for (const { lane } of lanes) lane.removeAttribute("data-drop");
+  }
+  function tool(label, name, onclick) {
+    return h("button", { type: "button", title: label, "aria-label": label, onclick }, octicon(name, "currentColor"));
+  }
+  const scroll = direction => panels.scrollBy({ left: direction * (lanes[1].lane.offsetLeft - lanes[0].lane.offsetLeft) });
+  const previous = tool("Previous column", "arrow-right", () => scroll(-1));
+  const next = tool("Next column", "arrow-right", () => scroll(1));
+  tools.append(previous, next, tool("Close project", "x", close));
+  function layout() {
+    const end = panels.scrollWidth - panels.clientWidth;
+    previous.hidden = next.hidden = end <= 0 || lanes.length === 1;
+    previous.disabled = panels.scrollLeft <= 1;
+    next.disabled = panels.scrollLeft >= end - 1;
+  }
+
+  function destinations(columns, from, id) {
+    if (from.query || !canEdit()) return [];
+    return columns.filter(to => !to.query && from !== to && (!to.accepts || to.accepts.has(id)));
+  }
+  function move(id, destination) {
+    try {
+      sync();
+      if (!lanes[0].lane.isConnected || !panels.closest("dialog[open]:not([data-collapsed])")) return;
+      const current = model(), columns = projectColumns(project, current, database);
+      const from = columns.find(column => column.items.some(item => item.id === id));
+      const to = from && destinations(columns, from, id).find(column => column.id === destination);
+      if (!to) throw new Error("This move is no longer available.");
+      const issue = current.byId.get(id);
+      const labels = issue.labels.filter(label => !project.labels.has(label.toLowerCase()));
+      if (to.label) labels.push(to.label);
+      editLabels(id, labels);
+      status.textContent = `Moved ${issue.ref || issue.label} to ${to.title}.`;
+      const card = cards.get(id)?.node;
+      card?.querySelector("button").focus({ preventScroll: true });
+      card?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } catch (error) { status.textContent = error.message; }
+  }
+  function makeCard(item, targets) {
+    const { id, label, ref, kind, state, labels = [], assignee } = item;
+    const title = [`${state} ${kind === "pull" ? "pull request" : "issue"} ${ref || id}: ${label}`,
+      ...labels, assignee && `@${assignee}`].filter(Boolean).join(" · ");
+    const node = h("li", { "data-card": id, draggable: !!targets.length },
+      h("button", { type: "button", title, "aria-label": title, onclick: () => inspect(id) },
+        icon(item), h("small", {}, ref || id), h("span", {}, label)));
+    if (targets.length) {
+      const select = h("select", { "aria-label": `Move ${ref || label} to column`, title: "Move by replacing project labels" },
+        h("option", { value: "", disabled: true, selected: true }, "⋯"),
+        targets.map(to => h("option", { value: to.id }, to.title)));
+      select.addEventListener("change", () => {
+        const target = select.value;
+        select.value = "";
+        move(id, target);
+      });
+      node.append(select);
+      node.addEventListener("dragstart", event => {
+        dragging = { id, targets: targets.map(to => to.id) };
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", ref || id);
+      });
+      node.addEventListener("dragend", endDrag);
+    }
+    return node;
+  }
+  function refresh() {
+    let columns;
+    try { columns = projectColumns(project, model(), database); }
+    catch (error) {
+      queryError = true;
+      status.textContent = error.message;
+      for (const { list, count } of lanes) { list.replaceChildren(); count.textContent = ""; }
+      cards.clear();
+      return;
+    }
+    if (queryError) { status.textContent = ""; queryError = false; }
+    const remaining = new Set(cards.keys());
+    for (const [i, column] of columns.entries()) {
+      const { count, list } = lanes[i];
+      if (count.textContent !== String(column.items.length)) count.textContent = column.items.length;
+      for (const [index, item] of column.items.entries()) {
+        const { id, label, ref, state, labels, assignee } = item;
+        remaining.delete(id);
+        const targets = destinations(columns, column, id);
+        const key = JSON.stringify([item.kind, label, ref, state, item.closeReason, labels, assignee, targets.map(to => to.id)]);
+        let card = cards.get(id);
+        if (card?.key !== key) {
+          const node = makeCard(item, targets);
+          card?.node.remove();
+          cards.set(id, card = { key, node });
+        }
+        if (list.children[index] !== card.node) list.insertBefore(card.node, list.children[index] ?? null);
+      }
+    }
+    for (const id of remaining) {
+      cards.get(id).node.remove();
+      cards.delete(id);
+    }
+  }
+  return { refresh, layout };
+}

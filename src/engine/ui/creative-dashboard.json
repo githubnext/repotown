@@ -2,6 +2,19 @@
   "version": 1,
   "id": "creative",
   "contributes": [
+    { "id": "project", "point": "projects", "view": {
+      "title": "Project",
+      "columns": [
+        { "id": "triage", "title": "Needs triage", "label": null },
+        { "id": "bug", "title": "Bug", "label": "bug" },
+        { "id": "enhancement", "title": "Enhancement", "label": "enhancement" },
+        { "id": "documentation", "title": "Documentation", "label": "documentation" },
+        { "id": "question", "title": "Question", "label": "question" },
+        { "id": "first", "title": "Good first issue", "label": "good first issue" },
+        { "id": "help", "title": "Help wanted", "label": "help wanted" },
+        { "id": "closed", "title": "Closed", "query": "SELECT id FROM issues WHERE state = 'closed'" }
+      ]
+    } },
     { "id": "issues", "point": "metrics", "view": {
       "query": "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'", "interval": 2, "capacity": 360
     } },
@@ -10,7 +23,7 @@
     } },
     { "id": "pulse", "point": "dashboards", "view": {
       "apiVersion": "repotown.dev/v1alpha2",
-      "title": "Town pulse",
+      "title": "Pulse",
       "duration": "5m",
       "panels": [
         {

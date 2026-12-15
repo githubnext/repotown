@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics", "city.tiles"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -79,6 +79,7 @@
         "oneOf": [
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.tiles" }, "view": { "$ref": "#/definitions/tile" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }, "point": { "const": "dashboards" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "projects" }, "view": { "$ref": "#/definitions/project" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }, "point": { "const": "metrics" },
             "view": { "type": "object", "additionalProperties": false, "required": ["query", "interval", "capacity"], "properties": {
               "query": { "type": "string", "minLength": 1, "maxLength": 512 }, "interval": { "type": "number", "minimum": 1, "maximum": 1000000000 },
@@ -167,6 +168,22 @@
     }
   },
   "definitions": {
+    "project": {
+      "type": "object", "additionalProperties": false, "required": ["title", "columns"],
+      "properties": {
+        "title": { "$ref": "#/definitions/caption" }, "dock": { "enum": ["left", "right"] },
+        "columns": { "type": "array", "minItems": 1, "maxItems": 12, "items": {
+          "type": "object", "additionalProperties": false, "required": ["id", "title"],
+          "oneOf": [{ "required": ["label"] }, { "required": ["query"] }], "dependencies": { "accept": ["label"] },
+          "properties": {
+            "id": { "$ref": "#/definitions/id" }, "title": { "type": "string", "pattern": "\\S", "maxLength": 64 },
+            "label": { "anyOf": [{ "type": "null" }, { "type": "string", "maxLength": 40, "pattern": "^\\S+( \\S+)*$" }] },
+            "query": { "type": "string", "pattern": "\\S", "maxLength": 512 },
+            "accept": { "type": "string", "pattern": "\\S", "maxLength": 512 }
+          }
+        } }
+      }
+    },
     "tile": {
       "type": "object", "additionalProperties": false, "required": ["kind"],
       "oneOf": [{ "required": ["draws"] }, { "required": ["prefab"] }],
