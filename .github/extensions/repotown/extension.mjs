@@ -19,7 +19,7 @@ let canvasSession;
 const { server, url, cloverUrl } = await startPreview({
     cwd: fileURLToPath(new URL("../../../", import.meta.url)),
     port: 0,
-    copilotCanvas: { ...bridge, openClover: async () => appClover(canvasSession) },
+    copilotCanvas: { ...bridge, openClover: async ({ promptContributions }) => appClover(canvasSession, promptContributions) },
 });
 const startupMs = Math.round(performance.now() - startedAt);
 server.on("request", (req, res) => {

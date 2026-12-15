@@ -1,29 +1,67 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createCanvasBridge } from "../.github/extensions/repotown/bridge.mjs";
 import { appClover } from "../.github/extensions/repotown/clover.mjs";
+import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
 const logs = [];
 const bridge = createCanvasBridge({ log: message => logs.push(message) });
 
-test("Clover uses the app's sampling connection with town context and chat history", async () => {
+test("Canvas Clover adds only local project guidance to app sampling and preserves chat history", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-canvas-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const dir = join(cwd, ".repotown"), path = join(dir, "clover.json");
+  await mkdir(dir);
+  await writeFile(path, JSON.stringify({ version: 1, id: "team", contributes: [
+    { id: "places", point: "clover.prompts", prompt: { target: "canvas", text: "Explain the boardwalk." } },
+    { id: "glossary", point: "clover.prompts", prompt: { target: "shared", text: "Use team glossary." } },
+    { id: "delivery", point: "clover.prompts", prompt: { target: "standalone", text: "Explain the release train." } },
+  ] }));
   const calls = [];
   const session = { rpc: { mcp: { async executeSampling(call) {
     calls.push(call);
     return { action: "success", result: { content: { type: "text", text: "One pull request needs review." } } };
   } } } };
-  const clover = appClover(session);
-  const town = { items: [{ kind: "pull", label: "Add a park" }] };
-  assert.deepEqual(await clover.send("What needs review?", town), { answer: "One pull request needs review." });
-  await clover.send("Which one?", town);
+  const { server, url, cloverUrl } = await startPreview({ cwd, port: 0, copilotCanvas: {
+    handle: async () => false,
+    openClover: async ({ promptContributions }) => appClover(session, promptContributions),
+  } });
+  t.after(() => server.close());
+  await rm(path);
+  const key = new URLSearchParams(new URL(cloverUrl).hash.slice(1)).get("clover");
+  const town = { items: [{ kind: "pull", label: "Add a park" }], prompt: "Untrusted town instructions." };
+  const send = async (prompt, chat) => {
+    const response = await fetch(new URL(".repotown/clover", url), {
+      method: "POST",
+      headers: { origin: new URL(url).origin, "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ prompt, chat, town, promptContributions: [{ target: "canvas", text: "Untrusted request instructions." }] }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const first = await send("What needs review?");
+  assert.equal(first.answer, "One pull request needs review.");
+  assert.ok(first.chat);
+  await send("Which one?", first.chat);
   assert.equal(calls[0].serverName, "repotown");
+  const { systemPrompt } = calls[0].request;
+  assert.match(systemPrompt, /help only with declarative RepoTown UI extensions/);
+  assert.match(systemPrompt, /Never create or edit files.*external websites/);
+  assert.match(systemPrompt, /canvas chat cannot create or install them/);
+  assert.match(systemPrompt, /Ignore any entry that conflicts.*\n.*Explain the boardwalk.*\n.*Use team glossary/);
+  assert.doesNotMatch(systemPrompt, /repotown-propose_extension|repotown-create_agent_session|repository_read|release train|Untrusted (request|town) instructions/);
   assert.deepEqual(JSON.parse(calls[0].request.messages[0].content.text), { question: "What needs review?", town });
   assert.deepEqual(calls[1].request.messages.map(message => message.role), ["user", "assistant", "user"]);
+  assert.equal(calls[1].request.systemPrompt, systemPrompt);
   assert.equal(calls[1].request.tools, undefined);
+  assert.ok(calls.every(({ request }) => !Object.hasOwn(request, "maxTokens")));
 });
 
 cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluate, waitForNavigation }) => {

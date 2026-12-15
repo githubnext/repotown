@@ -175,7 +175,9 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
 - `src/server/real.mjs`, `src/server/tasks.mjs` and `src/server/history.mjs`:
   optional GitHub operations and playlist miner.
 - `src/server/clover.mjs` and `src/engine/clover.js`: loopback-only Copilot SDK
-  assistant and in-game chat. Test with loopback MCP and model fixtures, not a live account.
+  assistant and in-game chat. Shared guidance and mode-specific system prompts
+  for standalone and canvas chat live in `src/server/clover-prompts.mjs`.
+  Test with loopback MCP and model fixtures, not a live account.
 - `src/hosted.mjs`: optional GitHub App OAuth, admission policy and sessions.
   Keep hosted tests synthetic; see the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
 - `public/engine/room.js`, `src/room/` and `src/engine/net/`: host, phone page,

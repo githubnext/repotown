@@ -441,6 +441,14 @@ only the default `fusion` uses the standard Fusion tier. Set
 `REPOTOWN_CLOVER_EXTENSIONS_ONLY=1` to omit GitHub reads, workflow tools
 and agent session proposals while authoring extensions.
 
+Clover can propose declarative RepoTown UI extensions for player approval,
+but cannot create or edit files or build or publish external websites.
+Clover in the Copilot app canvas can discuss extension ideas, but does not
+author or install them.
+To append project guidance without changing those capabilities, use
+[`clover.prompts`](contributes.md#extend-clovers-chat-prompt) in the local
+preview checkout.
+
 Signing in to the Copilot app does not necessarily sign in the terminal
 running the preview. If Clover asks for a GitHub sign-in, run
 `gh auth login --hostname github.com` in another terminal under the same
