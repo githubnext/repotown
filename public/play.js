@@ -193,7 +193,13 @@ window.citySim = citySim;
     const initialPlaybooks = config.playbooks ?? [];
     if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
     const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
-    const shared = !practice && !generated && document.querySelector('meta[name="repotown-multiplayer"]') ? joinShared() : null;
+    const multiplayer = document.querySelector('meta[name="repotown-multiplayer"]');
+    const screens = params.has("screens") && !multiplayer && !live && !practice && !generated &&
+      !globalThis.RepoTownRoom && !globalThis.CracktroRoom && !document.querySelector('meta[name="repotown-hosted"]');
+    const shared = !practice && !generated && multiplayer ? joinShared() : screens ? RepoTown.joinScreens({
+      name: params.get("screens") || "default", data: config.data ?? (configured ? sample : citySim.snapshot()),
+      game: config.game ?? (configured ? { game: "town", seed: "playtest" } : sampleGame),
+    }) : null;
     const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     const hashLevels = !live && !shared && !configured && !generated && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
@@ -613,7 +619,7 @@ window.citySim = citySim;
         }
       });
     }
-    if (shared) shared.then(session => { options = { world: session.client, session }; start(); }).catch(failed);
+    if (shared) shared.then(session => { options = { ...initialView, world: session.client, session }; start(); }).catch(failed);
     else start();
   } catch (error) {
     failed(error);

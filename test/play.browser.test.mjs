@@ -3021,15 +3021,10 @@ test("standalone City traces the configured game and reports invalid games", {
   assert.match(await play({ data: null }), /mount requires data/);
 });
 
-test("two browsers play one shared city without a room", {
-  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
-}, async t => {
-  const { server, play, multiplayer } = await startPreview({ port: 0, copilotSdk: true, env: { REPO: "octo/demo" },
-    multiplayer: { host: "127.0.0.1", port: 0 } });
-  t.after(() => server.close());
+function sharedWindows(t) {
   const browser = launch(chrome, []);
   t.after(() => browser.close());
-  async function open(url) {
+  return async function open(url) {
     const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
     const send = (method, params) => browser.send(method, params, sessionId);
@@ -3037,8 +3032,53 @@ test("two browsers play one shared city without a room", {
     const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
     await send("Page.navigate", { url });
     await loaded;
-    return pageEvaluator(send);
-  }
+    return Object.assign(pageEvaluator(send), { close: () => browser.send("Target.closeTarget", { targetId }) });
+  };
+}
+
+test("browser screens elect one host, replicate edits and hand off to a surviving viewer", {
+  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
+}, async t => {
+  const { server, url } = await startPreview({ port: 0 });
+  t.after(() => server.close());
+  const open = sharedWindows(t);
+  const wait = async ({ document, window }, players, issue) => {
+    for (let i = 0; i < 100; i++) {
+      const world = window.town?.viewer?.world;
+      if (world?.connected && (!issue || world.model.byId.has(issue)) &&
+          [...document.querySelectorAll(".ccity-bar button")].some(b => b.textContent === players)) return world.id;
+      await new Promise(r => setTimeout(r, 50));
+    }
+    throw Error(document.body.innerText.slice(-500));
+  };
+  const edit = ({ town }, id) => town.viewer.world.transact([{ op: "put", key: `issues/${id}`, value: { id, title: id } }]);
+  const a = await open(`${url}?screens=wall`);
+  const first = await a(wait, "1 player");
+  const b = await open(`${url}?screens=wall`);
+  const second = await b(wait, "2 players");
+  assert.notEqual(first, second);
+  await b(edit, "from-b");
+  assert.equal(await a(wait, "2 players", "from-b"), first);
+  await a(edit, "from-a");
+  assert.equal(await b(wait, "2 players", "from-a"), second);
+  const c = await open(`${url}?screens=wall`);
+  const third = await c(wait, "3 players", "from-a");
+  await a.close();
+  assert.equal(await b(wait, "2 players", "from-a"), second);
+  await b(edit, "after-handoff");
+  assert.equal(await c(wait, "2 players", "after-handoff"), third);
+  assert.ok(await c(({ town }) => ["from-a", "from-b"].every(id => town.viewer.model.byId.has(id))));
+  await c.close();
+  assert.equal(await b(wait, "1 player", "after-handoff"), second);
+});
+
+test("two browsers play one shared city without a room", {
+  skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 30000,
+}, async t => {
+  const { server, play, multiplayer } = await startPreview({ port: 0, copilotSdk: true, env: { REPO: "octo/demo" },
+    multiplayer: { host: "127.0.0.1", port: 0 } });
+  t.after(() => server.close());
+  const open = sharedWindows(t);
   const ready = window => new Promise((done, fail) => {
     const end = Date.now() + 10000;
     (function poll() {
