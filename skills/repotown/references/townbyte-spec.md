@@ -703,8 +703,8 @@ ordinary refreshes. No Simulator tab or worker work for other repositories.
 
 - **Loading** clears the previous picture while the revision is resolved.
   **Playing** shows a compact rectangular green console with a flat, vent-free
-  shell. The 4:3 screen sits above a cross-shaped D-pad with a pixel heart
-  and round A/B keys. Small slanted playback buttons sit below A/B.
+  shell. The 4:3 screen sits above a cross-shaped D-pad and round A/B keys.
+  Small slanted playback buttons sit below A/B.
   Keep the hardware layout fixed across states: disable unavailable buttons
   instead of hiding them. **Paused** enables Step and Resume. **Finished**
   retains the last presented picture and Restart.
