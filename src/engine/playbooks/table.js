@@ -1,6 +1,5 @@
 import { residentName as nameOf, PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
-import { textBox } from "../dictation/control.js";
 import { stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
 import { ACTIONS, definePlaybook, MAX_BYTES, STARTERS } from "./manifest.js";
@@ -58,7 +57,7 @@ export function playbookProfile(env, show, close) {
   const timeline = createTimeline(h);
   const diagnostics = h("details", { class: "ccity-wf-table", hidden: true });
   const validation = h("p", { class: "ccity-is-status", role: "alert" });
-  const editorTools = h("div", { class: "ccity-wf-foot" }, textBox(name), undo, back);
+  const editorTools = h("div", { class: "ccity-wf-foot" }, name, undo, back);
   const context = h("div", { class: "ccity-wf-panel" }, validation, preview, timeline.el);
   const save = button("save", "", { class: "ccity-wf-save", type: "submit" });
   const disable = button("disable", "Disable playbook");

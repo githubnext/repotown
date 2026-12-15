@@ -6,9 +6,9 @@ import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended, threshold } from "./board.js";
 import { destination } from "./planning.js";
 import { advanceCoding, coding, inCoding, startCoding, startThinking } from "./coding.js";
-import { machine } from "./fsm.js";
-import developerTask from "./developer-task.fsm.json" with { type: "json" };
-import agentSession from "./agent-session.fsm.json" with { type: "json" };
+import { machine } from "./statebyte.js";
+import developerTask from "./developer-task.sb.json" with { type: "json" };
+import agentSession from "./agent-session.sb.json" with { type: "json" };
 
 const WINDOW = 30 * 60, TTL = 5 * 60;
 const personal = machine(developerTask), session = machine(agentSession);
@@ -114,7 +114,7 @@ function plan(ctx, job) {
 
 // The outer machine sees one coding action. The clock and saves see its current local phase.
 function advanceTask(job, event) {
-  const result = taskOf(job.action).step(job, event, inCoding(job) ? "coding" : job.phase);
+  const result = taskOf(job.action).step(job, event, { from: inCoding(job) ? "coding" : job.phase });
   if (result) return result;
   if (job.phase === "coding") startThinking(job);
   else if (job.phase === "working") job.left = 0;

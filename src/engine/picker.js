@@ -3,7 +3,6 @@
 // anonymously (github.js), and lists the cities this browser saved (saved.js). A synthetic city's state and every
 // city's lot positions are saved in the deployment's IndexedDB database as the player changes them.
 import { toState } from "./workflow.js";
-import { textBox } from "./dictation/control.js";
 import { lotsOf } from "./world.js";
 import { parseRepo } from "./github.js";
 
@@ -54,7 +53,7 @@ const CSS = `
 .ccity-picker button{cursor:pointer;font-weight:600}.ccity-picker button:hover{background:color-mix(in srgb,var(--_cp-accent) 14%,var(--_cp-bg))}
 .ccity-picker :focus-visible{outline:2px solid var(--_cp-accent);outline-offset:1px}
 .ccity-choice{display:grid;gap:4px;width:100%;text-align:left}.ccity-choice small{font-weight:400;color:var(--_cp-muted)}.ccity-choice-main{border-color:var(--_cp-accent)!important}
-.ccity-pick-gh{display:grid;gap:8px;padding:12px;border:1px solid var(--_cp-line);border-radius:12px}.ccity-pick-gh form{display:flex;gap:8px}.ccity-pick-gh .ccity-textbox,.ccity-pick-gh input{flex:1;min-width:0}
+.ccity-pick-gh{display:grid;gap:8px;padding:12px;border:1px solid var(--_cp-line);border-radius:12px}.ccity-pick-gh form{display:flex;gap:8px}.ccity-pick-gh input{flex:1;min-width:0}
 .ccity-pick-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ccity-pick-row button{min-height:30px;padding:4px 10px;font-size:12px}
 .ccity-pick-error{color:var(--city-error,#f85149)!important}.ccity-pick-label{font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase}
 `;
@@ -76,7 +75,7 @@ function renderPicker(doc, h, choices, onPick, onForget) {
   sample?.addEventListener("click", () => onPick({ kind: "synthetic", repo: choices.sample, sample: true }));
 
   const input = h("input", { type: "text", name: "repo", placeholder: "owner/name", "aria-label": "Public GitHub repository (owner/name)", autocomplete: "off", spellcheck: false });
-  const form = h("form", {}, textBox(input), h("button", { type: "submit" }, "Open"));
+  const form = h("form", {}, input, h("button", { type: "submit" }, "Open"));
   const openRepo = text => {
     try { onPick({ kind: "github", repo: parseRepo(text, choices.github) }); } catch (e) { error.textContent = e.message; error.hidden = false; input.focus(); }
   };

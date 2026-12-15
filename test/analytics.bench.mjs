@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("synthetic analytics worker query cost", async ({ evaluate }) => {
-  const results = await evaluate(`(async () => {
+  const results = await evaluate(async ({ Worker }) => {
     const worker = new Worker("/engine/modules/ui/worker.js", { type: "module" });
     const pending = new Map(); let request = 0;
     worker.onmessage = ({ data }) => {
@@ -50,7 +50,7 @@ cityTest("synthetic analytics worker query cost", async ({ evaluate }) => {
       }
       return output;
     } finally { worker.terminate(); }
-  })()`);
+  });
   for (const row of results) {
     assert.equal(row.value, row.count / 2);
     console.log(JSON.stringify(row));

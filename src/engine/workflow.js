@@ -2,12 +2,12 @@
 // (THEN). This module validates workflow specs, exports them as gh-aw markdown and simulates them inside a world.
 import { fail, isObject, hash, oneOf, text } from "./util.js";
 import { planName, safeSlug } from "./safe-names.js";
-import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
+import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_NAMES, STATES, MAX_ENTITIES, MAX_EVENTS, MAX_FLOWS, MAX_PEOPLE, MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 import { COST, DAY, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
-import { agentLoop } from "./playbooks/coding.js";
+import { agentLoop, linesForRegions } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS, deploysPages } from "./actions.js";
 import { isPages } from "./deployments.js";
@@ -169,10 +169,10 @@ function toState(model, includeDebt = true) {
     const base = pick(e, ["number", "repo", "url", "commentMemory", "work"]);
     if (e.explicitRelated?.length) base.related = e.explicitRelated.map(link => ({ ...link }));
     if (e.reviewers?.length) base.reviewers = [...e.reviewers];
+    if (e.timeline?.length) base.timeline = e.timeline.map(entry => ({ ...entry }));
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
-    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]),
-      ...(e.timeline.length ? { timeline: e.timeline.map(entry => ({ ...entry })) } : {}), ...base });
+    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]),
       ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
@@ -451,7 +451,8 @@ function createRunner(host) {
         to = uid(state, `${agent.id}-pr`);
         const scope = issueScope(issue);
         if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
-        item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
+        item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open",
+          size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
         created++;
@@ -801,13 +802,27 @@ function createRunner(host) {
 
   // ----- developers -----
   const pullOf = (id, where) => { const e = host.model.byId.get(String(id)); if (e?.kind !== "pull") fail(`${where}: unknown pull request ${id}`); return e; };
+  // Abstract branches track changed lines; source-backed branches measure their actual diff.
+  function editPull(id, files, by = "") {
+    const pull = pullOf(id, "editPull");
+    if (pull.state !== "draft" || files == null && pull.files) return false;
+    edit(state => {
+      const row = state.pulls.find(p => p.id === pull.id);
+      if (files != null) row.files = files;
+      else row.size += pull.work?.regions ? linesForRegions(pull.work.regions.length) : 20 + Math.floor(rng() * 180);
+    });
+    host.emit("pull:edited", { id: pull.id, by, size: host.model.byId.get(pull.id).size });
+    return true;
+  }
   /** A developer reviews an open pull request: "approved" unblocks its floor, "changes" asks for rework. */
-  function review(id, verdict = "approved", by = "") {
+  function review(id, verdict = "approved", by = "", body = "") {
     const pull = pullOf(id, "review");
     if (pull.state !== "open" || !["approved", "changes"].includes(verdict) || host.permits?.(pull.id, "review") === false) return false;
+    const message = issueBody(body, "review");
     edit(state => {
       const o = state.pulls.find(x => x.id === pull.id);
       o.review = verdict;
+      recordActivity(o, `${by || "Someone"} ${verdict === "approved" ? "approved" : "requested changes"}`, message);
       say(state, `${by ? `${by} ` : ""}${verdict === "approved" ? "approved" : "requested changes on"} ${pull.label}`);
     });
     host.emit("pull:reviewed", { id: pull.id, verdict, by });
@@ -898,7 +913,7 @@ function createRunner(host) {
       if (issue.state !== "open" || !closes.has(issue.id)) continue;
       issue.state = "closed";
       issue.closeReason = "completed";
-      recordIssue(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
+      recordActivity(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
     }
   }
   /** Merges an approved pull with all required checks passing and every floor below it merged. */
@@ -926,7 +941,12 @@ function createRunner(host) {
   function publish(changes, event) {
     edit(state => {
       if (changes.has("branch")) state.branch.status = changes.get("branch").status;
-      for (const row of [...state.pulls, ...state.issues]) if (changes.has(row.id)) Object.assign(row, changes.get(row.id));
+      for (const row of [...state.pulls, ...state.issues]) if (changes.has(row.id)) {
+        const change = changes.get(row.id);
+        if (state.issues.includes(row) && Object.hasOwn(change, "assignee") && row.assignee !== change.assignee)
+          recordAssignment(row, row.assignee, change.assignee, event?.by);
+        Object.assign(row, change);
+      }
     });
     if (event) host.emit(event.type, event);
   }
@@ -941,10 +961,10 @@ function createRunner(host) {
   function comment(id, body, by = "") {
     const target = host.model.byId.get(id), issue = target?.kind === "issue";
     if (!issue && (target?.kind !== "pull" || !["open", "draft"].includes(target.state))) return false;
-    const message = issue ? issueBody(body, "comment") : text(body, "comment", 80);
+    const message = issueBody(body, "comment");
     if (!message.trim()) return false;
     edit(state => {
-      if (issue) recordIssue(state.issues.find(x => x.id === id), `${by || "Someone"} commented`, message);
+      recordActivity((issue ? state.issues : state.pulls).find(x => x.id === id), `${by || "Someone"} commented`, message);
       say(state, `${by} on ${id}: ${text(message, "comment", 80)}`);
     });
     host.emit("comment:added", { target: id, by, text: message, depth: 0 });
@@ -974,7 +994,7 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${feature.id}-floor`);
-      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: `${feature.label}: part ${serial}`, state: "draft", size: 20 + Math.floor(rng() * 180), author: producer,
+      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: `${feature.label}: part ${serial}`, state: "draft", size: 0, author: producer,
         health: sampleHealth(quality, producer, rng), feature: feature.id });
       created++; own(id, "pull", state);
       say(state, `${by ? `${by} ` : ""}started a floor on ${feature.label}`);
@@ -1008,10 +1028,11 @@ function createRunner(host) {
    * feature the issue is about (an "about" flow to a feature, or to one of its floors); otherwise it stands on the
    * free lot nearest the issue's plot. Returns its id, or "".
    */
-  function code(issueId, producer, by = "", submission = null) {
+  function code(issueId, producer, by = "", submission = null, body = "", baseFiles = null) {
     const issue = host.model.byId.get(String(issueId));
     if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
     if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
+    body = issueBody(body, "code: body");
     if (issue.state !== "open" || issue.work?.unplaced || created >= MAX_CREATED) return "";
     const about = host.model.flows.filter(f => f.from === issue.id).map(f => host.model.byId.get(f.to));
     const feature = about.map(e => e?.kind === "feature" ? e : e?.kind === "pull" && e.feature ? host.model.byId.get(e.feature) : null)
@@ -1020,9 +1041,9 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${issue.id}-pr`);
-      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(feature ? { feature: feature.id } : {}),
+      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(body ? { body } : {}), ...(feature ? { feature: feature.id } : {}),
         ...(submission ? { state: "open", ...submission } :
-          { state: "draft", size: 20 + Math.floor(rng() * 180), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
+          { state: "draft", size: 0, ...(baseFiles && { files: baseFiles }), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
       created++; own(id, "pull", state);
       if (!feature) host.want?.(id, freeLot(issue.id));
       say(state, `${by ? `${by} ` : ""}opened a ${submission ? "" : "draft "}pull request for ${issue.label}`);
@@ -1056,11 +1077,15 @@ function createRunner(host) {
     host.emit("agent:left", { id: String(personId) });
     return true;
   }
-  // ----- people file issues -----
-  function recordIssue(row, summary, body = "") {
+  function recordActivity(row, summary, body = "") {
     const seconds = Math.floor(host.time);
     const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     row.timeline = [...(row.timeline || []), { time, text: summary, ...(body ? { body } : {}) }].slice(-MAX_TIMELINE);
+  }
+  function recordAssignment(row, previous, next, by) {
+    const actor = by || "Someone", name = id => ENGINE_NAMES[id] || AVATAR_NAMES[id] || id;
+    if (previous) recordActivity(row, `${actor} unassigned ${name(previous)}`);
+    if (next) recordActivity(row, `${actor} assigned ${name(next)}`);
   }
   /**
    * Files a new open issue (see issues.js): a zoned plot is staked out in the issues district, linked to the building it is about
@@ -1074,7 +1099,8 @@ function createRunner(host) {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
       id = uid(state, "issue");
       const row = { id, title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
-      recordIssue(row, by ? `${by} opened this issue` : "Issue opened");
+      recordActivity(row, by ? `${by} opened this issue` : "Issue opened");
+      if (issue.assignee) recordAssignment(row, "", issue.assignee, by);
       state.issues.push(row);
       if (issue.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: id, to: issue.about, label: "about", active: true });
       own(id, "issue", state);
@@ -1100,7 +1126,7 @@ function createRunner(host) {
             `Deliver and verify a focused ${domain} improvement.`,
           work: { domain, priority: "maintenance", unplaced: true },
           ...(i > 0 && { related: [{ relation: "parent", ref: ids[0] }] }) };
-        recordIssue(row, `${by} opened this issue`);
+        recordActivity(row, `${by} opened this issue`);
         state.issues.push(row);
         ids.push(id);
       }
@@ -1142,10 +1168,12 @@ function createRunner(host) {
         state.flows = state.flows.filter(f => !(f.from === issue.id && f.label === "about"));
         if (next.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: issue.id, to: next.about, label: "about", active: true });
       }
-      const fields = changed.filter(k => k !== "state").map(k => k === "body" ? "description" : k);
+      const fields = changed.filter(k => k !== "state" && k !== "assignee").map(k => k === "body" ? "description" : k);
       const action = changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited";
       const reason = action === "closed" && patch.closeReason ? ` as ${patch.closeReason}` : "";
-      recordIssue(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
+      if (changed.includes("state") || fields.length)
+        recordActivity(o, `${by || "Someone"} ${action} this issue${reason}${fields.length ? ` (${fields.join(", ")})` : ""}`);
+      if (changed.includes("assignee")) recordAssignment(o, was.assignee, next.assignee, by);
       say(state, `${by ? `${by} ${action}${reason}` : "Edited"}: ${next.title}`);
     });
     const { title, labels, assignee, about, state } = next;
@@ -1164,7 +1192,7 @@ function createRunner(host) {
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
-      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, advisory: real("advisory"), leave, summon, SHODDY };
+      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
@@ -1172,7 +1200,7 @@ function createRunner(host) {
     },
     canSubmit: () => created < MAX_CREATED && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, resolveTownByte, markReady, comment, steer, build, code, leave, summon, SHODDY };
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {

@@ -1,10 +1,12 @@
 import { fail } from "../util.js";
 import { draw, fields } from "./manifest.js";
-import { machine } from "./fsm.js";
-import developerCoding from "./developer-coding.fsm.json" with { type: "json" };
-import agentCoding from "./agent-coding.fsm.json" with { type: "json" };
+import { machine } from "./statebyte.js";
+import developerCoding from "./developer-coding.sb.json" with { type: "json" };
+import agentCoding from "./agent-coding.sb.json" with { type: "json" };
+import copilotCoding from "./copilot-coding.json" with { type: "json" };
 
 export const coding = action => action === "code" || action === "repair";
+export const copilotPullBody = copilotCoding.pullRequestBody;
 const checks = ["build", "test", "use"];
 const events = { think: "plan", edit: "edit", writeTests: "write", debug: "retry" };
 const success = phase => checks.includes(phase) ? "pass" : events[phase];
@@ -62,13 +64,15 @@ export function mergeFiles(main, files) {
 
 export function startCoding(ctx, job, item) {
   job.files = job.action === "repair" ? structuredClone(item.files) : fork(ctx.main, job.domain, job.regions);
+  job.changedLines = 0;
   Object.assign(job, planOf(job).initial);
 }
 
 export function validateCoding(job, item) {
   const regions = job.action === "repair" ? item.regions : job.regions;
   const { phase, retry, fault, files } = job;
-  if (!Array.isArray(regions) || !regions.length || regions.length > 8 || job.domain !== item.domain ||
+  if (!Number.isSafeInteger(job.changedLines) || job.changedLines < 0 ||
+      !Array.isArray(regions) || !regions.length || regions.length > 8 || job.domain !== item.domain ||
       typeof retry !== "boolean" || phase === "debug" && retry ||
       (retry || phase === "debug") && (!checks.includes(fault?.check) ||
         !Number.isInteger(fault.index) || fault.index < 0 || fault.index >= regions.length))
@@ -82,7 +86,11 @@ export function validateCoding(job, item) {
     fail("Invalid saved coding phase");
 }
 
+export const linesForRegions = count => count >= 4 ? 650 : count >= 2 ? 180 : 40;
+
 function editFiles(job) {
+  const count = job.files.length;
+  job.changedLines += job.action === "repair" ? count : linesForRegions(count);
   for (const file of job.files) {
     const roll = draw(20, ...job.key, "edit", file.path);
     if (roll < checks.length) file[checks[roll]] = false;
@@ -97,8 +105,10 @@ export function advanceCoding(job, overhead) {
   const result = machineOf(job.action).step(job, index < 0 ? success(phase) : "fail");
   if (index >= 0) job.fault = { index, check: phase };
   if (phase === "edit") {
-    if (retry) files[job.fault.index][job.fault.check] = true;
-    else editFiles(job);
+    if (retry) {
+      files[job.fault.index][job.fault.check] = true;
+      job.changedLines++;
+    } else editFiles(job);
   }
   if (result) return result;
   // Personal edits consume focus-adjusted work units; agents and retries use elapsed time.

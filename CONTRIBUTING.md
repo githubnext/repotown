@@ -178,16 +178,18 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
 
 ## Small behavior specs
 
-Use a [JSON state machine](skills/repotown/references/fsm.md) for a local
-transition contract. `npm run fsm` and the Node tests check `*.fsm.json`
-under `spec/` and `src/engine/`, plus fenced `json fsm` blocks under `spec/`.
-Try the [review gate](spec/ReviewGate.fsm.json) or the
+Use a [StateByte JSON machine](skills/repotown/references/statebyte.md) for a local
+transition contract. `npm run statebyte` and the Node tests check `*.sb` and `*.sb.json`
+under `spec/` and `src/engine/`, plus fenced `json statebyte` blocks under `spec/`.
+Try the [review gate](spec/ReviewGate.sb.json) or the
 [developer task machines](spec/CityCoding.md#executable-task-machines).
 The latter also drive playbooks and are checked at build time. To see the
 shortest traces for each check profile, run
-`npm run --silent fsm -- --json src/engine/playbooks/developer-coding.fsm.json`.
-Keep the [feature bibliography](skills/repotown/references/fsm.md#feature-bibliography)
+`npm run --silent statebyte -- --json src/engine/playbooks/developer-coding.sb.json`.
+Keep the [feature bibliography](skills/repotown/references/statebyte.md#feature-bibliography)
 current when extending the notation. Use TLA+ for interleavings and fairness.
+Run `lean spec/StateByte.lean` for the normalized step laws. To export a
+single machine and run TLC, follow the [TLA+ recipe](skills/repotown/references/statebyte.md#tla-export-and-lean-semantics).
 
 ## City protocol models
 

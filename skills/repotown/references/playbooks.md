@@ -251,7 +251,7 @@ Closing an edit restores the original definition.
 | `town.review` | `review` a green PR | One review or repair at a time on a PR |
 | `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
 | `town.code` | `code` an open issue on a branch off main | One personal or delegated implementation per issue |
-| `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot |
+| `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot; Copilot supplies a brief Markdown PR description |
 | `town.createIssue` | `createIssue` at the town hall | One planning claim at the hall |
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
 | `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
@@ -500,7 +500,7 @@ an impossible one.
 ### Developer coding loop
 
 The [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md#executable-task-machines)
-links the four [JSON state machines](fsm.md#playbook-machines) the engine runs.
+links the four [JSON state machines](statebyte.md#playbook-machines) the engine runs.
 `DeveloperTask` handles personal work and calls `DeveloperCoding` for
 `code` or `repair`. `AgentSession` calls `AgentCoding` after briefing or
 redirection. Finishing the local loop hands files back to the task, not a
@@ -547,7 +547,10 @@ Each issue branches directly from the default branch (`main` by default)
 at planning time. Its ordered write set is the chosen `domain:region`
 paths. Unseen files start with all three flags true. The first edit draws
 one seeded ticket per file: 5% each to break build, automated test or manual
-use, otherwise leave its flags alone. A repair starts from the PR's files.
+use, otherwise leave its flags alone. An edit adds 40 simulated changed lines
+for one region, 180 for two or three, or 650 for four or more. A repair
+starts from the PR's files and adds one line per region. A local retry edits
+one line. These changes affect the PR building only when the branch is submitted.
 To supply an existing PR with a passing build but failing tests, set its
 `work` to:
 
@@ -906,11 +909,11 @@ an old completion arriving exactly as a new head replaces it. Require
 progress only under stated assumptions: an unfunded or unstaffed seat may
 remain open indefinitely.
 
-For one finite task, turn the rows into a [JSON state machine](fsm.md).
+For one finite task, turn the rows into a [JSON state machine](statebyte.md).
 Write a `never` pattern for the bad outcome and a `reach` pattern to show
 that the intended path is possible. Check the actual events in that witness.
-For an existing developer phase, edit the corresponding `*.fsm.json` under
-`src/engine/playbooks/` and run `npm run fsm`. Keep time, work units, seeded
+For an existing developer phase, edit the corresponding `*.sb.json` under
+`src/engine/playbooks/` and run `npm run statebyte`. Keep time, work units, seeded
 tickets, file effects and CI outcomes in the engine. Test the handoff to
 the next machine in a seeded town, including a save and reload.
 Use the TLA+ models below for interference or progress under fairness assumptions.

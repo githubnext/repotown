@@ -9,7 +9,6 @@
 // their own table (see actions-table.js), and playbooks use the same stations, controls and keyboard navigation.
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS } from "./catalog.js";
 import { toMarkdown, validModel } from "./workflow.js";
-import { textBox } from "./dictation/control.js";
 import { craftItem, craftSlot, craftTooltip } from "./ui/craft.js";
 
 const GRID = 9;
@@ -141,7 +140,7 @@ const AGENT = {
       }
     }
     const prompt = h("textarea", { class: "ccity-wf-prompt", id: `ccity-wf-prompt-${n}`, rows: 3, placeholder: "Write the agent's instructions (the workflow markdown body)" });
-    const book = h("div", { class: "ccity-wf-book" }, h("label", { for: prompt.id }, octicon("book", "currentColor"), "Prompt \u00B7 markdown body"), textBox(prompt));
+    const book = h("div", { class: "ccity-wf-book" }, h("label", { for: prompt.id }, octicon("book", "currentColor"), "Prompt \u00B7 markdown body"), prompt);
     const reaction = h("select", { "data-key": "set:reaction", "aria-label": "on: reaction: the emoji added to the triggering item" },
       h("option", { value: "" }, "none"), ...Object.entries(REACTIONS).map(([r, emoji]) => h("option", { value: r }, `${emoji} ${r}`)));
     const stopAfter = h("input", { type: "text", "data-key": "set:stopAfter", placeholder: "+30d", spellcheck: false, "aria-label": "on: stop-after: stop triggering after this delta" });
@@ -160,7 +159,7 @@ const AGENT = {
         h("div", { class: "ccity-wf-fields" }, field("reaction", reaction, "emoji on the triggering item"), field("stop-after", stopAfter, "stop triggering after, such as +30d"))),
       h("div", { class: "ccity-wf-table" }, h("h3", {}, octicon("hourglass", "currentColor"), "Limits"),
         h("div", { class: "ccity-wf-fields" }, field("timeout-minutes", timeout, "minutes before the job is cancelled, 1 to 360")), caps),
-      h("div", { class: "ccity-wf-table" }, h("h3", {}, octicon("file-code", "currentColor"), "imports:"), textBox(imports)),
+      h("div", { class: "ccity-wf-table" }, h("h3", {}, octicon("file-code", "currentColor"), "imports:"), imports),
     ];
     prompt.addEventListener("change", () => edit({ prompt: prompt.value }));
     reaction.addEventListener("change", () => settle({ reaction: reaction.value || null }));
@@ -240,7 +239,7 @@ function createEditor(env, profile = AGENT) {
     const hint = h("small", {}, about);
     if (input.type !== "text") return h("label", attrs, keyed(`${key}:`), input, hint);
     input.id = `ccity-wf-${key}-${n}`;
-    return h("div", attrs, h("label", { class: "ccity-wf-key", for: input.id }, `${key}:`), textBox(input), hint);
+    return h("div", attrs, h("label", { class: "ccity-wf-key", for: input.id }, `${key}:`), input, hint);
   };
   const settle = patch => { note = ""; if (edit(patch)) render(); };
   const custom = profile.panels({ h, octicon, field, settle, edit: patch => edit(patch), fail: text => { note = text; render(); }, n,
@@ -286,7 +285,7 @@ function createEditor(env, profile = AGENT) {
     ...(custom.stations?.[st.id] ?? (st.groups ? gridPanel(st)
       : st.id === "settings" ? custom.settings
       : st.id === "recipes" ? [recipeList, reviewPanel]
-      : st.id === "search" ? [textBox(search), h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
+      : st.id === "search" ? [search, h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown])))]));
   const el = h(custom.submit ? "form" : "div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, "data-table": profile.kind,
     ...(!env.embedded && { role: "dialog", "aria-modal": "true", "aria-labelledby": header.id }),

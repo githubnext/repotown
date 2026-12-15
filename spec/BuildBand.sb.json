@@ -1,0 +1,21 @@
+{
+  "$schema": "../skills/repotown/scripts/statebyte.schema.json",
+  "name": "BuildBand",
+  "start": "ready",
+  "end": ["fast", "standard", "slow"],
+  "inputs": { "quote": { "min": 0 } },
+  "vars": { "seconds": { "initial": 0, "min": 0 } },
+  "transitions": [
+    { "from": "ready", "on": "quote", "to": "quoted", "set": { "seconds": "$input" } },
+    { "from": "quoted", "on": "classify", "when": { "seconds": { "max": 299 } }, "to": "fast" },
+    { "from": "quoted", "on": "classify", "when": { "seconds": { "min": 300, "max": 899 } }, "to": "standard" },
+    { "from": "quoted", "on": "classify", "when": { "seconds": { "min": 900 } }, "to": "slow" }
+  ],
+  "never": [
+    { "state": "fast", "seconds": { "min": 300 } },
+    { "state": "standard", "seconds": { "max": 299 } },
+    { "state": "standard", "seconds": { "min": 900 } },
+    { "state": "slow", "seconds": { "max": 899 } }
+  ],
+  "reach": [{ "state": "fast" }, { "state": "standard" }, { "state": "slow" }]
+}

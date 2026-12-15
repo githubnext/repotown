@@ -5,6 +5,7 @@ import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { AUTH_PREFIX } from "../src/hosted.mjs";
 import { tcpAddress } from "./address.mjs";
+import { pageEvaluator } from "./city-browser.mjs";
 
 const chrome = findChrome();
 test("hosted sign-in, protected WebGL play and sign-out work in a browser with CSP", {
@@ -62,35 +63,31 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   const loaded = () => new Promise(resolve => browser.on(e => {
     if (e.sessionId === sessionId && e.method === "Page.loadEventFired") resolve();
   }));
-  const evaluate = async expression => {
-    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
-    return result.value;
-  };
+  const evaluate = pageEvaluator(send);
   let ready = loaded();
   await send("Page.navigate", { url });
   await ready;
-  assert.equal(await evaluate("document.querySelector('a').textContent"), "Sign in with GitHub");
+  assert.equal(await evaluate(({ document }) => document.querySelector('a').textContent), "Sign in with GitHub");
   ready = loaded();
-  await evaluate("document.querySelector('a').click()");
+  await evaluate(({ document }) => document.querySelector('a').click());
   await ready;
-  assert.equal(await evaluate("document.querySelector('aside form').textContent.includes('Signed in as @octocat')"), true);
-  assert.equal(await evaluate("document.querySelector('#menu[open] h2').textContent"), "Choose a level");
-  await evaluate(`new Promise(resolve => {
+  assert.equal(await evaluate(({ document }) => document.querySelector('aside form').textContent.includes('Signed in as @octocat')), true);
+  assert.equal(await evaluate(({ document }) => document.querySelector('#menu[open] h2').textContent), "Choose a level");
+  await evaluate(({ document }) => new Promise(resolve => {
     addEventListener("hashchange", () => resolve(), { once: true });
     document.querySelector("#levels a").click();
-  })`);
-  assert.equal(await evaluate("!document.querySelector('main').inert && !!document.querySelector('.level')"), true);
-  assert.equal(await evaluate("!!document.querySelector('canvas.ccity-gl') && document.querySelector('canvas.ccity-gl').width > 0"), true);
-  assert.equal(await evaluate(`fetch('${AUTH_PREFIX}session').then(r => r.json()).then(s => s.user.id)`), 42);
-  assert.equal(await evaluate("document.cookie.includes('repotown-session')"), false);
-  assert.equal(await evaluate("document.querySelector('[role=alert]')?.textContent || ''"), "");
+  }));
+  assert.equal(await evaluate(({ document }) => !document.querySelector('main').inert && !!document.querySelector('.level')), true);
+  assert.equal(await evaluate(({ document }) => !!document.querySelector('canvas.ccity-gl') && document.querySelector('canvas.ccity-gl').width > 0), true);
+  assert.equal(await evaluate(({ fetch }, prefix) => fetch(`${prefix}session`).then(r => r.json()).then(s => s.user.id), AUTH_PREFIX), 42);
+  assert.equal(await evaluate(({ document }) => document.cookie.includes('repotown-session')), false);
+  assert.equal(await evaluate(({ document }) => document.querySelector('[role=alert]')?.textContent || ''), "");
   ready = loaded();
-  await evaluate(`document.querySelector('form[action="${AUTH_PREFIX}logout"] button').click()`);
+  await evaluate(({ document }, prefix) => document.querySelector(`form[action="${prefix}logout"] button`).click(), AUTH_PREFIX);
   await ready;
-  assert.match(await evaluate("document.body.textContent"), /Sign in with GitHub/);
-  assert.equal(await evaluate("document.querySelector('a').textContent"), "Sign in with GitHub");
-  assert.equal(await evaluate(`fetch('${AUTH_PREFIX}session').then(r => r.status)`), 401);
+  assert.match(await evaluate(({ document }) => document.body.textContent), /Sign in with GitHub/);
+  assert.equal(await evaluate(({ document }) => document.querySelector('a').textContent), "Sign in with GitHub");
+  assert.equal(await evaluate(({ fetch }, prefix) => fetch(`${prefix}session`).then(r => r.status), AUTH_PREFIX), 401);
   assert.deepEqual(interceptionErrors, []);
   assert.deepEqual(violations, []);
 });
