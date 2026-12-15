@@ -1600,11 +1600,13 @@ The world adds:
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.
 
-  In a local simulation, review a PR from Simulator, Files or Details.
-  **Approve** records a verdict, not a merge. In player-review lessons it
-  asks Mona to merge the assigned PR. **Request changes** blocks that merge
-  until approval; **Comment** leaves the verdict alone. Drafts accept only
-  comments. The PR timeline retains the last 12 entries, including review text.
+  In a local simulation, select **Review changes** from Simulator, Files or
+  Details. Choose a verdict, write feedback (optional for **Approve**) and
+  select **Submit review**. **Comment** is the default and leaves the verdict
+  alone. Drafts accept only comments. **Approve** records a verdict, not a
+  merge. In player-review lessons it asks Mona to merge the assigned PR.
+  **Request changes** blocks that merge until approval. The PR timeline
+  retains the last 12 entries, including review text.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
   unknown id, returns `false` when the dependency is already healthy and emits
