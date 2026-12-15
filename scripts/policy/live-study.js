@@ -463,10 +463,11 @@ function campaign(result, design) {
   write("search-note", "Each step shows the best settings so far against Utility on development towns. Lower probe loss guides the next step. Only independent evidence can qualify the winner.");
   $("generations").replaceChildren(...history.slice(-8).map(({ step, leader, plus, minus, skipped }) => {
     const card = html("div", {}, html("b", {}, `${step ? `Step ${step}` : "Start"} · ${leader ? `Trial ${leader.i + 1}` : "No valid fit"}`));
-    if (step) card.append(html("span", {}, skipped ? "Skipped: incomplete probe pair" : `Probe loss + ${fmt(plus, 3)} / − ${fmt(minus, 3)}`));
+    if (step) card.append(html("span", {}, skipped ? "Skipped: incomplete probe pair" : `Loss (+): ${fmt(plus, 3)} · (−): ${fmt(minus, 3)}`));
     if (leader) {
       const { values, fitness, eligible } = leader;
-      card.append(html("span", {}, Object.entries(values).map(([key, value]) => `${key} ${value.toPrecision(3)}`).join(" · ")),
+      const labels = { clip: "Clip", learningRate: "Learning rate", maximum: "Maximum", decay: "Decay" };
+      card.append(html("span", {}, Object.entries(values).map(([key, value]) => `${labels[key]} ${value.toPrecision(3)}`).join(" · ")),
         html("span", {}, `${metricName(goal.metric)}: ${signed(fitness.primary[0] * scale(goal.metric))} ${unit(goal.metric)} toward goal`),
         html("span", {}, `${fitness.met}/${design.primary.length} goals met · ${fitness.missed} guardrail misses`),
         html("span", {}, eligible ? "Eligible for selection" : "Not eligible for selection"));
@@ -667,7 +668,9 @@ function renderSummary(s, { simDone, runsDone, qualifiedDone, simulating, comple
         `tighten safety preferences so ${metricName(guardFails[0].metric).toLowerCase()} stays within ${fmt(guardFails[0].margin, 2)}` :
         "tune action preferences or training epochs to clear the target and simpler baselines";
       write("cta-title", `Recommended next step: refine the pilot before running a ${reqSeeds}-seed confirmatory study`);
-      write("cta-body", `Adjust NPC preferences or training epochs (for example, ${fixHint}) in a new exploratory pilot. Once a pilot clears speed and safety, register a "confirmatory" manifest citing prior "${s.id.slice(0, 12)}…" with ${reqSeeds} fresh seeds.`);
+      write("cta-body", s.campaign ?
+        "Review the leading settings and guardrail results. To try different search ranges or a larger step budget, register a new campaign with fresh seeds." :
+        `Adjust NPC preferences or training epochs (for example, ${fixHint}) in a new exploratory pilot. Once a pilot clears speed and safety, register a "confirmatory" manifest citing prior "${s.id.slice(0, 12)}…" with ${reqSeeds} fresh seeds.`);
       actions.push(
         copyBtn("Copy new pilot command", `node scripts/policy.mjs experiment template next-pilot ${templateFlag}`, "Create next exploratory pilot", "Generates an exploratory template. Use a fresh seed prefix and review the design before registration.", true),
         copyBtn("Copy prior study ID", s.id, "Copy this pilot's ID", "Use this ID in the \"prior\" field when registering a follow-up confirmatory manifest."));
