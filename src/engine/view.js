@@ -326,6 +326,14 @@ function view(container, input, options = {}, surface = {}) {
       return true;
     },
     onOpen: () => { navigate("issue", permit.editing); sound?.ui("editor"); },
+    ...(!live && {
+      inspectPull(id) {
+        const pull = model.byId.get(id);
+        if (pull?.kind !== "pull") return;
+        permit.close(false);
+        showDetails(pull);
+      },
+    }),
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the issues district.`);
@@ -2168,7 +2176,14 @@ function view(container, input, options = {}, surface = {}) {
       action === "approve" ? world.approve(id, "You", body) : world.requestChanges(id, "You", body);
     sync();
     return ok;
-  }) : null;
+  }, options.merge !== false && typeof world.merge === "function" ? id => {
+    if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    const ok = world.merge(id, "You");
+    sync();
+    const pull = model.byId.get(id), issue = relatedItem(pull, "closes");
+    if (ok) announceText(`Merged ${pull.ref || pull.label}${issue?.state === "closed" ? ` and closed ${issue.ref || issue.label}` : ""}.`);
+    return ok;
+  } : null) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
@@ -2349,6 +2364,7 @@ function view(container, input, options = {}, surface = {}) {
       details.append(open);
     }
     if (islands) content.append(...islands.links(e, () => details.close()));
+    if (review?.merge && e.kind === "pull") content.append(review.merge);
     content.append(inspectorActions, actions);
     if (content !== details) {
       hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
