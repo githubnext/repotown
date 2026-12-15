@@ -7,6 +7,7 @@ import { tooltipFields } from "../src/engine/ui/registry.js";
 import { messages } from "../src/engine/ui/locales.js";
 import { economy, entities, eventState, minimapState, polling, repository, town } from "../src/engine/ui/state.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
+import hudManifest from "../src/engine/ui/hud.json" with { type: "json" };
 
 const counter = { type: "counter", value: { field: "running" } };
 /** @param {unknown} [spec] */
@@ -663,6 +664,17 @@ test("world projections match the schema, omit entity content and never aggregat
   assert.deepEqual(Object.keys(facts).sort(), [...schema.definitions.field.enum].sort());
   assert.deepEqual(entities(model), [{ kind: "queue", state: "waiting", count: 4 }]);
   assert.equal(entities({ entities: Array(4097).fill(model.entities[0]) }), null);
+});
+
+test("a town without workflows or agents hides the CI, agent and AI Credits counters", () => {
+  const ledger = { wallet: 2000, budget: 2000, broken: false, factories: {}, day: 1, days: 30, dayLength: 20, month: 1, value: 0 };
+  const quiet = repository({ entities: [{ kind: "issue", state: "open" }], people: [] });
+  assert.deepEqual([quiet.runs, quiet.agents, economy(ledger, false).spending], [0, 0, false]);
+  const busy = repository({ entities: [{ kind: "run", state: "success" }, { kind: "agent", state: "idle" }], people: [] });
+  assert.deepEqual([busy.runs, busy.agents, economy(ledger, true).spending, economy(null, true).spending], [1, 1, true, false]);
+  const counters = Object.fromEntries(hudManifest.contributes.filter(c => c.widget?.visible).map(c => [c.id, c.widget.visible.field]));
+  assert.deepEqual([counters["counter.running"], counters["counter.failing"], counters["counter.agents"], counters.credits, counters.value],
+    ["runs", "runs", "agents", "spending", "spending"]);
 });
 
 test("bindings evaluate only affected inputs, suppress unchanged outputs and recover from missing data", () => {
