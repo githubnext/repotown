@@ -72,7 +72,9 @@ it is not a GitHub write or a promise of persistence across restarts.
 The singleton keys are `repo` (name and host), `branch` and `events` (an
 array of repository data, **not** the live event stream). Collection keys
 are `<collection>/<id>` for `features`, `issues`, `pulls`, `runs`, `deployments`, `releases`, `agents`,
-`dependencies`, `codeScanning`, `advisories`, `memories`, `queues` and `people`. IDs in operation keys
+`dependencies`, `codeScanning`, `memories`, `queues` and `people`. Only historical replay
+includes `advisories/<id>` digests. Ordinary servers MUST omit advisories from
+snapshots and reject writes to those rows. IDs in operation keys
 MUST be nonempty, trimmed and at most 120 UTF-16 code units. A flow key
 is `flows/<from>><to>` (for example `flows/a>b`), with nonempty trimmed
 endpoints. The key determines the stored identity, not fields supplied

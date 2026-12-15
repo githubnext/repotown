@@ -46,7 +46,7 @@ function projection(initial) {
     touch(key);
   }
   function update({ ops, at, actor, target, text }) {
-    const { writes } = applyOps(key => ({ value: rows.get(key) }), ops);
+    const { writes } = applyOps(key => ({ value: rows.get(key) }), ops, { replay: true });
     for (const [key, value] of writes) {
       if (value === null) rows.delete(key);
       else rows.set(key, value);
@@ -113,7 +113,7 @@ function projection(initial) {
       update(event);
       // Reconcile against what the NPC actually did, including incidental edits
       // and newly created rows, not just the fields touched in the log.
-      const ops = changes(actual ? splitRows(actual) : visible);
+      const ops = changes(actual ? splitRows(actual, { replay: true }) : visible);
       const { at, actor, target, action, text } = event;
       return [...ops, { op: "emit", type: "replay:activity", detail: { at, actor, target, action, text } }];
     },
@@ -138,7 +138,7 @@ export async function mine(file, names, since, until, { run = ghRunner(), warn =
     const tasks = await readTasks(read, warn);
     for (const [town, name] of repositories.entries()) {
       const { data, events } = await mineRepository(name, since, until, { run: read, warn, tasks });
-      const state = projection(rowsOf(data));
+      const state = projection(rowsOf(data, { replay: true }));
       for (const event of events) {
         if (event.at < since) state.update(event);
         else insert.run(event.at, ++count, town, event.actor, event.target, event.action, event.text, JSON.stringify(event.ops));

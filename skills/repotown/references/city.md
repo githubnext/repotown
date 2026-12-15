@@ -1337,9 +1337,10 @@ for three game days (GitHub's 72 hours), then assigns a deterministic
 buttons. The `spec/CityAdvisory.tla` TLA+ model checks the
 transitions, the review and the privacy rule below.
 
-Draft advisories are private. Advisories exist only in local simulations:
-multiplayer servers do not replicate them, rooms and live GitHub cities show
-no transition buttons, and `world.advisory` throws there. `summarize` counts
+Draft advisories are private. Ordinary multiplayer servers do not replicate
+advisories. Read-only historical replay shows only a digest ID and recorded
+state. Rooms, replays and live GitHub cities show no transition buttons,
+and `world.advisory` throws there. `summarize` counts
 `advisories` and `openAdvisories` (`triage` and `draft`). The bundled
 `repotown.advisories` extension provides the toolbar counter, legend row,
 **Open security advisories** picker, navigation group, details rows and a
@@ -3724,7 +3725,7 @@ in Quake and Source:
   `avatar` and `label` instead.
 
 Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
-`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `codeScanning/<id>`, `advisories/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `codeScanning/<id>`, `advisories/<id>` (replay driver only), `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
 | --- | --- |

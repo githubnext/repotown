@@ -2256,7 +2256,6 @@ function view(container, input, options = {}, surface = {}) {
     const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
       model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
     detailsReturn = back;
-    detailsBack.button.setAttribute("aria-label", back ? back.textContent : "Close");
     const dismiss = () => phoneLayout(details) ? detailsBack.button : close;
     const source = () => {
       const pull = model.byId.get(origin.id);
@@ -2339,6 +2338,7 @@ function view(container, input, options = {}, surface = {}) {
       if (promptByte) promptByte.render(item);
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
+      detailsBack.button.setAttribute("aria-label", back && !back.hidden ? back.textContent : "Close");
       if (work) renderRelated(item);
       review?.render(item.kind === "pull" && localActions() ? item : null);
       hud.inspect(itemFacts(item));

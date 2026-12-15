@@ -91,9 +91,9 @@ test("authoritative playbooks require both server opt-in and explicit assignment
 });
 
 // A server with clients on real MessageChannels; sync() flushes deltas and waits until every client has them.
-/** @param {{data?: object, game?: string | object, clients?: string[], clock?: () => number, delay?: number}} [settings] */
-async function setup({ data = state(), game, clients = ["a", "b"], ...options } = {}) {
-  const server = C.createServer(data, game), ports = [];
+/** @param {{data?: object, game?: string | object, replay?: boolean, clients?: string[], clock?: () => number, delay?: number}} [settings] */
+async function setup({ data = state(), game, replay = false, clients = ["a", "b"], ...options } = {}) {
+  const server = C.createServer(data, game, { replay }), ports = [];
   const list = clients.map(id => {
     const { port1, port2 } = new MessageChannel();
     server.serve(port2); ports.push(port1, port2);
@@ -415,10 +415,25 @@ test("deployment rows sync airport lots and updated site links", async () => {
   } finally { close(); }
 });
 
-test("advisory state and lots replicate with other issue district rows", async () => {
-  const { server, clients: [a, b], sync, close } = await setup({ data: state({ advisories: [{ id: "notice", state: "draft" }] }) });
+test("ordinary multiplayer omits advisories and rejects advisory writes before prediction and on the server", async () => {
+  const { server, clients: [a], close } = await setup({ data: state({ advisories: [{ id: "notice" }] }) });
   try {
-    await a.transact([{ op: "merge", key: "advisories/notice", value: { state: "published" } }]);
+    assert.equal(a.model.byId.has("notice"), false);
+    const ops = [{ op: "put", key: "advisories/notice", value: { state: "draft" } }];
+    const pending = a.transact(ops);
+    assert.equal(a.pending, 0);
+    await assert.rejects(pending, { status: "PERMISSION_DENIED" });
+    assert.throws(() => server.transact({ clientId: "direct", seq: 1, ops }), { status: "PERMISSION_DENIED" });
+  } finally { close(); }
+});
+
+test("only the replay driver can replicate advisory state and lots", async () => {
+  const { server, clients: [a, b], sync, close } = await setup({ replay: true, data: state({ advisories: [{ id: "notice", state: "draft" }] }) });
+  try {
+    assert.equal(a.model.byId.get("notice").state, "draft");
+    const ops = [{ op: "merge", key: "advisories/notice", value: { state: "published" } }];
+    await assert.rejects(a.transact(ops), { status: "PERMISSION_DENIED" });
+    server.transact({ clientId: "replay", seq: 1, ops });
     await sync();
     assert.equal(b.model.byId.get("notice").state, "published");
     assert.deepEqual(b.plan.lots.get("notice"), server.world.plan.lots.get("notice"));

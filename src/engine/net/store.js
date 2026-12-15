@@ -49,9 +49,9 @@ function parseKey(key) {
 }
 
 /** Splits a repository state into rows: a Map of key -> JSON value in document order. Validates it first. */
-function rowsOf(data) {
+function rowsOf(data, options = {}) {
   normalize(data);
-  const rows = splitRows(data);
+  const rows = splitRows(data, options);
   for (const [key, value] of rows) rows.set(key, clone(value));
   return rows;
 }
@@ -63,12 +63,15 @@ function repoFields(value) {
 }
 
 /** Also used for states exported from an already validated simulation model. */
-function splitRows(data) {
+function splitRows(data, { replay = false } = {}) {
   const rows = new Map();
   rows.set("repo", repoFields(data));
   rows.set("branch", data.branch ?? {});
   rows.set("events", data.events ?? []);
-  for (const c of COLLECTIONS) for (const item of data[c] || []) rows.set(keyOf(c, item), item);
+  for (const c of COLLECTIONS) {
+    if (c === "advisories" && !replay) continue;
+    for (const item of data[c] || []) rows.set(keyOf(c, item), item);
+  }
   return rows;
 }
 
@@ -107,7 +110,7 @@ function shape(where, value) {
  * Applies a transaction's ops to a read view. get(key) returns { value, rev } or undefined. Returns
  * { writes: Map key -> value (null deletes), emits } without mutating anything; throws a CityError (all or nothing).
  */
-function applyOps(get, ops) {
+function applyOps(get, ops, { replay = false } = {}) {
   if (!Array.isArray(ops)) reject(Code.INVALID_ARGUMENT, "ops must be an array");
   if (ops.length > MAX_OPS) reject(Code.INVALID_ARGUMENT, `a transaction holds at most ${MAX_OPS} ops`);
   const writes = new Map(), emits = [];
@@ -122,6 +125,7 @@ function applyOps(get, ops) {
       return;
     }
     const where = parseKey(op.key);
+    if (where.collection === "advisories" && !replay) reject(Code.PERMISSION_DENIED, "advisory rows are replay-only");
     if (op.rev != null) {
       if (!Number.isSafeInteger(op.rev) || op.rev < 0) reject(Code.INVALID_ARGUMENT, `ops[${i}] rev must be a non-negative integer`);
       const rev = get(op.key)?.rev ?? 0;

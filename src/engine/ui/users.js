@@ -1,6 +1,6 @@
 import { dialogChip } from "./dialog.js";
 
-export function createUserPicker(h, label, onChange, avatar = () => null) {
+export function createUserPicker(h, label, onChange, avatar) {
   const group = h("div", { class: "ccity-is-chips", role: "group", "aria-label": label });
   function render(choices, selected, selectedName = selected) {
     const multiple = Array.isArray(selected);
@@ -9,7 +9,7 @@ export function createUserPicker(h, label, onChange, avatar = () => null) {
     for (const id of ids) if (!users.has(id)) users.set(id, multiple ? `Remove unavailable ${id}` : selectedName);
     group.replaceChildren(...[...users].map(([id, name]) => {
       const chip = dialogChip(h, name, ids.has(id), "", () => onChange(id));
-      const face = avatar(id);
+      const face = avatar?.(id);
       if (face) chip.prepend(face);
       return chip;
     }));

@@ -1869,7 +1869,7 @@ cityTest("PR review choices wait for submission and share the draft across compa
   await press("Enter", 13, "\r");
   assert.deepEqual(await evaluate(({ control, inspector, document, review, pull }) => {
     const input = control("review");
-    const out = [inspector.querySelector('[role=tab][aria-selected=true]').textContent, document.activeElement === input,
+    const out = [inspector.querySelector('[role=tab][aria-selected=true]').textContent, document.activeElement === control("comment"),
       control("comment").checked, review.scrollWidth === review.clientWidth, review.scrollHeight === review.clientHeight];
     control("requestChanges").click();
     input.value = "   ";
@@ -1880,13 +1880,20 @@ cityTest("PR review choices wait for submission and share the draft across compa
     return [...out, pull().review, pull().timeline.length];
   }), ["Simulator", true, true, true, true, true, "true", true, "Write a comment before submitting.", "pending", 0]);
   await press("Escape", 27);
-  const out = await evaluate(async ({ control, inspector, document, review, pull, hardware, before, frames2 }) => {
+  const out = await evaluate(async ({ town, control, inspector, document, review, pull, hardware, before, frames2 }) => {
     const button = control("reviewChanges"), input = control("review");
     const result = { dismissed: [inspector.open, !review.open, document.activeElement === button, pull().timeline.length] };
     const tab = name => inspector.querySelector('[role=tab][id$="-' + name + '"]').click();
+    async function submitAndReopen() {
+      control("submit").click();
+      await frames2();
+      if (inspector.open || document.activeElement !== town.viewer.el.querySelector(".ccity-gl")) throw Error("Review did not return focus to town");
+      town.viewer.inspect("change");
+      await frames2();
+    }
     tab("files"); button.click();
     result.retained = [input.value, control("requestChanges").checked, pull().review];
-    control("submit").click();
+    await submitAndReopen();
     result.requested = [pull().review, inspector.querySelector(".ccity-review summary").innerText, review.open];
     tab("simulator");
     const summary = inspector.querySelector(".ccity-review summary");
@@ -1894,12 +1901,12 @@ cityTest("PR review choices wait for submission and share the draft across compa
     tab("details"); button.click();
     result.fresh = [input.value, control("comment").checked];
     input.value = "Also try the right edge.";
-    control("submit").click();
+    await submitAndReopen();
     result.commented = pull().review;
     tab("simulator"); button.click();
     control("approve").click();
     result.pending = [pull().review, pull().timeline.length];
-    control("submit").click(); await frames2();
+    await submitAndReopen();
     result.approved = [pull().review, JSON.stringify(hardware()) === before, button.getBoundingClientRect().bottom <= innerHeight];
     inspector.querySelector(".ccity-review summary").click();
     result.bodies = [...inspector.querySelectorAll(".ccity-review li p")].map(p => p.textContent);
@@ -2498,7 +2505,11 @@ cityTest("Related work follows blockers to closing PRs and restores focus across
     ["Patch #2", true, "https://github.com/other/town/issues/1", true]);
   assert.equal(await evaluate(({ back, update, document, edge }) => { back().click(); update(true); return document.activeElement === edge("closedBy"); }), true);
   assert.equal(await evaluate(({ back, document, edge }) => { back().click(); return document.activeElement === edge("blockedBy"); }), true);
-  assert.equal(await evaluate(({ edge, update, back, document }) => { edge("blockedBy").click(); update(false); return back().hidden && document.activeElement.title === "Close"; }), true);
+  assert.equal(await evaluate(({ edge, update, back, document }) => {
+    edge("blockedBy").click();
+    update(false);
+    return back().hidden && document.activeElement.matches('.ccity-back[aria-label="Close"]');
+  }), true);
 });
 
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {

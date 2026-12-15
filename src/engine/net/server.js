@@ -40,9 +40,9 @@ function createServer(data, gameInput, options = {}) {
   const interval = 1 / rate, map = game.map ? mapInput(game.map) : null;
   const rows = new Map(), tombstones = new Map(), clients = new Map(), watchers = new Map(), events = [];
   let revision = 1, ord = 0, evSeq = 0, timer = null, soon = null, paused = false;
-  for (const [key, value] of rowsOf(data)) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
-  const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
   const replay = options.replay === true;
+  for (const [key, value] of rowsOf(data, { replay })) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
+  const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
   const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true });
   if (world.model.branch.townbyte) rows.get("branch").value.townbyte = world.model.branch.townbyte;
   let committed = world.model;
@@ -88,7 +88,7 @@ function createServer(data, gameInput, options = {}) {
   // input against normalized defaults, so unrelated rows keep their original shape and compare-and-set revision.
   function syncWorld() {
     if (committed === world.model) return;
-    const before = splitRows(toState(committed)), after = splitRows(toState(world.model)), writes = new Map();
+    const before = splitRows(toState(committed), { replay }), after = splitRows(toState(world.model), { replay }), writes = new Map();
     for (const [key, value] of after) {
       if (key.startsWith("people/") && !rows.has(key)) continue;
       const old = before.get(key);
@@ -112,7 +112,7 @@ function createServer(data, gameInput, options = {}) {
     if (seq <= c.ack) return { seq, revision, duplicate: true };
     // Acknowledged whether it commits or not: the ack tells the client to stop predicting this transaction.
     c.ack = seq; later();
-    const { writes, emits } = applyOps(key => rows.get(key), request.ops);
+    const { writes, emits } = applyOps(key => rows.get(key), request.ops, { replay });
     for (const [key, value] of writes) if (value === null ? !rows.has(key) : same(rows.get(key)?.value, value)) writes.delete(key);
     if (writes.size) {
       // world.update validates the whole next state (normalize, script names) before it changes anything.
