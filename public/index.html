@@ -84,7 +84,7 @@
   #landing button:active { transform:translateY(0) scale(.98) }
   #landing button[aria-busy=true] small::after { content:" · Starting when the town is ready…" }
   .landing-more { display:flex; gap:10px }
-  #landing .landing-more button { display:block; padding:10px 14px; font-weight:600; text-align:center }
+  #landing .landing-more button { display:block; flex:1 1 auto; white-space:nowrap; padding:10px 14px; font-weight:600; text-align:center }
   .landing-load { position:relative; grid-column:1 / -1; display:flex; align-items:center; gap:14px; padding:16px clamp(24px,6vw,72px) 24px; color:var(--l-muted); font:12px var(--mono,ui-monospace,monospace) }
   .landing-bar { flex:0 1 280px; height:8px; background:var(--l-line);
     -webkit-mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 10px); mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 10px) }
@@ -358,7 +358,7 @@
     <nav class="landing-menu" aria-label="Start playing">
       <button class="landing-primary" data-choice="tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z"/></svg><strong>Tutorial</strong><small>Learn to work with Copilot, one level at a time.</small><b aria-hidden="true">↗</b></button>
       <button data-choice="creative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7Zm0 2.3L5.5 7.9 12 11.5l6.5-3.6ZM5 9.6v6.2l6 3.4v-6.3Zm8 9.6 6-3.4V9.6l-6 3.3Z"/></svg><strong>Creative</strong><small>Every feature unlocked. Build your own town.</small><b aria-hidden="true">↗</b></button>
-      <div class="landing-more"><button data-choice="levels">All levels</button><button data-choice="random">Random town</button></div>
+      <div class="landing-more"><button data-choice="levels">All levels</button><button data-choice="random">Random town</button><button data-choice="docs">Docs</button></div>
     </nav>
   </div>
   <div class="landing-load"><div class="landing-bar"><i></i></div><span class="landing-status" role="status"></span></div>

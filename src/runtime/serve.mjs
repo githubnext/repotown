@@ -235,7 +235,10 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     }
     if (pathname.split("/").includes("..")) throw failure(403, "Path is outside preview root");
     if (pathname === "/") pathname = "/index.html";
-    if (!PUBLIC.has(pathname)) throw failure(404, "Not found");
+    // Mirror the Pages artifact, which ships the Cracktro deck beside the game.
+    if (pathname.endsWith("/") && pathname.startsWith("/cracktro/")) pathname += "index.html";
+    const deck = pathname.startsWith("/cracktro/") && !pathname.endsWith(".d.ts") && !pathname.endsWith("/README.md");
+    if (!PUBLIC.has(pathname) && !deck) throw failure(404, "Not found");
     const path = await realpath(resolve(root, `.${pathname}`));
     if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
     let body = await readFile(path);

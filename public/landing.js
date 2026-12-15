@@ -122,6 +122,7 @@
   let info = null, pending = null;
   function choose(choice, button) {
     if (done) return;
+    if (choice === "docs") return location.assign("cracktro/");
     if (choice === "creative") {
       const query = new URLSearchParams();
       for (const key of display) if (params.has(key)) query.set(key, params.get(key));

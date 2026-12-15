@@ -106,6 +106,16 @@ test("--city serves a standalone simulation from any working directory", async t
   for (const flag of ["--city-read", "--city-write"]) assert.throws(() => parseCLI(["--city", flag]), /--city cannot be combined/);
 });
 
+test("the preview serves the Cracktro deck beside the game like the Pages artifact", async t => {
+  const { url } = await preview(t, parseCLI(["--city"]));
+  for (const path of ["cracktro/", "cracktro/runtime.js"]) {
+    const response = await fetch(new URL(path, url));
+    assert.equal(response.status, 200);
+    await response.body.cancel();
+  }
+  for (const path of ["cracktro/runtime.d.ts", "cracktro/README.md", "cracktro"]) assert.equal((await fetch(new URL(path, url))).status, 404);
+});
+
 test("tutorial reload is limited to explicit requests on the direct local simulation", async t => {
   const { url } = await preview(t, {});
   const path = "/.repotown/tutorial";
