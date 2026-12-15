@@ -182,8 +182,22 @@ export function dialogLayout({ form, footer }, fields, actions, captions) {
   } };
 }
 
-export function pullReview(h, prefix, submit) {
+// Why GitHub's merge box would let (or not let) the player merge an open pull request.
+function mergeState(item) {
+  if (item.stack?.ready) return "ready";
+  if (item.stack?.conflict) return "conflict";
+  if (item.review === "changes") return "changes";
+  if (item.review !== "approved") return "review";
+  if (item.stack?.ciBlocked) return item.checks === "failure" ? "failing" : "checks";
+  return "unavailable";
+}
+
+export function pullReview(h, prefix, submit, merge = null) {
   const open = h("button", { type: "button", "data-control": "pull.reviewChanges", "aria-haspopup": "dialog" });
+  const mergeStatus = h("small", { id: `${prefix}-merge-status`, class: "ccity-merge-status", hidden: true });
+  const mergeButton = h("button", { type: "button", "data-control": "pull.merge", "aria-describedby": mergeStatus.id, hidden: true });
+  const mergeBox = h("div", { class: "ccity-merge", hidden: true }, mergeStatus, mergeButton);
+  let mergeKey = "";
   const heading = h("h3", { id: `${prefix}-review-title` });
   const input = h("textarea", { rows: 4, maxLength: MAX_BODY, autofocus: true, "data-control": "pull.review" });
   const help = h("small", { id: `${prefix}-review-help`, hidden: true });
@@ -230,6 +244,8 @@ export function pullReview(h, prefix, submit) {
     draft.textContent = message("review.draft");
     cancel.textContent = message("review.cancel");
     send.textContent = message("review.submit");
+    mergeButton.textContent = message("merge.button");
+    mergeStatus.textContent = mergeKey ? message(`merge.${mergeKey}`) : "";
   }
   function clearError() {
     status.textContent = "";
@@ -248,6 +264,12 @@ export function pullReview(h, prefix, submit) {
     dialog.showModal();
   };
   cancel.onclick = () => dialog.close();
+  mergeButton.onclick = () => {
+    if (!id || mergeButton.hidden || mergeButton.disabled || !form.closest("dialog[open]")) return;
+    if (merge(id)) return;
+    mergeKey = "unavailable";
+    captions();
+  };
   editor.oninput = clearError;
   editor.onsubmit = event => {
     event.preventDefault();
@@ -275,7 +297,7 @@ export function pullReview(h, prefix, submit) {
   };
   const layout = dialogLayout({ form, footer }, { review: [open], timeline: [history] }, actions,
     new Map([["review", entry => { field = entry; captions(); }]]));
-  return { ...layout, form,
+  return { ...layout, form, merge: merge ? mergeBox : null,
     localize(translate) { message = translate; captions(); },
     render(item) {
       if (id !== item?.id) {
@@ -283,7 +305,7 @@ export function pullReview(h, prefix, submit) {
         history.open = false;
         id = item?.id;
       }
-      if (!item) { form.hidden = true; return; }
+      if (!item) { form.hidden = mergeBox.hidden = true; return; }
       const latest = item.timeline.at(-1);
       history.hidden = !latest;
       const label = latest ? `${latest.text} (${item.timeline.length})` : "";
@@ -301,7 +323,16 @@ export function pullReview(h, prefix, submit) {
       }
       open.hidden = item.state !== "open" && item.state !== "draft";
       if (open.hidden) dialog.close();
+      const merging = !!merge && item.state === "open";
+      const lost = mergeButton.ownerDocument.activeElement === mergeButton && !merging;
+      mergeKey = merging ? mergeState(item) : "";
+      mergeButton.hidden = mergeStatus.hidden = mergeBox.hidden = !merging;
+      mergeButton.disabled = mergeKey !== "ready";
+      mergeBox.dataset.state = mergeKey;
+      captions();
       form.hidden = history.hidden && open.hidden;
+      // A merge removes the button; keep focus in the review bar on the new timeline entry.
+      if (lost && !form.hidden) (history.hidden ? open : summary).focus({ preventScroll: true });
     },
   };
 }

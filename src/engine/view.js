@@ -2159,7 +2159,12 @@ function view(container, input, options = {}, surface = {}) {
       action === "approve" ? world.approve(id, "You", body) : world.requestChanges(id, "You", body);
     sync();
     return ok;
-  }) : null;
+  }, options.merge !== false && typeof world.merge === "function" ? id => {
+    if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    const ok = world.merge(id, "You");
+    sync();
+    return ok;
+  } : null) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
@@ -2340,6 +2345,7 @@ function view(container, input, options = {}, surface = {}) {
       details.append(open);
     }
     if (islands) content.append(...islands.links(e, () => details.close()));
+    if (review?.merge && e.kind === "pull") content.append(review.merge);
     content.append(inspectorActions, actions);
     if (content !== details) {
       hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable, editPlaybooks, sync, pickIcon, who },

@@ -924,7 +924,9 @@ function createRunner(host) {
     if (!pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
         host.manages?.(pull.id) && economy.awaitsAdoption(pull.id)) return false;
     edit(state => {
-      mergePull(state, state.pulls.find(x => x.id === pull.id));
+      const row = state.pulls.find(x => x.id === pull.id);
+      mergePull(state, row);
+      recordActivity(row, `${by || "Someone"} merged this pull request`);
       say(state, `${by ? `${by} ` : ""}merged ${pull.label}`);
     });
     host.emit("pull:merged", { id: pull.id, by });
