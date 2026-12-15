@@ -9,7 +9,7 @@ social-description: A playable tour of RepoTown, the game where repositories bec
 people: mascots
 engines: workflow
 visualization: editorial
-release: v0.4.3
+release: v0.5.3
 ---
 
 # Cracktro deck layout
@@ -35,7 +35,7 @@ The committed `cracktro-setup` skill installs the pinned `release` on demand
 if the full Cracktro skill is missing or out of date. The full skill stays
 gitignored. To install it manually:
 
-    gh skill install githubnext/cracktro skills/cracktro@v0.4.3 --agent universal --force </dev/null
+    gh skill install githubnext/cracktro skills/cracktro@v0.5.3 --agent universal --force </dev/null
 
 CI does not reinstall the skill: the committed deck (including `runtime.js`) is copied
 as-is. To upgrade, change `release` here, reinstall, rerun the scaffold and commit

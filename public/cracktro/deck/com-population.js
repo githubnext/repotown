@@ -93,7 +93,7 @@ window.CracktroDeck.slide({
       hint: "Paused clock, Monday 09:00. 64 residents on six playbook mixes, 90 open issues, 12 open PRs. One seed." });
 
     // ----- Sampling: each resident's activity every 30 simulated minutes on shift -----
-    const BANDS = [
+    const ACTIVITY_BANDS = [
       { key: "code", label: "coding" }, { key: "review", label: "reviewing" }, { key: "fix", label: "fix/triage" },
       { key: "steer", label: "steering" }, { key: "wait", label: "CI/agent wait" }, { key: "meet", label: "meeting" },
       { key: "idle", label: "idle" },
@@ -123,7 +123,7 @@ window.CracktroDeck.slide({
       return snap;
     }
     function census(v) {
-      const board = v.world.playbooks, row = Object.fromEntries(BANDS.map(b => [b.key, 0])), why = {};
+      const board = v.world.playbooks, row = Object.fromEntries(ACTIVITY_BANDS.map(b => [b.key, 0])), why = {};
       for (const id of IDS) {
         const now = board.status(id);
         const band = !now ? "idle" : now.paused === "In a meeting" ? "meet" : now.doing ? ACT[now.doing.action] ?? "idle"
@@ -203,7 +203,7 @@ window.CracktroDeck.slide({
         s("line", { class: "ax", x1: AL, y1: AT, x2: AL, y2: AT + AH }), xAxis(AT, AH)];
       if (!n) body.push(s("text", { class: "mu", x: AL + 16, y: AT + AH / 2 }, "Advance the clock to sample the town"));
       const lo = new Array(n).fill(0), last = {};
-      for (const b of BANDS) {
+      for (const b of ACTIVITY_BANDS) {
         const hi = st.series.map((r, i) => lo[i] + r[b.key]);
         if (n) {
           const pts = n === 1 ? [[AL, hi[0]], [xOf(1), hi[0]]] : hi.map((v, i) => [xOf(i + 1), v]);
@@ -216,15 +216,15 @@ window.CracktroDeck.slide({
         hi.forEach((v, i) => { lo[i] = v; });
       }
       // Direct labels at the right edge, nudged apart so none overlap.
-      const ys = spread(BANDS.map(b => y((last[b.key][0] + last[b.key][1]) / 2) + 6).reverse(), AT + 12, AT + AH + 6).reverse();
-      for (const [i, b] of BANDS.entries()) {
+      const ys = spread(ACTIVITY_BANDS.map(b => y((last[b.key][0] + last[b.key][1]) / 2) + 6).reverse(), AT + 12, AT + AH + 6).reverse();
+      for (const [i, b] of ACTIVITY_BANDS.entries()) {
         const [a, z] = last[b.key], mid = ys[i];
         body.push(s("rect", { class: "band", x: W - AR + 8, y: mid - 15, width: 18, height: 18, fill: `url(#s-cp-${b.key})` }),
           s("text", { x: W - AR + 32, y: mid }, `${b.label} ${n ? z - a : ""}`.trim()));
       }
       area.replaceChildren(...body.flat(3));
       const r = st.series[n - 1];
-      area.setAttribute("aria-label", n ? `Residents by activity at ${clock(r.at)}, simulated: ${BANDS.map(b => `${b.label} ${r[b.key]}`).join(", ")} of 64.`
+      area.setAttribute("aria-label", n ? `Residents by activity at ${clock(r.at)}, simulated: ${ACTIVITY_BANDS.map(b => `${b.label} ${r[b.key]}`).join(", ")} of 64.`
         : "Residents by activity chart, no samples yet.");
     }
     const LINES = [
@@ -311,7 +311,7 @@ window.CracktroDeck.slide({
         if (g !== gen) return;
         render(now);
         const r = st.series[st.series.length - 1];
-        const busiest = BANDS.filter(b => b.key !== "idle").sort((a, b) => r[b.key] - r[a.key])[0];
+        const busiest = ACTIVITY_BANDS.filter(b => b.key !== "idle").sort((a, b) => r[b.key] - r[a.key])[0];
         say.textContent = `${clock(now)}: ${st.opened} PRs opened, ${st.merged} merged; busiest: ${busiest.label} (${r[busiest.key]}).` +
           (cut ? " Paused to keep the deck responsive; press again to continue." : st.why ? ` Top idle reason: “${st.why[0]}” (${st.why[1]}).` : "");
       } finally { busy = false; sync(); }
