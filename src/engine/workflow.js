@@ -956,11 +956,17 @@ function createRunner(host) {
     });
     if (event) host.emit(event.type, event);
   }
-  /** Marks a draft ready for review: the wireframe floor gets walls and waits for approval. */
-  function markReady(id, by = "") {
+  /** Marks a draft ready for review: the wireframe floor gets walls and waits for approval. A body replaces the description. */
+  function markReady(id, by = "", body = "") {
     const pull = pullOf(id, "markReady");
     if (pull.state !== "draft") return false;
-    edit(state => { state.pulls.find(x => x.id === pull.id).state = "open"; say(state, `${by ? `${by} ` : ""}marked ${pull.label} ready for review`); });
+    body = issueBody(body, "markReady: body");
+    edit(state => {
+      const row = state.pulls.find(x => x.id === pull.id);
+      row.state = "open";
+      if (body) row.body = body;
+      say(state, `${by ? `${by} ` : ""}marked ${pull.label} ready for review`);
+    });
     host.emit("pull:ready", { id: pull.id, by });
     return true;
   }

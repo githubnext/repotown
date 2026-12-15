@@ -47,7 +47,8 @@ function description(h, body) {
   for (const line of body.split(/\r?\n/)) {
     const bullet = /^[-*+] +(.+)$/.exec(line);
     const parts = (bullet?.[1] ?? line).split(/(`[^`]+`)/).flatMap((part, i) =>
-      i % 2 ? h("code", {}, part.slice(1, -1)) : withImages(h, part));
+      i % 2 ? h("code", {}, part.slice(1, -1)) : part.split(/(\*\*[^*]+\*\*)/).flatMap((text, j) =>
+        j % 2 ? h("strong", {}, text.slice(2, -2)) : withImages(h, text)));
     if (bullet) {
       paragraph = null;
       if (!list) blocks.push(list = h("ul"));

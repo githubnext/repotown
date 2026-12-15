@@ -2025,7 +2025,8 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
    `{ id, by, size }`. Main stays unchanged until merge. The pull request
    takes the issue's title, and its health is drawn from the engine's quality.
    Copilot's `copilot-coding.json` playbook definition supplies a brief
-   Markdown description.
+   Markdown description while it works and a summary (`Fixes <issue>` and the
+   changes it made) when it marks the pull request ready.
    When the issue is `about` a feature, or one of that feature's floors, the
    pull request becomes a new floor of that feature. Otherwise it stands on the
    free lot nearest the plot.

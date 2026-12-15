@@ -3,7 +3,7 @@
 // Data and clients choose scripts by name and never supply code.
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
-import { agentLoop, copilotPullBody } from "./playbooks/coding.js";
+import { agentLoop, copilotPullBody, copilotReadyBody } from "./playbooks/coding.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -166,7 +166,9 @@ function* coder(npc, api) {
     npc.memory.coding = false;
     if (pr) {
       if (npc.memory.guidance) api.repair(pr);
-      api.markReady(pr); api.say("Ready for review");
+      const issue = api.get(issueId);
+      api.markReady(pr, npc.person.avatar === "copilot" ? copilotReadyBody(issue?.ref || issue?.label || "") : "");
+      api.say("Ready for review");
       yield 1.5;
     }
   }
