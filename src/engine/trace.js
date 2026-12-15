@@ -117,7 +117,8 @@ export function createTraceReplay(recording, options = {}) {
     return trace.frames.map(frame => {
       const { model, npcs, production } = frame;
       const db = createCityDatabase({ model: () => model, people: () => npcs, production: () => production })();
-      for (const { id } of rows(nextConfig.compiled, db)) tracked.add(id);
+      const matches = new Set(rows(nextConfig.compiled, db).map(row => row.id));
+      for (const id of matches) tracked.add(id);
       if (nextConfig.derived || nextConfig.connected) {
         const adjacency = new Map();
         const add = (a, b) => { if (!adjacency.has(a)) adjacency.set(a, []); adjacency.get(a).push(b); };
@@ -132,7 +133,7 @@ export function createTraceReplay(recording, options = {}) {
         }
       }
       const visible = filterModel(model, e => e.id === HALL || tracked.has(e.id));
-      return { ...frame, tracked: [...tracked].filter(id => model.byId.has(id)),
+      return { ...frame, matches: [...matches], tracked: [...tracked].filter(id => model.byId.has(id)),
         model: visible, plan: slicePlan(frame.plan, visible),
         npcs: npcs.filter(n => tracked.has(n.id)) };
     });
@@ -160,6 +161,7 @@ export function createTraceReplay(recording, options = {}) {
     get length() { return slices.length; },
     get config() { const { compiled: _, ...publicConfig } = config; return { ...publicConfig }; },
     get tracked() { return [...current.tracked]; },
+    get matches() { return [...current.matches]; },
     get events() {
       const ids = new Set(current.tracked);
       return structuredClone(current.events.filter(e => ["id", "from", "owner", "target", "carrier", "agent"].some(key => ids.has(e[key]))));

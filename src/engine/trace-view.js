@@ -5,14 +5,35 @@ import { elements } from "./dom.js";
 /** Mount a separate read-only city; scrubbing never updates the original world. */
 export function replayTrace(container, recording, options = {}) {
   const replay = createTraceReplay(recording, options);
+  let form;
   const viewer = view(container, null, { ...options, world: replay, sound: false, editor: false, issues: false,
-    sessions: false, players: false, playbooks: false, motion: false,
+    sessions: false, players: false, playbooks: false, staticScene: true,
+    inset(rect) {
+      const inset = typeof options.inset === "function" ? options.inset(rect) : options.inset;
+      return { ...inset, bottom: Math.max(inset?.bottom ?? 0, form ? rect.bottom - form.getBoundingClientRect().top : 0) };
+    },
     minimap: { ...options.minimap, open: true, layer: replay.config.layer } });
   const h = elements(container.ownerDocument);
   const query = h("input", { type: "text", value: replay.config.query, "aria-label": "Trace query" });
   const derived = h("input", { type: "checkbox", checked: replay.config.derived });
   const connected = h("input", { type: "checkbox", checked: replay.config.connected });
   const layer = h("select", { "aria-label": "Replay layer" });
+  const camera = h("select", { "aria-label": "Replay camera" },
+    h("option", { value: "" }, "Free camera"),
+    h("option", { value: "matches" }, "Query results"),
+    h("option", { value: "tracked" }, "All tracked items"),
+    h("option", { value: "team" }, "Visible NPCs"));
+  const residents = new Map();
+  camera.onchange = () => {
+    const mode = camera.value;
+    if (!mode) return viewer.stopFollowing();
+    viewer.follow(() => {
+      if (mode === "matches") return replay.matches;
+      if (mode === "tracked") return replay.tracked;
+      if (mode === "team") return replay.npcs.map(n => n.id);
+      return [mode.slice(4)];
+    }, () => { camera.value = ""; });
+  };
   const slider = h("input", { type: "range", min: 0, max: replay.length - 1, step: 1, value: 0, "aria-label": "Replay time" });
   const status = h("output", { "aria-live": "polite" });
   const error = h("div", { role: "alert" });
@@ -21,11 +42,11 @@ export function replayTrace(container, recording, options = {}) {
   const previous = h("button", { type: "button" }, "Previous");
   const next = h("button", { type: "button" }, "Next");
   const play = h("button", { type: "button" }, "Play");
-  const form = h("form", { class: "ccity-trace", "aria-label": "Slice replay" },
+  form = h("form", { class: "ccity-trace", "aria-label": "Slice replay" },
     h("strong", {}, "Slice replay"), h("label", {}, "Visible items ", query),
     h("label", {}, derived, " Include derived work"),
     h("label", {}, connected, " Include connected items"), apply,
-    h("label", {}, "Layer ", layer), previous, play, slider, next, status, error, events);
+    h("label", {}, "Layer ", layer), h("label", {}, "Follow ", camera), previous, play, slider, next, status, error, events);
   viewer.el.append(form);
   let timer = null;
   function pause() { clearTimeout(timer); timer = null; play.textContent = "Play"; }
@@ -42,6 +63,16 @@ export function replayTrace(container, recording, options = {}) {
     tick();
   };
   function refresh() {
+    const visible = new Set(replay.npcs.map(n => n.id));
+    for (const [id, option] of residents) if (!visible.has(id) && !option.selected) {
+      option.remove();
+      residents.delete(id);
+    }
+    for (const id of visible) if (!residents.has(id)) {
+      const option = h("option", { value: `npc:${id}` }, id);
+      residents.set(id, option);
+      camera.append(option);
+    }
     slider.value = String(replay.position);
     slider.setAttribute("aria-valuetext", `${replay.time.toFixed(3)} simulation seconds`);
     status.textContent = `${replay.position + 1} / ${replay.length} · ${replay.time.toFixed(3)}s · ${replay.tracked.length} tracked`;

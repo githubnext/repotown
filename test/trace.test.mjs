@@ -23,6 +23,8 @@ test("trace preserves pre-action state and derived work when seeking backwards",
   assert.equal(replay.model.byId.has("other"), false);
   replay.seek(replay.length - 1);
   assert.equal(replay.model.byId.has(pull), true);
+  assert.deepEqual(replay.matches, ["seed"]);
+  assert.ok(replay.tracked.includes(pull));
   assert.equal(replay.model.byId.has("other"), false);
   assert.equal(replay.model.byId.get(pull).closes, "seed");
   const changedAt = snapshot.frames.findIndex(frame => frame.events.some(e => e.id === pull || e.target === pull));

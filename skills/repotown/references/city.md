@@ -2290,6 +2290,9 @@ call `attach(world)` and then `active(true)`.
     where `ref` is an id or a GitHub reference.
   - `fitEntities(refs)` immediately frames a group without selecting it.
     See [screenshot framing](#screenshot-framing).
+  - `follow(["mona", "dev"])` follows positioned entity IDs as they move.
+    Pass a function returning IDs for a changing group. `stopFollowing()`
+    leaves the camera where it is.
   - `open()`: opens the selection on GitHub; returns `false` without a link.
   - `fullscreen(on)`, `pick(x, y)`.
   - `locate(id)`: canvas-internal pixels. Scale by
@@ -3401,6 +3404,19 @@ slider, Previous/Next, Play/Pause, query controls and a layer selector.
 Closing the dialog releases its recorder and replay. Recording does not
 pause, rewind or change the original simulation.
 
+Use **Follow** during playback or while scrubbing. Pick a resident by ID,
+**Visible NPCs** for the team, **Query results** for just the current matches,
+or **All tracked items** to include earlier matches and related work.
+For a specific team, apply `SELECT id FROM people WHERE id IN ('mona', 'dev')`
+with your residents' IDs and choose **Query results**. If no target has a
+position, the camera holds its last shot until one returns. Pan, zoom, rotate,
+focus, fit or choose **Free camera** to take over.
+
+Following uses [Cinemachine-style group framing](https://docs.unity3d.com/Packages/com.unity.cinemachine@6.7/manual/CinemachineGroupFraming.html):
+the projected group bounds drive pan and zoom, with damped motion and a
+small dead zone. The view turns gently to separate teammates on screen.
+Reduced motion reframes immediately without turning.
+
 The same feature is available through the engine API:
 
 ```js
@@ -3454,7 +3470,8 @@ has no replayable frames.
 Snapshots are detached, structured-cloneable **in-memory** objects with Maps;
 they are not JSON playlists or resumable simulation saves. For headless
 analysis use `RepoTown.createTraceReplay(snapshot, overrides)`, exposing
-`seek(index)`, `configure(options)`, `position`, `length`, `time`, `tracked`,
+`seek(index)`, `configure(options)`, `position`, `length`, `time`, `matches`
+(current query IDs), `tracked`,
 filtered `events`, and the read-only viewer-world interface. Reconfiguring
 recomputes membership from the baseline; seeking backwards does not leak
 future state. Layer IDs are existing minimap layer IDs; custom layers can be
