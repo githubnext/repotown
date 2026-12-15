@@ -9,9 +9,13 @@ import { policyDashboards } from "./policy.js";
 import hud from "./hud.json" with { type: "json" };
 import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
+import tilePack from "./tiles.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
 import codeScanningPack from "./code-scanning.json" with { type: "json" };
 import advisoriesPack from "./advisories.json" with { type: "json" };
+
+// Immutable geometry is shared across viewers; placement and theme are resolved at draw time.
+const builtinTiles = validate(tilePack, new Set());
 
 // Only built-in inspector rows double as tooltip fields.
 const tooltipRows = [];
@@ -357,6 +361,7 @@ export function createUI(host) {
       }
     }
     if (lotsChanged) host.lotsChanged(lots);
+    if (previous?.tiles.length || next?.tiles.length) host.tilesChanged([...extensions.values()].flatMap(ext => ext.tiles));
     if (changeLocale || previous?.cityLayers.length || next?.cityLayers.length) {
       host.cityLayers.replace([...extensions.values()].flatMap(ext => ext.cityLayers), message);
     }
@@ -502,7 +507,7 @@ export function createUI(host) {
         if (closed) throw new Error("UI is closed");
         if (disposed) throw new Error("extension is disposed");
         if (pending) throw new Error("extension reload is already in progress");
-        checked = validate(data, picks);
+        checked = builtin && data === tilePack ? builtinTiles : validate(data, picks);
         const id = checked.manifest.id;
         if (current && (current.manifest.id !== id || extensions.get(id) !== current)) throw new Error("reload requires the same installed extension");
         if (!current && (extensions.has(id) || pendingExtensions.has(id))) throw new TypeError(`duplicate extension ${id}`);
@@ -714,6 +719,7 @@ export function createUI(host) {
   install(codeScanningPack);
   install(advisoriesPack);
   install(french, true);
+  install(tilePack, true);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
   function minimapDiagnostics() {
     return minimap ? { open: minimap.open, layer: minimap.layer, picker: minimap.picker ?? null,
@@ -780,7 +786,7 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id, advisoriesPack.id, french.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id, advisoriesPack.id, french.id, tilePack.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimapDiagnostics() };
     },
     command(name, action) {

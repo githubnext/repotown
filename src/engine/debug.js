@@ -6,7 +6,7 @@ import { summarize } from "./model.js";
 import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "chat", "screenshot",
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "chat", "screenshot", "tile",
   "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
@@ -154,7 +154,7 @@ function advanceTime(id, delta) {
  * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit, customOnly, offset }): what is one of QUERIES;
  * ref names an NPC or building (an id or GitHub reference); kind, state, script, type and match (case-insensitive
  * text) filter lists; limit caps them (default 50). city is an id, or omitted when one city is live.
- * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string}} [q]
+ * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, tile?: object, compare?: boolean}} [q]
  */
 function query(id, q = {}) {
   return read(cityOf(id), q);
@@ -169,6 +169,8 @@ function read(entry, q) {
   const { world, viewer } = entry, model = viewer?.model ?? world.model, plan = viewer?.layout ?? world.plan, limit = limitOf(q.limit);
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
+  if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
+  if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
   if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
@@ -252,6 +254,10 @@ function read(entry, q) {
         pickers: page(pickers.filter(p => include(p.extension) && matches(q.match, p.extension, p.id))),
         // Rejected installs can have invalid IDs or collide with a built-in ID.
         diagnostics: page(diagnostics.filter(d => (d.reason !== "runtime" || include(d.id)) && matches(q.match, d.id, d.contribution, d.reason, d.path))) };
+    }
+    case "tile": {
+      if (!entry.tile) bad(`Tile preview unavailable for city ${entry.id}`);
+      return { city: entry.id, ...entry.tile(q) };
     }
     case "screenshot": {
       const dataUrl = entry.snapshot?.();
@@ -360,10 +366,12 @@ async function registerTools(context, viewers, signal) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Render a city.tiles JSON view as a PNG image with what=tile. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: cityId,
+        tile: { type: "object", description: "For what=tile: a city.tiles view with kind and draws (TRIANGLES or LINES, vertices as interleaved XYZ, normal XYZ, RGBA, glow, optional indices). Returns a 512x512 PNG image without installation. Omit to sample by kind or building ref." },
+        compare: { type: "boolean", description: "With a tile draft, return two PNG images at the same scale: current first, proposed second." },
         ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For level, use a level ID or omit for the active lesson. For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
         action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
@@ -377,7 +385,16 @@ async function registerTools(context, viewers, signal) {
         after: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "Navigation only: return steps newer than this viewer's previous navigationStep." },
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: `Maximum listed items (default ${DEFAULT_LIMIT}).` },
       }, ["what"]),
-      run: ({ city = null, ...input }) => read(cityOf(city, viewers), input),
+      run: async ({ city = null, ...input }) => {
+        const result = await read(cityOf(city, viewers), input);
+        if (input.what !== "tile") return result;
+        const { dataUrl, currentDataUrl, ...metadata } = result;
+        const image = url => ({ type: "image", mimeType: "image/png", data: url.slice("data:image/png;base64,".length) });
+        return { structuredContent: metadata, content: [
+          { type: "text", text: JSON.stringify(metadata) },
+          ...(currentDataUrl ? [image(currentDataUrl)] : []), image(dataUrl),
+        ] };
+      },
     },
     {
       name: "repotown_city_fit",

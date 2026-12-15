@@ -938,6 +938,63 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
   });
 });
 
+cityTest("islands sharing a canvas resolve tile overrides per viewer, even with identical entity IDs", async ({ evaluate }) => {
+  const counts = await evaluate(({ town, RepoTown, document }) => {
+    town.destroy();
+    const viewers = [];
+    const data = name => ({ ...RepoTown.emptyCity(name), issues: [{ id: "same", state: "open", title: "An issue" }] });
+    const map = RepoTown.mount(document.querySelector("main"), { data: data("octo/home"),
+      game: RepoTown.defineGame({ maxRepos: 2 }), islands: "map", neighbors: [{ data: data("octo/away") }],
+      onReady: viewer => viewers.push(viewer) });
+    try {
+      const home = map.viewer, away = viewers.find(v => v !== home);
+      const count = () => { home.snapshot(); return home.stats().triangles; };
+      const extension = { version: 1, id: "alternate", contributes: [
+        { id: "plot", point: "city.tiles", view: { kind: "issue", ref: "same", draws: [
+          { mode: "LINES", vertices: [0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0] },
+        ] } },
+      ] };
+      const original = count(), neighbor = away.ui.install(extension);
+      const one = count(), local = home.ui.install(extension);
+      const both = count();
+      neighbor.dispose();
+      const other = count();
+      local.dispose();
+      return { original, one, both, other, restored: count() };
+    } finally { map.destroy(); }
+  });
+  assert.ok(counts.original > counts.one && counts.one > counts.both);
+  assert.equal(counts.one, counts.other);
+  assert.equal(counts.original, counts.restored);
+});
+
+cityTest("startup scenery geometry applies inside open and park tiles until the whole lot is replaced", async ({ evaluate, navigate }) => {
+  const draws = [{ mode: "LINES", tone: "accent", vertices: [
+    0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0,
+    0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0,
+  ] }];
+  const config = { extensions: [{ version: 1, id: "grove", contributes: [
+    { id: "fill", point: "lots", lot: { district: "open", scenes: ["trees"] } },
+    { id: "trees", point: "city.tiles", view: { kind: "trees", draws } },
+  ] }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
+  const result = await evaluate(async ({ RepoTown, town }, draws) => {
+    await town.viewer.ui.ready;
+    const sample = kind => {
+      const { triangles, lines } = RepoTown.query("town", { what: "tile", kind });
+      return [triangles, lines];
+    };
+    const original = town.viewer.snapshot();
+    const handle = town.viewer.ui.install({ version: 1, id: "bare", contributes: [
+      { id: "lot", point: "city.tiles", view: { kind: "open", draws } },
+    ] });
+    const replaced = sample("open"), changed = original !== town.viewer.snapshot();
+    handle.dispose();
+    return { replaced, changed, open: sample("open"), park: sample("park"), restored: original === town.viewer.snapshot() };
+  }, draws);
+  assert.deepEqual(result, { replaced: [0, 1], changed: true, open: [2, 1], park: [2, 1], restored: true });
+});
+
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
@@ -1890,7 +1947,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   });
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics", "city.tiles"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],

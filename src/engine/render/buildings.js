@@ -1,5 +1,4 @@
-// Building kinds as data-driven "prefabs": each kind registers a static mesh builder (STRUCTURES) and an optional
-// per-frame animation (EFFECTS). The viewer looks a kind up here, so new building types plug in without touching it.
+// State-dependent mesh generators and per-frame effects selected by city.tiles contributions.
 import { hash } from "../util.js";
 import { TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES, SEVERITIES } from "../catalog.js";
 import { DEFAULT_WORKFLOW } from "../workflow.js";
@@ -301,44 +300,6 @@ const STRUCTURES = {
   pull(ctx, e, lot, t0) {
     floor(ctx, e, lot, t0);
   },
-  deployment({ T, solid: g, c, stateColor }, e, { x, z }, t0) {
-    const wall = c(mix(T.building, T.fg, 0.3)), roof = c(T.roof), glass = c(T.info, 1, -0.85);
-    const lights = c(stateColor(e), 1, 0.7), runwayLight = c(T.roof, 1, -1);
-    const left = x - AIRPORT.width / 2, right = x + AIRPORT.width / 2, ink = c(T.fg);
-    const tx = x + AIRPORT.towerX, tz = z + AIRPORT.towerZ;
-    box(g, left, 0, z - 1, right, 0.025, z + 1, c(mix(T.road, T.fg, 0.17)), t0);
-    // Back row: control tower, two double-width gates and a parking apron.
-    flat(g, left + 0.06, z - 0.94, left + 0.94, z - 0.06, 0.03, c(T.park), t0);
-    for (const [r, y, top, color] of [[0.24, 0.03, 0.14, roof], [0.14, 0.14, 0.78, wall],
-      [0.32, 0.78, 0.84, roof], [0.27, 0.84, 1, lights], [0.3, 1, 1.06, roof], [0.035, 1.06, AIRPORT.height, lights]]) {
-      box(g, tx - r, y, tz - r, tx + r, top, tz + r, color, t0);
-    }
-    for (const gx of [x - 1, x + 1]) {
-      box(g, gx - 0.84, 0.025, z - 0.86, gx + 0.84, 0.37, z - 0.36, wall, t0);
-      box(g, gx - 0.85, 0.17, z - 0.87, gx + 0.85, 0.34, z - 0.35, glass, t0);
-      box(g, gx - 0.91, 0.37, z - 0.92, gx + 0.91, 0.43, z - 0.3, roof, t0);
-      for (const dx of [-0.55, 0, 0.55]) box(g, gx + dx - 0.025, 0.03, z - 0.36, gx + dx + 0.025, 0.37, z - 0.32, wall, t0);
-      box(g, gx - 0.11, 0.12, z - 0.32, gx + 0.11, 0.27, z - 0.06, wall, t0, roof);
-    }
-    flat(g, right - 0.95, z - 0.95, right - 0.05, z - 0.05, 0.03, c(T.road), t0);
-    for (const dx of [2.1, 2.9]) flat(g, x + dx - 0.015, z - 0.88, x + dx + 0.015, z - 0.12, 0.035, c(T.warn), t0);
-    flat(g, left, z, right, z + 1, 0.03, c(T.road), t0);
-    for (const dz of [0.1, 0.9]) {
-      flat(g, left + 0.12, z + dz - 0.012, right - 0.12, z + dz + 0.012, 0.035, ink, t0);
-      for (let i = -7; i <= 7; i++) {
-        const dx = x + i * 0.4;
-        flat(g, dx - 0.06, z + dz - 0.055, dx + 0.06, z + dz + 0.055, 0.04, runwayLight, t0);
-      }
-    }
-    for (let i = -5; i <= 5; i++) {
-      const dx = x + i * 0.44;
-      flat(g, dx - 0.12, z + 0.48, dx + 0.12, z + 0.52, 0.035, ink, t0);
-    }
-    for (const dx of [left + 0.32, right - 0.32]) for (let i = -2; i <= 2; i++) {
-      const dz = z + 0.5 + i * 0.125;
-      flat(g, dx - 0.16, dz - 0.035, dx + 0.16, dz + 0.035, 0.035, ink, t0);
-    }
-  },
   release({ T, solid: g, c, stateColor }, e, { x, z }, t0) {
     const paint = c(stateColor(e), 1, 0.3), steel = c(mix(T.roof, T.fg, 0.35)), dark = c(T.road);
     box(g, x - 0.69, 0, z - 0.54, x + 0.69, 0.07, z + 0.49, dark, t0, steel);
@@ -475,15 +436,6 @@ const STRUCTURES = {
     box(solid, x - BERTH / 2, 0, z + 0.76, x + BERTH / 2, 0.12, z + 0.98, wood, ALWAYS);
     for (const dx of [-0.58, 0.58]) box(solid, x + dx - 0.05, 0, z + 0.7, x + dx + 0.05, 0.24, z + 0.84, post, ALWAYS);
     if (e.state !== "alert" && !ctx.sailing) drawDependency(ctx, e, lot);
-  },
-  portal({ T, solid: g, c }, _e, { x, z }, t0) {
-    const rim = c(T.accent, 1, 1), stone = c(T.roof);
-    box(g, x - 0.46, 0, z - 0.46, x + 0.46, 0.08, z + 0.46, c(T.building), t0);
-    ring(g, x, z, 0, 0.44, 0.08, 0.14, stone, t0, 12);
-    ring(g, x, z, 0.28, 0.34, 0.14, 0.15, rim, t0);
-    for (const dx of [-0.37, 0.37]) for (const dz of [-0.37, 0.37]) {
-      box(g, x + dx - 0.06, 0.08, z + dz - 0.06, x + dx + 0.06, 0.2, z + dz + 0.06, stone, t0, rim);
-    }
   },
   playbook({ T, solid: g, c }, e, { x, z }, t0) {
     const wood = c(mix(T.road, T.warn, 0.46)), edge = c(mix(T.road, T.warn, 0.2));

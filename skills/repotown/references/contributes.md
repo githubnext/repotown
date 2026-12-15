@@ -87,6 +87,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Notice a warning when a condition holds | `alerts` | `widget` of type `badge` |
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Trace relationships on town streets | `city.layers` | [Layer](#connect-buildings-with-city-layers) with a name and relation types, a flow label or explicit connections |
+| Replace a building or terrain mesh | `city.tiles` | [Tile geometry](tiles.md) with `view.kind` and WebGL `draws` |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
@@ -700,6 +701,12 @@ known PR reference), `conflict`, `alert`, `poorHealth` (below 50), `blocked`,
 `outdated` and `lowHealth` (below 75). Use `{blocker}`, `{blocked}` or
 `{health}` in the corresponding reason. The host computes these facts.
 The last installed list wins; disposing it restores the previous list.
+
+## Design a tile
+
+Follow the [tile design guide](tiles.md) to write a `city.tiles` mesh and
+preview it as a PNG before installing it. For district colors, paving and
+scene selection, use [lots](#theme-lots) instead.
 
 ## Theme lots
 

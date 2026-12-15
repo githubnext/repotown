@@ -5,6 +5,9 @@ import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
 import { architecture } from "../src/engine/render/architecture.js";
 import { STRUCTURES, EFFECTS, airportFlight, dependencyVoyage, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
+import { terrainContext, tileResolver } from "../src/engine/render/tiles.js";
+import { validate } from "../src/engine/ui/manifest.js";
+import tilePack from "../src/engine/ui/tiles.json" with { type: "json" };
 import { LOT_SCENES, lotSceneOf, drawFreeLot, drawDistrictLot } from "../src/engine/render/lots.js";
 import { ENGINES, KINDS } from "../src/engine/catalog.js";
 import hud from "../src/engine/ui/hud.json" with { type: "json" };
@@ -12,6 +15,9 @@ import { ATLAS_SLOTS, signOf } from "../src/engine/render/atlas.js";
 import { AIRPORT, heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 import { expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget } from "../src/engine/islands.js";
 import { visibleTowns } from "../src/engine/render/islands.js";
+
+const tileFor = tileResolver(validate(tilePack, new Set()).tiles);
+const terrain = ctx => terrainContext(ctx, tileFor);
 
 const state = (extra = {}) => ({
   name: "octo-org/hello-city",
@@ -268,9 +274,32 @@ test("airport reserves six by two tiles, including cross streets, without taking
   assert.ok(Math.abs(other.x - lot.x) >= 6 || Math.abs(other.z - lot.z) >= 2);
 });
 
+test("indexed tile geometry follows the PR storey, shader channels, theme and render passes", () => {
+  const vertices = [
+    -0.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+     0.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+     0, 1, 0, 0, 0, 1, 1, 0.5, 0, 1, 0.75,
+  ];
+  const { tiles } = validate({ version: 1, id: "test", contributes: [
+    { id: "custom", point: "city.tiles", view: { kind: "pull", draws: [
+      { mode: "TRIANGLES", vertices, indices: [2, 0, 1], tone: "state" },
+      { mode: "TRIANGLES", vertices: vertices.with(9, 0.5) },
+      { mode: "LINES", vertices, indices: [0, 1, 1, 2] },
+    ] } },
+  ] }, new Set());
+  const solid = buffer(), alpha = buffer(), lines = buffer();
+  const e = { kind: "pull", stack: { feature: "a", floor: 1, base: 2, top: 3.5 } };
+  tiles[0].draw({ solid, alpha, lines, c: (rgb, a, g) => [...rgb, a, g], stateColor: () => [0.25, 1, 0.5] }, e, { x: 3, z: -2 }, 42);
+  assert.deepEqual([solid.count, alpha.count, lines.count], [3, 3, 4]);
+  assert.deepEqual([...solid.view().slice(0, STRIDE)], [3, 3.5, -2, 0, 0, 1, 0.25, 0.5, 0, 1, 0.75, 42]);
+  assert.equal(lines.view()[1], 2);
+  assert.equal(alpha.view()[9], 0.5);
+});
+
 test("the airport mesh has a full-width runway, one tower and two distinct gates", () => {
   const solid = buffer(), T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
-  STRUCTURES.deployment({ T, solid, c: rgb => rgb, stateColor: () => [0, 1, 0] }, {}, { x: 0, z: 0 }, 0);
+  const airport = { kind: "deployment" };
+  tileFor(airport).draw({ T, solid, c: rgb => rgb, stateColor: () => [0, 1, 0] }, airport, { x: 0, z: 0 }, 0);
   const data = solid.view(), surfaces = [];
   for (let i = 0; i < data.length; i += 6 * STRIDE) {
     if (data[i + 4] !== 1) continue;
@@ -666,7 +695,7 @@ test("free lots vary between a lawn, trees, a meadow, a garden and a parking lot
   assert.deepEqual([...seen].sort(), [...LOT_SCENES].sort(), "every scene has a share of lots");
   const meshes = new Set();
   for (const scene of LOT_SCENES) {
-    const solid = buffer(), shown = drawFreeLot({ T, solid, c: (rgb, a = 1, glow = 0) => [...rgb, a, glow], born: -1000 }, 3, -2, 0.1, scene);
+    const solid = buffer(), shown = drawFreeLot(terrain({ T, solid, c: (rgb, a = 1, glow = 0) => [...rgb, a, glow], born: -1000 }), 3, -2, 0.1, scene);
     assert.equal(shown, scene);
     const v = solid.view();
     assert.ok(v.every(Number.isFinite), `${scene}: finite mesh`);
@@ -683,7 +712,7 @@ test("district paving stays distinct without colour and persists under buildings
     const style = hud.contributes.find(c => c.lot?.district === kind).lot;
     const draw = occupied => {
       const solid = buffer();
-      drawDistrictLot({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }, style, 3, -2, 0.1, occupied);
+      drawDistrictLot(terrain({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }), style, 3, -2, 0.1, occupied);
       return solid.view();
     };
     const built = draw(true), vacant = draw(false);
@@ -704,7 +733,7 @@ test("empty-lot decorations keep a hint of colour without competing with status 
     ok: accent, run: accent, done: accent, warn: accent, fail: accent, info: accent, idle: accent };
   for (const scene of ["trees", "meadow", "garden", "parking"]) {
     const solid = buffer();
-    drawFreeLot({ T, solid, c: rgb => rgb, born: -1000 }, 0, 0, 0.9, scene);
+    drawFreeLot(terrain({ T, solid, c: rgb => rgb, born: -1000 }), 0, 0, 0.9, scene);
     const v = solid.view();
     let peak = 0;
     for (let j = 6; j < v.length; j += STRIDE) peak = Math.max(peak, v[j] - v[j + 1]);
@@ -716,7 +745,7 @@ test("a meadow keeps its wildflowers in place across redraws", () => {
   const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
   const draw = r => {
     const solid = buffer();
-    assert.equal(drawFreeLot({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }, 0, 0, r), "meadow");
+    assert.equal(drawFreeLot(terrain({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }), 0, 0, r), "meadow");
     return solid.view();
   };
   assert.deepEqual(draw(0.65), draw(0.65));

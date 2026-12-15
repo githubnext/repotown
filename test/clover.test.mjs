@@ -10,6 +10,24 @@ import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
 import { labTasks } from "./clover-lab.mjs";
 
+test("Clover accepts alternate tile geometry only inside the target dimensions", () => {
+  const vertices = [-0.5, 0, -0.5, 0, 1, 0, 1, 1, 1, 1, 0, 0.5, 1, 0.5, 0, 1, 0, 1, 1, 1, 1, 0];
+  const propose = (vertices, extra = {}) => {
+    const view = { kind: "deployment", draws: [{ mode: "LINES", vertices }], ...extra };
+    const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+      name: "propose_extension", arguments: { contributes: [{ id: "tower", point: "city.tiles", view }] },
+    } }) + "\n";
+    return JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input, encoding: "utf8" })).result;
+  };
+  assert.match(propose(vertices).content[0].text, /proposed for player review/);
+  for (const [i, value] of [[0, -0.51], [12, 1.01], [13, 0.51]]) {
+    const rejected = propose(vertices.with(i, value));
+    assert.equal(rejected.isError, true);
+    assert.match(rejected.content[0].text, /position outside tile/);
+  }
+  assert.equal(propose(vertices, { width: 7 }).isError, true);
+});
+
 test("Clover lab replays one unresolved task and draws two distinct fresh requests", () => {
   const next = [
     { subject: "running builds", format: "trend", label: "Activity" },
