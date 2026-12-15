@@ -757,10 +757,9 @@ cityTest("Clover completes just the first search word without submitting or load
     type("");
     tab(false);
     const cleared = [input.value, words()];
-    const wand = console.querySelector(".ccity-cleanup");
     type("f");
     tab(false);
-    if (!input.value || wand.disabled) throw Error("Tab completion should enable cleanup");
+    if (input.value !== "/clover find ") throw Error("Expected the first matching search");
     type("Fi");
     console.querySelector(".clover-suggestions button").click();
     const clicked = [input.value, document.activeElement === input, words()];
@@ -779,15 +778,21 @@ cityTest("Clover completes just the first search word without submitting or load
     "/clover failing ", "/clover find ", "/clover find blo", [], 0]);
 });
 
-cityTest("Clover suggestions wrap within narrow screens without clipping labels", async ({ send, evaluate }) => {
+cityTest("Clover keeps composer actions and suggestions visible on narrow screens", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
   assert.ok(await evaluate(`(() => {
     document.querySelector(".clover-toggle").click();
     const input = document.querySelector(".clover-line input");
     input.value = "p";
     input.dispatchEvent(new Event("input"));
+    const line = input.closest(".clover-line");
+    const controls = [line.querySelector('[aria-keyshortcuts="Alt+K"]'), input,
+      line.querySelector('[aria-label="Close chat"]'), line.querySelector('button[type=submit]')];
+    const boxes = controls.map(control => control.getBoundingClientRect());
     const list = document.querySelector(".clover-suggestions");
-    return list.childElementCount > 1 && list.getBoundingClientRect().right <= innerWidth &&
+    return controls.every(control => control.getAttribute("aria-label")) &&
+      boxes.every((box, i) => box.width > 0 && box.right <= innerWidth && box.left >= (i ? boxes[i - 1].right : 0)) &&
+      list.childElementCount > 1 && list.getBoundingClientRect().right <= innerWidth &&
       list.scrollWidth <= list.clientWidth && [...list.children].every(b => b.scrollWidth <= b.clientWidth);
   })()`));
 });
@@ -866,10 +871,14 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.equal(await evaluate("document.activeElement.value"), "");
   assert.equal(await evaluate(`document.querySelectorAll(".clover-suggestions button").length`), 0);
   await key("ArrowUp", "ArrowUp", 38);
-  assert.equal(await evaluate(`document.querySelector(".clover-line .ccity-cleanup").disabled`), false);
+  assert.equal(await evaluate("document.activeElement.value"), "/controls");
   await key("ArrowDown", "ArrowDown", 40);
-  assert.equal(await evaluate(`document.querySelector(".clover-line .ccity-cleanup").disabled`), true);
+  assert.equal(await evaluate("document.activeElement.value"), "");
   await send("Input.insertText", { text: "draft" });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: ">", code: "Period", modifiers: 10, windowsVirtualKeyCode: 190 });
+  assert.ok(await evaluate(`document.activeElement.matches('.ccity-mic [aria-keyshortcuts="Control+Shift+."]')`));
+  await key("Escape", "Escape", 27);
+  assert.equal(await evaluate("document.activeElement.value"), "draft");
   await key("ArrowUp", "ArrowUp", 38);
   assert.equal(await evaluate("document.activeElement.value"), "/controls");
   await key("ArrowUp", "ArrowUp", 38);

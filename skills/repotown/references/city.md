@@ -316,7 +316,7 @@ instead. Editing the completion or typing a heading yourself uses normal routing
 Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
-Choose **Browse** (Alt+K in chat, Option+K on macOS) to filter saved searches, including
+Choose **+** (Browse, Alt+K in chat, Option+K on macOS) to filter saved searches, including
 disabled zero-match rows, and actions on the selected town item. Use arrows
 to move, Enter on a button to choose and Escape to return to your draft.
 Browsing is local and never asks a model to pick or execute an action.
@@ -355,6 +355,7 @@ tab. A plain preview in a fresh tab has no assistant. After restarting the
 server, open the new private link. See [local GitHub access](city-server-spec.md#31-local-github-access).
 
 Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash.
+Choose **↑** to send or **×** to close without sending.
 Type a letter to see matching commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
 to send and return to play, **Esc** to cancel, **Up/Down** to recall messages
 and **Page Up/Down** or the mouse wheel to scroll. On macOS, use **Return**
@@ -638,21 +639,18 @@ or insert at the caret. Each recording stops after 30 seconds. **Esc**, leaving
 the field or typing cancels the take. Dictation inserts the raw transcript
 without cleaning it up or submitting the form.
 
-Every editable text box has a **Clean up** wand, including issue titles,
-descriptions and comments, even when the microphone is unavailable.
-Clicking the wand on an empty box focuses the field. Enter text to enable
-cleanup, then click the wand to correct GitHub and RepoTown terms.
-**Ctrl + Shift + Period** (Control on Mac) only
-focuses the wand. Press **Enter** to activate it or **Esc** to return to the
-field. Cleanup edits the selection or, if nothing is selected, the whole field.
-It works on typed text too and never starts the microphone.
+To correct GitHub and RepoTown terms in typed or dictated text, press
+**Ctrl + Shift + Period** (Control on Mac) in a nonempty field to show
+**Clean up**. Press **Enter** to confirm or **Esc** to return to the field.
+Cleanup edits the selection or, if nothing is selected, the whole field.
+It works without microphone support and never starts the microphone.
 
 Each tool checks IndexedDB and asks before downloading its model from Hugging
 Face, with one shared worker and dialog. Dictation uses Whisper Base (about
 80 to 210 MB); optional cleanup uses Qwen2.5-0.5B Instruct (about 490 to
 800 MB). [Clover's `/clover`](#clover-console) uses the q4 Qwen weights,
 which cleanup shares on devices without 16-bit WebGPU shaders. Qwen downloads only after you
-use the wand or `/clover` and confirm **Download**. **Cancel** leaves the text
+use cleanup or `/clover` and confirm **Download**. **Cancel** leaves the text
 unchanged. Hold again after speech setup and allow microphone access.
 Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads

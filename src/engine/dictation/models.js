@@ -3,21 +3,12 @@ import { elements } from "../dom.js";
 // One local model service per document, shared by dictation, text cleanup and Clover's /clover skill: a single
 // worker, cache check, consent dialog and download. Speech uses Whisper; cleanup and commands share Qwen.
 const CSS = `
-.ccity-textbox{position:relative;display:grid;min-width:0}
-.ccity-textbox:has(>[hidden]){display:none}
-.ccity-textbox>:read-write,.ccity-dictating-field:read-write{min-width:0;padding-right:38px!important}
-.ccity-dictating-field.ccity-with-mic:read-write{padding-right:68px!important}
-.ccity-textbox>button.ccity-cleanup{position:absolute;right:6px;top:50%;transform:translateY(-50%)}
-.ccity-textbox>textarea+button.ccity-cleanup{top:5px;transform:none}
+.ccity-with-mic:read-write{min-width:0;padding-right:38px!important}
 .ccity-mic[popover]{position:fixed;inset:auto;margin:0;padding:0;border:none;overflow:visible;background:none;color:var(--city-fg,var(--ui-hi,#f0f6fc));font:13px var(--sans,system-ui,sans-serif)}
 .ccity-mic:popover-open{display:flex;gap:2px}
-.ccity-mic[popover] button,.ccity-textbox>button.ccity-cleanup[type=button]{display:grid;place-items:center;min-width:28px;min-height:28px;padding:0;border:0;border-radius:6px;touch-action:none;user-select:none;cursor:pointer;color:inherit;background:transparent}
-.ccity-mic[popover] button:disabled{cursor:default;opacity:.55}
-.ccity-mic[popover] button:enabled:is(:hover,[aria-pressed=true]),.ccity-textbox>button.ccity-cleanup:enabled:hover{background:color-mix(in srgb,var(--city-accent,var(--ui-accent,#3fb950)) 20%,transparent)}
-.ccity-mic[popover] button:focus-visible,.ccity-textbox>button.ccity-cleanup:focus-visible{outline:2px solid var(--city-accent,var(--ui-accent,#3fb950))}
-.ccity-textbox>:is(:disabled,[readonly])+button.ccity-cleanup{display:none}
-.ccity-textbox>:placeholder-shown+button.ccity-cleanup,.ccity-textbox>button.ccity-cleanup:disabled{color:var(--_cc-muted,var(--_cp-muted,currentColor))}
-.ccity-textbox>button.ccity-cleanup:disabled{cursor:default;opacity:1}
+.ccity-mic[popover] button{display:grid;place-items:center;min-width:28px;min-height:28px;padding:0;border:0;border-radius:6px;pointer-events:auto;touch-action:none;user-select:none;cursor:pointer;color:inherit;background:transparent}
+.ccity-mic[popover] button:is(:hover,[aria-pressed=true]){background:color-mix(in srgb,var(--city-accent,var(--ui-accent,#3fb950)) 20%,transparent)}
+.ccity-mic[popover] button:focus-visible{outline:2px solid var(--city-accent,var(--ui-accent,#3fb950))}
 .ccity-mic [role=status]:not(:empty){position:absolute;right:0;bottom:calc(100% + 8px);width:max-content;max-width:min(280px,80vw);padding:6px 10px;line-height:1.4;background:var(--city-bg,var(--ui-bg,#0d1117));border:1px solid var(--city-line,var(--ui-line,#3d444d));border-radius:8px;pointer-events:none}
 .ccity-download{width:min(400px,90vw);box-sizing:border-box;padding:20px;border-radius:12px;border:1px solid var(--city-line,var(--ui-line,#3d444d));background:var(--city-bg,var(--ui-bg,#0d1117));color:var(--city-fg,var(--ui-hi,#f0f6fc));font:14px/1.5 var(--sans,system-ui,sans-serif)}
 .ccity-download::backdrop{background:#01040999}.ccity-download h2{font-size:18px;margin:0}.ccity-download div{display:flex;gap:8px;justify-content:flex-end}
