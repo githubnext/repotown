@@ -1,7 +1,7 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
 import { TABLES as CITY_TABLES, KIND_TABLES, cityRows } from "../minimap.js";
-import { compileDashboard, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
+import { compileDashboard, DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 import { validatePolicyReport } from "./policy.js";
 
@@ -589,7 +589,7 @@ export function createAnalytics() {
         return { dashboard: message.dashboard };
       }
       case "listDashboards":
-        return { schemaVersions: [DASHBOARD_API_VERSION], visualizations: DASHBOARD_VISUALIZATIONS,
+        return { language: DASHBOARD_LANGUAGE, schemaVersions: [DASHBOARD_API_VERSION], visualizations: DASHBOARD_VISUALIZATIONS,
           dashboards: [...dashboards].map(([id, value]) => ({ id, extension: id.slice(0, id.indexOf(":")),
             contribution: id.slice(id.indexOf(":") + 1), definitionRevision: value.definitionRevision,
             name: value.definition.title, description: value.definition.description ?? "",

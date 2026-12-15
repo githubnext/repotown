@@ -2,6 +2,7 @@ import schema from "./dashboard.schema.json" with { type: "json" };
 import { compile } from "../query.js";
 import { TABLES } from "../minimap.js";
 
+export const DASHBOARD_LANGUAGE = schema.title;
 export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
 export const DASHBOARD_VISUALIZATIONS = Object.freeze([...schema.definitions.panel.properties.type.enum]);
 

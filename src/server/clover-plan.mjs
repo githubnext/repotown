@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import { defineSessionPrompt, SESSION_PROMPT_LIMIT } from "../engine/workflow.js";
 import { points, validate } from "../engine/ui/manifest.js";
+import { DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION } from "../engine/ui/dashboard.js";
 import hud from "../engine/ui/hud.json" with { type: "json" };
 import { validateDashboards } from "./dashboard-validation.mjs";
 
@@ -26,7 +27,7 @@ const ui = {
 };
 const extension = {
   name: "propose_extension", title: "Propose a RepoTown extension",
-  description: "Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {\"id\":\"triage\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Triage\",\"filter\":{\"kind\":\"issue\",\"state\":\"open\"}}}. For dashboards, inspect ui with what=dashboards for apiVersion and types. The view needs apiVersion, title and ordered panels with id, title, type, optional options and targets [{refId, rawSql}]. Use RepoTown SQL, not Grafana macros or grid positions.",
+  description: `Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {"id":"triage","point":"picker.views","view":{"heading":"Triage","filter":{"kind":"issue","state":"open"}}}. For ${DASHBOARD_LANGUAGE} (point: dashboards), view needs apiVersion "${DASHBOARD_API_VERSION}", title and ordered panels with id, title, type (stat, timeseries or table), optional options and targets [{refId, rawSql}]. Use RepoTown SQL, not Grafana macros or grid positions.`,
   inputSchema: { type: "object", required: ["contributes"], additionalProperties: false, properties: {
     contributes: { type: "array", minItems: 1, items: { type: "object", required: ["id", "point"],
       properties: { id: { type: "string" }, point: { type: "string", enum: points } } } },

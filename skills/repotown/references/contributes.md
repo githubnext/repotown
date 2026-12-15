@@ -80,7 +80,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
-| Show worker-computed analytics | `dashboards` | Grafana Classic-style JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
+| Show worker-computed analytics | `dashboards` | TownSignal JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
@@ -112,9 +112,10 @@ payload. Combine entries only when the player needs both behaviors.
 
 ### Dashboards and metrics
 
-Use a Grafana Classic-style `view` with a title and an ordered array of
-panels. This is a [RepoTown schema](../../../src/engine/ui/dashboard.schema.json),
-not a Grafana import. For example, add this entry to `contributes`:
+**TownSignal** is RepoTown's [JSON dashboard format](../../../src/engine/ui/dashboard.schema.json).
+It borrows panels and SQL targets from Grafana Classic but does not import
+Grafana dashboards. Use a `view` with a title and an ordered array of
+panels. For example, add this entry to `contributes`:
 
 ```json
 {
@@ -132,6 +133,8 @@ not a Grafana import. For example, add this entry to `contributes`:
 Give each panel a stable string `id`, a `title`, a `type` (`stat`,
 `timeseries` or `table`) and one or more `targets`. Each `refId` must be
 unique within its panel. Put formatting and field bindings in `options`.
+Use `options.columns` to select and order display columns in a table;
+without it, the table can also show the `id` returned by a row query.
 Use RepoTown SQL, not Grafana macros or datasource configuration. See the
 [dashboard spike](../../../spec/dashboard-spike.md) for limits and field aliases.
 The complete [community example](../../../public/examples/community-dashboard.json)

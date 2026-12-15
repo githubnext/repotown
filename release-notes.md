@@ -8,8 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
-**Dashboard contributions.** Replace `repotown.dev/v1alpha1` views with the
-[Grafana Classic-style format](skills/repotown/references/contributes.md#dashboards-and-metrics)
+**Dashboard contributions.** Replace `repotown.dev/v1alpha1` views with
+[TownSignal](skills/repotown/references/contributes.md#dashboards-and-metrics)
 (`repotown.dev/v1alpha2`). Keep the contribution ID. Move display names to
 `title`, put `duration`, `dock` and unwrapped `variables` on the view, and
 list panels in display order instead of using grids and references. Use the

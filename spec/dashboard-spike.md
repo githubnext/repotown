@@ -9,7 +9,7 @@ requirements have not yet been fully verified.
 
 ## Compatibility decision
 
-The experimental [RepoTown schema](../src/engine/ui/dashboard.schema.json)
+The experimental [TownSignal schema](../src/engine/ui/dashboard.schema.json)
 (`repotown.dev/v1alpha2`) borrows the flat `panels` array and SQL `targets`
 from [Grafana Classic](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/view-dashboard-json-model/#classic-model).
 It is not a Grafana import or a connection to a Grafana server. RepoTown
