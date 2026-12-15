@@ -15,6 +15,7 @@ window.CracktroDeck.slide({
       profile: { issues: 4, pulls: 10, reviewers: 3 } };
     const maps = town({
       title: "Synthetic maps",
+      slideControls: true,
       variants: [
         ...[1, 9, 17].map(first => ({
           label: `Repos ${first}–${Math.min(first + 7, workforce.repos)}`,

@@ -1813,6 +1813,45 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   })()`), "The two factories and their shared pull request should already be framed");
 });
 
+cityTest("interactive towns on the recipes slide use slide controls outside the frame", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate("location.origin");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#com-recipes" });
+  await loaded;
+  await evaluate(`window.slide = document.querySelector(".s-com-recipes");
+    window.controls = slide.querySelector(".rt-town-stage > .rt-slide-controls");
+    window.frame = () => slide.querySelector(".rt-frame iframe");
+    window.ready = async () => {
+      for (let i = 0; i < 150; i++) {
+        const f = frame();
+        if (f?.contentWindow.town?.viewer && !f.parentElement.inert) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw Error("Recipes town did not mount");
+    };
+    ready()`);
+  assert.ok(await evaluate(`!frame().closest(".rt-town").querySelector(".rt-bar, .rt-tools, .rt-hint") &&
+    frame().offsetHeight === frame().closest(".rt-town").clientHeight &&
+    controls.getBoundingClientRect().bottom < frame().getBoundingClientRect().top &&
+    slide.querySelector(".rt-side").scrollHeight <= slide.querySelector(".rt-side").clientHeight`));
+  assert.deepEqual(await evaluate(`[...controls.querySelectorAll("button")].map(b => b.textContent.trim())`),
+    ["Repos 1–8", "Repos 9–16", "Repos 17–20", "Review rush", "Play", "Reset"]);
+  assert.ok(await evaluate(`window.original = frame();
+    window.rush = [...controls.querySelectorAll("button")].find(b => b.textContent === "Review rush");
+    rush.click();
+    ready().then(() => !original.isConnected && frame().src !== original.src && rush.ariaPressed === "true" &&
+      controls.querySelector("a").href === frame().src)`));
+  assert.ok(await evaluate(`window.rushFrame = frame();
+    controls.querySelector('[aria-label^="Reset"]').click();
+    ready().then(() => !rushFrame.isConnected && frame().src === rushFrame.src)`));
+  assert.ok(await evaluate(`window.play = controls.querySelector(".rt-primary");
+    play.focus(); play.click();
+    document.activeElement === frame() && frame().contentDocument.activeElement.matches(".ccity-gl")`));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+  assert.ok(await evaluate(`document.activeElement === play && frame().inert`));
+});
+
 cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {
   await navigate("?practice&level=poem-workflow");
   assert.deepEqual(await evaluate(`(() => {
