@@ -24,8 +24,8 @@
   main:has(.clover-console form:not([hidden])) :is(footer,.ccity-foot), body:has(.clover-console form:not([hidden])) #trace { visibility:hidden }
   .clover-log { max-height:30dvh; width:min(100%,78ch); overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap }
   .clover-console:has(form:not([hidden])) .clover-log { max-height:none; overflow:auto; pointer-events:auto; overscroll-behavior:contain }
-  .clover-log>div,.clover-line,.clover-suggestions:not(:empty) { background:color-mix(in srgb,var(--_cc-bg) 84%,transparent); padding:3px 9px }
-  .clover-log strong,.clover-log li::marker,.clover-line span[aria-hidden] { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
+  .clover-log>div,.clover-suggestions:not(:empty) { background:color-mix(in srgb,var(--_cc-bg) 84%,transparent); padding:3px 9px }
+  .clover-log strong,.clover-log li::marker { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
   .clover-log a { color:inherit }
   .clover-log :is(ul,ol) { margin:0; padding-inline-start:3ch }
   .clover-log .ccity-oct { margin:0 }
@@ -46,12 +46,20 @@
   main .clover-console button { font:inherit; border-radius:3px; white-space:nowrap }
   main .clover-suggestions button { max-width:100%; white-space:normal; overflow-wrap:anywhere }
   main .clover-log button.clover-ref { padding:0; border:0; background:transparent; color:inherit; text-decoration:underline; cursor:pointer }
-  .clover-line { display:flex; align-items:center; gap:6px; border:1px solid var(--_cc-accent); margin-top:4px }
-  .clover-line .ccity-textbox,.clover-line input { flex:1; min-width:0 }
-  .clover-line input { padding:4px 0; border:none; color:inherit; font:inherit; background:transparent }
+  .clover-line { --clover-accent:color-mix(in srgb,var(--_cc-accent) 78%,var(--_cc-bg)); display:flex; align-items:center; gap:6px; margin-top:6px; padding:5px 8px; border:1px solid var(--_cc-line); border-radius:14px; background:var(--_cc-bg); box-shadow:0 2px 6px #0003; font:14px/1.5 var(--sans,system-ui,sans-serif) }
+  .clover-line:focus-within { border-color:var(--clover-accent) }
+  .clover-line input { flex:1; min-width:0; padding:0; height:32px; border:none; color:inherit; font:inherit; background:transparent }
   .clover-line input:focus-visible { outline:none }
-  .clover-line input::placeholder { color:color-mix(in srgb,var(--_cc-muted) 60%,var(--_cc-fg)); opacity:1 }
-  .clover-line button:disabled { opacity:.6 }
+  .clover-line input::placeholder { color:var(--_cc-muted); opacity:1 }
+  main .clover-line > button { display:grid; place-items:center; min-width:28px; min-height:28px; padding:0; border:0; border-radius:50%; color:var(--_cc-muted); background:transparent; box-shadow:none }
+  main .clover-line > button:hover { color:var(--_cc-fg); background:var(--_cc-line) }
+  .clover-line .ccity-oct { width:18px; height:18px; margin:0 }
+  .ccity:has(.clover-line input:focus) .ccity-mic[popover] button:not([aria-pressed=true]) { color:var(--_cc-muted) }
+  main .clover-line > button[type=submit] { min-width:24px; min-height:24px; background:var(--clover-accent); color:var(--_cc-fg) }
+  .clover-line button[type=submit] .ccity-oct { transform:rotate(-90deg) }
+  main .clover-line button[type=submit]:enabled:hover { box-shadow:0 0 0 2px var(--clover-accent) }
+  .clover-line button:focus-visible { outline-offset:2px }
+  .clover-line button:disabled { opacity:.6; cursor:default }
   body:has(.crr-pill) .ccity-hud { right:140px }
   #trace:not([hidden]) { position:fixed; bottom:0; left:0; max-width:100%; background:var(--ui-bg,#0d1117); z-index:6 }
   pre { margin:0; max-height:35dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }

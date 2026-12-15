@@ -1,4 +1,3 @@
-import { textBox } from "../dictation/control.js";
 import { SIGNS } from "../catalog.js";
 import { withImages } from "./images.js";
 import hud from "./hud.json" with { type: "json" };
@@ -114,7 +113,7 @@ export function dialogForm({ h, octicon, tableHeader }, id, prefix, onCancel, on
 }
 
 export function dialogField(h, input, caption = "") {
-  return [h("label", { for: input.id }, caption), textBox(input)];
+  return [h("label", { for: input.id }, caption), input];
 }
 
 export function dialogFields(h, n, maxTitle, maxBody) {

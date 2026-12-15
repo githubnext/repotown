@@ -3,7 +3,6 @@ import { AVATARS, residentName } from "./catalog.js";
 import { weatherTypes } from "./playbooks/on-call.js";
 import { imageParts, imagePreview } from "./ui/images.js";
 import { query, trackClover } from "./debug.js";
-import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef, resolveRef, urlOf } from "./refs.js";
 import { stackBlockerReason } from "./model.js";
@@ -143,15 +142,16 @@ export async function cloverConsole(viewer, key, footer) {
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
   const proposal = h("section", { class: "clover-plan", hidden: true, "aria-label": "Create Agent Session", "aria-live": "polite" });
-  const placeholder = key ? "Ask Clover about GitHub or type / for skills" : `Type ${GUIDE} to search GitHub activity in this town`;
+  const placeholder = key ? "Ask Clover or type / for skills…" : `Type ${GUIDE} to search this town…`;
   const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover", placeholder });
-  const send = h("button", { type: "submit" }, "Send");
-  const close = h("button", { type: "button", "aria-label": "Close chat" }, "Esc");
+  const icon = name => octiconSvg(host.ownerDocument, OCTICONS[name], "currentColor");
+  const send = h("button", { type: "submit", "aria-label": "Send", title: "Send (Enter)" }, icon("arrow-right"));
+  const close = h("button", { type: "button", "aria-label": "Close chat", title: "Close chat (Esc)", "aria-keyshortcuts": "Escape" }, icon("x"));
   const suggestions = h("div", { class: "clover-suggestions" });
-  const browse = h("button", { type: "button", title: shortcutHint("browse"), "aria-keyshortcuts": shortcuts.browse.key,
-    onclick() { viewer.browseActions(hide); } }, "Browse");
+  const browse = h("button", { type: "button", "aria-label": "Browse actions and saved searches", title: shortcutHint("browse"), "aria-keyshortcuts": shortcuts.browse.key,
+    onclick() { viewer.browseActions(hide); } }, icon("plus"));
   const form = h("form", { hidden: true }, suggestions,
-    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), textBox(input), browse, send, close));
+    h("div", { class: "clover-line" }, browse, input, close, send));
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
