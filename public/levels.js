@@ -6,7 +6,7 @@ import { OCTICONS } from "./engine/modules/octicons.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
 /**
- * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
+ * @typedef {"task" | "merge" | "issues" | "issueLabels" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
  * @typedef {"tile" | "task" | "review" | "mona-merge" | "play-main" | "play-pages"} LevelEvent
  * @typedef {{
  *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
@@ -292,7 +292,8 @@ export function createLevels(definitions, host = window) {
     const level = {
       ...definition, events, pages, number: index + 1, enabled,
       config: {
-        ...definition.config, issues: enabled("issues"), editor: enabled("editor") || enabled("npcEditor"),
+        ...definition.config, issues: enabled("issues"), issueLabels: enabled("issueLabels"),
+        editor: enabled("editor") || enabled("npcEditor"),
         data: { ...data, ...seeded, people: [mona, ...people] },
         sessions: enabled("sessions"), minimap: enabled("minimap"),
         game: {

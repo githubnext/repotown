@@ -603,9 +603,10 @@ use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
 result; optional `reviewCriteria` lists what the player should verify before
 approving. `adds` supplies the new buildings after merge. `inherits` names
 an earlier lesson whose workflows should already be installed. Lessons
-have no scheduled meetings or meeting room. Opt into `issues`,
+have no scheduled meetings or meeting room. Opt into `issues`, `issueLabels`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
-tools. `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
+tools. `issueLabels` shows the label picker when filing or editing an issue.
+`npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.
 For a playable lesson, add named `main.tb` line arrays to `sources` and
 reference them in `level.townbyte`, e.g. `{"base":"blank","head":"paddle"}`.
@@ -2201,7 +2202,8 @@ call `attach(world)` and then `active(true)`.
   [playbook board or tables](#npc-playbooks)), `onWorkflow(agent, spec)`,
   `onActions(run, spec)`,
   `onEditor(open)` (the crafting table opened or closed),
-  `issues: false` (no issue permit), `onIssue(issue)`,
+  `issues: false` (no issue permit), `issueLabels: false` (hide the label
+  picker without clearing existing labels), `onIssue(issue)`,
   `onIssueEdit(issue, changed)`,
   `sessions: false` (no simulated session labs), `lotAction(lot)` (return
   a function taking the lot and returning whether it opened, or `null` to

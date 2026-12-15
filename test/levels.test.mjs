@@ -495,11 +495,11 @@ test("levels without a sequence still offer manual review only for the assigned 
 
 test("additional tools are enabled only in the level that opts into them", () => {
   const [first, second] = createLevels([
-    { ...levels[0], features: ["task", "merge", "issues", "minimap"] }, levels[1],
+    { ...levels[0], features: ["task", "merge", "issues", "issueLabels", "minimap"] }, levels[1],
   ], { localStorage: { getItem: () => null, setItem() {} } });
-  assert.ok(first.config.issues && first.config.minimap);
+  assert.ok(first.config.issues && first.config.issueLabels && first.config.minimap);
   assert.ok(!first.config.sessions && !first.config.editor);
-  assert.ok(!second.config.issues && !second.config.minimap);
+  assert.ok(!second.config.issues && !second.config.issueLabels && !second.config.minimap);
   assert.equal(RepoTown.defineGame(first.config.game).features.dependencies, false);
   assert.equal(RepoTown.defineGame(first.config.game).features.releases, false);
   assert.equal(RepoTown.createWorld(first.config.data, first.config.game).plan.river, null);

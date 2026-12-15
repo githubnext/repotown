@@ -311,7 +311,7 @@ function view(container, input, options = {}, surface = {}) {
   let issueTemplates, navigationGroups, lotActions;
   const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
-    h, octicon, world, links: options.links, tableHeader,
+    h, octicon, world, links: options.links, issueLabels: options.issueLabels, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
     postComment(id, body) {

@@ -2217,6 +2217,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
         click("button", d);
         key("Enter");
       }
+      if (permit.querySelector('[aria-label="Labels"]') || [...permit.querySelectorAll("h3")].some(h => h.textContent === "Labels")) throw Error("Unexpected label picker");
       const frame = v.world.frame, body = permit.querySelector(".ccity-is-body");
       body.value += " Keep the rest unchanged.";
       chooseCopilot();
