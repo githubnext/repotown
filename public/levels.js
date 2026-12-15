@@ -52,6 +52,21 @@ export const levels = catalog.contributes.map(({ id, point, level }) => {
   return definition;
 });
 
+// Keep the running world's configuration and attempt intact. Validate the entire
+// edit before changing any lesson, including those reached via hash navigation.
+export function updateTutorialCopy(campaign, next) {
+  const structure = data => JSON.stringify(data, (key, value) => key === "level"
+    ? { ...value, goal: undefined, brief: undefined, changes: undefined, reviewCriteria: undefined } : value);
+  if (structure(next) !== structure(catalog)) throw new Error("Campaign structure changed; use a page reload.");
+  const text = value => typeof value === "string" && value.trim().length > 0;
+  const copy = next.contributes.map(({ id, level: { goal, brief, changes, reviewCriteria } }) => {
+    if (![goal, brief, changes].every(text) || reviewCriteria !== undefined &&
+        !(Array.isArray(reviewCriteria) && reviewCriteria.every(text))) throw new Error(`Invalid lesson text for ${id}`);
+    return { goal, brief, changes, reviewCriteria };
+  });
+  campaign.forEach((level, index) => Object.assign(level, copy[index]));
+}
+
 /** Run one attempt independently of the saved completion count, including on replays.
  * @param {ReturnType<typeof createLevels>[number]} level
  */

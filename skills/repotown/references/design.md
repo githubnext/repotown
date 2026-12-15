@@ -98,6 +98,27 @@ again after Mona merges. Verify prerequisites and saved progress separately outs
 mode. Update campaign expectations in `test/levels.test.mjs` and
 `test/play.browser.test.mjs` when changing the sequence.
 
+**Hot reload an open tutorial.** In a source checkout, run
+`node src/runtime/serve.mjs --city --port 4329` and open
+`http://127.0.0.1:4329/#level=poem-generator&theme=night`. After changing
+`goal`, `brief`, `changes` or `reviewCriteria` in the catalog, you or a
+coding agent can run this from the same checkout (substitute the preview port):
+
+```sh
+npm run build && curl -fsS -X POST -H 'X-RepoTown-Reload: copy' http://127.0.0.1:4329/.repotown/tutorial
+```
+
+This notifies all open, top-level lesson tabs on that local simulation
+server. `{"notified":1}` means one tab was notified, not that the edit
+was valid. HTTP 409 means no lesson is connected. Check the visible text
+or query `level` in that tab. Invalid text or structural changes leave the
+last good copy in place and report an error in the browser console.
+`copy` keeps the attempt and does not rewrite issues or pull requests.
+For code, markup, TownByte or structural changes, use `X-RepoTown-Reload: page`
+instead. This reloads the same URL, **restarting the attempt and discarding
+unsaved edits**. Neither trigger is available on hosted, shared, live or
+packaged previews.
+
 **Inspect without changing the attempt.** In [Clover](city.md#clover-console),
 use `/levels paddle` and `/level paddle-boundaries`. With the SDK skill
 available, try `/level-design Review paddle-boundaries for regressions`.

@@ -1943,6 +1943,49 @@ cityTest("campaign navigation changes towns without reloading and supports brows
   ]`), ["2. Add an Action for Pages0/1", "light", null]);
 });
 
+cityTest("a local tutorial reload updates an open task and diagnostics without restarting the attempt", async ({ evaluate, navigate, send, waitForNavigation }) => {
+  const origin = await evaluate("location.origin");
+  const reload = mode => fetch(`${origin}/.repotown/tutorial`, { method: "POST", headers: { "X-RepoTown-Reload": mode } });
+  assert.equal((await reload("copy")).status, 409, "the demo is not a tutorial");
+  await navigate("?cityTime");
+  await evaluate(`new Promise(resolve => {
+    addEventListener("hashchange", resolve, { once: true });
+    location.hash = "level=poem-generator&theme=night";
+  })`);
+  await evaluate(`(async () => {
+    await town.viewer.ui.ready;
+    RepoTown.advanceTime("town", { wall: 3 });
+    window.originalTown = town;
+    // Simulate a new build without writing to the shared public tree.
+    const get = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await get(...args);
+      if (!response.url.endsWith("/levels.contributes.json")) return response;
+      const catalog = await response.json();
+      Object.assign(catalog.contributes[0].level, { goal: "Preview the paddle", brief: "Check the bottom edge." });
+      return Response.json(catalog);
+    };
+  })()`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "b", code: "KeyB", windowsVirtualKeyCode: 66 });
+  const before = await evaluate(`RepoTown.query("town", "level").attempt`);
+  assert.equal(before.step, "task");
+  const response = await reload("copy");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { notified: 1 });
+  assert.deepEqual(await evaluate(`(async () => {
+    for (let i = 0; i < 120 && RepoTown.query("town", "level").goal !== "Preview the paddle"; i++)
+      await new Promise(requestAnimationFrame);
+    const detail = RepoTown.query("town", "level");
+    return [town === originalTown, detail.attempt, detail.level.brief, document.querySelector(".ccity-goal h2").textContent,
+      document.querySelector("#menu p").textContent];
+  })()`), [true, before, "Check the bottom edge.", "Preview the paddle", "Check the bottom edge."]);
+  const loaded = waitForNavigation();
+  assert.equal((await reload("page")).status, 200);
+  await loaded;
+  assert.deepEqual(await evaluate(`[location.hash, typeof window.originalTown, RepoTown.query("town", "level").goal]`),
+    ["#level=poem-generator&theme=night", "undefined", "Draw a paddle"]);
+}, () => ({}));
+
 cityTest("the level picker enters a lesson and returns to the picker without reloading", async ({ evaluate, navigate }) => {
   await navigate();
   assert.deepEqual(await evaluate(`(async () => {

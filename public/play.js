@@ -5,7 +5,7 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { campaignHud, createLevels, levels, playLevel } from "./levels.js";
+import { campaignHud, createLevels, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
@@ -211,6 +211,9 @@ window.citySim = citySim;
       setItem: (key, value) => practiceProgress.set(key, value),
     } } : window;
     let campaign = live || shared ? [] : createLevels(levels, campaignHost);
+    let catalog;
+    /** @type {EventSource | undefined} */
+    let tutorial;
     /** @type {typeof campaign[number]} */
     let active;
     /** @type {ReturnType<typeof playLevel>} */
@@ -262,10 +265,12 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
-    if (campaign.length) options.campaign = () => ({
+    const campaignState = () => ({
+      catalog,
       attempt: mission?.snapshot() ?? null,
       progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
     });
+    if (campaign.length) options.campaign = campaignState;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
@@ -344,11 +349,11 @@ window.citySim = citySim;
         if (!celebrated) celebrate();
         celebrated = true;
       } else if (mission.busy) {
-        levelViewer.setCommand("goal", { progress, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
+        levelViewer.setCommand("goal", { progress, heading: active.goal, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
       } else {
         const tile = step === "tile";
         levelViewer.setCommand("goal", {
-          progress, label: tile ? "Choose nearest tile (B)" : action.label,
+          progress, heading: active.goal, label: tile ? "Choose nearest tile (B)" : action.label,
           status: step === "play-main" ? "Mona merged the pull request. Open Town Hall to see the paddle on main." :
             step === "play-pages" && action.inspect ? "Open the Actions factory to try the game on GitHub Pages." :
               step === "review" ? "Play the pull request and review the changes. Mona will merge after you approve." : "",
@@ -439,6 +444,30 @@ window.citySim = citySim;
       dialog.showModal();
       return true;
     }
+    function connectTutorial() {
+      const path = document.querySelector('meta[name="repotown-tutorial"]')?.getAttribute("content");
+      if (!path || window !== window.parent) return;
+      const stream = new EventSource(path);
+      let revision = 0;
+      stream.onmessage = async ({ data }) => {
+        if (data === "page") return location.reload();
+        const requested = ++revision;
+        try {
+          const response = await fetch("./engine/modules/levels.contributes.json", { cache: "no-store", mode: "same-origin", redirect: "error" });
+          if (!response.ok) throw new Error(`Catalog request failed: ${response.status}`);
+          const next = await response.json();
+          if (stream !== tutorial || requested !== revision) return;
+          updateTutorialCopy(campaign, next);
+          catalog = next;
+          menu.querySelector("p").textContent = active.brief;
+          if (dialog.open) openMission();
+          showLevels();
+        } catch (error) {
+          console.error("Tutorial reload failed:", error);
+        }
+      };
+      return stream;
+    }
     const worldSession = generated ? await openWorld(generated, practice) : null;
     function controls(viewer) {
       worldSession?.start(viewer.world);
@@ -455,6 +484,7 @@ window.citySim = citySim;
         menu.querySelector("p").textContent = active.brief;
         mission = playLevel(active, viewer.world, showLevels);
         levelViewer = viewer;
+        tutorial = connectTutorial();
         viewer.world.on("level:briefed", () => viewer.fit());
       }
       // The URL's town author declares these assignments, so they start like an explicit enable on the board.
@@ -547,13 +577,21 @@ window.citySim = citySim;
           return result;
         }),
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
-        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); captureButton.disabled = true; },
+        onDestroy() {
+          tutorial?.close();
+          tutorial = undefined;
+          clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); captureButton.disabled = true;
+        },
       });
       if (!stageVisible) window.town.viewer?.cancel();
     };
     if (hashLevels) {
       window.addEventListener("pageshow", event => {
-        if (event.persisted && admission) { campaign = createLevels(levels, campaignHost); showLevels(); }
+        if (event.persisted && admission) {
+          campaign = createLevels(levels, campaignHost);
+          if (catalog) updateTutorialCopy(campaign, catalog);
+          showLevels();
+        }
       });
       window.addEventListener("hashchange", () => {
         try {
@@ -577,10 +615,7 @@ window.citySim = citySim;
           document.getElementById("startup-error").hidden = true;
           document.title = title;
           options = scenario();
-          options.campaign = () => ({
-            attempt: mission?.snapshot() ?? null,
-            progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
-          });
+          options.campaign = campaignState;
           start();
         } catch (error) {
           failed(error);

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
-import { createLevels, levels, playLevel } from "../public/levels.js";
+import { createLevels, levels, playLevel, updateTutorialCopy } from "../public/levels.js";
+import catalog from "../src/engine/levels.contributes.json" with { type: "json" };
 import { enableStarters, randomWorld } from "../public/random-world.js";
 import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
 import { createMachine } from "../src/engine/townbyte/runtime.js";
@@ -74,6 +75,19 @@ test("generated towns bind PM playbooks only to PMs and preserve the requested d
     assert.equal(books.find(b => b.manifest.id === "town.delegate").developers.length, developers.filter(p => p.sessionLimit).length);
     assert.equal(books.find(b => b.manifest.id === "town.code").developers.length, developers.filter(p => !p.sessionLimit).length);
   }
+});
+
+test("tutorial text reload rejects invalid or structural edits before touching the active lesson", () => {
+  const campaign = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
+  const edited = structuredClone(catalog);
+  edited.contributes[0].level.goal = "Another goal";
+  edited.contributes[1].level.brief = "";
+  assert.throws(() => updateTutorialCopy(campaign, edited), /Invalid lesson text/);
+  assert.equal(campaign[0].goal, levels[0].goal);
+  edited.contributes[1].level.brief = "Updated";
+  edited.contributes[0].level.events.reverse();
+  assert.throws(() => updateTutorialCopy(campaign, edited), /structure changed/);
+  assert.equal(campaign[0].goal, levels[0].goal);
 });
 
 test("lesson halls follow the feature allowlist unless the designer picks a size", () => {
