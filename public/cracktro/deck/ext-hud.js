@@ -2,26 +2,59 @@ window.CracktroDeck.slide({
   id: "ext-hud",
   css: `
     .rt.rt-narrow.s-ext-hud .rt-body { grid-template-columns: 720px 1fr; }
-    .s-ext-hud .rt-side { gap: 12px; min-height: 0; }
+    .s-ext-hud .rt-side { gap: 12px; min-height: 0; position: relative; }
     .s-ext-hud [hidden] { display: none !important; }
+    .s-ext-hud .s-eh-head { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--rt-muted); font: 600 18px/1.2 var(--sans); }
+    .s-ext-hud .rt-tag.illustrative { color: var(--rt-yellow); text-transform: uppercase; font: 700 15px/1.2 var(--mono); padding: 3px 10px; }
+    .s-ext-hud .s-eh-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .s-ext-hud .s-eh-frame { display: grid; grid-template-rows: auto auto 1fr auto; gap: 8px; min-width: 0; padding: 10px 12px; border: 2px solid var(--rt-line);
+      border-radius: 10px; background: var(--rt-panel); transition: border-color .3s, box-shadow .3s; }
+    .s-ext-hud .s-eh-frame.predicted { border-style: dashed; }
+    .s-ext-hud .s-eh-frame.on { border-color: var(--rt-green); box-shadow: inset 0 6px 0 var(--rt-green); }
+    .s-ext-hud .s-eh-frame h3 { margin: 0; font: 700 20px/1.15 var(--sans); color: var(--rt-fg); }
+    .s-ext-hud .s-eh-k { display: block; font: 600 15px/1.2 var(--mono); color: var(--rt-muted); text-transform: uppercase; letter-spacing: .04em; }
+    .s-ext-hud .s-eh-search, .s-ext-hud .s-eh-alert { margin: 0; padding: 6px 8px; border-radius: 8px; transition: background-color .3s; }
+    .s-ext-hud .s-eh-search.on, .s-ext-hud .s-eh-alert.on { background: rgba(130, 80, 223, .16); }
+    .s-ext-hud .s-eh-search b { font: 700 19px/1.25 var(--sans); color: var(--rt-fg); }
+    .s-ext-hud .s-eh-search span { display: block; font: 400 17px/1.3 var(--mono); color: var(--rt-fg); }
+    .s-ext-hud .s-eh-search span.fail { color: var(--rt-red); }
+    .s-ext-hud .s-eh-pill { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 6px 10px; border: 2px solid currentColor; border-radius: 999px;
+      font: 600 17px/1.25 var(--sans); }
+    .s-ext-hud .s-eh-pill.warn { color: var(--rt-yellow); }
+    .s-ext-hud .s-eh-pill.fail { color: var(--rt-red); }
+    .s-ext-hud .s-eh-pill i { font: 700 18px/1 var(--mono); font-style: normal; }
+    .s-ext-hud .s-eh-pill em { margin-left: auto; padding: 1px 0; opacity: .8; white-space: nowrap; font: 600 15px/1.3 var(--sans); font-style: normal; }
+    .s-ext-hud .s-eh-none { display: block; margin-top: 4px; padding: 8px 10px; border: 2px dashed var(--rt-line); border-radius: 999px; color: var(--rt-muted); font: 600 17px/1.25 var(--sans); }
+    .s-ext-hud .s-eh-src { font: 500 15px/1.25 var(--mono); color: var(--rt-muted); }
+    .s-ext-hud .s-eh-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .s-ext-hud .s-eh-steps .rt-card { padding: 8px 10px; text-align: left; font: inherit; color: var(--rt-fg); }
+    .s-ext-hud .s-eh-steps .rt-card b { font: 700 18px/1.15 var(--sans); }
+    .s-ext-hud .s-eh-steps .rt-card small { font: 400 15px/1.2 var(--mono); color: var(--rt-muted); }
+    .s-ext-hud .s-eh-out { margin: 0; min-height: 2.7em; padding: 8px 10px; border-radius: 8px; background: var(--rt-panel); border-left: 4px solid var(--rt-muted);
+      color: var(--rt-fg); font: 400 18px/1.35 var(--sans); overflow-wrap: anywhere; white-space: pre-line; }
+    .s-ext-hud .s-eh-out.ok { border-left-color: var(--rt-green); }
+    .s-ext-hud .s-eh-out.bad { border-left-color: var(--rt-red); }
+    .s-ext-hud details { color: var(--rt-muted); font: 400 18px/1.35 var(--sans); }
+    .s-ext-hud details summary { cursor: pointer; font-weight: 600; }
+    /* The optional detail opens over the side column, so it never pushes the comparison off the stage. */
+    .s-ext-hud details[open] { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); gap: 10px; overflow: hidden;
+      padding: 12px; border: 2px solid var(--rt-line); border-radius: 10px; background: var(--rt-panel); }
     .s-ext-hud .s-eh-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .s-ext-hud .s-eh-row .rt-btn { padding: 5px 10px; }
-    .s-ext-hud .s-eh-tabs .rt-btn { font: 600 18px/1.2 var(--mono); }
-    .s-ext-hud .s-eh-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-height: 0; min-width: 0; }
-    .s-ext-hud .s-eh-note { margin: 0; color: var(--rt-muted); font: 400 19px/1.38 var(--sans); }
-    .s-ext-hud .s-eh-note b, .s-ext-hud .s-eh-note code { color: var(--rt-fg); }
-    .s-ext-hud code { font: 500 18px/1.3 var(--mono); }
-    .s-ext-hud pre.rt-code { margin: 0; font-size: 18px; line-height: 1.25; max-height: 340px; overflow: auto; }
-    .s-ext-hud .s-eh-lbl { font: 600 18px/1.2 var(--sans); color: var(--rt-muted); margin-right: 2px; }
-    .s-ext-hud .s-eh-out { margin: 0; min-height: 2.8em; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.05); border-left: 4px solid #9198a1; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); overflow-wrap: anywhere; white-space: pre-line; }
-    .s-ext-hud .s-eh-out.ok { border-left-color: #3fb950; }
-    .s-ext-hud .s-eh-out.bad { border-left-color: #f85149; }
+    .s-ext-hud .s-eh-row .rt-btn[aria-pressed="true"] { border-color: var(--rt-accent, var(--rt-purple)); }
+    .s-ext-hud .s-eh-more-note { margin: 0; font: 400 17px/1.35 var(--sans); color: var(--rt-muted); }
+    .s-ext-hud details .rt-code.s-eh-off { opacity: .45; }
+    .s-ext-hud details .rt-code { min-height: 0; margin: 0; overflow: auto; font-size: 15px; line-height: 1.25; }
+    .still .s-ext-hud .s-eh-frame, .motion-off .s-ext-hud .s-eh-frame,
+    .still .s-ext-hud .s-eh-search, .motion-off .s-ext-hud .s-eh-search,
+    .still .s-ext-hud .s-eh-alert, .motion-off .s-ext-hud .s-eh-alert { transition: none !important; }
+    @media (prefers-reduced-motion: reduce) { .s-ext-hud .s-eh-frame, .s-ext-hud .s-eh-search, .s-ext-hud .s-eh-alert { transition: none !important; } }
   `,
   build: (k) => {
-    const { h, town, slide, tag, tags, button, json } = k;
+    const { h, town, slide, tag, button, json } = k;
     const clone = x => JSON.parse(JSON.stringify(x));
 
-    // ---------- Synthetic world, identical in both variants ----------
+    // ---------- Synthetic town ----------
     const base = {
       name: "demo/ops-deck",
       issues: [
@@ -40,21 +73,22 @@ window.CracktroDeck.slide({
         { id: "dev02", avatar: "ducky", label: "Bo", script: "idle" },
       ],
     };
-    let world = clone(base);
-    const NEW_ISSUES = ["Date picker skips Sundays", "Logout keeps the session", "Avatar upload rotates photos", "Empty state shows a spinner", "CSV import trims zeros", "Pagination repeats page 2"];
-    const NEW_PRS = ["Fix date picker week start", "Clear session on logout", "Respect photo orientation", "Show empty state copy", "Keep leading zeros on import", "Fix page offset"];
-    const nextNumber = s => Math.max(0, ...s.issues.map(x => x.number), ...s.pulls.map(x => x.number)) + 1;
-    const ACTIONS = {
-      fileIssue: s => { const n = nextNumber(s); s.issues.push({ id: `i${n}`, number: n, title: NEW_ISSUES[n % NEW_ISSUES.length], state: "open", labels: ["bug"] }); return `Filed issue #${n}.`; },
-      closeIssue: s => { const i = s.issues.find(x => x.state === "open"); if (!i) return null; i.state = "closed"; return `Closed issue #${i.number}.`; },
-      openPull: s => { const n = nextNumber(s); s.pulls.push({ id: `p${n}`, number: n, title: NEW_PRS[n % NEW_PRS.length], state: "open", checks: "success", review: "pending", author: "copilot" }); return `Opened PR #${n}, awaiting review.`; },
-      approve: s => { const p = s.pulls.find(x => x.state === "open" && x.review === "pending"); if (!p) return null; p.review = "approved"; return `Approved PR #${p.number}.`; },
-      failChecks: s => { const p = s.pulls.find(x => x.state === "open" && x.checks !== "failure"); if (!p) return null; p.checks = "failure"; return `Checks failed on PR #${p.number}.`; },
-      fixChecks: s => { const ps = s.pulls.filter(x => x.state !== "merged" && x.checks === "failure"); if (!ps.length) return null; for (const p of ps) p.checks = "success"; return `Fixed checks on ${ps.map(p => `#${p.number}`).join(", ")}.`; },
-    };
+    const FOCUS = "p12";
 
-    // ---------- One manifest per point ----------
-    const MANIFESTS = {
+    // ---------- The alert manifest the steps follow, plus the other HUD points behind the disclosure ----------
+    const ALERT = { version: 1, id: "demo.check-watch", contributes: [
+      { id: "failing-prs", point: "picker.views", view: {
+        heading: "Open PRs with failing checks", aliases: ["red checks"],
+        filter: { kind: "pull", state: "open", checks: "failure" }, secondary: "review" } },
+      { id: "checks-alert", point: "alerts", widget: {
+        type: "badge", tone: "warn", picker: "failing-prs",
+        visible: { pickerCount: "failing-prs", above: 0 },
+        highlight: { when: { pickerCount: "failing-prs", above: 1 }, tone: "fail" },
+        value: { when: { pickerCount: "failing-prs", above: 1 },
+          then: "Failing checks on several open PRs: fix before merging",
+          else: "Failing checks on an open PR: fix before merging" } } },
+    ] };
+    const MORE = {
       hud: { version: 1, id: "demo.triage-desk", contributes: [
         { id: "backlog-goal", point: "hud.widgets", widget: {
           type: "goal", avatar: "ducky", label: "Clear the bug backlog",
@@ -68,18 +102,6 @@ window.CracktroDeck.slide({
           series: [{ field: "openIssues" }, { field: "openPulls" }, { field: "drafts" }] } },
         { id: "map-button", point: "hud.widgets", widget: {
           type: "button", icon: "globe", title: "Show or hide the Map", command: "minimap.toggle" } },
-      ] },
-      alerts: { version: 1, id: "demo.check-watch", contributes: [
-        { id: "failing-prs", point: "picker.views", view: {
-          heading: "Open PRs with failing checks", aliases: ["red checks"],
-          filter: { kind: "pull", state: "open", checks: "failure" }, secondary: "review" } },
-        { id: "checks-alert", point: "alerts", widget: {
-          type: "badge", tone: "warn", picker: "failing-prs",
-          visible: { pickerCount: "failing-prs", above: 0 },
-          highlight: { when: { pickerCount: "failing-prs", above: 1 }, tone: "fail" },
-          value: { when: { pickerCount: "failing-prs", above: 1 },
-            then: "Failing checks on several open PRs: fix before merging",
-            else: "Failing checks on an open PR: fix before merging" } } },
       ] },
       legend: { version: 1, id: "demo.beacon-key", contributes: [
         { id: "check-light", point: "legend.items", item: {
@@ -106,167 +128,229 @@ window.CracktroDeck.slide({
       ] },
     };
 
-    const game = { game: "town", seed: "ext-hud" };
-    const view = { motion: false, sound: false, minimap: { open: false } };
-    const variants = [
-      { label: "Without", config: { data: world, game, view } },
-      { label: "With extension", config: { data: world, game, view, extensions: [MANIFESTS.hud] } },
-    ];
-    let current = "hud";
-    const out = h("p", { class: "s-eh-out", role: "status", "aria-live": "polite" }, "");
-    function say(text, kind) { out.className = `s-eh-out ${kind || ""}`; out.textContent = text; }
-
-    const t = town({ title: "demo/ops-deck", variants, initial: 1, hint: "",
-      onVariant: i => {
-        for (const v of variants) v.config.data = clone(world);
-        say(i ? `With ${MANIFESTS[current].id}: same data and seed, one manifest added.` : "Without: the built-in HUD only, same data and seed.", "ok");
-      } });
-    const hintEl = t.el.querySelector(".rt-hint");
-
-    const withExt = () => t.index === 1;
-    async function act(name) {
-      const msg = ACTIONS[name](world);
-      if (!msg) return say("Nothing to change for that action.", "bad");
-      for (const v of variants) v.config.data = clone(world);
-      await t.run((v, w) => {
-        const s = w.RepoTown.toState(v.world.model);
-        ACTIONS[name](s);
-        v.world.update(w.JSON.parse(JSON.stringify(s)));
-      });
-      say(`${msg} ${withExt() ? "Watch the contribution follow." : "Switch to With extension to compare."}`, "ok");
+    // The alert as its manifest defines it, evaluated against a town state: what the HUD would show.
+    const view = ALERT.contributes[0].view, widget = ALERT.contributes[1].widget;
+    const matches = s => s.pulls.filter(p => Object.entries(view.filter).every(([key, want]) => key === "kind" || p[key] === want));
+    function alertFor(s) {
+      const hits = matches(s), n = hits.length;
+      const shown = n > widget.visible.above;
+      return { hits, shown, text: n > widget.value.when.above ? widget.value.then : widget.value.else,
+        tone: n > widget.highlight.when.above ? widget.highlight.tone : widget.tone };
     }
-    function resetWorld() {
+    const fixed = s => { const t = clone(s); for (const p of t.pulls) if (p.id === FOCUS) p.checks = "success"; return t; };
+
+    // ---------- Before and after, drawn from the data before the town loads ----------
+    function frame(title) {
+      const heading = h("h3", {}, title);
+      const search = h("div", { class: "s-eh-search" });
+      const alert = h("div", { class: "s-eh-alert" });
+      const src = h("span", { class: "s-eh-src" });
+      const el = h("div", { class: "s-eh-frame", role: "group", "aria-label": title }, heading, search, alert, src);
+      return { el, heading, search, alert, src };
+    }
+    function paint(f, s, source) {
+      const a = alertFor(s);
+      f.search.replaceChildren(h("span", { class: "s-eh-k" }, "Saved search"), h("b", {}, view.heading),
+        ...(a.hits.length ? a.hits.map(p => h("span", { class: "fail" }, `✗ PR #${p.number} ${p.title}`)) : [h("span", {}, "0 matches")]));
+      f.alert.replaceChildren(h("span", { class: "s-eh-k" }, "HUD alert"),
+        a.shown ? h("span", { class: `s-eh-pill ${a.tone}` }, h("i", { "aria-hidden": "true" }, a.tone === "fail" ? "✕" : "!"), h("span", {}, a.text), h("em", { "aria-label": "View: in the town it opens this search" }, "View ›"))
+          : h("span", { class: "s-eh-none" }, "No alert: the search is empty"));
+      f.src.textContent = source;
+    }
+    // The After frame stays open until the player fixes PR #12; the lede says what to expect.
+    function pending(f) {
+      f.search.replaceChildren(h("span", { class: "s-eh-k" }, "Saved search"), h("b", {}, view.heading), h("span", {}, "? matches"));
+      f.alert.replaceChildren(h("span", { class: "s-eh-k" }, "HUD alert"), h("span", { class: "s-eh-none" }, "? Fix PR #12 to find out"));
+      f.src.textContent = "Nothing has changed yet";
+    }
+    const before = frame("Before the fix");
+    const after = frame("After PR #12's checks pass");
+
+    let world = clone(base);
+    function drawCold() {
       world = clone(base);
-      for (const v of variants) v.config.data = clone(world);
-      t.reset();
-      say("World reset: 3 open bugs, 4 PRs (1 failing checks, 1 awaiting review, 1 draft).", "ok");
+      paint(before, world, "From illustrative data");
+      pending(after);
+      after.el.classList.add("predicted");
     }
-    const worldBtn = (label, name, aria) => button(label, null, { "aria-label": aria, onclick: () => act(name) });
-    const needsWith = () => { if (withExt()) return false; say("This town has no extension: press With extension first.", "bad"); return true; };
-    const clickIn = (sel, ok, missing) => t.run((v, w) => {
-      const el = w.document.querySelector(sel);
-      if (!el || el.disabled) return say(missing, "bad");
-      el.click(); say(ok, "ok");
-    });
 
-    // ---------- Panes ----------
-    const pane = (...children) => h("div", { class: "s-eh-pane", hidden: true }, ...children);
-    const row = (label, ...children) => h("div", { class: "s-eh-row", role: "group", "aria-label": label }, h("span", { class: "s-eh-lbl", "aria-hidden": "true" }, `${label}:`), ...children,
-      label === "World" ? button("Reset", "reset", { "aria-label": "Reset the synthetic town data to its starting state", onclick: resetWorld }) : null);
+    // ---------- The town and its steps ----------
+    const game = { game: "town", seed: "ext-hud" };
+    const settings = { motion: false, sound: false, minimap: { open: false } };
+    let extra = null;
+    const withVariant = { label: "With extension", config: { data: clone(base), game, view: settings, extensions: [ALERT] } };
+    const plainVariant = { label: "Without", config: { data: clone(base), game, view: settings } };
+    const variants = [withVariant];
+    const plain = () => variants[0] === plainVariant;
+    function configure() {
+      withVariant.config.data = clone(world); plainVariant.config.data = clone(world);
+      withVariant.config.extensions = extra ? [ALERT, MORE[extra]] : [ALERT];
+    }
+    const t = town({ title: "demo/ops-deck", variants, hint: "demo/ops-deck · Illustrative data. Click the town to play; Shift+Esc returns to the slides." });
 
-    const hudPane = pane(
-      h("p", { class: "s-eh-note" }, tag("implemented"), " A ", h("b", {}, "goal card"), " with a live template, a picker ", h("b", {}, "counter"),
-        " with a trend sparkline and a warning highlight above 1, a three-series ", h("b", {}, "chart"), " with its values as text, and a ", h("b", {}, "button"), " that runs a host command."),
-      json(MANIFESTS.hud, { "aria-label": "hud.widgets manifest" }),
-      row("World", worldBtn("File bug", "fileIssue", "File a new bug issue in the synthetic town"),
-        worldBtn("Close bug", "closeIssue", "Close the oldest open issue"),
-        worldBtn("Open PR", "openPull", "Open a new pull request awaiting review"),
-        worldBtn("Approve PR", "approve", "Approve the first pull request awaiting review")),
-      row("HUD", button("Open the counter's search", null, { "data-town-step": "", "aria-label": "Click the awaiting review counter in the town to open its saved search", onclick: () => {
-        if (!needsWith()) clickIn('button[data-pick="awaitingReview"]', "Opened Pull requests awaiting review: the same list the counter counts.", "The counter has no matches, so it isn't clickable.");
-      } })));
+    const out = h("p", { class: "s-eh-out", role: "status", "aria-live": "polite" }, "");
+    let more = null;
+    const moreOut = h("p", { class: "s-eh-out", role: "status", "aria-live": "polite" }, "");
+    // While the disclosure covers the main status line, its own controls report inside it.
+    function say(text, kind) { const o = more?.open ? moreOut : out; o.className = `s-eh-out ${kind || ""}`; o.textContent = text; }
+    const after_ = ms => new Promise(r => setTimeout(r, ms));
+    const townAlert = w => {
+      const pick = w.document.querySelector(`button[data-pick="failing-prs"]`);
+      return pick?.isConnected ? pick.closest(".ccity-alert-action")?.querySelector(".ccity-pill")?.textContent ?? "" : null;
+    };
 
-    const alertsPane = pane(
-      h("p", { class: "s-eh-note" }, tag("implemented"), " A ", h("b", {}, "badge"), " under the counters while a saved search matches. Its words carry the state; tone escalates from warn to fail above 1. ",
-        h("b", {}, "View"), " opens the same search."),
-      json(MANIFESTS.alerts, { "aria-label": "alerts manifest" }),
-      row("World", worldBtn("Fail checks", "failChecks", "Make checks fail on the next open pull request"),
-        worldBtn("Fix all checks", "fixChecks", "Make all failing checks pass")),
-      row("HUD", button("Press View", null, { "aria-label": "Press the alert's View button in the town", onclick: () => {
-        if (!needsWith()) clickIn('button[data-pick="failing-prs"]', "Opened Open PRs with failing checks, with review state beside each.", "No alert: no open PR has failing checks.");
-      } })));
-
-    const legendPane = pane(
-      h("p", { class: "s-eh-note" }, tag("implemented"), " The built-in Legend doesn't explain the light on top of each PR. One ",
-        h("b", {}, "legend row"), " does, in words; with failures it becomes a button to the built-in ", h("code", {}, "checksFailing"), " search."),
-      json(MANIFESTS.legend, { "aria-label": "legend.items manifest" }),
-      row("World", worldBtn("Fail checks", "failChecks", "Make checks fail on the next open pull request"),
-        worldBtn("Fix all checks", "fixChecks", "Make all failing checks pass")),
-      row("HUD", button("Open Legend", null, { "data-town-step": "", "aria-label": "Open the town's Legend", onclick: () => t.run((v, w) => {
-        const d = w.document.querySelector("details.ccity-legend");
-        if (!d) return say("Legend not found.", "bad");
-        d.open = true; say(withExt() ? "Legend open: the Rooftop light row is last." : "Legend open: no row explains the rooftop light.", "ok");
-      }) }), button("Click the row", null, { "aria-label": "Click the Rooftop light legend row", onclick: () => {
-        if (needsWith()) return;
-        t.run((v, w) => {
-          const d = w.document.querySelector("details.ccity-legend");
-          if (d) d.open = true;
-          const b = [...(d?.querySelectorAll("button") ?? [])].find(x => /Rooftop light/.test(x.getAttribute("aria-label") || x.textContent));
-          if (!b || b.disabled) return say("The row is text only while no PR fails checks.", "bad");
-          b.click(); say("Opened Pull requests with failing checks from the Legend row.", "ok");
-        });
-      } })));
-
-    const openSettings = (query) => t.run((v, w) => {
-      const b = [...w.document.querySelectorAll("button")].find(x => x.getAttribute("aria-label") === "Settings");
-      if (!b) return say("Settings button not found.", "bad");
-      b.click();
-      w.setTimeout(() => {
-        const dlg = w.document.getElementById("settings");
-        const tab = [...(dlg?.querySelectorAll('[role="tab"]') ?? [])].find(x => /Audio/.test(x.textContent));
-        if (query == null) tab?.click();
-        else { const s = dlg?.querySelector('input[type="search"]'); if (s) { s.value = query; s.dispatchEvent(new w.Event("input", { bubbles: true })); } }
-      }, 150);
-      say(query == null ? (withExt() ? "Audio: Town music now comes first, and each hint reads live values." : "Audio: built-in order and hints (Sound, Music, Sound effects).")
-        : `Searched Settings for "${query}": labels and hints both match.`, "ok");
-    });
-    const settingsPane = pane(
-      h("p", { class: "s-eh-note" }, tag("implemented"), " Reorder, rename and explain existing ", h("b", {}, "Settings"),
-        " rows. Hints bind to live values such as ", h("code", {}, "soundEnabled"), "; extensions can't change a value."),
-      json(MANIFESTS.settings, { "aria-label": "settings.controls manifest" }),
-      row("Settings", button("Open Audio", null, { "data-town-step": "", "aria-label": "Open the town's Settings on the Audio tab", onclick: () => openSettings(null) }),
-        button("Search “town”", null, { "data-town-step": "", "aria-label": "Search the town's Settings for the word town", onclick: () => openSettings("town") }),
-        button("Search “locale”", null, { "data-town-step": "", "aria-label": "Search the town's Settings for the word locale", onclick: () => openSettings("locale") })));
-
-    const notifyPane = pane(
-      h("p", { class: "s-eh-note" }, tags("implemented", "live"), " A ", h("b", {}, "filter recipe"), " for the notification bell: alternatives in a list match with OR, different conditions with AND. ",
-        "Only a signed-in live town has a bell, so here we can only install and validate it."),
-      json(MANIFESTS.notify, { "aria-label": "notifications.filters manifest" }),
-      row("Check", button("What did the town install?", null, { "aria-label": "Query the running town for installed custom contributions", onclick: () => t.run((v, w) => {
-        const q = w.RepoTown.query("town", { what: "ui", customOnly: true });
-        const items = q.contributions.items.map(c => `${c.point} · ${c.id}`);
-        say(items.length ? `Installed: ${items.join("; ")}\nNo bell here, so nothing is drawn.` : "No custom contributions: this is the Without town.", items.length ? "ok" : "bad");
-      }) }), button("Install a filter with no condition", null, { "aria-label": "Try to install a notification filter with a label but no condition", onclick: () => t.run((v, w) => {
-        try {
-          v.ui.install(w.JSON.parse(JSON.stringify({ version: 1, id: "demo.empty-rule", contributes: [{ id: "all", point: "notifications.filters", view: { label: "Everything" } }] }))).dispose();
-          say("Accepted (unexpected).", "ok");
-        } catch (e) { say(`✕ Rejected: a filter needs types, reasons or titleContains.\n${e.message.slice(0, 150)}`, "bad"); }
-      }) })),
-      h("p", { class: "s-eh-note" }, tag("gap"), " Synthetic towns have no notification inbox, so a recipe can't be previewed without signing in."));
-
-    const PANES = [
-      ["hud", "hud.widgets", hudPane, "Compare the top-left HUD: goal card, awaiting review counter with sparkline, three-bar chart and a globe button that toggles the Map."],
-      ["alerts", "alerts", alertsPane, "With extension, a badge with a View button sits under the HUD counters while a PR fails checks."],
-      ["legend", "legend.items", legendPane, "Open the Legend (bottom left): the extension adds a Rooftop light row."],
-      ["settings", "settings.controls", settingsPane, "Open Settings → Audio: compare row order, labels and hints."],
-      ["notify", "notifications.filters", notifyPane, "No visible change: the bell exists only in signed-in live towns."],
+    let step = 0;
+    function mark(n) {
+      before.el.classList.toggle("on", n === 1 || n === 2);
+      before.alert.classList.toggle("on", n === 1);
+      before.search.classList.toggle("on", n === 2);
+      after.el.classList.toggle("on", n === 3);
+      after.alert.classList.toggle("on", n === 3);
+      for (const [i, c] of cards.entries()) c.setAttribute("aria-pressed", String(i + 1 === n));
+    }
+    const PREVIEW = [
+      "Only PR #12 fails, so the alert shows. Press Next.",
+      "Reading the alert in the town…",
+      "Opening the alert's View…",
+      "PR #12's checks pass (simulated fix). The rule projects 0 matches: no alert.",
     ];
-    const tabs = PANES.map(([key, point], i) => button(point, null, { "aria-pressed": String(i === 0), "aria-label": `Show the ${point} contribution`, onclick: () => showTab(key) }));
-    function showTab(key, reload = true) {
-      current = key;
-      PANES.forEach(([k2, , p, hint], j) => {
-        p.hidden = k2 !== key; tabs[j].setAttribute("aria-pressed", String(k2 === key));
-        if (k2 === key && hintEl) hintEl.textContent = hint;
-      });
-      variants[1].config.extensions = [MANIFESTS[key]];
-      if (reload && withExt()) t.show(1);
+    async function apply(n) {
+      step = n;
+      mark(n);
+      if (plain()) { variants[0] = withVariant; compareOn(); configure(); t.reset(); }
+      // Fix PR #12 fills After from the authored rule at once; the live town replaces it with its own reading.
+      if (n < 3) pending(after);
+      else paint(after, fixed(base), "Projected by the alert rule · the town confirms once loaded");
+      after.el.classList.add("predicted");
+      say(PREVIEW[n], n === 3 ? "ok" : n ? "bad" : "");
+      // An invisible, finite animation keeps the step unsettled while the town answers, so captures show its reading.
+      const pulse = out.animate?.({ outlineColor: ["transparent", "transparent"] }, { duration: 8000 });
+      try { await reading(n); } finally { pulse?.cancel(); }
     }
+    function reading(n) {
+      return t.run(async (v, w) => {
+        if (step !== n) return;
+        // Steps 0 to 2 show the starting data; only Fix PR #12 changes the checks, and Back rewinds it.
+        const want = n === 3 ? fixed(base) : clone(base);
+        const now = w.RepoTown.toState(v.world.model);
+        const pr = now.pulls.find(p => p.id === FOCUS);
+        if (pr && pr.checks !== want.pulls.find(p => p.id === FOCUS).checks) { pr.checks = want.pulls.find(p => p.id === FOCUS).checks; v.world.update(w.JSON.parse(JSON.stringify(now))); }
+        world = clone(now);
+        if (n !== 2) v.closeVital?.();
+        v.closeInspector?.();
+        if (n === 0) { v.select(null); v.focus(FOCUS); drawCold(); world = clone(now); return say(PREVIEW[0], ""); }
+        // After the fix, let the town rebuild first so its selection status line describes PR #12's new checks.
+        if (n === 3) { await after_(500); if (step !== n) return; v.select(null); }
+        v.select(FOCUS); v.focus(FOCUS);
+        await after_(300);
+        if (step !== n) return;
+        const state = w.RepoTown.toState(v.world.model), a = alertFor(state), shown = townAlert(w);
+        if (n === 1) {
+          paint(before, state, "Drawn from town state by the rule");
+          return say(shown != null ? `Live badge, top left of the town. Its search matches ${a.hits.length}: ${a.hits.map(p => `PR #${p.number}`).join(", ")}.`
+            : "No alert is showing in the town.", shown != null ? "bad" : "ok");
+        }
+        if (n === 2) {
+          w.document.querySelector(`button[data-pick="failing-prs"]`)?.click();
+          await after_(250);
+          if (step !== n) return;
+          const rows = [...w.document.querySelectorAll(".ccity-pick:not([hidden]) .ccity-pick-label")].map(x => x.textContent.trim());
+          paint(before, state, "Drawn from town state by the rule");
+          return say(rows.length ? `View opened "${view.heading}": ${rows.join("; ")}. Same list the alert counts.` : "The alert has no View: its search is empty.", rows.length ? "bad" : "ok");
+        }
+        paint(after, state, "Simulated fix · read from the running town");
+        after.el.classList.remove("predicted");
+        return say(shown == null ? `Town confirms: ${a.hits.length} matches, so the alert is gone.`
+          : `The alert still shows: "${shown}".`, shown == null ? "ok" : "bad");
+      });
+    }
+    const STEPS = [
+      ["Read the alert", "HUD badge", "Read the failing-checks alert in the running town"],
+      ["Open its search", "View", "Press the alert's View button and list the saved search it counts"],
+      ["Fix PR #12", "checks pass", "Push a fix so PR #12's checks pass, then watch the alert disappear"],
+    ];
+    const cards = STEPS.map(([name, sub, label], i) => h("button", { type: "button", class: "rt-card", "aria-pressed": "false",
+      "aria-label": `${name}: ${label}`, onclick: () => apply(i + 1) }, h("b", {}, name), h("small", {}, sub)));
 
+    // ---------- Optional detail: the manifest, Compare, and the other HUD points ----------
+    function compareOn() {
+      compare.setAttribute("aria-pressed", "false"); compare.textContent = "Compare without extension"; code.classList.remove("s-eh-off");
+    }
+    const compare = button("Compare without extension", null, { "aria-pressed": "false",
+      "aria-label": "Compare without the extension: reload the same data and seed with the built-in HUD only", onclick: () => {
+        variants[0] = plain() ? withVariant : plainVariant;
+        compare.setAttribute("aria-pressed", String(plain()));
+        compare.textContent = plain() ? "Extension off: turn it on" : "Compare without extension";
+        code.classList.toggle("s-eh-off", plain());
+        if (plain() && extra) { extra = null; for (const b of pointButtons) b.setAttribute("aria-pressed", "false"); code.replaceChildren(...source().childNodes); }
+        configure(); t.reset();
+        const red = alertFor(world).hits.length > 0;
+        say(plain() ? `Without: same data and seed, built-in HUD only. ${red ? "PR #12's rooftop light is still red, but no alert says what to do." : "PR #12's checks pass, and there is no alert either way."}`
+          : `With extension: alert manifest restored${red ? ", and the alert shows." : "; the search is empty, so no alert."}`, "ok");
+      } });
+    const POINTS = [
+      ["hud", "Goal, counter and chart", "hud.widgets: goal card, awaiting review counter with trend, chart with values as text, Map button"],
+      ["legend", "Legend row", "legend.items: open Legend to read the Rooftop light row"],
+      ["settings", "Settings hints", "settings.controls: open Settings → Audio for Town music and live hints"],
+      ["notify", "Notification filter", "notifications.filters: installs and validates, but only signed-in live towns have a bell to filter"],
+    ];
+    const pointButtons = POINTS.map(([key, name, hint]) => button(name, null, { "aria-pressed": "false", "aria-label": `Add ${name}: ${hint}`, onclick: () => {
+      extra = extra === key ? null : key;
+      for (const [i, b] of pointButtons.entries()) b.setAttribute("aria-pressed", String(POINTS[i][0] === extra));
+      if (plain()) { variants[0] = withVariant; compareOn(); }
+      configure(); t.reset();
+      code.replaceChildren(...source().childNodes);
+      say(extra ? `Added ${hint}.` : "Back to the alert manifest only.", "ok");
+    } }));
+    let rewound = null;
+    const rewind = h("button", { type: "button", hidden: true });
+    const breakCheck = button("Fail PR #12's checks again", null, { "aria-label": "Make PR #12's checks fail again in the running town", onclick: () => !plain()
+      // Rewind through the deck so its step counter returns to the start with the slide.
+      ? (rewound = "PR #12's checks failed again: the alert comes back. The comparison is rewound.", rewind.click())
+      : t.run((v, w) => {
+      const s = w.RepoTown.toState(v.world.model), pr = s.pulls.find(p => p.id === FOCUS);
+      if (!pr || pr.checks === "failure") return say("PR #12's checks are already failing.", "bad");
+      pr.checks = "failure"; v.world.update(w.JSON.parse(JSON.stringify(s))); world = clone(s);
+      say(plain() ? "PR #12's checks failed again. The extension is off, so only its rooftop light turns red." : "PR #12's checks failed again: the alert comes back.", "bad");
+    }) });
+    const source = () => json(extra ? [ALERT, MORE[extra]] : ALERT, { "aria-label": "The installed manifests" });
+    const code = source();
+    const summary = h("summary", {}, "The manifest, and four more HUD points");
+    more = h("details", { ontoggle: () => { more.replaceChildren(summary, ...(more.open ? [
+      h("p", { class: "s-eh-more-note" }, tag("implemented"), " Each adds one more manifest to the same town. The notification filter draws nothing here: only signed-in live towns have a bell."),
+      h("div", { class: "s-eh-row", role: "group", "aria-label": "More HUD points" }, compare, ...pointButtons),
+      h("div", { class: "s-eh-row", role: "group", "aria-label": "Change the town" }, breakCheck),
+      moreOut, code] : [])); if (!more.open && plain()) apply(step); } }, summary);
+
+    drawCold();
     const sl = slide({
       group: "extend",
       kicker: "Extending RepoTown",
-      title: "HUD extensions turn live town facts into goals, trends, alerts and explanations",
-      lede: "Each tab adds one manifest to the same town; change the world and it follows.",
+      title: "Fix the last red check and the HUD alert disappears",
+      lede: "The badge shows while its saved search matches.",
       layout: "narrow",
       side: [
-        h("div", { class: "s-eh-row s-eh-tabs", role: "group", "aria-label": "Contribution point" }, ...tabs),
-        hudPane, alertsPane, legendPane, settingsPane, notifyPane,
-        out,
+        h("p", { class: "s-eh-head" }, tag("illustrative"), "One alert in demo/ops-deck"),
+        h("div", { class: "s-eh-pair" }, before.el, after.el),
+        h("div", { class: "s-eh-steps", role: "group", "aria-label": "Follow the alert" }, ...cards),
+        out, more,
       ],
       towns: [t],
-      stateTabs: tabs, statePanels: PANES.map(p => p[2]),
-      enter: () => { world = clone(base); for (const v of variants) v.config.data = clone(world); showTab(current, false); say("Pick a tab, then change the world or compare Without and With extension."); },
-      notes: "Synthetic town demo/ops-deck: three open bugs and four pull requests, one with failing checks, one awaiting review and one draft. Two variants share data and seed: Without shows the built-in HUD; With extension adds one manifest chosen by the tab. hud.widgets adds a goal card whose progress line reads the open issue count and which disappears at zero, a counter bound to the built-in awaiting review search with a trend sparkline and a warning highlight above one, a three-series categorical chart that also prints its values, and a toolbar button that runs the host's Map toggle; toolbar buttons cannot open searches. World buttons file or close bugs, open or approve pull requests, and the counters, chart and goal follow. alerts adds a saved search for open pull requests with failing checks and a badge visible while it matches; its text states the condition and escalates from warn to fail above one; View opens the same list. legend.items explains the light on top of each pull request, which the built-in Legend leaves out; while checks fail, the row becomes a button to the built-in failing checks search. settings.controls moves Music to the top as Town music and adds hints bound to live sound and language values; extensions cannot change the values. notifications.filters adds a hide recipe for the notification bell, which only signed-in live towns have; in a synthetic town it installs and validates but draws nothing, and a filter without conditions is rejected.",
+      overviewButton: rewind,
+      restoreOverview: () => apply(0).then(() => { if (rewound) say(rewound, "bad"); rewound = null; }),
+      enter: () => {
+        variants[0] = withVariant; extra = null;
+        compareOn();
+        for (const b of pointButtons) b.setAttribute("aria-pressed", "false");
+        more.open = false;
+        drawCold(); configure();
+        apply(0);
+      },
+      notes: [
+        "What: One alert manifest adds a saved search for open pull requests with failing checks and a HUD badge that shows while it matches. In the illustrative demo/ops-deck town only PR #12 fails, so the badge says so; the steps read it, open its search, then fix PR #12 and watch the badge go.",
+        "Why: The extension adds no behaviour: it reads live town facts. The checks stay red until someone acts, and the alert simply follows the search, so fixing the last match is what clears it.",
+        "When: Use it after the manifest slide to show a counter's sibling, an alert, reacting to real change. The Before and After frames are drawn from the data; After stays open until the player presses Fix PR #12, then shows the rule's projection until the town confirms it. The disclosure keeps the other HUD points.",
+      ].join("\n"),
     });
     sl.el.classList.add("s-ext-hud");
     return sl;

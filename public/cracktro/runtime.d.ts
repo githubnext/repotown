@@ -367,8 +367,22 @@ declare namespace CracktroDeck {
   }
 
   interface RevealOptions {
-    /** Called with the current step and the total after every change (construction, reset/enter, next, prev): sync step-driven state such as an aria-label or a visualization here instead of wrapping each hook. */
-    onStep?(step: number, total: number): void;
+    /** Called with the current step, total, and transition metadata after every change (construction, reset/enter, next, prev, still). */
+    onStep?(step: number, total: number, meta: RevealStepMeta): void;
+    /** Step announcements (`describe[step - 1]` or a callback) attached as `describe()` when provided. */
+    describe?: readonly string[] | ((step: number, total: number, direction: number) => string | void);
+    /** Extra class toggled alongside `cr-still` while `still()` holds the finished frame (e.g. `"still"`). */
+    stillClass?: string;
+  }
+
+  interface StepperOptions extends RevealOptions {
+    /** Optional slide or container element; mirrors `dataset.step` and toggles `cr-still` (plus `stillClass`) on `still()`. */
+    el?: HTMLElement | null;
+  }
+
+  interface RevealStepMeta {
+    direction: 1 | -1;
+    instant: boolean;
   }
 
   /** Opt-in per-step emphasis; no timers or navigation listeners. */
@@ -377,9 +391,18 @@ declare namespace CracktroDeck {
     reset(dir?: number): void;
     /** Same as reset; wire to the slide's enter hook. */
     enter(dir?: number): void;
+    /** Jump to the final step with `cr-still` set so transitions/animations snap immediately for PDF/still capture. */
+    still(): void;
     steps(): [number, number];
     onNext(): boolean;
     onPrev(): boolean;
+    describe?(step: number, total: number, direction: number): string | void;
+  }
+
+  /** Step state machine for JS/SVG/canvas-driven stepped slides (`...stepper(n, { el, onStep })`). */
+  interface Stepper extends Reveal {
+    /** Current 0-based step index (`0..n`). */
+    current(): number;
   }
 
   interface ConnectOptions {
@@ -410,6 +433,7 @@ declare namespace CracktroDeck {
     letters: API["letters"];
     resetIndex: API["resetIndex"];
     reveal: API["reveal"];
+    stepper: API["stepper"];
     kbd: API["kbd"];
     keys: API["keys"];
     head: API["head"];
@@ -435,14 +459,24 @@ declare namespace CracktroDeck {
     engine?: Engine;
   }
 
+  /** Per-slide services passed to `CracktroDeck.slide({ build })` in addition to deck-level `Services` and `config.kit`. */
+  interface SlideServices extends Services {
+    /** Deterministic slide-prefixed DOM/SVG `<defs>` ID (`cr-<slide-id>-<name>`). */
+    uid(name?: string): string;
+    /** Deterministic SVG paint/clip/marker reference (`url(#cr-<slide-id>-<name>)`). */
+    url(name?: string): string;
+  }
+
   /** One slide in its own file (deck/<id>.js), registered with `CracktroDeck.slide` before deck.js calls `create`. */
   interface SlideModule {
     /** Stable slide id; `build` may omit it, but a different id throws. */
     id: string;
     /** This slide's CSS, appended after `config.css`. */
     css?: string;
-    /** Builds the slide from the services, extended by `config.kit`. */
-    build(services: Services & Record<string, any>): Slide;
+    /** Scope `css` selectors and `@keyframes` names to `[data-slide-scope="<id>"]` on the built slide element. */
+    scope?: boolean;
+    /** Builds the slide from the services, extended by `uid`/`url` and `config.kit`. */
+    build(services: SlideServices & Record<string, any>): Slide;
   }
 
   interface Config {
@@ -515,6 +549,8 @@ declare namespace CracktroDeck {
     question?: string;
     /** A `CracktroDeck.aw.icons` name, or SVG path strings on a 24 grid, drawn in the band's accent beside the kicker. */
     icon?: string | string[];
+    /** Optional ordered [first main-line slide id, label] pairs that reveal the agenda one chapter at a time. */
+    chapters?: readonly (readonly [start: string, label: string])[];
   }
 
   interface Row {
@@ -1388,8 +1424,10 @@ declare namespace CracktroDeck {
     head(kicker: Child, title: Child, lede?: Child): HTMLElement;
     /** A card, `div.cr-card`: an optional `.cr-card-label`, an optional `h3` title, then the body. */
     card(label: Child, title: Child, ...body: Child[]): HTMLElement;
-    /** Manage descendant data-step items (integer 0..n) with cr-reveal-item and exactly one cr-reveal-future/current/previous class, and toggle cr-reveal-lit on descendants whose data-lit lists the current step ("1 3"). Mirrors the step on `el.dataset.step` and calls `options.onStep(step, n)` after every change. n is the consumable press count; omitted/0 keeps every item current and visible. Items are captured at construction. Throws on invalid counts, markers or onStep. */
+    /** Manage descendant data-step items (integer 0..n) with cr-reveal-item and exactly one cr-reveal-future/current/previous class, and toggle cr-reveal-lit on descendants whose data-lit lists the current step ("1 3"). Mirrors the step on `el.dataset.step`, snaps to step `n` with `cr-still` on `still()`, and calls `options.onStep(step, n, meta)` after every change. n is the consumable press count; omitted/0 keeps every item current and visible. Items are captured at construction. Throws on invalid counts, markers or options. */
     reveal(el: HTMLElement, n?: number, options?: RevealOptions): Reveal;
+    /** Step state machine for slides driven by JS/SVG/canvas updates: manages `0..n` steps, `enter(dir)`, `reset(dir)`, `onNext()`, `onPrev()`, `still()` (toggling `cr-still` on `options.el`), and optional `describe`. */
+    stepper(n?: number, options?: StepperOptions): Stepper;
     /** Create one inert same-origin iframe on enter and load src only after activation; repeated entry is idempotent. leave invokes window.cracktroDispose once before removal. Shift+Esc returns focus to the deck. */
     interactiveFrame(host: HTMLElement, options: InteractiveFrameOptions): InteractiveFrame;
     /** Agentic source highlighting: renders code the agent coloured with terminal ANSI SGR escape codes (`\x1b[…m`: bold 1, dim 2, italic 3, underline 4, inverse 7, strike 9, their resets, colours 30-37/90-97 and backgrounds 40-47/100-107, `38;5;n` and `38;2;r;g;b`, 39/49 defaults, 0 reset) as a `pre.cr-ansi` of `.cr-ansi-l` lines of styled spans (never markup). Other escape sequences are dropped; SGR state carries across lines. Colours 0-15 use the `--cr-ansi-0`…`--cr-ansi-15` CSS variables (GitHub dark terminal palette). Throws on invalid `src`, `first` or `mark`. `ansi.strip(text)` removes the codes. */

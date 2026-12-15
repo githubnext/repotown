@@ -69,7 +69,7 @@ window.CracktroDeck.slide({
     return {
       group: "intro",
       el,
-      notes: "Open on a live, synthetic town: six residents with starter playbooks triage, review and repair work in a made-up repository. The green Play button opens the full RepoTown game in this tab with no setup.",
+      notes: "What: This live, synthetic town has six residents with starter playbooks. Why: Watch them triage, review and repair work to see how repository activity becomes visible in the town. When: Select the green Play button to open the full game in this tab when you want to direct the work yourself.",
       enter() { t.enter(); },
       leave() { t.leave(); },
     };

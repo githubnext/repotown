@@ -6,7 +6,7 @@
   // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
   const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ (document.currentScript)?.src || "";
   // Release identity: the release bundle and the scaffold (from installer metadata) stamp this line; null is unversioned.
-  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.4.3"}); // cracktro-release
+  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.5.3"}); // cracktro-release
   // GitHub Pages serves every project site of an owner from one origin (owner.github.io/<repo>/), so saved viewer
   // preferences are keyed with the first path segment ("aw-skin@/repo/"); a deck at the site root keeps the bare name.
   // index.html's inline loader scripts (scaffold.mjs loaderBody, loaderAuto) apply the same rule.
@@ -416,8 +416,12 @@
   /** @param {HTMLElement} el @param {number} [n] @param {CracktroDeck.RevealOptions} [options] @returns {CracktroDeck.Reveal} */
   const reveal = (el, n = 0, options = {}) => {
     if (!Number.isInteger(n) || n < 0) throw new Error("CracktroDeck.reveal: step count must be a nonnegative integer");
-    const { onStep } = options ?? {};
+    const { onStep, describe, stillClass } = options ?? {};
     if (onStep != null && typeof onStep !== "function") throw new Error("CracktroDeck.reveal: onStep must be a function");
+    if (describe != null && typeof describe !== "function" && (!Array.isArray(describe) || !describe.every(d => typeof d === "string")))
+      throw new Error("CracktroDeck.reveal: describe must be an array of strings or a function");
+    if (stillClass != null && (typeof stillClass !== "string" || !stillClass.trim() || /\s/.test(stillClass)))
+      throw new Error("CracktroDeck.reveal: stillClass must be a single class name");
     const valid = at => Number.isInteger(at) && at >= 0 && (n === 0 || at <= n);
     const items = [...el.querySelectorAll("[data-step]")].map(node => {
       const raw = node.getAttribute("data-step"), at = Number(raw);
@@ -431,24 +435,64 @@
       return { node, at };
     });
     let i = 0;
-    const paint = () => {
+    /** @param {1 | -1} dir @param {boolean} instant */
+    const paint = (dir, instant) => {
+      el?.classList?.toggle?.("cr-still", instant);
+      if (stillClass) el?.classList?.toggle?.(stillClass, instant);
       for (const { node, at } of items) {
         const state = n === 0 || at === i ? "current" : at < i ? "previous" : "future";
         node.classList.add("cr-reveal-item");
         for (const name of ["future", "current", "previous"]) node.classList.toggle(`cr-reveal-${name}`, name === state);
       }
       for (const { node, at } of lit) node.classList.toggle("cr-reveal-lit", at.includes(i));
-      if (el.dataset) el.dataset.step = String(i);
-      onStep?.(i, n);
+      if (el?.dataset) el.dataset.step = String(i);
+      onStep?.(i, n, { direction: dir, instant });
     };
-    const reset = (dir = 1) => { i = dir < 0 ? n : 0; paint(); };
+    const reset = (dir = 1) => { i = dir < 0 ? n : 0; paint(dir < 0 ? -1 : 1, false); };
+    const still = () => { i = n; paint(1, true); };
+    const describeStep = typeof describe === "function" ? describe : Array.isArray(describe) ? (/** @type {number} */ step) => describe[step - 1] : undefined;
     reset();
     return {
       reset,
       enter: reset,
+      still,
       steps: () => [i, n],
-      onNext() { if (i >= n) return false; i++; paint(); return true; },
-      onPrev() { if (i <= 0) return false; i--; paint(); return true; },
+      onNext() { if (i >= n) return false; i++; paint(1, false); return true; },
+      onPrev() { if (i <= 0) return false; i--; paint(-1, false); return true; },
+      ...(describeStep ? { describe: describeStep } : {}),
+    };
+  };
+
+  /** @param {number} [n] @param {CracktroDeck.StepperOptions} [options] @returns {CracktroDeck.Stepper} */
+  const stepper = (n = 0, options = {}) => {
+    if (!Number.isInteger(n) || n < 0) throw new Error("CracktroDeck.stepper: step count must be a nonnegative integer");
+    const { el = null, onStep, describe, stillClass } = options ?? {};
+    if (onStep != null && typeof onStep !== "function") throw new Error("CracktroDeck.stepper: onStep must be a function");
+    if (describe != null && typeof describe !== "function" && (!Array.isArray(describe) || !describe.every(d => typeof d === "string")))
+      throw new Error("CracktroDeck.stepper: describe must be an array of strings or a function");
+    if (stillClass != null && (typeof stillClass !== "string" || !stillClass.trim() || /\s/.test(stillClass)))
+      throw new Error("CracktroDeck.stepper: stillClass must be a single class name");
+    let i = 0;
+    /** @param {1 | -1} dir @param {boolean} instant */
+    const paint = (dir, instant) => {
+      el?.classList?.toggle?.("cr-still", instant);
+      if (stillClass) el?.classList?.toggle?.(stillClass, instant);
+      if (el?.dataset) el.dataset.step = String(i);
+      onStep?.(i, n, { direction: dir, instant });
+    };
+    const reset = (dir = 1) => { i = dir < 0 ? n : 0; paint(dir < 0 ? -1 : 1, false); };
+    const still = () => { i = n; paint(1, true); };
+    const describeStep = typeof describe === "function" ? describe : Array.isArray(describe) ? (/** @type {number} */ step) => describe[step - 1] : undefined;
+    reset();
+    return {
+      reset,
+      enter: reset,
+      still,
+      current: () => i,
+      steps: () => [i, n],
+      onNext() { if (i >= n) return false; i++; paint(1, false); return true; },
+      onPrev() { if (i <= 0) return false; i--; paint(-1, false); return true; },
+      ...(describeStep ? { describe: describeStep } : {}),
     };
   };
 
@@ -1373,7 +1417,7 @@
   /** @param {CracktroDeck.AwNode & { icon: string, fill?: string }} o */
   const awBox = ({ id, x, y, icon, fill, cls, tooltip, evidence: ev }) =>
     awNode("fm-out", { id, cls, tooltip, evidence: ev }, svgElement("rect", { class: "fm-halo", x: x - 50, y: y - 48, width: 100, height: 96, rx: 26 }),
-      svgElement("rect", { x: x - 36, y: y - 34, width: 72, height: 68, rx: 14 }), awIcon(icon, x, y, 34, fill));
+      svgElement("rect", { x: x - 36, y: y - 34, width: 72, height: 68, rx: 14 }), awIcon(icon, x, y, 34, fill === undefined ? "var(--fm-out-ink)" : fill));
   /** @param {{ cx: number, y: number, w: number, icon: string, label: string }} o */
   const awChip = ({ cx, y, w, icon, label }) => fragment(svgElement("rect", { x: cx - w / 2, y: y - 26, width: w, height: 52, rx: 14 }),
     awIcon(icon, cx - w / 2 + 26, y, 24), svgElement("text", { x: cx - w / 2 + 46, y: y + 7 }, label));
@@ -3309,6 +3353,7 @@
     .cr-reveal-item.cr-reveal-previous { opacity: 1; transform: none; }
     .cr-reveal-item.cr-reveal-current { opacity: 1; transform: translateY(-4px); outline: 2px solid var(--ac, #79c0ff); outline-offset: 4px; }
     @media (prefers-reduced-motion: reduce) { html .cr-reveal-item.cr-reveal-item { transition: none !important; transform: none; } }
+    :where(.cr-still, .cr-still *, .cr-still *::before, .cr-still *::after) { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; }
     :where(.cr-head) { display: grid; gap: 18px; align-content: start; }
     :where(.cr-head > h2) { margin: 0; }
     :where(.cr-lede) { margin: 0; max-width: 1380px; font-size: 34px; color: #c9d1d9; }
@@ -3577,11 +3622,11 @@
   .bh-mrow i.hd { background: transparent; box-shadow: inset 0 0 0 2px #ffffff60; }
   .bh-mrow.on i { background: var(--bh); box-shadow: 0 0 14px var(--bh); }
   .bh-mrow.on i.hd { background: transparent; box-shadow: inset 0 0 0 2px var(--bh2); }
-  .bh-row { position: absolute; left: 140px; right: 140px; bottom: 190px; margin: 0; padding: 0; list-style: none; display: flex; gap: 22px; }
+  .bh-row { position: absolute; left: 140px; right: 140px; bottom: calc(190px + var(--bh-lift, 0px)); margin: 0; padding: 0; list-style: none; display: flex; gap: 22px; }
   .bh-row li { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; flex: 1; min-width: 0; height: 170px; padding: 26px 28px; border: 1px solid #3d444d; border-top: 4px solid var(--bh); border-radius: 14px;
     background: #151b23cc; display: flex; flex-direction: column; justify-content: space-between; }
   .bh-row li:hover { border-color: var(--bh2); background: #1f2630cc; }
-  .active .bh-row li { animation: rowin .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 90ms + .5s); }
+  .active .bh-row li { animation: rowin .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 75ms + .9s); }
   @keyframes rowin { from { opacity: 0; transform: translateX(120px); } to { opacity: 1; transform: none; } }
   .bh-n { font: 600 22px/1 var(--mono); color: var(--bh2); letter-spacing: .1em; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .bh-k { font-size: .8em; letter-spacing: .02em; padding: 3px 8px; border-radius: 999px; color: #0d1117; background: var(--bh2); }
@@ -3592,6 +3637,22 @@
   .bh-row.many li { height: 150px; padding: 18px 22px; }
   .bh-row.many .bh-t { font-size: 25px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .2em; margin-bottom: -.2em; }
   .bh-t { font-size: 28px; line-height: 1.15; font-variation-settings: "wght" 600, "wdth" var(--wdth); }
+  .bh-row.chapters { bottom: calc(165px + var(--bh-lift, 0px)); align-items: start; gap: 26px; }
+  .bh-chapter { flex: 1; min-width: 0; padding-top: 12px; border-top: 3px solid #3d444d; }
+  .bh-chapter.cr-reveal-item { opacity: 1; transform: none; outline: none; }
+  .bh-chapter.cr-reveal-current { border-color: var(--bh); }
+  .bh-chapter h3 { margin: 0 0 12px; color: #9198a1; font: 650 30px/1.2 var(--sans); }
+  .bh-chapter.cr-reveal-current h3 { color: var(--bh2); }
+  .bh-chapter.cr-reveal-future ol { visibility: hidden; }
+  .bh-chapter ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .bh-chapter li { flex-direction: row; justify-content: start; align-items: center; gap: 12px; height: auto; min-height: 48px; padding: 8px 12px; border-radius: 8px; border-top-width: 1px; }
+  .active .bh-chapter li { animation: none; }
+  .active .bh-chapter.cr-reveal-current li { animation: rise .35s ease-out both calc(var(--i) * 45ms); }
+  html.motion-off .active .bh-chapter.cr-reveal-current li { animation: none; }
+  @media (prefers-reduced-motion: reduce) { html .active .bh-chapter.cr-reveal-current li { animation: none; } }
+  .bh-chapter .bh-n { flex: none; }
+  .bh-chapter .bh-t { font-size: 23px; }
+  .bh-step-cue { position: absolute; right: 0; top: calc(100% + 16px); margin: 0; color: var(--bh2); font: 500 20px/1.2 var(--mono); }
   /* light bands: dark ink, pale cards; --bh2 (accent[2]) is text there, so a light band's accent[2] must be dark */
   body.light .bh .l-grad .ch { background-image: linear-gradient(90deg, var(--bh), var(--bh2), #1f2328, var(--bh2), var(--bh)); }
   body.light .bh-sub { color: #424a53; }
@@ -3605,6 +3666,8 @@
   body.light .bh-row li { border-color: #d1d9e0; border-top-color: var(--bh); background: #ffffffcc; color: #1f2328; }
   body.light .bh-row li:hover { border-color: var(--bh2); background: #ffffff; }
   body.light .bh-k { color: #ffffff; }
+  body.light .bh-chapter:not(.cr-reveal-current) { border-color: #afb8c1; }
+  body.light .bh-chapter:not(.cr-reveal-current) h3 { color: #59636e; }
   .arrows { position: fixed; left: calc(12px + var(--sl)); bottom: calc(10px + var(--sb)); display: none; gap: 6px; z-index: 5; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   .arrows button { width: 34px; height: 34px; padding: 7px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-bg);
     color: var(--ui-fg); cursor: pointer; transition: color .2s, border-color .2s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -4301,8 +4364,8 @@
   .fm-task { opacity: .45; } .fm-task.on { opacity: 1; }
   .fm-task.on rect, .fm-sched.on rect { stroke: var(--c); fill: #161b22; filter: drop-shadow(0 0 18px var(--c)); }
   .fm-maint.on circle { filter: drop-shadow(0 0 18px #4493f8); }
-  .fm-out rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; }
-  .fm-out { opacity: .35; transform-box: fill-box; transform-origin: center; transition: opacity .3s; }
+  .fm-out rect { fill: light-dark(#f6f8fa, #0d1117); stroke: #9198a1; stroke-width: 2; }
+  .fm-out { --fm-out-ink: light-dark(#1f2328, #f0f6fc); opacity: .35; transform-box: fill-box; transform-origin: center; transition: opacity .3s; }
   .fm-out.on { opacity: 1; animation: fm-pop .5s cubic-bezier(.3,1.6,.4,1); }
   .fm-out.on rect { stroke: var(--c); filter: drop-shadow(0 0 14px var(--c)); }
   .fm-pill.g rect { stroke: #9198a1; filter: none; }
@@ -4637,10 +4700,14 @@
   /** @param {CracktroDeck.SlideModule[]} modules @param {CracktroDeck.Services & Record<string, any>} kit @returns {CracktroDeck.Slide[]} */
   const buildModules = (modules, kit) =>
     modules.map(m => {
-      const s = m.build(kit);
+      const safeId = m.id.replace(/[^a-zA-Z0-9_-]/g, "-");
+      const uid = (name = "id") => `cr-${safeId}-${name}`;
+      const url = (name = "id") => `url(#${uid(name)})`;
+      const s = m.build({ uid, url, ...kit });
       if (!s || typeof s !== "object" || !s.el) throw new Error(`CracktroDeck.slide: #${m.id} build() must return a slide with an el`);
       if (s.id == null) s.id = m.id;
       else if (s.id !== m.id) throw new Error(`CracktroDeck.slide: #${m.id} build() returned #${s.id}`);
+      if (m.scope) s.el?.setAttribute?.("data-slide-scope", m.id);
       return s;
     });
 
@@ -4711,6 +4778,103 @@
     return out.filter(Boolean);
   };
   const PSEUDO_ELEMENT = /::?(?:before|after|first-line|first-letter|marker|placeholder|selection|backdrop|file-selector-button|-webkit-[\w-]+)(?:\([^)]*\))?$/i;
+  /** @param {string} text */
+  const stripCssComments = text => {
+    let out = "", q = "";
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        out += c;
+        if (c === "\\") { if (i + 1 < text.length) out += text[++i]; }
+        else if (c === q) q = "";
+      } else if (c === '"' || c === "'") {
+        q = c;
+        out += c;
+      } else if (c === "/" && text[i + 1] === "*") {
+        const end = text.indexOf("*/", i + 2);
+        if (end < 0) break;
+        i = end + 1;
+      } else out += c;
+    }
+    return out;
+  };
+  /** @param {string} sel @param {string} scopeAttr */
+  const scopeSlideSelector = (sel, scopeAttr) => {
+    const pe = PSEUDO_ELEMENT.exec(sel)?.[0] || "";
+    const raw = sel.slice(0, sel.length - pe.length).trim();
+    if (!raw || raw === ":scope") return `${scopeAttr}${pe}`;
+    if (/^(?::root|html|body)(?![\w-])[^\s>+~]*$/i.test(raw)) return `${raw} :where(${scopeAttr})${pe}`;
+    const s = raw.replace(/:scope(?![\w-])/g, `:where(${scopeAttr})`);
+    return `:is(${s}):where(${scopeAttr}, ${scopeAttr} *)${pe}`;
+  };
+  /** @param {string} css @param {string} id */
+  const scopeSlideCss = (css, id) => {
+    if (!css || !css.trim()) return "";
+    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, "-");
+    const scopeAttr = `[data-slide-scope="${id.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"]`;
+    const clean = stripCssComments(css);
+    /** @type {Map<string, string>} */
+    const kfMap = new Map();
+    for (const m of clean.matchAll(/@(?:-webkit-)?keyframes\s+([a-zA-Z_][\w-]*)/gi)) {
+      const name = m[1];
+      if (!name.startsWith(`cr-${safeId}-`)) kfMap.set(name, `cr-${safeId}-${name}`);
+    }
+    const rewriteDecls = (/** @type {string} */ body) =>
+      kfMap.size
+        ? body.replace(/(animation(?:-name)?\s*:\s*)([^;}]+)/gi, (_, prop, val) =>
+            prop + val.replace(/\b([a-zA-Z_][\w-]*)\b/g, (/** @type {string} */ tok) => kfMap.get(tok) || tok))
+        : body;
+    const walk = (/** @type {string} */ src) => {
+      let out = "", q = "", paren = 0, start = 0;
+      for (let i = 0; i < src.length; i++) {
+        const c = src[i];
+        if (q) {
+          if (c === "\\") i++;
+          else if (c === q) q = "";
+          continue;
+        }
+        if (c === '"' || c === "'") { q = c; continue; }
+        if (c === "(") { paren++; continue; }
+        if (c === ")" && paren > 0) { paren--; continue; }
+        if (paren > 0) continue;
+        if (c === ";") {
+          const stmt = src.slice(start, i + 1).trim();
+          if (stmt) out += `${stmt}\n`;
+          start = i + 1;
+        } else if (c === "{") {
+          const prelude = src.slice(start, i).trim();
+          let depth = 1, j = i + 1, bq = "";
+          for (; j < src.length && depth > 0; j++) {
+            const bc = src[j];
+            if (bq) {
+              if (bc === "\\") j++;
+              else if (bc === bq) bq = "";
+            } else if (bc === '"' || bc === "'") bq = bc;
+            else if (bc === "{") depth++;
+            else if (bc === "}") depth--;
+          }
+          const body = src.slice(i + 1, j - 1);
+          if (/^@(?:-webkit-)?keyframes\b/i.test(prelude)) {
+            const head = prelude.replace(/^(@(?:-webkit-)?keyframes\s+)([a-zA-Z_][\w-]*)/i, (_, at, name) => `${at}${kfMap.get(name) || name}`);
+            out += `${head} {${body}}\n`;
+          } else if (/^@(?:font-face|property|page)\b/i.test(prelude)) {
+            out += `${prelude} {${body}}\n`;
+          } else if (prelude.startsWith("@")) {
+            out += `${prelude} {\n${walk(body)}}\n`;
+          } else {
+            const sels = selectorList(prelude).map(sel => scopeSlideSelector(sel, scopeAttr));
+            if (sels.length) out += `${sels.join(", ")} {${rewriteDecls(body)}}\n`;
+          }
+          start = j;
+          i = j - 1;
+        }
+      }
+      return out;
+    };
+    return walk(clean);
+  };
+  /** @param {CracktroDeck.SlideModule} m */
+  const moduleCss = m => (!m.css ? "" : m.scope ? scopeSlideCss(m.css, m.id) : m.css);
   // The selector scoped to derived light bands, with the same specificity.
   /** @param {string} sel */
   const lightSelector = (sel, scope = "cr-auto-light") => {
@@ -4773,8 +4937,8 @@
   /** @type {CracktroDeck.Controller | null} the deck the last create() built, for scripts and tests */
   let DECK = null;
   // Band header templates: `bands[group]` is a [title, subtitle, id?] tuple or an object { title, subtitle?, id?, kicker?,
-  // question?, icon? } the runtime renders as the band's title slide. Both normalise to the object form; bad entries throw.
-  const BAND_KEYS = ["title", "subtitle", "id", "kicker", "question", "icon"];
+  // question?, icon?, chapters? } the runtime renders as the band's title slide. Both normalise to the object form; bad entries throw.
+  const BAND_KEYS = ["title", "subtitle", "id", "kicker", "question", "icon", "chapters"];
   const bandSpecs = bands => {
     const out = {};
     for (const [group, b] of Object.entries(bands || {})) {
@@ -4789,7 +4953,11 @@
       const icon = spec.icon;
       if (icon !== undefined && !(typeof icon === "string" && Object.hasOwn(AW_ICONS, icon)) && !(Array.isArray(icon) && icon.length && icon.every(d => typeof d === "string")))
         throw new TypeError(`${where}.icon must be a CracktroDeck.aw.icons name (${Object.keys(AW_ICONS).join(", ")}) or a list of 24-grid SVG path strings`);
-      out[group] = { title: spec.title.trim(), subtitle: (spec.subtitle || "").trim(), id: spec.id, kicker: spec.kicker?.trim() || "", question: spec.question?.trim() || "", icon };
+      const chapters = spec.chapters;
+      if (chapters !== undefined && (!Array.isArray(chapters) || chapters.length < 2 ||
+        !chapters.every(c => Array.isArray(c) && c.length === 2 && c.every(t => typeof t === "string" && t.trim()))))
+        throw new TypeError(`${where}.chapters must contain at least two [start slide id, label] pairs`);
+      out[group] = { title: spec.title.trim(), subtitle: (spec.subtitle || "").trim(), id: spec.id, kicker: spec.kicker?.trim() || "", question: spec.question?.trim() || "", icon, chapters };
     }
     return out;
   };
@@ -4835,7 +5003,7 @@
     // the presenter window stays silent: the audience window plays the sound
     const sfx = (!EMBED && !PRESENTER && config.sound) || SILENT;
     activeSound = sfx;
-    const services = { h: deckElement, s: svgElement, letters, resetIndex, reveal, kbd, keys, head, card, font, connect: htmlConnect, sound: sfx, current: () => slides[cur] };
+    const services = { h: deckElement, s: svgElement, letters, resetIndex, reveal, stepper, kbd, keys, head, card, font, connect: htmlConnect, sound: sfx, current: () => slides[cur] };
     // A tour's `engine` fixes aw.pickEngine for the deck opened on it (#id&tour=name, or ?tour=name without a hash),
     // set before the kit and slides build since they draw their engines once.
     /** @param {string | undefined} name @returns {CracktroDeck.Engine | ""} */
@@ -4987,7 +5155,7 @@
     const rowName = g => BANDS[g]?.title || SOLO[g] || g;
     const runtimeStyle = Object.assign(document.createElement("style"), { textContent: runtimeCss(W, H) });
     document.head.append(runtimeStyle);
-    const allCss = [css, ...modules.map(m => m.css || "")].filter(Boolean).join("\n");
+    const allCss = [css, ...modules.map(moduleCss)].filter(Boolean).join("\n");
     const deckCssEl = allCss ? Object.assign(document.createElement("style"), { textContent: allCss }) : null;
     if (deckCssEl) document.head.append(deckCssEl);
     // Keep source colours as var() fallbacks before deriveLight rewrites them. Scoped variables switch palettes
@@ -5174,7 +5342,7 @@
         .replace(/ ([,.])/g, "$1")
         .trim();
     };
-    // A short tile label: the heading, or the kicker when the heading is long; band headers and the slide map reuse it.
+    // Compact labels for the slide map and share picker.
     const label = s => {
       const t = headingText(s);
       const k = s.el.querySelector(".kicker")?.textContent.trim();
@@ -5190,7 +5358,7 @@
       }
       for (const r of parts) {
         resetIndex();
-        const { title, subtitle: sub, kicker, question, icon } = BANDS[r.group],
+        const { title, subtitle: sub, kicker, question, icon, chapters } = BANDS[r.group],
           part = parts.indexOf(r) + 1,
           c = THEME[r.group].accent,
           tops = r.items.filter(s => !s.parent);
@@ -5201,12 +5369,31 @@
             h(
               "div",
               { class: `bh-mrow${o === r ? " on" : ""}`, "--i": i },
-              h("span", { class: "bh-ml" }, rowName(o.group)),
+              h("span", { class: "bh-ml" }, BANDS[o.group]?.kicker || rowName(o.group)),
               BANDS[o.group] ? h("i", { class: "hd" }) : null,
               o.items.filter(s => !s.parent).map(() => h("i"))
             )
           )
         );
+        const tile = (s, i) => {
+          const n = r.first + r.items.indexOf(s);
+          const heading = headingText(s) || s.el.querySelector(".kicker")?.textContent.trim() || "";
+          return h(
+            "li",
+            { "--i": i, "data-go": n - 1, title: `${heading} (type ${n}, Enter)` },
+            h("span", { class: "bh-n" }, String(n).padStart(2, "0"), s.kids ? h("span", { class: "bh-k", title: `${s.kids.length} examples below` }, `↓ ${s.kids.length}`) : null),
+            h("span", { class: "bh-t" }, heading)
+          );
+        };
+        const starts = chapters?.map(([id]) => tops.findIndex(s => s.id === id)) ?? [];
+        if (chapters && (starts[0] !== 0 || starts.some((at, i) => i > 0 && at <= starts[i - 1])))
+          throw new Error(`CracktroDeck.create: bands.${r.group}.chapters must start at the first main-line slide and follow slide order`);
+        const cue = chapters ? h("p", { class: "bh-step-cue" }) : null;
+        const agenda = chapters
+          ? h("div", { class: "bh-row chapters" }, chapters.map(([, caption], i) =>
+              h("section", { class: "bh-chapter", "data-step": i }, h("h3", {}, caption),
+                h("ol", {}, tops.slice(starts[i], starts[i + 1]).map(tile)))), cue)
+          : h("ol", { class: `bh-row${tops.length > 8 ? " many" : ""}${tops.length > 14 ? " lots" : ""}` }, tops.map(tile));
         r.header = {
           group: r.group,
           id: BANDS[r.group].id,
@@ -5233,22 +5420,15 @@
               sub ? h("p", { class: "bh-sub" }, sub) : null,
               question ? h("p", { class: "bh-q" }, question) : null
             ),
-            map,
-            h(
-              "ol",
-              { class: `bh-row${tops.length > 8 ? " many" : ""}${tops.length > 14 ? " lots" : ""}` },
-              tops.map((s, i) => {
-                const n = r.first + r.items.indexOf(s);
-                return h(
-                  "li",
-                  { "--i": i, "data-go": n - 1, title: `${label(s)} (type ${n}, Enter)` },
-                  h("span", { class: "bh-n" }, String(n).padStart(2, "0"), s.kids ? h("span", { class: "bh-k", title: `${s.kids.length} examples below` }, `↓ ${s.kids.length}`) : null),
-                  h("span", { class: "bh-t" }, label(s))
-                );
-              })
-            )
+            map, agenda
           ),
         };
+        if (chapters && cue) {
+          const controls = reveal(agenda, chapters.length - 1, {
+            onStep: i => { cue.textContent = chapters[i + 1] ? `→ ${chapters[i + 1][1]}` : "→ Enter this band"; },
+          });
+          Object.assign(r.header, controls);
+        }
       }
       slides.length = 0;
       rows.forEach((r, ri) => {
@@ -6117,6 +6297,7 @@
           row = head.parentElement?.querySelector(".bh-row"),
           small = [...head.querySelectorAll(".bh-sub, .bh-q")];
         [h2, ...small].forEach(e => e?.style.removeProperty("font-size"));
+        if (row instanceof HTMLElement) row.style.removeProperty("--bh-lift");
         if (!h2 || !row || !head.clientHeight) continue;
         const fits = () => h2.scrollWidth <= head.clientWidth + 1 && head.offsetTop + head.offsetHeight <= row.offsetTop - 24;
         const base = parseFloat(getComputedStyle(h2).fontSize);
@@ -6125,6 +6306,10 @@
         for (let k = 1; !fits() && k > 0.75;) {
           k -= 0.05;
           small.forEach((e, i) => (e.style.fontSize = `${bases[i] * k}px`));
+        }
+        if (row instanceof HTMLElement && !row.classList.contains("many")) {
+          const gap = row.offsetTop - head.offsetTop - head.offsetHeight;
+          row.style.setProperty("--bh-lift", `${Math.min(row.classList.contains("chapters") ? 145 : 70, Math.max(0, gap - 48))}px`);
         }
       }
     };
@@ -11333,5 +11518,5 @@
     }
   }
 
-  window.CracktroDeck = { h: deckElement, s: svgElement, letters, resetIndex, kbd, keys, head, card, ansi, reveal, evidence, explain, math, phone, slide, create, synth, uiSound, interactiveFrame, deck: () => DECK, font, reducedMotion, now, animationLoops, embed: EMBED, presenter: PRESENTER, aw, fuzzy: Object.freeze({ bounds: fuzzyBounds, score: fuzzyScore }), release: RELEASE && Object.freeze({ ...RELEASE }) };
+  window.CracktroDeck = { h: deckElement, s: svgElement, letters, resetIndex, kbd, keys, head, card, ansi, reveal, stepper, evidence, explain, math, phone, slide, create, synth, uiSound, interactiveFrame, deck: () => DECK, font, reducedMotion, now, animationLoops, embed: EMBED, presenter: PRESENTER, aw, fuzzy: Object.freeze({ bounds: fuzzyBounds, score: fuzzyScore }), release: RELEASE && Object.freeze({ ...RELEASE }) };
 })();
