@@ -2084,7 +2084,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
   })()`), [true, true, 8, 7, null, false, true]);
   for (let n = 1; n <= 3; n++) {
-    if (n === 3) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: n === 2 ? "reduce" : "no-preference" }] });
     await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);
     assert.deepEqual(await evaluate(`(() => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
@@ -2138,8 +2138,11 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
           if (!files.checkVisibility() || !panel.hidden || files.querySelector("summary").textContent !== "main.tb" ||
               !files.querySelector("details[open] pre .ccity-tb-function") || !files.innerText.includes("rect(x")) throw Error("Missing proposed paddle source");
         }
-        v.closeInspector();
-        await new Promise(resolve => requestAnimationFrame(resolve));
+        const inspector = panel.closest("dialog");
+        if (!inspector.open || document.querySelector(".confetti")) throw Error("Celebrated before the inspector closed");
+        const closed = new Promise(resolve => inspector.addEventListener("close", resolve, { once: true }));
+        click('[data-control="inspector.close"]', inspector);
+        await closed;
       }
       if (${n !== 1}) key("b");
       if (!permit.checkVisibility() || d.open) throw Error("Missing issue draft");
@@ -2204,7 +2207,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
         v.editWorkflow("poet"), v.editActions("pages"), v.buildMenu(), v.world.errors, window.errors];
     })()`);
     const next = ["#level=pages-action", "#level=poem-workflow", "#level=agent-scope"][n - 1];
-    assert.deepEqual(result, [`Level ${n} complete · 1/1`, true, n === 3, `${next}&theme=daylight`, 1, n >= 2, n === 3, false, false, false, [], []]);
+    assert.deepEqual(result, [`Level ${n} complete · 1/1`, true, n !== 2, `${next}&theme=daylight`, 1, n >= 2, n === 3, false, false, false, [], []]);
   }
   await navigate();
   assert.equal(await evaluate(`document.querySelectorAll("#levels .complete").length`), 3);

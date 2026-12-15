@@ -312,6 +312,14 @@ window.citySim = citySim;
     }
     function celebrate() {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const modal = document.querySelector("dialog:modal");
+      if (modal) {
+        const attempt = mission;
+        modal.addEventListener("close", () => {
+          if (mission === attempt) celebrate();
+        }, { once: true });
+        return;
+      }
       for (let i = 0; i < 32; i++) {
         const piece = document.createElement("span");
         piece.className = "confetti";

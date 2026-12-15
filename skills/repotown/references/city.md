@@ -582,8 +582,10 @@ that workflow has run or that its output was reviewed. Simulated workflow
 runs produce their configured safe outputs rather than interpreting the
 prompt or checking the game contents.
 
-When the pull request merges, the issue closes. Finishing the lesson triggers
-confetti (a static message with reduced motion). Follow **Next** or select
+When the pull request merges, the issue closes. Finishing the lesson saves
+progress immediately. Confetti waits until you close any open dialog, such as
+Town Hall or the Pages preview. With reduced motion, only the completion
+message appears. Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
 the selected lessons. Existing `?level=` links still work. Only the current level's task
