@@ -248,7 +248,7 @@ function createWorld(state, gameInput, options = {}) {
       markReady: ref => workflows.markReady(idOf(ref), n.person.label),
       build: ref => workflows.build(idOf(ref), n.person.avatar, n.person.label),
       // Coding agents (see the coder script): open a draft pull request that closes an issue, and leave the city.
-      code: ref => workflows.code(idOf(ref), n.person.avatar, n.person.label),
+      code: (ref, body) => workflows.code(idOf(ref), n.person.avatar, n.person.label, null, body),
       leave: () => workflows.leave(n.id),
       waitFor(type, filter) {
         if (typeof type !== "string" || !type) fail("waitFor: event type must be a non-empty string");
@@ -806,10 +806,10 @@ function createWorld(state, gameInput, options = {}) {
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       awaitsAdoption: economy.awaitsAdoption,
-      submit: (id, producer, by, work, checks, debtPlan) => workflows.code(id, producer, by, {
+      submit: (id, producer, by, work, checks, debtPlan, body) => workflows.code(id, producer, by, {
         debtPlan, base: model.branch.label,
         work, checks, size: work.regions.length >= 4 ? 650 : work.regions.length >= 2 ? 180 : 40,
-      }),
+      }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);
   }

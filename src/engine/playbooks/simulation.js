@@ -9,7 +9,7 @@ import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, 
 import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, ciSeconds, finishAttempt, interval, meeting, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
-import { coding, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
+import { coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assigneeFor, destination } from "./planning.js";
 
 const SCALE = 1000000, TRACE = 100;
@@ -521,7 +521,8 @@ export function createPlaybooks(host, saved) {
       job.submitting = true;
       if (job.strategy) work.strategy = job.strategy;
       const checks = agent && job.ci ? (job.ciFailure ? "failure" : "success") : ctx.ci ? "pending" : null;
-      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan);
+      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan,
+        agent ? copilotPullBody : "");
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
       const pull = ctx.items.get(id);
