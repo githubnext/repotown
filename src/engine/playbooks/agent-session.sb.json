@@ -7,8 +7,8 @@
   "transitions": [
     { "from": "brief", "on": "ready", "to": "coding" },
     { "from": "brief", "on": "question", "to": "coding", "set": { "clarify": true } },
-    { "from": "coding", "on": "clarify", "to": "redirect", "when": { "clarify": true }, "set": { "clarify": false } },
-    { "from": "redirect", "on": "done", "to": "coding" },
+    { "from": "coding", "on": "clarify", "to": "ask", "when": { "clarify": true } },
+    { "from": "ask", "on": "answered", "to": "coding", "set": { "clarify": false } },
     { "from": "coding", "on": "runCI", "to": "ci", "when": { "clarify": false } },
     { "from": "coding", "on": "skipCI", "to": "verify", "when": { "clarify": false } },
     { "from": "ci", "on": "done", "to": "verify", "set": { "ranCI": true } },
@@ -20,7 +20,7 @@
     { "state": "complete", "verified": false }
   ],
   "reach": [
-    { "state": "redirect" },
+    { "state": "ask" },
     { "state": "complete", "ranCI": true },
     { "state": "complete", "ranCI": false }
   ]
