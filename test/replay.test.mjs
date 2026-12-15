@@ -9,6 +9,7 @@ import { mine, serve, warp } from "../scripts/replay.mjs";
 import { itemReader } from "../scripts/replay-github.mjs";
 import { joinCity } from "../src/engine/net/join.js";
 import { channel } from "../src/engine/net/rpc.js";
+import { definePlaybook, REPLAY_BOOKS } from "../src/engine/playbooks/manifest.js";
 
 const date = n => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
 const since = Date.parse(date(0)), until = Date.parse(date(20));
@@ -227,7 +228,7 @@ test("NPCs perform work before the log corrects provisional results and enforces
   assert.deepEqual(built, ["pull-2"]);
   assert.deepEqual(attempts, [
     ["createIssue", true, "town.createIssue"], ["code", true, "town.code"],
-    ["review", true, "town.review"], ["merge", false, null],
+    ["review", true, "town.review"], ["merge", false, "town.merge"],
   ]);
   assert.equal(city.model.byId.get("pull-2").state, "merged");
   assert.equal(city.model.byId.get("pull-2").review, "changes");
@@ -250,6 +251,45 @@ test("NPCs perform work before the log corrects provisional results and enforces
   assert.ok(states.indexOf("draft") >= 0 && states.indexOf("draft") < states.indexOf("open"));
   assert.equal(states.at(-1), "merged");
   assert.deepEqual(live.data(), city.data());
+});
+
+test("the recorded closer and reopener pick issue transition playbooks before reconciliation", async t => {
+  const file = destination(t), closer = { id: 126 };
+  await mine(file, ["octo/other"], since, until, { async run(args) {
+    if (args[1].includes("/issues?")) return JSON.stringify([{ ...item, closed_at: date(3), state_reason: "not_planned", closed_by: closer }]);
+    if (args[1].includes("/issues/1/timeline?")) return JSON.stringify([
+      { event: "closed", created_at: date(1), actor: closer, user },
+      { event: "reopened", created_at: date(2), actor: user },
+    ]);
+    return fixture(args);
+  } });
+  const session = await serve(file);
+  t.after(session.close);
+  const [{ city }] = session.towns.values();
+  const author = city.model.people[0], choices = [], edits = [];
+  city.world.on("replay:choice", e => choices.push([e.from, e.playbook, e.destination]));
+  city.world.on("issue:edited", e => edits.push([e.by, e.state]));
+  const issue = () => city.model.byId.get("issue-1");
+  assert.equal(issue().state, "open");
+  session.begin();
+  const other = city.model.people.find(p => p.id !== author.id);
+  assert.equal(issue().state, "closed");
+  assert.equal(issue().closeReason, undefined);
+  session.step();
+  session.begin();
+  assert.equal(issue().state, "open");
+  session.step();
+  session.begin();
+  assert.equal(issue().state, "closed");
+  assert.equal(issue().closeReason, "not planned");
+  session.step();
+  city.step();
+  assert.deepEqual(choices, [
+    [other.id, "town.closeIssue", "issue-1"], [author.id, "town.reopenIssue", "issue-1"], [other.id, "town.closeIssue", "issue-1"],
+  ]);
+  assert.deepEqual(edits, [[other.label, "closed"], [author.label, "open"], [other.label, "closed"]]);
+  assert.deepEqual(city.world.errors, []);
+  assert.throws(() => definePlaybook(REPLAY_BOOKS.find(book => book.id === "town.closeIssue")), /action.id/);
 });
 
 test("overlapping dialog reads share in-flight requests but do not cache full content", async () => {

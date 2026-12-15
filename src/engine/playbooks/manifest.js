@@ -28,6 +28,16 @@ export const STRATEGIES = ["standard", "rapid", "refactor"];
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
   createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall" };
+// Only recorded goals can offer these actions. They are not assignable in a simulation.
+const transitions = {
+  closeIssue: { kind: "issue", from: "open", to: "closed" },
+  reopenIssue: { kind: "issue", from: "closed", to: "open" },
+  ready: { kind: "pull", from: "draft", to: "open" },
+  merge: { kind: "pull", from: "open", to: "merged" },
+};
+export function replayTransition(kind, from, to) {
+  return Object.entries(transitions).find(([, t]) => t.kind === kind && t.from === from && t.to === to)?.[0];
+}
 export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place", "closeEpic"];
 export const isMeeting = action => action === "meeting" || action === "standup";
 export const meetingDefaults = action => ({
@@ -116,7 +126,7 @@ function profile(action, input, at) {
 }
 
 // Resolve forward references independently of registration order, without reordering the editable file.
-function graph(rows) {
+function graph(rows, replay = false) {
   const all = new Map(rows.map(row => [row.id, row])), sorted = [], visiting = new Set(), kindsById = new Map();
   function ref(id, kind, at) {
     const row = all.get(id);
@@ -135,7 +145,7 @@ function graph(rows) {
       kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue", "hall"], `${id}.kind`);
       if (kind === "hall" && Object.keys(query).some(key => key !== "kind" && key !== "from"))
         fail(`${id}: town hall queries do not support work filters`);
-      if ("state" in query) oneOf(query.state, ["open"], `${id}.state`);
+      if ("state" in query) oneOf(query.state, replay ? ["open", "closed", "draft"] : ["open"], `${id}.state`);
       if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
       if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
       if ("priority" in query) oneOf(query.priority, ["security", "maintenance", "ux"], `${id}.priority`);
@@ -149,7 +159,7 @@ function graph(rows) {
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
       fields(rule.action, ["id", "targets", "strategy", "meeting", "template"], `${id}.action`);
-      const action = oneOf(rule.action.id, Object.keys(ACTIONS), `${id}.action.id`);
+      const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if (action === "chat") validateChat(rule.action.template);
       else if ("template" in rule.action) fail(`${id}.action.template requires a chat action`);
       if (isMeeting(action)) {
@@ -161,7 +171,8 @@ function graph(rows) {
         }
       } else if ("meeting" in rule.action) fail(`${id}.action.meeting requires a meeting action`);
       if ("strategy" in rule.action) oneOf(rule.action.strategy, ["code", "delegate"].includes(action) ? STRATEGIES : [], `${id}.action.strategy`);
-      if (ref(rule.action.targets, "query", `${id}.action.targets`) !== ACTION_TARGETS[action]) fail(`${id} needs ${ACTION_TARGETS[action]} targets`);
+      const target = replay ? transitions[action].kind : ACTION_TARGETS[action];
+      if (ref(rule.action.targets, "query", `${id}.action.targets`) !== target) fail(`${id} needs ${target} targets`);
       if ("when" in rule) {
         fields(rule.when, ["metric", "abovePercent"], `${id}.when`);
         ref(rule.when.metric, "metric", `${id}.when.metric`);
@@ -178,6 +189,10 @@ function graph(rows) {
 }
 
 export function definePlaybook(input) {
+  return compilePlaybook(input, false);
+}
+
+function compilePlaybook(input, replay) {
   fields(input, ["version", "id", "contributes"], "playbook");
   if (input.version !== 1) fail("playbook.version must be 1");
   identifier(input.id, "playbook.id");
@@ -194,7 +209,7 @@ export function definePlaybook(input) {
     if (!isObject(row[kind])) fail(`${at}.${kind} must be an object`);
     return { ...row, [kind]: { ...row[kind] } };
   });
-  graph(rows);
+  graph(rows, replay);
   if (!rows.some(row => row.rule)) fail("A playbook needs at least one rule");
   for (const { id, rule } of rows) if (rule) rule.model = profile(rule.action.id, rule.model, `${id}.model`);
   const result = { version: 1, id: input.id, contributes: rows };
@@ -233,9 +248,16 @@ export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
   ] });
 }));
 
+const transitionBooks = Object.entries(transitions).map(([action, { kind, from }]) =>
+  compilePlaybook({ version: 1, id: `town.${action}`, contributes: [
+    { id: "eligible", point: "simulation.queries", query: { kind, state: from } },
+    { id: action, point: "simulation.rules", rule: { action: { id: action, targets: "eligible" }, priority: 7, cooldownMinutes: 0 } },
+  ] }, true));
+export const REPLAY_BOOKS = Object.freeze([...STARTERS, ...transitionBooks]);
+
 /** Materialized ID sets, not just counts: two PRs can trade states in the same update. */
 export function materialize(manifest, model) {
-  const rows = manifest.contributes, queries = graph(rows);
+  const rows = manifest.contributes, queries = graph(rows, transitionBooks.includes(manifest));
   const sets = new Map(queries.map(q => [q.id, new Set()]));
   const metrics = new Map(rows.filter(r => r.metric).map(({ id, metric }) => [id, metric.ratioOfCounts.map(key => sets.get(key))]));
   const rules = rows.filter(r => r.rule).map(({ id, rule }) => ({

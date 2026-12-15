@@ -219,15 +219,16 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
     for (const { date, event: e } of timeline) {
       if (instant(date) < entry.created) continue;
       let patch, action = "", text = short(e.event, 32).replaceAll("_", " ");
-      const actor = e.user ?? e.actor ?? e.author;
+      const finalClose = e.event === "closed" && closed && instant(date) === instant(closed);
+      const actor = e.actor ?? e.user ?? e.author ?? (finalClose ? i.closed_by : null);
       switch (e.event) {
         case "closed":
           if (merged && instant(date) === instant(merged)) continue;
-          patch = { state: "closed", ...(!isPull && date === closed && { closeReason: githubCloseReason(i.state_reason) }) };
+          patch = { state: "closed", ...(!isPull && finalClose && { closeReason: githubCloseReason(i.state_reason) }) };
           break;
         case "merged": continue; // Use merged_at and merged_by, even if the timeline also reports a close.
         case "reopened": patch = { state: "open", closeReason: null }; break;
-        case "ready_for_review": patch = { state: "open" }; action = "ready"; break;
+        case "ready_for_review": patch = { state: "open" }; break;
         case "convert_to_draft": patch = { state: "draft" }; break;
         case "renamed": patch = { title: title(e.rename.to) }; break;
         case "assigned": case "unassigned":
@@ -267,7 +268,7 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
       if (text) add(date, id, `#${number} ${text}`, actor, action, patch && merge(key, patch));
     }
     if (closed && (merged || !timeline.some(t => t.event.event === "closed" && instant(t.date) === instant(closed)))) {
-      add(closed, id, `#${number} ${merged ? "merged" : "closed"}`, pr?.merged_by ?? i.closed_by, merged ? "merge" : "",
+      add(closed, id, `#${number} ${merged ? "merged" : "closed"}`, pr?.merged_by ?? i.closed_by, "",
         merge(key, { state: merged ? "merged" : "closed", ...(!isPull && { closeReason: githubCloseReason(i.state_reason) }) }));
     }
     delete entry.item;

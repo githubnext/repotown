@@ -128,14 +128,19 @@ assign a suitable playbook rather than bypassing the requirement.
 
 In [GitHub replay](city.md#replay-a-github-window), the server sends a
 `replay:nudge` to the recorded actor **before** applying a log entry. The
-replay-only NPC script evaluates starter queries and metric thresholds against
-the current town. The intended action gets 20 extra priority points, but
-the nudge cannot make a closed issue eligible for `town.code`.
+replay-only NPC script evaluates playbook queries and metric thresholds
+against the current town. For state changes the driver compares the current
+row with the next recorded state. For example, an open issue going to
+`closed` gives the recorded closer's `town.closeIssue` offer 20 extra priority
+points. The nudge cannot make a closed issue eligible for `town.code`.
 
 When the matching offer wins, the NPC performs a local operation: file or
 assign an issue, delegate it, open a linked draft, review, repair or comment.
-Ready-for-review and merge attempts use the engine directly because they
-have no starter rule. `replay:choice` reports the action and playbook
+Replay also offers `town.closeIssue`, `town.reopenIssue`, `town.ready`
+and `town.merge` for the corresponding transitions. These playbooks are
+not assignable in normal simulations. A close uses the recorded reason
+when available; if GitHub doesn't identify the actor, only the log applies
+the change. `replay:choice` reports the action and playbook
 (`null` without a matching rule); `replay:attempt` reports whether it applied.
 These attempts do not run unrelated jobs, dispatch Actions or write to GitHub.
 

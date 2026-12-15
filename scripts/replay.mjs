@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { MAX_FLOWS, MAX_PEOPLE } from "../src/engine/catalog.js";
 import { MAX_TIMELINE } from "../src/engine/issues.js";
+import { replayTransition } from "../src/engine/playbooks/manifest.js";
 import { applyOps, dataOf, rowsOf, same, splitRows } from "../src/engine/net/store.js";
 import { parseRepo } from "../src/engine/github.js";
 import { startPreview } from "../src/runtime/serve.mjs";
@@ -94,10 +95,19 @@ function projection(initial) {
       return [...[...rows].filter(([key]) => !recent.has(key)), ...[...recent].map(key => [key, rows.get(key)])];
     },
     start() { visible = snapshot(); return dataOf(visible); },
-    nudge({ actor, target, action, text, ops }) {
-      resident(actor);
+    nudge(event) {
+      const { actor, target, text, ops } = event;
+      if (!actor) return null;
+      const key = ids.get(target), current = rows.get(key);
       const intent = ops.find(op => op.key.endsWith(`/${target}`))?.value;
-      return [...changes(visible), { op: "emit", type: "replay:nudge", detail: { actor, target, action, text, intent } }];
+      if (current && intent?.state) {
+        const kind = key.startsWith("issues/") ? "issue" : key.startsWith("pulls/") ? "pull" : null;
+        event.action = replayTransition(kind, current.state, intent.state) ?? "";
+      }
+      if (!event.action) return null;
+      resident(actor);
+      touch(key);
+      return [...changes(visible), { op: "emit", type: "replay:nudge", detail: { actor, target, action: event.action, text, intent } }];
     },
     transaction(event, actual) {
       update(event);
@@ -194,10 +204,10 @@ export async function serve(file, { rate = 1, from, run = ghRunner() } = {}) {
     function begin() {
       if (next.done || pending) return;
       const event = decode(next.value), { city, state } = towns.get(event.town);
-      const nudged = !!(event.actor && event.action);
-      pending = { event, city, state, nudged };
-      if (nudged) {
-        city.transact({ clientId: "replay", seq: ++seq, ops: state.nudge(event) });
+      const nudge = state.nudge(event);
+      pending = { event, city, state, nudged: !!nudge };
+      if (nudge) {
+        city.transact({ clientId: "replay", seq: ++seq, ops: nudge });
         city.step().flush();
       }
     }

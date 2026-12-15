@@ -1256,6 +1256,9 @@ function createRunner(host) {
       case "code": return !item && host.model.byId.get(intent?.closes)?.kind === "issue" &&
         code(intent.closes, person.avatar, by, { id: target, number: intent.number, title: intent.title, state: "draft" }, intent.body);
       case "assign": case "delegate": return item?.kind === "issue" && editIssue(target, { assignee: intent.assignee }, by).length > 0;
+      case "closeIssue": return item?.kind === "issue" && item.state === "open" &&
+        editIssue(target, { state: "closed", closeReason: intent.closeReason }, by).length > 0;
+      case "reopenIssue": return item?.kind === "issue" && item.state === "closed" && editIssue(target, { state: "open" }, by).length > 0;
       case "review": return item?.kind === "pull" && review(target, intent.review, by);
       case "repair": return item?.kind === "pull" && repair(target, person.avatar, by);
       case "ready": return item?.kind === "pull" && markReady(target, by);

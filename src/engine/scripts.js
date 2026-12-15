@@ -4,7 +4,7 @@
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
 import { agentLoop, copilotPullBody, copilotReadyBody } from "./playbooks/coding.js";
-import { ACTION_TARGETS, materialize, STARTERS } from "./playbooks/manifest.js";
+import { ACTION_TARGETS, materialize, REPLAY_BOOKS } from "./playbooks/manifest.js";
 import { threshold } from "./playbooks/board.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
@@ -243,7 +243,7 @@ export const replay = {
       if (actor !== npc.id) return;
       const work = ACTION_TARGETS[action] === "hall" ? HALL : action === "code" ? intent?.closes : target;
       let best;
-      if (work && ACTION_TARGETS[action]) for (const book of STARTERS) {
+      if (work) for (const book of REPLAY_BOOKS) {
         for (const rule of materialize(book, api.world.model).rules) {
           if (!rule.targets.has(work) || threshold(rule)) continue;
           const score = rule.priority + (rule.action.id === action ? 20 : 0);
@@ -252,7 +252,7 @@ export const replay = {
       }
       npc.memory.playbook = best?.action === action ? best.book : null;
       const destination = npc.memory.playbook && action !== "chat" ? work : target;
-      const chosen = npc.memory.playbook ? best.action : ["ready", "merge"].includes(action) ? action : null;
+      const chosen = npc.memory.playbook ? best.action : null;
       api.emit("replay:choice", { target, destination, playbook: npc.memory.playbook, action: chosen });
       const applied = !!chosen && !!api.perform(chosen, target, intent, text);
       api.emit("replay:attempt", { target, action, applied, playbook: npc.memory.playbook });
