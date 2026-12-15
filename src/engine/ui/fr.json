@@ -329,7 +329,6 @@
           "fullscreen.label": "⛶",
           "settings.title": "Paramètres",
           "next.label": "Étape suivante",
-          "advisor.label": "Conseiller",
           "advisor.value.then": "{eventTime} · {eventText}",
           "advisor.value.else": "{eventText}",
           "minimap.label": "Carte",

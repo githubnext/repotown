@@ -849,12 +849,12 @@ cityTest("notification recipes preview locally and filter future alerts only aft
   await evaluate(({ v }) => v.destroy());
 });
 
-cityTest("Advisor is a declarative footer ticker with host-local, configurable event bindings", async ({ evaluate }) => {
+cityTest("The bundled event ticker omits its label and keeps configurable bindings", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, Worker, RepoTown }) => {
     const v = town.viewer, messages = [], post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function(...args) { messages.push(JSON.stringify(args[0])); return post.apply(this, args); };
     try {
-      const read = el => [el.firstElementChild.textContent, el.lastChild.textContent];
+      const read = el => [el.querySelector("b")?.textContent ?? "", el.lastChild.textContent];
       const update = async events => {
         v.update({ name: "sample/clock", host: false, events });
         await v.ui.ready;
@@ -875,7 +875,7 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
       await v.ui.ready;
       const reloaded = read([...v.el.querySelectorAll(".ccity-ticker")][1]);
       const retained = advisor === v.el.querySelector(".ccity-ticker");
-      const safe = advisor.querySelectorAll("b").length === 1 && nodes[1].querySelectorAll("b").length === 1;
+      const safe = advisor.querySelectorAll("b").length === 0 && nodes[1].querySelectorAll("b").length === 1;
       await update([{ text: "Untimed event" }]);
       const untimed = read(v.el.querySelector(".ccity-ticker"));
       const hidden = v.el.querySelectorAll(".ccity-ticker").length === 1;
@@ -893,10 +893,10 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
     } finally { Worker.prototype.postMessage = post; }
   });
   assert.deepEqual(result, {
-    base: ["Advisor", "12:10 \u00b7 Private event <b>text</b>"],
+    base: ["", "12:10 \u00b7 Private event <b>text</b>"],
     configured: ["Activity", "Private event <b>text</b> at 12:10"],
     reloaded: ["Updates", "Private event <b>text</b> at 12:10"], retained: true, safe: true,
-    untimed: ["Advisor", "Untimed event"], hidden: true, empty: true, restored: true,
+    untimed: ["", "Untimed event"], hidden: true, empty: true, restored: true,
     registered: true, private: true,
   });
 });
@@ -939,7 +939,7 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
   });
 });
 
-cityTest("Advisor keeps its event rotation and reduced-motion behavior after configuration", async ({ evaluate, navigate, send }) => {
+cityTest("The unlabeled event ticker keeps its rotation and reduced-motion behavior", async ({ evaluate, navigate, send }) => {
   const config = encodeURIComponent(JSON.stringify({
     data: { name: "sample/clock", host: false, events: [{ text: "First" }, { text: "Latest", time: "12:10" }] },
     game: "stroll",
@@ -955,7 +955,7 @@ cityTest("Advisor keeps its event rotation and reduced-motion behavior after con
       await town.viewer.ui.ready;
       return [latest, text()];
     });
-    assert.deepEqual(result, ["Advisor12:10 \u00b7 Latest", motion === "reduce" ? "Advisor12:10 \u00b7 Latest" : "AdvisorFirst"]);
+    assert.deepEqual(result, ["12:10 \u00b7 Latest", motion === "reduce" ? "12:10 \u00b7 Latest" : "First"]);
   }
 });
 
