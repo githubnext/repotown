@@ -630,6 +630,13 @@ grant additional tools or permissions.
 
 ### Levels
 
+A bare load opens the title screen (`public/landing.js`). It is a classic
+script with no imports, so it paints before the engine modules load and
+shows their progress. **Tutorial** resumes at the first unfinished unlocked
+level. **Creative** opens Creative mode, **All levels** opens the in-game
+menu and **Random town** generates a new town. Deep links, embeds and live rooms
+show only the loading bar, which closes once the town is ready.
+
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.

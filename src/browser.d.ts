@@ -6,6 +6,18 @@ declare global {
     cracktroDispose?: () => void;
     RepoTown: typeof RepoTown;
     citySim: typeof import("../public/examples/index.js").default;
+    /** The title screen in public/landing.js. */
+    RepoTownLanding?: {
+      boot(): void;
+      ready(choices: null | {
+        tutorial(): void;
+        tutorialLabel?: string;
+        creative: string;
+        levels(): void;
+        random(): void;
+      }): void;
+      dismiss(): void;
+    };
   }
 
   interface Document {
