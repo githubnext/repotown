@@ -673,8 +673,10 @@
         head(opts.kicker, opts.title, opts.lede),
         h("div", { class: "rt-body" }, opts.side ? h("div", { class: "rt-side" }, opts.side) : null, stage));
       const steps = townSteps(el, opts);
+      const metadata = { group: opts.group, notes: opts.notes, reading: opts.reading, experimental: opts.experimental };
       return {
-        group: opts.group, notes: opts.notes, el, reading: opts.reading, experimental: opts.experimental,
+        ...metadata,
+        el,
         ...steps,
         enter(dir) { for (const t of towns) t.enter(); opts.enter?.(dir); steps?.enter(dir); },
         leave(dir) { for (const t of towns) t.leave(); opts.leave?.(dir); },
