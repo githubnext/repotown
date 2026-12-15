@@ -248,7 +248,7 @@ window.citySim = citySim;
               const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();
               return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
             },
-            lotAction: lot => mission?.canBuild(lot) ? openMission : null,
+            lotAction: lot => mission?.canBuild(lot) ? mission.choose : null,
             onSimulatorReady: item => mission?.played(item),
           };
         }
@@ -346,13 +346,8 @@ window.citySim = citySim;
       } else if (mission.busy) {
         levelViewer.setCommand("goal", { progress, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
       } else {
-        const tile = step === "tile";
         levelViewer.setCommand("goal", {
-          progress, label: tile ? "Choose nearest tile (B)" : action.label,
-          status: step === "play-main" ? "Mona merged the pull request. Open Town Hall to see the paddle on main." :
-            step === "play-pages" && action.inspect ? "Open the Actions factory to try the game on GitHub Pages." :
-              step === "review" ? "Play the pull request and review the changes. Mona will merge after you approve." : "",
-          run: () => tile ? levelViewer.buildMenu() : openMission(),
+          progress, label: action.criteria?.length ? "Show review criteria" : "Show instructions", status: action.hint, run: openMission,
         });
       }
     }
@@ -394,17 +389,14 @@ window.citySim = citySim;
       }));
     }
     const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#mission"));
-    dialog.querySelector("button").onclick = () => dialog.close();
-    function openMission(lot = null) {
-      if (lot && !mission.choose(lot)) return false;
+    function openMission() {
       const action = mission.action();
-      if (!action) { if (!lot) menu.showModal(); return false; }
-      if (active.events[mission.index] === "tile") { levelViewer.fit(); return false; }
-      if (action.inspect) return levelViewer.inspect(action.inspect);
-      if (!action.run) return false;
+      if (!action) { menu.showModal(); return; }
+      if (!action.directions) return;
       dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
       dialog.querySelector("h2").textContent = action.title;
       dialog.querySelector("p").textContent = action.text;
+      dialog.querySelector("#directions").textContent = `${action.hint} ${action.directions}`;
       const criteria = /** @type {HTMLElement} */ (dialog.querySelector("#review-criteria"));
       const list = criteria.querySelector("ul");
       list.replaceChildren(...(action.criteria ?? []).map(text => {
@@ -413,31 +405,7 @@ window.citySim = citySim;
         return item;
       }));
       criteria.hidden = !list.childElementCount;
-      const play = /** @type {HTMLButtonElement} */ (dialog.querySelector("#play-mission"));
-      play.hidden = !action.play;
-      play.onclick = () => {
-        dialog.close();
-        levelViewer.inspect(action.play);
-      };
-      dialog.querySelector("[type=submit]").textContent = action.submit;
-      const error = dialog.querySelector("[role=alert]");
-      error.textContent = "";
-      dialog.querySelector("form").onsubmit = event => {
-        event.preventDefault();
-        try {
-          action.run();
-        } catch (err) {
-          error.textContent = err.message;
-          return;
-        }
-        dialog.close();
-        const viewer = window.town.viewer;
-        viewer.sync();
-        viewer.select(null);
-        showLevels();
-      };
       dialog.showModal();
-      return true;
     }
     const worldSession = generated ? await openWorld(generated, practice) : null;
     function controls(viewer) {

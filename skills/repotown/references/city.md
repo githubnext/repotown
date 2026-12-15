@@ -535,17 +535,19 @@ out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-
 attempt's current phase and next action, or who is working. In review lessons,
 you approve Copilot's pull request using the visible criteria; Mona then
 merges it. In the other lessons Mona reviews and merges it herself.
-Choose an outlined tile (or use **Choose nearest tile** or **B**), select
-**Assign to Copilot**, then follow the work to the review. The level button
-brings the tiles back into view or reopens a canceled task. Nothing is sent to
-GitHub.
+Select **Show instructions** or the level button for directions. Close the
+dialog with **Close** or `Esc`; it never performs the task. Choose an outlined
+tile or press `B` to open the issue draft. Review or edit its description,
+choose **Assign to Agent** under **Assignee**, then **File issue**. If you
+already filed it, select its plot and press `Enter` to assign it, then
+**Save issue**. Nothing is sent to GitHub.
 
 1. **Draw a paddle** (`?level=poem-generator`). Start the TownByte game
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
    check the merged paddle on `main` before unlocking Level 2.
 2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
    Mona's merge triggers the workflow. Open the Actions factory to play
-   the published game, or retry the workflow if it fails.
+   the published game, or choose **Run workflow** there if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that suggests game improvements.
 4. **Give Copilot a focused task** (`?level=agent-scope`). Add a falling
@@ -563,10 +565,12 @@ GitHub.
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
 actual changes. The lessons supply authored TownByte snapshots as the base
-and simulated pull request head. Select **Play pull
-request** from the review dialog to play it, then select **Files** to inspect its `main.tb`; return
-to the goal to approve it. Mona's merge publishes that head to the town's main.
-The briefs and PR changes are fixed: the game does not evaluate an edited
+and simulated pull request head. Use **Show review criteria** on Mona's card,
+then open the PR building or select the change from **PRs** and press `Enter`
+if needed. Try **Simulator** and inspect `main.tb` under **Files**. If the
+change meets the criteria, choose **Review changes**, **Approve**, then
+**Submit review**. Mona's merge publishes that head to the town's main.
+The suggested briefs and PR changes are authored: the game does not evaluate an edited
 prompt or automatically judge the review criteria.
 The last two add a configured workflow on merge; completion does not mean
 that workflow has run or that its output was reviewed. Simulated workflow
@@ -612,9 +616,10 @@ or `"capital"`.
 
 Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the
-map). `task` creates the level's issue and assigns it to Copilot. Finish
+map). `task` waits for Copilot to pick up the issue the player files on
+that tile. Finish
 with `mona-merge` for Mona's automatic review, or `review` for the player
-to select **Review pull request** and **Approve**. Mona merges in either
+to submit an approval on the matching pull request. Mona merges in either
 case. Append `play-main` or `play-pages` to require a frame from the merged
 game or its Pages deployment before unlocking the next lesson. `play-pages`
 requires a Pages Action with both push and manual dispatch triggers.
@@ -1910,6 +1915,10 @@ to its district as usual.
 Click an issue's centred plot (or press `Enter` on it, or activate it in the building list)
 to open its crafting table, headed by the issue title and state. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
+In a local simulation, **Assign to Agent** selects Copilot in the issue
+draft. From the open issue's inspector it opens the same draft for review.
+Only **File issue** or **Save issue** confirms the assignment; **Cancel**
+discards it.
 The timeline below the description shows recent edits and comments. Under
 **Add a comment**, write up to 4,000 characters of Markdown, then select
 **Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the
