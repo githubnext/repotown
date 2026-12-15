@@ -69,6 +69,7 @@ const controls = {
   "economy.value": "{value} Value",
   "economy.delivery": "{delivered} delivered · {adopted} adopted ({acceptedHuman} by people, {acceptedFallback} by rule) · {pending} pending · {rejected} rejected · {unknown} unknown",
   "economy.credits": "AI Credits",
+  "economy.calendar": "Month {month}, day {day} of {days}; the AI Credits budget refills each month",
   "economy.adopted": "Operational Value earned from adopted outputs",
   "settings.close": "Close settings",
   "settings.done": "Done",

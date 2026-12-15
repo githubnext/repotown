@@ -1303,12 +1303,22 @@ function view(container, input, options = {}, surface = {}) {
     win.cancelAnimationFrame(frame);
     render();
   }
+  // The day/night chip doubles as the game calendar: an icon for the period and the day of the month.
+  function renderDaylight() {
+    const period = daylight.dataset.period;
+    if (!period) return;
+    const name = message(`settings.lighting.${period}`);
+    const calendar = ledger ? renderTemplate(message("economy.calendar"), ledger) : "";
+    daylight.title = calendar ? `${name}. ${calendar}` : name;
+    daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"),
+      h("span", { class: "ccity-daylight-name" }, name), ...(ledger ? [h("b", {}, `${ledger.day}/${ledger.days}`)] : []));
+  }
   function updateLighting() {
     const phase = ((world.time + world.alpha * world.game.step) / DAY + 1e-9) % 1;
     const period = lighting === "solar" ? (phase >= 0.25 && phase < 0.75 ? "day" : "night") : lighting;
     if (daylight.dataset.period !== period) {
       daylight.dataset.period = period;
-      daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"), message(`settings.lighting.${period}`));
+      renderDaylight();
     }
     return lighting === "solar" ? (1 + Math.cos(2 * Math.PI * phase)) / 2 : Number(period === "night");
   }
@@ -3288,6 +3298,7 @@ function view(container, input, options = {}, surface = {}) {
   function refreshEconomy() {
     ledger = readEconomy();
     hud.update(economy(ledger));
+    renderDaylight();
   }
   // All islands draw into one context. Move its canvas and GPU resources together
   // so visiting a town never evicts another context or retains a second map mesh.

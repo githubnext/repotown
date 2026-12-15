@@ -249,6 +249,8 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         }
         if (count.textContent !== String(value)) count.textContent = value;
         if (caption.textContent !== String(label)) caption.textContent = label;
+        // Like a city builder's resource bar, a warning or nonzero failure tints the count instead of shouting in text.
+        count.style.color = highlight || tone === "fail" && !/^0(\/|$)/.test(String(value)) ? ink : "";
         if (!widget.icon) el.style.borderColor = tone ? ink : "";
       } else if (type === "badge") {
         if (!item) {
