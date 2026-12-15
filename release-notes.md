@@ -8,6 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**StateByte.** Rename `*.fsm.json` models to `*.sb.json`, change marked
+Markdown fences from `json fsm` to `json statebyte` and run `npm run statebyte`.
+Update schema links to `skills/repotown/scripts/statebyte.schema.json`.
+See the [language guide](skills/repotown/references/statebyte.md) for integer
+events and registers. Existing finite domains retain their meaning.
+
 **Neural policy CLI.** Generate a fresh `experiment template PREFIX` and use
 a new `--registry DIR`. Designs now reserve `seeds.challenge`, budget
 `simulation.challengeRounds` and register `simulation.auditEvery`. The

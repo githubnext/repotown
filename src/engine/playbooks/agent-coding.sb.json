@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../skills/repotown/scripts/fsm.schema.json",
+  "$schema": "../../../skills/repotown/scripts/statebyte.schema.json",
   "name": "AgentCoding",
   "start": "think",
   "end": ["complete"],

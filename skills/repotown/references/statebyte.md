@@ -1,17 +1,17 @@
-# Check a small state machine
+# StateByte: check a small state machine
 
 Use a finite state machine for one [transition contract](playbooks.md#formalize-a-change):
 which events can happen, what they change and what must never happen.
-The [checker](../scripts/fsm.mjs) explores the **model**, not the engine.
+The [checker](../scripts/statebyte.mjs) explores the **model**, not the engine.
 It needs Node.js 24+, no installation, game server or network.
 
 ## Write a spec
 
 Start with a bad outcome and a path that should still work. Save the JSON
-below as `gate.fsm.json`, or put it in a top-level Markdown code fence with
-the info string `json fsm` as in this guide. One machine per block.
+below as `gate.sb.json`, or put it in a top-level Markdown code fence with
+the info string `json statebyte` as in this guide. One machine per block.
 
-```json fsm
+```json statebyte
 {
   "name": "Gate",
   "start": "open",
@@ -34,28 +34,28 @@ With an installed skill, set `skill_dir` to the directory containing
 `SKILL.md`. Check this guide or your own file:
 
 ```sh
-node "$skill_dir/scripts/fsm.mjs" "$skill_dir/references/fsm.md"
-node "$skill_dir/scripts/fsm.mjs" --json gate.fsm.json
+node "$skill_dir/scripts/statebyte.mjs" "$skill_dir/references/statebyte.md"
+node "$skill_dir/scripts/statebyte.mjs" --json gate.sb.json
 ```
 
 In a source checkout:
 
 ```sh
-npm run fsm
-npm run fsm -- src/engine/playbooks/developer-coding.fsm.json
-npm run --silent fsm -- --json spec/ReviewGate.fsm.json
-npm run --silent fsm -- --mermaid src/engine/playbooks/agent-session.fsm.json
-npm run --silent fsm -- --json - < spec/ReviewGate.fsm.json
+npm run statebyte
+npm run statebyte -- src/engine/playbooks/developer-coding.sb.json
+npm run --silent statebyte -- --json spec/ReviewGate.sb.json
+npm run --silent statebyte -- --mermaid src/engine/playbooks/agent-session.sb.json
+npm run --silent statebyte -- --json - < spec/ReviewGate.sb.json
 ```
 
-Without paths, check `*.fsm.json` under `spec/` and `src/engine/`, plus
+Without paths, check `*.sb.json` under `spec/` and `src/engine/`, plus
 marked blocks in `spec/**/*.md`.
 Explicit paths can be mixed; `-` reads one JSON object from standard input.
 An explicitly named Markdown file must contain a model. Use matching
 backtick or tilde fences, not a nested list or quote. Plain `json` examples
-are ignored. Use the [Draft-07 schema](../scripts/fsm.schema.json) for editor
+are ignored. Use the [Draft-07 schema](../scripts/statebyte.schema.json) for editor
 feedback: in a file directly under `spec/`, add
-`"$schema": "../skills/repotown/scripts/fsm.schema.json"`. The checker
+`"$schema": "../skills/repotown/scripts/statebyte.schema.json"`. The checker
 never fetches `$schema`. It checks references and behavior as well as shape.
 
 ## How a step works
@@ -67,28 +67,109 @@ then contain letters, digits, `.`, `_` or `-` (64 characters total at most).
 | Field | Meaning |
 | --- | --- |
 | `start`, `end` | Start in one state. Declare each state as a transition source or in the optional `end` array. Terminals cannot have outgoing rules. List a terminal in `reach` if it must be possible to get there. |
-| `vars` | Each variable has a nonempty array of distinct values: names, booleans or safe integers. **The first value is initial.** `state` is reserved. A configuration is the control `state` plus all variable values. |
+| `vars` | Use a nonempty array of distinct names, booleans or safe integers (**first value initial**), or an integer register with `initial`. A configuration is the control `state` (reserved) plus all variable values. |
 | `transitions` | Each row needs `from`, `on` and `to`. An event is possible only at its source with its guard satisfied. There are no automatic steps, timers or probabilities. |
-| `when` | All listed variables must equal the given values **before** the step. Omit for unconditional. No expressions or conversions. |
-| `set` | Write the listed values and `to` together. Other variables keep their values. All guards and writes must use declared variables and values in their domains. |
+| `when` | All tests must match **before** the step. Use exact values, or inclusive ranges for registers. Omit to ignore stored values. |
+| `inputs`, `range` | Optionally declare that an event carries one integer. `range` tests that **incoming value**; `when` still tests stored values. |
+| `set` | Write the listed values and `to` together. Assign a literal or store `"$input"` in a register. Other variables keep their values. |
 | `never` | Reject any reachable configuration matching any of these nonempty patterns, including at the start. Omitted fields are unconstrained. |
 | `reach` | Require a shortest example for **each** nonempty pattern. A pattern can specify `state`, variables or both. Different goals can use different paths. |
 
-The checker tries every enabled event. Two enabled rows for the **same**
-event in one reachable configuration are an error, not a priority list.
+The checker tries every enabled event. Two enabled rows for the **same
+event and input** in one reachable configuration are an error, not a priority list.
 Disjoint `when` guards can share an event. A reachable nonterminal with no
 enabled event is a deadlock. A row never enabled anywhere is an error.
 
-Breadth-first search visits each full configuration once. A self-loop counts
+Breadth-first search visits each distinct configuration once, grouping
+indistinguishable register values as described below. A self-loop counts
 as an enabled event. The example can repeat `approve` forever: `reach`
 means **can**, not **will**. The checker fails as incomplete if it would
 visit more than 10,000 configurations. Reduce the model rather than treating
 a partial search as success. Use TLA+ for interference, fairness or eventual
 progress and Lean for general arithmetic laws.
 
+## Symbolic inputs
+
+Use `range` for a number you only need **now**. For example, classify the
+eligible approval count supplied by a caller under a two-approval policy:
+
+```json statebyte
+{
+  "name": "ReviewCount",
+  "start": "checking",
+  "end": ["wait", "enough"],
+  "inputs": { "approvals": { "min": 0 } },
+  "transitions": [
+    { "from": "checking", "on": "approvals", "range": { "max": 1 }, "to": "wait" },
+    { "from": "checking", "on": "approvals", "range": { "min": 2 }, "to": "enough" }
+  ],
+  "reach": [{ "state": "enough" }]
+}
+```
+
+`approvals(2)` is a shortest witness. The model does not count reviewers.
+Each name in `inputs` must occur in `on`. Other events carry no value.
+Both `min` and `max` are inclusive. An omitted domain bound defaults to
+the corresponding safe-integer limit. An omitted row bound inherits the
+domain bound. Omit `range` to match the entire domain. Bounds must be
+safe integers and each interval must be nonempty and inside the domain.
+
+In each reachable configuration, first select the rows whose `from` and
+`when` match. If none offer an event, it is unavailable there. If any
+offer an integer event, they must cover its whole domain exactly once.
+To model an observable refusal, give that range an explicit transition.
+Without an explicit capture, the input disappears after the step. Each
+value in the interval gives the same successor, so the checker can use
+the lowest value as a witness. The runtime tests the actual value, e.g.
+`model.step(job, "approvals", { input: 3 })`.
+
+## Symbolic integer registers
+
+Use a register when a **later event** needs a number. For a fixed PR head,
+record the eligible approval count, then test it on a separate merge event:
+
+```json statebyte
+{
+  "name": "ReviewSnapshot",
+  "start": "open",
+  "end": ["merged"],
+  "vars": { "count": { "min": 0, "initial": 0 } },
+  "inputs": { "record": { "min": 0 } },
+  "transitions": [
+    { "from": "open", "on": "record", "to": "open", "set": { "count": "$input" } },
+    { "from": "open", "on": "merge", "to": "merged", "when": { "count": { "min": 2 } } }
+  ],
+  "never": [{ "state": "merged", "count": { "max": 1 } }],
+  "reach": [{ "state": "merged", "count": 5 }]
+}
+```
+
+The shortest witness is `record(5), merge`. Only the goal mentions 5.
+Checking just 0 and 2 would incorrectly report that goal as unreachable.
+
+- `initial` is required. Optional `min` and `max` default to the safe-integer
+  limits, -9007199254740991 and 9007199254740991. The initial value,
+  literals and test ranges must fit the declared domain.
+- In `when`, `never` and `reach`, use an integer for equality or an object
+  with `min`, `max` or both. Omitted bounds inherit the register's limits.
+  An array like `[0, 1, 2]` is still an enumeration: use equality only.
+- `"$input"` is a write, not a variable or expression. The event must be
+  declared in `inputs` and the **whole row range** must fit each receiving
+  register. Use a literal such as `"set": { "count": 0 }` to reset it.
+
+The checker splits each register's domain wherever a test can change truth:
+at its lower bound and just after its upper bound, if still in the domain.
+Within each resulting interval (a *cell*), every guard and property agrees.
+A capture splits the row at the combined boundaries of **all** receiving
+registers and tries one concrete input per piece. Two registers capturing
+the same input never get independent choices. Only the visited key uses
+cell numbers. Traces and runtime guards see concrete values. No arithmetic,
+comparisons between registers or comparisons of an input to a stored value.
+
 ## Read a result
 
-Default output counts configurations and enabled edges, not JSON rows.
+Default output counts configurations and enabled edges, including one edge
+per capture piece, not JSON rows or individual integers.
 `--mermaid` produces fenced control-state diagrams with guards and writes;
 it does not expand variable combinations. `--json` instead emits an array:
 
@@ -97,12 +178,13 @@ it does not expand variable combinations. `--json` instead emits an array:
   Each witness has `pointer`, `goal` and `trace`.
 - `ok: false` includes `error`, a `pointer` within the input object (empty
   for the root) and a `trace` when there is a path to the problem. An
-  unreachable goal has no path. Any failure makes the command exit nonzero.
+  unreachable goal has no path. A gap or overlap includes an `example`
+  with `event` and `input` to try **after** the trace. Any failure makes the command exit nonzero.
 - A trace starts with `event: null`, `pointer: "/start"` and the initial
-  `config`. Later steps name the event and the zero-based rule pointer and
+  `config`. Later steps name the event, its `input` if any, the zero-based rule pointer and
   show the resulting configuration. Shortest means fewest events, not time.
 
-In `spec/ReviewGate.fsm.json`, `push` means a new diff under a policy that
+In `spec/ReviewGate.sb.json`, `push` means a new diff under a policy that
 dismisses stale approvals. This is a configured scenario, not a GitHub
 default. Remove the approval reset at `/transitions/4/set` from a copy:
 `pass`, `approve`, `push` reaches `pending` with `approved: true`, violating
@@ -116,17 +198,17 @@ to express the requirement and compare the trace with a real scenario.
 
 ## Playbook machines
 
-In a checkout or a runtime containing this checker, run `npm run fsm` to
+In a checkout or a runtime containing this checker, run `npm run statebyte` to
 inspect the built-in tables under `src/engine/playbooks/`. The build and
 release checks explore the same JSON the engine imports. The installed
 skill alone contains the checker, not the game.
 
 | File | Inputs and boundary |
 | --- | --- |
-| `developer-task.fsm.json` | Preparation and travel lead to local coding or ordinary work and validation. A conflict can send a repair or review back to work. |
-| `developer-coding.fsm.json` | `select` takes `use`, `both` or `test` once. This makes every profile checkable without allowing a developer to change preference on retry. Keep the domain order stable: it indexes seeded preferences. |
-| `agent-session.fsm.json` | The briefing can lead to one clarification. Local completion selects `runCI` or `skipCI` according to configured workflows. Verification, not CI, ends the session. |
-| `agent-coding.fsm.json` | Every edit requires writing tests. Both coding loops allow one debug cycle; the next failure returns the still-broken files. |
+| `developer-task.sb.json` | Preparation and travel lead to local coding or ordinary work and validation. A conflict can send a repair or review back to work. |
+| `developer-coding.sb.json` | `select` takes `use`, `both` or `test` once. This makes every profile checkable without allowing a developer to change preference on retry. Keep the domain order stable: it indexes seeded preferences. |
+| `agent-session.sb.json` | The briefing can lead to one clarification. Local completion selects `runCI` or `skipCI` according to configured workflows. Verification, not CI, ends the session. |
+| `agent-coding.sb.json` | Every edit requires writing tests. Both coding loops allow one debug cycle; the next failure returns the still-broken files. |
 
 The [playbook scheduler](playbooks.md#developer-coding-loop) supplies one
 event at a time. The runtime requires exactly one enabled row for that
@@ -139,7 +221,7 @@ each machine separately, without clocks, file effects or other jobs.
 Change the table, not a second transition list. For example, redirect
 the agent's `edit` straight to `build` in a copy. The checker reports
 `/never/0` because `written` is false. For integration, use independent
-expectations too: `test/fsm.test.mjs` checks the retry witness against
+expectations too: `test/statebyte.test.mjs` checks the retry witness against
 two broken files, and `test/playbooks.test.mjs` exercises the actual clock,
 interruptions, supervision and save boundaries.
 
@@ -147,7 +229,7 @@ interruptions, supervision and save boundaries.
 
 Keep this list with the checker. When adding a feature, record its source
 and what differs here. The field names, first-value initialization, restricted
-identifiers, `json fsm` marker, report shape and 10,000-configuration cap
+identifiers, `json statebyte` marker, report shape and 10,000-configuration cap
 are local conventions, not standards.
 
 ### States, guards and updates
@@ -247,3 +329,12 @@ are local conventions, not standards.
   *Science of Computer Programming* 8(3), 231-274. The outer task abstracts
   a local activity. The scheduler connects flat machines explicitly; there
   are no concurrent regions, implicit event propagation or statechart interpreter.
+
+### Symbolic values
+
+- **F22.** Margus Veanes (2013). [Applications of Symbolic Finite Automata](https://www.microsoft.com/en-us/research/publication/applications-of-symbolic-finite-automata/).
+  Here predicates are closed integer intervals, not arbitrary formulas.
+- **F23.** Susanne Graf and Hassen Saidi (1997).
+  [Construction of abstract state graphs with PVS](https://doi.org/10.1007/3-540-63166-6_10).
+  Here the restricted tests and writes allow exact finite classes with
+  concrete witnesses, not a general abstraction procedure.

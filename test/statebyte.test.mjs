@@ -4,13 +4,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkMachine } from "../skills/repotown/scripts/fsm.mjs";
-import gate from "../spec/ReviewGate.fsm.json" with { type: "json" };
-import agentCoding from "../src/engine/playbooks/agent-coding.fsm.json" with { type: "json" };
+import { checkMachine } from "../skills/repotown/scripts/statebyte.mjs";
+import gate from "../spec/ReviewGate.sb.json" with { type: "json" };
+import agentCoding from "../src/engine/playbooks/agent-coding.sb.json" with { type: "json" };
 import { advanceCoding } from "../src/engine/playbooks/coding.js";
-import { machine } from "../src/engine/playbooks/fsm.js";
+import { machine } from "../src/engine/playbooks/statebyte.js";
 
-const run = (args, input = "") => spawnSync(process.execPath, ["skills/repotown/scripts/fsm.mjs", ...args],
+const run = (args, input = "") => spawnSync(process.execPath, ["skills/repotown/scripts/statebyte.mjs", ...args],
   { cwd: new URL("../", import.meta.url), encoding: "utf8", input });
 
 test("checked-in specs require a green review path and all three developer check profiles", () => {
@@ -122,36 +122,36 @@ test("exhausting the configuration budget cannot report a successful check", () 
 });
 
 test("Markdown isolates model fences and reports each block's location and escaped pointer", t => {
-  const dir = mkdtempSync(join(tmpdir(), "repotown-fsm-"));
+  const dir = mkdtempSync(join(tmpdir(), "repotown-statebyte-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "spec.md");
   writeFileSync(file, [
-    "````md", "```json fsm", "not a model", "```", "````",
-    "~~~json fsm", JSON.stringify(gate), "~~~",
-    "```json fsm", JSON.stringify({ ...gate, "a~/b": true }), "```",
+    "````md", "```json statebyte", "not a model", "```", "````",
+    "~~~json statebyte", JSON.stringify(gate), "~~~",
+    "```json statebyte", JSON.stringify({ ...gate, "a~/b": true }), "```",
   ].join("\r\n"));
   const result = run(["--json", file]);
   assert.equal(result.status, 1);
   assert.deepEqual(JSON.parse(result.stdout).map(r => [r.line, r.ok, r.pointer]), [
     [7, true, undefined], [10, false, "/a~0~1b"],
   ]);
-  writeFileSync(file, ["```json fsm", JSON.stringify(gate), "```", "```json fsm", JSON.stringify(gate)].join("\n"));
+  writeFileSync(file, ["```json statebyte", JSON.stringify(gate), "```", "```json statebyte", JSON.stringify(gate)].join("\n"));
   const unclosed = run(["--json", file]);
   assert.equal(unclosed.status, 1);
   const [first, last] = JSON.parse(unclosed.stdout);
   assert.equal(first.ok, true);
   assert.equal(last.line, 4);
-  assert.match(last.error, /Unclosed json fsm fence/);
+  assert.match(last.error, /Unclosed json statebyte fence/);
 });
 
 test("a Markdown code span at the start of a line cannot hide a failing model", t => {
-  const dir = mkdtempSync(join(tmpdir(), "repotown-fsm-"));
+  const dir = mkdtempSync(join(tmpdir(), "repotown-statebyte-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "spec.md");
   writeFileSync(file, [
-    "```json fsm", JSON.stringify(gate), "```",
-    "```json fsm``` marks a model.",
-    "```json fsm", JSON.stringify({ ...gate, never: [{ state: "pending" }] }), "```",
+    "```json statebyte", JSON.stringify(gate), "```",
+    "```json statebyte``` marks a model.",
+    "```json statebyte", JSON.stringify({ ...gate, never: [{ state: "pending" }] }), "```",
   ].join("\n"));
   const result = run(["--json", file]);
   assert.equal(result.status, 1);
@@ -175,7 +175,7 @@ test("the CLI does not silently overwrite a duplicate escaped guard key", () => 
 });
 
 test("the Mermaid projection preserves guards and updates", () => {
-  const diagram = run(["--mermaid", "spec/ReviewGate.fsm.json"]);
+  const diagram = run(["--mermaid", "spec/ReviewGate.sb.json"]);
   assert.equal(diagram.status, 0, diagram.stderr);
   assert.match(diagram.stdout, /^```mermaid\nstateDiagram-v2/);
   assert.match(diagram.stdout, /merge when approved=true/);

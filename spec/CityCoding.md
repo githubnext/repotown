@@ -26,13 +26,13 @@ pause personal progress. Resume the same job, not a new claim.
 
 ## Executable task machines
 
-These [JSON machines](../skills/repotown/references/fsm.md) are the transition
+These [JSON machines](../skills/repotown/references/statebyte.md) are the transition
 tables used by the playbook engine, not a second description of its code.
 
 | Task | Outer machine | Local `coding` action |
 | --- | --- | --- |
-| `code`, `repair` | [DeveloperTask](../src/engine/playbooks/developer-task.fsm.json) handles preparation, travel and rework. Other personal tasks take its `work` path through validation instead. | [DeveloperCoding](../src/engine/playbooks/developer-coding.fsm.json) selects the developer's checks, edits and checks the branch. |
-| `delegate` | [AgentSession](../src/engine/playbooks/agent-session.fsm.json) handles briefing, an optional redirect, configured CI and human verification. | [AgentCoding](../src/engine/playbooks/agent-coding.fsm.json) writes and runs automated tests regardless of the supervisor's preferences. |
+| `code`, `repair` | [DeveloperTask](../src/engine/playbooks/developer-task.sb.json) handles preparation, travel and rework. Other personal tasks take its `work` path through validation instead. | [DeveloperCoding](../src/engine/playbooks/developer-coding.sb.json) selects the developer's checks, edits and checks the branch. |
+| `delegate` | [AgentSession](../src/engine/playbooks/agent-session.sb.json) handles briefing, an optional redirect, configured CI and human verification. | [AgentCoding](../src/engine/playbooks/agent-coding.sb.json) writes and runs automated tests regardless of the supervisor's preferences. |
 
 The [scheduler](../src/engine/playbooks/attention.js) connects the two
 machines. Entering `coding` starts the local loop. A request for clarification
@@ -71,10 +71,10 @@ supplies `pass` or `fail` from the branch files. The checker instead tries
 both events and all three personal check profiles. It can observe `written`,
 `built`, `tested` and `used` without adding those fields to saves.
 
-Run `npm run fsm` for the shortest examples or
-`npm run --silent fsm -- --mermaid src/engine/playbooks/agent-coding.fsm.json`
+Run `npm run statebyte` for the shortest examples or
+`npm run --silent statebyte -- --mermaid src/engine/playbooks/agent-coding.sb.json`
 for a diagram. The second agent goal asks for a path where even the retry
-fails to build. The [engine comparison](../test/fsm.test.mjs) exercises
+fails to build. The [engine comparison](../test/statebyte.test.mjs) exercises
 that path with two broken files. The goal does not require every run to fail
 or every agent to finish.
 
@@ -227,7 +227,7 @@ coding model.
 
 | Check | Scope |
 | --- | --- |
-| [FSM checker](../skills/repotown/scripts/fsm.mjs) | Checks each table separately for ambiguous events, deadlocks, unused transitions, forbidden states and example paths. It does not check the scheduler's choice of events or the composition of the tables. |
+| [StateByte checker](../skills/repotown/scripts/statebyte.mjs) | Checks each table separately for ambiguous events, deadlocks, unused transitions, forbidden states and example paths. It does not check the scheduler's choice of events or the composition of the tables. |
 | [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` and `manualAfterBuild` check local ordering. `untouched`, `lastWriter` and `disjoint` prove file lookup laws, not display order. `fileGrowth`, `repayment` and `retryCost` prove the exact cost of new paths, that repayment cannot increase duration, and that each retry adds a full attempt. |
 | [CityCheckTime](CityCheckTime.tla) and [configuration](CityCheckTime.cfg) | One local build, test and CI run with zero or one retry. `RetryPolicy` excludes retries on build or test breaks and suites without tests. `OnlyByRequest` requires a separate NPC request to reopen a settled run. Concurrent changes may grow main, borrow or repay. `Frozen` and `Requote` check current and future deadlines. `Accounting` and `NoFeedback` check lost time and principal isolation. `Done` assumes fair progress of running attempts, not eventual recovery. The model jumps between phase boundaries; scheduler pauses and reloads are engine concerns. |
 | [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound. `Done` requires both jobs to reach submission under fair coding steps, even if neither PR ever merges. `Isolation` checks that only a matching external merge changes main. That event never changes a developer's state. |
@@ -239,10 +239,10 @@ To reproduce from the checkout root with Lean 4, Node.js 24+ and the
 [verified TLC jar](../CONTRIBUTING.md):
 
 ```sh
-npm run fsm
+npm run statebyte
 lean spec/CityCoding.lean
 (cd spec && for model in CityCoding CityCheckTime; do
   java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model" || exit 1
 done)
-npm run build && node --test test/fsm.test.mjs test/playbooks.test.mjs
+npm run build && node --test test/statebyte.test.mjs test/playbooks.test.mjs
 ```

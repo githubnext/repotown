@@ -24,8 +24,8 @@ Use Node.js 24+. Choose the path that matches the work:
   In a source checkout, [evolve neural NPC behavior](references/neural-npc-evolution.md)
   using validators, grouped traces and paired simulations. See the
   [policy command reference](references/policy.md) for deployment gates and details.
-- **Check a behavior spec:** write a [small JSON state machine](references/fsm.md)
-  or inspect the [machines driving playbooks](references/fsm.md#playbook-machines)
+- **Check a behavior spec:** write a [StateByte JSON machine](references/statebyte.md)
+  or inspect the [machines driving playbooks](references/statebyte.md#playbook-machines)
   and get shortest examples or counterexamples before changing the engine.
 - **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
   to choose a `contributes` point, write a JSON manifest and check it in the game.
