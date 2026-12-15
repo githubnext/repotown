@@ -3,6 +3,53 @@ import { heightOf } from "../src/engine/layout.js";
 import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("an NPC edit raises the same draft's WebGL beams without moving its foundation", async ({ evaluate }) => {
+  const [start, edited] = await evaluate(`(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:640px;height:480px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/growth" }, {
+      game: { seed: 4, economy: false }, motion: false, sound: false, minimap: false
+    });
+    try {
+      await frames2();
+      const issue = v.world.fileIssue({ title: "Add dark mode", assignee: "copilot" });
+      const canvas = v.el.querySelector(".ccity-gl");
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const width = ctx.canvas.width = canvas.clientWidth, height = ctx.canvas.height = canvas.clientHeight;
+      // Selection changes only this mesh in the WebGL canvas, excluding labels and the agent.
+      function pixels(id) {
+        v.select(id);
+        v.snapshot();
+        ctx.drawImage(canvas, 0, 0, width, height);
+        return new Uint32Array(ctx.getImageData(0, 0, width, height).data.buffer);
+      }
+      const samples = [];
+      for (let i = 0; i < 80 && samples.length < 2; i++) {
+        RepoTown.advanceTime(v.debugId, { game: 0.25 });
+        const pr = v.model.entities.find(e => e.closes === issue);
+        if (!pr || pr.size === samples.at(-1)?.size) continue;
+        if (!samples.length) {
+          v.select(pr.id);
+          v.focus(pr.id);
+          v.zoom(110 / v.camera().zoom);
+        }
+        const plain = pixels(null), selected = pixels(pr.id);
+        const changed = (color, j) => color !== selected[j];
+        samples.push({ id: pr.id, branch: pr.branch, state: pr.state, size: pr.size, renderer: v.stats().renderer,
+          top: Math.floor(plain.findIndex(changed) / width), bottom: Math.floor(plain.findLastIndex(changed) / width) });
+      }
+      return samples;
+    } finally { v.destroy(); box.remove(); }
+  })()`);
+  assert.equal(start.renderer, "webgl");
+  assert.equal(start.size, 0);
+  assert.equal(start.state, "draft");
+  assert.deepEqual([edited.id, edited.branch, edited.state], [start.id, start.branch, "draft"]);
+  assert.ok(edited.size > 0 && edited.top >= 0 && edited.top < start.top);
+  assert.equal(edited.bottom, start.bottom);
+});
+
 cityTest("Selection highlights the factory surface without painting the road", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer;

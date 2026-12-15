@@ -90,7 +90,8 @@ function* developer(npc, api) {
   for (;;) {
     const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && (e.checks !== "failure" || e.requireCI === false));
     const ready = floors(api, e => e.stack?.ready);
-    const drafts = floors(api, e => e.state === "draft" && !api.npcs().some(n => n.memory.editing === e.id));
+    const inProgress = new Set(api.npcs().map(n => n.memory.editing));
+    const drafts = floors(api, e => e.state === "draft" && !inProgress.has(e.id));
     const features = api.find({ kind: "feature" });
     let job = null;
     if (blocked.length) job = { pr: api.pick(blocked), act: "review" };
@@ -150,27 +151,24 @@ function* coder(npc, api) {
       }
       if (phase === "build") api.say("Building...", durations.build);
       yield durations[phase];
+      if (!mine() || pr && api.get(pr)?.state !== "draft") {
+        pr = "";
+        break;
+      }
       if (phase === "edit") {
-        delete npc.memory.editing;
-        if (!mine() || api.get(pr)?.state !== "draft" || !api.edit(pr, npc.memory.files)) {
-          pr = "";
-          break;
-        }
+        if (!api.edit(pr, npc.memory.files)) { pr = ""; break; }
         durations.build = (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1) - 2;
       }
     }
+    delete npc.memory.editing;
+    delete npc.memory.phase;
+    npc.memory.coding = false;
     if (pr) {
-      delete npc.memory.phase;
-      npc.memory.coding = false;
-      if (api.get(pr)?.state === "draft") {
-        if (npc.memory.guidance) api.repair(pr);
-        api.markReady(pr); api.say("Ready for review");
-      }
+      if (npc.memory.guidance) api.repair(pr);
+      api.markReady(pr); api.say("Ready for review");
       yield 1.5;
     }
   }
-  delete npc.memory.phase;
-  npc.memory.coding = false;
   yield api.walkTo(HALL);
   api.leave();
 }

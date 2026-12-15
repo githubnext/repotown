@@ -84,9 +84,11 @@ export function validateCoding(job, item) {
     fail("Invalid saved coding phase");
 }
 
+export const linesForRegions = count => count >= 4 ? 650 : count >= 2 ? 180 : 40;
+
 function editFiles(job) {
   const count = job.files.length;
-  job.changedLines += job.action === "repair" ? count : count >= 4 ? 650 : count >= 2 ? 180 : 40;
+  job.changedLines += job.action === "repair" ? count : linesForRegions(count);
   for (const file of job.files) {
     const roll = draw(20, ...job.key, "edit", file.path);
     if (roll < checks.length) file[checks[roll]] = false;

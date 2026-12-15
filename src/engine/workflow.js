@@ -7,7 +7,7 @@ import { COST, DAY, guardrail, createEconomy } from "./economy.js";
 import { QUALITY, SHODDY, sampleHealth } from "./quality.js";
 import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
-import { agentLoop } from "./playbooks/coding.js";
+import { agentLoop, linesForRegions } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
 import { createActions, DEFAULT_ACTIONS, deploysPages } from "./actions.js";
 import { isPages } from "./deployments.js";
@@ -451,7 +451,8 @@ function createRunner(host) {
         to = uid(state, `${agent.id}-pr`);
         const scope = issueScope(issue);
         if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
-        item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open", size: 40, author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
+        item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open",
+          size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
         created++;
@@ -808,7 +809,7 @@ function createRunner(host) {
     edit(state => {
       const row = state.pulls.find(p => p.id === pull.id);
       if (files != null) row.files = files;
-      else row.size += 20 + Math.floor(rng() * 180);
+      else row.size += pull.work?.regions ? linesForRegions(pull.work.regions.length) : 20 + Math.floor(rng() * 180);
     });
     host.emit("pull:edited", { id: pull.id, by, size: host.model.byId.get(pull.id).size });
     return true;
