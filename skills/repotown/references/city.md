@@ -3004,7 +3004,7 @@ code.
   | `dashboards` | Asynchronous. Lists installed dashboards and reports the TownSignal language name, supported schema versions and visualization types. |
   | `dashboardSnapshot` | Asynchronous. Use the [namespaced dashboard ID](contributes.md#dashboards-and-metrics) as `ref` to inspect numerical rows, panel errors and revision metadata. |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
-  | `tile` | [Isolated WebGL sample](contributes.md#preview-before-installing) by building `ref`, `kind` and optional `state`, or draft `tile` view. Returns PNG `dataUrl`, `contribution`, `triangles` and `lines` without changing the viewer. |
+  | `tile` | [Isolated WebGL sample](tiles.md#preview-before-installing) by building `ref`, `kind` and optional `state`, or draft `tile` view. Returns PNG `dataUrl`, `contribution`, `triangles` and `lines` without changing the viewer. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
   | `npc` | One NPC by `ref` (id or person reference), with visited lots, script memory and `playbook` activity when assigned. |
   | `entities` | Buildings (including local playbook tables) and people, by `kind` and `state`, with their lot. |
