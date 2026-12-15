@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { isMain } from "../is-main.mjs";
 import { findChrome, launch } from "./browser.mjs";
@@ -10,17 +10,20 @@ const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [
   level [ID]                 Inspect a lesson design or the active attempt
   fit ID...                  Frame entities and report the camera
   screenshot fit=ID,ID       Frame entities immediately before capture
+  tile [ref | kind=KIND] [state=STATE]   Render one tile as a PNG
+  --tile FILE                Preview a city.tiles view JSON file without installing it
   ui [ref] [action=ext:id]   Resolve prompt and tooltip rules without opening a draft
   offset=N                   Skip N matches in each list; ui also accepts customOnly=true
   --limit N                  Maximum list length (1-500, default 40)
   --game seconds | --wall seconds   Advance a local simulation (0-3600)
-  --out FILE                 Save a screenshot query as a PNG (default: city.png)`;
+  --out FILE                 Save a screenshot or tile PNG (default: city.png or tile.png)`;
 
 export function parseCLI(args) {
   const { values, positionals: [raw, command, ...rest] } = parseArgs({
     args, allowPositionals: true, options: {
       help: { type: "boolean" }, limit: { type: "string", default: "40" },
       wall: { type: "string" }, game: { type: "string" }, out: { type: "string" },
+      tile: { type: "string" },
     },
   });
   if (values.help) return { help: true };
@@ -36,7 +39,9 @@ export function parseCLI(args) {
     advance = values.wall != null ? { wall: seconds } : { game: seconds };
     url.searchParams.set("cityTime", "");
   }
-  return { url: url.href, args: rest, ...cityQuery(rest, limit), advance, out: values.out ?? "city.png" };
+  const tile = rest[1] === "tile";
+  if (values.tile != null && (!tile || !values.tile)) throw new Error("--tile requires a tile query and a JSON file");
+  return { url: url.href, args: rest, ...cityQuery(rest, limit), advance, tileFile: values.tile, out: values.out ?? (tile ? "tile.png" : "city.png") };
 }
 
 const CITY_KEYS = ["kind", "state", "script", "type", "match", "city", "ref"];
@@ -44,7 +49,7 @@ const CITY_KEYS = ["kind", "state", "script", "type", "match", "city", "ref"];
 export function cityQuery(args, limit) {
   const [target = null, what, ...rest] = args;
   if (what == null) return { target, query: null };
-  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, production, ui, levels, level, actions, chat, navigation, fit, screenshot) before ${what}.`);
+  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, production, ui, levels, level, actions, chat, navigation, fit, screenshot, tile) before ${what}.`);
   if (what === "fit") return { target, query: { what, fit: rest } };
   const query = { what, limit };
   for (const arg of rest) {
@@ -95,6 +100,7 @@ export async function inspectCity(send, { target, query, advance }) {
 }
 
 async function run(options) {
+  if (options.tileFile) options.query.tile = JSON.parse(await readFile(options.tileFile, "utf8"));
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
   const browser = launch(chrome, []);
@@ -108,7 +114,7 @@ async function run(options) {
     if (errorText) throw new Error(errorText);
     await loaded;
     const output = await inspectCity(send, options);
-    if (options.query?.what === "screenshot") {
+    if (options.query?.what === "screenshot" || options.query?.what === "tile") {
       const prefix = "data:image/png;base64,";
       if (!output.dataUrl?.startsWith(prefix)) throw new Error("Screenshot unavailable");
       await writeFile(options.out, Buffer.from(output.dataUrl.slice(prefix.length), "base64"));

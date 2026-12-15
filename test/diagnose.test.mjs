@@ -18,6 +18,9 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.deepEqual(city().args, []);
   assert.deepEqual(city("town", "fit", "bug", "#2").query, { what: "fit", fit: ["bug", "#2"] });
   assert.deepEqual(city("town", "screenshot", "fit=bug,#2").query.fit, ["bug", "#2"]);
+  const sample = city("town", "tile", "kind=issue", "state=open", "--tile", "draft.json");
+  assert.deepEqual([sample.query, sample.tileFile, sample.out], [{ what: "tile", kind: "issue", state: "open", limit: 40 }, "draft.json", "tile.png"]);
+  assert.throws(() => city("town", "screenshot", "--tile", "draft.json"), /--tile/);
   const timed = city("town", "screenshot", "--game", "1.25");
   assert.deepEqual(timed.advance, { game: 1.25 });
   assert.ok(new URL(timed.url).searchParams.has("cityTime"));
@@ -223,6 +226,52 @@ test("a read-only observer can replay keyboard and guide navigation between poll
   assert.equal(tail.total, 100);
   assert.equal(tail.oldest, tail.navigationStep - 99);
   assert.equal(tail.items[0].seq, tail.navigationStep - 1);
+});
+
+test("tile diagnostics preview drafts without installation and follow scoped overrides, reload and disposal", browserOptions, async t => {
+  const { send, js, navigate } = await page(t);
+  await mockWebMcp(send);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await navigate("/public/?demo&cityTime");
+  const options = parseCLI(["http://localhost/", "city", "town", "tile", "kind=deployment"]);
+  assert.ok("args" in options);
+  const sample = await inspectCity(send, options);
+  assert.equal(sample.contribution, "repotown.tiles:deployment");
+  assert.match(sample.dataUrl, /^data:image\/png;base64,/);
+  const result = await js(async ({ webMcpTools, town, RepoTown }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const item = v.model.entities.find(e => e.kind === "issue" && e.state === "open");
+    v.fitEntities([item.id]);
+    const read = args => webMcpTools.get("repotown_city_query").execute({ what: "tile", ...args });
+    const ref = item.id, original = await read({ ref }), before = v.snapshot(), camera = v.camera(), frame = v.world.frame;
+    const view = { kind: "issue", ref, state: "open", draws: [{ mode: "TRIANGLES", tone: "accent", vertices: [
+      -0.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+       0.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+       0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1,
+    ] }] };
+    const preview = await read({ ref, tile: view });
+    const isolated = before === v.snapshot() && frame === v.world.frame && JSON.stringify(camera) === JSON.stringify(v.camera()) &&
+      !RepoTown.query("town", { what: "ui", customOnly: true, match: "city.tiles" }).contributions.total;
+    const manifest = (id, view) => ({ version: 1, id, contributes: [{ point: "city.tiles", id: "plot", view }] });
+    const first = v.ui.install(manifest("first", view));
+    const changed = v.snapshot(), installed = await read({ ref });
+    const unscoped = await read({ kind: "issue", state: "open" });
+    const second = v.ui.install(manifest("second", { ...view, draws: [{ ...view.draws[0], tone: "info" }] }));
+    const override = await read({ ref });
+    let rejected = false;
+    try { second.reload(manifest("second", { ...view, draws: [] })); } catch (err) { rejected = err instanceof TypeError; }
+    const retained = (await read({ ref })).dataUrl === override.dataUrl;
+    second.reload(manifest("second", { ...view, state: "closed" }));
+    const revealed = (await read({ ref })).contribution;
+    second.dispose(); first.dispose();
+    return { isolated, changed: before !== changed, sample: preview.triangles === 1 && preview.dataUrl === installed.dataUrl &&
+      preview.dataUrl !== original.dataUrl && override.dataUrl !== preview.dataUrl, unscoped: unscoped.contribution,
+      rejected, retained, revealed, restored: v.snapshot() === before && (await read({ ref })).dataUrl === original.dataUrl };
+  });
+  assert.deepEqual(result, { isolated: true, changed: true, sample: true, unscoped: "repotown.tiles:issue",
+    rejected: true, retained: true, revealed: "first:plot", restored: true });
+  await assert.rejects(js(({ RepoTown }) => RepoTown.query("town", { what: "tile", tile: { kind: "issue", draws: [] } })), /draws/);
 });
 
 test("UI queries discover custom owners and page each filtered list without known IDs", browserOptions, async t => {

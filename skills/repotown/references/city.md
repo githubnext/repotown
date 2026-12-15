@@ -2342,6 +2342,7 @@ Pass an `extensions` array to `RepoTown.view`, `RepoTown.mount` or a standalone
 buttons and the built-in `legend`, `ticker` and `minimap` in the footer), `alerts`
 (a `badge` below the vital signs), `legend.items` (rows in the bottom-left
 Legend), [`lots`](contributes.md#theme-lots) (district terrain and vacant-lot scenery),
+[`city.tiles`](contributes.md#design-a-tile) (building, scenery and terrain geometry),
 `minimap.layers` (a [picker or query](#minimap-layers) under
 `layer` instead of `widget`), `inspector.sections` (item details),
 [`tooltip.fields`](contributes.md#add-a-tooltip-field) (hover and keyboard facts),
@@ -2716,8 +2717,8 @@ points to the second contribution's conditional binding. A failed reload
 leaves the previous version active. Startup skips rejected manifests and
 logs the reason. One worker serves all viewers with separate plans, one
 in-flight update per viewer, deduplicated subscriptions and changed values
-only. Limits per viewer, **including the bundled HUD, French pack, source browser and brands**: 66 extensions,
-2,048 nodes (widgets, translated messages, legend items, up to 16 actions, 45 picker views, 32 city layers, 32 minimap layers
+only. Limits per viewer, **including all bundled extensions and tiles**: 66 extensions,
+2,048 nodes (widgets, translated messages, legend items, tile declarations, up to 16 actions, 45 picker views, 32 city layers, 32 minimap layers
 and 64 brand ids) and 4,096 binding references.
 Each manifest allows 1,024 contributions,
 24,000 JSON values, depth 16 and strings up to 512 characters except for brand paths. Aggregates
@@ -3003,6 +3004,7 @@ code.
   | `dashboards` | Asynchronous. Lists installed dashboards and reports the TownSignal language name, supported schema versions and visualization types. |
   | `dashboardSnapshot` | Asynchronous. Use the [namespaced dashboard ID](contributes.md#dashboards-and-metrics) as `ref` to inspect numerical rows, panel errors and revision metadata. |
   | `screenshot` | `{ city, time, frame, dataUrl }` with a PNG of the current map and labels, without advancing the simulation or including game controls. |
+  | `tile` | [Isolated WebGL sample](contributes.md#preview-before-installing) by building `ref`, `kind` and optional `state`, or draft `tile` view. Returns PNG `dataUrl`, `contribution`, `triangles` and `lines` without changing the viewer. |
   | `npcs` | NPCs with script, position, lot, target, seat, speech and error. `state` is `walking`, `seated`, `idle` or `error`. |
   | `npc` | One NPC by `ref` (id or person reference), with visited lots, script memory and `playbook` activity when assigned. |
   | `entities` | Buildings (including local playbook tables) and people, by `kind` and `state`, with their lot. |
@@ -3112,6 +3114,7 @@ Each command opens a fresh page, not an existing browser session:
 ```sh
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town entities kind=pull
+node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town tile kind=deployment --out airport.png
 node src/runtime/diagnose.mjs http://127.0.0.1:4329/ city town ui customOnly=true offset=0 --limit 50
 node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town fit bug fix
 node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town screenshot fit=bug,fix --game 2 --out city.png
@@ -3214,9 +3217,9 @@ follows common sim-game patterns:
   - `playbook:enabled`, `playbook:disabled`, `playbook:claimed`,
     `playbook:completed`, `playbook:cancelled`, `playbook:checks`,
     `playbook:merged` and `playbook:blocked` for [NPC playbooks](#npc-playbooks)
-- **Data-driven content.** Maps are ASCII grids. Building kinds are prefabs in
-  the renderer's registry (`src/engine/render/buildings.js`), with a static
-  structure and per-frame effects.
+- **Data-driven content.** Maps are ASCII grids. The [tile registry](contributes.md#design-a-tile)
+  in `src/engine/ui/tiles.json` selects indexed meshes, procedural structures
+  and optional per-frame effects through `city.tiles`.
 
 Each step does the following, in order:
 
@@ -4161,7 +4164,7 @@ fails when a required output is missing or stale.
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
 | `debt.js` | Work quotes, regional debt and feature balances, merge journal and forecasts |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
-| `render/` | Theme tokens, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
+| `render/` | Theme tokens, tile compiler and preview, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
 | `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |
 | `net/rpc.js` | gRPC-style unary and server-streaming calls over a port, status codes and credits |
 | `net/store.js` | Row keys, ops and merge patch shared by server and client |

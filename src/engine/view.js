@@ -24,9 +24,12 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale } from "./render/mesh.js";
-import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
-import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
+import { buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale } from "./render/mesh.js";
+import { SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
+import { program, meshProgram } from "./render/webgl.js";
+import { releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
+import { terrainContext, tileResolver } from "./render/tiles.js";
+import { tileSample } from "./render/tile-sample.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
@@ -432,6 +435,7 @@ function view(container, input, options = {}, surface = {}) {
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
   let lotStyles = new Map();
+  let tileFor;
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
@@ -602,23 +606,12 @@ function view(container, input, options = {}, surface = {}) {
   };
   const buildingRanges = new Map();
   let spriteData = new Float32Array(6 * 6 * 64), spriteCount = 0;
-  function compile(type, source) {
-    const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail(`shader: ${gl.getShaderInfoLog(s)}`);
-    return s;
-  }
-  function program(vs, fs, attributes, uniforms) {
-    const p = gl.createProgram();
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail(`program: ${gl.getProgramInfoLog(p)}`);
-    return { p, a: Object.fromEntries(attributes.map(n => [n, gl.getAttribLocation(p, n)])), u: Object.fromEntries(uniforms.map(n => [n, gl.getUniformLocation(p, n)])) };
-  }
   function initGL() {
     try { gl = canvas.getContext("webgl", { antialias: !surface.lowPower, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl"); }
     catch { gl = null; }
     if (!gl || gl.isContextLost() || options.renderer === "none") { gl = null; return false; }
-    prog = program(VERTEX, FRAGMENT, ["aPos", "aNor", "aCol", "aGlow", "aBorn"], ["uMVP", "uLight", "uNight", "uNightTint", "uLamp", "uWaterLight", "uTime", "uGhost", "uHighlight"]);
-    sprite = program(SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex", "uGhost"]);
+    prog = meshProgram(gl);
+    sprite = program(gl, SPRITE_VERTEX, SPRITE_FRAGMENT, ["aPos", "aUV", "aAlpha"], ["uMVP", "uTex", "uGhost"]);
     glBuffers = { staticSolid: gl.createBuffer(), staticAlpha: gl.createBuffer(), staticLines: gl.createBuffer(), dyn: gl.createBuffer(), sprites: gl.createBuffer() };
     atlasTexture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
@@ -964,15 +957,13 @@ function view(container, input, options = {}, surface = {}) {
     const dash = c(mix(T.road, T.fg, 0.2));
     for (let k = minBx; k <= maxBx + 1; k++) for (let z = e.z0; z < e.z1; z += 0.5) if (Math.abs(((z - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, roadAt(k) - 0.025, z, roadAt(k) + 0.025, z + 0.22, 0.004, dash, ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) for (let x = e.x0; x < e.x1; x += 0.5) if (Math.abs(((x - roadAt(0)) % PITCH + PITCH) % PITCH) > 0.6) flat(staticSolid, x, roadAt(k) - 0.025, x + 0.22, roadAt(k) + 0.025, 0.004, dash, ALWAYS);
-    // Parks: every free lot in the map gets a lawn, trees, a meadow, a garden or a parking lot, so the city reads as a
-    // planned grid. Map terrain blocks are never built on: water and plazas fill the whole block, while park blocks
-    // are always wooded.
-    const lotCtx = { T, solid: staticSolid, c, born: ALWAYS };
+    // Water and plazas fill a block. Parks and unzoned land draw one tile per lot.
+    const lotCtx = terrainContext({ T, solid: staticSolid, alpha: staticAlpha, lines: staticLines, c, stateColor,
+      born: ALWAYS, openStyle: lotStyles.get("open") }, tileFor);
     if (plan.river) drawRiver(lotCtx, plan.river, !!islands);
     // Continue the shore road under routes to berths that extend past the town grid.
     if (plan.river && plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     if (plan.river && plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
-    const ground = { water: c(mix(T.road, T.info, 0.18), 1, WATER), plaza: c(mix(T.road, T.fg, 0.065)) };
     const post = c(T.roof), bulb = c(T.building, 1, -1), pool = c(T.road, 1, -0.32), edge = c(T.road);
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
@@ -989,18 +980,19 @@ function view(container, input, options = {}, surface = {}) {
           }
         }
       }
+      lotCtx.c = c;
       if (block?.kind === "hall") {
-        if (track) { mark(staticSolid, HALL); mark(staticAlpha, HALL); }
-        flat(staticSolid, -1, -1, 1, 1, 0.003, ground.plaza, ALWAYS);
+        if (track) { mark(staticSolid, HALL); mark(staticAlpha, HALL); mark(staticLines, HALL); }
+        lotCtx.tile("plaza", 0, 0);
         if (islands && local) {
           ring(staticSolid, 0, 0, 1.3, 1.46, 0.01, 0.02, c(T.accent, 1, 1), ALWAYS, 48);
           ring(staticAlpha, 0, 0, 0.9, 1.3, 0.01, 0.015, c(T.accent, 0.18, 1), ALWAYS, 48);
         }
-        if (track) { mark(staticSolid, null); mark(staticAlpha, null); }
+        if (track) { mark(staticSolid, null); mark(staticAlpha, null); mark(staticLines, null); }
         continue;
       }
-      if (ground[terrain]) { flat(staticSolid, PITCH * bx - 1, PITCH * bz - 1, PITCH * bx + 1, PITCH * bz + 1, 0.003, ground[terrain], ALWAYS); continue; }
-      const style = lotStyles.get(block?.kind ?? "open");
+      if (terrain === "water" || terrain === "plaza") { lotCtx.tile(terrain, PITCH * bx, PITCH * bz); continue; }
+      const style = lotStyles.get(block?.kind);
       for (let slot = 0; slot < 4; slot++) {
         if (plan.lots.get(block?.slots[slot])?.airport) continue;
         const x = PITCH * bx + (slot % 2) - 0.5, z = PITCH * bz + (slot >> 1) - 0.5;
@@ -1009,7 +1001,7 @@ function view(container, input, options = {}, surface = {}) {
         if (local && townLayer) lotCtx.c = townLayer.color(block?.slots[slot], T);
         const owner = track && block?.slots[slot];
         if (owner) mark(staticSolid, owner);
-        if (terrain === "park") drawFreeLot(lotCtx, x, z, 0.5, "trees");
+        if (!block) lotCtx.tile(terrain ?? "open", x, z, r);
         else if (style) drawDistrictLot(lotCtx, style, x, z, r, !!block?.slots[slot]);
         else drawFreeLot(lotCtx, x, z, r);
         if (owner) mark(staticSolid, null);
@@ -1021,8 +1013,9 @@ function view(container, input, options = {}, surface = {}) {
       if (!lot) continue;
       const color = local && townLayer ? townLayer.color(entity.id, T) : c;
       const start = staticSolid.count;
-      if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); }
-      STRUCTURES[entity.kind]?.({ T, solid: staticSolid, lines: staticLines, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); mark(staticAlpha, entity.id); }
+      tileFor(entity).draw({ T, solid: staticSolid, lines: staticLines, alpha: staticAlpha, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      if (track) mark(staticAlpha, null);
       if (local && staticSolid.count > start) buildingRanges.set(entity.id, { start, end: staticSolid.count });
       // A fully lit, opaque key above the roof stays legible even at zero tint
       // or when the layer and the underlying building have the same color.
@@ -1077,7 +1070,7 @@ function view(container, input, options = {}, surface = {}) {
           if (!islands.overview && sign && e.kind !== "agent") {
             neighbor.sprite(ATLAS_SLOTS.indexOf(sign), lot.x + signShift(e), signHeight(e, lot), lot.z, Math.max(0.2, 9 / camera.k), ALWAYS);
           }
-          EFFECTS[e.kind]?.(neighbor, e, lot, ALWAYS);
+          tileFor(e).effect?.(neighbor, e, lot, ALWAYS);
         }
         neighbor.c = c;
         drawResidents(neighbor, viewer.world, viewer.model, false);
@@ -1108,7 +1101,7 @@ function view(container, input, options = {}, surface = {}) {
         } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
       }
       fx.c = townLayer ? townLayer.color(e.id, T) : baseColor;
-      EFFECTS[e.kind]?.(fx, e, lot, t0);
+      tileFor(e).effect?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
         const p = clamp((clock() - f) / 1.4, 0, 1);
@@ -1235,14 +1228,6 @@ function view(container, input, options = {}, surface = {}) {
 
   // ----- drawing -----
   let triangles = 0;
-  function bindMesh() {
-    const F = 4, a = prog.a;
-    gl.enableVertexAttribArray(a.aPos); gl.vertexAttribPointer(a.aPos, 3, gl.FLOAT, false, STRIDE * F, 0);
-    gl.enableVertexAttribArray(a.aNor); gl.vertexAttribPointer(a.aNor, 3, gl.FLOAT, false, STRIDE * F, 3 * F);
-    gl.enableVertexAttribArray(a.aCol); gl.vertexAttribPointer(a.aCol, 4, gl.FLOAT, false, STRIDE * F, 6 * F);
-    gl.enableVertexAttribArray(a.aGlow); gl.vertexAttribPointer(a.aGlow, 1, gl.FLOAT, false, STRIDE * F, 10 * F);
-    gl.enableVertexAttribArray(a.aBorn); gl.vertexAttribPointer(a.aBorn, 1, gl.FLOAT, false, STRIDE * F, 11 * F);
-  }
   let staticDirty = true;
   function uploadStatic() {
     for (const [name, buf] of Object.entries({ staticSolid, staticAlpha, staticLines })) {
@@ -1345,20 +1330,13 @@ function view(container, input, options = {}, surface = {}) {
       const sky = strength ? mix(background, Array(3).fill(dot(background, [0.2126, 0.7152, 0.0722])), strength) : background;
       gl.clearColor(sky[0], sky[1], sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const mvp = matrix(b);
-      gl.useProgram(prog.p);
-      gl.uniformMatrix4fv(prog.u.uMVP, false, mvp);
-      const L = [-0.42, 0.82, 0.38], ll = Math.hypot(...L); gl.uniform3f(prog.u.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
-      gl.uniform1f(prog.u.uNight, night);
-      gl.uniform3fv(prog.u.uNightTint, layered() ? [-0.05, -0.05, -0.05] : [-0.14, -0.04, 0.14]);
-      gl.uniform1f(prog.u.uWaterLight, waterLight);
-      gl.uniform3fv(prog.u.uLamp, baseColor(mix(theme.run, [1, 1, 1], 0.35)).slice(0, 3));
-      gl.uniform1f(prog.u.uTime, now);
+      prog.use(mvp, now, night, layered(), baseColor(mix(theme.run, [1, 1, 1], 0.35)).slice(0, 3));
       gl.disable(gl.BLEND); gl.depthMask(true);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); bindMesh();
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); prog.bind();
       const range = !islands?.overview && buildingRanges.get(glow?.id ?? highlightedSelection());
       drawBuffer(staticSolid, gl.TRIANGLES, range, glow && glow.id !== selected && !still ? 1 - glow.p : 1);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticLines); bindMesh(); drawBuffer(staticLines, gl.LINES);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynSolid.view(), gl.DYNAMIC_DRAW); bindMesh(); drawBuffer(dynSolid);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticLines); prog.bind(); drawBuffer(staticLines, gl.LINES);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynSolid.view(), gl.DYNAMIC_DRAW); prog.bind(); drawBuffer(dynSolid);
       if (spriteCount) {
         gl.enable(gl.BLEND);
         gl.useProgram(sprite.p); gl.uniformMatrix4fv(sprite.u.uMVP, false, mvp);
@@ -1372,8 +1350,8 @@ function view(container, input, options = {}, surface = {}) {
         gl.useProgram(prog.p);
       }
       gl.enable(gl.BLEND); gl.depthMask(false);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticAlpha); bindMesh(); drawBuffer(staticAlpha);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynAlpha.view(), gl.DYNAMIC_DRAW); bindMesh(); drawBuffer(dynAlpha);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticAlpha); prog.bind(); drawBuffer(staticAlpha);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynAlpha.view(), gl.DYNAMIC_DRAW); prog.bind(); drawBuffer(dynAlpha);
       gl.depthMask(true);
       triangles = (staticSolid.count + staticAlpha.count + dynSolid.count + dynAlpha.count + spriteCount) / 3;
     }
@@ -3295,6 +3273,7 @@ function view(container, input, options = {}, surface = {}) {
       if (list.childElementCount) refreshBuildings();
     },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
+    tilesChanged(tiles) { tileFor = tileResolver(tiles); staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     dialogId: `repotown-city-dashboard-${tooltipId}`, request: hud.analytics, beforeSnapshot: feedAnalytics });
@@ -3684,6 +3663,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
+    tile: q => tileSample({ doc, model, plan, tileFor, openStyle: lotStyles.get("open"), T: theme ?? readTheme(), basis: basis() }, q),
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?
       hud.settleAnalytics().then(() => feedAnalytics(true)).then(() => hud.analytics(message)) : hud.analytics(message) });
   let players = null;
