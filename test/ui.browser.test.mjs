@@ -1988,7 +1988,7 @@ cityTest("players merge an approved PR once its required checks pass", async ({ 
 });
 
 cityTest("an issue's Development links open the pull requests that will close it", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(({ town, document }) => {
+  assert.deepEqual(await evaluate(({ town }) => {
     const v = town.viewer;
     v.update({ name: "sample/test", issues: [{ id: "i", number: 1, title: "Repair the clock" }],
       pulls: [{ id: "p", number: 2, title: "Fix the clock", closes: "i" }] });
