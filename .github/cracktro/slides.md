@@ -1664,7 +1664,7 @@ ranked: 2026-12-15
 why: The sequence lands on a filter with no visible effect; JSON replaces the counter and alert.
 fix: “Fix the last red check and watch the alert disappear” — compare before and after at the same town position.
 
-### Map and street extensions paint, rank and connect the same town in new ways {#ext-map}
+### Map layers expose what's holding up v2.0 {#ext-map}
 
 #### Notes
 
@@ -1672,48 +1672,65 @@ illustrative
 
 #### Summary
 
-A synthetic town, demo/release-train, holds an epic issue with three sub-issues chained by blockers. Four open or draft pull requests close them: one failing checks with health 42 and 620 lines, one with changes requested, one draft and one approved. There is also a merged pull request, a failing CI run, a running release-notes agent, a release candidate and an outdated dependency. Two variants share the data and seed. Without shows the built-in Map and streets; With extension adds one manifest, chosen by the tab. World buttons change the synthetic data in the running town, and switching variants reloads the same changed data.
+A synthetic town, demo/release-train, holds epic #1 (Ship v2.0, release candidate v2.0.0-rc.1) with sub-issues #2, #3 and #4 chained by blockers. Open PR #6, Settings store adapter, closes #2; its checks have failed and its review is pending. The slide adds extension manifests to that town and follows a single story: which work holds up the release, and why.
 
-minimap.layers adds two Map layers written in SQL. Review state maps review decisions to theme tones, sets town levels so approved work paints brightest, and explains them in a legend. PR size reads lines changed on the colour-blind-safe Cividis scale from 0 to 800. Apply layer to town paints the same reading on the lots; Data lists every reading in words. minimap.attention replaces the Attention rule list: failing checks and failed runs stay red with a release reason, poor health becomes a warning with its score, outdated dependencies become information, and low health alone no longer flags. city.layers adds four street layers: blockers plus parent issues as one Release path, closing pull requests, explicit connections from two pull requests to the release, and agent work. Each appears as a checkbox in the town's Layers panel, reports its wire count, and selecting a building dims unrelated wires. city.bars replaces health bars on pull requests with review load against a 400-line budget and hides bars on merged pull requests; the Buildings list reads each bar as a percentage. lots.actions renames, re-icons and reorders the empty-lot build menu, including an "about" label for the selected building; the host still chooses eligible actions and runs them.
+The side panel builds the release path from the town's data before the town loads, reading from the release down to its cause and revealing one row per step: epic #1 opens alone; the chain appears with the path (#1 waits on #4, #4 is blocked by #3, #3 by #2, the first blocker); and PR #6, which closes #2, appears last. Four steps follow the same path in the running town. The town opens on its built-in streets with the Release path off. Light the path turns on the Release path street layer (city.layers relations blocks plus parent), selects the epic and reports its wire count; unrelated wires dim. Find the blocker selects #2, the first issue in the chain. See what holds it adds the Shipping PRs layer (closes) and selects PR #6, reading its checks and review from the running town. Read the reason opens the Map's Attention layer, whose rules a second manifest replaces through minimap.attention, and shows the reason it gives for PR #6: Checks failed: fix before the release. The checks stay red until someone or a configured workflow acts; the layer only changes what the town draws and how it explains it.
+
+An optional disclosure shows the two manifests and keeps the other map points: Compare without extensions reloads the same data and seed with built-in streets only, Review state and PR size switch to SQL Map layers (PR size uses the colour-blind-safe Cividis scale), and Build menu opens the relabelled lots.actions menu. Bars over buildings are still replaced by city.bars in the running town.
 
 Gaps:
-- The viewer has no API for the Map's Apply layer to town checkbox; the deck clicks the Map's own control.
 - Street layer checkboxes have no viewer API; the deck toggles the Layers panel inputs.
+- Attention reasons have no viewer API; the deck opens the Map's own data list and reads it.
 - lots.actions can relabel and reorder but not hide a built-in choice or add a new kind of building.
 
 #### Keywords
 
-extensions, contributes, minimap.layers, Map, layer, SQL, legend, town levels, tint, Apply layer to town, Data, Cividis, palette, accessible color, minimap.attention, Attention, rules, reason, city.layers, Layers, relations, blocks, parent, closes, for, connections, wires, city.bars, bars, bands, Buildings list, lots.actions, build menu, empty lot, release
+extensions, contributes, city.layers, street layer, Release path, wires, blocks, parent, closes, Shipping PRs, epic, sub-issue, blocker, release, v2.0.0-rc.1, pull request, failing checks, minimap.attention, Attention, reason, Map, minimap.layers, Cividis, city.bars, lots.actions, build menu
 
 #### Captions
 
-- The previous slide changed the HUD. What can an extension do to the map itself?
-- Add Map layers from a query. Here review decisions get their own colours and a legend, and pull request size uses a scale that works for colour-blind players. Apply it to the town and the buildings light up the same way.
-- Can it change what counts as urgent?
-- Yes. One rule list replaces Attention. For this release, failing checks and a failed pipeline say why they block the release, poor health is a warning, and an outdated dependency can wait.
-- And relationships between work?
-- Street layers draw them as wires: the chain of blockers up to the epic, the pull requests that close each issue, and the work bound for the release candidate. Select an issue and the rest fade.
-- What about bars over buildings and the empty lots?
-- Bars can show review load instead of health and skip merged work. The build menu on an empty lot can speak the release team's language and put planning first.
+- The previous slide put live facts in the HUD. Here, version two is waiting on something. Can an extension change the map to show what?
+- Yes. A manifest adds a Release path street layer. Same town, same data: switch it on, select the epic, and its chain of blockers lights up as wires on the roads.
+- Where does the chain start?
+- Walk it down: the epic waits on four, four is blocked by three, three by two. Issue two is first; nothing downstream can finish before it.
+- So what's holding issue two?
+- Pull request six closes it, and its checks have failed. The layer doesn't fix that; the checks stay red until someone acts.
+- Does the town say why it matters?
+- A second manifest rewrites Attention: open the Map and PR six reads "Checks failed: fix before the release". Next, extensions surface triage facts.
+
+#### Steps
+
+- Light the path: turn the Release path layer on and select epic #1; the panel reports its wire count and unrelated wires dim.
+- Find the blocker: select #2, the first issue in the chain.
+- See what holds it: add the Shipping PRs layer and select PR #6, reading its checks and review from the running town.
+- Read the reason: open the Map's Attention layer and show the manifest's reason for PR #6.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/release-train: epic #1 with sub-issues #2, #3, #4 chained by blockers; PRs #6 (failing, health 42, 620 lines), #7 (changes requested, 340 lines), #8 (draft, 90 lines), #9 (approved, 4 lines) closing them; merged PR #10; failing CI run; running release-notes agent; release candidate v2.0.0-rc.1; outdated dependency. Variants: Without and With extension (one manifest per tab)."},
-  {"type":"table","caption":"Contribution points shown on this slide","columns":["Point","What the With town adds","Interaction","Status"],"rows":[
-    ["minimap.layers","Review state layer (tones, town levels, legend) and PR size layer (Cividis 0-800, legend)","Switch layers; Apply layer to town; read Data; approve or split a PR","implemented"],
-    ["minimap.attention","Release rules: failing PR and run (fail), poor health (warn), outdated (info), each with a reason","Read Attention reasons; fail or fix checks; repair a PR","implemented"],
-    ["city.layers","Release path (blocks + parent), Shipping PRs (closes), Bound for v2.0.0 (connections), Agent work (for)","Toggle each layer; select a building to dim the rest; open Layers","implemented"],
-    ["city.bars","PR bars show size over a 400-line budget (bands at 50% and 100%); merged PRs show none","Read bar percentages; split a PR; repair a PR","implemented"],
-    ["lots.actions","Plan release work, Ask Copilot to help ship, Automate a release chore, in that order","Open the build menu, also about issue #1","implemented"]]},
-  {"type":"table","caption":"Attention reasons in the starting town","columns":["Building","Without (built-in rules)","With extension"],"rows":[
-    ["PR #6 Settings store adapter","Checks failed","Blocks the release: checks failed"],
-    ["PR #7 Offline edit queue","Needs approval","not flagged"],
-    ["CI run","Failed","Release pipeline failed: read the logs"],
-    ["demo/storage-kit","Outdated","Outdated: upgrade after the release"]]},
-  {"type":"code","text":"{\"version\":1,\"id\":\"demo.release-paths\",\"contributes\":[{\"id\":\"path\",\"point\":\"city.layers\",\"layer\":{\"name\":\"Release path\",\"tone\":\"warn\",\"enabled\":true,\"relations\":[\"blocks\",\"parent\"]}},{\"id\":\"shipping\",\"point\":\"city.layers\",\"layer\":{\"name\":\"Shipping PRs\",\"tone\":\"ok\",\"enabled\":true,\"relations\":[\"closes\"]}},{\"id\":\"candidate\",\"point\":\"city.layers\",\"layer\":{\"name\":\"Bound for v2.0.0\",\"tone\":\"info\",\"enabled\":false,\"connections\":[{\"from\":\"#9\",\"to\":\"rel\"},{\"from\":\"#10\",\"to\":\"rel\"}]}},{\"id\":\"agents\",\"point\":\"city.layers\",\"layer\":{\"name\":\"Agent work\",\"tone\":\"agent\",\"enabled\":false,\"relations\":[\"for\"]}}]}"}
+  {"type":"text","text":"Synthetic town demo/release-train: epic #1 Ship v2.0 (release candidate v2.0.0-rc.1) with sub-issues #2, #3, #4 chained by blockers. Open PR #6, Settings store adapter, closes #2 with failed checks and a pending review. One manifest adds street layers and another adds release Attention rules; the steps follow the path down from the epic to its first blocker and the pull request holding it."},
+  {"type":"table","caption":"Release path drawn on the slide, revealed top to bottom","columns":["From","Relation","To","State"],"rows":[
+    ["#1 Ship v2.0","waits on","#4 Write the v2.0 upgrade guide","blocked by #3"],
+    ["#4 Write the v2.0 upgrade guide","blocked by","#3 Sync offline edits","blocked by #2"],
+    ["#3 Sync offline edits","blocked by","#2 Move settings to the new store","first blocker"],
+    ["#2 Move settings to the new store","closed by","PR #6 Settings store adapter","checks failed"]]},
+  {"type":"table","caption":"Steps","columns":["Step","Town action","Reading"],"rows":[
+    ["Light the path","Release path layer on (off at first); select epic #1","Release path wire count; unrelated wires dim"],
+    ["Find the blocker","Select #2","First issue in the chain"],
+    ["See what holds it","Shipping PRs layer on; select PR #6","Checks, review and health from the running town"],
+    ["Read the reason","Open the Map's Attention layer","Checks failed: fix before the release"]]},
+  {"type":"code","text":"{\"version\":1,\"id\":\"demo.release-paths\",\"contributes\":[{\"id\":\"path\",\"point\":\"city.layers\",\"layer\":{\"name\":\"Release path\",\"tone\":\"warn\",\"enabled\":true,\"relations\":[\"blocks\",\"parent\"]}},{\"id\":\"shipping\",\"point\":\"city.layers\",\"layer\":{\"name\":\"Shipping PRs\",\"tone\":\"ok\",\"enabled\":true,\"relations\":[\"closes\"]}}]}"}
 ]
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, reveal
+techniques: flow-diagram, map
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, annotation, direct-labels
 
 #### Evidence
 

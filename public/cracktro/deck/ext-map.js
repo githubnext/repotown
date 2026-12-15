@@ -1,27 +1,55 @@
 window.CracktroDeck.slide({
   id: "ext-map",
   css: `
-    .rt.rt-narrow.s-ext-map .rt-body { grid-template-columns: 720px 1fr; }
+    .rt.rt-narrow.s-ext-map .rt-body { grid-template-columns: 600px 1fr; }
     .s-ext-map .rt-side { gap: 12px; min-height: 0; }
+    /* The steps drive this town, so its Play/Reset/Open toolbar is removed; clicking the town still plays it. */
+    .s-ext-map .rt-town > .rt-bar { display: none; }
+    .s-ext-map .rt-town.rt-has-hint { grid-template-rows: minmax(0, 1fr) auto; }
     .s-ext-map [hidden] { display: none !important; }
+    .s-ext-map .s-xm-head { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--rt-muted); font: 600 18px/1.2 var(--sans); }
+    .s-ext-map .rt-tag.illustrative { color: var(--rt-yellow); text-transform: uppercase; font: 700 15px/1.2 var(--mono); padding: 3px 10px; }
+    .s-ext-map .s-xm-path { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+    .s-ext-map .s-xm-node { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 10px; padding: 7px 12px;
+      border: 2px solid var(--rt-line); border-radius: 10px; background: var(--rt-panel); transition: opacity .3s, border-color .3s; }
+    .s-ext-map .s-xm-node b { font: 700 20px/1.1 var(--mono); color: var(--rt-fg); }
+    .s-ext-map .s-xm-node span { font: 400 19px/1.2 var(--sans); color: var(--rt-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .s-ext-map .s-xm-node em { font: 600 16px/1.2 var(--mono); font-style: normal; color: var(--rt-muted); white-space: nowrap; }
+    .s-ext-map .s-xm-node.fail { border-color: var(--rt-red); }
+    .s-ext-map .s-xm-node.fail em { color: var(--rt-red); }
+    .s-ext-map .s-xm-node.goal { border-style: dashed; }
+    .s-ext-map .s-xm-node.blocker em { color: var(--rt-yellow); }
+    .s-ext-map .s-xm-path[data-step]:not([data-step="0"]) .s-xm-node:not(.on) { opacity: .5; }
+    .s-ext-map .s-xm-node.on { border-color: var(--rt-accent, var(--rt-purple)); box-shadow: inset 6px 0 0 var(--rt-accent, var(--rt-purple)); }
+    .s-ext-map .s-xm-node.on.fail { border-color: var(--rt-red); box-shadow: inset 6px 0 0 var(--rt-red); }
+    .s-ext-map .s-xm-link { margin: 0 0 0 34px; padding: 2px 0 2px 18px; border-left: 3px dashed var(--rt-yellow); color: var(--rt-muted); font: 500 16px/1.2 var(--mono); }
+    .s-ext-map .s-xm-why { margin: 6px 0 0; min-height: 36px; padding: 6px 10px; border-left: 4px solid var(--rt-red); color: var(--rt-fg); font: 600 18px/1.3 var(--sans); }
+    .s-ext-map .s-xm-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .s-ext-map .s-xm-steps .rt-card { padding: 8px 10px; text-align: left; font: inherit; color: var(--rt-fg); }
+    .s-ext-map .s-xm-steps .rt-card b { font: 700 18px/1.15 var(--sans); }
+    .s-ext-map .s-xm-steps .rt-card small { font: 400 15px/1.2 var(--mono); color: var(--rt-muted); }
+    .s-ext-map .s-xm-out { margin: 0; min-height: 2.6em; padding: 8px 10px; border-radius: 8px; background: var(--rt-panel); border-left: 4px solid var(--rt-muted);
+      color: var(--rt-fg); font: 400 18px/1.35 var(--sans); overflow-wrap: anywhere; white-space: pre-line; }
+    .s-ext-map .s-xm-out.ok { border-left-color: var(--rt-green); }
+    .s-ext-map .s-xm-out.bad { border-left-color: var(--rt-red); }
+    .s-ext-map details { color: var(--rt-muted); font: 400 18px/1.35 var(--sans); }
+    .s-ext-map details summary { cursor: pointer; font-weight: 600; }
+    .s-ext-map .rt-side { position: relative; }
+    /* The optional detail opens over the side column, so it never pushes the path off the stage. */
+    .s-ext-map details[open] { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px;
+      padding: 12px; border: 2px solid var(--rt-line); border-radius: 10px; background: var(--rt-panel); }
+    .s-ext-map details .rt-code { min-height: 0; margin: 0; overflow: auto; font-size: 15px; }
     .s-ext-map .s-xm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .s-ext-map .s-xm-row .rt-btn { padding: 5px 10px; }
-    .s-ext-map .s-xm-tabs .rt-btn { font: 600 18px/1.2 var(--mono); }
-    .s-ext-map .s-xm-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-height: 0; min-width: 0; }
-    .s-ext-map .s-xm-note { margin: 0; color: var(--rt-muted); font: 400 19px/1.38 var(--sans); }
-    .s-ext-map .s-xm-note b, .s-ext-map .s-xm-note code { color: var(--rt-fg); }
-    .s-ext-map code { font: 500 18px/1.3 var(--mono); }
-    .s-ext-map pre.rt-code { margin: 0; font-size: 18px; line-height: 1.25; max-height: 250px; overflow: auto; }
-    .s-ext-map .s-xm-lbl { font: 600 18px/1.2 var(--sans); color: var(--rt-muted); margin-right: 2px; }
-    .s-ext-map .s-xm-out { margin: 0; min-height: 2.8em; max-height: 190px; overflow: auto; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.05); border-left: 4px solid #9198a1; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); overflow-wrap: anywhere; white-space: pre-line; }
-    .s-ext-map .s-xm-out.ok { border-left-color: #3fb950; }
-    .s-ext-map .s-xm-out.bad { border-left-color: #f85149; }
+    .s-ext-map pre.rt-code { margin: 0; font-size: 16px; line-height: 1.25; max-height: 220px; overflow: auto; }
+    .still .s-ext-map .s-xm-node, .motion-off .s-ext-map .s-xm-node { transition: none !important; }
+    @media (prefers-reduced-motion: reduce) { .s-ext-map .s-xm-node { transition: none !important; } }
   `,
   build: (k) => {
-    const { h, town, slide, tag, tags, button, json } = k;
+    const { h, town, slide, tag, button, json } = k;
     const clone = x => JSON.parse(JSON.stringify(x));
 
-    // ---------- Synthetic release train, identical in both variants ----------
+    // ---------- Synthetic release train ----------
     const base = {
       name: "demo/release-train",
       branch: { name: "main", status: "success" },
@@ -48,18 +76,7 @@ window.CracktroDeck.slide({
         { id: "dev02", avatar: "ducky", label: "Bo", script: "idle" },
       ],
     };
-    let world = clone(base);
-    const openPulls = s => s.pulls.filter(p => p.state === "open" || p.state === "draft");
-    const ACTIONS = {
-      approve: s => { const p = openPulls(s).find(x => x.review !== "approved"); if (!p) return null; p.review = "approved"; return `Approved PR #${p.number}.`; },
-      changes: s => { const p = openPulls(s).find(x => x.review === "approved"); if (!p) return null; p.review = "changes"; return `Requested changes on PR #${p.number}.`; },
-      failChecks: s => { const p = openPulls(s).find(x => x.checks !== "failure"); if (!p) return null; p.checks = "failure"; return `Checks failed on PR #${p.number}.`; },
-      fixChecks: s => { const ps = openPulls(s).filter(x => x.checks === "failure"); if (!ps.length) return null; for (const p of ps) p.checks = "success"; return `Fixed checks on ${ps.map(p => `#${p.number}`).join(", ")}.`; },
-      repair: s => { const p = openPulls(s).filter(x => x.health < 75).sort((a, b) => a.health - b.health)[0]; if (!p) return null; p.health = 86; return `Repaired PR #${p.number}: health now 86.`; },
-      split: s => { const p = openPulls(s).sort((a, b) => b.size - a.size)[0]; if (!p || p.size < 40) return null; p.size = Math.round(p.size / 2); return `Split PR #${p.number}: now ${p.size} lines.`; },
-    };
 
-    // ---------- One manifest per point ----------
     const MANIFESTS = {
       layers: { version: 1, id: "demo.release-map", contributes: [
         { id: "review", point: "minimap.layers", layer: {
@@ -76,7 +93,7 @@ window.CracktroDeck.slide({
       ] },
       attention: { version: 1, id: "demo.release-triage", contributes: [
         { id: "rules", point: "minimap.attention", view: { rules: [
-          { when: "failing", kind: "pull", tone: "fail", reason: "Blocks the release: checks failed" },
+          { when: "failing", kind: "pull", tone: "fail", reason: "Checks failed: fix before the release" },
           { when: "failing", kind: "run", tone: "fail", reason: "Release pipeline failed: read the logs" },
           { when: "poorHealth", kind: "pull", tone: "warn", reason: "Health {health}: repair before merging" },
           { when: "outdated", tone: "info", reason: "Outdated: upgrade after the release" },
@@ -105,226 +122,210 @@ window.CracktroDeck.slide({
       ] },
     };
 
-    const VIEWS = {
-      layers: [{ layer: "health-map", open: true }, { layer: "review", open: true }],
-      attention: [{ layer: "attention", open: true }, { layer: "attention", open: true }],
-      streets: [{ open: false }, { open: false }],
-      bars: [{ open: false }, { open: false }],
-      lots: [{ open: false }, { open: false }],
-    };
-    const game = { game: "town", seed: "ext-map" };
-    const variants = [
-      { label: "Without", config: { data: world, game } },
-      { label: "With extension", config: { data: world, game, extensions: [MANIFESTS.layers] } },
-    ];
-    let current = "layers";
-    function configure() {
-      variants.forEach((v, i) => {
-        v.config.data = clone(world);
-        v.config.view = { motion: false, sound: false, minimap: VIEWS[current][i] };
-      });
-      variants[1].config.extensions = [MANIFESTS[current]];
+    // The Release path in the data: the epic's sub-issues ordered along their blockers, and the open PR that closes the first one.
+    function releasePath(s) {
+      const find = ref => s.issues.find(i => i.id === ref || `#${i.number}` === ref || i.ref === ref);
+      const links = (i, rel) => (i.related ?? []).filter(r => r.relation === rel).map(r => find(r.ref ?? r.id)).filter(Boolean);
+      const epic = s.issues.find(i => i.labels?.includes("epic"));
+      const kids = s.issues.filter(i => i.state === "open" && links(i, "parent").includes(epic));
+      const chain = [];
+      let next = kids.find(i => !links(i, "blockedBy").some(b => kids.includes(b)));
+      while (next && !chain.includes(next)) { chain.push(next); next = kids.find(i => links(i, "blockedBy").includes(chain.at(-1))); }
+      const pull = chain[0] && s.pulls.find(p => p.closes === chain[0].id && p.state !== "merged");
+      return { epic, chain, pull, release: s.releases?.[0] };
     }
-    configure();
+
+    const MAIN = [MANIFESTS.streets, MANIFESTS.attention];
+    const game = { game: "town", seed: "ext-map" };
+    const view = { motion: false, sound: false, minimap: { open: false } };
+    const withVariant = { label: "With extensions", config: { data: clone(base), game, view, extensions: [...MAIN, MANIFESTS.layers, MANIFESTS.bars, MANIFESTS.lots] } };
+    const plainVariant = { label: "Without", config: { data: clone(base), game, view } };
+    const variants = [withVariant];
+    const plain = () => variants[0] === plainVariant;
 
     const out = h("p", { class: "s-xm-out", role: "status", "aria-live": "polite" }, "");
     function say(text, kind) { out.className = `s-xm-out ${kind || ""}`; out.textContent = text; }
-    const withExt = () => t.index === 1;
-    const AFTER = { streets: () => setTimeout(syncWires, 300), bars: () => setTimeout(readBars, 600) };
-    const t = town({ title: "demo/release-train", variants, initial: 1, hint: "",
-      onVariant: i => {
-        for (const v of variants) v.config.data = clone(world);
-        say(i ? `With ${MANIFESTS[current].id}: same data and seed, one manifest added.` : "Without: the built-in map and streets only, same data and seed.", "ok");
-        AFTER[current]?.();
-      } });
-    const hintEl = t.el.querySelector(".rt-hint");
 
-    async function act(name) {
-      const msg = ACTIONS[name](world);
-      if (!msg) return say("Nothing to change for that action.", "bad");
-      for (const v of variants) v.config.data = clone(world);
-      await t.run((v, w) => {
-        const s = w.RepoTown.toState(v.world.model);
-        ACTIONS[name](s);
-        v.world.update(w.JSON.parse(JSON.stringify(s)));
+    // ---------- The path diagram: drawn from the data before the town loads, refreshed from the running town ----------
+    const path = h("div", { class: "s-xm-path", role: "list", "data-step": "0", "aria-label": "Release path from the v2.0 epic down to what holds it" });
+    const why = h("p", { class: "s-xm-why", style: { visibility: "hidden" } });
+    const nodes = {};
+    let current = base, drawn = "";
+    function node(id, label, title, status, cls) {
+      const li = h("div", { class: `s-xm-node ${cls}`, role: "listitem", "data-id": id }, h("b", {}, label), h("span", {}, title), h("em", {}, status));
+      nodes[id] = li;
+      return li;
+    }
+    const link = text => h("div", { class: "s-xm-link", "aria-hidden": "true" }, text);
+    function drawPath(s) {
+      current = s;
+      const { epic, chain, pull, release } = releasePath(s);
+      const key = JSON.stringify([epic, chain, pull, release].flat().map(x => x && [x.id, x.title, x.checks, x.tag]));
+      if (key === drawn) return mark(Number(path.dataset.step));
+      drawn = key;
+      // Read from the release down to its cause; each row is revealed at the step that reaches it.
+      const items = [];
+      const at = (el, n) => (el.dataset.reveal = String(n), el);
+      if (epic) items.push(at(node(epic.id, `#${epic.number}`, epic.title, release ? release.tag : "release", "goal"), 0));
+      [...chain].reverse().forEach((i, n, all) => {
+        items.push(at(link(n ? "blocked by ↓" : "waits on ↓"), 1));
+        items.push(at(node(i.id, `#${i.number}`, i.title, n < all.length - 1 ? `blocked by #${all[n + 1].number}` : "first blocker", n < all.length - 1 ? "" : "blocker"), 1));
       });
-      say(`${msg} ${withExt() ? "Watch the contribution follow." : "Switch to With extension to compare."}`, "ok");
-      AFTER[current]?.();
+      if (pull) items.push(at(link("closed by ↓"), 3), at(node(pull.id, `PR #${pull.number}`, pull.title,
+        pull.checks === "failure" ? "✗ checks failed" : `checks ${pull.checks}`, pull.checks === "failure" ? "fail" : ""), 3));
+      const step = path.dataset.step;
+      path.replaceChildren(...items);
+      mark(Number(step));
     }
-    function resetWorld() {
-      world = clone(base);
-      for (const v of variants) v.config.data = clone(world);
-      t.reset();
-      say("World reset: 4 open PRs (1 failing checks, 1 changes requested, 1 draft), 1 merged, an epic with 3 sub-issues.", "ok");
-      AFTER[current]?.();
-    }
-    const worldBtn = (label, name, aria) => button(label, null, { "aria-label": aria, onclick: () => act(name) });
-    const pane = (...children) => h("div", { class: "s-xm-pane", hidden: true }, ...children);
-    const row = (label, ...children) => h("div", { class: "s-xm-row", role: "group", "aria-label": label },
-      h("span", { class: "s-xm-lbl", "aria-hidden": "true" }, `${label}:`), ...children,
-      label === "World" ? button("Reset", "reset", { "aria-label": "Reset the synthetic town data to its starting state", onclick: resetWorld }) : null);
-    const note = (...c) => h("p", { class: "s-xm-note" }, ...c);
 
-    // Reads the Map's Data list (the same readings the panel shows) into the side.
-    const readData = (prefix) => t.run((v, w) => {
-      v.minimap(true);
-      const map = w.document.querySelector(".ccity-minimap canvas");
-      if (!map) return say("Map not found.", "bad");
-      map.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
-      const items = [...w.document.querySelectorAll(".ccity-map-data li")].map(li => li.textContent);
-      say(`${prefix} (${v.minimapLayer()}):\n${items.join("\n")}`, "ok");
-    });
-
-    // ---------- minimap.layers ----------
-    const LAYERS = [["status", "Status"], ["health-map", "Health"], ["review", "Review state"], ["size", "PR size"]];
-    const layerBtns = LAYERS.map(([id, name]) => button(name, null, { "data-town-step": "", "data-layer": id, "aria-pressed": "false",
-      "aria-label": `Show the ${name} layer on the Map`, onclick: () => t.run((v, w) => {
-        v.minimap(true);
-        let ok = false;
-        try { ok = v.minimapLayer(id) === id; } catch { ok = false; }
-        syncLayerBtns(v, w);
-        if (!ok) return say(`${name} isn't installed here: press With extension.`, "bad");
-        const legend = MANIFESTS.layers.contributes.find(c => c.id === id)?.layer.legend;
-        say(`Map layer: ${name}.${legend ? ` Legend: ${legend}` : ""}`, "ok");
-      }) }));
-    const paint = button("Apply layer to town", null, { "aria-pressed": "false",
-      "aria-description": "Apply the Map layer to the town's buildings (the Map's Apply layer to town checkbox)",
-      onclick: () => t.run((v, w) => {
-        v.minimap(true);
-        const box = w.document.querySelector(".ccity-town-layer input");
-        if (!box) return say("Apply layer to town not found.", "bad");
-        box.click(); syncLayerBtns(v, w);
-        say(box.checked ? `Painting the town with ${v.minimapLayer()}: matching lots keep colour, the rest turn gray.` : "Town colours restored.", "ok");
-      }) });
-    function syncLayerBtns(v, w) {
-      const cur = v.minimapLayer();
-      for (const b of layerBtns) b.setAttribute("aria-pressed", String(b.dataset.layer === cur));
-      paint.setAttribute("aria-pressed", String(!!w.document.querySelector(".ccity-town-layer input")?.checked));
-    }
-    const layersPane = pane(
-      note(tag("implemented"), " Two ", h("b", {}, "Map layers"), " from SQL: review decisions as theme tones with ", h("b", {}, "town levels"),
-        " and a legend, and PR size on the colour-blind-safe ", h("b", {}, "Cividis"), " scale. Press Enter on the map to list readings."),
-      json(MANIFESTS.layers, { "aria-label": "minimap.layers manifest" }),
-      row("Map", ...layerBtns),
-      row("Town", paint, button("Read Data", null, { "aria-label": "Open the Map's Data list for the current layer", onclick: () => readData("Data") })),
-      row("World", worldBtn("Approve a PR", "approve", "Approve the next open pull request"),
-        worldBtn("Split biggest PR", "split", "Halve the size of the largest open pull request")));
-
-    // ---------- minimap.attention ----------
-    const attentionPane = pane(
-      note(tag("implemented"), " One ", h("b", {}, "rule list"), " replaces what Attention flags. First match wins; each rule has a tone and a ",
-        h("b", {}, "reason"), " in words. Here low health (under 75) stays quiet and outdated deps read as info, not warn."),
-      json(MANIFESTS.attention, { "aria-label": "minimap.attention manifest" }),
-      row("Map", button("Read Attention", null, { "aria-label": "Open the Attention layer's Data list with each reason", onclick: () => t.run(v => {
-        v.minimapLayer("attention"); return readData("Attention");
-      }) })),
-      row("World", worldBtn("Fail checks", "failChecks", "Make checks fail on the next open pull request"),
-        worldBtn("Fix checks", "fixChecks", "Make all failing checks pass"),
-        worldBtn("Repair a PR", "repair", "Raise the health of the weakest open pull request to 86")));
-
-    // ---------- city.layers ----------
-    const WIRES = [["path", "Release path"], ["shipping", "Shipping PRs"], ["candidate", "Bound for v2.0.0"], ["agents", "Agent work"]];
-    const wireOn = Object.fromEntries(WIRES.map(([id]) => [id, MANIFESTS.streets.contributes.find(c => c.id === id).layer.enabled]));
+    // ---------- Four steps that follow the path in the running town ----------
+    const t = town({ title: "demo/release-train", variants, hint: "demo/release-train · Click the town to play; Shift+Esc returns to the slides." });
     const wireBox = (w, id) => w.document.querySelector(`input[data-layer="demo.release-paths:${id}"]`);
-    const wireBtns = WIRES.map(([id, name]) => button(name, null, { "aria-pressed": String(wireOn[id]), "aria-label": `Toggle the ${name} street layer`,
-      onclick: () => { if (!withExt()) return say("This town has no extension: press With extension first.", "bad"); wireOn[id] = !wireOn[id]; syncWires(); } }));
-    function syncWires() {
-      WIRES.forEach(([id], i) => wireBtns[i].setAttribute("aria-pressed", String(wireOn[id])));
-      if (!withExt()) return;
-      t.run((v, w) => {
-        for (const [id] of WIRES) {
-          const box = wireBox(w, id);
-          if (box && box.checked !== wireOn[id]) { box.checked = wireOn[id]; box.dispatchEvent(new w.Event("change")); }
+    function setWires(w, on) {
+      for (const id of ["path", "shipping", "candidate", "agents"]) {
+        const box = wireBox(w, id), want = on.includes(id);
+        if (box && box.checked !== want) { box.checked = want; box.dispatchEvent(new w.Event("change")); }
+      }
+    }
+    const wires = (w, id) => wireBox(w, id)?.parentElement?.lastElementChild?.textContent || "0";
+    const state = (v, w) => w.RepoTown.toState(v.world.model);
+    const after = ms => new Promise(r => setTimeout(r, ms));
+
+    let step = 0;
+    function mark(n) {
+      path.dataset.step = String(n);
+      const { epic, chain, pull } = releasePath(current);
+      const on = [[], [epic, ...chain], [chain[0]], [pull, chain[0]], [pull]][n] ?? [];
+      for (const [id, li] of Object.entries(nodes)) li.classList.toggle("on", on.some(x => x?.id === id));
+      // #2 earns its "first blocker" label only when the walk reaches it.
+      const first = chain[0] && nodes[chain[0].id]?.querySelector("em");
+      if (first) first.textContent = n >= 2 ? "first blocker" : "open";
+      if (chain[0]) nodes[chain[0].id]?.classList.toggle("blocker", n >= 2);
+      // Unreached rows keep their space, so the diagram grows downward without moving the steps.
+      for (const el of path.children) el.style.visibility = Number(el.dataset.reveal) <= n ? "visible" : "hidden";
+      // Reserve the line so the step cards never jump when the reason appears.
+      why.style.visibility = n === 4 && why.textContent ? "visible" : "hidden";
+    }
+    // What the data already says, shown at once (before the town loads); the running town then adds its own reading.
+    function preview(n) {
+      const { epic, chain, pull } = releasePath(current);
+      const first = chain[0];
+      return [
+        `${epic.title} (#${epic.number}) is waiting on something, but the built-in streets don't say what. Press Next to light the manifest's Release path.`,
+        `Epic #${epic.number} waits on ${[...chain].reverse().map(i => `#${i.number}`).join(" ← ")}. Lighting its Release path wires…`,
+        `#${first.number} is first in the chain: it blocks #${chain[1]?.number ?? epic.number}, so nothing downstream can finish first.`,
+        pull ? `PR #${pull.number} closes #${first.number}. In the data: checks ${pull.checks === "failure" ? "failing" : pull.checks}, review ${pull.review}.` : `No open pull request closes #${first.number}.`,
+        "Opening the Map's Attention layer to read the release rule's reason…",
+      ][n];
+    }
+    async function apply(n) {
+      step = n;
+      mark(n);
+      if (plain()) { variants[0] = withVariant; compare.setAttribute("aria-pressed", "false"); t.reset(); }
+      say(preview(n), n === 3 && releasePath(current).pull?.checks === "failure" ? "bad" : "ok");
+      // An invisible, finite animation keeps the step unsettled while the town answers, so captures show its reading.
+      const pulse = out.animate?.({ outlineColor: ["transparent", "transparent"] }, { duration: 8000 });
+      try { await reading(n); } finally { pulse?.cancel(); }
+    }
+    function reading(n) {
+      return t.run(async (v, w) => {
+        if (step !== n) return;
+        const s = state(v, w);
+        drawPath(s);
+        const { epic, chain, pull } = releasePath(s);
+        setWires(w, n === 0 ? [] : n >= 3 ? ["path", "shipping"] : ["path"]);
+        v.closeIssue?.();
+        if (n !== 4) v.minimap(false);
+        if (n === 0) { v.select(null); v.fitEntities([epic, ...chain, pull].filter(Boolean).map(x => x.id)); return say(preview(0), "ok"); }
+        if (n === 1) {
+          v.select(epic.id); v.fitEntities([epic, ...chain].map(x => x.id));
+          await after(400);
+          return say(`Release path on, epic #${epic.number} selected: ${wires(w, "path")} wires join ${chain.map(i => `#${i.number}`).join(", ")} to it. Unrelated wires dim.`, "ok");
         }
-        setTimeout(() => {
-          const parts = WIRES.filter(([id]) => wireOn[id]).map(([id, name]) => `${name}: ${wireBox(w, id)?.parentElement?.lastElementChild?.textContent || "0"} wires`);
-          say(parts.length ? parts.join(" · ") : "All contributed street layers off.", "ok");
-        }, 500);
+        if (n === 2) {
+          const [first, second] = chain;
+          v.select(first.id); v.focus(first.id);
+          return say(`#${first.number} has no open blocker of its own, but ${second ? `it blocks #${second.number}, and the chain runs on to the epic` : "it holds the epic"}. Nothing downstream can finish first.`, "ok");
+        }
+        if (n === 3) {
+          if (!pull) return say(`No open pull request closes #${chain[0].number}.`, "bad");
+          v.select(pull.id); v.focus(pull.id);
+          await after(400);
+          return say(`PR #${pull.number} closes #${chain[0].number} (Shipping PRs wire). In the running town: checks ${pull.checks === "failure" ? "failing" : pull.checks}, review ${pull.review}.`, pull.checks === "failure" ? "bad" : "ok");
+        }
+        if (n === 4) {
+          v.select(pull.id);
+          v.minimap(true); v.minimapLayer("attention");
+          const map = w.document.querySelector(".ccity-minimap canvas");
+          map?.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
+          await after(200);
+          const items = [...w.document.querySelectorAll(".ccity-map-data li")].map(li => li.textContent.trim());
+          const reason = items.find(x => x.includes(pull.title));
+          why.textContent = reason ? `Attention: ${reason.replace(pull.title, "").replace(/^[\s:·—-]+/, "")}` : "";
+          mark(4);
+          return say(reason ? `The Map's Attention layer flags PR #${pull.number} with the release rule's reason, in words.` : "Attention has no reading for that pull request.", reason ? "ok" : "bad");
+        }
       });
     }
-    const pick = (id, label) => button(label, null, { "data-town-step": "", "aria-label": `Select ${label} to dim unrelated wires`, onclick: () => t.run(v => {
-      v.select(id); v.focus(id); say(`Selected ${label}: its wires stay bright, the rest dim.`, "ok");
-    }) });
-    const streetsPane = pane(
-      note(tag("implemented"), " ", h("b", {}, "Street layers"), " draw relationships as wires on the roads. Combine relation types into one layer, or connect ",
-        "buildings by reference. Each becomes a checkbox in the town's ", h("b", {}, "Layers"), " panel."),
-      json(MANIFESTS.streets, { "aria-label": "city.layers manifest" }),
-      row("Layers", ...wireBtns),
-      row("Town", pick("i4", "Issue #4"), pick("p6", "PR #6"), button("Open Layers", null, { "data-town-step": "", "aria-label": "Open the town's Layers panel with connection lists", onclick: () => t.run((v, w) => {
-        const b = w.document.querySelector('button[aria-label="Layers"], button[title="Layers"]');
-        if (!b) return say("Layers button not found.", "bad");
-        b.click(); say(withExt() ? "Layers: the four contributed rows follow the built-ins; expand a row to list its connections." : "Layers: built-in rows only.", "ok");
-      }) })));
-
-    // ---------- city.bars ----------
-    function readBars() {
-      t.run((v, w) => {
-        const rows = [...w.document.querySelectorAll("button[data-id]")]
-          .filter(b => /^p\d+$/.test(b.dataset.id))
-          .map(b => { const p = world.pulls.find(x => x.id === b.dataset.id); const m = /(\d+)%/.exec(b.getAttribute("aria-description") || "");
-            return `PR #${p.number} (${p.size} lines, health ${p.health}): ${m ? `bar ${m[1]}%` : "no bar"}`; });
-        say(rows.length ? `Buildings list bars:\n${rows.join("\n")}` : "Buildings list not ready yet.", rows.length ? "ok" : "bad");
-      });
-    }
-    const barsPane = pane(
-      note(tag("implemented"), " ", h("b", {}, "Bars"), " over buildings from SQL. This one swaps PR health for review load (lines over a 400-line budget, ",
-        "bands at 50% and 100%) and hides bars on merged PRs. The Buildings list reads each bar as a percentage."),
-      json(MANIFESTS.bars, { "aria-label": "city.bars manifest" }),
-      row("Read", button("Read bars", null, { "aria-label": "Read each pull request's bar percentage from the town's Buildings list", onclick: readBars })),
-      row("World", worldBtn("Split biggest PR", "split", "Halve the size of the largest open pull request"),
-        worldBtn("Repair a PR", "repair", "Raise the health of the weakest open pull request to 86")));
-
-    // ---------- lots.actions ----------
-    const openMenu = (about) => t.run((v, w) => {
-      v.closeIssue?.();
-      if (about) { v.select("i1"); } else v.select(null);
-      setTimeout(() => {
-        if (!v.buildMenu()) return say("No free lot near the view.", "bad");
-        const menu = w.document.querySelector(".ccity-build");
-        const items = [...(menu?.querySelectorAll('[role="menuitem"], button') ?? [])].map(b => (b.textContent || "").trim()).filter(Boolean);
-        say(`Build menu:\n${items.join("\n")}`, "ok");
-      }, 150);
-    });
-    const lotsPane = pane(
-      note(tag("implemented"), " ", h("b", {}, "Empty-lot choices"), ": rename, re-icon and reorder what the build menu offers. ",
-        "The host still decides which choices are eligible and runs them."),
-      json(MANIFESTS.lots, { "aria-label": "lots.actions manifest" }),
-      row("Lot", button("Open build menu", null, { "data-town-step": "", "aria-label": "Open the build menu on the free lot nearest the view's centre", onclick: () => openMenu(false) }),
-        button("…about issue #1", null, { "data-town-step": "", "aria-label": "Select issue #1, then open the build menu on a free lot", onclick: () => openMenu(true) })));
-
-    const PANES = [
-      ["layers", "minimap.layers", layersPane, "Map (bottom right): compare Health with the two contributed layers, then apply one to the town."],
-      ["attention", "minimap.attention", attentionPane, "Map shows Attention: compare which buildings it flags and why (Read Attention lists reasons)."],
-      ["streets", "city.layers", streetsPane, "Wires on the roads: the release path (blockers and parents) and closing PRs. Select a building to dim the rest."],
-      ["bars", "city.bars", barsPane, "Bars over PRs: Without shows health; With shows review load and none on the merged PR."],
-      ["lots", "lots.actions", lotsPane, "Open the build menu on an empty lot: compare its choices, labels and order."],
+    const STEPS = [
+      ["Light the path", "epic #1", "Select epic #1 and light the Release path"],
+      ["Find the blocker", "first in chain", "Select the first blocker on the Release path"],
+      ["See what holds it", "closing PR", "Select the pull request that closes the first blocker"],
+      ["Read the reason", "Attention", "Open the Map's Attention layer and read why the pull request blocks the release"],
     ];
-    const tabs = PANES.map(([key, point], i) => button(point, null, { "aria-pressed": String(i === 0), "aria-label": `Show the ${point} contribution`, onclick: () => showTab(key) }));
-    function showTab(key, reload = true) {
-      current = key;
-      PANES.forEach(([k2, , p, hint], j) => {
-        p.hidden = k2 !== key; tabs[j].setAttribute("aria-pressed", String(k2 === key));
-        if (k2 === key && hintEl) hintEl.textContent = hint;
-      });
-      configure();
-      if (reload) { t.show(t.index); }
-    }
+    const cards = STEPS.map(([name, sub, label], i) => h("button", { type: "button", class: "rt-card", "aria-pressed": "false",
+      "aria-label": `${name}: ${label}`, onclick: () => apply(i + 1) }, h("b", {}, name), h("small", {}, sub)));
 
+    // ---------- Optional detail: the manifests and the other map points ----------
+    const MAPPED = [
+      ["Review state", "Map layer from SQL, with a legend", (v) => { v.minimap(true); v.minimapLayer("review"); }],
+      ["PR size", "Cividis Map layer, colour-blind safe", (v) => { v.minimap(true); v.minimapLayer("size"); }],
+      ["Build menu", "lots.actions relabels empty-lot choices", (v) => { v.minimap(false); v.select(null); v.buildMenu(); }],
+    ];
+    const compare = button("Compare without extensions", null, { "aria-pressed": "false",
+      "aria-label": "Compare without extensions: reload the same data and seed with built-in layers only", onclick: () => {
+        variants[0] = plain() ? withVariant : plainVariant;
+        compare.setAttribute("aria-pressed", String(plain()));
+        t.reset();
+        say(plain() ? "Without: same data and seed, built-in streets only. No Release path is drawn until a player enables layers." : "With extensions: Release path restored.", "ok");
+      } });
+    // Build the disclosure body only while it is open, so a closed disclosure adds no hidden overflow.
+    const row = h("div", { class: "s-xm-row", role: "group", "aria-label": "More map points" }, compare,
+      ...MAPPED.map(([name, hint, fn]) => button(name, null, { "aria-label": `${name}: ${hint}`, onclick: () => {
+        if (plain()) return say("Press Compare again to restore the extensions first.", "bad");
+        t.run(v => { fn(v); say(`${name}: ${hint}.`, "ok"); });
+      } })));
+    const source = () => json(MAIN, { "aria-label": "The two manifests: city.layers street layers and minimap.attention rules" });
+    const summary = h("summary", {}, "The two manifests, and three more map points");
+    const more = h("details", { ontoggle: () => more.replaceChildren(summary, ...(more.open ? [row, source()] : [])) }, summary);
+
+    drawPath(base);
     const sl = slide({
       group: "extend",
       kicker: "Extending RepoTown",
-      title: "Map and street extensions paint, rank and connect the same town in new ways",
-      lede: "Each tab adds one manifest to the same release-train town; change the world and it follows.",
+      title: "Map layers expose what's holding up v2.0",
+      lede: "Same synthetic town, extensions added: start at the v2.0 epic and follow its Release path down to what holds it.",
       layout: "narrow",
       side: [
-        h("div", { class: "s-xm-row s-xm-tabs", role: "group", "aria-label": "Contribution point" }, ...tabs),
-        layersPane, attentionPane, streetsPane, barsPane, lotsPane,
-        out,
+        h("p", { class: "s-xm-head" }, tag("illustrative"), "Release path in demo/release-train"),
+        path, why,
+        h("div", { class: "s-xm-steps", role: "group", "aria-label": "Follow the release path" }, ...cards),
+        out, more,
       ],
       towns: [t],
-      stateTabs: tabs, statePanels: PANES.map(p => p[2]),
-      enter: () => { world = clone(base); showTab(current, false); say("Pick a tab, then compare Without and With extension or change the world."); },
-      notes: "Synthetic town demo/release-train: an epic issue with three sub-issues chained by blockers, four open or draft pull requests that close them (one failing checks with health 42 and 620 lines, one with changes requested, one draft, one approved), a merged pull request, a failing CI run, a running release-notes agent, a release candidate and an outdated dependency. Two variants share data and seed; With extension adds one manifest chosen by the tab. minimap.layers adds two Map layers written in SQL: review decisions mapped to theme tones with town levels and a legend, and pull request size on the Cividis scale; Apply layer to town paints the same reading on the lots, and Data lists every reading in words. minimap.attention replaces the built-in Attention rule list: failing checks and failed runs stay red with a release reason, poor health becomes a warning with the score, outdated dependencies become information, and low health alone no longer flags. city.layers adds four street layers: blockers plus parent issues as one Release path, closing pull requests, explicit connections to the release, and agent work; each appears as a checkbox in the town's Layers panel and selecting a building dims unrelated wires. city.bars replaces health bars on pull requests with review load against a 400-line budget and hides bars on merged pull requests; the Buildings list reads each bar as a percentage. lots.actions renames, re-icons and reorders the empty-lot build menu; the host still chooses eligible actions. All values are synthetic.",
+      restoreOverview: () => apply(0),
+      enter: () => {
+        variants[0] = withVariant;
+        compare.setAttribute("aria-pressed", "false");
+        why.textContent = "";
+        drawPath(base);
+        apply(0);
+      },
+      notes: [
+        "What: A street-layer manifest adds a Release path (blockers plus sub-issues) and a second manifest adds release-specific Attention reasons to the synthetic demo/release-train town; the steps follow that path from epic #1 to the first blocker, #2, and to PR #6, whose checks failed.",
+        "Why: The same data and seed already contain the chain; the extension only decides what the town draws and how it explains it, so the player can see which work blocks the release and why, in words.",
+        "When: Use it to show that map and street contributions change reading, not outcomes: checks stay red until someone fixes them. All data is illustrative; the manifests and other map points are under the disclosure.",
+      ].join("\n"),
     });
     sl.el.classList.add("s-ext-map");
     return sl;
