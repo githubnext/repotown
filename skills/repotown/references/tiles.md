@@ -21,6 +21,19 @@ to replace each group of trees with one four-sided evergreen:
 }
 ```
 
+## Propose an alternate design
+
+In [Clover](city.md#clover-console), try `/extension Propose a single evergreen
+for each trees tile`. Compare **Current** and **Proposed** at the same scale.
+For a proposal that changes several tiles, use **Tile to compare** to inspect
+each one. **Install extension** or **Reload extension** applies the whole
+proposal. **Dismiss** keeps the installed designs.
+
+Alternates inherit the target's width, depth and height. For example, the
+airport always occupies 6 × 2 units. Use the normalized coordinates below
+even for a wide tile. The validator rejects vertices outside the envelope
+and fields that try to resize it. A smaller detail can leave space unused.
+
 ## Preview before installing
 
 With a [local preview](design.md#modify-the-engine) and Chrome, compare
@@ -31,13 +44,38 @@ node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?demo' city town tile kind=
 node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?demo' city town tile --tile pine.json --out pine.png
 ```
 
-In an open tab, call `repotown_city_query` or `RepoTown.query("town", query)`
-with `{"what":"tile","kind":"run","state":"failure"}` for a synthetic
-sample, or `{"what":"tile","ref":"#2"}` for an actual building. Add `tile`
-with the draft **view object** to either query, or pass just `what` and
-`tile`. The selector must match. The result includes a 512 × 512 PNG
-`dataUrl`, triangle and line counts and the winning `extension:id` (null
-for drafts). The CLI saves the PNG and prints metadata instead. The sample
+In an open tab, pass the following JSON to the WebMCP tool
+`repotown_city_query`. Supply the **view object**, not a file name or an
+extension manifest. This example renders a single triangle:
+
+```json
+{
+  "what": "tile",
+  "tile": {
+    "kind": "trees",
+    "draws": [{
+      "mode": "TRIANGLES", "tone": "ok",
+      "vertices": [
+        -0.3, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+         0.3, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
+         0, 0.8, 0, 0, 0, 1, 1, 1, 1, 1, 0
+      ]
+    }]
+  }
+}
+```
+
+WebMCP returns a 512 × 512 PNG as an `image` content block (`mimeType`:
+`image/png`, `data`: raw base64). Add `"compare":true` beside `what` for
+two images at the same scale, current first and proposed second.
+`structuredContent` includes the target `dimensions`, triangle and line
+counts and the winning `extension:id` (null for drafts).
+`RepoTown.query("town", query)` accepts the same input and returns `dataUrl`
+and, for comparisons, `currentDataUrl`. The CLI saves the PNG to disk.
+
+Use `{"what":"tile","kind":"run","state":"failure"}` for a synthetic
+sample or `{"what":"tile","ref":"#2"}` for an actual building. Add `tile`
+to either query for a draft matching that selector. The sample
 uses the viewer's theme and angle in daylight with still effects and no
 sprites, labels or neighbors. It never installs the draft, moves the camera
 or steps the world. Scenery samples include the grass base.

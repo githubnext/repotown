@@ -154,7 +154,7 @@ function advanceTime(id, delta) {
  * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit, customOnly, offset }): what is one of QUERIES;
  * ref names an NPC or building (an id or GitHub reference); kind, state, script, type and match (case-insensitive
  * text) filter lists; limit caps them (default 50). city is an id, or omitted when one city is live.
- * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, tile?: object}} [q]
+ * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, tile?: object, compare?: boolean}} [q]
  */
 function query(id, q = {}) {
   return read(cityOf(id), q);
@@ -170,6 +170,7 @@ function read(entry, q) {
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
   if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
+  if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
   if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
@@ -365,11 +366,12 @@ async function registerTools(context, viewers, signal) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Render a city.tiles JSON view as a PNG image with what=tile. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: cityId,
-        tile: { type: "object", description: "For what=tile: preview a city.tiles view as an isolated PNG without installing it. Omit to sample an installed tile by kind (optional state) or building ref." },
+        tile: { type: "object", description: "For what=tile: a city.tiles view with kind and draws (TRIANGLES or LINES, vertices as interleaved XYZ, normal XYZ, RGBA, glow, optional indices). Returns a 512x512 PNG image without installation. Omit to sample by kind or building ref." },
+        compare: { type: "boolean", description: "With a tile draft, return two PNG images at the same scale: current first, proposed second." },
         ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For level, use a level ID or omit for the active lesson. For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
         action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
@@ -383,7 +385,16 @@ async function registerTools(context, viewers, signal) {
         after: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "Navigation only: return steps newer than this viewer's previous navigationStep." },
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: `Maximum listed items (default ${DEFAULT_LIMIT}).` },
       }, ["what"]),
-      run: ({ city = null, ...input }) => read(cityOf(city, viewers), input),
+      run: async ({ city = null, ...input }) => {
+        const result = await read(cityOf(city, viewers), input);
+        if (input.what !== "tile") return result;
+        const { dataUrl, currentDataUrl, ...metadata } = result;
+        const image = url => ({ type: "image", mimeType: "image/png", data: url.slice("data:image/png;base64,".length) });
+        return { structuredContent: metadata, content: [
+          { type: "text", text: JSON.stringify(metadata) },
+          ...(currentDataUrl ? [image(currentDataUrl)] : []), image(dataUrl),
+        ] };
+      },
     },
     {
       name: "repotown_city_fit",

@@ -78,13 +78,18 @@ test("native WebMCP discovers the ordinary standalone game without diagnostic fl
     }
     const { cities } = await call("repotown_city_state", {});
     const { items } = await call("repotown_city_query", { city: cities[0].id, what: "entities", kind: "pull", limit: 1 });
+    const tile = await call("repotown_city_query", { what: "tile", tile: { kind: "water", draws: [{
+      mode: "LINES", tone: "info", vertices: [-0.5, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0.5, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0],
+    }] } });
+    const image = tile.content.find(block => block.type === "image");
     const framed = await call("repotown_city_fit", { city: cities[0].id, refs: [items[0].id] });
     const inspection = await call("repotown_city_inspect", { city: cities[0].id, ref: items[0].id });
     town.destroy();
-    return [cities[0].id, items.map(e => e.kind), framed.ids[0] === items[0].id, inspection.inspected === items[0].id,
+    return [cities[0].id, items.map(e => e.kind), image.mimeType, image.data.startsWith("iVBORw0KGgo"),
+      framed.ids[0] === items[0].id, inspection.inspected === items[0].id,
       (await context.getTools()).filter(t => t.name.startsWith("repotown_city_")).length];
   });
-  assert.deepEqual(result, ["town", ["pull"], true, true, 0]);
+  assert.deepEqual(result, ["town", ["pull"], "image/png", true, true, true, 0]);
 });
 
 async function mockWebMcp(send) {
@@ -243,7 +248,12 @@ test("tile diagnostics preview drafts without installation and follow scoped ove
     await v.ui.ready;
     const item = v.model.entities.find(e => e.kind === "issue" && e.state === "open");
     v.fitEntities([item.id]);
-    const read = args => webMcpTools.get("repotown_city_query").execute({ what: "tile", ...args });
+    const render = args => webMcpTools.get("repotown_city_query").execute({ what: "tile", ...args });
+    const read = async args => {
+      const { structuredContent, content } = await render(args);
+      const image = content.find(block => block.type === "image");
+      return { ...structuredContent, dataUrl: `data:${image.mimeType};base64,${image.data}` };
+    };
     const ref = item.id, original = await read({ ref }), before = v.snapshot(), camera = v.camera(), frame = v.world.frame;
     const view = { kind: "issue", ref, state: "open", draws: [{ mode: "TRIANGLES", tone: "accent", vertices: [
       -0.4, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0,
@@ -251,6 +261,12 @@ test("tile diagnostics preview drafts without installation and follow scoped ove
        0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1,
     ] }] };
     const preview = await read({ ref, tile: view });
+    const pair = await render({ ref, tile: view, compare: true });
+    const images = pair.content.filter(block => block.type === "image");
+    const comparison = RepoTown.query("town", { what: "tile", ref, tile: view, compare: true });
+    const matches = images.length === 2 && images.every(({ data, mimeType }, i) =>
+      mimeType === "image/png" && data.startsWith("iVBORw0KGgo") &&
+      `data:image/png;base64,${data}` === [comparison.currentDataUrl, comparison.dataUrl][i]);
     const isolated = before === v.snapshot() && frame === v.world.frame && JSON.stringify(camera) === JSON.stringify(v.camera()) &&
       !RepoTown.query("town", { what: "ui", customOnly: true, match: "city.tiles" }).contributions.total;
     const manifest = (id, view) => ({ version: 1, id, contributes: [{ point: "city.tiles", id: "plot", view }] });
@@ -265,13 +281,18 @@ test("tile diagnostics preview drafts without installation and follow scoped ove
     second.reload(manifest("second", { ...view, state: "closed" }));
     const revealed = (await read({ ref })).contribution;
     second.dispose(); first.dispose();
-    return { isolated, changed: before !== changed, sample: preview.triangles === 1 && preview.dataUrl === installed.dataUrl &&
+    return { isolated, matches, dimensions: pair.structuredContent.dimensions,
+      changed: before !== changed, sample: preview.triangles === 1 && preview.dataUrl === installed.dataUrl &&
       preview.dataUrl !== original.dataUrl && override.dataUrl !== preview.dataUrl, unscoped: unscoped.contribution,
       rejected, retained, revealed, restored: v.snapshot() === before && (await read({ ref })).dataUrl === original.dataUrl };
   });
-  assert.deepEqual(result, { isolated: true, changed: true, sample: true, unscoped: "repotown.tiles:issue",
+  assert.deepEqual(result, { isolated: true, matches: true, dimensions: { width: 1, depth: 1, height: 0.2 },
+    changed: true, sample: true, unscoped: "repotown.tiles:issue",
     rejected: true, retained: true, revealed: "first:plot", restored: true });
   await assert.rejects(js(({ RepoTown }) => RepoTown.query("town", { what: "tile", tile: { kind: "issue", draws: [] } })), /draws/);
+  await assert.rejects(js(({ webMcpTools }) => webMcpTools.get("repotown_city_query").execute({
+    what: "tile", kind: "trees", compare: true,
+  })), /requires a draft/);
 });
 
 test("UI queries discover custom owners and page each filtered list without known IDs", browserOptions, async t => {

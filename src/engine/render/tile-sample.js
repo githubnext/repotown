@@ -6,7 +6,7 @@ import { ALWAYS } from "./buildings.js";
 import { LOT_SCENES } from "./lots.js";
 import { buffer, dot, packColor, STRIDE } from "./mesh.js";
 import { mix } from "./style.js";
-import { buildingStates, terrainContext } from "./tiles.js";
+import { buildingStates, terrainContext, tileBounds } from "./tiles.js";
 import { meshProgram } from "./webgl.js";
 
 const previews = new WeakMap();
@@ -57,8 +57,10 @@ function projection(buffers, { right, up, forward }) {
 export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis }, q) {
   const draft = q.tile === undefined ? null : validate({ version: 1, id: "sample",
     contributes: [{ id: "preview", point: "city.tiles", view: q.tile }] }, new Set()).tiles[0];
-  const item = q.ref == null ? null : resolveRef(model, q.ref);
-  if (q.ref != null && (!item || item.kind === "person")) throw new TypeError("tile ref must name a building");
+  if (q.compare && !draft) throw new TypeError("A tile comparison requires a draft view");
+  const ref = q.ref ?? (q.compare ? draft.ref : null);
+  const item = ref == null ? null : resolveRef(model, ref);
+  if (ref != null && (!item || item.kind === "person")) throw new TypeError("tile ref must name a building");
   const kind = q.kind ?? item?.kind ?? draft?.kind;
   if (!kind || !tileFor({ kind })) throw new TypeError("tile needs a known kind, building ref or tile view");
   const states = buildingStates[kind], state = q.state ?? item?.state ?? draft?.state ?? states?.[0];
@@ -68,25 +70,41 @@ export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis }, q
   if (draft && (kind !== draft.kind || draft.state && draft.state !== state || draft.ref && draft.ref !== e.id)) {
     throw new TypeError("Tile view does not match sample");
   }
-  const tile = draft ?? tileFor(item ?? { kind, state });
+  const installed = tileFor(item ?? { kind, state });
   const lot = { slot: 0, ...plan.lots.get(item?.id), x: 0, z: 0, r: 0.5 };
-  const solid = buffer(), lines = buffer(), alpha = buffer();
-  const ctx = terrainContext({ T, solid, lines, alpha, openStyle, c: packColor, stateColor: entity => T[buildingTone(entity)],
-    born: ALWAYS, basis, still: true, time: 0, arrival: 0, pulse: 1, sprite() {} }, tileFor);
-  if (LOT_SCENES.includes(kind)) ctx.tile("grass", 0, 0);
-  tile.draw(ctx, e, lot, ALWAYS);
-  tile.effect?.(ctx, e, lot, ALWAYS);
-  const mvp = projection([solid, lines, alpha], basis);
+  const { width, depth, spans } = tileBounds(e, lot);
+  function geometry(tile) {
+    const solid = buffer(), lines = buffer(), alpha = buffer();
+    const ctx = terrainContext({ T, solid, lines, alpha, openStyle, c: packColor, stateColor: entity => T[buildingTone(entity)],
+      born: ALWAYS, basis, still: true, time: 0, arrival: 0, pulse: 1, sprite() {} }, tileFor);
+    if (LOT_SCENES.includes(kind)) ctx.tile("grass", 0, 0);
+    tile.draw(ctx, e, lot, ALWAYS);
+    tile.effect?.(ctx, e, lot, ALWAYS);
+    return [solid, lines, alpha];
+  }
+  const buffers = geometry(draft ?? installed), current = q.compare ? geometry(installed) : [];
+  // A shared projection keeps a smaller alternate from looking as large as the original.
+  const mvp = projection([...buffers, ...current], basis);
+  const [solid, lines, alpha] = buffers;
+  return { kind, state, ref: item?.id, contribution: draft ? null : `${installed.extension}:${installed.id}`,
+    dimensions: { width, depth, height: spans.at(-1)[1] - spans[0][0] },
+    triangles: (solid.count + alpha.count) / 3, lines: lines.count / 2,
+    ...(q.compare && { currentDataUrl: render(doc, T, current, mvp) }), dataUrl: render(doc, T, buffers, mvp) };
+}
+
+function render(doc, T, buffers, mvp) {
   const { gl, canvas, prog } = surface(doc);
   gl.depthMask(true); gl.disable(gl.BLEND);
   gl.clearColor(...T.bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   prog.use(mvp, 0, 0, false, mix(T.run, [1, 1, 1], 0.35));
-  for (const buf of [solid, lines, alpha]) {
+  const [, lines, alpha] = buffers;
+  for (const buf of buffers) {
     if (!buf.count) continue;
     if (buf === alpha) { gl.enable(gl.BLEND); gl.depthMask(false); }
     gl.bufferData(gl.ARRAY_BUFFER, buf.view(), gl.STREAM_DRAW);
     gl.drawArrays(buf === lines ? gl.LINES : gl.TRIANGLES, 0, buf.count);
   }
-  return { kind, state, ref: item?.id, contribution: draft ? null : `${tile.extension}:${tile.id}`,
-    triangles: (solid.count + alpha.count) / 3, lines: lines.count / 2, dataUrl: canvas.toDataURL("image/png") };
+  const url = canvas.toDataURL("image/png");
+  if (!url.startsWith("data:image/png;base64,")) throw new Error("Could not encode the tile preview as PNG");
+  return url;
 }

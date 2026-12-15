@@ -20,6 +20,14 @@ Use the smallest live binding, not the current sample number:
   `{"heading":"Inbox","filter":{"kind":"issue","state":"open"}}` as `view`.
   Reference its contribution ID as `picker` on a HUD `counter` with a
   `label` to show and open the same matches. Avoid duplicate headings.
+- For an alternate tile design use `city.tiles`. Keep `view.kind` and,
+  for a single building, set `view.ref` to its exact entity ID. The lot
+  supplies the dimensions; never request a resize. Use `draws` with mode
+  `TRIANGLES` or `LINES`, a semantic `tone` and interleaved `vertices`:
+  X and Z in [-0.5, 0.5], Y in [0, 1], unit normal XYZ, RGBA in [0, 1]
+  and glow (0 shaded, 1 unlit). For example, a simple `view` is
+  `{"kind":"trees","draws":[{"mode":"TRIANGLES","tone":"ok","vertices":[-0.3,0,0,0,0,1,1,1,1,1,0,0.3,0,0,0,0,1,1,1,1,1,0,0,0.8,0,0,0,1,1,1,1,1,0]}]}`.
+  The player can compare the proposal at the same scale before approval.
 - For `dashboards` use a TownSignal `view`, for example
   `{"apiVersion":"repotown.dev/v1alpha2","title":"Triage","panels":[{"id":"open","title":"Open PRs","type":"stat","targets":[{"refId":"A","rawSql":"SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'"}]}]}`.
   Keep panel IDs stable and use array order for display. Omit grid positions,

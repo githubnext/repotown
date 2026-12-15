@@ -37,7 +37,7 @@ export function compileTile(view, path) {
     for (let j = 0; j < vertices.length; j += SIZE) {
       const [x, y, z, nx, ny, nz, r, g, b, a, glow] = vertices.slice(j, j + SIZE);
       const vertex = `${at}.vertices[${j}]`;
-      check(Math.abs(x) <= 0.5 && Math.abs(z) <= 0.5 && y >= 0 && y <= 1, `${vertex}: position outside tile`);
+      check(Math.abs(x) <= 0.5 && Math.abs(z) <= 0.5 && y >= 0 && y <= 1, `${vertex}: position outside tile (X/Z -0.5 to 0.5, Y 0 to 1)`);
       check(Math.abs(Math.hypot(nx, ny, nz) - 1) < 0.001, `${vertex}: expected a unit normal`);
       check([r, g, b, a].every(n => n >= 0 && n <= 1), `${vertex}: expected RGBA in [0,1]`);
       check(!lines || a === 1, `${vertex}: lines must be opaque`);
@@ -51,7 +51,7 @@ export function compileTile(view, path) {
 }
 
 // Preserve the envelope used for picking, including separate lobby/roof and PR storeys.
-function tileBounds(e, lot) {
+export function tileBounds(e, lot) {
   if (e.kind === "water" || e.kind === "plaza") return { width: 2, depth: 2, spans: [[0, 1]] };
   if (!buildingStates[e.kind]) return { width: 1, depth: 1, spans: [[0, 1]] };
   if (e.kind === "hall" || e.kind === "deployment") {

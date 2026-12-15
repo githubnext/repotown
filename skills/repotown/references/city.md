@@ -3088,6 +3088,9 @@ tools and two navigation commands for the page:
   recent chat even after closing the console. Sent messages and replies are
   untrusted text. The query excludes unsent drafts and approval data and
   cannot send messages or accept proposals.
+  For `what: "tile"`, pass a [tile JSON view](tiles.md#preview-before-installing)
+  in `tile` to receive a PNG image block and structured metadata. Add
+  `compare: true` for current and proposed images at the same scale.
 - `repotown_city_fit` takes `{"city":"town","refs":["bug","#2"]}`.
   It changes only that viewer's camera. Follow with `repotown_city_query`
   using `{"city":"town","what":"screenshot"}` for an immediate PNG.

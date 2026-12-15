@@ -36,6 +36,11 @@
   .clover-plan:not([hidden]) { pointer-events:auto; width:min(100%,58ch); margin-top:4px; padding:10px 12px; border-left:3px solid var(--_cc-accent); border-radius:8px; background:color-mix(in srgb,var(--_cc-bg) 90%,transparent) }
   .clover-plan strong { color:color-mix(in srgb,var(--_cc-accent) 50%,var(--_cc-fg)) }
   .clover-steps { max-height:24dvh; overflow:auto; overscroll-behavior:contain; white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0 }
+  .clover-steps:has(.clover-tiles) { max-height:42dvh }
+  .clover-tiles select { max-width:100% }
+  .clover-tile-pair { display:flex; gap:8px; margin:4px 0 }
+  .clover-tile-pair figure { margin:0; width:min(18dvh,calc(50% - 4px)); text-align:center }
+  .clover-tile-pair img { display:block; width:100%; border-radius:6px }
   .clover-actions { display:flex; gap:8px; margin-top:8px }
   main .clover-actions button:first-child:not(:disabled) { border-color:var(--_cc-accent); background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg)) }
   .clover-console:has(form[hidden]):has(.clover-plan:not([hidden])) .clover-log { max-height:20dvh }

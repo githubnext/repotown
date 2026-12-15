@@ -1062,6 +1062,37 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
 }, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
   `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
 
+cityTest("Clover previews alternate tiles at their target dimensions without applying them", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, frames2, RepoTown }) => {
+    const sample = () => RepoTown.query("town", { what: "tile", kind: "trees" }).dataUrl;
+    const before = sample();
+    document.querySelector(".clover-toggle").click();
+    document.querySelector(".clover-line input").value = "Suggest alternate trees and airport tiles";
+    document.querySelector(".clover-console form").requestSubmit();
+    const card = document.querySelector(".clover-plan");
+    for (let i = 0; i < 90 && card.hidden; i++) await frames2();
+    const preview = card.querySelector(".clover-tiles");
+    const images = [...preview.querySelectorAll("img")];
+    await Promise.all(images.map(img => img.decode()));
+    const select = preview.querySelector("select");
+    select.selectedIndex = 1;
+    select.dispatchEvent(new Event("change"));
+    const dimensions = preview.textContent;
+    card.querySelector(".clover-actions button:last-child").click();
+    return { images: images.map(img => [img.alt, img.naturalWidth]), changed: images[0].src !== images[1].src,
+      dimensions, dismissed: card.hidden, unchanged: sample() === before };
+  });
+  assert.deepEqual(result.images, [["Current trees tile", 512], ["Proposed trees tile", 512]]);
+  assert.match(result.dimensions, /6 × 2 footprint · 1\.18 high/);
+  assert.ok(result.changed && result.dismissed && result.unchanged);
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send() {
+    const draws = [{ mode: "LINES", tone: "ok", vertices: [0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0] }];
+    return { summary: "Replace trees and airports.", contributes: ["trees", "deployment"].map(kind =>
+      ({ id: kind, point: "city.tiles", view: { kind, draws } })) };
+  }, async close() {},
+}) }));
+
 let extensionRoot;
 cityTest("Clover reads live UI and installs or reloads contributions only after approval", async ({ evaluate, navigate }) => {
   const propose = text => evaluate(async ({ document, frames2 }, text) => {
