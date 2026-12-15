@@ -9,51 +9,33 @@
       "query": "SELECT COUNT(*) AS value FROM pulls WHERE state IN ('open', 'draft')", "interval": 2, "capacity": 360
     } },
     { "id": "pulse", "point": "dashboards", "view": {
-      "apiVersion": "repotown.dev/v1alpha1",
-      "kind": "Dashboard",
-      "metadata": { "name": "town-pulse" },
-      "spec": {
-        "display": { "name": "Town pulse" },
-        "duration": "5m",
-        "panels": {
-          "issues": { "kind": "Panel", "spec": {
-            "display": { "name": "Issues" },
-            "plugin": { "kind": "Stat", "spec": {} },
-            "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-              "id": "open", "query": "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'"
-            } } } }]
-          } },
-          "pulls": { "kind": "Panel", "spec": {
-            "display": { "name": "Pull requests", "description": "Includes drafts." },
-            "plugin": { "kind": "Stat", "spec": {} },
-            "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-              "id": "open", "query": "SELECT COUNT(*) AS value FROM pulls WHERE state IN ('open', 'draft')"
-            } } } }]
-          } },
-          "trend": { "kind": "Panel", "spec": {
-            "display": { "name": "Open work over time" },
-            "plugin": { "kind": "TimeSeriesChart", "spec": { "seriesField": "series" } },
-            "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-              "id": "work", "query": "SELECT time, value, CASE WHEN metric = 'creative:issues' THEN 'Issues' ELSE 'Pull requests' END AS series FROM observations WHERE metric IN ('creative:issues', 'creative:pulls') AND time >= :range_start AND time <= :range_end ORDER BY time"
-            } } } }]
-          } },
-          "reviews": { "kind": "Panel", "spec": {
-            "display": { "name": "Latest open pull requests", "description": "The five newest open pull requests, including drafts." },
-            "plugin": { "kind": "Table", "spec": { "columns": [
-              { "name": "ref", "label": "PR" }, { "name": "checks", "label": "Checks" }, { "name": "review", "label": "Review" }
-            ] } },
-            "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-              "id": "latest", "query": "SELECT ref, checks, review FROM pulls WHERE state IN ('open', 'draft') ORDER BY number DESC LIMIT 5"
-            } } } }]
-          } }
+      "apiVersion": "repotown.dev/v1alpha2",
+      "title": "Town pulse",
+      "duration": "5m",
+      "panels": [
+        {
+          "id": "issues", "title": "Issues", "type": "stat",
+          "targets": [{ "refId": "open", "rawSql": "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'" }]
         },
-        "layouts": [{ "kind": "Grid", "spec": { "items": [
-          { "x": 0, "y": 0, "width": 6, "height": 2, "content": { "$ref": "#/spec/panels/issues" } },
-          { "x": 6, "y": 0, "width": 6, "height": 2, "content": { "$ref": "#/spec/panels/pulls" } },
-          { "x": 0, "y": 2, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/trend" } },
-          { "x": 0, "y": 6, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/reviews" } }
-        ] } }]
-      }
+        {
+          "id": "pulls", "title": "Pull requests", "type": "stat",
+          "description": "Includes drafts.",
+          "targets": [{ "refId": "open", "rawSql": "SELECT COUNT(*) AS value FROM pulls WHERE state IN ('open', 'draft')" }]
+        },
+        {
+          "id": "trend", "title": "Open work over time", "type": "timeseries",
+          "options": { "seriesField": "series" },
+          "targets": [{ "refId": "work", "rawSql": "SELECT time, value, CASE WHEN metric = 'creative:issues' THEN 'Issues' ELSE 'Pull requests' END AS series FROM observations WHERE metric IN ('creative:issues', 'creative:pulls') AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+        },
+        {
+          "id": "reviews", "title": "Latest open pull requests", "type": "table",
+          "description": "The five newest open pull requests, including drafts.",
+          "options": { "columns": [
+            { "name": "ref", "label": "PR" }, { "name": "checks", "label": "Checks" }, { "name": "review", "label": "Review" }
+          ] },
+          "targets": [{ "refId": "latest", "rawSql": "SELECT ref, checks, review FROM pulls WHERE state IN ('open', 'draft') ORDER BY number DESC LIMIT 5" }]
+        }
+      ]
     } }
   ]
 }

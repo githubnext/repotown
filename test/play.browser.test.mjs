@@ -1131,20 +1131,13 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
       const query = prompt === "Invalid dashboard" ? "DELETE FROM pulls" :
         prompt === "Edit dashboard" ? "SELECT COUNT(*) AS value FROM pulls" :
           "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'";
-      const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "community" },
-        spec: { display: { name: "Community" }, panels: { pulls: { kind: "Panel", spec: {
-          display: { name: "Pull requests" }, plugin: { kind: "Stat", spec: {} },
-          queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: { id: "count", query } } } }],
-        } } }, layouts: [{ kind: "Grid", spec: { items: [
-          { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } },
-        ] } }] } };
+      const definition = { apiVersion: "repotown.dev/v1alpha2", title: "Community", panels: [{
+        id: "pulls", title: "Pull requests", type: "stat", targets: [{ refId: "count", rawSql: query }],
+      }] };
       if (prompt === "Create dashboard") {
-        const table = structuredClone(definition.spec.panels.pulls);
-        table.spec.plugin.kind = "Table";
         const fields = Array.from({ length: 12 }, (_, i) => `commentMemory AS text${i}`);
-        table.spec.queries[0].spec.plugin.spec.query = `SELECT ${fields.join(", ")} FROM pulls`;
-        definition.spec.panels["notes"] = table;
-        definition.spec.layouts[0].spec.items.push({ x: 4, y: 0, width: 8, height: 2, content: { $ref: "#/spec/panels/notes" } });
+        definition.panels.push({ id: "notes", title: "Notes", type: "table",
+          targets: [{ refId: "notes", rawSql: `SELECT ${fields.join(", ")} FROM pulls` }] });
       }
       return { summary: "Shows pull requests.", contributes: [{ id: "community", point: "dashboards", view: definition }] };
     },

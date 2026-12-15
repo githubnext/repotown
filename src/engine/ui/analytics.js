@@ -188,7 +188,7 @@ export function createAnalytics() {
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
     const hasRangeQueries = candidate.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"));
     const fixed = !hasRangeQueries && candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === "policy") &&
-      Object.values(candidate.definition.spec.panels).every(p => p.spec.plugin.kind !== "TimeSeriesChart" || p.spec.plugin.spec.xUnit);
+      candidate.definition.panels.every(p => p.type !== "timeseries" || p.options?.xUnit);
     return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, ...(fixed && { fixed }) };
   }
   function prepareDashboard(definition, variables, durationOverride = null) {
@@ -592,8 +592,8 @@ export function createAnalytics() {
         return { schemaVersions: [DASHBOARD_API_VERSION], visualizations: DASHBOARD_VISUALIZATIONS,
           dashboards: [...dashboards].map(([id, value]) => ({ id, extension: id.slice(0, id.indexOf(":")),
             contribution: id.slice(id.indexOf(":") + 1), definitionRevision: value.definitionRevision,
-            name: value.definition.spec.display.name, description: value.definition.spec.display.description ?? "",
-            dock: value.definition.spec.dock ?? null })) };
+            name: value.definition.title, description: value.definition.description ?? "",
+            dock: value.definition.dock ?? null })) };
       case "getDashboard": {
         const dashboard = currentDashboard(message.dashboard);
         const { keys: _keys, planTime: _planTime, durationOverride: _durationOverride, hasRangeQueries: _hasRangeQueries, ...publicDashboard } = dashboard;
@@ -601,9 +601,10 @@ export function createAnalytics() {
       }
       case "getPanel": {
         const dashboard = currentDashboard(message.dashboard);
-        if (!Object.hasOwn(dashboard.definition.spec.panels, message.panel)) throw new Error(`unknown panel ${message.panel}`);
+        const definition = dashboard.definition.panels.find(panel => panel.id === message.panel);
+        if (!definition) throw new Error(`unknown panel ${message.panel}`);
         return structuredClone({ dashboard: message.dashboard, panel: message.panel, definitionRevision: dashboard.definitionRevision,
-          definition: dashboard.definition.spec.panels[message.panel], queries: dashboard.queries.filter(query => query.panel === message.panel) });
+          definition, queries: dashboard.queries.filter(query => query.panel === message.panel) });
       }
       case "updateVariables": {
         const previous = dashboards.get(message.dashboard);
@@ -612,8 +613,8 @@ export function createAnalytics() {
         const next = { ...previous.variables };
         for (const [name, value] of Object.entries(message.variables)) {
           if (!Object.hasOwn(previous.variables, name)) throw new TypeError(`unknown variable ${name}`);
-          const definition = previous.definition.spec.variables.find(variable => variable.spec.name === name);
-          if (definition.spec.constant) throw new TypeError(`variable ${name} is constant`);
+          const definition = previous.definition.variables.find(variable => variable.name === name);
+          if (definition.constant) throw new TypeError(`variable ${name} is constant`);
           if (typeof value !== "string" || value.length > 512) throw new TypeError(`variable ${name} must be a string of at most 512 characters`);
           next[name] = value;
         }
@@ -651,17 +652,17 @@ export function createAnalytics() {
               return { name, type: types.length === 0 ? null : types.length === 1 ? types[0] : "mixed", missing: values.length === 0 };
             });
             return { panel: query.panel, id: query.id, sql: query.sql, ghql: query.ghql, dependencies: query.dependencies,
-              unit: dashboard.definition.spec.panels[query.panel].spec.plugin.spec.unit ?? null,
+              unit: query.unit,
               columns, rows: result.rows, empty: result.rows.length === 0, error: null,
               freshness: { evaluatedRevision: result.evaluatedRevision, evaluatedTime: result.evaluatedTime }, durationMs: result.durationMs };
           } catch (error) {
             return { panel: query.panel, id: query.id, sql: query.sql, ghql: query.ghql, dependencies: query.dependencies,
-              unit: dashboard.definition.spec.panels[query.panel].spec.plugin.spec.unit ?? null,
+              unit: query.unit,
               columns: [], rows: null, empty: null, error: error.message, freshness: null, durationMs: null };
           }
         });
-        const panels = Object.entries(dashboard.definition.spec.panels).map(([id, panel]) =>
-          preparePanel(id, panel, results.filter(result => result.panel === id), dashboard.range));
+        const panels = dashboard.definition.panels.map(panel =>
+          preparePanel(panel, results.filter(result => result.panel === panel.id), dashboard.range));
         const panelsById = Object.fromEntries(panels.map(panel => [panel.id, panel]));
         const cloneStart = performance.now();
         const snapshot = { dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,

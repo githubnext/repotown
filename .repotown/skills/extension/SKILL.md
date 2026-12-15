@@ -20,8 +20,11 @@ Use the smallest live binding, not the current sample number:
   `{"heading":"Inbox","filter":{"kind":"issue","state":"open"}}` as `view`.
   Reference its contribution ID as `picker` on a HUD `counter` with a
   `label` to show and open the same matches. Avoid duplicate headings.
-- For a dashboard use `dashboards` with a Perses-shaped JSON `view`, and
-  optionally `metrics` to collect bounded simulation-time samples. Inspect
+- For `dashboards` use a Grafana Classic-style `view`, for example
+  `{"apiVersion":"repotown.dev/v1alpha2","title":"Triage","panels":[{"id":"open","title":"Open PRs","type":"stat","targets":[{"refId":"A","rawSql":"SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'"}]}]}`.
+  Use `stat`, `timeseries` or `table` in display order. Keep panel IDs stable;
+  omit grid coordinates, datasources and Grafana macros. Use RepoTown SQL
+  and optionally `metrics` to collect bounded simulation-time samples. Inspect
   `repotown-ui` with `what: "dashboards"`, `"dashboardMetrics"` or
   `"dashboardSnapshot"` and a namespaced `ref` as appropriate. For snapshot
   rows, request `offset: nextOffset` until `nextOffset` is null. Check the

@@ -9,29 +9,30 @@ requirements have not yet been fully verified.
 
 ## Compatibility decision
 
-The experimental `repotown.dev/v1alpha1` JSON schema retains Perses'
-`kind: Dashboard`, `metadata.name`, `spec.display`, `spec.panels`,
-`kind: Panel`, `spec.plugin`, `spec.queries`, and `kind: Grid` layout with
-panel `$ref`s. See the [Perses Dashboard API](https://github.com/perses/perses/blob/main/docs/api/dashboard.md).
-RepoTown adds `apiVersion`, `TableQuery` and `RepoTownSQLQuery` with an SQL
-string and a query id. Plugin configuration supports `unit`, `decimals`,
-`valueField`, `timeField`, `seriesField`, and labeled table `columns` where
-appropriate. The built-in visualizations are `Stat`, `TimeSeriesChart` and
-`Table`. Dashboard project,
-datasources, links, list variables, refresh interval, timezone and other
-Perses plugins are not supported by this schema. `TextVariable` declarations
-bind named SQL parameters; `range_start` and `range_end` are reserved numeric
-parameters in simulation seconds. `spec.duration` accepts integer seconds,
-minutes, hours or days (such as `5m`), interpreted against simulation time
-rather than wall time. The schema version is independent of Perses. YAML and
-arbitrary plugin execution are not supported.
+The experimental [RepoTown schema](../src/engine/ui/dashboard.schema.json)
+(`repotown.dev/v1alpha2`) borrows the flat `panels` array and SQL `targets`
+from [Grafana Classic](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/view-dashboard-json-model/#classic-model).
+It is not a Grafana import or a connection to a Grafana server. RepoTown
+uses the contribution ID as dashboard identity, stable string panel IDs
+and array order for the dock. Omit `gridPos`, datasources, plugins and
+Grafana macros. Each target's `rawSql` runs in the RepoTown worker, and
+its `refId` identifies the query in results.
+
+Use `stat`, `timeseries` or `table`. Optional panel `options` support
+`unit`, `decimals`, `valueField`, `timeField`, `seriesField`, `xUnit` and
+labeled table `columns` where appropriate. A `variables` entry binds a
+named SQL parameter with `{ "name": "state", "value": "open" }`; set
+`constant: true` to prevent overrides. `range_start` and `range_end` are
+reserved numeric parameters in simulation seconds. `duration` accepts
+integer seconds, minutes, hours or days (such as `5m`, default `1h`),
+interpreted against simulation time rather than wall time.
 
 Every SELECT in a panel must return the configured fields: `value` for
 stats, `time` and `value` for charts (or their configured aliases), the
 optional series field, and any explicitly listed table columns. A binding
 error identifies the query and missing column before activation.
 
-`TimeSeriesChart` optionally accepts RepoTown's `transform: "rate"`: the
+`timeseries` optionally accepts RepoTown's `options.transform: "rate"`: the
 worker divides each nonnegative counter increase by elapsed simulation
 seconds. The first point, a missing value, a duplicate timestamp or a
 decreasing counter produces a gap; no interpolation is performed. The
@@ -50,43 +51,25 @@ the same select.
 Existing `WHERE`, aggregate and grouping restrictions still apply.
 
 The schema and the worker's `validateDashboard` operation are experimental.
-The validator additionally requires unique query ids within each panel, valid
-and unique panel references, one layout item per panel, non-overlapping items
-and a 12-column grid.
+The validator requires 1–32 panels with unique IDs and 1–8 targets per
+panel with unique `refId` values. A ref such as `A` can recur in another panel.
 
 For example, this is a dashboard `view` in a `dashboards` contribution:
 
 ```json
 {
-  "apiVersion": "repotown.dev/v1alpha1",
-  "kind": "Dashboard",
-  "metadata": { "name": "community" },
-  "spec": {
-    "display": { "name": "Community" },
-    "panels": {
-      "open-pulls": {
-        "kind": "Panel",
-        "spec": {
-          "display": { "name": "Open pull requests" },
-          "plugin": { "kind": "Stat", "spec": { "unit": "pulls", "decimals": 0 } },
-          "queries": [{
-            "kind": "TableQuery",
-            "spec": { "plugin": {
-              "kind": "RepoTownSQLQuery",
-              "spec": { "id": "count", "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" }
-            } }
-          }]
-        }
-      }
-    },
-    "layouts": [{
-      "kind": "Grid",
-      "spec": { "items": [{
-        "x": 0, "y": 0, "width": 4, "height": 2,
-        "content": { "$ref": "#/spec/panels/open-pulls" }
-      }] }
+  "apiVersion": "repotown.dev/v1alpha2",
+  "title": "Community",
+  "panels": [{
+    "id": "open-pulls",
+    "title": "Open pull requests",
+    "type": "stat",
+    "options": { "unit": "pulls", "decimals": 0 },
+    "targets": [{
+      "refId": "count",
+      "rawSql": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'"
     }]
-  }
+  }]
 }
 ```
 
@@ -126,10 +109,10 @@ labeled table cells, and time-sorted chart points with a shared normalized
 domain. A time-series panel clips points to its simulation-time range and
 represents missing values as gaps. The overlay renders those datasets.
 Charts show a legend and an accessible summary but do not list raw
-observations; use a `Table` panel when exact values matter.
+observations; use a `table` panel when exact values matter.
 Dashboards open only as a compact, non-modal column docked beside the town,
 below the HUD and above the minimap, legend or ticker, so the map stays
-interactive; there is no full-screen view. `spec.dock` (`left` or `right`,
+interactive; there is no full-screen view. `dock` (`left` or `right`,
 default right) picks the side. The title is a minimap-style disclosure toggle
 that collapses the column to its title, and `dashboardCollapsed=1` keeps that
 state in the URL. The Dashboards button or Escape closes it.

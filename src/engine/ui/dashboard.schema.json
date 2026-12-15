@@ -1,160 +1,78 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "RepoTown Perses dashboard subset v1alpha1",
+  "title": "RepoTown Grafana Classic-style dashboard v1alpha2",
   "type": "object",
   "additionalProperties": false,
-  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "required": ["apiVersion", "title", "panels"],
   "properties": {
-    "apiVersion": { "const": "repotown.dev/v1alpha1" },
-    "kind": { "const": "Dashboard" },
-    "metadata": {
-      "type": "object", "additionalProperties": false, "required": ["name"],
-      "properties": { "name": { "$ref": "#/definitions/id" } }
+    "apiVersion": { "const": "repotown.dev/v1alpha2" },
+    "title": { "$ref": "#/definitions/title" },
+    "description": { "type": "string", "maxLength": 512 },
+    "duration": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
+    "dock": { "enum": ["left", "right"] },
+    "variables": {
+      "type": "array", "maxItems": 16,
+      "items": { "$ref": "#/definitions/variable" }
     },
-    "spec": {
-      "type": "object", "additionalProperties": false, "required": ["display", "panels", "layouts"],
-      "properties": {
-        "display": { "$ref": "#/definitions/display" },
-        "duration": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
-        "dock": { "enum": ["left", "right"] },
-        "variables": {
-          "type": "array", "minItems": 0, "maxItems": 16,
-          "items": { "$ref": "#/definitions/variable" }
-        },
-        "panels": {
-          "type": "object", "minProperties": 1, "maxProperties": 32,
-          "additionalProperties": { "$ref": "#/definitions/panel" }
-        },
-        "layouts": {
-          "type": "array", "minItems": 1, "maxItems": 16,
-          "items": { "$ref": "#/definitions/grid" }
-        }
-      }
+    "panels": {
+      "type": "array", "minItems": 1, "maxItems": 32,
+      "items": { "$ref": "#/definitions/panel" }
     }
   },
   "definitions": {
-    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
     "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
     "variable": {
-      "type": "object", "additionalProperties": false, "required": ["kind", "spec"],
+      "type": "object", "additionalProperties": false, "required": ["name", "value"],
       "properties": {
-        "kind": { "const": "TextVariable" },
-        "spec": {
-          "type": "object", "additionalProperties": false, "required": ["name", "value"],
-          "properties": {
-            "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
-            "value": { "type": "string", "maxLength": 512 },
-            "constant": { "type": "boolean" }
-          }
-        }
-      }
-    },
-    "display": {
-      "type": "object", "additionalProperties": false, "required": ["name"],
-      "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "description": { "type": "string", "maxLength": 512 }
+        "name": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]{0,63}$" },
+        "value": { "type": "string", "maxLength": 512 },
+        "constant": { "type": "boolean" }
       }
     },
     "panel": {
-      "type": "object", "additionalProperties": false, "required": ["kind", "spec"],
+      "type": "object", "additionalProperties": false, "required": ["id", "title", "type", "targets"],
       "properties": {
-        "kind": { "const": "Panel" },
-        "spec": {
-          "type": "object", "additionalProperties": false, "required": ["display", "plugin", "queries"],
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+        "title": { "$ref": "#/definitions/title" },
+        "description": { "type": "string", "maxLength": 512 },
+        "type": { "enum": ["stat", "timeseries", "table"] },
+        "targets": {
+          "type": "array", "minItems": 1, "maxItems": 8,
+          "items": { "$ref": "#/definitions/target" }
+        },
+        "options": {
+          "type": "object", "additionalProperties": false,
           "properties": {
-            "display": { "$ref": "#/definitions/display" },
-            "plugin": {
-              "type": "object", "additionalProperties": false, "required": ["kind", "spec"],
-              "properties": {
-                "kind": { "enum": ["Stat", "TimeSeriesChart", "Table"] },
-                "spec": {
-                  "type": "object", "additionalProperties": false,
-                  "properties": {
-                    "unit": { "type": "string", "maxLength": 24 },
-                    "decimals": { "type": "integer", "minimum": 0, "maximum": 6 },
-                    "valueField": { "$ref": "#/definitions/field" },
-                    "timeField": { "$ref": "#/definitions/field" },
-                    "xUnit": { "type": "string", "minLength": 1, "maxLength": 24 },
-                    "seriesField": { "$ref": "#/definitions/field" },
-                    "transform": { "enum": ["rate"] },
-                    "columns": {
-                      "type": "array", "minItems": 1, "maxItems": 32,
-                      "items": {
-                        "type": "object", "additionalProperties": false, "required": ["name", "label"],
-                        "properties": {
-                          "name": { "$ref": "#/definitions/field" },
-                          "label": { "type": "string", "minLength": 1, "maxLength": 120 },
-                          "unit": { "type": "string", "maxLength": 24 },
-                          "decimals": { "type": "integer", "minimum": 0, "maximum": 6 }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            "queries": {
-              "type": "array", "minItems": 1, "maxItems": 8,
-              "items": { "$ref": "#/definitions/query" }
-            }
-          }
-        }
-      }
-    },
-    "query": {
-      "type": "object", "additionalProperties": false, "required": ["kind", "spec"],
-      "properties": {
-        "kind": { "const": "TableQuery" },
-        "spec": {
-          "type": "object", "additionalProperties": false, "required": ["plugin"],
-          "properties": {
-            "plugin": {
-              "type": "object", "additionalProperties": false, "required": ["kind", "spec"],
-              "properties": {
-                "kind": { "const": "RepoTownSQLQuery" },
-                "spec": {
-                  "type": "object", "additionalProperties": false, "required": ["id", "query"],
-                  "properties": {
-                    "id": { "$ref": "#/definitions/id" },
-                    "query": { "type": "string", "minLength": 1, "maxLength": 512 }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "grid": {
-      "type": "object", "additionalProperties": false, "required": ["kind", "spec"],
-      "properties": {
-        "kind": { "const": "Grid" },
-        "spec": {
-          "type": "object", "additionalProperties": false, "required": ["items"],
-          "properties": {
-            "display": {
-              "type": "object", "additionalProperties": false,
-              "properties": { "title": { "type": "string", "maxLength": 120 } }
-            },
-            "items": {
+            "unit": { "type": "string", "maxLength": 24 },
+            "decimals": { "type": "integer", "minimum": 0, "maximum": 6 },
+            "valueField": { "$ref": "#/definitions/field" },
+            "timeField": { "$ref": "#/definitions/field" },
+            "xUnit": { "type": "string", "minLength": 1, "maxLength": 24 },
+            "seriesField": { "$ref": "#/definitions/field" },
+            "transform": { "enum": ["rate"] },
+            "columns": {
               "type": "array", "minItems": 1, "maxItems": 32,
-              "items": {
-                "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height", "content"],
-                "properties": {
-                  "x": { "type": "integer", "minimum": 0, "maximum": 11 },
-                  "y": { "type": "integer", "minimum": 0, "maximum": 255 },
-                  "width": { "type": "integer", "minimum": 1, "maximum": 12 },
-                  "height": { "type": "integer", "minimum": 1, "maximum": 32 },
-                  "content": {
-                    "type": "object", "additionalProperties": false, "required": ["$ref"],
-                    "properties": { "$ref": { "type": "string", "pattern": "^#/spec/panels/[a-z][a-z0-9-]{0,63}$" } }
-                  }
-                }
-              }
+              "items": { "$ref": "#/definitions/column" }
             }
           }
         }
+      }
+    },
+    "column": {
+      "type": "object", "additionalProperties": false, "required": ["name", "label"],
+      "properties": {
+        "name": { "$ref": "#/definitions/field" },
+        "label": { "$ref": "#/definitions/title" },
+        "unit": { "type": "string", "maxLength": 24 },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 6 }
+      }
+    },
+    "target": {
+      "type": "object", "additionalProperties": false, "required": ["refId", "rawSql"],
+      "properties": {
+        "refId": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$" },
+        "rawSql": { "type": "string", "minLength": 1, "maxLength": 512 }
       }
     }
   }
