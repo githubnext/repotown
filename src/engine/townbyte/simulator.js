@@ -20,7 +20,7 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
   const retry = button("Retry", () => { stop(); refresh(); });
   const shell = h("div", { class: "ccity-byte-shell" },
     h("div", { class: "ccity-byte-brand" }, octicon("git-branch", "currentColor"), "TownByte", led),
-    h("div", { class: "ccity-byte-bezel" }, h("div", { class: "ccity-byte-display" }, screen, message, retry, source)),
+    h("div", { class: "ccity-byte-display" }, screen, message, retry, source),
     h("div", { class: "ccity-byte-controls" }, pad,
       h("div", {}, actions, h("div", { class: "ccity-byte-tools" }, pause, step, restart))));
   const hint = h("small", {}, "Arrow keys to move · Z for A · X for B");

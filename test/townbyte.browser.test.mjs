@@ -172,14 +172,18 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
   const point = await evaluate(`(() => {
     const buttons = [...panel().querySelectorAll(".ccity-byte-pad button")];
     const right = buttons.find(b => b.ariaLabel === "Right").getBoundingClientRect();
-    const shell = panel().querySelector(".ccity-byte-shell").getBoundingClientRect();
+    const device = panel().querySelector(".ccity-byte-shell");
+    const shell = device.getBoundingClientRect();
+    const led = device.querySelector(".ccity-byte-led").getBoundingClientRect();
     const screen = panel().querySelector("canvas").getBoundingClientRect();
     const controls = [...panel().querySelectorAll(".ccity-byte-controls button")];
-    window.hardware = () => [...panel().querySelectorAll(".ccity-byte-shell, .ccity-byte-display, .ccity-byte-controls button")]
+    window.hardware = () => [...panel().querySelectorAll(".ccity-byte-shell, .ccity-byte-led, .ccity-byte-display, .ccity-byte-controls button")]
       .map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
     window.indicator = () => panel().querySelector(".ccity-byte-led").title;
     return { x: right.x + right.width / 2, y: right.y + right.height / 2,
       hardware: hardware(), state: indicator(), stepDisabled: panel().querySelector(".ccity-byte-tools button:nth-child(2)").disabled,
+      fullHeader: led.top > shell.top && led.bottom < screen.top && [screen.left, screen.right].every(x =>
+        device.contains(document.elementFromPoint(x, led.y + led.height / 2))),
       fits: shell.height > shell.width && Math.abs(screen.width * 0.75 - screen.height) < 1 &&
         controls.length === 9 && controls.every(b => {
           const r = b.getBoundingClientRect();
@@ -188,6 +192,7 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
       icons: buttons.filter(b => b.querySelector("svg.ccity-oct path") && b.offsetWidth === b.offsetHeight).length };
   })()`);
   assert.ok(point.fits, "the portrait console fits the 4:3 display and all controls on a phone");
+  assert.ok(point.fullHeader, "the shell spans the full screen width at the status LED");
   assert.equal(point.state, "Playing");
   assert.equal(point.stepDisabled, true);
   assert.equal(point.icons, 4);
