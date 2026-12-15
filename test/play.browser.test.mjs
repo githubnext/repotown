@@ -2714,6 +2714,63 @@ cityTest("vital signs form an icon-and-count resource bar that keeps their names
   assert.equal((await sample(901)).visibleSparks, wide.visibleSparks);
 });
 
+cityTest("factory vital signs skip read-only trends in keyboard order and expose their descriptions", async ({ send, evaluate, navigate }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 780, height: 493, deviceScaleFactor: 1, mobile: false });
+  await navigate('?config={"game":{"game":"town","seed":"factory"}}&cityTime');
+  await evaluate(async ({ town, document }) => {
+    await town.viewer.ui.ready;
+    for (let i = 0; i < 60 && !document.querySelector(".ccity-empty-island"); i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    document.querySelector(".ccity-gl").focus();
+  });
+  const stops = [];
+  for (let i = 0; i < 5; i++) {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab" });
+    const stop = await evaluate(({ document }) => {
+      const el = document.activeElement;
+      return { tag: el.tagName, pick: el.dataset.pick ?? null };
+    });
+    const { root } = await send("DOM.getDocument");
+    const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: ":focus" });
+    const { nodes: [node] } = await send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+    stops.push({ ...stop, role: node.role.value, name: node.name.value });
+  }
+  assert.match(stops[0].name, /Add repository on island 1/);
+  assert.deepEqual(stops.slice(1).map(stop => stop.pick), ["issues", "pulls", "agents", "people"]);
+  assert.ok(stops.every(stop => stop.tag === "BUTTON" && stop.role === "button" && stop.name));
+
+  const debt = await evaluate(({ document }) => {
+    const list = document.querySelector('.ccity-stats[role="list"]');
+    const counter = [...list.querySelectorAll(".ccity-chip")].find(el => el.textContent.includes("simulated debt"));
+    const tip = document.getElementById(counter.getAttribute("aria-describedby"));
+    const rect = counter.getBoundingClientRect();
+    return { role: counter.getAttribute("role"), name: counter.getAttribute("aria-label"), tabIndex: counter.tabIndex,
+      parentRole: counter.parentElement.getAttribute("role"), description: tip.textContent,
+      focusableListitems: list.querySelectorAll('[role="listitem"][tabindex]').length,
+      x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+  assert.equal(debt.role, "group");
+  assert.equal(debt.name, "0 simulated debt (min)");
+  assert.equal(debt.tabIndex, -1);
+  assert.equal(debt.parentRole, "listitem");
+  assert.equal(debt.focusableListitems, 0);
+  assert.match(debt.description, /Remediation minutes: 0 borrowed, 0 repaid, 0 interest incurred/);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: debt.x, y: debt.y });
+  assert.equal(await evaluate(({ document }) => {
+    const counter = document.querySelector('[aria-label="0 simulated debt (min)"]');
+    return document.getElementById(counter.getAttribute("aria-describedby")).checkVisibility();
+  }), true, "hover reveals the associated tooltip");
+
+  const { root } = await send("DOM.getDocument");
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: '[aria-label="0 simulated debt (min)"]' });
+  const { nodes: [node] } = await send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+  assert.equal(node.role.value, "group");
+  assert.equal(node.name.value, debt.name);
+  assert.match(node.description.value, /Remediation minutes: 0 borrowed, 0 repaid, 0 interest incurred/);
+});
+
 cityTest("HUD chips stay readable and reachable across screen sizes", async ({ send, evaluate }) => {
   for (const [width, height] of [[320, 844], [390, 844], [800, 844], [1200, 500], [1200, 800]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });

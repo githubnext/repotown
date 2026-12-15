@@ -2362,6 +2362,8 @@ move between the filter and the items, `Enter` in the filter chooses the first
 match, and `Escape` closes it and returns focus to the vital sign.
 When the city is 900 CSS pixels wide or less, counting chips show just their
 icons and counts. Their labels remain available on hover and to screen readers.
+Read-only trend counters are not Tab stops; their trend descriptions remain
+available to screen readers and their tooltips appear on hover.
 On compact screens, the standalone page lets the vital signs scroll horizontally.
 
 ### UI extensions
