@@ -209,16 +209,19 @@ window.CracktroDeck.slide({
       for (const [i, c] of cards.entries()) c.setAttribute("aria-pressed", String(i + 1 === n));
     }
     const PREVIEW = [
-      "Only PR #12 has failing checks, so the alert shows. Press Next.",
-      "Reading the alert in the running town…",
-      "Opening the alert's View: the same saved search the alert counts…",
-      "Fixing PR #12: a pushed fix makes its checks pass (simulated). Watching the same spot…",
+      "Only PR #12 fails, so the alert shows. Press Next.",
+      "Reading the alert in the town…",
+      "Opening the alert's View…",
+      "PR #12's checks pass (simulated fix). The rule projects 0 matches: no alert.",
     ];
     async function apply(n) {
       step = n;
       mark(n);
       if (plain()) { variants[0] = withVariant; compareOn(); configure(); t.reset(); }
-      if (n < 3) { pending(after); after.el.classList.add("predicted"); }
+      // Fix PR #12 fills After from the authored rule at once; the live town replaces it with its own reading.
+      if (n < 3) pending(after);
+      else paint(after, fixed(base), "Projected by the alert rule · the town confirms once loaded");
+      after.el.classList.add("predicted");
       say(PREVIEW[n], n === 3 ? "ok" : n ? "bad" : "");
       // An invisible, finite animation keeps the step unsettled while the town answers, so captures show its reading.
       const pulse = out.animate?.({ outlineColor: ["transparent", "transparent"] }, { duration: 8000 });
@@ -255,9 +258,9 @@ window.CracktroDeck.slide({
           paint(before, state, "Drawn from town state by the rule");
           return say(rows.length ? `View opened "${view.heading}": ${rows.join("; ")}. Same list the alert counts.` : "The alert has no View: its search is empty.", rows.length ? "bad" : "ok");
         }
-        paint(after, state, "Simulated fix · drawn from town state");
+        paint(after, state, "Simulated fix · read from the running town");
         after.el.classList.remove("predicted");
-        return say(shown == null ? `PR #12's checks pass: ${a.hits.length} matches, so the alert is gone. Nothing else changed.`
+        return say(shown == null ? `Town confirms: ${a.hits.length} matches, so the alert is gone.`
           : `The alert still shows: "${shown}".`, shown == null ? "ok" : "bad");
       });
     }
@@ -324,7 +327,7 @@ window.CracktroDeck.slide({
       group: "extend",
       kicker: "Extending RepoTown",
       title: "Fix the last red check and the HUD alert disappears",
-      lede: "One alert manifest: the badge shows while its saved search matches, so fixing the last match removes it.",
+      lede: "The badge shows while its saved search matches.",
       layout: "narrow",
       side: [
         h("p", { class: "s-eh-head" }, tag("illustrative"), "One alert in demo/ops-deck"),
@@ -346,7 +349,7 @@ window.CracktroDeck.slide({
       notes: [
         "What: One alert manifest adds a saved search for open pull requests with failing checks and a HUD badge that shows while it matches. In the illustrative demo/ops-deck town only PR #12 fails, so the badge says so; the steps read it, open its search, then fix PR #12 and watch the badge go.",
         "Why: The extension adds no behaviour: it reads live town facts. The checks stay red until someone acts, and the alert simply follows the search, so fixing the last match is what clears it.",
-        "When: Use it after the manifest slide to show a counter's sibling, an alert, reacting to real change. The Before and After frames are drawn from the data; After stays a prediction until Fix PR #12 runs. The disclosure keeps the other HUD points.",
+        "When: Use it after the manifest slide to show a counter's sibling, an alert, reacting to real change. The Before and After frames are drawn from the data; After stays open until the player presses Fix PR #12, then shows the rule's projection until the town confirms it. The disclosure keeps the other HUD points.",
       ].join("\n"),
     });
     sl.el.classList.add("s-ext-hud");
