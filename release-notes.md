@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.0.4
+
 **Simulation creation limit.** The 200-item limit on simulation-created
 issues, pull requests and queued work now counts only items that are still
 open or queued, so long-running towns keep working after 200 merges. Saved
