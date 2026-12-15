@@ -128,6 +128,18 @@ const CSS = `
 .ccity-layers form,.ccity-layers label:not([hidden]){display:flex;align-items:center;gap:10px;justify-content:space-between}
 .ccity-episodes:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px 4px}
 .ccity-episodes select{min-height:32px;max-width:100%;font:inherit;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
+.ccity-trace-dialog{width:min(1200px,94vw);max-height:94dvh;overflow:auto;background:var(--_cc-bg);color:var(--_cc-fg);border:1px solid var(--_cc-line);border-radius:12px;padding:12px;font:14px var(--sans,system-ui,sans-serif)}
+.ccity-trace-setup,.ccity-trace{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ccity-trace-setup>p,.ccity-trace-setup>strong{flex-basis:100%;margin:0}
+.ccity-trace-setup label,.ccity-trace label{display:flex;align-items:center;gap:6px}
+.ccity-trace-setup input[type=text],.ccity-trace input[type=text]{width:min(360px,65vw)}
+.ccity-trace-setup :is(input,button),.ccity-trace :is(input,select,button){min-height:32px;font:inherit;color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px}
+.ccity-trace-view{height:68dvh;min-height:420px;margin-top:12px}
+.ccity-trace{position:absolute;z-index:5;left:8px;right:8px;bottom:8px;padding:10px;background:var(--_cc-bg);color:var(--_cc-fg);border:1px solid var(--_cc-line);border-radius:8px;max-height:45%;overflow:auto}
+.ccity-trace input[type=range]{flex:1;min-width:120px;accent-color:var(--_cc-accent)}
+.ccity-trace ol{flex-basis:100%;margin:0;max-height:64px;overflow:auto}
+.ccity-trace [role=alert],.ccity-trace-setup [role=alert]{color:var(--_cc-fg)}
+@media(forced-colors:active){.ccity-trace-dialog,.ccity-trace{color:CanvasText;background:Canvas;border-color:CanvasText}}
 .ccity-layers form{padding-bottom:8px;border-bottom:1px solid var(--_cc-line)}
 .ccity-layers label{min-height:40px;cursor:pointer;overflow-wrap:anywhere}
 .ccity-layers input{accent-color:var(--_cc-accent);width:16px;height:16px;flex:none}

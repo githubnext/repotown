@@ -3390,6 +3390,76 @@ worker replicas, and history playlists are incompatible.
 An incompatible viewer retains normal playback and stepping throws. Neither
 WebMCP nor `query()` can step the clock.
 
+#### Slice traces and replay
+
+In a local simulation, choose **Trace slice** in the toolbar. Enter an item
+query using the [minimap SQL dialect](#minimap-layers), optionally include
+derived work or all connected items, and choose **Start recording**.
+An optional **NPC ID** waits for that resident's next `playbook:claimed`
+event. **Stop and replay** opens a separate, read-only city with a time
+slider, Previous/Next, Play/Pause, query controls and a layer selector.
+Closing the dialog releases its recorder and replay. Recording does not
+pause, rewind or change the original simulation.
+
+The same feature is available through the engine API:
+
+```js
+const recorder = RepoTown.createTrace(town.viewer.world, {
+  query: "SELECT id FROM issues WHERE id = 'repair-clock'",
+  derived: true,
+  connected: false,
+  layer: "status",
+  trigger: { type: "playbook:claimed", owner: "mona", target: "repair-clock" },
+  interval: 0.5,
+  maxFrames: 600
+});
+// Let the simulation run. Omit trigger to start immediately.
+recorder.stop();
+if (recorder.length) {
+  const player = RepoTown.replayTrace(container, recorder.snapshot());
+  await player.ready;
+  player.seek(0); // Frame index, not seconds; the slider displays simulation time.
+  player.configure({ connected: true, layer: "activity" });
+  // player.destroy() releases the view and playback timer.
+}
+```
+
+`trigger` matches all supplied event fields exactly and fires once; supported
+fields are `type`, `owner`, `from`, `target`, `action` and `id`.
+The matching action's actor and target seed the tracked set in addition to
+query matches. A baseline before delivery of the matching event is retained.
+Events are delivered by the engine on the following simulation tick, so
+these are tick snapshots, not instruction-level stepping.
+
+Queries run against each recorded frame, in chronological order. Once an
+item matches, it stays tracked for the rest of the recording, even if its
+status changes. New downstream items join when recorded relationships connect
+them to the tracked set. **Derived** follows directed flows, issue-to-closing-PR,
+PR-to-feature, target-to-run/agent, blocking/parent/mention links and queue work.
+**Connected** traverses those relationships in both directions. Cycles are
+safe. These are structural relationships, not proof of causal attribution;
+nearby events or later unrelated actions by the same NPC are not automatically
+treated as consequences. Only entities present at the selected time are shown.
+Town Hall and the recorded street layout remain as navigation context.
+
+The API requires a world with `onStep` and `on` (not a worker replica).
+`interval` samples otherwise quiet ticks (default 0.5 simulation seconds);
+ticks with delivered events are also captured. `maxFrames` includes the
+baseline (2–2000, default 600). At the limit the recorder stops and detaches,
+preserving the beginning rather than silently discarding it.
+`recording`, `started` and `length` report status; `snapshot().reason` is
+`"limit"`, `"stopped"` or null while active. A trigger that never matched
+has no replayable frames.
+
+Snapshots are detached, structured-cloneable **in-memory** objects with Maps;
+they are not JSON playlists or resumable simulation saves. For headless
+analysis use `RepoTown.createTraceReplay(snapshot, overrides)`, exposing
+`seek(index)`, `configure(options)`, `position`, `length`, `time`, `tracked`,
+filtered `events`, and the read-only viewer-world interface. Reconfiguring
+recomputes membership from the baseline; seeking backwards does not leak
+future state. Layer IDs are existing minimap layer IDs; custom layers can be
+supplied in `replayTrace`'s `minimap.layers` option.
+
 ## Engine
 
 The city is a small simulation engine with a renderer on top. Its design

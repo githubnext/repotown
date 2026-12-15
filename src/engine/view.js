@@ -20,6 +20,7 @@ import { DAY } from "./economy.js";
 import { flightAt } from "./production.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
+import { traceControls } from "./trace-view.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
@@ -3708,11 +3709,13 @@ function view(container, input, options = {}, surface = {}) {
       editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       if (!options.world) world.disposeProduction?.();
+      disposeTrace?.();
       notifications?.destroy();
       planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
+  const disposeTrace = !observed && typeof world.onStep === "function" ? traceControls(api, bar) : null;
   if (options.select != null) select(options.select);
   if (options.focus != null) focus(options.focus);
   if (options.screen) fullscreen(true);
