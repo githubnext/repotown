@@ -1,4 +1,5 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
+import { keyLabel } from "./dom.js";
 import { textBox } from "./dictation/control.js";
 import { withImages } from "./ui/images.js";
 
@@ -84,7 +85,7 @@ function conversation(h, octicon, cloud, resolveFacts) {
   function mode(existing, waiting = false) {
     log.hidden = hint.hidden = !existing;
     top.hidden = !existing || log.scrollTop <= 0;
-    hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : "Shift+Enter for a new line";
+    hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : `${keyLabel("Shift+Enter", prompt.ownerDocument.defaultView)} for a new line`;
     prompt.placeholder = existing ? (cloud ? "Follow up on the same branch\u2026" : "Message Copilot\u2026") : "What should Copilot work on?";
     label.textContent = existing ? (cloud ? "Send follow-up" : "Send") : (cloud ? "Start cloud task" : "Start session");
   }

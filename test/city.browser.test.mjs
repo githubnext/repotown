@@ -220,6 +220,27 @@ cityTest("Town Hall browses nested source as text and keeps the file open across
   assert.deepEqual(result, ["<b>text</b>", false, true, "app.js", "SourceNo source files available."]);
 });
 
+cityTest("Town Hall Code previews main.tb before README.md and Back restores the root file list", async ({ evaluate }) => {
+  const result = await evaluate(`(() => {
+    const v = town.viewer;
+    const files = [{ path: "README.md", content: "# Game <b>notes</b>" }, { path: "src/main.tb", content: "nested" }];
+    function preview(files) {
+      v.update({ name: "octo/preview", branch: { files } });
+      v.inspect("branch");
+      const code = v.el.querySelector('.ccity-details [role=tab][id$="-code"]');
+      code.click();
+      const pane = v.el.querySelector(".ccity-source");
+      const pre = pane.querySelector("pre");
+      const reading = [document.activeElement === code, pre.textContent, !!pre.querySelector("b"), !!pre.querySelector(".ccity-tb-function")];
+      pane.querySelector(".ccity-source-path button").click();
+      return [...reading, document.activeElement.textContent, pane.querySelectorAll("[aria-live] button").length];
+    }
+    return [preview(files), preview([...files, { path: "main.tb", content: "flip()" }])];
+  })()`);
+  assert.deepEqual(result, [[true, "# Game <b>notes</b>", false, false, "README.md", 2],
+    [true, "flip()", false, true, "main.tb", 3]]);
+});
+
 cityTest("Town Hall floats a CI icon and reveals repository details only on interaction", async ({ send, evaluate }) => {
   const hall = { kind: "hall" };
   const at = await evaluate(`(async () => {
@@ -597,8 +618,9 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     { href: "https://github.com/octo-org/linked/actions", text: "Actions \u2197" },
     { href: "https://github.com/octo-org/linked", text: "octo-org/linked \u2197" }]);
   const mod = await evaluate(`/mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "\u2318" : "Ctrl"`);
-  assert.equal(linked.tips.pull, `Alt-click or Alt+Enter for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
-  assert.equal(linked.tips.feature, `Alt-click or Alt+Enter for details \u00B7 ${mod}-click \u2197 github.com/search`);
+  const inspectHint = mod === "Ctrl" ? "Alt-click or Alt+Enter" : "Option-click or Option+Return";
+  assert.equal(linked.tips.pull, `${inspectHint} for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
+  assert.equal(linked.tips.feature, `${inspectHint} for details \u00B7 ${mod}-click \u2197 github.com/search`);
   assert.deepEqual(linked.editor, { href: "https://github.com/octo-org/linked/actions", text: "a", target: "_blank" }, "a workflow without a run links its ID to Actions");
 
   const titles = await evaluate(`(async () => {

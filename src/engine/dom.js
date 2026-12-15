@@ -21,4 +21,10 @@ function appleKeyboard(win) {
   return /mac|iphone|ipad|ipod/i.test(win.navigator?.userAgentData?.platform || win.navigator?.platform || "");
 }
 
-export { appleKeyboard, elements };
+// Display names only. Keyboard events and aria-keyshortcuts use the standard key names.
+function keyLabel(key, win = globalThis) {
+  if (!appleKeyboard(win)) return key;
+  return key.replace("Alt", "Option").replace("Enter", "Return").replace("Page Up/Down", "Fn+↑/Fn+↓");
+}
+
+export { appleKeyboard, elements, keyLabel };

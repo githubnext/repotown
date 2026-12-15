@@ -316,7 +316,7 @@ instead. Editing the completion or typing a heading yourself uses normal routing
 Without the Copilot SDK, choosing a suggestion in a
 fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
 
-Choose **Browse** (Alt+K in chat) to filter saved searches, including
+Choose **Browse** (Alt+K in chat, Option+K on macOS) to filter saved searches, including
 disabled zero-match rows, and actions on the selected town item. Use arrows
 to move, Enter on a button to choose and Escape to return to your draft.
 Browsing is local and never asks a model to pick or execute an action.
@@ -357,7 +357,8 @@ server, open the new private link. See [local GitHub access](city-server-spec.md
 Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash.
 Type a letter to see matching commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
 to send and return to play, **Esc** to cancel, **Up/Down** to recall messages
-and **Page Up/Down** or the mouse wheel to scroll. Recent messages disappear
+and **Page Up/Down** or the mouse wheel to scroll. On macOS, use **Return**
+to send and **Fn+↑** or **Fn+↓** to scroll. Recent messages disappear
 after 10 seconds; reopen chat to see the conversation. The transcript grows
 to fill the space above the input before it scrolls. A chat expires after
 15 minutes of inactivity. Reloading starts a new conversation.
@@ -562,7 +563,7 @@ Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
 actual changes. The lessons supply authored TownByte snapshots as the base
 and simulated pull request head. Select **Play pull
-request** from the review dialog to play and inspect its `main.tb`; return
+request** from the review dialog to play it, then select **Files** to inspect its `main.tb`; return
 to the goal to approve it. Mona's merge publishes that head to the town's main.
 The briefs and PR changes are fixed: the game does not evaluate an edited
 prompt or automatically judge the review criteria.
@@ -917,13 +918,19 @@ Simulator, then review the new head. See [merging TownByte text](townbyte-spec.m
 for the saved history and review API. Omit `pulls[].files` on unrelated PRs;
 an explicit empty array represents a head without `main.tb`.
 
-The Code tab, repo-memory files and Simulator show `.tb` keywords and operators
+On a pull request, **Files** shows the files supplied by that revision, not
+the default branch. It opens `main.rb` if present, otherwise `main.tb` or the
+first file. On a Pages run or airport, **Files** shows the published snapshot.
+Simulator only shows source for a broken program, with the failing line highlighted.
+The Code and Files tabs, repo-memory files and Simulator show `.tb` keywords and operators
 in red, built-ins in purple, constants in blue and comments in muted text.
 Highlighting works on incomplete programs and conflict snippets without running them.
 
 Otherwise, click or tap Town Hall or its icon to centre it, then click again or press `Enter` to open
 its details. Town Hall opens on **Team** when people are enabled. Select
-**Code** for repository details, CI, stars and source files.
+**Code** for repository details, CI, stars and source files. Local source
+opens `main.tb` by default, then `README.md` if there is no game, or the
+file list if neither exists. Select **Back** to browse from the root.
 Hover over an abbreviated star count (for example, `5.8k`)
 for the exact number. The dialog shows `0` for zero stars and hides the button when
 the count is unknown. In a simulation, click the count to add a star for this
@@ -1381,8 +1388,8 @@ GitHub, or to the repository when nothing is selected, and `O` opens the
 selection in a new tab. **Ctrl-click** an item on Windows or Linux
 (**⌘-click** on macOS) to open its link in a new tab without changing the
 selection or camera. **Alt-click** (or **Alt+Enter** on a Buildings button)
-to read its details directly, even when the
-item has an editor. The ID shares the dialog title's baseline and opens
+to read its details directly, even when the item has an editor. On macOS,
+use **Option-click** or **Option+Return**. The ID shares the dialog title's baseline and opens
 GitHub; the adjacent copy icon copies the link, or the ID when there is no link.
 Issue and pull request details show the state and description above the
 other fields. Pull requests show branches as `base ← head` when available.

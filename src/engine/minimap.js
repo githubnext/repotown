@@ -8,6 +8,7 @@ import { packColor, grayscale, WATER } from "./render/mesh.js";
 import { INK, contrast, defineScale, scaleColor, scales, tones as TONES } from "./render/palette.js";
 import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
+import { keyLabel } from "./dom.js";
 import { shortcuts } from "./ui/shortcuts.js";
 import { SIGNS } from "./catalog.js";
 import { signOf } from "./render/atlas.js";
@@ -197,6 +198,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   let layers = new Map(), layer = wanted;
   let attention, attentionRules;
   const canvas = h("canvas", { class: "ccity-minimap-view", tabIndex: 0, role: "img", "aria-keyshortcuts": "Enter" });
+  const enter = keyLabel("Enter", canvas.ownerDocument.defaultView);
   const caption = h("p", { class: "ccity-minimap-caption", "aria-live": "polite" });
   const legend = h("small", { class: "ccity-minimap-legend", hidden: true });
   const group = h("div", { class: "ccity-minimap-layers", role: "group", "aria-label": "Minimap layer" });
@@ -488,7 +490,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
     const parts = [buildings && plural(buildings, "building", "buildings"), crowd && plural(crowd, "person", "people"), elsewhere && `${elsewhere} off the map`].filter(Boolean);
     summary = error ? `query failed: ${error}` : parts.length ? parts.join(" \u00B7 ") : l.empty;
     caption.textContent = hoverText || `${l.name}: ${summary}`;
-    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, Enter to read layer data, ${shortcuts["minimap.toggle"].key} to hide.`);
+    canvas.setAttribute("aria-label", `City minimap, ${l.name} layer: ${summary}. Click to centre the view there or on a building, drag to pan, arrow keys to pan, ${enter} to read layer data, ${shortcuts["minimap.toggle"].key} to hide.`);
   }
 
   function dotAt(px, py) {

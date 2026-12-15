@@ -61,7 +61,7 @@ const controls = {
   "map.shown": "Minimap shown.",
   "map.hidden": "Minimap hidden.",
   "navigation.buildings": "Buildings",
-  "navigation.details": "Alt+Enter for details",
+  "navigation.details": "{shortcut} for details",
   "navigation.bar": "Bar: {percent}%",
   "navigation.camera": "City camera",
   "navigation.stats": "Repository vital signs",

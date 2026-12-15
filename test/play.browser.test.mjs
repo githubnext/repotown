@@ -644,6 +644,34 @@ cityTest("an embedded game can opt into repository islands unless the host disab
   })()`), [true, false, false]);
 });
 
+cityTest("guided levels show Mac key names and accept Option+K even when it produces a dead key", async ({ evaluate, navigate, send }) => {
+  await send("Emulation.setUserAgentOverride", {
+    userAgent: await evaluate("navigator.userAgent"), platform: "MacIntel",
+    userAgentMetadata: { platform: "macOS", platformVersion: "14.0.0", architecture: "arm", model: "", mobile: false },
+  });
+  await navigate("?practice&level=poem-generator&cityTime");
+  const result = await evaluate(`(async () => {
+    await town.viewer.ui.ready;
+    const building = document.querySelector('.ccity-sr [aria-keyshortcuts="Alt+Enter"]');
+    const toggle = document.querySelector(".clover-toggle");
+    toggle.click();
+    const input = document.querySelector(".clover-line input");
+    input.value = "/controls";
+    input.form.requestSubmit();
+    const controls = document.querySelector(".clover-log").lastElementChild.textContent;
+    toggle.click();
+    const title = document.querySelector('.clover-line [aria-keyshortcuts="Alt+K"]').title;
+    const key = new KeyboardEvent("keydown", { key: "Dead", code: "KeyK", altKey: true, bubbles: true, cancelable: true });
+    input.dispatchEvent(key);
+    return { details: building.getAttribute("aria-description"), controls, title,
+      browsing: key.defaultPrevented && document.activeElement.matches(".ccity-catalog input") };
+  })()`);
+  assert.match(result.details, /Option\+Return for details/);
+  assert.match(result.controls, /Return: send.*Fn\+↑\/Fn\+↓: scroll.*Option\+K: actions/);
+  assert.equal(result.title, "Actions and saved searches (Option+K)");
+  assert.equal(result.browsing, true);
+});
+
 cityTest("guided levels can search with Clover without the SDK", async ({ evaluate, navigate }) => {
   await navigate("?level=poem-generator");
   assert.equal(await evaluate(`(async () => {
@@ -794,7 +822,8 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
       return request(url, options);
     };
   }`);
-  assert.match(await command("help   "), /<Clover> .*octo\/demo.*\n.*Tab.*Enter/);
+  const mac = await evaluate(`/mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "")`);
+  assert.match(await command("help   "), new RegExp(`<Clover> .*octo/demo.*\\n.*Tab.*${mac ? "Return" : "Enter"}`));
   assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
   assert.deepEqual(await evaluate("window.cloverRequests"), []);
   await key("/", "Slash", 191, "/");
@@ -812,7 +841,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   await key("Enter", "Enter", 13, "\r");
   assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
   const controls = await command("controls");
-  assert.match(controls, /Page Up\/Down: scroll/);
+  assert.ok(controls.includes(mac ? "Fn+↑/Fn+↓: scroll" : "Page Up/Down: scroll"));
   const canvas = await evaluate(`document.querySelector(".ccity-gl").getAttribute("aria-label")`);
   for (const [shortcut, description] of [["[ and ]", "step through buildings"], ["O", "open the selected link"], ["N", "show or hide the minimap"]]) {
     assert.ok(controls.includes(`${shortcut}: ${description}`));
@@ -1969,8 +1998,20 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
           RepoTown.advanceTime("town", { game: 0.1 });
           await new Promise(resolve => requestAnimationFrame(resolve));
         }
-        if (!panel?.innerText.includes("Playing") || !panel.innerText.includes(ref) ||
-            !panel.querySelector("details pre").textContent.includes("rect(x")) throw Error("Missing preview: " + panel?.innerText);
+        if (!panel?.innerText.includes("Playing") || !panel.innerText.includes(ref)) throw Error("Missing preview: " + panel?.innerText);
+        if (panel.querySelector("details:not(.ccity-byte-conflicts)")) throw Error("Source disclosure still in Simulator");
+        const tabs = [...panel.closest("dialog").querySelectorAll("[role=tablist] > [role=tab]")];
+        if (ref === "main") {
+          tabs.find(tab => tab.textContent === "Code").click();
+          const source = panel.closest("dialog").querySelector(".ccity-source pre");
+          if (!source?.checkVisibility() || !source.textContent.includes("rect(x")) throw Error("Missing default main.tb preview");
+        } else {
+          if (tabs.map(tab => tab.textContent).join() !== "Simulator,Files,Details") throw Error("Missing source tabs");
+          tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+          const files = document.getElementById(tabs[1].getAttribute("aria-controls"));
+          if (!files.checkVisibility() || !panel.hidden || files.querySelector("summary").textContent !== "main.tb" ||
+              !files.querySelector("details[open] pre .ccity-tb-function") || !files.innerText.includes("rect(x")) throw Error("Missing proposed paddle source");
+        }
         v.closeInspector();
         await new Promise(resolve => requestAnimationFrame(resolve));
       }
@@ -2047,7 +2088,10 @@ cityTest("agent lessons present their briefs and require player review", async (
         await new Promise(resolve => requestAnimationFrame(resolve));
       }
       if (panel.querySelector("strong").textContent !== "Playing") throw Error("Pull request did not start: " + panel.innerText);
-      if (!panel.querySelector("details summary").textContent.includes("main.tb")) throw Error("Missing PR source");
+      const files = panel.closest("dialog").querySelector('[role=tab][id$="-files"]');
+      files.click();
+      const source = document.getElementById(files.getAttribute("aria-controls")).querySelector("details[open] pre");
+      if (source.textContent !== RepoTown.query("town", { what: "level" }).sources.head) throw Error("Missing PR source");
       town.viewer.el.querySelector('[data-control="inspector.close"]').click();
       document.querySelector(".ccity-goal button").click();
       dialog.querySelector("[type=submit]").click();

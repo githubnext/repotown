@@ -1,4 +1,4 @@
-import { appleKeyboard, elements } from "../dom.js";
+import { appleKeyboard, elements, keyLabel } from "../dom.js";
 import { record } from "./audio.js";
 import { dictationStyles, localModels } from "./models.js";
 
@@ -23,7 +23,7 @@ function icon(doc, shape) {
 const modifiers = win => appleKeyboard(win) ? "Control (\u2303) + Shift (\u21e7)" : "Ctrl + Shift";
 
 function cleanupButton(doc) {
-  const hint = `Clean up the selection or entire field (${modifiers(doc.defaultView)} + Period, then Enter)`;
+  const hint = `Clean up the selection or entire field (${modifiers(doc.defaultView)} + Period, then ${keyLabel("Enter", doc.defaultView)})`;
   return elements(doc)("button", { type: "button", class: "ccity-cleanup", tabIndex: -1, title: hint,
     "aria-label": hint, "aria-keyshortcuts": "Control+Shift+." },
     icon(doc, "M1 15 10 6l2 2-9 9zM7 9l2 2M5 1v5M2.5 3.5h5M14 0v5M11.5 2.5h5M15 10v6M12 13h6"));

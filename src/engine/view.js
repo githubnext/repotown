@@ -48,7 +48,7 @@ import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog, sessionStatus } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
-import { appleKeyboard, elements } from "./dom.js";
+import { appleKeyboard, elements, keyLabel } from "./dom.js";
 import { dictation, textBox } from "./dictation/control.js";
 import { brands as nativeColors, icons as nativeIcons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
@@ -103,6 +103,7 @@ function view(container, input, options = {}, surface = {}) {
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
   // macOS reserves Control-click for the context menu.
   const MOD = appleKeyboard(win) ? "\u2318" : "Ctrl";
+  const alt = keyLabel("Alt", win), detailsKey = keyLabel("Alt+Enter", win);
   if (options.game != null && options.map != null) fail("pass the map inside options.game, not both options.game and options.map");
   if (options.extensions !== undefined && (!Array.isArray(options.extensions) || options.extensions.length > 63)) fail("extensions must be an array of up to 63 UI manifests");
   // options.world draws an existing world or a connected client replica (see net/client.js) instead of a new world.
@@ -1771,10 +1772,11 @@ function view(container, input, options = {}, surface = {}) {
   let describedBars;
   function describeBars(values) {
     describedBars = values;
+    const details = message("navigation.details").replace("{shortcut}", detailsKey);
     for (const button of list.querySelectorAll("button[data-id]")) {
       const bar = values.get(button.dataset.id);
       const reading = bar ? message("navigation.bar").replace("{percent}", String(Math.round(bar.percent))) + ". " : "";
-      button.setAttribute("aria-description", reading + message("navigation.details"));
+      button.setAttribute("aria-description", reading + details);
     }
   }
   function refreshBuildings() {
@@ -1787,7 +1789,7 @@ function view(container, input, options = {}, surface = {}) {
         const description = describeItem(e);
         const text = row ? renderTemplate(row, itemFacts(e)) : description;
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id,
-          "aria-keyshortcuts": "Alt+Enter", "aria-description": message("navigation.details") }, text, economyMetrics(e, true));
+          "aria-keyshortcuts": "Alt+Enter" }, text, economyMetrics(e, true));
         if (text !== description) b.setAttribute("aria-label", `${text} — ${describe(e)}`);
         b.addEventListener("keydown", event => {
           if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -1950,13 +1952,15 @@ function view(container, input, options = {}, surface = {}) {
     return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  // A repo-memory branch's content pane: each file, the first open, its text as written.
-  function memoryFiles(e) {
-    if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, "No files yet: a successful run of a workflow using this branch commits one.");
-    return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch}` },
-      ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 },
+  function fileList(e) {
+    if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, e.kind === "memory"
+      ? "No files yet: a successful run of a workflow using this branch commits one." : "No files in this revision.");
+    const entry = e.kind === "pull" && (e.files.find(f => f.path === "main.rb") ?? e.files.find(f => f.path === "main.tb"));
+    const first = entry || e.files[0];
+    return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch || e.ref || e.id}` },
+      ...e.files.map(f => h("details", { role: "listitem", open: f === first },
         h("summary", {}, octicon("file-code", "currentColor"), f.path),
-        h("pre", {}, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
+        h("pre", { tabIndex: 0 }, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
   }
   function itemRef(e) {
     if (e.kind === "hall") return e.label;
@@ -2227,11 +2231,22 @@ function view(container, input, options = {}, surface = {}) {
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
     };
-    let icon, hall;
+    const files = (e.kind === "pull" && e.files) || target?.kind === "deployment" ? h("section") : null;
+    let icon, hall, previousFiles;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
-      if ((target?.id ?? null) !== (simulatorTarget(item)?.id ?? null)) { showDetails(item, origin); return; }
+      const currentTarget = simulatorTarget(item);
+      if ((target?.id ?? null) !== (currentTarget?.id ?? null) ||
+          (item.kind === "pull" && !!item.files !== !!files)) { showDetails(item, origin); return; }
+      const revision = currentTarget ?? item;
+      if (files && previousFiles !== revision.files) {
+        if (!previousFiles || previousFiles.length !== revision.files.length ||
+            revision.files.some((f, i) => f.path !== previousFiles[i].path || f.content !== previousFiles[i].content)) {
+          files.replaceChildren(fileList(revision));
+        }
+        previousFiles = revision.files;
+      }
       title.render(item, item.kind === "hall" ? model.name : item.label);
       if (extension) {
         extension.summary.textContent = item.summary;
@@ -2261,13 +2276,13 @@ function view(container, input, options = {}, surface = {}) {
       if (focused?.dataset.edge) (edgeButton(focused.dataset.edge, focused.dataset.id) ?? close).focus({ preventScroll: true });
       else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
-    const content = simulator || (e.kind === "hall" && features.people !== false) ? h("section") : details;
+    const content = simulator || files || (e.kind === "hall" && features.people !== false) ? h("section") : details;
     if (summary) {
       details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), sections);
-    if (e.kind === "memory") details.append(memoryFiles(e));
+    if (e.kind === "memory") details.append(fileList(e));
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
@@ -2287,7 +2302,7 @@ function view(container, input, options = {}, surface = {}) {
     content.append(inspectorActions, actions);
     if (content !== details) {
       hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
-        content, e.kind === "hall", features.people !== false, simulator);
+        content, e.kind === "hall", features.people !== false, simulator, files);
       details.append(hall.tabs, ...hall.panels);
     }
     refreshDetails();
@@ -2357,11 +2372,11 @@ function view(container, input, options = {}, surface = {}) {
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
     const kind = e.kind === "hall" ? hallName() : e.kind === "portal" ? "Developer travel" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
     const inspect = hud.interactions.ctrlClick === "inspect";
-    const hint = inspect ? MOD : "Alt";
+    const hint = inspect ? MOD : alt;
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       h("div", { class: "ccity-economy" }, economyMetrics(e)), fieldList(fields),
-      h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? " or Alt+Enter" : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
+      h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? ` or ${detailsKey}` : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
     const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
     const previewUrl = site?.protocol === "https:" ? site.href : "";
     // Keep the live frame attached while the pointer moves over the same site.

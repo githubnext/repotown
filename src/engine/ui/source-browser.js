@@ -27,7 +27,7 @@ export function sourceBrowser(h, octicon, branch, browse) {
       from.focus();
     }, "arrow-right"));
     pane.replaceChildren(h("div", {}, heading, body));
-    if (from) { heading.tabIndex = -1; heading.focus(); }
+    if (from && pane.isConnected) { heading.tabIndex = -1; heading.focus(); }
     try {
       const result = browse ? await browse(path) : localContents(branch.files ?? [], path);
       if (result.entries) {
@@ -36,6 +36,11 @@ export function sourceBrowser(h, octicon, branch, browse) {
           event => open(path ? `${path}/${name}` : name, event.currentTarget), type === "dir" ? "arrow-right" : "file-code")));
         if (!entries.length) body.append("No source files available.");
         if (result.limited) body.append("Showing the first 1,000 entries.");
+        if (!path && !browse) {
+          const preview = entries.find(e => e.type === "file" && e.name === "main.tb") ??
+            entries.find(e => e.type === "file" && e.name.toLowerCase() === "readme.md");
+          if (preview) open(preview.name, body.children[entries.indexOf(preview)]);
+        }
       } else {
         body.replaceChildren(result.message ?? h("pre", { tabIndex: 0 },
           result.content ? fileContents(h, path, result.content) : "(empty file)"));

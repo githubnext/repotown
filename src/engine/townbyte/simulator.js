@@ -7,22 +7,27 @@ const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyZ", "KeyX"]
 const LABELS = ["Left", "Right", "Up", "Down", "A", "B"];
 
 export function createSimulator(h, octicon, world, id, active, sync, onReady) {
-  const ref = h("span"), status = h("strong", { role: "status" });
+  const ref = h("div", { class: "ccity-byte-info" }), status = h("strong", { role: "status" });
+  const led = h("span", { class: "ccity-byte-led" }, status);
   const screen = h("canvas", { tabIndex: 0, "aria-label": "Game screen. Arrow keys to move, Z for A and X for B." });
-  const message = h("pre"), source = h("pre"), code = h("details", {}, h("summary", {}, "main.tb"), source);
-  const pad = h("div", { class: "ccity-bar ccity-byte-pad", role: "group", "aria-label": "D-pad" });
+  const message = h("pre"), source = h("pre", { hidden: true });
+  const pad = h("div", { class: "ccity-byte-pad", role: "group", "aria-label": "D-pad" });
   const actions = h("div", { class: "ccity-byte-actions" });
   const button = (label, onclick) => h("button", { type: "button", onclick }, label);
   const pause = button("Pause", () => send(state === "Paused" ? "resume" : "pause"));
   const step = button("Step", () => send("step"));
   const restart = button("Restart", () => { release(); send("restart"); });
   const retry = button("Retry", () => { stop(); refresh(); });
-  const controls = h("div", { class: "ccity-byte-controls" }, pad,
-    h("div", { class: "ccity-byte-tools" }, pause, step, restart), actions);
+  const shell = h("div", { class: "ccity-byte-shell" },
+    h("div", { class: "ccity-byte-brand" }, octicon("git-branch", "currentColor"), "TownByte", led),
+    h("div", { class: "ccity-byte-bezel" }, h("div", { class: "ccity-byte-display" }, screen, message, retry, source)),
+    h("div", { class: "ccity-byte-controls" }, pad,
+      h("div", {}, actions, h("div", { class: "ccity-byte-tools" }, pause, step, restart))));
   const hint = h("small", {}, "Arrow keys to move · Z for A · X for B");
+  const debugInfo = h("pre", { hidden: true, tabIndex: 0 });
   const conflicts = h("details", { class: "ccity-byte-conflicts", hidden: true });
-  const panel = h("section", { class: "ccity-byte" },
-    h("div", { class: "ccity-byte-info" }, ref, status), conflicts, screen, controls, hint, message, retry, code);
+  const panel = h("section", { class: "ccity-byte" }, ref, conflicts, shell,
+    h("div", { class: "ccity-byte-readout" }, hint, debugInfo));
   const doc = panel.ownerDocument, win = doc.defaultView;
   let connection, display, current, revision, review, repo, state, latest, control = false, displayError = null;
   let presented = false;
@@ -67,7 +72,7 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
   });
   panel.onkeydown = e => {
     const i = KEYS.indexOf(e.code);
-    if (!control || i < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (i < 0 || keys[i].disabled || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     if (!e.repeat) { inputs.set(e.code, i); buttons(); }
   };
@@ -75,17 +80,25 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
   panel.onfocusout = e => { if (!panel.contains(e.relatedTarget)) release(); };
   function show(next, detail = "") {
     state = next;
-    status.textContent = next === "Playing" && !control ? "Spectating" : next;
-    screen.hidden = controls.hidden = !["Playing", "Paused", "Finished"].includes(next);
-    hint.hidden = screen.hidden || !control;
-    message.textContent = detail;
-    message.hidden = !detail;
+    const label = next === "Playing" && !control ? "Spectating" : next;
+    if (status.textContent !== label) {
+      status.textContent = label;
+      led.title = label;
+      led.dataset.state = label;
+    }
+    screen.hidden = !["Playing", "Paused", "Finished"].includes(next);
+    source.hidden = next !== "Broken";
+    debugInfo.hidden = screen.hidden || !detail;
+    debugInfo.textContent = debugInfo.hidden ? "" : detail;
+    hint.hidden = screen.hidden || !control || !debugInfo.hidden;
+    message.hidden = !screen.hidden;
+    message.textContent = screen.hidden ? detail || next : "";
     retry.hidden = next !== "Unavailable";
     pause.textContent = next === "Paused" ? "Resume" : "Pause";
-    pause.disabled = !control || next === "Finished";
-    step.hidden = next !== "Paused";
-    step.disabled = restart.disabled = !control;
-    for (const key of keys) key.disabled = !control || next === "Finished";
+    restart.disabled = screen.hidden || !control;
+    pause.disabled = restart.disabled || next === "Finished";
+    step.disabled = !control || next !== "Paused";
+    for (const key of keys) key.disabled = pause.disabled;
   }
   function receive(data) {
     latest = data;
@@ -102,7 +115,6 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
     if (data.state === state && state === "Playing" && status.textContent === (control ? "Playing" : "Spectating")) return;
     const { error, debug } = data;
     if (error) {
-      code.open = true;
       const lines = current.split("\n"), line = lines[error.line - 1] ?? "";
       const target = h("mark", { tabIndex: -1 }, highlightTownByte(h, line));
       source.replaceChildren(...lines.flatMap((text, i) => {
@@ -110,7 +122,6 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
         return i ? ["\n", ...nodes] : nodes;
       }));
       const location = button(`main.tb:${error.line}:${error.column}`, () => {
-        code.open = true;
         target.focus();
         target.scrollIntoView({ block: "nearest" });
       });
@@ -179,22 +190,18 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
     if (current === text && revision === item.sourceRevision && repo === world.model.name && state) return;
     stop();
     if (world.connected === false) {
-      code.hidden = true;
       show("Unavailable", "TownByte worker disconnected.");
       return;
     }
     // A replica announces its prediction before it sends the transaction to the host.
     if (world.pending) {
-      code.hidden = true;
       show("Loading");
       return;
     }
     repo = world.model.name;
     revision = item.sourceRevision;
     current = text;
-    code.hidden = text == null;
-    code.open = false;
-    source.replaceChildren(...highlightTownByte(h, text ?? ""));
+    source.replaceChildren();
     if (text == null) { show("Missing source", "This revision has no main.tb."); return; }
     show("Loading");
     try {

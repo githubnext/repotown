@@ -115,7 +115,7 @@
           "map.shown": "Minicarte affichée.",
           "map.hidden": "Minicarte masquée.",
           "navigation.buildings": "Bâtiments",
-          "navigation.details": "Alt+Enter pour les détails",
+          "navigation.details": "{shortcut} pour les détails",
           "navigation.camera": "Caméra de la ville",
           "navigation.stats": "Indicateurs de santé du dépôt",
           "economy.last": "Dernière exécution : {value} AIC",

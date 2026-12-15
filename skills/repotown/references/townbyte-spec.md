@@ -692,17 +692,22 @@ on ordinary open. It is part of the existing inspector, not a new browser tab.
 
 | Open | First view | Still available |
 | --- | --- | --- |
-| PR | Simulator for the exact PR head, even if merging conflicts | Details, checks, reviews, related work and back navigation |
-| Town Hall | Simulator for current main | Team and Code |
+| PR | Simulator for the exact PR head, even if merging conflicts | Files for the proposed source; Details for checks, reviews, related work and back navigation |
+| Town Hall | Simulator for current main | Team and Code, with `main.tb` open by default |
+| Pages run or airport | Simulator for the published snapshot | Files for the deployed source and Details |
 
-Show the ref, short revision ID and state next to the screen. Preserve
+Show the ref and short revision ID above the console. A shell LED shows the
+state, with a tooltip and a live status label for assistive technology. Preserve
 explicit destinations such as **Code** and the user's selected tab during
 ordinary refreshes. No Simulator tab or worker work for other repositories.
 
 - **Loading** clears the previous picture while the revision is resolved.
-  **Playing** shows the screen and controller. **Paused** exposes Step
-  and Resume. **Finished** retains the last presented picture and Restart.
-- **Broken** replaces play with the selected revision's diagnostic and a
+  **Playing** shows a compact, rounded green pocket console with the 4:3 screen
+  above a pixel-heart D-pad and round A/B keys. Slanted playback buttons sit below A/B.
+  Keep the hardware layout fixed across states: disable unavailable buttons
+  instead of hiding them. **Paused** enables Step and Resume. **Finished**
+  retains the last presented picture and Restart.
+- **Broken** replaces the screen contents with the selected revision's diagnostic and a
   link to the highlighted source line. **Missing source** means this revision has no `main.tb`.
   **Unavailable** reports a worker, connection or display failure separately
   and offers retry. Neither is a syntax failure.
