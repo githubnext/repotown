@@ -464,7 +464,11 @@ test("climb compares frozen trials on one development panel without opening any 
   assert.equal(store.open(first.id).entries.length, 1);
   const { server, url } = await serveStudy(store, panel.id, root);
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const status = async (suffix = "") => (await fetch(new URL(`status${suffix}`, url))).json();
+  // Synchronous climbs can block the server's event loop past the idle socket deadline.
+  const status = async (suffix = "") => {
+    const response = await fetch(new URL(`status${suffix}`, url), { headers: { Connection: "close" } });
+    return response.json();
+  };
   assert.equal((await status()).id, panel.id);
   const initial = await cli(["climb", panel.id, first.id, "--registry", root, "--reason", "Starting policy"]);
   assert.equal((await status()).id, first.id);
