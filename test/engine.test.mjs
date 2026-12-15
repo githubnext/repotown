@@ -11,7 +11,7 @@ import * as Q from "../src/engine/query.js";
 import { execute } from "../src/engine/ghql.js";
 import { createCityDatabase, TABLES } from "../src/engine/minimap.js";
 import { STRUCTURES } from "../src/engine/render/buildings.js";
-import { buildLayer, descendantLinks, drawSignals } from "../src/engine/render/layers.js";
+import { buildLayer, descendantPaths, drawSignals, layerPaths } from "../src/engine/render/layers.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 
 const state = (extra = {}) => ({
@@ -1525,8 +1525,11 @@ test("ambient links follow direct work descendants once, not mentions, blockers 
     flows: [{ from: "epic", to: "branch", label: "about" }, { from: "other", to: "branch" }],
   });
   const plan = L.layout(model);
-  const pairs = () => descendantLinks(model, plan).map(({ from, to }) => `${from}>${to}`).sort();
+  const pairs = () => descendantPaths(model, plan).map(({ from, to }) => `${from}>${to}`).sort();
   assert.deepEqual(pairs(), ["branch>epic", "epic>task", "fix>ci", "task>agent", "task>fix"]);
+  const parent = descendantPaths(model, plan).find(p => p.from === "epic");
+  assert.deepEqual(parent, layerPaths({ relations: ["subIssue"] }, model, plan).paths[0]);
+  assert.ok(parent.path.length > 2 && parent.path.every(({ x, z }, i, path) => !i || x === path[i - 1].x || z === path[i - 1].z));
   plan.lots.delete("task");
   assert.deepEqual(pairs(), ["branch>epic", "fix>ci"]);
 });

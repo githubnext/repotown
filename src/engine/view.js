@@ -944,8 +944,11 @@ function view(container, input, options = {}, surface = {}) {
     if (!localVisible) return;
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     mark(staticSolid, null);
-    if (!islands?.overview && !layered()) buildDescendantLinks({ alpha: staticAlpha, T: theme, c }, model, plan);
-    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c: packColor }, model, plan, selected, signals);
+    if (!islands?.overview) {
+      const ctx = { solid: staticSolid, T: theme, c: packColor };
+      if (!layered()) buildDescendantLinks(ctx, model, plan);
+      cityLayers.build(ctx, model, plan, selected, signals);
+    }
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;

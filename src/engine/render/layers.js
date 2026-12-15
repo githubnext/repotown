@@ -2,60 +2,28 @@ import { MAX_FLOWS } from "../catalog.js";
 import { heightOf, lengthOf, pathAt, route } from "../layout.js";
 import { resolveRef } from "../refs.js";
 import { hash } from "../util.js";
-import { box, flat, quad, ring, tri } from "./mesh.js";
+import { box, flat, ring, tri } from "./mesh.js";
 import { mix } from "./style.js";
 import { readable } from "./palette.js";
 
 const ALWAYS = -1000;
 
 // Follow immediate work links only. Mentions, blockers and arbitrary flows aren't ancestry.
-export function descendantLinks(model, plan) {
-  const links = new Map();
-  function connect(from, to) {
-    const a = plan.lots.get(from), b = plan.lots.get(to);
-    if (!a || !b || (a.x === b.x && a.z === b.z) || links.size >= MAX_FLOWS) return;
-    links.set(JSON.stringify([from, to]), { from, to });
-  }
-  for (const item of model.entities) {
-    if (item.for) connect(item.for, item.id);
-    for (const link of item.related ?? []) {
-      if (link.relation === "parent" || link.relation === "closes") connect(link.id, item.id);
-    }
-    if (links.size >= MAX_FLOWS) break;
-  }
+export function descendantPaths(model, plan) {
+  const connections = [];
+  for (const item of model.entities) if (item.for) connections.push({ from: item.for, to: item.id });
   for (const flow of model.flows) {
-    if (flow.label === "about" && model.byId.get(flow.from)?.kind === "issue") connect(flow.to, flow.from);
+    if (flow.label === "about" && model.byId.get(flow.from)?.kind === "issue") connections.push({ from: flow.to, to: flow.from });
   }
-  return [...links.values()];
+  const { paths } = layerPaths({ connections, relations: ["subIssue", "closedBy"] }, model, plan);
+  return paths.filter(p => p.length);
 }
 
-export function buildDescendantLinks({ alpha, T, c }, model, plan) {
-  const links = descendantLinks(model, plan);
-  if (!links.length) return;
-  const tint = mix(T.accent, T.fg, 0.45);
-  const opacity = 0.35 * Math.min(1, Math.sqrt(24 / links.length));
-  const line = c(tint, opacity, 1), tip = c(tint, opacity * 1.5, 1);
-  for (const { from, to } of links) {
-    const a = plan.lots.get(from), b = plan.lots.get(to);
-    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
-    const start = heightOf(model.byId.get(from), a), end = heightOf(model.byId.get(to), b);
-    // Keep short hops between adjacent plots below their floating status icons.
-    const lift = Math.min(0.85, length * length * 0.06);
-    const point = (t, side) => [
-      a.x + dx * t - dz / length * side,
-      start + (end - start) * t + 4 * lift * t * (1 - t),
-      a.z + dz * t + dx / length * side,
-    ];
-    // A single translucent surface avoids bright seams where the sides of a beam overlap.
-    const endT = 1 - Math.min(0.25, 0.42 / length), head = endT - 0.2 / length;
-    let left = point(0, -0.018), right = point(0, 0.018);
-    for (let i = 1; i <= 12; i++) {
-      const t = head * i / 12, nextLeft = point(t, -0.018), nextRight = point(t, 0.018);
-      quad(alpha, left, right, nextRight, nextLeft, line, ALWAYS);
-      left = nextLeft; right = nextRight;
-    }
-    tri(alpha, point(head, -0.085), point(head, 0.085), point(endT, 0), tip, ALWAYS);
-  }
+export function buildDescendantLinks({ solid, T, c }, model, plan) {
+  const paths = descendantPaths(model, plan);
+  if (!paths.length) return;
+  // Tint the road itself so shared segments stay quiet even where many paths overlap.
+  buildLayer({ solid, T, c: rgb => c(mix(T.road, rgb, 0.32)) }, paths, "accent", null, null);
 }
 
 // End the trace at the curb, not underneath the centre of the building.
@@ -101,7 +69,7 @@ export function buildLayer({ solid, T, c }, paths, tone, selected, signals) {
   for (const { from, to, path, length } of paths) {
     const dim = selected && selected !== from && selected !== to;
     const color = dim ? muted : ink;
-    if (!dim) {
+    if (!dim && signals) {
       const distance = length || Math.abs(path[1].y - path[0].y);
       const count = Math.min(6, Math.max(1, Math.round(distance / 2.5)));
       if (distance) signals.push({ path, vertical: !length, distance, count, phase: hash(`${from}:${to}`), light });
