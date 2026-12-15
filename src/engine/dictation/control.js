@@ -22,20 +22,6 @@ function icon(doc, shape) {
 
 const modifiers = win => appleKeyboard(win) ? "Control (\u2303) + Shift (\u21e7)" : "Ctrl + Shift";
 
-function cleanupButton(doc) {
-  const hint = `Clean up the selection or entire field (${modifiers(doc.defaultView)} + Period, then Enter)`;
-  return elements(doc)("button", { type: "button", class: "ccity-cleanup", tabIndex: -1, title: hint,
-    "aria-label": hint, "aria-keyshortcuts": "Control+Shift+." },
-    icon(doc, "M1 15 10 6l2 2-9 9zM7 9l2 2M5 1v5M2.5 3.5h5M14 0v5M11.5 2.5h5M15 10v6M12 13h6"));
-}
-
-/** Keep the wand in the field's layout, even while another field has focus. */
-export function textBox(field) {
-  const doc = field.ownerDocument;
-  if (!doc.defaultView?.Worker || !field.showPopover) return field;
-  return elements(doc)("span", { class: "ccity-textbox" }, field, cleanupButton(doc));
-}
-
 export function dictation(host) {
   const doc = host.ownerDocument, win = doc.defaultView, h = elements(doc);
   if (!win?.Worker || !host.showPopover) return () => {};
@@ -46,11 +32,11 @@ export function dictation(host) {
   dictationStyles(doc);
   const button = h("button", { type: "button", tabIndex: -1, title: hint, "aria-label": hint, "aria-keyshortcuts": "Control+Shift+Space" },
     icon(doc, "M6 4a3 3 0 0 1 6 0v4a3 3 0 0 1-6 0ZM3 8a6 6 0 0 0 12 0M9 14v3M6 17h6"));
-  const fallback = cleanupButton(doc);
+  const confirmCleanup = h("button", { type: "button", "aria-keyshortcuts": "Control+Shift+." }, "Clean up (Enter)");
   const status = h("span", { role: "status" });
   const mic = h("div", { class: "ccity-mic", popover: "manual" }, canRecord ? button : null, status);
   const models = localModels(doc);
-  let field, wand, take, timer;
+  let field, take, timer;
   const scope = new win.AbortController();
   const on = (el, type, listener) => el.addEventListener(type, listener, { capture: true, signal: scope.signal });
   function stopMic() {
@@ -172,28 +158,21 @@ export function dictation(host) {
     if (!field) return;
     const rect = field.getBoundingClientRect();
     if (!rect.width || !rect.height) return unfocus();
-    wand.disabled = !field.value.trim();
-    mic.style.left = `${rect.right - (canRecord ? 64 : 34)}px`;
+    mic.style.left = `${rect.right - 34}px`;
     mic.style.top = `${rect.top + Math.min(5, (rect.height - 28) / 2)}px`;
   }
   const observer = new win.ResizeObserver(place);
   function unfocus() {
     abort();
     observer.disconnect();
-    field?.classList.remove("ccity-dictating-field", "ccity-with-mic");
-    // An unfocused wand can focus its field, even if the draft was cleared.
-    if (wand) wand.disabled = false;
-    field = wand = null;
+    field?.classList.remove("ccity-with-mic");
+    field = null;
     mic.remove();
   }
   on(host, "focusin", e => {
     if (!editable(e.target)) return;
+    if (e.target === field) return confirmCleanup.remove();
     field = e.target;
-    // Host-supplied inputs without a RepoTown wrapper still get the focused controls.
-    wand = field.parentElement.matches(".ccity-textbox") ? field.nextElementSibling : fallback;
-    if (wand === fallback) mic.append(wand);
-    else fallback.remove();
-    field.classList.add("ccity-dictating-field");
     field.classList.toggle("ccity-with-mic", canRecord);
     (field.closest("dialog,.ccity-pick") || host).append(mic);
     mic.showPopover();
@@ -202,13 +181,14 @@ export function dictation(host) {
     observer.observe(field.closest(".ccity-wf,dialog,.ccity-pick") || host);
   });
   on(host, "focusout", e => {
-    if (e.target === field && e.relatedTarget !== wand) unfocus();
-    if (e.target === wand && e.relatedTarget !== field) unfocus();
+    if (e.target === field && e.relatedTarget !== confirmCleanup) unfocus();
+    if (e.target === confirmCleanup && e.relatedTarget !== field) unfocus();
   });
   for (const event of ["input", "change"]) on(host, event, e => {
     if (e.target !== field) return;
     if (take) abort();
-    else status.textContent = "";
+    // Moving focus to the confirmation fires change on a typed draft.
+    else if (!confirmCleanup.isConnected) status.textContent = "";
     place();
   });
   on(win, "scroll", place);
@@ -216,16 +196,9 @@ export function dictation(host) {
   on(win, "blur", e => { if (e.target === win && take) abort(); });
   on(win, "pagehide", abort);
   on(doc, "visibilitychange", () => { if (doc.hidden) abort(); });
-  on(host, "pointerdown", e => {
-    if (e.target.closest(".ccity-cleanup")) e.preventDefault();
-  });
-  on(host, "click", e => {
-    const clicked = e.target.closest(".ccity-cleanup");
-    if (!clicked) return;
-    const target = clicked === fallback ? field : clicked.previousElementSibling;
-    if (!editable(target)) return;
-    target.focus({ preventScroll: true });
-    if (field === target) start("cleanup");
+  on(confirmCleanup, "click", () => {
+    field.focus({ preventScroll: true });
+    start("cleanup");
   });
   on(button, "pointerdown", e => {
     if (e.button !== 0 || !e.isPrimary) return;
@@ -239,7 +212,7 @@ export function dictation(host) {
   });
   on(host, "keydown", e => {
     if (!field || e.isComposing) return;
-    if (e.target === wand) {
+    if (e.target === confirmCleanup) {
       if (e.key === "Escape") {
         e.preventDefault();
         field.focus({ preventScroll: true });
@@ -253,7 +226,10 @@ export function dictation(host) {
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat) {
         if (e.code === "Space") start("speech", null);
-        else if (!wand.disabled && !take) wand.focus({ preventScroll: true });
+        else if (!take && field.value.trim()) {
+          status.replaceChildren(confirmCleanup);
+          confirmCleanup.focus({ preventScroll: true });
+        }
       }
     }
   });

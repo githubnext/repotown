@@ -68,7 +68,7 @@ function* guide(_npc, api) {
     const ready = () => {
       const pr = api.get(id);
       return pr?.kind === "pull" && pr.closes === issue && pr.author === "copilot" &&
-        pr.state === "open" && (pr.checks !== "failure" || pr.requireCI === false) && api.get(issue)?.state === "open";
+        pr.state === "open" && pr.review !== "changes" && (pr.checks !== "failure" || pr.requireCI === false) && api.get(issue)?.state === "open";
     };
     if (!ready()) continue;
     api.say("I'll review this one!");
@@ -85,12 +85,13 @@ function* guide(_npc, api) {
 // when its health is below SHODDY), merge a floor that is ready, mark a draft ready for review, and now and then
 // start a new draft floor on a feature. Otherwise rest at the central plaza.
 const floors = (api, test) => api.find(e => e.kind === "pull" && test(e));
-function* developer(_npc, api) {
+function* developer(npc, api) {
   api.place(HALL);
   for (;;) {
     const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && (e.checks !== "failure" || e.requireCI === false));
     const ready = floors(api, e => e.stack?.ready);
-    const drafts = floors(api, e => e.state === "draft");
+    const inProgress = new Set(api.npcs().map(n => n.memory.editing));
+    const drafts = floors(api, e => e.state === "draft" && !inProgress.has(e.id));
     const features = api.find({ kind: "feature" });
     let job = null;
     if (blocked.length) job = { pr: api.pick(blocked), act: "review" };
@@ -111,7 +112,18 @@ function* developer(_npc, api) {
       if (pr && (pr.health == null || pr.health >= SHODDY) && api.approve(e.id)) api.say("Approved");
     } else if (job.act === "merge" && e.stack?.ready) { if (api.merge(e.id)) api.say("Merged!"); }
     else if (job.act === "ready" && e.state === "draft") { api.markReady(e.id); api.say("Ready for review"); }
-    else if (job.act === "build" && e.kind === "feature") { if (api.build(e.id)) api.say("New floor"); }
+    else if (job.act === "build" && e.kind === "feature") {
+      const pr = api.build(e.id);
+      if (pr) {
+        api.say("New floor");
+        npc.memory.phase = "edit";
+        npc.memory.editing = pr;
+        yield 1;
+        if (api.get(pr)?.state === "draft") api.edit(pr);
+        delete npc.memory.editing;
+        delete npc.memory.phase;
+      }
+    }
     yield api.rest((1 + api.random()) * (job.act === "ready" ? e.debtEffort ?? 1 : 1));
   }
 }
@@ -123,7 +135,7 @@ function* developer(_npc, api) {
 function* coder(npc, api) {
   const issueId = npc.person.visits[0];
   const mine = () => (e => e?.kind === "issue" && e.state === "open" && e.assignee === npc.person.avatar)(api.get(issueId));
-  api.place(HALL);
+  api.place(api.lot(HALL));
   if (mine()) {
     npc.memory.coding = true;
     api.say("On it!");
@@ -132,27 +144,32 @@ function* coder(npc, api) {
     let pr;
     for (const phase of agentLoop) {
       npc.memory.phase = phase;
+      if (phase === "edit") {
+        pr = mine() ? api.code(issueId, npc.person.avatar === "copilot" ? copilotPullBody : "", npc.memory.files && api.get(HALL).files) : "";
+        if (!pr) break;
+        npc.memory.editing = pr;
+      }
       if (phase === "build") api.say("Building...", durations.build);
       yield durations[phase];
+      if (!mine() || pr && api.get(pr)?.state !== "draft") {
+        pr = "";
+        break;
+      }
       if (phase === "edit") {
-        pr = mine() ? api.code(issueId, npc.person.avatar === "copilot" ? copilotPullBody : "") : "";
-        if (!pr) break;
+        if (!api.edit(pr, npc.memory.files)) { pr = ""; break; }
         durations.build = (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1) - 2;
       }
     }
+    delete npc.memory.editing;
+    delete npc.memory.phase;
+    npc.memory.coding = false;
     if (pr) {
-      delete npc.memory.phase;
-      npc.memory.coding = false;
-      if (api.get(pr)?.state === "draft") {
-        if (npc.memory.guidance) api.repair(pr);
-        api.markReady(pr); api.say("Ready for review");
-      }
+      if (npc.memory.guidance) api.repair(pr);
+      api.markReady(pr); api.say("Ready for review");
       yield 1.5;
     }
   }
-  delete npc.memory.phase;
-  npc.memory.coding = false;
-  yield api.walkTo(HALL);
+  yield api.enter(HALL);
   api.leave();
 }
 

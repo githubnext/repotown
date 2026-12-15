@@ -547,7 +547,10 @@ Each issue branches directly from the default branch (`main` by default)
 at planning time. Its ordered write set is the chosen `domain:region`
 paths. Unseen files start with all three flags true. The first edit draws
 one seeded ticket per file: 5% each to break build, automated test or manual
-use, otherwise leave its flags alone. A repair starts from the PR's files.
+use, otherwise leave its flags alone. An edit adds 40 simulated changed lines
+for one region, 180 for two or three, or 650 for four or more. A repair
+starts from the PR's files and adds one line per region. A local retry edits
+one line. These changes affect the PR building only when the branch is submitted.
 To supply an existing PR with a passing build but failing tests, set its
 `work` to:
 

@@ -1,5 +1,5 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
-import { textBox } from "./dictation/control.js";
+import { keyLabel } from "./dom.js";
 import { withImages } from "./ui/images.js";
 
 function matchingSessionPrompts(prompts, item, intent = null) {
@@ -74,7 +74,7 @@ function conversation(h, octicon, cloud, resolveFacts) {
   const send = h("button", { type: "submit" }, label, octicon("arrow-right", "currentColor"));
   const hint = h("span", { class: "ccity-chat-hint" });
   const form = h("form", { class: "ccity-is-form" }, error,
-    h("div", { class: "ccity-chat-composer" }, textBox(prompt), h("div", { class: "ccity-chat-controls" }, hint, send)),
+    h("div", { class: "ccity-chat-composer" }, prompt, h("div", { class: "ccity-chat-controls" }, hint, send)),
     h("small", {}, cloud ? "Messages run in GitHub Copilot cloud and may use credits. No local agent runs."
       : "This session is simulated. No real agent runs and nothing is sent to GitHub."));
   const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": cloud ? "Copilot cloud task" : "Simulated Copilot session" },
@@ -84,7 +84,7 @@ function conversation(h, octicon, cloud, resolveFacts) {
   function mode(existing, waiting = false) {
     log.hidden = hint.hidden = !existing;
     top.hidden = !existing || log.scrollTop <= 0;
-    hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : "Shift+Enter for a new line";
+    hint.textContent = waiting ? "Waiting for a branch ready for follow-ups" : `${keyLabel("Shift+Enter", prompt.ownerDocument.defaultView)} for a new line`;
     prompt.placeholder = existing ? (cloud ? "Follow up on the same branch\u2026" : "Message Copilot\u2026") : "What should Copilot work on?";
     label.textContent = existing ? (cloud ? "Send follow-up" : "Send") : (cloud ? "Start cloud task" : "Start session");
   }

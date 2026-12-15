@@ -3,6 +3,7 @@ import { OCTICONS, octiconSvg } from "../octicons.js";
 
 const storageKey = "repotown-language";
 const lightingKey = "repotown-lighting";
+const issueLabelsKey = "repotown-issue-labels";
 const featureGroups = [
   { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
   { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "npcEditor", "links"] },
@@ -75,6 +76,10 @@ export function createSettings(dialog, game, apply) {
     lighting.append(h("label", {}, mode, octiconSvg(dialog.ownerDocument, icon, "currentColor"), text));
   }
   const toggle = () => h("button", { type: "button", class: "switch" }, h("span"), h("i"));
+  const issueLabelsToggle = toggle();
+  let showIssueLabels = true;
+  try { showIssueLabels = localStorage.getItem(issueLabelsKey) !== "hidden"; }
+  catch { console.warn("Issue label preference unavailable in this browser."); }
   const soundToggle = toggle();
   soundToggle.id = "sound-toggle";
   const rows = new Map();
@@ -90,6 +95,7 @@ export function createSettings(dialog, game, apply) {
   const general = category("general", OCTICONS.gear);
   row(general, "language", language);
   row(general, "lighting", lighting);
+  row(general, "issueLabels", issueLabelsToggle);
   const audio = category("audio", OCTICONS.unmute);
   row(audio, "sound", soundToggle);
   for (const name of ["music", "effects"]) {
@@ -181,6 +187,8 @@ export function createSettings(dialog, game, apply) {
         }
       } else if (control === "townHall") {
         if (game) place(control, label, hint);
+      } else if (control === "issueLabels") {
+        place(control, label, hint, showIssueLabels);
       } else {
         place(control, label, hint, control === "sound" ? facts.soundEnabled : null);
       }
@@ -226,6 +234,15 @@ export function createSettings(dialog, game, apply) {
     try { localStorage.setItem(lightingKey, lightingMode); }
     catch { console.warn("Lighting preference cannot be saved in this browser."); }
   };
+  issueLabelsToggle.onclick = () => {
+    showIssueLabels = !showIssueLabels;
+    viewer.setIssueLabelsVisible(showIssueLabels);
+    try {
+      if (showIssueLabels) localStorage.removeItem(issueLabelsKey);
+      else localStorage.setItem(issueLabelsKey, "hidden");
+    } catch { console.warn("Issue label preference cannot be saved in this browser."); }
+    render();
+  };
   soundToggle.onclick = () => viewer.setSound(viewer.sound.muted);
   for (const name of ["music", "effects"]) {
     const { input } = rows.get(name);
@@ -241,6 +258,7 @@ export function createSettings(dialog, game, apply) {
   }
   return town => {
     town.setLighting(lightingMode);
+    town.setIssueLabelsVisible(showIssueLabels);
     if (!defaults.has(town)) defaults.set(town, town.ui.locale);
     town.ui.setLocale(town.ui.locales.includes(preference) ? preference : defaults.get(town));
     viewer = town;

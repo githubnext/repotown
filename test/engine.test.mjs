@@ -11,7 +11,7 @@ import * as Q from "../src/engine/query.js";
 import { execute } from "../src/engine/ghql.js";
 import { createCityDatabase, TABLES } from "../src/engine/minimap.js";
 import { STRUCTURES } from "../src/engine/render/buildings.js";
-import { buildLayer, drawSignals } from "../src/engine/render/layers.js";
+import { buildLayer, descendantPaths, drawSignals, layerPaths } from "../src/engine/render/layers.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 
 const state = (extra = {}) => ({
@@ -700,13 +700,15 @@ test("agentic workflows run on their trigger and their safe outputs edit the cit
   ] }), { seed: 3, economy: false });
   const seen = [];
   for (const name of ["workflow:triggered", "workflow:output", "workflow:completed"]) world.on(name, e => seen.push([name, e.id || e.agent, e.output || e.trigger || ""]));
-  world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues, { id: "bug" }] });
+  world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues,
+    { id: "bug", work: { regions: ["form", "menu", "theme", "layout"] } }] });
   run(world, 10);
   const m = world.model;
   assert.deepEqual(m.byId.get("bug").labels, ["agentic-workflow"]);
   assert.equal(m.byId.get("bug").state, "closed", "the comment triggered the closer");
   const pr = m.entities.find(e => e.kind === "pull" && e.closes === "bug");
   assert.ok(pr, "the triage agent opened a pull request closing the issue");
+  assert.equal(pr.size, 650, "factory output uses the issue's four-region scope");
   assert.equal(m.byId.get("triage").state, "success");
   assert.deepEqual(seen.filter(([n]) => n === "workflow:triggered").map(([, id, t]) => `${id}:${t}`).slice(0, 2), ["triage:issues", "closer:issue_comment"]);
   assert.ok(seen.some(([n, id, o]) => n === "workflow:output" && id === "triage" && o === "add-labels"));
@@ -1301,31 +1303,86 @@ test("guidance affects only the running Copilot factory job", () => {
     ["Tests: Add regression tests", "Tests: changes"]);
 });
 
-test("a coding agent sits on its issue's plot while it works, then stands up and walks home", () => {
+test("a coding agent walks out of Town Hall, works seated on its issue and walks back inside", () => {
   const world = C.createWorld(state(), { seed: 4, economy: false });
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
-  run(world, 0.1);
+  world.step();
   const agentId = world.model.people.find(p => p.script === "coder").id, npc = () => world.npc(agentId), plot = world.plan.lots.get(id);
-  let built = false;
-  world.on("pull:built", () => { built = true; assert.equal(npc().seated, id, "it opens the pull request from its seat"); });
+  const hall = world.plan.lots.get(C.HALL);
+  assert.deepEqual([npc().px, npc().pz, npc().target], [hall.x, hall.z, id]);
+  assert.ok(npc().walking && npc().x !== hall.x, "it steps out of Town Hall toward the issue");
+  const construction = [];
+  for (const event of ["pull:built", "pull:edited", "pull:ready"]) world.on(event, ({ id: pullId }) => {
+    const pr = world.resolve(pullId);
+    construction.push({ event, size: pr.size, height: pr.stack.top, state: pr.state, branch: pr.branch });
+    assert.equal(npc().seated, id, "it works on the pull request from its seat");
+  });
   for (let i = 0; i < 30 * 20 && !npc().seated; i++) world.step();
   assert.equal(npc().seated, id, "it sits on the issue's plot");
   assert.deepEqual([npc().x, npc().z, npc().lot, npc().walking], [plot.x, plot.z, id, false], "in the middle of the tile");
   assert.equal(world.snapshot().npcs.find(n => n.id === agentId).seated, id);
-  world.on("pull:ready", () => assert.equal(npc().seated, id, "it stays seated until the pull request is ready"));
   const phases = [];
-  for (let i = 0; i < 8 * 30; i++) {
+  for (let i = 0; i < 8 * 30 && npc().seated; i++) {
     world.step();
     const phase = npc()?.memory.phase;
     if (phase && phase !== phases.at(-1)) phases.push(phase);
   }
   assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test"]);
-  assert.ok(built);
+  assert.deepEqual(construction.map(c => c.event), ["pull:built", "pull:edited", "pull:ready"]);
+  const [start, edit, ready] = construction;
+  assert.equal(start.size, 0);
+  assert.equal(edit.branch, start.branch);
+  assert.equal(edit.state, "draft");
+  assert.ok(edit.size > 0 && edit.height > start.height);
+  assert.equal(ready.height, edit.height);
   assert.equal(world.model.entities.find(e => e.kind === "pull" && e.closes === id)?.state, "open");
-  assert.ok(!npc() || npc().seated === null, "it stood up to leave");
-  run(world, 40);
+  assert.deepEqual([npc().seated, npc().walking, npc().target], [null, true, C.HALL]);
+  for (let i = 0; i < 30 * 20 && npc().walking; i++) world.step();
+  assert.deepEqual([npc().lot, npc().x, npc().z, npc().seated], [C.HALL, hall.x, hall.z, null]);
+  assert.notEqual(npc().px, hall.x, "it walks the last step inside before leaving");
+  world.step();
   assert.equal(world.npc(agentId), null, "and left the city");
   assert.deepEqual(world.errors, []);
+});
+
+test("developers leave the coding agent's draft alone through build and test", () => {
+  const world = C.createWorld({ people: [{ id: "dev", avatar: "mona", script: "developer" }] }, { seed: 1, economy: false });
+  const ready = [];
+  world.on("pull:ready", ({ by }) => ready.push(by));
+  world.fileIssue({ title: "Feature", assignee: "copilot" });
+  run(world, 15);
+  assert.deepEqual(ready, ["Copilot coding agent"]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("closing the issue stops pending edits or publication without discarding the draft", () => {
+  for (const phase of ["edit", "build"]) {
+    const world = C.createWorld({}, { seed: 1, economy: false });
+    const issue = world.fileIssue({ title: "Feature", assignee: "copilot" });
+    for (let i = 0; i < 600 && !world.npcs.some(n => n.memory.phase === phase); i++) world.step();
+    const draft = world.model.entities.find(e => e.closes === issue);
+    assert.equal(draft.size > 0, phase === "build");
+    world.editIssue(issue, { state: "closed" });
+    run(world, 15);
+    const pull = world.resolve(draft.id);
+    assert.deepEqual([pull.state, pull.size], ["draft", draft.size]);
+    assert.equal(world.npcs.length, 0);
+    assert.deepEqual(world.errors, []);
+  }
+});
+
+test("successive NPC edits accumulate the scoped change only on simulated drafts", () => {
+  const data = { pulls: [{ id: "p", branch: "work/topics", state: "draft", size: 19, work: { regions: ["form", "menu"] } }],
+    people: ["mona", "ducky"].map(avatar => ({ id: avatar, avatar, visits: ["p"], script: "editor" })) };
+  for (const live of [false, true]) {
+    const world = fixture.createWorld(data, { game: "fixture" }, { live });
+    const sizes = [];
+    world.on("pull:edited", ({ size }) => sizes.push(size));
+    run(world, 3);
+    assert.deepEqual(world.errors, []);
+    assert.deepEqual(sizes, live ? [] : [199, 379, 559, 739]);
+    assert.equal(world.resolve("p").size, live ? 19 : 739);
+  }
 });
 
 test("the agent script sits on the first issue it visits, stands by other buildings and follows data updates", () => {
@@ -1461,6 +1518,27 @@ test("issue descriptions preserve Markdown and the timeline follows the issue th
   assert.equal(reopened.model.byId.get(id).body, "");
 });
 
+test("PR feedback survives save and comments leave the review verdict alone", () => {
+  const world = C.createWorld({ pulls: [{ id: "p", state: "draft", checks: "failure" }] });
+  const comments = [], verdicts = [];
+  world.on("comment:added", e => comments.push(e.text));
+  world.on("pull:reviewed", e => verdicts.push(e.verdict));
+  assert.equal(world.approve("p", "You"), false);
+  assert.equal(world.comment("p", "Still working?", "You"), true);
+  world.markReady("p");
+  const feedback = `Check the boundary:\n${"x".repeat(100)}`;
+  assert.ok(world.requestChanges("p", "You", feedback));
+  assert.ok(world.comment("p", "See the last frame.", "You"));
+  assert.equal(world.resolve("p").review, "changes");
+  assert.ok(world.approve("p", "You", "Looks good."));
+  world.step();
+  const saved = C.createWorld(C.toState(world.model)).resolve("p");
+  assert.deepEqual(comments, ["Still working?", "See the last frame."]);
+  assert.deepEqual(verdicts, ["changes", "approved"]);
+  assert.deepEqual(saved.timeline.map(entry => entry.body), [comments[0], feedback, comments[1], "Looks good."]);
+  assert.deepEqual([saved.review, saved.checks, saved.state], ["approved", "failure", "open"]);
+});
+
 test("issue assignments and removals appear once in the saved timeline", () => {
   const world = C.createWorld({ issues: [{ id: "i" }] }, { seed: 1 });
   world.editIssue("i", { assignee: "copilot" }, "Mona");
@@ -1527,6 +1605,28 @@ test("players build on free lots in any district: lotAt finds them, and new issu
   assert.deepEqual([world.plan.lots.get(there).bx, world.plan.lots.get(there).bz, world.plan.lots.get(there).slot], [beside.bx, beside.bz, beside.slot], "so is a lot in another district");
   assert.deepEqual([world.plan.lots.get(factory).bx, world.plan.lots.get(factory).bz, world.plan.lots.get(factory).slot], [pulls.bx, pulls.bz, pullSlot]);
   assert.equal(world.plan.blocks.get(L.keyOf(pulls.bx, pulls.bz)).kind, "pull");
+});
+
+test("ambient links follow direct work descendants once, not mentions, blockers or missing lots", () => {
+  const model = C.normalize({
+    issues: [
+      { id: "epic", number: 1, related: [{ relation: "subIssue", ref: "#2" }] },
+      { id: "task", number: 2, related: [{ relation: "parent", ref: "epic" }, { relation: "subIssue", ref: "#99" }] },
+      { id: "other", body: "See #1", related: [{ relation: "blocks", ref: "task" }] },
+    ],
+    pulls: [{ id: "fix", closes: "task" }],
+    runs: [{ id: "ci", for: "fix" }],
+    agents: [{ id: "agent", engine: "copilot", for: "task" }],
+    flows: [{ from: "epic", to: "branch", label: "about" }, { from: "other", to: "branch" }],
+  });
+  const plan = L.layout(model);
+  const pairs = () => descendantPaths(model, plan).map(({ from, to }) => `${from}>${to}`).sort();
+  assert.deepEqual(pairs(), ["branch>epic", "epic>task", "fix>ci", "task>agent", "task>fix"]);
+  const parent = descendantPaths(model, plan).find(p => p.from === "epic");
+  assert.deepEqual(parent, layerPaths({ relations: ["subIssue"] }, model, plan).paths[0]);
+  assert.ok(parent.path.length > 2 && parent.path.every(({ x, z }, i, path) => !i || x === path[i - 1].x || z === path[i - 1].z));
+  plan.lots.delete("task");
+  assert.deepEqual(pairs(), ["branch>epic", "fix>ci"]);
 });
 
 test("circuit dots use the line colour at half opacity in the blended pass", () => {

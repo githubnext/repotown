@@ -24,6 +24,53 @@ cityTest("browser callbacks receive fixture data by value and surface rejected p
   await assert.rejects(evaluate(async () => { throw new Error("page failure"); }), /page failure/);
 });
 
+cityTest("an NPC edit raises the same draft's WebGL beams without moving its foundation", async ({ evaluate }) => {
+  const [start, edited] = await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:640px;height:480px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/growth" }, {
+      game: { seed: 4, economy: false }, motion: false, sound: false, minimap: false
+    });
+    try {
+      await frames2();
+      const issue = v.world.fileIssue({ title: "Add dark mode", assignee: "copilot" });
+      const canvas = v.el.querySelector(".ccity-gl");
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const width = ctx.canvas.width = canvas.clientWidth, height = ctx.canvas.height = canvas.clientHeight;
+      // Selection changes only this mesh in the WebGL canvas, excluding labels and the agent.
+      function pixels(id) {
+        v.select(id);
+        v.snapshot();
+        ctx.drawImage(canvas, 0, 0, width, height);
+        return new Uint32Array(ctx.getImageData(0, 0, width, height).data.buffer);
+      }
+      const samples = [];
+      for (let i = 0; i < 80 && samples.length < 2; i++) {
+        RepoTown.advanceTime(v.debugId, { game: 0.25 });
+        const pr = v.model.entities.find(e => e.closes === issue);
+        if (!pr || pr.size === samples.at(-1)?.size) continue;
+        if (!samples.length) {
+          v.select(pr.id);
+          v.focus(pr.id);
+          v.zoom(110 / v.camera().zoom);
+        }
+        const plain = pixels(null), selected = pixels(pr.id);
+        const changed = (color, j) => color !== selected[j];
+        samples.push({ id: pr.id, branch: pr.branch, state: pr.state, size: pr.size, renderer: v.stats().renderer,
+          top: Math.floor(plain.findIndex(changed) / width), bottom: Math.floor(plain.findLastIndex(changed) / width) });
+      }
+      return samples;
+    } finally { v.destroy(); box.remove(); }
+  });
+  assert.equal(start.renderer, "webgl");
+  assert.equal(start.size, 0);
+  assert.equal(start.state, "draft");
+  assert.deepEqual([edited.id, edited.branch, edited.state], [start.id, start.branch, "draft"]);
+  assert.ok(edited.size > 0 && edited.top >= 0 && edited.top < start.top);
+  assert.equal(edited.bottom, start.bottom);
+});
+
 cityTest("Selection highlights the factory surface without painting the road", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, frames2, document }) => {
     const v = town.viewer;
@@ -121,6 +168,29 @@ cityTest("city bars follow query matches on buildings and people without a minim
   assert.ok(result.rejected);
   assert.deepEqual(result.retained, result.updated);
   assert.deepEqual(result.removed, {});
+});
+
+cityTest("district names stay horizontal and disappear in close-ups", async ({ evaluate }) => {
+  const labels = await evaluate(({ town }) => {
+    const v = town.viewer, ctx = v.el.querySelector(".ccity-labels").getContext("2d");
+    const fillText = ctx.fillText, angles = [];
+    ctx.fillText = function (text, ...args) {
+      if (text.replaceAll("\u2009", "") === "ISSUES") angles.push(this.getTransform().b);
+      fillText.call(this, text, ...args);
+    };
+    const at = zoom => {
+      angles.length = 0;
+      v.zoom(zoom / v.camera().zoom);
+      v.snapshot();
+      return [...angles];
+    };
+    try {
+      const townView = at(50);
+      v.rotate(1);
+      return [townView, at(100), at(50)];
+    } finally { ctx.fillText = fillText; }
+  });
+  assert.deepEqual(labels, [[0], [], [0]]);
 });
 
 cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
@@ -239,6 +309,27 @@ cityTest("Town Hall browses nested source as text and keeps the file open across
     return out;
   });
   assert.deepEqual(result, ["<b>text</b>", false, true, "app.js", "SourceNo source files available."]);
+});
+
+cityTest("Town Hall Code previews main.tb before README.md and Back restores the root file list", async ({ evaluate }) => {
+  const result = await evaluate(({ town, document }) => {
+    const v = town.viewer;
+    const files = [{ path: "README.md", content: "# Game <b>notes</b>" }, { path: "src/main.tb", content: "nested" }];
+    function preview(files) {
+      v.update({ name: "octo/preview", branch: { files } });
+      v.inspect("branch");
+      const code = v.el.querySelector('.ccity-details [role=tab][id$="-code"]');
+      code.click();
+      const pane = v.el.querySelector(".ccity-source");
+      const pre = pane.querySelector("pre");
+      const reading = [document.activeElement === code, pre.textContent, !!pre.querySelector("b"), !!pre.querySelector(".ccity-tb-function")];
+      pane.querySelector(".ccity-source-path button").click();
+      return [...reading, document.activeElement.textContent, pane.querySelectorAll("[aria-live] button").length];
+    }
+    return [preview(files), preview([...files, { path: "main.tb", content: "flip()" }])];
+  });
+  assert.deepEqual(result, [[true, "# Game <b>notes</b>", false, false, "README.md", 2],
+    [true, "flip()", false, true, "main.tb", 3]]);
 });
 
 cityTest("Town Hall floats a CI icon and reveals repository details only on interaction", async ({ send, evaluate }) => {
@@ -546,10 +637,11 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
 
   const architecture = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const div = document.createElement("div"); div.style.cssText = "width:800px;height:600px"; document.body.append(div);
+    const base = { id: "base", feature: "f", state: "draft", size: 0 };
     const data = { features: [{ id: "f" }], pulls: [
-      { id: "base", feature: "f", state: "draft" },
+      base,
       { id: "upper", feature: "f", state: "open", review: "approved", checks: "success" },
-      ...Array.from({ length: 100 }, (_, i) => ({ id: "gallery-" + i, state: "merged", size: 80 }))
+      ...Array.from({ length: 100 }, (_, i) => ({ id: "gallery-" + i, state: "merged", size: [0, 40, 180, 650][i % 4] }))
     ] };
     const v = RepoTown.view(div, data);
     await frames2();
@@ -559,6 +651,12 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       tooltip: v.el.querySelector(".ccity-tip").textContent,
       descriptions: [...v.el.querySelectorAll(".ccity-sr button")].map(b => b.textContent).join(" "),
       rendered: v.stats() };
+    const lower = () => v.el.querySelector('[data-id="base"]').textContent;
+    out.before = lower();
+    base.size = 600;
+    v.update(data);
+    await frames2();
+    out.after = lower();
     v.destroy();
     div.style.setProperty("--city-accent", "#00ff00");
     const empty = RepoTown.view(div, { branch: { name: "main" } });
@@ -583,6 +681,8 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.equal(architecture.opened, true);
   assert.equal(architecture.rendered.renderer, "webgl");
   assert.ok(architecture.rendered.triangles > 10000, "the full architectural gallery renders geometry");
+  assert.match(architecture.before, /House/);
+  assert.match(architecture.after, /Empire State Building/);
   assert.match(architecture.conflict, /merge conflict/);
   assert.match(architecture.tooltip, /merge the constructions below first/);
   for (const label of ["House", "Apartment", "High rise", "Empire State Building"]) {
@@ -624,9 +724,10 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     { href: `https://github.com/search?type=issues&q=${encodeURIComponent('repo:octo-org/linked "Dark mode"')}`, text: "Search \u2197" },
     { href: "https://github.com/octo-org/linked/actions", text: "Actions \u2197" },
     { href: "https://github.com/octo-org/linked", text: "octo-org/linked \u2197" }]);
-  const mod = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "⌘" : "Ctrl");
-  assert.equal(linked.tips.pull, `Alt-click or Alt+Enter for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
-  assert.equal(linked.tips.feature, `Alt-click or Alt+Enter for details \u00B7 ${mod}-click \u2197 github.com/search`);
+  const mod = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "\u2318" : "Ctrl");
+  const inspectHint = mod === "Ctrl" ? "Alt-click or Alt+Enter" : "Option-click or Option+Return";
+  assert.equal(linked.tips.pull, `${inspectHint} for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
+  assert.equal(linked.tips.feature, `${inspectHint} for details \u00B7 ${mod}-click \u2197 github.com/search`);
   assert.deepEqual(linked.editor, { href: "https://github.com/octo-org/linked/actions", text: "a", target: "_blank" }, "a workflow without a run links its ID to Actions");
 
   const titles = await evaluate(async ({ document, RepoTown, navigator }) => {

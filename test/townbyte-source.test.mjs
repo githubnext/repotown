@@ -29,6 +29,34 @@ test("line merge preserves terminators and boundaries, groups intersecting chang
   assert.deepEqual(mergeText("game", "game", null), [null]);
 });
 
+test("a PR grows with its diff, not unchanged source or later changes to main", () => {
+  const base = "x = 1\n".repeat(100);
+  const w = C.createWorld({ branch: { files: files(base) }, pulls: [pull("p", base)] });
+  const initial = w.resolve("p");
+  assert.equal(initial.size, 0);
+  const state = C.toState(w.model);
+  state.pulls[0].files = files("y = 2\n".repeat(20) + base);
+  w.update(state);
+  const edited = w.resolve("p");
+  assert.equal(edited.size, 20);
+  assert.ok(edited.stack.top > initial.stack.top);
+  assert.ok(w.merge("p"));
+  const saved = C.createWorld(JSON.parse(JSON.stringify(C.toState(w.model))));
+  assert.equal(saved.resolve("p").size, edited.size);
+  assert.equal(saved.resolve("p").stack.top, edited.stack.top);
+});
+
+test("source snapshots count removed files, replacements and additions once, and shrink on revert", () => {
+  const base = [...files("x = 1\n"), { path: "old.rb", content: "old\n".repeat(18) }, { path: "keep.rb", content: "same\n" }];
+  const head = [...files("x = 2\n"), { path: "new.rb", content: "new\n" }, base[2]];
+  const w = C.createWorld({ branch: { files: base }, pulls: [{ id: "p", files: head }] });
+  assert.equal(w.resolve("p").size, 21);
+  const state = C.toState(w.model);
+  state.pulls[0].files = base;
+  w.update(state);
+  assert.equal(w.resolve("p").size, 0);
+});
+
 test("conflicts survive save, reject stale reviews and preserve both parents on resolution and merge", () => {
   const start = { branch: { files: [...files("x = 1\n"), { path: "notes", content: "keep" }] },
     pulls: [pull("a", "x = 2\n"), pull("b", "x = 3\n")] };

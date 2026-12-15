@@ -24,10 +24,15 @@ cityTest("a Pages Actions run opens the published TownByte snapshot, not main", 
     v.world.step();
     const panel = v.el.querySelector(".ccity-byte");
     for (let i=0; i<100 && panel?.querySelector("strong").textContent !== "Finished"; i++) await frames2();
-    const published = [panel?.querySelector("strong").textContent, panel?.querySelector("details pre").textContent,
+    const file = () => {
+      const tab = v.el.querySelector('.ccity-details [role=tab][id$="-files"]');
+      tab.click();
+      return document.getElementById(tab.getAttribute("aria-controls")).querySelector("details[open] pre").textContent;
+    };
+    const published = [panel?.querySelector("strong").textContent, file(),
       v.el.querySelector('.ccity-details [role=tablist]').getAttribute("aria-label")];
     v.inspect("site");
-    const airport = v.el.querySelector(".ccity-byte details pre")?.textContent;
+    const airport = file();
     v.inspect("test");
     return [published, airport, !!v.el.querySelector(".ccity-byte")];
   });
@@ -48,6 +53,28 @@ cityTest("Town Hall highlights incomplete .tb source without interpreting markup
     return [pre.textContent, !!pre.querySelector("b"), ...["keyword","function","constant","comment"].map(tokens)];
   }, content);
   assert.deepEqual(result, [content, false, ["if", "and", ">="], ["held", "clear"], ["A", "2"], ["# <b>flip()</b>"]]);
+});
+
+cityTest("PR Files shows main.rb as text and follows the inspected head without falling back to main", async ({ evaluate }) => {
+  const result = await evaluate(({ town, document }) => {
+    const v = town.viewer;
+    const data = { name: "town/files", branch: { files: [{ path: "main.rb", content: "base" }] },
+      pulls: [{ id: "change", files: [{ path: "README", content: "notes" }, { path: "main.rb", content: 'puts "<b>hello</b>"' }] }] };
+    v.update(data);
+    v.inspect("change");
+    const tab = v.el.querySelector('.ccity-details [role=tab][id$="-files"]');
+    tab.click();
+    const panel = document.getElementById(tab.getAttribute("aria-controls"));
+    const opened = () => panel.querySelector("details[open]");
+    const before = [opened().querySelector("summary").textContent, opened().querySelector("pre").textContent, !!panel.querySelector("b")];
+    data.pulls[0].files[1].content = "updated";
+    v.update(data);
+    const updated = opened().querySelector("pre").textContent;
+    data.pulls[0].files = [];
+    v.update(data);
+    return [...before, updated, panel.innerText, tab.getAttribute("aria-selected")];
+  });
+  assert.deepEqual(result, ["main.rb", 'puts "<b>hello</b>"', false, "updated", "No files in this revision.", "true"]);
 });
 
 cityTest("TownByte presents all palette entries and all four corners after WebGL restoration", async ({ evaluate }) => {
@@ -141,12 +168,34 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
   }, data);
   assert.deepEqual(await evaluate(({ pixel, document, panel }) => [pixel(1,0),pixel(159,119),document.activeElement === panel().querySelector("canvas")]),
     ["255,147,196", "0,0,0", true]);
-  const point = await evaluate(({ panel }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 1, mobile: false });
+  const point = await evaluate(window => {
+    const { panel, document } = window;
     const buttons = [...panel().querySelectorAll(".ccity-byte-pad button")];
     const right = buttons.find(b => b.ariaLabel === "Right").getBoundingClientRect();
+    const device = panel().querySelector(".ccity-byte-shell");
+    const shell = device.getBoundingClientRect();
+    const led = device.querySelector(".ccity-byte-led").getBoundingClientRect();
+    const screen = panel().querySelector("canvas").getBoundingClientRect();
+    const controls = [...panel().querySelectorAll(".ccity-byte-controls button")];
+    window.hardware = () => [...panel().querySelectorAll(".ccity-byte-shell, .ccity-byte-led, .ccity-byte-display, .ccity-byte-controls button")]
+      .map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    window.indicator = () => panel().querySelector(".ccity-byte-led").title;
     return { x: right.x + right.width / 2, y: right.y + right.height / 2,
+      hardware: window.hardware(), state: window.indicator(), stepDisabled: panel().querySelector(".ccity-byte-tools button:nth-child(2)").disabled,
+      fullHeader: led.top > shell.top && led.bottom < screen.top && [screen.left, screen.right].every(x =>
+        device.contains(document.elementFromPoint(x, led.y + led.height / 2))),
+      fits: shell.height > shell.width && Math.abs(screen.width * 0.75 - screen.height) < 1 &&
+        controls.length === 9 && controls.every(b => {
+          const r = b.getBoundingClientRect();
+          return r.width > 0 && r.left >= shell.left && r.right <= shell.right && r.top >= screen.bottom && r.bottom <= shell.bottom;
+        }),
       icons: buttons.filter(b => b.querySelector("svg.ccity-oct path") && b.offsetWidth === b.offsetHeight).length };
   });
+  assert.ok(point.fits, "the portrait console fits the 4:3 display and all controls on a phone");
+  assert.ok(point.fullHeader, "the shell spans the full screen width at the status LED");
+  assert.equal(point.state, "Playing");
+  assert.equal(point.stepDisabled, true);
   assert.equal(point.icons, 4);
   const mouse = type => send("Input.dispatchMouseEvent", { type, x: point.x, y: point.y, button: "left", clickCount: 1 });
   await mouse("mousePressed");
@@ -164,11 +213,13 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
     await wait(() => panel().innerText.includes("Next: main.tb:2"));
   });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight" });
-  assert.deepEqual(await evaluate(async ({ panel, wait, statusOf, pixel, v, document, data }) => {
+  assert.deepEqual(await evaluate(({ indicator, hardware }) => [indicator(), hardware()]), ["Paused", point.hardware], "pausing and stepping do not move the hardware");
+  assert.deepEqual(await evaluate(async ({ panel, wait, statusOf, pixel, v, document, data, indicator, hardware }) => {
     const canvas = panel().querySelector("canvas");
     const ext = canvas.getContext("webgl").getExtension("WEBGL_lose_context");
     ext.loseContext();
     await wait(() => statusOf() === "Unavailable");
+    const offline = [indicator(), hardware(), !panel().querySelector(".ccity-byte-controls button:enabled")];
     ext.restoreContext();
     await wait(() => statusOf() === "Paused");
     const restored = pixel(159,119);
@@ -190,8 +241,8 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
     v.update(data);
     await wait(() => statusOf() === "Missing source");
     v.el.querySelector(".ccity-details [role=tab]:last-child").click();
-    return [restored, error.split(" ")[0], highlighted, hidden, fixed, panel().hidden];
-  }), ["255,246,9", "main.tb:1:8", true, true, "255,33,33", true]);
+    return [offline, restored, error.split(" ")[0], highlighted, hidden, fixed, panel().hidden];
+  }), [["Unavailable", point.hardware, true], "255,246,9", "main.tb:1:8", true, true, "255,33,33", true]);
 });
 
 cityTest("TownByte shares a city worker run with a room viewer, transfers control and releases the final subscription", async ({ evaluate }) => {

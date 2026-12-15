@@ -134,7 +134,7 @@ function teamPanel(env) {
   return { team, refresh };
 }
 
-export function inspectorTabs(env, content, hall, people, simulator) {
+export function inspectorTabs(env, content, hall, people, simulator, files) {
   const { h, prefix, inspectorLabel } = env;
   const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": hall ? "Town Hall" : inspectorLabel || "Pull request" });
   const team = hall && people ? teamPanel(env) : null;
@@ -148,7 +148,9 @@ export function inspectorTabs(env, content, hall, people, simulator) {
   }
   if (simulator) add("Simulator", simulator.panel);
   if (team) add("Team", team.team);
+  if (files && simulator) add("Files", files);
   add(hall ? "Code" : "Details", content);
+  if (files && !simulator) add("Files", files);
   function refresh() {
     team?.refresh();
     simulator?.refresh();

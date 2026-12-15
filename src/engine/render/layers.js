@@ -8,6 +8,24 @@ import { readable } from "./palette.js";
 
 const ALWAYS = -1000;
 
+// Follow immediate work links only. Mentions, blockers and arbitrary flows aren't ancestry.
+export function descendantPaths(model, plan) {
+  const connections = [];
+  for (const item of model.entities) if (item.for) connections.push({ from: item.for, to: item.id });
+  for (const flow of model.flows) {
+    if (flow.label === "about" && model.byId.get(flow.from)?.kind === "issue") connections.push({ from: flow.to, to: flow.from });
+  }
+  const { paths } = layerPaths({ connections, relations: ["subIssue", "closedBy"] }, model, plan);
+  return paths.filter(p => p.length);
+}
+
+export function buildDescendantLinks({ solid, T, c }, model, plan) {
+  const paths = descendantPaths(model, plan);
+  if (!paths.length) return;
+  // Tint the road itself so shared segments stay quiet even where many paths overlap.
+  buildLayer({ solid, T, c: rgb => c(mix(T.road, rgb, 0.32)) }, paths, "accent", null, null);
+}
+
 // End the trace at the curb, not underneath the centre of the building.
 function terminal(lot, toward) {
   if (lot.airport) return { x: lot.x, z: lot.z - lot.airport.depth / 2 };
@@ -51,7 +69,7 @@ export function buildLayer({ solid, T, c }, paths, tone, selected, signals) {
   for (const { from, to, path, length } of paths) {
     const dim = selected && selected !== from && selected !== to;
     const color = dim ? muted : ink;
-    if (!dim) {
+    if (!dim && signals) {
       const distance = length || Math.abs(path[1].y - path[0].y);
       const count = Math.min(6, Math.max(1, Math.round(distance / 2.5)));
       if (distance) signals.push({ path, vertical: !length, distance, count, phase: hash(`${from}:${to}`), light });

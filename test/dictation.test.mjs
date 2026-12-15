@@ -136,7 +136,7 @@ cityTest("a confirmed download enables hold-to-talk, selection replacement and c
   }), [[2, false, "", 3], false, false]);
 });
 
-cityTest("the cleanup wand stays visible across empty and populated issue fields, even without recording support", async ({ evaluate }) => {
+cityTest("issue fields show only the focused microphone when recording is supported", async ({ evaluate }) => {
   await evaluate(window => {
     function check(viewer, recording) {
       viewer.editIssue(viewer.model.entities.find(e => e.kind === "issue").id);
@@ -145,9 +145,9 @@ cityTest("the cleanup wand stays visible across empty and populated issue fields
         for (const value of ["", "git hub", "  "]) {
           field.value = value;
           field.dispatchEvent(new Event("input", { bubbles: true }));
-          const wand = field.parentElement.querySelector(".ccity-cleanup");
-          if (!wand?.getBoundingClientRect().width || wand.disabled !== !value.trim()) throw Error(field.className);
+          if (viewer.el.querySelector('.ccity-cleanup, [aria-keyshortcuts="Control+Shift+."]')) throw Error("Unexpected inline cleanup");
           if (!!viewer.el.querySelector('[aria-keyshortcuts="Control+Shift+Space"]') !== recording) throw Error("Unexpected microphone state");
+          if ((parseFloat(getComputedStyle(field).paddingRight) >= 34) !== recording) throw Error("Unexpected space for controls");
         }
       }
     }
@@ -160,8 +160,8 @@ cityTest("the cleanup wand stays visible across empty and populated issue fields
   });
 });
 
-cityTest("issue wands stay visible and clean the selected text or whole field without recording", async ({ evaluate, send }) => {
-  const point = await evaluate(window => {
+cityTest("cleanup requires keyboard confirmation and edits the selection or whole field without recording", async ({ evaluate, send }) => {
+  await evaluate(window => {
     window.commands = [];
     window.microphones = 0;
     window.navigator.mediaDevices.getUserMedia = async () => { window.microphones++; throw Error("Unexpected microphone"); };
@@ -181,45 +181,47 @@ cityTest("issue wands stay visible and clean the selected text or whole field wi
     const dialog = v.el.querySelector(".ccity-is");
     window.field = dialog.querySelector(".ccity-is-name");
     window.body = dialog.querySelector(".ccity-is-body");
-    window.titleWand = dialog.querySelector(".ccity-is-name + .ccity-cleanup");
-    window.bodyWand = dialog.querySelector(".ccity-is-body + .ccity-cleanup");
-    window.field.value = "Fix git hub in repo town";
-    window.field.dispatchEvent(new Event("input", { bubbles: true }));
-    window.field.setSelectionRange(4, 11);
-    window.field.dispatchEvent(new KeyboardEvent("keydown", { code: "Period", ctrlKey: true, shiftKey: true, bubbles: true }));
-    if (window.document.activeElement !== window.titleWand || window.commands.length || window.document.querySelector(".ccity-download[open]")) {
-      throw Error("Focusing the wand must not start cleanup setup");
+    window.offer = target => {
+      target.focus();
+      target.dispatchEvent(new KeyboardEvent("keydown", { code: "Period", ctrlKey: true, shiftKey: true, bubbles: true }));
+    };
+    const { body, field, offer, document, commands } = window;
+    body.value = "";
+    offer(body);
+    if (document.activeElement !== body || commands.length) throw Error("Empty cleanup should do nothing");
+    field.value = "Fix git hub in repo town";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.setSelectionRange(4, 11);
+    offer(field);
+    if (!document.activeElement.matches('.ccity-mic button[aria-keyshortcuts="Control+Shift+."]') || commands.length || document.querySelector(".ccity-download[open]")) {
+      throw Error("Offering cleanup must not start setup");
     }
-    window.document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    if (window.document.activeElement !== window.field) throw Error("Escape must return to the field");
-    window.body.value = "";
-    window.bodyWand.click();
-    if (window.document.activeElement !== window.body || window.commands.length) throw Error("Empty cleanup should only focus the description");
-    const rect = window.titleWand.getBoundingClientRect();
-    const mic = window.document.querySelector(".ccity-mic button").getBoundingClientRect();
-    if (!rect.width || !window.bodyWand.offsetWidth || !dialog.querySelector(".ccity-is-comment + .ccity-cleanup").offsetWidth ||
-        mic.right > window.bodyWand.getBoundingClientRect().left) throw Error("Expected three wands and a separate microphone");
-    return { x: rect.x + 14, y: rect.y + 14 };
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (document.activeElement !== field || dialog.querySelector('[aria-keyshortcuts="Control+Shift+."]')) throw Error("Escape must dismiss cleanup");
+    offer(field);
   });
-  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-  assert.deepEqual(await evaluate(async window => {
-    const dialog = window.document.querySelector(".ccity-download[open]");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  assert.deepEqual(await evaluate(async ({ document, frames2, worker, field, body, offer, microphones, commands }) => {
+    const dialog = document.querySelector(".ccity-download[open]");
     if (!dialog?.textContent.includes("Qwen") || dialog.textContent.includes("Whisper")) throw Error("Expected cleanup-only setup");
-    if (window.commands.length !== 1) throw Error("Download before confirmation");
+    if (commands.length !== 1) throw Error("Download before confirmation");
     dialog.querySelector("button:last-child").click();
-    await window.frames2();
-    window.worker.reply({ text: "GitHub" });
-    const selected = window.field.value;
-    window.titleWand.click();
-    window.worker.reply({ text: "Fix GitHub in RepoTown" });
-    const whole = window.field.value;
-    window.titleWand.click();
-    window.field.setSelectionRange(0, 3);
-    window.worker.reply({ text: "Stale result" });
-    window.body.value = "First line\nrepo town";
-    window.bodyWand.click();
-    window.worker.reply({ text: "First line\nRepoTown" });
-    return { selected, whole, current: window.field.value, description: window.body.value, microphones: window.microphones, commands: window.commands };
+    await frames2();
+    worker.reply({ text: "GitHub" });
+    const selected = field.value;
+    offer(field);
+    document.activeElement.click();
+    worker.reply({ text: "Fix GitHub in RepoTown" });
+    const whole = field.value;
+    offer(field);
+    document.activeElement.click();
+    field.setSelectionRange(0, 3);
+    worker.reply({ text: "Stale result" });
+    body.value = "First line\nrepo town";
+    offer(body);
+    document.activeElement.click();
+    worker.reply({ text: "First line\nRepoTown" });
+    return { selected, whole, current: field.value, description: body.value, microphones, commands };
   }), {
     selected: "Fix GitHub in repo town", whole: "Fix GitHub in RepoTown", current: "Fix GitHub in RepoTown", description: "First line\nRepoTown", microphones: 0,
     commands: [
@@ -238,14 +240,19 @@ cityTest("cleanup stays available without recording support, but not on locked f
     try {
       v.editIssue("i");
       const title = box.querySelector(".ccity-is-name"), body = box.querySelector(".ccity-is-body");
-      const visible = () => [...box.querySelectorAll(".ccity-is .ccity-cleanup")].filter(w => w.offsetWidth).length;
-      const before = visible();
+      const offer = field => {
+        field.focus();
+        field.dispatchEvent(new KeyboardEvent("keydown", { code: "Period", ctrlKey: true, shiftKey: true, bubbles: true }));
+        return document.activeElement.matches('[aria-keyshortcuts="Control+Shift+."]');
+      };
+      const before = offer(title);
       const mic = !!box.querySelector("[aria-keyshortcuts='Control+Shift+Space']");
+      body.value = "Draft";
       body.readOnly = true;
       title.disabled = true;
-      return [before, mic, visible()];
+      return [before, mic, offer(body), offer(title)];
     } finally { v.destroy(); box.remove(); }
-  }), [3, false, 1]);
+  }), [true, false, false, false]);
 });
 
 cityTest("/clover works without the Copilot SDK, asks once with the shared download dialog and treats no match and change requests as no-ops", async ({ evaluate }) => {

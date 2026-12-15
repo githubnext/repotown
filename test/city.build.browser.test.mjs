@@ -327,6 +327,30 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
     unrelated: "No activity recorded yet.", filing: true });
 });
 
+cityTest("the Assignee picker stages Copilot until Save issue and Cancel keeps the original assignee", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "task", title: "Repaint the station", assignee: "ducky" }] });
+    const owner = () => v.world.resolve("task").assignee;
+    v.inspect("task");
+    const inspector = v.el.querySelector("dialog[open]").innerText;
+    v.closeInspector();
+    const form = v.el.querySelector(".ccity-is");
+    const selected = () => form.querySelector('[aria-label="Assignee"] [aria-pressed="true"]').textContent;
+    const chooseCopilot = () => [...form.querySelectorAll('[aria-label="Assignee"] button')].find(b => b.textContent === "Copilot").click();
+    v.editIssue("task");
+    const shortcut = [inspector, form.innerText].some(text => text.includes("Assign to Agent"));
+    chooseCopilot();
+    const staged = [selected(), owner()];
+    form.querySelector('[data-control="issue.cancel"]').click();
+    v.editIssue("task");
+    const cancelled = [selected(), owner()];
+    chooseCopilot();
+    form.querySelector('[data-control="issue.submit"]').click();
+    return [shortcut, staged, cancelled, owner()];
+  }), [false, ["Copilot", "ducky"], ["Ducky", "ducky"], "copilot"]);
+});
+
 cityTest("Markdown images open above the inspector and Escape restores the preview", async ({ evaluate, send }) => {
   const preview = await evaluate(async ({ town }) => {
     const v = town.viewer, image = "![Session spend](/engine/assets/avatars/clover.jpg)";
