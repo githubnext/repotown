@@ -1,6 +1,7 @@
 import RepoTown from "./engine/city.js";
 import { lotAt } from "./engine/modules/layout.js";
 import { deploysPages } from "./engine/modules/actions.js";
+import { keyLabel } from "./engine/modules/dom.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
@@ -52,14 +53,30 @@ export const levels = catalog.contributes.map(({ id, point, level }) => {
   return definition;
 });
 
+// Keep the running world's configuration and attempt intact. Validate the entire
+// edit before changing any lesson, including those reached via hash navigation.
+export function updateTutorialCopy(campaign, next) {
+  const structure = data => JSON.stringify(data, (key, value) => key === "level"
+    ? { ...value, goal: undefined, brief: undefined, changes: undefined, reviewCriteria: undefined } : value);
+  if (structure(next) !== structure(catalog)) throw new Error("Campaign structure changed; use a page reload.");
+  const text = value => typeof value === "string" && value.trim().length > 0;
+  const copy = next.contributes.map(({ id, level: { goal, brief, changes, reviewCriteria } }) => {
+    if (![goal, brief, changes].every(text) || reviewCriteria !== undefined &&
+        !(Array.isArray(reviewCriteria) && reviewCriteria.every(text))) throw new Error(`Invalid lesson text for ${id}`);
+    return { goal, brief, changes, reviewCriteria };
+  });
+  campaign.forEach((level, index) => Object.assign(level, copy[index]));
+}
+
 /** Run one attempt independently of the saved completion count, including on replays.
  * @param {ReturnType<typeof createLevels>[number]} level
  */
 export function playLevel(level, world, refresh) {
-  let index = -1, lot, issue, pull, reviewing = false;
+  let index = -1, lot, issue, agentId, pull, reviewing = false;
+  const enter = keyLabel("Enter");
   const step = () => level.events[index];
   const pages = level.pages;
-  const canBuild = tile => (step() === "tile" || step() === "task") && tile?.district === "issue";
+  const canBuild = tile => !issue && (step() === "tile" || step() === "task") && tile?.district === "issue";
   world.on("level:briefed", ({ from }) => {
     if (from !== mona.id || index !== -1) return;
     index = 0;
@@ -67,13 +84,41 @@ export function playLevel(level, world, refresh) {
   });
   world.emit("level:start", {
     goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?`,
-    hint: level.events[0] === "tile" ? "You can build on any outlined tile." : "Check the task details before assigning it.",
+    hint: "Choose an outlined tile or press B to draft an issue.",
   });
-  world.on("pull:built", ({ id, issue: source, producer }) => {
-    if (!level.townbyte || source !== issue || producer !== "copilot") return;
-    const state = RepoTown.toState(world.model);
-    state.pulls.find(pr => pr.id === id).files = [{ path: "main.tb", content: level.townbyte.head }];
-    world.update(state);
+  world.on("issue:filed", ({ id, by }) => {
+    if (step() !== "task" || issue || !lot || by !== "You") return;
+    const placed = world.plan.lots.get(id);
+    if (placed?.x !== lot.x || placed.z !== lot.z) return;
+    issue = id;
+    refresh();
+  });
+  world.on("issue:edited", ({ id }) => {
+    if (step() === "task" && issue === id) refresh();
+  });
+  world.on("entity:removed", ({ id }) => {
+    if (id !== issue || pull) return;
+    issue = null;
+    refresh();
+  });
+  world.on("agent:assigned", ({ id, issue: source, engine }) => {
+    if (step() !== "task" || source !== issue || engine !== "copilot") return;
+    agentId = id;
+    index++;
+    refresh();
+    if (!level.townbyte) return;
+    const agent = world.npc(id);
+    if (agent) agent.memory.files = [
+      { path: "main.tb", content: level.townbyte.head },
+      ...(world.model.branch.files ?? []).filter(file => file.path !== "main.tb"),
+    ];
+  });
+  world.on("agent:left", ({ id }) => {
+    if (id !== agentId || pull) return;
+    // Closing or reassigning the issue can send Copilot home before a PR is ready.
+    agentId = null;
+    index = level.events.indexOf("task");
+    refresh();
   });
   world.on("pull:ready", ({ id }) => {
     const pr = world.model.byId.get(id);
@@ -82,10 +127,20 @@ export function playLevel(level, world, refresh) {
     if (step() === "mona-merge") world.emit("level:review", { id, issue });
     refresh();
   });
+  world.on("pull:reviewed", ({ id, by, verdict }) => {
+    if (id !== pull || by !== "You" || !["review", "mona-merge"].includes(step())) return;
+    const pr = world.model.byId.get(id);
+    if (pr?.state !== "open" || pr.review !== verdict) return;
+    if (verdict === "approved" && !reviewing) {
+      reviewing = true;
+      world.emit("level:review", { id, issue });
+    } else if (verdict === "changes") reviewing = false;
+    refresh();
+  });
   function finish() {
     level.record("pullsMerged");
     index = level.complete ? level.events.length : 0;
-    lot = issue = pull = null;
+    lot = issue = agentId = pull = null;
     reviewing = false;
     refresh();
   }
@@ -103,47 +158,51 @@ export function playLevel(level, world, refresh) {
     if (step()) refresh();
     else finish();
   });
-  world.on("actions:completed", ({ id }) => {
+  for (const event of ["actions:dispatched", "actions:completed"]) world.on(event, ({ id }) => {
     if (step() === "play-pages" && id === pages.id) refresh();
   });
   function action() {
     if (index < 0) return { label: "Meet Mona" };
     if (!step()) return null;
-    if (step() === "tile") return { label: "Choose a tile" };
-    if (step() === "task") return {
-      label: "Create agent task", title: level.goal, text: level.brief, submit: "Assign to Copilot",
-      run() {
-        if (step() !== "task") throw new Error("This task has already been assigned.");
-        if (lot && !canBuild(lotAt(world.plan, lot.x, lot.z))) throw new Error("Choose another empty issue tile.");
-        issue = world.fileIssue({ title: level.goal, body: level.brief, assignee: "copilot" }, "You", { lot });
-        index++;
-      },
-    };
+    if (step() === "tile" || step() === "task") {
+      const item = world.model.byId.get(issue);
+      const draft = "Choose an outlined tile or press B to open the issue draft.";
+      const edit = `Select the issue plot and press ${enter}.`;
+      if (item?.state === "closed") return {
+        label: "Reopen the issue", title: item.label, text: level.brief, hint: edit,
+        directions: "Choose Reopen issue. If Copilot is still assigned, reopening starts the task again.",
+      };
+      return {
+        label: step() === "tile" ? "Choose a tile" : "Assign work to Copilot",
+        title: item?.label ?? level.goal, text: level.brief, hint: item ? edit : draft,
+        directions: `Under Assignee, choose Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
+      };
+    }
     if (!pull) return { label: "Copilot is working…" };
-    if (step() === "play-main") return { label: "Play main in Town Hall", inspect: RepoTown.HALL };
+    if (step() === "play-main") return {
+      label: "Play main in Town Hall", title: level.goal, text: "Mona merged the pull request.",
+      hint: `Open ${world.plan.lots.get(RepoTown.HALL).hall.name} in the center of town.`,
+      directions: "Check the merged game on main in the Simulator tab.",
+    };
     if (step() === "play-pages") {
       const run = world.model.byId.get(pages.id);
       if (run.state === "failure") return {
-        label: "Retry Pages deployment", title: run.label, text: "The Pages workflow failed. Run it again to publish the game.",
-        submit: "Run workflow", run() {
-          if (!world.dispatchRun(run.id)) throw new Error("The workflow cannot run right now.");
-          refresh();
-        },
+        label: "Retry Pages deployment", title: run.label, text: "The Pages workflow failed.",
+        hint: `Select the Actions factory and press ${enter}.`, directions: "Choose Run workflow to try publishing again.",
       };
       if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) return { label: "Deploying to GitHub Pages…" };
-      return { label: "Play on GitHub Pages", inspect: run.id };
+      return {
+        label: "Play on GitHub Pages", title: run.label, text: "The Pages workflow published the game.",
+        hint: "Open the Actions factory to play on GitHub Pages.", directions: "Check the published game in the Simulator tab.",
+      };
     }
     if (reviewing) return { label: "Mona is merging…" };
-    if (step() === "mona-merge") return { label: "Mona is reviewing…" };
+    if (step() === "mona-merge" && world.model.byId.get(pull).review !== "changes") return { label: "Mona is reviewing…" };
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
-      criteria: level.reviewCriteria, submit: "Approve", play: level.townbyte ? pull : null,
-      run() {
-        if (reviewing || !world.approve(pull, "You")) throw new Error("This pull request is not ready for approval.");
-        reviewing = true;
-        world.emit("level:review", { id: pull, issue });
-        refresh();
-      },
+      criteria: level.reviewCriteria,
+      hint: `Open the PR building beside the issue plot, or choose it from PRs and press ${enter} if needed.`,
+      directions: `${level.townbyte ? "Try Simulator and inspect Files. " : ""}Choose Review changes. If the change meets the goal, select Approve, then Submit review. Mona will merge it.`,
     };
   }
   return {
@@ -155,7 +214,7 @@ export function playLevel(level, world, refresh) {
     get index() { return index; },
     get busy() {
       const current = action();
-      return !!current && step() !== "tile" && !current.run && !current.inspect;
+      return !!current && !current.directions;
     },
     choose(tile) {
       const free = lotAt(world.plan, tile.x, tile.z);
@@ -163,7 +222,7 @@ export function playLevel(level, world, refresh) {
       lot = free;
       if (step() === "tile") index++;
       refresh();
-      return true;
+      return { title: level.goal, body: level.brief };
     },
     played(item) {
       if (step() === "play-main" && item.id === RepoTown.HALL && item.sourceRevision === world.model.branch.sourceRevision ||

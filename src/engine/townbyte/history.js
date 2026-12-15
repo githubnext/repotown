@@ -1,6 +1,6 @@
 import { MAX_MEMORY_FILE, MAX_MEMORY_FILES } from "../catalog.js";
 import { fail } from "../util.js";
-import { mergeText } from "./merge.js";
+import { changedLines, mergeText } from "./merge.js";
 
 export const gameSource = item => item?.files?.find(f => f.path === "main.tb")?.content;
 const revisionId = index => `tb${String(index + 1).padStart(6, "0")}`;
@@ -62,6 +62,9 @@ export function trackSources(branch, entities, saved, previous) {
     const head = unchanged ? parent : append(revisions, text, [parent]);
     pulls.push(Object.freeze({ id: pull.id, base, head }));
     pull.sourceRevision = head;
+    const original = prior ? old.revisions.get(base).source : source;
+    // Compare with the fork point, not today's main (which may already contain this PR).
+    pull.size += changedLines(original, text);
     if (pull.state !== "open" && pull.state !== "draft") continue;
     const cached = previous?.byId.get(pull.id)?.sourceMerge;
     if (saved === current && sameRefs(cached, { main, base, head }) &&
@@ -69,7 +72,7 @@ export function trackSources(branch, entities, saved, previous) {
       pull.sourceMerge = cached;
       continue;
     }
-    const parts = mergeText(prior ? old.revisions.get(base).source : source, source, text);
+    const parts = mergeText(original, source, text);
     const conflicts = parts.filter(part => part != null && typeof part !== "string");
     const problem = conflicts.length ? "Resolve conflicts in main.tb" :
       parts.join("").length > MAX_MEMORY_FILE ? `Merged main.tb exceeds ${MAX_MEMORY_FILE} characters` :

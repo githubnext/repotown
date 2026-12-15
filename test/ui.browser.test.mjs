@@ -4,7 +4,7 @@ import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("UI worker evaluates analytics requests off the main thread", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ Worker }) => {
     const worker = new Worker("/engine/modules/ui/worker.js", { type: "module" });
     let request = 0;
     const send = payload => new Promise((resolve, reject) => {
@@ -24,14 +24,14 @@ cityTest("UI worker evaluates analytics requests off the main thread", async ({ 
       await send({ op: "state", simulation: "town", revision: 1, time: 12, tables: { pulls: [{ id: "p" }] } });
       return await send({ op: "snapshot", subscriptions: ["panel"] });
     } finally { worker.terminate(); }
-  })()`);
+  });
   assert.equal(result.revision, 1);
   assert.equal(result.time, 12);
   assert.deepEqual(result.results[0].rows, [{ n: 1 }]);
 });
 
 cityTest("policy reports replace fixed-axis dashboards without advancing the town or installing a model", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, start = v.world.frame, query = what => RepoTown.query(v.debugId, { what });
     const report = { version: 1, experiment: "a".repeat(64), state: "Trained", model: null, artifacts: { history: [] },
       rows: [1, 2].map(step => ({ panel: "loss", label: "Epoch " + step, value: 1 / step, step, detail: "Training", low: null, high: null })) };
@@ -58,7 +58,7 @@ cityTest("policy reports replace fixed-axis dashboards without advancing the tow
       epoch: after.panelsById.trend.domain.end, status: dialog.querySelector('[role="status"]').textContent,
       range: !!dialog.querySelector('[aria-label="Simulation time range"]'), n: selector.options.length,
       unchanged: v.world.frame === start, metadata: await query("policyReport") };
-  })()`);
+  });
   assert.match(result.label, /1 epoch to 2 epoch/);
   assert.equal(result.table, "loss");
   assert.match(result.invalid, /Invalid policy report/);
@@ -72,8 +72,8 @@ cityTest("policy reports replace fixed-axis dashboards without advancing the tow
 });
 
 cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
-    const { dashboardOverlay } = await import("/engine/modules/ui/dashboard-overlay.js");
+  const result = await evaluate(async ({ document, frames2 }) => {
+    const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);
     const h = (tag, attributes = {}, ...children) => {
       const el = document.createElement(tag);
       for (const [key, value] of Object.entries(attributes)) {
@@ -85,6 +85,7 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
     };
     const host = document.createElement("div"), bar = document.createElement("div");
     document.body.append(host, bar);
+    /** @type {AbortSignal} */
     let activeSignal;
     const request = (message, signal) => {
       if (message.op === "listDashboards") return Promise.resolve({ dashboards: [{ id: "demo:one", name: "One" }] });
@@ -92,7 +93,7 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
         definition: { title: "One", variables: [], panels: [] },
         variables: {}, range: { duration: 300 },
       });
-      if (message.op === "dashboardSnapshot") return new Promise((resolve, reject) => {
+      if (message.op === "dashboardSnapshot") return new Promise((_resolve, reject) => {
         activeSignal = signal;
         signal.addEventListener("abort", () => reject(new Error("cancelled")), { once: true });
       });
@@ -108,18 +109,18 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
     const result = { aborted: activeSignal?.aborted, status: host.querySelector('[role="status"]').textContent };
     overlay.destroy(); host.remove(); bar.remove();
     return result;
-  })()`);
+  });
   assert.equal(result.aborted, true);
   assert.doesNotMatch(result.status, /cancelled/);
 });
 
 cityTest("dashboard URL restore switches cleanly when another dashboard is already open", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
-    const { dashboardOverlay } = await import("/engine/modules/ui/dashboard-overlay.js");
-    const previous = location.href;
-    history.replaceState(history.state, "", "?dashboard=demo%3Atwo");
+  const result = await evaluate(async window => {
+    const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);
+    const previous = window.location.href;
+    window.history.replaceState(window.history.state, "", "?dashboard=demo%3Atwo");
     const h = (tag, attributes = {}, ...children) => {
-      const el = document.createElement(tag);
+      const el = window.document.createElement(tag);
       for (const [key, value] of Object.entries(attributes)) {
         if (key === "style" && typeof value === "object") Object.assign(el.style, value);
         else if (typeof value === "boolean") el[key] = value;
@@ -128,17 +129,17 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
       el.append(...children.flat(Infinity).filter(value => value != null));
       return el;
     };
-    const host = document.createElement("div"), bar = document.createElement("div");
-    document.body.append(host, bar);
+    const host = window.document.createElement("div"), bar = window.document.createElement("div");
+    window.document.body.append(host, bar);
     let dashboards = [{ id: "demo:one", name: "One" }];
-    const def = (id, panelId, title) => ({
+    const def = (panelId, title) => ({
       definition: { title, panels: [{ id: panelId, title, type: "stat", targets: [] }] },
       variables: {}, range: { duration: 300 },
     });
     const request = message => {
       if (message.op === "listDashboards") return Promise.resolve({ dashboards });
       if (message.op === "getDashboard") return Promise.resolve(message.dashboard === "demo:one" ?
-        def("demo:one", "p1", "One") : def("demo:two", "p2", "Two"));
+        def("p1", "One") : def("p2", "Two"));
       if (message.op === "dashboardSnapshot") {
         const panelId = message.dashboard === "demo:one" ? "p1" : "p2";
         return Promise.resolve({ dashboard: message.dashboard, definitionRevision: message.dashboard === "demo:one" ? 1 : 2,
@@ -147,15 +148,15 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
       }
       throw new Error("unexpected " + message.op);
     };
-    const overlay = dashboardOverlay({ h, doc: document, host, bar, request, beforeSnapshot: () => Promise.resolve() });
+    const overlay = dashboardOverlay({ h, doc: window.document, host, bar, request, beforeSnapshot: () => Promise.resolve() });
     try {
       overlay.changed();
-      for (let i = 0; i < 60 && bar.querySelector("button").hidden; i++) await frames2();
+      for (let i = 0; i < 60 && bar.querySelector("button").hidden; i++) await window.frames2();
       bar.querySelector("button").click();
-      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:one"; i++) await frames2();
+      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:one"; i++) await window.frames2();
       dashboards = [{ id: "demo:one", name: "One" }, { id: "demo:two", name: "Two" }];
       overlay.changed();
-      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:two"; i++) await frames2();
+      for (let i = 0; i < 60 && host.querySelector(".ccity-dashboard-stats strong")?.textContent !== "demo:two"; i++) await window.frames2();
       await overlay.refresh();
       return {
         open: host.querySelector("dialog").open,
@@ -164,14 +165,14 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
       };
     } finally {
       overlay.destroy(); host.remove(); bar.remove();
-      history.replaceState(history.state, "", previous);
+      window.history.replaceState(window.history.state, "", previous);
     }
-  })()`);
+  });
   assert.deepEqual(result, { open: true, title: "Two", value: "demo:two" });
 });
 
 cityTest("dashboard inspection waits for initial worldState and destroy during persist does not hang", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const definition = { apiVersion: "repotown.dev/v1alpha2", title: "Live", panels: [{
       id: "pulls", title: "Open", type: "stat", targets: [{ refId: "count", rawSql: "SELECT COUNT(*) AS value FROM pulls" }]
     }] };
@@ -183,20 +184,21 @@ cityTest("dashboard inspection waits for initial worldState and destroy during p
       const installing = first.ui.install(manifest("first.demo"));
       const snapshot = await RepoTown.query(first.debugId, { what: "dashboardSnapshot", ref: "first.demo:live" });
       await installing.ready;
+      /** @type {() => void} */
       let releaseSave;
-      const saving = second.ui.install(manifest("second.demo"), () => new Promise(resolve => { releaseSave = resolve; }));
+      const saving = second.ui.install(manifest("second.demo"), () => new Promise(resolve => { releaseSave = () => resolve(undefined); }));
       for (let i = 0; i < 60 && !releaseSave; i++) await frames2();
       second.destroy();
       releaseSave();
       await saving.ready;
       return { value: snapshot.panelsById.pulls.values[0].value };
     } finally { first.destroy(); second.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(result, { value: 1 });
 });
 
 cityTest("dashboard contributions activate atomically after worker validation", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async window => {
     const definition = { apiVersion: "repotown.dev/v1alpha2", title: "Community", panels: [{
       id: "pulls", title: "Open", type: "stat", targets: [{ refId: "count", rawSql: "SELECT COUNT(*) AS value FROM pulls" }]
     }] };
@@ -204,61 +206,61 @@ cityTest("dashboard contributions activate atomically after worker validation", 
       { id: "community", point: "dashboards", view },
       { id: "notice", point: "hud.widgets", widget: { type: "text", value: view.title } }
     ] });
-    const ui = town.viewer.ui, handle = ui.install(manifest(definition));
+    const ui = window.town.viewer.ui, handle = ui.install(manifest(definition));
     try {
       await handle.ready; await ui.ready;
-      const before = town.viewer.el.textContent.includes("Community");
-      const trigger = town.viewer.el.querySelector('[data-control="dashboards.open"]');
-      for (let i = 0; i < 60 && trigger.hidden; i++) await frames2();
-      const camera = JSON.stringify(town.viewer.camera()), selected = town.viewer.selected;
+      const before = window.town.viewer.el.textContent.includes("Community");
+      const trigger = window.town.viewer.el.querySelector('[data-control="dashboards.open"]');
+      for (let i = 0; i < 60 && trigger.hidden; i++) await window.frames2();
+      const camera = JSON.stringify(window.town.viewer.camera()), selected = window.town.viewer.selected;
       trigger.focus();
       trigger.click();
-      const dialog = town.viewer.el.querySelector(".ccity-dashboard");
-      for (let i = 0; i < 60 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
+      const dialog = window.town.viewer.el.querySelector(".ccity-dashboard");
+      for (let i = 0; i < 60 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await window.frames2();
       const opened = dialog.open && dialog.querySelector(".ccity-dashboard-stats strong")?.textContent;
-      const addressable = new URL(location.href).searchParams.get("dashboard");
-      const listed = await RepoTown.query(town.viewer.debugId, { what: "dashboards" });
-      const inspected = await RepoTown.query(town.viewer.debugId,
+      const addressable = new URL(window.location.href).searchParams.get("dashboard");
+      const listed = await window.RepoTown.query(window.town.viewer.debugId, { what: "dashboards" });
+      const inspected = await window.RepoTown.query(window.town.viewer.debugId,
         { what: "dashboardPanel", ref: "dashboard.demo:community", panel: "pulls" });
-      const snapshot = await RepoTown.query(town.viewer.debugId,
+      const snapshot = await window.RepoTown.query(window.town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
-      const inspectedAgain = await RepoTown.query(town.viewer.debugId,
+      const inspectedAgain = await window.RepoTown.query(window.town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
-      const concurrent = await Promise.all(Array.from({ length: 40 }, () => RepoTown.query(town.viewer.debugId,
+      const concurrent = await Promise.all(Array.from({ length: 40 }, () => window.RepoTown.query(window.town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" })));
-      const expected = town.viewer.world.model.entities.filter(entity => entity.kind === "pull").length;
-      const time = town.viewer.world.time;
-      RepoTown.advanceTime(town.viewer.debugId, { wall: 1 });
-      const later = await RepoTown.query(town.viewer.debugId,
+      const expected = window.town.viewer.world.model.entities.filter(entity => entity.kind === "pull").length;
+      const time = window.town.viewer.world.time;
+      window.RepoTown.advanceTime(window.town.viewer.debugId, { wall: 1 });
+      const later = await window.RepoTown.query(window.town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
       const invalid = structuredClone(definition);
       invalid.title = "Invalid dashboard";
       invalid.panels[0].targets[0].rawSql = "DELETE FROM pulls";
       const error = await handle.reload(manifest(invalid)).then(() => null, error => error.message);
-      const retained = town.viewer.el.textContent.includes("Community") && !town.viewer.el.textContent.includes("Invalid dashboard");
-      const afterFailure = await RepoTown.query(town.viewer.debugId, { what: "dashboard", ref: "dashboard.demo:community" });
+      const retained = window.town.viewer.el.textContent.includes("Community") && !window.town.viewer.el.textContent.includes("Invalid dashboard");
+      const afterFailure = await window.RepoTown.query(window.town.viewer.debugId, { what: "dashboard", ref: "dashboard.demo:community" });
       definition.title = "Repaired dashboard";
       const reloading = handle.reload(manifest(definition));
-      const duringReload = await RepoTown.query(town.viewer.debugId,
+      const duringReload = await window.RepoTown.query(window.town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
-      const atomic = town.viewer.el.textContent.includes("Repaired dashboard") &&
+      const atomic = window.town.viewer.el.textContent.includes("Repaired dashboard") &&
         duringReload.definitionRevision > snapshot.definitionRevision;
       await reloading; await ui.ready;
-      const repaired = town.viewer.el.textContent.includes("Repaired dashboard");
-      for (let i = 0; i < 60 && dialog.querySelector("h2")?.textContent !== "Repaired dashboard"; i++) await frames2();
+      const repaired = window.town.viewer.el.textContent.includes("Repaired dashboard");
+      for (let i = 0; i < 60 && dialog.querySelector("h2")?.textContent !== "Repaired dashboard"; i++) await window.frames2();
       const refreshed = dialog.querySelector("h2")?.textContent;
       trigger.click();
-      await frames2();
-      const focus = document.activeElement === trigger;
-      const preserved = JSON.stringify(town.viewer.camera()) === camera && town.viewer.selected === selected;
+      await window.frames2();
+      const focus = window.document.activeElement === trigger;
+      const preserved = JSON.stringify(window.town.viewer.camera()) === camera && window.town.viewer.selected === selected;
       await handle.dispose();
-      const afterRemoval = await RepoTown.query(town.viewer.debugId, { what: "dashboards" });
+      const afterRemoval = await window.RepoTown.query(window.town.viewer.debugId, { what: "dashboards" });
       const pending = ui.install({ ...manifest(definition), id: "dashboard.pending" });
       const completion = pending.ready.catch(error => error.message);
       await pending.dispose();
       const pendingError = await completion;
-      const afterPending = await RepoTown.query(town.viewer.debugId, { what: "dashboards" });
-      return { before, error, retained, repaired, removed: !town.viewer.el.querySelector(".ccity-stats").textContent.includes("Repaired dashboard"),
+      const afterPending = await window.RepoTown.query(window.town.viewer.debugId, { what: "dashboards" });
+      return { before, error, retained, repaired, removed: !window.town.viewer.el.querySelector(".ccity-stats").textContent.includes("Repaired dashboard"),
         listed: listed.dashboards.some(d => d.id === "dashboard.demo:community"), sql: inspected.queries[0].sql, opened, addressable, focus, preserved, refreshed, atomic,
         value: snapshot.results[0].rows[0].value, expected, time, laterTime: later.time,
         stateRevision: snapshot.simulationStateRevision, repeatedRevision: inspectedAgain.simulationStateRevision,
@@ -267,7 +269,7 @@ cityTest("dashboard contributions activate atomically after worker validation", 
         pendingError, pendingRemoved: !afterPending.dashboards.some(d => d.id === "dashboard.pending:community"),
         unlisted: !afterRemoval.dashboards.some(d => d.id === "dashboard.demo:community") };
     } finally { await handle.dispose(); }
-  })()`);
+  });
   assert.equal(result.before, true);
   assert.match(result.error, /dashboard dashboard.demo:community:.*query syntax error/);
   assert.equal(result.retained, true);
@@ -292,7 +294,7 @@ cityTest("dashboard contributions activate atomically after worker validation", 
 });
 
 cityTest("dashboard activation protects picker ownership, retained samples and cleanup under load", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, query = (what, ref) => RepoTown.query(v.debugId, { what, ref });
     const manifest = (id, interval = 1) => ({ version: 1, id, contributes: [
       { id: "sharedpicker", point: "picker.views", view: { heading: id, filter: { kind: "pull" } } },
@@ -308,14 +310,14 @@ cityTest("dashboard activation protects picker ownership, retained samples and c
     await frames2();
     const before = await query("dashboardHistory", "first:count");
     const invalid = manifest("first", 4);
-    invalid.contributes.push({ id: "status", point: "minimap.layers", layer: { name: "Duplicate", picker: "sharedpicker" } });
-    const rejected = await first.reload(invalid).then(() => null, error => error.message);
+    const duplicate = { id: "status", point: "minimap.layers", layer: { name: "Duplicate", picker: "sharedpicker" } };
+    const rejected = await first.reload({ ...invalid, contributes: [...invalid.contributes, duplicate] }).then(() => null, error => error.message);
     const after = await query("dashboardHistory", "first:count");
     const burst = Array.from({ length: 64 }, () => query("dashboardMetrics"));
     const disposal = first.dispose();
     await Promise.all([...burst, first.dispose(), disposal]);
     return { conflict, owner, rejected, before, after, remaining: (await query("dashboardMetrics")).metrics };
-  })()`);
+  });
   assert.match(result.conflict, /duplicate picker sharedpicker/);
   assert.equal(result.owner, "first");
   assert.match(result.rejected, /duplicate minimap layer status/);
@@ -328,8 +330,8 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
   const search = `?cityTime&config=${encodeURIComponent(config)}`;
   await navigate(search);
-  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  const result = await evaluate(`(async () => {
+  await evaluate(window => { window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+  const result = await evaluate(async ({ town, frames2, RepoTown, document, location }) => {
     const viewer = town.viewer, button = viewer.el.querySelector('[data-control="dashboards.open"]');
     for (let i = 0; i < 120 && button.hidden; i++) await frames2();
     for (let i = 0; i < 3; i++) {
@@ -401,11 +403,11 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
       state: filtered.variables.state,
       url: new URL(location.href).searchParams.get("dashboardVar.state"),
       range: new URL(location.href).searchParams.get("dashboardRange") };
-  })()`);
+  });
   await send("Emulation.setEmulatedMedia", { features: [
     { name: "prefers-reduced-motion", value: "reduce" }, { name: "forced-colors", value: "active" },
   ] });
-  result.visual.forced = await evaluate(`(() => {
+  result.visual.forced = await evaluate(({ town, document }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard"), line = dialog.querySelector(".ccity-dashboard-line");
     const sample = document.createElement("span");
     sample.style.color = "Highlight"; sample.style.backgroundColor = "Canvas"; dialog.append(sample);
@@ -413,15 +415,15 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
       background: getComputedStyle(dialog).backgroundColor, canvas: getComputedStyle(sample).backgroundColor };
     sample.remove();
     return result;
-  })()`);
+  });
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: false });
-  result.visual.narrow = await evaluate(`(() => {
+  result.visual.narrow = await evaluate(({ town }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
     return { grid: getComputedStyle(dialog.querySelector(".ccity-dashboard-grid")).display,
       plot: dialog.querySelector(".ccity-dashboard-plot").getBoundingClientRect().width,
       width: dialog.getBoundingClientRect().width };
-  })()`);
+  });
   await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
   assert.equal(result.open, true);
   assert.equal(result.chart, true);
@@ -462,15 +464,15 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   assert.equal(result.range, "300");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  assert.equal(await evaluate(`town.viewer.el.querySelector(".ccity-dashboard").open`), false);
+  assert.equal(await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-dashboard").open), false);
   await navigate(`${search}&dashboard=community%3Aoverview&dashboardVar.state=merged&dashboardRange=300`);
-  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  assert.deepEqual(await evaluate(`(async () => {
+  await evaluate(window => { window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 120 && (!dialog.open || !dialog.querySelector('input[type="text"]')); i++) await frames2();
     return [dialog.open, dialog.querySelector('input[type="text"]')?.value,
       dialog.querySelector('[aria-label="Simulation time range"]')?.value];
-  })()`), [true, "merged", "300"]);
+  }), [true, "merged", "300"]);
 });
 
 cityTest("dashboard cards follow array order even when a later stat fits an earlier gap", async ({ evaluate, navigate }) => {
@@ -479,11 +481,11 @@ cityTest("dashboard cards follow array order even when a later stat fits an earl
   const [open, health, trend] = pulse.panels;
   pulse.panels = [open, trend, health];
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}&dashboard=community%3Apulse`);
-  const cards = await evaluate(`(async () => {
+  const cards = await evaluate(async ({ town }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && !dialog.querySelector("[data-panel]"); i++) await new Promise(requestAnimationFrame);
     return [...dialog.querySelectorAll("[data-panel]")].map(card => [card.dataset.panel, card.getBoundingClientRect().top]);
-  })()`);
+  });
   assert.deepEqual(cards.map(([id]) => id), ["open", "trend", "health"]);
   assert.ok(cards[0][1] < cards[1][1] && cards[1][1] < cards[2][1]);
 });
@@ -491,8 +493,8 @@ cityTest("dashboard cards follow array order even when a later stat fits an earl
 cityTest("dashboards dock compactly beside the HUD, collapse like the minimap and leave the town interactive", async ({ evaluate, navigate, send }) => {
   const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
   await navigate(`?cityTime&config=${encodeURIComponent(config)}&dashboard=community%3Apulse`);
-  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  const docked = await evaluate(`(async () => {
+  await evaluate(window => { window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+  const docked = await evaluate(async ({ town, frames2 }) => {
     const viewer = town.viewer, dialog = viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && (!dialog.open || !dialog.querySelector(".ccity-dashboard-card")); i++) await frames2();
     await frames2();
@@ -506,7 +508,7 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
       pressed: viewer.el.querySelector('[data-control="dashboards.open"]').getAttribute("aria-pressed"),
       right: Math.round(map.right - box.right), width: box.width, belowBar: box.top >= bar.bottom, aboveMinimap: box.bottom <= minimap.top,
       stats: [...dialog.querySelectorAll('[data-kind="stat"]')].map(card => Math.round(card.getBoundingClientRect().width)), zoom };
-  })()`);
+  });
   assert.deepEqual([docked.open, docked.modal, docked.expanded, docked.pressed], [true, false, "true", "true"]);
   assert.equal(docked.right, 10);
   assert.ok(docked.width <= 296);
@@ -515,8 +517,8 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
   assert.ok(docked.stats.every(width => width < docked.width / 2));
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "+", text: "+", code: "Equal" });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "+", code: "Equal" });
-  assert.ok(await evaluate(`town.viewer.camera().zoom`) > docked.zoom, "town keys still work while docked");
-  const toggled = await evaluate(`(async () => {
+  assert.ok(await evaluate(({ town }) => town.viewer.camera().zoom) > docked.zoom, "town keys still work while docked");
+  const toggled = await evaluate(async ({ town, frames2, location }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard"), toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
     const expandedWidth = dialog.getBoundingClientRect().width;
     toggle.click();
@@ -531,28 +533,28 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
     return { collapsed, expanded: toggle.getAttribute("aria-expanded"),
       cards: [...dialog.querySelectorAll(".ccity-dashboard-card")].filter(card => card.offsetParent).length,
       url: new URL(location.href).searchParams.get("dashboardCollapsed") };
-  })()`);
+  });
   assert.deepEqual([toggled.collapsed.expanded, toggled.collapsed.open, toggled.collapsed.modal, toggled.collapsed.cards,
     toggled.collapsed.narrower, toggled.collapsed.url], ["false", true, false, 0, true, "1"]);
   assert.ok(toggled.collapsed.height < 48);
   assert.deepEqual([toggled.expanded, toggled.cards > 0, toggled.url], ["true", true, null]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  assert.deepEqual(await evaluate(`frames2().then(() => [town.viewer.el.querySelector(".ccity-dashboard").open,
-    new URL(location.href).searchParams.get("dashboard")])`), [false, null]);
+  assert.deepEqual(await evaluate(({ frames2, town, location }) => frames2().then(() => [town.viewer.el.querySelector(".ccity-dashboard").open,
+    new URL(location.href).searchParams.get("dashboard")])), [false, null]);
   await navigate(`?cityTime&config=${encodeURIComponent(config)}&dashboard=community%3Apulse&dashboardCollapsed=1`);
-  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-  assert.deepEqual(await evaluate(`(async () => {
+  await evaluate(window => { window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && (!dialog.open || dialog.querySelector("h2").textContent === "Dashboards"); i++) await frames2();
     return [dialog.open, dialog.querySelector('[data-control="dashboards.toggle"]').getAttribute("aria-expanded"), dialog.querySelector("h2").textContent];
-  })()`), [true, "false", "Community pulse"]);
+  }), [true, "false", "Community pulse"]);
 });
 
 cityTest("read-only embedded towns allow dashboard filters without protected writes", async ({ evaluate }) => {
   const config = JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8"));
-  const result = await evaluate(`(async () => {
-    const config = ${JSON.stringify(config)}, box = document.createElement("div");
+  const result = await evaluate(async ({ document, RepoTown, frames2 }, config) => {
+    const box = document.createElement("div");
     box.style.cssText = "width:800px;height:600px";
     document.body.append(box);
     let writes = 0;
@@ -582,7 +584,7 @@ cityTest("read-only embedded towns allow dashboard filters without protected wri
       return { readOnly: viewer.world.live, state: snapshot.variables.state, count: snapshot.results[0].rows[0].value,
         unchanged: before === JSON.stringify(RepoTown.toState(viewer.world.model)), writes, save };
     } finally { viewer.destroy(); box.remove(); }
-  })()`);
+  }, config);
   assert.deepEqual(result, { readOnly: true, state: "draft", count: 2, unchanged: true, writes: 0,
     save: "Cannot save a Planetarium in this town." });
 });
@@ -592,7 +594,7 @@ cityTest("dashboard Planetariums reconcile a pending revert and preserve history
     { id: "count", point: "metrics", view: { query: "SELECT COUNT(*) AS value FROM pulls", interval: 1, capacity: 16 } },
   ] };
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: { name: "local/sky", planetariums: [tile] } }))}`);
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown }) => {
     const v = town.viewer, query = what => RepoTown.query(v.debugId, { what, ref: "north:count" });
     await v.planetariums.ready;
     await query("dashboardMetrics");
@@ -614,7 +616,7 @@ cityTest("dashboard Planetariums reconcile a pending revert and preserve history
     catch (failure) { error = failure.message; }
     finally { IDBObjectStore.prototype.put = put; }
     return { interval, error, before, after: await query("dashboardHistory"), metrics: (await query("dashboardMetrics")).metrics };
-  })()`);
+  });
   assert.equal(result.interval, 1);
   assert.match(result.error, /Storage full/);
   assert.ok(result.before.samples.length);
@@ -627,7 +629,7 @@ cityTest("town load installs embedded Planetariums without Clover and follows ti
     { id, point: "picker.views", view: { heading: `${id} issues`, filter: { kind: "issue" } } },
   ] }));
   await navigate(`?config=${encodeURIComponent(JSON.stringify({ data: { name: "local/sky", planetariums }, game: { features: { clover: false } } }))}`);
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, RepoTown, document }) => {
     const v = town.viewer;
     await v.ui.ready;
     const headings = () => v.ui.savedSearches.filter(({search}) => ["north", "south"].includes(search.id)).map(({search}) => search.heading);
@@ -651,12 +653,12 @@ cityTest("town load installs embedded Planetariums without Clover and follows ti
     const after = headings();
     return [!!document.querySelector(".clover-toggle"), before, failure, restored, original, after, !!lot, v.layout.lots.has("south"),
       document.querySelector(".ccity-details pre").textContent.includes("Updated")];
-  })()`), [false, ["north issues", "south issues"], "Could not save the Planetarium: Storage full",
+  }), [false, ["north issues", "south issues"], "Could not save the Planetarium: Storage full",
     ["north issues", "south issues"], "north issues", ["Updated"], true, false, true]);
 });
 
 cityTest("goal widgets bind outside campaigns and follow host command and extension lifetimes", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town }) => {
     const v = town.viewer;
     const manifest = { version: 1, id: "lesson.queue", contributes: [{
       id: "review", point: "hud.widgets", widget: {
@@ -668,7 +670,7 @@ cityTest("goal widgets bind outside campaigns and follow host command and extens
     await v.ui.ready;
     const card = v.el.querySelector(".ccity-goal");
     const before = [card.querySelector("h2").innerText, card.querySelector("p").innerText,
-      /^\\d+ running$/.test(card.querySelector("small").innerText), !!card.querySelector("button")];
+      /^\d+ running$/.test(card.querySelector("small").innerText), !!card.querySelector("button")];
     let clicks = 0;
     v.setCommand("goal", { label: "Review", run: () => clicks++ });
     card.querySelector("button").click();
@@ -679,11 +681,11 @@ cityTest("goal widgets bind outside campaigns and follow host command and extens
     const count = v.el.querySelectorAll(".ccity-goal").length;
     ext.dispose();
     return [...before, clicks, removed, count, !!v.el.querySelector(".ccity-goal")];
-  })()`), ["Review <b>work</b>", "Check the queue", true, false, 1, true, 1, false]);
+  }), ["Review <b>work</b>", "Check the queue", true, false, 1, true, 1, false]);
 });
 
 cityTest("goal navigation has a full-width button-sized target in both themes", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, citySim, frames2, document }) => {
     const v = town.viewer;
     const ext = v.ui.install({ version: 1, id: "lesson.next", contributes: [{
       id: "next", point: "hud.widgets", widget: { type: "goal", label: "Done", command: "goal" }
@@ -704,18 +706,18 @@ cityTest("goal navigation has a full-width button-sized target in both themes", 
     citySim.skin("night");
     ext.dispose();
     return results;
-  })()`);
+  });
   assert.deepEqual(result, Array(2).fill(["?level=next", true, true, true, "none", true, true]));
 });
 
 cityTest("GitHub notifications quietly seed, alert on new revisions and clear only locally", async ({ evaluate }) => {
-  assert.equal(await evaluate(`!!document.querySelector(".ccity-bell")`), false);
-  const result = await evaluate(`(async () => {
+  assert.equal(await evaluate(({ document }) => !!document.querySelector(".ccity-bell")), false);
+  const result = await evaluate(async ({ document, RepoTown }) => {
     const box = document.createElement("div"); document.body.append(box);
     const issue = { id: "issue-1", number: 1, title: "Fix the parser" };
     const item = { id: "7", target: issue.id, title: "<img> Parser", updated: "2026-01-01T00:00:00Z", reason: "mention" };
     const feed = { items: [item], unavailable: false }, requests = [];
-    const client = RepoTown.live({ token: "t".repeat(32), fetch: async (url, init) => {
+    const client = RepoTown.live({ token: "t".repeat(32), fetch: async (_url, init) => {
       requests.push(init.method || "GET");
       return Response.json({ mode: "read", repo: "octo/repo", version: 1, notifications: feed,
         data: { name: "octo/repo", issues: [issue] } });
@@ -746,56 +748,62 @@ cityTest("GitHub notifications quietly seed, alert on new revisions and clear on
     out.push(bell.textContent, requests.every(method => method === "GET"));
     v.destroy(); box.remove();
     return out;
-  })()`);
+  });
   assert.deepEqual(result, ["1", true, "<img> Parser", true, true, "", true, true, true, true, "1", true, true, 2, "", true]);
 });
 
 cityTest("notification recipes preview locally and filter future alerts only after Apply", async ({ evaluate }) => {
-  await evaluate(`(async () => {
-    const box = document.createElement("div"); document.body.append(box);
+  await evaluate(async window => {
+    const box = window.document.createElement("div"); window.document.body.append(box);
     const thread = { id: "1", type: "Issue", title: "Update parser", reason: "subscribed", updated: new Date().toISOString() };
     window.inbox = { items: [thread, { ...thread, id: "2", reason: "mention" },
       { ...thread, id: "3", type: "PullRequest" }, { ...thread, id: "4", title: "Fix tests" }], unavailable: false };
-    window.live = RepoTown.live({ token: "t".repeat(32), fetch: async () => Response.json({
-      mode: "read", repo: "octo/repo", version: 1, data: { name: "octo/repo" }, notifications: inbox,
+    window.live = window.RepoTown.live({ token: "t".repeat(32), fetch: async () => Response.json({
+      mode: "read", repo: "octo/repo", version: 1, data: { name: "octo/repo" }, notifications: window.inbox,
     }) });
-    await live.refresh();
+    await window.live.refresh();
     // Drive refreshes explicitly so a mount-time poll cannot coalesce with a fixture update.
-    window.mountInbox = () => RepoTown.view(box, null, { live, active: false, renderer: "none", sound: false });
-    window.v = mountInbox();
-    await v.ui.ready;
+    window.mountInbox = () => window.RepoTown.view(box, null, { live: window.live, active: false, renderer: "none", sound: false });
+    window.v = window.mountInbox();
+    await window.v.ui.ready;
     window.q = selector => box.querySelector(selector);
     window.click = label => [...box.querySelectorAll("dialog[open] button")].find(b => b.textContent === label).click();
     window.recipe = label => ({ version: 1, id: "sample.inbox", contributes: [
       { id: "updates", point: "notifications.filters", view: { label, types: ["Issue"], reasons: ["subscribed"], titleContains: "PARSER" } }
     ] });
-    window.ext = v.ui.install(recipe("Updates"));
-    q(".ccity-bell").click();
-    q(".ccity-notice-edit").click();
-    click("Updates");
-  })()`);
-  assert.deepEqual(await evaluate(`[q("dialog[open] [role=status]").textContent, q(".ccity-bell").textContent]`),
+    window.ext = window.v.ui.install(window.recipe("Updates"));
+    window.q(".ccity-bell").click();
+    window.q(".ccity-notice-edit").click();
+    window.click("Updates");
+  });
+  assert.deepEqual(await evaluate(({ q }) => [q("dialog[open] [role=status]").textContent, q(".ccity-bell").textContent]),
     ["Would hide 1 of 4 notifications", "4"]);
-  assert.deepEqual(await evaluate(`ext.reload(recipe("Reloaded")); click("Reloaded"); click("Mentions"); ext.dispose();
-    [q("dialog[open]").textContent.includes("Reloaded"), q("dialog[open] [role=status]").textContent]`),
+  assert.deepEqual(await evaluate(({ ext, recipe, click, q }) => {
+    ext.reload(recipe("Reloaded")); click("Reloaded"); click("Mentions"); ext.dispose();
+    return [q("dialog[open]").textContent.includes("Reloaded"), q("dialog[open] [role=status]").textContent];
+  }),
     [false, "Would hide 2 of 4 notifications"]);
-  assert.equal(await evaluate(`click("Cancel"); q(".ccity-bell").textContent`), "4");
-  assert.equal(await evaluate(`q(".ccity-notice-edit").click(); click("Watched issues");
+  assert.equal(await evaluate(({ click, q }) => { click("Cancel"); return q(".ccity-bell").textContent; }), "4");
+  assert.equal(await evaluate(({ q, click }) => {
+    q(".ccity-notice-edit").click(); click("Watched issues");
     const input = q("dialog[open] input"); input.value = "PARSER"; input.dispatchEvent(new Event("input"));
-    click("Apply filter"); q(".ccity-bell").textContent`), "3");
-  assert.deepEqual(await evaluate(`(async () => {
-    v.destroy(); window.v = mountInbox(); await v.ui.ready;
-    inbox.items.unshift({ ...inbox.items[0], id: "5" });
-    await live.refresh();
-    return [q(".ccity-bell").textContent, q(".ccity-notifications").hidden, q(".ccity-notice-status").textContent];
-  })()`), ["3", true, ""]);
-  assert.equal(await evaluate(`q(".ccity-bell").click(); q(".ccity-notice-edit").click();
-    click("Reset"); click("Apply filter"); q(".ccity-bell").textContent`), "5");
-  await evaluate("v.destroy()");
+    click("Apply filter"); return q(".ccity-bell").textContent;
+  }), "3");
+  assert.deepEqual(await evaluate(async window => {
+    window.v.destroy(); window.v = window.mountInbox(); await window.v.ui.ready;
+    window.inbox.items.unshift({ ...window.inbox.items[0], id: "5" });
+    await window.live.refresh();
+    return [window.q(".ccity-bell").textContent, window.q(".ccity-notifications").hidden, window.q(".ccity-notice-status").textContent];
+  }), ["3", true, ""]);
+  assert.equal(await evaluate(({ q, click }) => {
+    q(".ccity-bell").click(); q(".ccity-notice-edit").click();
+    click("Reset"); click("Apply filter"); return q(".ccity-bell").textContent;
+  }), "5");
+  await evaluate(({ v }) => v.destroy());
 });
 
 cityTest("Advisor is a declarative footer ticker with host-local, configurable event bindings", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, Worker, RepoTown }) => {
     const v = town.viewer, messages = [], post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function(...args) { messages.push(JSON.stringify(args[0])); return post.apply(this, args); };
     try {
@@ -836,7 +844,7 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
         registered: contribution.point === "hud.widgets" && contribution.visible,
         private: !messages.some(m => /Private event|12:10|Untimed event|Back again|12:11/.test(m)) };
     } finally { Worker.prototype.postMessage = post; }
-  })()`);
+  });
   assert.deepEqual(result, {
     base: ["Advisor", "12:10 \u00b7 Private event <b>text</b>"],
     configured: ["Activity", "Private event <b>text</b> at 12:10"],
@@ -847,7 +855,7 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
 });
 
 cityTest("trend counters record distinct values and reveal an accessible chart on focus", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town }) => {
     const v = town.viewer;
     const update = async count => {
       v.update({ name: "sample/trend", issues: Array.from({ length: count }, (_, i) => ({ id: "issue-" + i, title: "Issue " + i })) });
@@ -876,7 +884,7 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
     ext.dispose();
     return { value: control.querySelector("b").textContent, samples: chart.children.length,
       chartHeight, chartLabel: accessibleChart, described: id === tip.id, focusedVisible, blurredHidden };
-  })()`);
+  });
   assert.deepEqual(result, {
     value: "2", samples: 4, chartLabel: "Trend issues trend: 0, 1, 3, 2",
     chartHeight: "42px",
@@ -892,20 +900,20 @@ cityTest("Advisor keeps its event rotation and reduced-motion behavior after con
   for (const motion of ["no-preference", "reduce"]) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
     await navigate(`?config=${config}&cityTime`);
-    const result = await evaluate(`(async () => {
+    const result = await evaluate(async ({ town, document, RepoTown }) => {
       await town.viewer.ui.ready;
       const text = () => document.querySelector(".ccity-ticker").textContent;
       const latest = text();
       RepoTown.advanceTime("town", { wall: 7 });
       await town.viewer.ui.ready;
       return [latest, text()];
-    })()`);
+    });
     assert.deepEqual(result, ["Advisor12:10 \u00b7 Latest", motion === "reduce" ? "Advisor12:10 \u00b7 Latest" : "AdvisorFirst"]);
   }
 });
 
 cityTest("lot themes stack by field and restore the city and minimap on disposal", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
     v.minimap(true);
     await frames2();
@@ -930,11 +938,11 @@ cityTest("lot themes stack by field and restore the city and minimap on disposal
     const [original, originalMap] = capture();
     return [city !== purple, mini !== tinted, plain !== purple, sameTint === tinted,
       grid !== plain, rejected, retained, restored, city === original, mini === originalMap];
-  })()`), Array(10).fill(true));
+  }), Array(10).fill(true));
 });
 
 cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contributions without opening a picker", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown }) => {
     const v = town.viewer;
     const manifest = state => ({ version: 1, id: "probe", contributes: [
       { id: "list", point: "picker.views", view: { heading: "Private heading", filter: { kind: "pull", state } } },
@@ -961,7 +969,7 @@ cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contri
     const reloaded = await read();
     ext.dispose();
     return { empty, updated, rejected, reloaded, disposed: await read() };
-  })()`);
+  });
   const { empty, updated, rejected, reloaded, disposed } = result;
   assert.doesNotMatch(JSON.stringify(result), /Private|sample\/test/);
   assert.deepEqual(empty.extensions.items, ["probe"]);
@@ -979,7 +987,7 @@ cityTest("ui diagnostics distinguish hidden, empty, rejected and disposed contri
 });
 
 cityTest("ui diagnostics separate mounted roots, visible content and enabled actions", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown }) => {
     const v = town.viewer;
     const update = async issues => {
       v.update({ name: "sample/test", issues });
@@ -1011,7 +1019,7 @@ cityTest("ui diagnostics separate mounted roots, visible content and enabled act
     const dismissed = read("info");
     await update([]);
     return { closed, empty, active, hidden, inspected, dismissed, inactive: read("total"), picker: v.pickingVital() };
-  })()`);
+  });
   assert.deepEqual(result, {
     closed: [[true, true, false, true], [true, false, false, false], [true, true, null, false], [false, false, false, null]],
     empty: [true, true, true, false], active: [[true, true, true, true], [true, true, null, true]],
@@ -1028,7 +1036,7 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
     queues: ["queue"], alerts: ["alert"], agentsRunning: ["active"], agentsFailing: ["failed"], outdated: ["old"],
     agents: ["active", "failed"], people: ["visitor"],
   };
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town }, keys) => {
     const v = town.viewer;
     v.update({ name: "sample/test", issues: [{ id: "open" }, { id: "closed", state: "closed" }],
       pulls: [{ id: "merged", state: "merged" }, { id: "pr" }], features: [{ id: "feature" }],
@@ -1041,18 +1049,18 @@ cityTest("built-in saved searches retain their picker keys and special HUD total
     });
     await v.ui.ready;
     const rows = {};
-    for (const key of ${JSON.stringify(Object.keys(expected))}) {
+    for (const key of keys) {
       if (v.pickVital(key)) rows[key] = [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id);
       v.closeVital();
     }
     const count = key => v.el.querySelector('[data-pick="' + key + '"] b').textContent;
     return [rows, v.ui.searchHeadings.length, count("queues"), count("agents")];
-  })()`);
+  }, Object.keys(expected));
   assert.deepEqual(result, [expected, Object.keys(expected).length, "2", "1/2"]);
 });
 
 cityTest("built-in blocked PRs and alerts show review and severity or fall back to state", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town }) => {
     const v = town.viewer;
     v.update({ name: "sample/test",
       features: [{ id: "stack" }],
@@ -1068,7 +1076,7 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
       v.closeVital();
       return rows;
     });
-  })()`);
+  });
   assert.deepEqual(result, [
     [["reviewed", "changes"], ["unreviewed", "open"], ["top", "Blocked by #12"]],
     [["lib", "high"], ["pkg", "alert"]],
@@ -1076,7 +1084,7 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
 });
 
 cityTest("saved searches filter by rendered plain-text facts and override queue and person defaults", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town }) => {
     const v = town.viewer;
     v.update({ name: "sample/test", people: [{ id: "visitor", avatar: "mona" }], queues: [{ id: "work", items: [{ id: "1" }] }],
       issues: Array.from({ length: 9 }, (_, i) => ({ id: "i" + i, title: i ? "Other" : "<b>Clock</b> $&" })) });
@@ -1098,11 +1106,11 @@ cityTest("saved searches filter by rendered plain-text facts and override queue 
     filter.value = "topic: <b>clock";
     filter.dispatchEvent(new Event("input"));
     return [...defaults, ...Array.from(v.el.querySelectorAll(".ccity-pick-items small"), el => el.textContent)];
-  })()`), [null, "1 waiting", "Guest: visitor", "Queue: work", "Topic: <b>Clock</b> $& / —"]);
+  }), [null, "1 waiting", "Guest: visitor", "Queue: work", "Topic: <b>Clock</b> $& / —"]);
 });
 
 cityTest("Clover opens exact built-in PR and issue searches with the HUD's live matches", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer, el = v.el, input = el.querySelector(".clover-line input");
     const failed = { checks: "failure", review: "changes" };
     v.update({ name: "sample/test", issues: [{ id: "open" }, { id: "done", state: "closed" }],
@@ -1126,7 +1134,7 @@ cityTest("Clover opens exact built-in PR and issue searches with the HUD's live 
       v.closeVital();
     }
     return [out, ...["pulls", "blocked"].map(key => el.querySelector('[data-pick="' + key + '"]').textContent.trim())];
-  })()`);
+  });
   assert.deepEqual(result, [{
     pulls: ["base", "top", "draft"], blocked: ["top"], checksFailing: ["top", "draft"],
     changesRequested: ["top", "draft"], conflicts: ["top", "draft"], closedIssues: ["done"],
@@ -1134,7 +1142,7 @@ cityTest("Clover opens exact built-in PR and issue searches with the HUD's live 
 });
 
 cityTest("agent headings follow labs in Clover and on the map; People excludes unselectable walkers", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town }) => {
     const v = town.viewer;
     const update = lab => v.update({ name: "sample/test", agents: [{ id: "a", engine: "copilot", lab }],
       people: [{ id: "visitor", avatar: "mona" }] });
@@ -1153,11 +1161,11 @@ cityTest("agent headings follow labs in Clover and on the map; People excludes u
     v.model.people.push({ id: "walker", kind: "person", avatar: "ducky" });
     v.el.querySelector('.ccity-stats [data-pick="people"]').click();
     return [before, after, v.pickingVital(), [...v.el.querySelectorAll(".ccity-pick-items button")].map(b => b.dataset.id)];
-  })()`), [Array(3).fill("Agentic workflows"), Array(3).fill("Agents"), "people", ["visitor"]]);
+  }), [Array(3).fill("Agentic workflows"), Array(3).fill("Agents"), "people", ["visitor"]]);
 });
 
 cityTest("the bundled HUD leaves sixteen saved search slots across extensions", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town }) => {
     const ui = town.viewer.ui;
     const manifest = (id, n) => ({ version: 1, id, contributes: Array.from({ length: n }, (_, i) => ({
       point: "picker.views", id: id + i, view: { heading: id + i, filter: { kind: "issue" } }
@@ -1170,11 +1178,11 @@ cityTest("the bundled HUD leaves sixteen saved search slots across extensions", 
       if (!(error instanceof RangeError)) throw error;
       return [error.message, ui.searches.filter(s => s.id.startsWith("second")).length];
     } finally { a.dispose(); b.dispose(); }
-  })()`), ["UI exceeds 45 picker views", 8]);
+  }), ["UI exceeds 45 picker views", 8]);
 });
 
 cityTest("Clover and the map share severity matches; Escape restores Clover or the canvas", async ({ evaluate, send }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
     v.update({ name: "sample/test", dependencies: ["low", "high", "critical", "moderate"].map(severity =>
       ({ id: severity, severity, state: "alert" })), pulls: [
@@ -1194,17 +1202,17 @@ cityTest("Clover and the map share severity matches; Escape restores Clover or t
     v.pickVital("checksRunning"); out.push(rows()); v.closeVital();
     v.el.querySelector(".ccity-minimap-footer button").click(); out.push(rows()); v.closeVital();
     return [...out, v.guide("list:urgent").label, rows()];
-  })()`), [{ id: "checksRunning", heading: "Pull requests with checks in progress" }, "2", "Risk: 2 buildings",
+  }), [{ id: "checksRunning", heading: "Pull requests with checks in progress" }, "2", "Risk: 2 buildings",
     ["waiting", "draft"], ["high", "critical"], "Search urgent alerts", ["high", "critical"]]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
-  assert.ok(await evaluate(`document.activeElement.matches(".clover-toggle")`));
-  await evaluate(`town.viewer.el.querySelector(".clover-toggle").remove(); town.viewer.guide("list:urgent")`);
+  assert.ok(await evaluate(({ document }) => document.activeElement.matches(".clover-toggle")));
+  await evaluate(({ town }) => { town.viewer.el.querySelector(".clover-toggle").remove(); return town.viewer.guide("list:urgent"); });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
-  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
+  assert.ok(await evaluate(({ document }) => document.activeElement.matches(".ccity-gl")));
 });
 
 cityTest("Clover completes nonempty saved search headings without a widget or a model", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town, document }) => {
     const v = town.viewer, input = v.el.querySelector(".clover-line input");
     v.el.querySelector(".clover-toggle").click();
     const type = text => {
@@ -1216,6 +1224,7 @@ cityTest("Clover completes nonempty saved search headings without a widget or a 
       { point: "picker.views", id: "triage", view: { heading: "Triage inbox", filter: { kind: "pull", state } } }
     ] });
     const ext = v.ui.install(manifest("open"));
+    /** @type {unknown[]} */
     const out = [type("opEN i"), type("/clover triage i")];
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     out.push(input.value, document.activeElement === input);
@@ -1226,12 +1235,12 @@ cityTest("Clover completes nonempty saved search headings without a widget or a 
     ext.dispose();
     out.push(type("tri"));
     return out;
-  })()`);
+  });
   assert.deepEqual(result, [["Open issues"], ["Triage inbox"], "/clover Triage inbox ", true, [], ["Triage inbox"], []]);
 });
 
 cityTest("Clover finds words and aliases, and Browse keeps empty searches visible across updates", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town }) => {
     const v = town.viewer, el = v.el, input = el.querySelector(".clover-line input");
     const update = checks => v.update({ name: "octo/test", pulls: [{ id: "p", checks }] });
     update("success");
@@ -1260,14 +1269,14 @@ cityTest("Clover finds words and aliases, and Browse keeps empty searches visibl
     const actions = v.guideActions();
     ext.dispose();
     return { out, actions };
-  })()`);
+  });
   assert.deepEqual(result.out, [[], true, "0 matches", false, "1 match", "waiting", ["Changes awaiting approval"], ["Changes awaiting approval"]]);
   assert.equal(commandCandidates("show sign off", result.actions)[0]?.id, "list:waiting");
 });
 
 cityTest("one contextual action follows the picker row, inspector and Clover selection, with keyboard return", async ({ evaluate, send }) => {
-  await evaluate(`
-    const v = town.viewer, el = v.el, dialog = el.querySelector(".ccity-details");
+  await evaluate(window => {
+    const v = window.town.viewer, el = v.el, dialog = el.querySelector(".ccity-details");
     const update = state => v.update({ name: "sample/test", features: [{ id: "stack" }], pulls: [
       { id: "base", feature: "stack", title: "Base", state },
       { id: "top", feature: "stack", title: "Top" }
@@ -1282,36 +1291,37 @@ cityTest("one contextual action follows the picker row, inspector and Clover sel
     const button = root => root.querySelector('[data-action="team:blocker"][data-id=top]');
     v.select("branch"); v.pickVital("pulls");
     button(el.querySelector(".ccity-pick")).focus();
-  `);
+    Object.assign(window, { v, el, dialog, update, ext, button });
+  });
   const enter = async () => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
   };
   await enter();
-  assert.deepEqual(await evaluate(`[dialog.open, dialog.querySelector("h2").textContent, RepoTown.query("town","state").selected]`), [true, "Base base", "branch"]);
-  await evaluate(`dialog.querySelector(".ccity-details-bar .ccity-relation").focus()`);
+  assert.deepEqual(await evaluate(({ dialog, RepoTown }) => [dialog.open, dialog.querySelector("h2").textContent, RepoTown.query("town","state").selected]), [true, "Base base", "branch"]);
+  await evaluate(({ dialog }) => dialog.querySelector(".ccity-details-bar .ccity-relation").focus());
   await enter();
-  assert.ok(await evaluate(`document.activeElement === button(dialog)`));
+  assert.ok(await evaluate(({ document, button, dialog }) => document.activeElement === button(dialog)));
   await enter();
-  assert.ok(await evaluate(`dialog.querySelector("h2").textContent.startsWith("Base")`));
-  assert.deepEqual(await evaluate(`(async () => {
-    dialog.close(); await frames2(); v.closeVital(); v.browseActions();
-    const catalog = el.querySelector(".ccity-catalog");
+  assert.ok(await evaluate(({ dialog }) => dialog.querySelector("h2").textContent.startsWith("Base")));
+  assert.deepEqual(await evaluate(async window => {
+    window.dialog.close(); await window.frames2(); window.v.closeVital(); window.v.browseActions();
+    const catalog = window.el.querySelector(".ccity-catalog");
     const out = [!!catalog.querySelector("[data-action]")];
-    v.select("top");
-    const stale = button(catalog);
-    out.push(stale.disabled, RepoTown.query("town",{what:"ui",match:"team"}).contributions.items[0].enabled);
-    update("merged");
-    out.push(button(catalog).disabled);
-    update("open");
-    ext.dispose();
+    window.v.select("top");
+    const stale = window.button(catalog);
+    out.push(stale.disabled, window.RepoTown.query("town",{what:"ui",match:"team"}).contributions.items[0].enabled);
+    window.update("merged");
+    out.push(window.button(catalog).disabled);
+    window.update("open");
+    window.ext.dispose();
     stale.click();
-    out.push(!!button(catalog), dialog.open);
+    out.push(!!window.button(catalog), window.dialog.open);
     return out;
-  })()`), [false, false, true, true, false, false]);
+  }), [false, false, true, true, false, false]);
 });
 
 cityTest("action aliases supplement visible text without changing the draft", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town }) => {
     const v = town.viewer;
     v.update({ name: "octo/test", pulls: [{ id: "p", number: 7, checks: "failure" }] });
     v.select("p"); v.browseActions();
@@ -1323,11 +1333,11 @@ cityTest("action aliases supplement visible text without changing the draft", as
     const visible = find("ailing che"), alias = find(" DeBuG ");
     alias.click();
     return [visible.textContent, alias.textContent, v.el.querySelector(".ccity-chat textarea").value];
-  })()`), ["Draft session: Investigate failing checks", "Draft session: Investigate failing checks", "Work on pull request octo/test#7."]);
+  }), ["Draft session: Investigate failing checks", "Draft session: Investigate failing checks", "Work on pull request octo/test#7."]);
 });
 
 cityTest("Clover submits only the selected live search, not an edited or stale completion", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer, input = v.el.querySelector(".clover-line input");
     const manifest = { version: 1, id: "sample", contributes: ["one", "two"].map(id => ({
       point: "picker.views", id, view: { heading: "Merge these", filter: { kind: id === "one" ? "issue" : "pull" } }
@@ -1367,7 +1377,7 @@ cityTest("Clover submits only the selected live search, not an edited or stale c
     ext.dispose();
     out.push(await submit());
     return out;
-  })()`);
+  });
   assert.deepEqual(result.slice(0, 3), [["Merge these (one)", "Merge these (two)"], "two", "one"]);
   for (const [key, message] of [result[3], result[6], result[7]]) {
     assert.equal(key, null);
@@ -1380,7 +1390,7 @@ cityTest("Clover submits only the selected live search, not an edited or stale c
 });
 
 cityTest("stack searches share live matches with legend, counts, inspector and map", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2, document }) => {
     const v = town.viewer, el = v.el;
     const update = state => v.update({ name: "sample/test", features: [{ id: "stack", title: "Search" }],
       dependencies: [{ id: "pkg", severity: "high" }], pulls: [
@@ -1412,6 +1422,7 @@ cityTest("stack searches share live matches with legend, counts, inspector and m
       v.closeVital();
       return result;
     };
+    /** @type {unknown[]} */
     const out = ["features", "conflicts", "cross", "blockedStack", "green", "risk"].map(rows);
     const dialog = el.querySelector(".ccity-details");
     el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { altKey: true }));
@@ -1434,7 +1445,7 @@ cityTest("stack searches share live matches with legend, counts, inspector and m
     el.querySelector(".ccity-sr [data-id=top]").dispatchEvent(new MouseEvent("click", { altKey: true }));
     out.push(snapshot(), !!dialog.querySelector("[data-relation=blockingPR]"));
     return out;
-  })()`);
+  });
   assert.deepEqual(result.slice(0, 6), [
     ["features", [["stack", "blocked"]]], ["conflicts", [["top", "open"], ["draft", "draft"]]],
     ["cross", [["top", "success"], ["draft", "draft"]]], ["blockedStack", [["top", "approved"]]],
@@ -1447,7 +1458,7 @@ cityTest("stack searches share live matches with legend, counts, inspector and m
 });
 
 cityTest("brand contributions are local, reloadable, and cannot replace shipped marks", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, document, RepoTown }) => {
     const { viewer } = town;
     const { ui } = viewer;
     const manifest = (path, id = "sample-mark", owner = "example.brands") => ({ version: 1, id: owner, contributes: [
@@ -1476,13 +1487,13 @@ cityTest("brand contributions are local, reloadable, and cannot replace shipped 
       ext.dispose();
       return { point: ui.points.includes("brands"), installed, collision, reserved, malformed, unchanged, reloaded, independent, disposed: path() };
     } finally { ext.dispose(); other.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(result, { point: true, installed: "M2 2h20v20H2z", collision: true, reserved: true, malformed: true,
     unchanged: "M2 2h20v20H2z", reloaded: "M4 4h16v16H4z", independent: true, disposed: null });
 });
 
 cityTest("dialog views scope rows to the inspected kind and reload in place", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town }) => {
     const v = town.viewer, d = v.el.querySelector(".ccity-details");
     v.update({ name: "sample/test", dependencies: [{ id: "pkg", name: "lib", version: "1" }],
       deployments: [{ id: "site", environment: "production", url: "https://example.org/" }],
@@ -1503,7 +1514,7 @@ cityTest("dialog views scope rows to the inspected kind and reload in place", as
     const reloaded = d.open && d.textContent.includes("Inspectingship") && !d.querySelector("b");
     ext.dispose();
     return { pkg, site, ship, reloaded, removed: !d.textContent.includes("Check this item") };
-  })()`);
+  });
   assert.match(result.pkg, /Version1.*Inspectingpkg.*Check this item/);
   assert.match(result.site, /Environmentproduction.*Siteexample\.org/);
   assert.match(result.ship, /Assets2.*Release notes<b>Notes<\/b>/);
@@ -1512,7 +1523,7 @@ cityTest("dialog views scope rows to the inspected kind and reload in place", as
 });
 
 cityTest("issue templates seed only new drafts and field copy never changes the player's text", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town, document }) => {
     const v = town.viewer;
     v.update({ name: "sample/test", issues: [{ id: "i", title: "Clock $&", body: "Original" }] });
     const rules = (title, body) => ({ version: 1, id: "drafts", contributes: [
@@ -1520,7 +1531,7 @@ cityTest("issue templates seed only new drafts and field copy never changes the 
       { id: "title", point: "dialog.fields", dialog: { target: "issue", control: "title", order: 10,
         label: "Goal", placeholder: "What changes?", guidance: "Describe <scope>" } }
     ] });
-    const ext = v.ui.install(rules("Repair {label}", "Inspect {label}\\n<b>Steps</b>"));
+    const ext = v.ui.install(rules("Repair {label}", "Inspect {label}\n<b>Steps</b>"));
     v.newIssue("i");
     const field = v.el.querySelector(".ccity-is-name"), body = v.el.querySelector(".ccity-is-body");
     const out = { draft: field.value, body: body.value, label: field.labels[0].textContent, placeholder: field.placeholder,
@@ -1534,14 +1545,14 @@ cityTest("issue templates seed only new drafts and field copy never changes the 
     field.value = "Edited"; ext.dispose();
     out.restored = [field.value, field.labels[0].textContent, field.placeholder, field.hasAttribute("aria-describedby")];
     return out;
-  })()`);
+  });
   assert.deepEqual(result, { draft: "Repair Clock $&", body: "Inspect Clock $&\n<b>Steps</b>", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
     selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: ["New title", "New Clock $&"], edit: ["Clock $&", "Original"],
     restored: ["Edited", "Title", "What needs doing?", false] });
 });
 
 cityTest("town views reorder eligible lot actions and make repo memory keyboard accessible", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town, document }) => {
     const v = town.viewer;
     v.update({ name: "sample/test", memories: [{ id: "memory/docs" }], issues: [{ id: "i", title: "Clock" }] });
     const list = v.el.querySelector('[aria-label="Buildings"]');
@@ -1559,7 +1570,7 @@ cityTest("town views reorder eligible lot actions and make repo memory keyboard 
     ext.dispose(); out.restored = items(); v.closeIssue();
     memory().click(); out.open = v.el.querySelector("dialog[open]").textContent.includes("memory/docs");
     return out;
-  })()`);
+  });
   assert.deepEqual(result.before, ["Issue about Clock", "Agentic workflow 10 AIC", "Agent session"]);
   assert.deepEqual(result.after, ["Notes", "Automate 10 AIC", "Plan: Clock", "Agent session", "Create a workflow", "issue"]);
   assert.deepEqual(result.restored, result.before);
@@ -1572,7 +1583,7 @@ cityTest("startup locale packs are viewer-local and preserve camera shortcuts", 
     { id: "fr", point: "ui.locales", view: { locale: "fr", messages: { "legend.label": "Légende" } } },
   ] }] };
   await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}`);
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ document, RepoTown, town }) => {
     const box = document.createElement("div"); document.body.append(box);
     const v = RepoTown.view(box, {}, { locale: "es-MX", extensions: [{version: 1, id: "spanish", contributes: [
       { id: "es", point: "ui.locales", view: {locale: "es", messages: {
@@ -1586,11 +1597,11 @@ cityTest("startup locale packs are viewer-local and preserve camera shortcuts", 
       return [v.ui.locale, v.el.lang, legend(v), legend(town.viewer), fit.title, fit.getAttribute("aria-label"),
         v.el.querySelector('[data-control="minimap.toggle"]').textContent, v.ui.messages["legend.label"]];
     } finally { v.destroy(); box.remove(); }
-  })()`), ["es-MX", "es", "Leyenda", "Légende", "Ajustar (0)", "Ajustar (0)", "Mapa", "Legend"]);
+  }), ["es-MX", "es", "Leyenda", "Légende", "Ajustar (0)", "Ajustar (0)", "Mapa", "Legend"]);
 });
 
 cityTest("locale packs layer by language and region without losing the active search or changing repository text", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, document }) => {
     const v = town.viewer, ui = v.ui;
     v.update({ name: "sample/test", issues: Array.from({length: 10}, (_, i) => ({id: "i"+i, title: "Filter " + i})),
       pulls: [{ id: "p", state: "draft", title: "Patch" }] });
@@ -1627,7 +1638,7 @@ cityTest("locale packs layer by language and region without losing the active se
     base.dispose();
     await ui.ready;
     return { initial, changed, fallback, english, restored: read() };
-  })()`);
+  });
   const english = ["en", "Open issues", "Filter", "Legend", "Buildings"];
   assert.deepEqual(result, {
     initial: ["fr-CA", "fr-CA", "Billets", "Filtrer", "Légende", "Bâtiments", "<b>tickets</b>", "1 brouillon", true],
@@ -1638,7 +1649,7 @@ cityTest("locale packs layer by language and region without losing the active se
 });
 
 cityTest("Buildings row templates preserve item identity and keyboard focus", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, document }) => {
     const v = town.viewer;
     v.update({ name: "sample/test", issues: [{ id: "i", title: "<b>Clock</b> $&" }] });
     const list = v.el.querySelector('[aria-label="Buildings"]');
@@ -1654,11 +1665,11 @@ cityTest("Buildings row templates preserve item identity and keyboard focus", as
     const after = [button().textContent, button().getAttribute("aria-label").includes(original), document.activeElement === button()];
     ext.dispose();
     return [before, after, button().textContent === original, !button().hasAttribute("aria-label"), document.activeElement === button()];
-  })()`), [["<b>Clock</b> $& / —", 0, true], ["State: open", true, true], true, true, true]);
+  }), [["<b>Clock</b> $& / —", 0, true], ["State: open", true, true], true, true, true]);
 });
 
 cityTest("issue dialog contributions reorder existing controls without losing drafts", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, document }) => {
     const v = town.viewer;
     v.newIssue();
     const form = v.el.querySelector(".ccity-is-form"), title = form.querySelector(".ccity-is-name");
@@ -1687,12 +1698,130 @@ cityTest("issue dialog contributions reorder existing controls without losing dr
     const focused = document.activeElement === title;
     v.closeIssue();
     return { before, after, moved, rejected, retained, restored, focused, draft: title.value };
-  })()`), { before: ["Assignee", "Labels"], after: ["Labels", "Assignee"], moved: true,
+  }), { before: ["Assignee", "Labels"], after: ["Labels", "Assignee"], moved: true,
     rejected: true, retained: true, restored: true, focused: true, draft: "Keep this draft" });
 });
 
+cityTest("PR review choices wait for submission and share the draft across compact inspector tabs", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 1, mobile: false });
+  await evaluate(async window => {
+    const { town, frames2 } = window;
+    const files = [{ path: "main.tb", content: "clear(1)\nflip()" }];
+    const v = town.viewer;
+    v.update({ name: "town/review", branch: { files }, pulls: [{ id: "change", title: "Adjust paddle speed", files, review: "pending" }] });
+    v.inspect("change"); v.world.step(); await frames2();
+    const inspector = window.inspector = v.el.querySelector(".ccity-details[open]");
+    window.control = name => inspector.querySelector('[data-control="pull.' + name + '"]');
+    window.review = inspector.querySelector(".ccity-review dialog");
+    window.pull = () => v.world.model.byId.get("change");
+    window.hardware = () => [...inspector.querySelectorAll(".ccity-byte-shell, .ccity-byte-display, .ccity-byte-controls button")]
+      .map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    window.before = JSON.stringify(window.hardware());
+    window.control("reviewChanges").focus();
+  });
+  const press = async (key, windowsVirtualKeyCode, text = "") => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, text });
+  };
+  await press("Enter", 13, "\r");
+  assert.deepEqual(await evaluate(({ control, inspector, document, review, pull }) => {
+    const input = control("review");
+    const out = [inspector.querySelector('[role=tab][aria-selected=true]').textContent, document.activeElement === input,
+      control("comment").checked, review.scrollWidth === review.clientWidth, review.scrollHeight === review.clientHeight];
+    control("requestChanges").click();
+    input.value = "   ";
+    control("submit").click();
+    out.push(review.open, input.getAttribute("aria-invalid"), document.activeElement === input, review.querySelector("[role=alert]").innerText);
+    input.value = "Check the left edge.";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return [...out, pull().review, pull().timeline.length];
+  }), ["Simulator", true, true, true, true, true, "true", true, "Write a comment before submitting.", "pending", 0]);
+  await press("Escape", 27);
+  const out = await evaluate(async ({ control, inspector, document, review, pull, hardware, before, frames2 }) => {
+    const button = control("reviewChanges"), input = control("review");
+    const result = { dismissed: [inspector.open, !review.open, document.activeElement === button, pull().timeline.length] };
+    const tab = name => inspector.querySelector('[role=tab][id$="-' + name + '"]').click();
+    tab("files"); button.click();
+    result.retained = [input.value, control("requestChanges").checked, pull().review];
+    control("submit").click();
+    result.requested = [pull().review, inspector.querySelector(".ccity-review summary").innerText, review.open];
+    tab("simulator");
+    const summary = inspector.querySelector(".ccity-review summary");
+    result.fits = summary.scrollHeight <= summary.clientHeight && summary.scrollWidth <= summary.clientWidth && JSON.stringify(hardware()) === before;
+    tab("details"); button.click();
+    result.fresh = [input.value, control("comment").checked];
+    input.value = "Also try the right edge.";
+    control("submit").click();
+    result.commented = pull().review;
+    tab("simulator"); button.click();
+    control("approve").click();
+    result.pending = [pull().review, pull().timeline.length];
+    control("submit").click(); await frames2();
+    result.approved = [pull().review, JSON.stringify(hardware()) === before, button.getBoundingClientRect().bottom <= innerHeight];
+    inspector.querySelector(".ccity-review summary").click();
+    result.bodies = [...inspector.querySelectorAll(".ccity-review li p")].map(p => p.textContent);
+    return result;
+  });
+  assert.deepEqual(out, {
+    dismissed: [true, true, true, 0], retained: ["Check the left edge.", true, "pending"],
+    requested: ["changes", "You requested changes (1)", false], fits: true, fresh: ["", true], commented: "changes",
+    pending: ["changes", 2], approved: ["approved", true, true], bodies: ["Check the left edge.", "Also try the right edge."],
+  });
+});
+
+cityTest("PR review contributions preserve player input and cannot enable verdicts on draft PRs", async ({ evaluate }) => {
+  const out = await evaluate(({ town, document }) => {
+    const v = town.viewer;
+    v.update({ name: "town/review", pulls: [{ id: "first" }, { id: "second", state: "draft" }, { id: "done", state: "merged",
+      timeline: [{ text: "You approved", time: "0:01" }] }] });
+    v.inspect("first");
+    const root = v.el.querySelector(".ccity-review"), input = root.querySelector("textarea"), dialog = root.querySelector("dialog");
+    const control = name => root.querySelector('[data-control="pull.' + name + '"]');
+    const order = () => [...dialog.querySelectorAll("input")].map(el => el.value);
+    control("reviewChanges").click();
+    input.value = "Not ready yet";
+    const ext = v.ui.install({ version: 1, id: "team.reviews", contributes: [
+      { id: "feedback", point: "dialog.fields", dialog: { target: "pull", control: "review", order: 20,
+        label: "Paddle feedback", placeholder: "What happened at the edge?", guidance: "Try both edges before approving." } },
+      { id: "changes", point: "dialog.actions", dialog: { target: "pull", control: "requestChanges", order: 5 } }
+    ] });
+    const result = { installed: [order(), control("comment").checked, input.ariaLabel, input.placeholder,
+      document.getElementById(input.getAttribute("aria-describedby")).textContent] };
+    control("approve").click();
+    ext.dispose();
+    result.restored = [order(), control("approve").checked, dialog.open, input.value, input.hasAttribute("aria-describedby")];
+    dialog.querySelector("button[type=button]").click();
+    v.inspect("second");
+    control("reviewChanges").click();
+    result.draft = [input.value, control("comment").checked, control("approve").disabled, control("requestChanges").disabled];
+    input.value = "Looks promising";
+    control("submit").click();
+    result.counts = ["first", "second"].map(id => v.world.model.byId.get(id).timeline.length);
+    v.inspect("done");
+    result.history = [root.querySelector("summary").innerText, control("reviewChanges").getClientRects().length];
+    return result;
+  });
+  assert.deepEqual(out, {
+    installed: [["requestChanges", "comment", "approve"], true, "Paddle feedback", "What happened at the edge?", "Try both edges before approving."],
+    restored: [["comment", "approve", "requestChanges"], true, true, "Not ready yet", false],
+    draft: ["", true, true, true], counts: [0, 1], history: ["You approved (1)", 0],
+  });
+});
+
+cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "Repair the clock" }] });
+    v.world.editIssue("i", { assignee: "copilot" }, "Mona");
+    v.editIssue("i");
+    const timeline = v.el.querySelector(".ccity-is-timeline");
+    const result = [timeline.hidden, timeline.textContent.includes("Mona assigned Copilot")];
+    v.closeIssue();
+    return result;
+  }), [false, true]);
+});
+
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown, document }) => {
     const v = town.viewer, ui = v.ui;
     const update = n => v.update({ name: "sample/test", pulls: [
       { id: "draft", state: "draft", review: "pending" },
@@ -1720,7 +1849,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     const other = ui.install({ version: 1, id: "other", contributes: [
       { id: "original", point: "picker.views", view: { heading: "Original", filter: { kind: "pull" } } }
     ] });
-    try { other.reload({ ...manifest("draft"), id: "other" }); } catch (err) {
+    try { other.reload({ ...manifest("draft"), id: "other" }); } catch {
       out.duplicate = [RepoTown.query("town", { what: "ui", match: "other" }).diagnostics.items[0],
         ui.searches.some(s => s.id === "original"), v.pickingVital()];
     }
@@ -1733,7 +1862,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     ext.dispose();
     out.removed = !v.pickingVital() && !v.guide("list:failed") && !v.el.querySelector('[data-pick="failed"]');
     return out;
-  })()`);
+  });
   assert.deepEqual(result, {
     points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "metrics"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
@@ -1744,7 +1873,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
 });
 
 cityTest("live pickers keep filter text and focus across the eight-item threshold", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town, document, RepoTown }) => {
     const v = town.viewer, filter = v.el.querySelector(".ccity-pick-filter");
     const update = length => v.update({ name: "sample/test", pulls: [{ id: "pr", state: "draft" }],
       issues: Array.from({ length }, (_, i) => ({ id: "issue" + i, title: "Report " + i })) });
@@ -1770,7 +1899,7 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
     v.pickVital("drafts");
     out.switched = [filter.hidden, filter.value, document.activeElement.dataset.id];
     return out;
-  })()`);
+  });
   assert.deepEqual(result, {
     focused: true, filtered: ["issue2", ["picker.filter", "issue2"], 2],
     shrunk: [false, ["issue2"], "issue2"], empty: [true, "No matches"],
@@ -1779,7 +1908,7 @@ cityTest("live pickers keep filter text and focus across the eight-item threshol
 });
 
 cityTest("picker bindings follow count and membership changes independently", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town }) => {
     const v = town.viewer, ui = v.ui;
     const update = (...failed) => v.update({ name: "sample/test", pulls: ["one", "two"].map(id =>
       ({ id, state: "open", checks: failed.includes(id) ? "failure" : "success" })) });
@@ -1814,7 +1943,7 @@ cityTest("picker bindings follow count and membership changes independently", as
     update("two"); out.push(await snapshot());
     ext.dispose(); out.push(await snapshot());
     return out;
-  })()`);
+  });
   assert.deepEqual(result, [
     ["1", false, "Checks failed"], ["1", false, null], ["2", true, "Checks failed"], [null, false, null],
     [null, false, "Checks passed"], ["1", false, "Checks passed"], [null, false, null],
@@ -1822,13 +1951,13 @@ cityTest("picker bindings follow count and membership changes independently", as
 });
 
 cityTest("alert and legend pickers retain their labels, keyboard focus and live matches", async ({ evaluate, send }) => {
-  await evaluate(`(async () => {
-    const v = town.viewer;
+  await evaluate(async window => {
+    const v = window.town.viewer;
     window.changeIssues = async (...ids) => {
       v.update({ name: "sample/test", issues: ids.map(id => ({ id, title: id })) });
       await v.ui.ready;
     };
-    await changeIssues("first", "second");
+    await window.changeIssues("first", "second");
     v.ui.install({ version: 1, id: "lesson", contributes: [
       { id: "notice", point: "alerts", widget: { type: "badge", value: { template: "Open: {openIssues}" }, picker: "issues" } },
       { id: "key", point: "legend.items", item: { markers: [{ tone: "ok" }], value: "Issue plots", picker: "plots" } },
@@ -1837,20 +1966,20 @@ cityTest("alert and legend pickers retain their labels, keyboard focus and live 
     await v.ui.ready;
     v.el.querySelector(".ccity-legend").open = true;
     window.triggers = [...v.el.querySelectorAll(".ccity-alert-action button, .ccity-legend button[data-pick=plots]")];
-  })()`);
-  assert.deepEqual(await evaluate(`[
+  });
+  assert.deepEqual(await evaluate(({ triggers }) => [
     triggers[0].previousElementSibling.getAttribute("role"), triggers[0].previousElementSibling.textContent,
     !!triggers[0].closest("[role=alert]"), triggers[1].textContent
-  ]`), ["alert", "Open: 2", false, "Issue plots"]);
+  ]), ["alert", "Open: 2", false, "Issue plots"]);
   for (const i of [0, 1]) {
-    await evaluate(`triggers[${i}].focus()`);
+    await evaluate(({ triggers }, i) => triggers[i].focus(), i);
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
-    assert.deepEqual(await evaluate(`[town.viewer.pickingVital(), triggers[${i}].ariaExpanded, document.activeElement.dataset.id]`),
+    assert.deepEqual(await evaluate(({ town, triggers, document }, i) => [town.viewer.pickingVital(), triggers[i].ariaExpanded, document.activeElement.dataset.id], i),
       [i ? "plots" : "issues", "true", "first"]);
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
-    assert.ok(await evaluate(`document.activeElement === triggers[${i}] && triggers[${i}].ariaExpanded === "false"`));
+    assert.ok(await evaluate(({ document, triggers }, i) => document.activeElement === triggers[i] && triggers[i].ariaExpanded === "false", i));
   }
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ triggers, changeIssues, document, town }) => {
     triggers[1].click();
     await changeIssues("second");
     const focused = document.activeElement.dataset.id;
@@ -1861,29 +1990,49 @@ cityTest("alert and legend pickers retain their labels, keyboard focus and live 
     const empty = [town.viewer.pickingVital(), ...triggers.map(b => b.disabled), triggers[0].previousElementSibling.textContent];
     await changeIssues("third");
     return [focused, selected, empty, ...triggers.map(b => b.isConnected && !b.disabled)];
-  })()`), ["second", "second", [null, true, true, "Open: 0"], true, true]);
+  }), ["second", "second", [null, true, true, "Open: 0"], true, true]);
 });
 
 cityTest("work dialogs show state, branch direction and safe descriptions across navigation", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town }) => {
     const v = town.viewer, d = v.el.querySelector(".ccity-details");
     const branch = "fix/" + "a".repeat(120);
     v.update({ name: "sample/test", issues: [{ id: "bug", state: "closed", closeReason: "not planned", body: "Original" }],
       pulls: [{ id: "fix", title: "Fix", number: 12, branch, base: "release", state: "draft", author: "mona",
-        closes: "bug", body: "Try \\x60run\\x60\\n\\n- <img src=x>\\n- Done" }] });
+        closes: "bug", body: "Try \x60run\x60\n\n- <img src=x>\n- Done" }] });
     v.el.querySelector(".ccity-sr [data-id=fix]").dispatchEvent(new MouseEvent("click", { altKey: true }));
     const state = () => d.querySelector(".ccity-work-state").textContent;
-    const out = [state(), d.querySelector(".ccity-work-meta").textContent === "Draftrelease\\u2190" + branch,
+    const out = [state(), d.querySelector(".ccity-work-meta").textContent === "Draftrelease\u2190" + branch,
       d.querySelector("article header").textContent, d.querySelector("article code").textContent,
       d.querySelector("li").textContent, !d.querySelector("li img"), d.scrollWidth === d.clientWidth];
     d.querySelector("[data-relation=closes]").click();
     return [...out, state(), !d.querySelector(".ccity-work-meta code"), d.querySelector("article p").textContent];
-  })()`), ["Draft", true, "Mona", "run", "<img src=x>", true, true, "Closed as not planned", true, "Original"]);
+  }), ["Draft", true, "Mona", "run", "<img src=x>", true, true, "Closed as not planned", true, "Original"]);
+});
+
+cityTest("parent links appear without interaction, yield to explicit layers and follow updates", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
+    const v = town.viewer;
+    const show = async linked => {
+      v.update({ name: "demo/repo", issues: [{ id: "parent" },
+        { id: "child", related: linked ? [{ relation: "parent", ref: "parent" }] : [] }] });
+      await frames2();
+      return v.snapshot();
+    };
+    const plain = await show(false), linked = await show(true);
+    const layer = v.el.querySelector('[data-layer="repotown.hud:layers.closes"]');
+    const automatic = !v.selected && !layer.checked && linked !== plain;
+    layer.click(); await frames2();
+    const manual = v.snapshot(), hidden = manual === await show(false);
+    await show(true);
+    layer.click(); await frames2();
+    return [automatic, hidden, v.snapshot() === linked, await show(false) === plain];
+  }), [true, true, true, true]);
 });
 
 cityTest("city layers draw independent street circuits and track extensions and town updates", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer, panel = v.el.querySelector(".ccity-layers"), canvas = v.el.querySelector(".ccity-labels");
     const update = include => v.update({ name: "demo/repo", issues: [{ id: "issue", number: 12 }],
       pulls: [{ id: "fix", number: 14, closes: "issue" }], runs: include ? [{ id: "build" }] : [],
@@ -1914,11 +2063,11 @@ cityTest("city layers draw independent street circuits and track extensions and 
     result.push(!custom(), builtIn().checked);
     builtIn().click(); panel.querySelector("button").click(); await frames2();
     return [...result, !panel.open, v.snapshot() === baseline];
-  })()`), [true, false, "1", true, true, "2", true, true, true, true, "1", true, true, true, true]);
+  }), [true, false, "1", true, true, "2", true, true, true, true, "1", true, true, true, true]);
 });
 
 cityTest("Episodes filters synthetic work components without inventing workflow runs", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
     v.update({ name: "synthetic/graph", issues: [{ id: "bug", title: "Bug" }],
       pulls: [{ id: "patch", title: "Patch", closes: "bug" }],
@@ -1936,11 +2085,11 @@ cityTest("Episodes filters synthetic work components without inventing workflow 
     select.selectedIndex = 2; select.dispatchEvent(new Event("change")); await frames2();
     return [...out, count(), list.textContent.includes("Patch → Bug"), list.textContent.includes("Checks → Patch"),
       !list.textContent.includes("Scenario handoff"), !list.textContent.includes("undefined"), v.world.episodes().runs];
-  })()`), ["3", 3, true, "2", true, true, true, true, 0]);
+  }), ["3", 3, true, "2", true, true, true, true, 0]);
 });
 
 cityTest("inactive replicas redraw graph-only changes and preserve the selected work group across edge reordering", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); document.body.append(box);
     box.style.cssText = "position:fixed;inset:0";
     const flows = [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "d", to: "e" }];
@@ -1979,11 +2128,11 @@ cityTest("inactive replicas redraw graph-only changes and preserve the selected 
       out.push(fewer);
       return out;
     } finally { v.destroy(); client.close(); server.close(); port1.close(); port2.close(); box.remove(); }
-  })()`), ["2", true, "2", 1, true, "1", 2, true]);
+  }), ["2", true, "2", 1, true, "1", 2, true]);
 });
 
 cityTest("Episodes mines synthetic gameplay locally and resets when the repository changes", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, frames2, RepoTown }) => {
     const v = town.viewer, agents = [
       { id: "a", name: "Report", engine: "copilot", workflow: { outputs: ["create-issue"] } },
       { id: "b", name: "Triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"] } }
@@ -2000,15 +2149,17 @@ cityTest("Episodes mines synthetic gameplay locally and resets when the reposito
       panel.textContent.includes("Report → Triage"), panel.textContent.includes("1 → 2")];
     v.update({ name: "other/city", agents }); await frames2();
     return [...out, input.parentElement.lastChild.textContent, v.world.episodes().runs, !panel.textContent.includes("Report → Triage")];
-  })()`), ["0", true, "2", true, true, true, "0", 0, true]);
+  }), ["0", true, "2", true, true, true, "0", 0, true]);
 });
 
 cityTest("gh-aw episode connections show recorded runs and filter street wires without mining on open", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); document.body.append(box);
     box.style.cssText = "position:fixed;inset:0";
     const data = { name: "octo/city", agents: ["Triage", "Fix", "Review"].map(name => ({ id: name, name, engine: "copilot" })) };
-    let reads = 0, episodes = { runs: 0, traits: [], episodes: [], pending: true };
+    let reads = 0;
+    /** @type {{ runs: number, traits: object[], episodes: object[][], pending?: boolean, error?: boolean }} */
+    let episodes = { runs: 0, traits: [], episodes: [], pending: true };
     const client = RepoTown.live({ token: "t".repeat(32), fetch: async url => {
       if (!url.endsWith("/state")) throw new Error("unexpected request");
       reads++;
@@ -2051,13 +2202,13 @@ cityTest("gh-aw episode connections show recorded runs and filter street wires w
       await client.refresh(); await frames2();
       return [...out, reads, count(), panel.innerText.includes("out of date"), panel.textContent.includes("4 → 5")];
     } finally { v.destroy(); box.remove(); }
-  })()`), [1, "0", true, 2, "2", true, true, true, 1, true, "1", true, true, true, true, 4, "1", true, true]);
+  }), [1, "0", true, 2, "2", true, true, true, 1, true, "1", true, true, true, true, 4, "1", true, true]);
 });
 
 cityTest("Related work follows blockers to closing PRs and restores focus across hops and refreshes", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 700, deviceScaleFactor: 1, mobile: false });
-  assert.deepEqual(await evaluate(`
-    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+  assert.deepEqual(await evaluate(window => {
+    const v = window.town.viewer, dialog = v.el.querySelector(".ccity-details");
     const update = links => v.update({ name: "octo/town", issues: [
       { id: "bug", number: 1, title: "Fix navigation", related: links ? [{ relation: "blockedBy", ref: "#3" }] : [] },
       { id: "prereq", number: 3, title: "Restore focus" }
@@ -2066,20 +2217,22 @@ cityTest("Related work follows blockers to closing PRs and restores focus across
     const edge = name => dialog.querySelector('[data-edge="' + name + '"]');
     const back = () => dialog.querySelector('[data-control="inspector.back"]');
     update(true); v.inspect("bug"); edge("blockedBy").click(); edge("closedBy").click();
-    [dialog.querySelector("h2").textContent, dialog.innerText.includes("Mona"),
-      dialog.querySelector(".ccity-related a").href, dialog.scrollWidth === dialog.clientWidth]`),
+    Object.assign(window, { update, edge, back });
+    return [dialog.querySelector("h2").textContent, dialog.innerText.includes("Mona"),
+      dialog.querySelector(".ccity-related a").href, dialog.scrollWidth === dialog.clientWidth];
+  }),
     ["Patch #2", true, "https://github.com/other/town/issues/1", true]);
-  assert.equal(await evaluate(`back().click(); update(true); document.activeElement === edge("closedBy")`), true);
-  assert.equal(await evaluate(`back().click(); document.activeElement === edge("blockedBy")`), true);
-  assert.equal(await evaluate(`edge("blockedBy").click(); update(false); back().hidden && document.activeElement.title === "Close"`), true);
+  assert.equal(await evaluate(({ back, update, document, edge }) => { back().click(); update(true); return document.activeElement === edge("closedBy"); }), true);
+  assert.equal(await evaluate(({ back, document, edge }) => { back().click(); return document.activeElement === edge("blockedBy"); }), true);
+  assert.equal(await evaluate(({ edge, update, back, document }) => { edge("blockedBy").click(); update(false); return back().hidden && document.activeElement.title === "Close"; }), true);
 });
 
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {
   const enter = async () => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
   };
-  await evaluate(`
-    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+  await evaluate(window => {
+    const v = window.town.viewer, dialog = v.el.querySelector(".ccity-details");
     const update = closes => v.update({ name: "sample/test", issues: [
       { id: "first", title: "Same title", number: 7 }, { id: "second", title: "Same title", number: 9 }
     ], pulls: [{ id: "patch", title: "Fix", number: 8, closes }] });
@@ -2095,26 +2248,33 @@ cityTest("inspector Closes follows model IDs and restores focus without changing
     const builtIn = links()[0];
     builtIn.focus();
     update("second");
-  `);
-  assert.deepEqual(await evaluate(`[links().length, document.activeElement === builtIn,
-    [...dialog.querySelectorAll("dd")].filter(d => d.textContent === "Same title" && !d.children.length).length]`), [2, true, 1]);
+    Object.assign(window, { v, dialog, update, links, builtIn });
+  });
+  assert.deepEqual(await evaluate(({ links, document, builtIn, dialog }) => [links().length, document.activeElement === builtIn,
+    [...dialog.querySelectorAll("dd")].filter(d => d.textContent === "Same title" && !d.children.length).length]), [2, true, 1]);
   await enter();
-  assert.deepEqual(await evaluate(`[dialog.querySelector("h2").textContent, document.activeElement.textContent,
-    v.el.querySelector(".ccity-sr [aria-pressed=true]").dataset.id]`),
+  assert.deepEqual(await evaluate(({ dialog, document, v }) => [dialog.querySelector("h2").textContent, document.activeElement.textContent,
+    v.el.querySelector(".ccity-sr [aria-pressed=true]").dataset.id]),
     ["Same title #9", "Back to PR", "branch"]);
   await enter();
-  assert.deepEqual(await evaluate(`[dialog.querySelector("h2").textContent, document.activeElement === builtIn]`), ["Fix #8", true]);
-  assert.deepEqual(await evaluate(`links()[1].click(); update(null);
-    [dialog.open, !!dialog.querySelector(".ccity-details-bar .ccity-relation:not([hidden])"), document.activeElement.title]`),
+  assert.deepEqual(await evaluate(({ dialog, document, builtIn }) => [dialog.querySelector("h2").textContent, document.activeElement === builtIn]), ["Fix #8", true]);
+  assert.deepEqual(await evaluate(({ links, update, dialog, document }) => {
+    links()[1].click(); update(null);
+    return [dialog.open, !!dialog.querySelector(".ccity-details-bar .ccity-relation:not([hidden])"), document.activeElement.title];
+  }),
     [true, false, "Close"]);
-  assert.deepEqual(await evaluate(`dialog.close(); v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { altKey: true }));
-    [links().length, dialog.innerText.includes("Closes")]`), [0, false]);
-  assert.equal(await evaluate(`update("first"); links()[0].click();
-    v.update({ name: "sample/test", pulls: [{ id: "patch", title: "Fix", number: 8 }] }); dialog.open`), false);
+  assert.deepEqual(await evaluate(({ dialog, v, links }) => {
+    dialog.close(); v.el.querySelector(".ccity-sr [data-id=patch]").dispatchEvent(new MouseEvent("click", { altKey: true }));
+    return [links().length, dialog.innerText.includes("Closes")];
+  }), [0, false]);
+  assert.equal(await evaluate(({ update, links, v, dialog }) => {
+    update("first"); links()[0].click();
+    v.update({ name: "sample/test", pulls: [{ id: "patch", title: "Fix", number: 8 }] }); return dialog.open;
+  }), false);
 });
 
 cityTest("source contributions mount, reload and dispose without fetching or resetting another browser", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); document.body.append(box);
     const reads = [];
     const client = RepoTown.live({ token: "t".repeat(32), fetch: async url => {
@@ -2142,12 +2302,12 @@ cityTest("source contributions mount, reload and dispose without fetching or res
     out.push(browsers().length, reads, "branchSource" in v.ui.state);
     v.destroy(); box.remove();
     return out;
-  })()`);
+  });
   assert.deepEqual(result, [2, 0, 1, "hello", 1, ["path=", "path=hello.js"], false]);
 });
 
 cityTest("tooltip fields refresh on focused buildings without changing the inspector", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town }) => {
     const v = town.viewer;
     v.update({ name: "octo/test", issues: [{ id: "bug", number: 4, title: "<b>Clock</b>" }] });
     const tip = v.el.querySelector(".ccity-tip"), row = v.el.querySelector(".ccity-sr [data-id=bug]");
@@ -2171,12 +2331,12 @@ cityTest("tooltip fields refresh on focused buildings without changing the inspe
     ext.dispose();
     out.restored = !tip.hidden && tip.textContent === original;
     return out;
-  })()`);
+  });
   assert.deepEqual(result, { installed: true, retained: true, scoped: true, separate: true, restored: true });
 });
 
 cityTest("inspector extensions follow the inspected item, refresh and hot-reload without replacing the dialog", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, document }) => {
     const v = town.viewer, ui = v.ui;
     const dep = { id: "pkg", name: "<b>lib</b>", ecosystem: "npm", version: "1", latest: "2", severity: "high", number: 3 };
     const update = item => v.update({ name: "octo/town", host: false, dependencies: [item] });
@@ -2197,7 +2357,7 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
     update({ ...dep, severity: null, number: null, version: "2" }); await ui.ready;
     out.updated = [hint(), !/Dependabot|Priority|Latest/.test(d.textContent), document.activeElement === start];
     ext.reload(manifest({ template: "Review {itemRef}" }));
-    try { ext.reload(manifest({ field: "bad" })); } catch (err) { out.invalid = ui.diagnostics.at(-1).id; }
+    try { ext.reload(manifest({ field: "bad" })); } catch { out.invalid = ui.diagnostics.at(-1).id; }
     out.reloaded = hint();
     d.close(); inspect("branch");
     out.hidden = d.open && !d.textContent.includes("Next step") && !d.textContent.includes("lib");
@@ -2205,13 +2365,13 @@ cityTest("inspector extensions follow the inspected item, refresh and hot-reload
     ext.dispose(); await ui.ready;
     out.removed = !hint() && start === d.querySelector(".ccity-session");
     return out;
-  })()`);
+  });
   assert.deepEqual(result, { text: "Next step<b>lib</b> v1 / 1 alerts", safe: true, field: true, local: true,
     updated: ["Next step<b>lib</b> v2 / 0 alerts", true, true], invalid: "sample", reloaded: "Next stepReview pkg", hidden: true, removed: true });
 });
 
 cityTest("session prompt contributions prefill editable simulated drafts and follow extension lifecycle", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town }) => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
     v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock $& <b>" }, { id: "missing", title: "Unnumbered" }],
       pulls: [{ id: "p", number: 9, title: "Pull" }] });
@@ -2248,7 +2408,7 @@ cityTest("session prompt contributions prefill editable simulated drafts and fol
     out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
     b.dispose();
     return out;
-  })()`);
+  });
   assert.deepEqual(result, { first: "A Clock $& <b> octo/test #4 open", before: false, editable: true,
     unchanged: "My edited request", second: "B Clock $& <b>", ordered: "Specific #4", missing: "Specific #",
     generalFirst: "General #4", fallback: "Work on pull request octo/test#9.",
@@ -2257,7 +2417,7 @@ cityTest("session prompt contributions prefill editable simulated drafts and fol
 });
 
 cityTest("scoped simulated prompts outrank newer generic prompts only for their own action", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town }) => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
     v.update({ name: "octo/test", issues: [{ id: "i", number: 4, title: "Clock" }] });
     const action = { id: "plan", point: "actions", action: { title: "Plan", command: "session.create", placements: ["inspector"] } };
@@ -2280,13 +2440,13 @@ cityTest("scoped simulated prompts outrank newer generic prompts only for their 
     const edited = prompt.value, started = v.model.entities.some(e => e.lab);
     chat.querySelector("form").requestSubmit();
     return { ordinary, other, scoped, edited, started, sent: v.model.entities.find(e => e.lab)?.sessionPrompt };
-  })()`);
+  });
   assert.deepEqual(result, { ordinary: "General #4", other: "General #4", scoped: "Plan Clock",
     edited: "Plan Clock My edit.", started: false, sent: "Plan Clock My edit." });
 });
 
 cityTest("session context stays with the source across selection changes and reloads, outside the simulated prompt", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer, chat = v.el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
     const context = chat.querySelector(".ccity-task-context");
     const manifest = template => ({ version: 1, id: "hint", contributes: [
@@ -2318,7 +2478,7 @@ cityTest("session context stays with the source across selection changes and rel
     chat.querySelector("form").requestSubmit();
     out.sent = v.model.entities.find(e => e.lab)?.sessionPrompt;
     return out;
-  })()`);
+  });
   const statuses = ["Branch: fix/clock", "Closes: Repair clock", "Checks: failure", "Review: pending"];
   assert.deepEqual(result, { issue: [["Labels: bug, clock", "Assignee: Mona"], "Work on issue octo/test#4."],
     empty: true, hidden: true, rows: [...statuses, "Display only: <a>source</a>"], plain: true,
@@ -2327,7 +2487,7 @@ cityTest("session context stays with the source across selection changes and rel
 });
 
 cityTest("item inspectors offer session drafts outside Town Hall without confusing the current selection", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town, document, RepoTown }) => {
     const v = town.viewer, el = v.el, chat = el.querySelector(".ccity-chat"), prompt = chat.querySelector("textarea");
     const drafts = {};
     v.select("branch");
@@ -2361,7 +2521,7 @@ cityTest("item inspectors offer session drafts outside Town Hall without confusi
       return { drafts, draft, hallSession, before, guidance, label: start.textContent, sent: v.model.entities.find(e => e.lab)?.sessionPrompt,
         disabled: !box.querySelector("dialog[open] .ccity-session") };
     } finally { locked.destroy(); box.remove(); }
-  })()`);
+  });
   assert.equal(result.label, "Create agent session");
   assert.equal(result.disabled, true);
   assert.equal(result.before, false);
@@ -2384,14 +2544,14 @@ cityTest("standalone JSON adds widgets and isolates invalid extensions", async (
   const valid = { version: 1, id: "sample", contributes: [{ id: "waiting", point: "hud.widgets", widget }] };
   const config = { data: { name: "sample/test" }, extensions: [{ version: 9, id: "bad" }, valid] };
   await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}`);
-  assert.deepEqual(await evaluate(`town.viewer.ui.ready.then(() => [
+  assert.deepEqual(await evaluate(({ town, document }) => town.viewer.ui.ready.then(() => [
     document.querySelector(".ccity-stats").lastElementChild.textContent, town.viewer.ui.diagnostics.map(d => d.id),
     !!document.querySelector(".ccity-full")
-  ])`), ["Waiting: 0", ["bad"], true]);
+  ])), ["Waiting: 0", ["bad"], true]);
 });
 
 cityTest("legend items bind to the town and reload in place without replacing the disclosure", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown }) => {
     const box = document.body.appendChild(document.createElement("div"));
     box.style.cssText = "position:fixed;inset:0;width:760px;height:350px";
     const data = { name: "sample/test", host: false };
@@ -2422,13 +2582,13 @@ cityTest("legend items bind to the town and reload in place without replacing th
       out.focus = legend.open && document.activeElement === summary;
       return out;
     } finally { v.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(result, { enabled: true, people: 2, scrollable: true, hidden: true, bound: ["<b>1</b>", true, true, true],
     retained: true, order: ["Revised", "Last"], clean: true, focus: true });
 });
 
 cityTest("user widgets share subscriptions, stay isolated and hot-reload without disturbing the HUD", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, document }) => {
     const v = town.viewer, ui = v.ui, stats = v.el.querySelector(".ccity-stats");
     const base = ui.metrics.subscriptions, original = stats.querySelector('[data-pick="issues"]');
     const manifest = widget => ({ version: 1, id: "user.builds", contributes: [{ id: "issues", point: "hud.widgets", widget }] });
@@ -2472,13 +2632,13 @@ cityTest("user widgets share subscriptions, stay isolated and hot-reload without
     out.clean = !row.isConnected && !stats.textContent.includes("stale") && ui.metrics.subscriptions === base &&
       original === stats.querySelector('[data-pick="issues"]');
     return out;
-  })()`);
+  });
   assert.deepEqual(result, { dedup: true, safe: true, frozen: true, count: true, pick: "issues", restored: true,
     diagnostics: ["user.builds", "user.builds", "user.builds", "repotown.hud"], retained: true, layout: [4, "\u2014", true, true, 2], clean: true });
 });
 
 cityTest("formatted HUD bindings keep raw chart heights and progress ratios", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town }) => {
     const v = town.viewer;
     v.update({ name: "sample/test", issues: [{ id: "one" }], pulls: [{ id: "a" }, { id: "b" }] });
     const value = { pickerCount: "issues", format: "percent" };
@@ -2498,13 +2658,13 @@ cityTest("formatted HUD bindings keep raw chart heights and progress ratios", as
     const percent = new Intl.NumberFormat(undefined, { style: "percent" });
     return [[...chart.children].map(i => i.style.height), bar.value, bar.max, unavailable.hasAttribute("value"),
       row.firstElementChild.textContent === percent.format(1), bar.getAttribute("aria-label") === percent.format(1),
-      chart.getAttribute("aria-label") === "Counts: " + percent.format(1) + ", " + percent.format(2) + ", \u2014, 0"];
-  })()`);
+      chart.getAttribute("aria-label") === "Counts: " + percent.format(1) + ", " + percent.format(2) + ", —, 0"];
+  });
   assert.deepEqual(result, [["50%", "100%", "0%", "0%"], 1, 2, false, true, true, true]);
 });
 
 cityTest("minimap highlights follow picker membership across updates, reload and removal", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer, ui = v.ui, canvas = v.el.querySelector(".ccity-minimap canvas");
     const layer = (id, picker) => ({ id, point: "minimap.layers", layer: { name: "PRs", picker, empty: "Clear" } });
     const manifest = checks => ({ version: 1, id: "reviews", contributes: [
@@ -2550,7 +2710,7 @@ cityTest("minimap highlights follow picker membership across updates, reload and
     ext.dispose();
     out.disposed = [v.minimapLayer(), v.minimapLayers().some(l => l.id === "checks" || l.id === "draft-prs")];
     return out;
-  })()`);
+  });
   assert.deepEqual(result, {
     foreign: "extension.contributes[0].layer.picker: unknown picker matching",
     builtin: ["PRs: 1 building", ["draft"], ["Draft · fail"]],
@@ -2564,7 +2724,7 @@ cityTest("minimap highlights follow picker membership across updates, reload and
 });
 
 cityTest("simulated debt readings agree across the HUD, feature and PR inspectors, and ranked map lists", async ({ evaluate }) => {
-  const out = await evaluate(`(async () => {
+  const out = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer, work = { regions: ["cart"] };
     const base = { id: "base", title: "Ship", feature: "shop", state: "merged", health: 100, work: { ...work, strategy: "rapid" } };
     v.update({ name: "sample/debt", features: [{ id: "shop", title: "Shop" }], pulls: [base,
@@ -2591,7 +2751,7 @@ cityTest("simulated debt readings agree across the HUD, feature and PR inspector
     }
     return { feature, pull, layers, debt: v.ui.state.debt, interest: v.ui.state.debtInterest,
       legend: v.el.querySelector(".ccity-minimap-legend").innerText };
-  })()`);
+  });
   assert.equal(out.debt, 30);
   assert.equal(out.interest, 6);
   assert.match(out.feature, /Simulated debt30 min/);
@@ -2604,7 +2764,7 @@ cityTest("simulated debt readings agree across the HUD, feature and PR inspector
 });
 
 cityTest("Attention explains map matches and refreshes reasons for the same IDs", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
     const update = checks => v.update({ name: "sample/test", features: [{ id: "f", title: "Search" }],
       pulls: [{ id: "base", number: 12, title: "Index", feature: "f", state: "open" },
@@ -2631,7 +2791,7 @@ cityTest("Attention explains map matches and refreshes reasons for the same IDs"
     const changed = reasons().top;
     ext.dispose();
     return [before, tones, failed, custom, changed, reasons().top];
-  })()`);
+  });
   assert.deepEqual(result, [
     { f: "2 blocked", base: "Needs approval", top: "Blocked by #12", weak: "Health 49/100", fair: "Health 50/100",
       run: "Failed", pkg: "Dependency alert", old: "Outdated" },
@@ -2642,38 +2802,38 @@ cityTest("Attention explains map matches and refreshes reasons for the same IDs"
 
 cityTest("Attention lists the current SQL matches and leaves other SQL layers alone", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
-  await evaluate(`(async () => {
-    const v = town.viewer;
+  await evaluate(async window => {
+    const v = window.town.viewer;
     v.update({ name: "sample/test", runs: [{ id: "failed", status: "failure" }],
       dependencies: [{ id: "old", state: "outdated" }, { id: "healthy", state: "healthy" }] });
-    v.minimap(true); v.minimapLayer("attention"); await frames2();
+    v.minimap(true); v.minimapLayer("attention"); await window.frames2();
     window.panel = v.el.querySelector(".ccity-minimap");
     window.menu = v.el.querySelector(".ccity-pick");
-    window.button = panel.querySelector(".ccity-minimap-footer button");
-    window.ids = () => [...menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
-    button.focus();
-  })()`);
+    window.button = window.panel.querySelector(".ccity-minimap-footer button");
+    window.ids = () => [...window.menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
+    window.button.focus();
+  });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
-  const expected = await evaluate(`town.viewer.minimapQuery(town.viewer.minimapLayers().find(l => l.id === "attention").query).map(r => r.id)`);
+  const expected = await evaluate(({ town }) => town.viewer.minimapQuery(town.viewer.minimapLayers().find(l => l.id === "attention").query).map(r => r.id));
   assert.deepEqual(expected.slice().sort(), ["failed", "old"]);
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ menu, panel, ids, button, document }) => {
     const m = menu.getBoundingClientRect(), p = panel.getBoundingClientRect();
     return [ids(), button.ariaLabel, button.ariaExpanded, menu.contains(document.activeElement),
       m.left >= 0 && m.right <= innerWidth && (m.right <= p.left || m.left >= p.right)];
-  })()`),
+  }),
   [expected, "View list: Attention", "true", true, true]);
-  const opened = await evaluate(`RepoTown.query("town", "navigation")`);
+  const opened = await evaluate(({ RepoTown }) => RepoTown.query("town", "navigation"));
   assert.deepEqual(opened.controls.map(c => c.id), expected);
   assert.equal(opened.focused.id, expected[0]);
   assert.partialDeepStrictEqual(opened, { picker: "map:attention", minimap: { open: true, layer: "attention", listCount: 2 } });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
-  assert.ok(await evaluate(`menu.hidden && document.activeElement === button && town.viewer.minimapLayer() === "attention"`));
-  const map = await evaluate(`RepoTown.query("town", "navigation")`);
+  assert.ok(await evaluate(({ menu, document, button, town }) => menu.hidden && document.activeElement === button && town.viewer.minimapLayer() === "attention"));
+  const map = await evaluate(({ RepoTown }) => RepoTown.query("town", "navigation"));
   assert.equal(map.focused.id, "minimap.list");
   assert.deepEqual(map.items.map(e => [e.type, e.id]), [
     ["closePicker", "map:attention"], ["picker", "map:attention"], ["mapLayer", "attention"], ["openMap", "status"],
   ]);
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, button, ids, document, frames2, menu, panel }) => {
     const v = town.viewer;
     button.click();
     v.update({ name: "sample/test", dependencies: [{ id: "alert", state: "alert" }] });
@@ -2688,12 +2848,12 @@ cityTest("Attention lists the current SQL matches and leaves other SQL layers al
     v.minimapLayer("attention");
     v.minimapLayers({ attention: { name: "Custom", query: "SELECT tone AS status FROM entities" } });
     return [...out, button.hidden];
-  })()`), [["alert"], "alert", true, true, "attention", "Attention: All clear", ["new"], false, true, true, true]);
+  }), [["alert"], "alert", true, true, "attention", "Attention: All clear", ["new"], false, true, true, true]);
 });
 
 cityTest("contributed SQL lists follow ordered unique IDs, model updates and layer reloads", async ({ evaluate, send }) => {
-  assert.deepEqual(await evaluate(`(async () => {
-    const v = town.viewer;
+  assert.deepEqual(await evaluate(async window => {
+    const v = window.town.viewer;
     const query = "SELECT state AS status FROM issues ORDER BY id DESC UNION SELECT tone AS status FROM people " +
       "UNION SELECT tone AS status FROM issues UNION SELECT title AS id, tone AS status FROM issues";
     window.sqlLayer = (name, query, list) => ({ version: 1, id: "lesson.sql", contributes: [
@@ -2701,69 +2861,69 @@ cityTest("contributed SQL lists follow ordered unique IDs, model updates and lay
     ] });
     v.update({ name: "sample/test", issues: [{ id: "a", title: "First" }, { id: "b", title: "Second" }],
       people: [{ id: "visitor", avatar: "mona" }] });
-    window.ext = v.ui.install(sqlLayer("Work", query, false));
-    v.minimap(true); v.minimapLayer("work"); await frames2();
+    window.ext = v.ui.install(window.sqlLayer("Work", query, false));
+    v.minimap(true); v.minimapLayer("work"); await window.frames2();
     window.button = v.el.querySelector(".ccity-minimap-footer button");
     window.menu = v.el.querySelector(".ccity-pick");
-    window.ids = () => [...menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
-    const hidden = button.hidden;
-    ext.reload(sqlLayer("Work", query, true));
-    button.click();
-    return [hidden, v.pickingVital(), ids(), document.activeElement.dataset.id];
-  })()`), [true, "map:work", ["b", "a", "visitor"], "b"]);
+    window.ids = () => [...window.menu.querySelectorAll("[data-id]")].map(b => b.dataset.id);
+    const hidden = window.button.hidden;
+    window.ext.reload(window.sqlLayer("Work", query, true));
+    window.button.click();
+    return [hidden, v.pickingVital(), window.ids(), window.document.activeElement.dataset.id];
+  }), [true, "map:work", ["b", "a", "visitor"], "b"]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
-  assert.deepEqual(await evaluate(`(async () => {
-    const v = town.viewer, out = [menu.hidden, document.activeElement === button];
-    button.click();
-    const count = () => RepoTown.query("town", "ui").minimap.listCount;
+  assert.deepEqual(await evaluate(async window => {
+    const v = window.town.viewer, out = [window.menu.hidden, window.document.activeElement === window.button];
+    window.button.click();
+    const count = () => window.RepoTown.query("town", "ui").minimap.listCount;
     out.push(count());
     v.update({ name: "sample/test", issues: [{ id: "c", title: "Third", number: 3 }], pulls: [{ id: "pr" }] });
-    out.push(ids(), document.activeElement.dataset.id, count());
-    ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
-    out.push(ids(), menu.querySelector(".ccity-build-head").textContent, document.activeElement.dataset.id);
-    ext.reload(sqlLayer("Missing", "SELECT title AS id, url, state AS status FROM issues", true));
-    await frames2();
+    out.push(window.ids(), window.document.activeElement.dataset.id, count());
+    window.ext.reload(window.sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
+    out.push(window.ids(), window.menu.querySelector(".ccity-build-head").textContent, window.document.activeElement.dataset.id);
+    window.ext.reload(window.sqlLayer("Missing", "SELECT title AS id, url, state AS status FROM issues", true));
+    await window.frames2();
     out.push(v.el.querySelector(".ccity-minimap-caption").textContent);
-    out.push(count(), menu.hidden, button.disabled, button.title, document.activeElement.dataset.layer);
-    ext.reload(sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
-    button.click();
+    out.push(count(), window.menu.hidden, window.button.disabled, window.button.title, window.document.activeElement.dataset.layer);
+    window.ext.reload(window.sqlLayer("Reviews", "SELECT state AS status FROM pulls", true));
+    window.button.click();
     v.update({ name: "sample/test" });
-    out.push(count(), menu.hidden, button.disabled, button.title, document.activeElement.dataset.layer);
+    out.push(count(), window.menu.hidden, window.button.disabled, window.button.title, window.document.activeElement.dataset.layer);
     v.update({ name: "sample/test", pulls: [{ id: "new" }] });
-    button.click();
-    ext.dispose();
-    return [...out, menu.hidden, button.hidden, document.activeElement.dataset.layer];
-  })()`), [true, true, 3, ["c"], "c", 1, ["pr"], "Reviews", "pr", "Missing: 1 building", 0, true, true, "No matching IDs", "work",
+    window.button.click();
+    window.ext.dispose();
+    return [...out, window.menu.hidden, window.button.hidden, window.document.activeElement.dataset.layer];
+  }), [true, true, 3, ["c"], "c", 1, ["pr"], "Reviews", "pr", "Missing: 1 building", 0, true, true, "No matching IDs", "work",
     0, true, true, "No matches", "work", true, true, "status"]);
 });
 
 cityTest("View list follows the map layer and returns keyboard focus without covering the map", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 420, deviceScaleFactor: 1, mobile: false });
-  await evaluate(`(async () => {
-    const v = town.viewer;
+  await evaluate(async window => {
+    const v = window.town.viewer;
     window.panel = v.el.querySelector(".ccity-minimap");
     window.menu = v.el.querySelector(".ccity-pick");
     window.layer = picker => ({ version: 1, id: "lesson", contributes: [
       { point: "minimap.layers", id: "plots", layer: { name: "Plots", picker } },
       { point: "picker.views", id: "custom", view: { heading: "Open plots", filter: { kind: "issue", state: "open" } } }
     ] });
-    window.ext = v.ui.install(layer("custom"));
+    window.ext = v.ui.install(window.layer("custom"));
     v.minimap(true); v.minimapLayer("plots");
-    await v.ui.ready; await frames2();
-    window.openerButton = panel.querySelector("[data-pick]");
-    openerButton.focus();
-  })()`);
+    await v.ui.ready; await window.frames2();
+    window.openerButton = window.panel.querySelector("[data-pick]");
+    window.openerButton.focus();
+  });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ menu, town, openerButton, document, panel }) => {
     const r = menu.getBoundingClientRect();
     return [town.viewer.pickingVital(), openerButton.ariaLabel, openerButton.ariaExpanded,
       menu.contains(document.activeElement), r.left >= 0 && r.right <= panel.getBoundingClientRect().left &&
       r.top >= 0 && r.bottom <= innerHeight && menu.contains(document.elementFromPoint(r.left + 20, r.top + 20))];
-  })()`), ["custom", "View list: Open plots", "true", true, true]);
+  }), ["custom", "View list: Open plots", "true", true, true]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape" });
-  assert.ok(await evaluate(`document.activeElement === openerButton && openerButton.ariaExpanded === "false" &&
-    town.viewer.minimap() && town.viewer.minimapLayer() === "plots"`));
-  assert.deepEqual(await evaluate(`(() => {
+  assert.ok(await evaluate(({ document, openerButton, town }) => document.activeElement === openerButton && openerButton.ariaExpanded === "false" &&
+    town.viewer.minimap() && town.viewer.minimapLayer() === "plots"));
+  assert.deepEqual(await evaluate(({ town, openerButton, ext, layer, menu, document }) => {
     const v = town.viewer;
     openerButton.click();
     ext.reload(layer("issues"));
@@ -2781,11 +2941,11 @@ cityTest("View list follows the map layer and returns keyboard focus without cov
     out.push(document.activeElement.dataset.id);
     ext.dispose();
     return [...out, menu.hidden, openerButton.hidden, v.minimapLayer()];
-  })()`), [true, "issues", "issues", true, true, "status", true, true, "one", true, true, "status"]);
+  }), [true, "issues", "issues", true, true, "status", true, true, "one", true, true, "status"]);
 });
 
 cityTest("minimap contributions reload atomically and share the viewer's layer, toggle and bindings", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2, document }) => {
     const v = town.viewer, ui = v.ui, panel = v.el.querySelector(".ccity-minimap"), canvas = panel.querySelector("canvas");
     const ids = () => v.minimapLayers().map(l => l.id);
     const layer = (id, name, query = "SELECT title, state AS status FROM pulls LIMIT 1") =>
@@ -2821,7 +2981,7 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
     out.disposed = [ids(), ui.state.minimapLayer, panel.querySelector("[aria-pressed=true]").dataset.layer, v.minimap()];
     other.dispose();
     return out;
-  })()`);
+  });
   const base = ["status", "activity", "health-map", "attention", "debt", "interest", "delivery", "adoption"];
   assert.deepEqual(result, {
     selected: [true, "reviews", "Reviews: 1 building", "true", "Layer: reviews"],
@@ -2832,7 +2992,7 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
 });
 
 cityTest("street and minimap layers share a grayscale base until the last layer is removed", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, document, frames2 }) => {
     const v = town.viewer;
     v.update({ name: "demo/repo", issues: [{ id: "issue" }], pulls: [{ id: "fix", closes: "issue" }] });
     const wire = v.el.querySelector('[data-layer="repotown.hud:layers.closes"]');
@@ -2873,7 +3033,7 @@ cityTest("street and minimap layers share a grayscale base until the last layer 
     await frames2();
     const daylight = await sample();
     return { wires, map, daylight, restored };
-  })()`);
+  });
   for (const { terrain, hall } of [result.wires, result.map, result.daylight]) {
     assert.ok(terrain.fraction > 0.9 && hall.fraction > 0.9, JSON.stringify(result));
   }
@@ -2883,7 +3043,7 @@ cityTest("street and minimap layers share a grayscale base until the last layer 
 });
 
 cityTest("minimap town layers tint matching buildings at configured levels and restore the scene", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, document }) => {
     const v = town.viewer, original = v.snapshot();
     const reviews = { name: "Reviews", query: "SELECT kind AS status FROM pulls", tones: { pull: "fail" } };
     const set = level => v.minimapLayers({ reviews: { ...reviews, town: { tint: 1, levels: { pull: level } } } });
@@ -2908,14 +3068,14 @@ cityTest("minimap town layers tint matching buildings at configured levels and r
     const empty = await redness();
     v.minimap(false);
     return { unchanged, full, half, gray, empty, restored: v.snapshot() === original };
-  })()`);
+  });
   assert.ok(result.unchanged && result.restored);
   assert.ok(result.full > result.half && result.half > result.gray, JSON.stringify(result));
   assert.equal(result.empty, result.gray);
 });
 
 cityTest("minimap layers fit the map and respect the shared limit on reload", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town }) => {
     const v = town.viewer, panel = v.el.querySelector(".ccity-minimap");
     v.minimap(true);
     const width = panel.offsetWidth;
@@ -2933,11 +3093,11 @@ cityTest("minimap layers fit the map and respect the shared limit on reload", as
       return [v.minimapLayers().length, panel.offsetWidth === width, group.scrollHeight > group.clientHeight,
         group.scrollWidth === group.clientWidth];
     } finally { ext.dispose(); }
-  })()`), [32, true, true, true]);
+  }), [32, true, true, true]);
 });
 
 cityTest("startup layers respect host overrides, initial selection and disabled minimaps", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document, RepoTown }) => {
     const box = document.body.appendChild(document.createElement("div"));
     const layer = { name: "Issues", query: "SELECT state AS status FROM issues" };
     const extensions = [{ version: 1, id: "more", contributes: [{ id: "issues", point: "minimap.layers", layer }] }];
@@ -2948,13 +3108,13 @@ cityTest("startup layers respect host overrides, initial selection and disabled 
       return [a.minimapLayers().map(l => l.name), a.ui.state.minimapLayer, a.ui.state.minimapOpen,
         !!b.el.querySelector(".ccity-minimap"), b.minimapLayers(), b.ui.state.minimapLayer, b.ui.state.minimapOpen];
     } finally { a.destroy(); b.destroy(); box.remove(); }
-  })()`), [["Custom", "Health", "Attention", "Debt", "Interest", "Delivery", "Adoption", "Issues"], "issues", true, false, [], null, false]);
+  }), [["Custom", "Health", "Attention", "Debt", "Interest", "Delivery", "Adoption", "Issues"], "issues", true, false, [], null, false]);
 });
 
 cityTest("one worker serves independent viewers and changes only affected bindings", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
-    const box = document.body.appendChild(document.createElement("div"));
-    const make = n => RepoTown.view(box, { name: "sample/test", issues: Array.from({length:n}, (_, i) => ({id: "i"+i})) },
+  const result = await evaluate(async window => {
+    const box = window.document.body.appendChild(window.document.createElement("div"));
+    const make = n => window.RepoTown.view(box, { name: "sample/test", issues: Array.from({length:n}, (_, i) => ({id: "i"+i})) },
       { renderer: "none", sound: false });
     const Native = window.Worker;
     let workers = 0;
@@ -2974,12 +3134,12 @@ cityTest("one worker serves independent viewers and changes only affected bindin
       b.update({ name: "sample/test" }); await b.ui.ready;
       return [...out, !!get(b)];
     } finally { window.Worker = Native; a.destroy(); b.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(result, [0, false, "2filtered", true, "1filtered", true, true, false]);
 });
 
 cityTest("live HUD commands respect selection, dispatch eligibility and write confirmation", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.body.appendChild(document.createElement("div")), writes = [];
     const data = { name: "sample/test", pulls: [{ id: "pr", number: 4, state: "open" }], runs: [
       { id: "auto", name: "CI", status: "success", workflow: { on: ["push"] } },
@@ -2990,6 +3150,7 @@ cityTest("live HUD commands respect selection, dispatch eligibility and write co
     const v = RepoTown.view(box, null, { live, renderer: "none", sound: false });
     const action = () => box.querySelector(".ccity-act");
     try {
+      /** @type {unknown[]} */
       const out = [!!action()];
       v.select("auto");
       out.push(action().disabled, action().title.includes("workflow_dispatch"));
@@ -3003,7 +3164,7 @@ cityTest("live HUD commands respect selection, dispatch eligibility and write co
       v.select(null);
       return [...out, !!action(), writes];
     } finally { v.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(result, [false, true, true, true, 0, true, "Merge #4", false,
     [{ type: "workflow.dispatch", id: "manual" }, { type: "pull.merge", id: "pr" }]]);
 });

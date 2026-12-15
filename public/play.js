@@ -5,7 +5,7 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { campaignHud, createLevels, levels, playLevel } from "./levels.js";
+import { campaignHud, createLevels, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
@@ -211,6 +211,9 @@ window.citySim = citySim;
       setItem: (key, value) => practiceProgress.set(key, value),
     } } : window;
     let campaign = live || shared ? [] : createLevels(levels, campaignHost);
+    let catalog;
+    /** @type {EventSource | undefined} */
+    let tutorial;
     /** @type {typeof campaign[number]} */
     let active;
     /** @type {ReturnType<typeof playLevel>} */
@@ -248,7 +251,7 @@ window.citySim = citySim;
               const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();
               return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
             },
-            lotAction: lot => mission?.canBuild(lot) ? openMission : null,
+            lotAction: lot => mission?.canBuild(lot) ? mission.choose : null,
             onSimulatorReady: item => mission?.played(item),
           };
         }
@@ -262,10 +265,12 @@ window.citySim = citySim;
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
-    if (campaign.length) options.campaign = () => ({
+    const campaignState = () => ({
+      catalog,
       attempt: mission?.snapshot() ?? null,
       progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
     });
+    if (campaign.length) options.campaign = campaignState;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
@@ -307,6 +312,14 @@ window.citySim = citySim;
     }
     function celebrate() {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const modal = document.querySelector("dialog:modal");
+      if (modal) {
+        const attempt = mission;
+        modal.addEventListener("close", () => {
+          if (mission === attempt) celebrate();
+        }, { once: true });
+        return;
+      }
       for (let i = 0; i < 32; i++) {
         const piece = document.createElement("span");
         piece.className = "confetti";
@@ -344,15 +357,11 @@ window.citySim = citySim;
         if (!celebrated) celebrate();
         celebrated = true;
       } else if (mission.busy) {
-        levelViewer.setCommand("goal", { progress, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
+        levelViewer.setCommand("goal", { progress, heading: active.goal, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
       } else {
-        const tile = step === "tile";
         levelViewer.setCommand("goal", {
-          progress, label: tile ? "Choose nearest tile (B)" : action.label,
-          status: step === "play-main" ? "Mona merged the pull request. Open Town Hall to see the paddle on main." :
-            step === "play-pages" && action.inspect ? "Open the Actions factory to try the game on GitHub Pages." :
-              step === "review" ? "Play the pull request and review the changes. Mona will merge after you approve." : "",
-          run: () => tile ? levelViewer.buildMenu() : openMission(),
+          progress, heading: active.goal, label: action.criteria?.length ? "Show review criteria" : "Show instructions",
+          status: action.hint, run: openMission,
         });
       }
     }
@@ -394,17 +403,14 @@ window.citySim = citySim;
       }));
     }
     const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#mission"));
-    dialog.querySelector("button").onclick = () => dialog.close();
-    function openMission(lot = null) {
-      if (lot && !mission.choose(lot)) return false;
+    function openMission() {
       const action = mission.action();
-      if (!action) { if (!lot) menu.showModal(); return false; }
-      if (active.events[mission.index] === "tile") { levelViewer.fit(); return false; }
-      if (action.inspect) return levelViewer.inspect(action.inspect);
-      if (!action.run) return false;
+      if (!action) { menu.showModal(); return; }
+      if (!action.directions) return;
       dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
       dialog.querySelector("h2").textContent = action.title;
       dialog.querySelector("p").textContent = action.text;
+      dialog.querySelector("#directions").textContent = `${action.hint} ${action.directions}`;
       const criteria = /** @type {HTMLElement} */ (dialog.querySelector("#review-criteria"));
       const list = criteria.querySelector("ul");
       list.replaceChildren(...(action.criteria ?? []).map(text => {
@@ -413,31 +419,31 @@ window.citySim = citySim;
         return item;
       }));
       criteria.hidden = !list.childElementCount;
-      const play = /** @type {HTMLButtonElement} */ (dialog.querySelector("#play-mission"));
-      play.hidden = !action.play;
-      play.onclick = () => {
-        dialog.close();
-        levelViewer.inspect(action.play);
-      };
-      dialog.querySelector("[type=submit]").textContent = action.submit;
-      const error = dialog.querySelector("[role=alert]");
-      error.textContent = "";
-      dialog.querySelector("form").onsubmit = event => {
-        event.preventDefault();
+      if (!dialog.open) dialog.showModal();
+    }
+    function connectTutorial() {
+      const path = document.querySelector('meta[name="repotown-tutorial"]')?.getAttribute("content");
+      if (!path || window !== window.parent) return;
+      const stream = new EventSource(path);
+      let revision = 0;
+      stream.onmessage = async ({ data }) => {
+        if (data === "page") return location.reload();
+        const requested = ++revision;
         try {
-          action.run();
-        } catch (err) {
-          error.textContent = err.message;
-          return;
+          const response = await fetch("./engine/modules/levels.contributes.json", { cache: "no-store", mode: "same-origin", redirect: "error" });
+          if (!response.ok) throw new Error(`Catalog request failed: ${response.status}`);
+          const next = await response.json();
+          if (stream !== tutorial || requested !== revision) return;
+          updateTutorialCopy(campaign, next);
+          catalog = next;
+          menu.querySelector("p").textContent = active.brief;
+          if (dialog.open) openMission();
+          showLevels();
+        } catch (error) {
+          console.error("Tutorial reload failed:", error);
         }
-        dialog.close();
-        const viewer = window.town.viewer;
-        viewer.sync();
-        viewer.select(null);
-        showLevels();
       };
-      dialog.showModal();
-      return true;
+      return stream;
     }
     const worldSession = generated ? await openWorld(generated, practice) : null;
     function controls(viewer) {
@@ -455,6 +461,7 @@ window.citySim = citySim;
         menu.querySelector("p").textContent = active.brief;
         mission = playLevel(active, viewer.world, showLevels);
         levelViewer = viewer;
+        tutorial = connectTutorial();
         viewer.world.on("level:briefed", () => viewer.fit());
       }
       // The URL's town author declares these assignments, so they start like an explicit enable on the board.
@@ -547,13 +554,21 @@ window.citySim = citySim;
           return result;
         }),
         playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
-        onDestroy() { clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); captureButton.disabled = true; },
+        onDestroy() {
+          tutorial?.close();
+          tutorial = undefined;
+          clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); captureButton.disabled = true;
+        },
       });
       if (!stageVisible) window.town.viewer?.cancel();
     };
     if (hashLevels) {
       window.addEventListener("pageshow", event => {
-        if (event.persisted && admission) { campaign = createLevels(levels, campaignHost); showLevels(); }
+        if (event.persisted && admission) {
+          campaign = createLevels(levels, campaignHost);
+          if (catalog) updateTutorialCopy(campaign, catalog);
+          showLevels();
+        }
       });
       window.addEventListener("hashchange", () => {
         try {
@@ -577,10 +592,7 @@ window.citySim = citySim;
           document.getElementById("startup-error").hidden = true;
           document.title = title;
           options = scenario();
-          options.campaign = () => ({
-            attempt: mission?.snapshot() ?? null,
-            progress: campaign.map(level => ({ id: level.id, count: level.count, complete: level.complete, blockedBy: level.blockedBy?.id ?? null })),
-          });
+          options.campaign = campaignState;
           start();
         } catch (error) {
           failed(error);

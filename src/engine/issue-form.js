@@ -203,13 +203,17 @@ function createIssueForm(env) {
 
   const api = {
     el, dialog,
+    setLabelsVisible(visible) {
+      for (const node of labels.nodes) node.hidden = !visible;
+    },
     get isOpen() { return !el.hidden; },
     /** The id of the issue being edited, or null. */
     get editing() { return el.hidden ? null : editing; },
     /** Opens the permit prefilled for target (an entity, a person or null), to stake the plot on lot (see lotAt) or null. */
-    open(target, at = null) {
+    open(target, at = null, prefill = null) {
       editing = null;
       const next = suggestIssue(target || null, env.templates());
+      if (prefill) { next.title = prefill.title; next.body = prefill.body; }
       const names = new Set(offered().map(l => l.name));
       next.labels = next.labels.filter(l => names.has(l));
       if (env.assignees && !choices.some(([id]) => id === next.assignee)) next.assignee = "";
@@ -220,7 +224,8 @@ function createIssueForm(env) {
       const issue = world.model.byId.get(String(id));
       if (issue?.kind !== "issue" || (typeof world.editIssue !== "function" && !env.submit)) return false;
       editing = issue.id;
-      return show({ title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(world.model, issue.id) }, null, issue);
+      show({ title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(world.model, issue.id) }, null, issue);
+      return true;
     },
     close(restore = true) {
       if (el.hidden) return;

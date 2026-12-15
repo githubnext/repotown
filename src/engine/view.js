@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { workDetails } from "./ui/dialog.js";
+import { pullReview, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -28,7 +28,7 @@ import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed, packCol
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
-import { drawSignals } from "./render/layers.js";
+import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
@@ -48,8 +48,8 @@ import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog, sessionStatus } from "./task-dialog.js";
 import { createSound, defineSound } from "./sound.js";
-import { appleKeyboard, elements } from "./dom.js";
-import { dictation, textBox } from "./dictation/control.js";
+import { appleKeyboard, elements, keyLabel } from "./dom.js";
+import { dictation } from "./dictation/control.js";
 import { brands as nativeColors, icons as nativeIcons } from "./render/brands.js";
 import { sharedRoom, roomActive } from "./net/room.js";
 import { hostPlayers } from "./net/play.js";
@@ -103,6 +103,7 @@ function view(container, input, options = {}, surface = {}) {
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
   // macOS reserves Control-click for the context menu.
   const MOD = appleKeyboard(win) ? "\u2318" : "Ctrl";
+  const alt = keyLabel("Alt", win), detailsKey = keyLabel("Alt+Enter", win);
   if (options.game != null && options.map != null) fail("pass the map inside options.game, not both options.game and options.map");
   if (options.extensions !== undefined && (!Array.isArray(options.extensions) || options.extensions.length > 63)) fail("extensions must be an array of up to 63 UI manifests");
   // options.world draws an existing world or a connected client replica (see net/client.js) instead of a new world.
@@ -203,11 +204,12 @@ function view(container, input, options = {}, surface = {}) {
   // Propose opens a pull request with them. A read-only live city opens both read only: its workflows change on GitHub,
   // so the tables show the city's view of each workflow and link to the real one.
   const writing = live?.mode === "write" && !inRoom();
+  const localActions = () => !live && !world.live && !world.replicated && !inRoom() && !options.playlist;
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
   const editing = options.editor !== false && typeof world.setWorkflow === "function";
   const simulateTasks = options.sessions !== false && !live && !world.live && typeof world.startSession === "function";
   const liveTasks = options.sessions !== false && live?.tasks;
-  const lotAction = !live && !world.live ? options.lotAction : null;
+  const lotAction = localActions() && features.issues !== false && typeof world.fileIssue === "function" ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
@@ -304,10 +306,10 @@ function view(container, input, options = {}, surface = {}) {
   // about the selection), filled in and a plot is zoned on that lot.
   // Clicking an issue's plot reopens the permit to edit it.
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
-  const editingIssues = filing && (writing || typeof world.editIssue === "function");
+  const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
-  const permit = filing ? createIssueForm({
+  const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
@@ -397,7 +399,7 @@ function view(container, input, options = {}, surface = {}) {
   const pickHead = h("p", { class: "ccity-build-head", id: `repotown-city-pick-${tooltipId}` });
   const pickFilter = h("input", { type: "search", "data-control": "picker.filter", class: "ccity-pick-filter", autocomplete: "off" });
   const pickItems = h("div", { class: "ccity-pick-items" });
-  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, textBox(pickFilter), pickItems);
+  const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
   const daylight = h("span", { class: "ccity-chip ccity-daylight" });
   const foot = h("div", { class: "ccity-foot" }, daylight);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
@@ -944,7 +946,11 @@ function view(container, input, options = {}, surface = {}) {
     if (!localVisible) return;
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     mark(staticSolid, null);
-    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c: packColor }, model, plan, selected, signals);
+    if (!islands?.overview) {
+      const ctx = { solid: staticSolid, T: theme, c: packColor };
+      if (!layered()) buildDescendantLinks(ctx, model, plan);
+      cityLayers.build(ctx, model, plan, selected, signals);
+    }
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
@@ -1747,7 +1753,7 @@ function view(container, input, options = {}, surface = {}) {
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
-      build: !live && !!(permit || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
+      build: !live && !!(filing || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
     }));
     hud.rows();
     for (const [key, vital] of Object.entries(VITALS)) {
@@ -1771,10 +1777,11 @@ function view(container, input, options = {}, surface = {}) {
   let describedBars;
   function describeBars(values) {
     describedBars = values;
+    const details = message("navigation.details").replace("{shortcut}", detailsKey);
     for (const button of list.querySelectorAll("button[data-id]")) {
       const bar = values.get(button.dataset.id);
       const reading = bar ? message("navigation.bar").replace("{percent}", String(Math.round(bar.percent))) + ". " : "";
-      button.setAttribute("aria-description", reading + message("navigation.details"));
+      button.setAttribute("aria-description", reading + details);
     }
   }
   function refreshBuildings() {
@@ -1787,7 +1794,7 @@ function view(container, input, options = {}, surface = {}) {
         const description = describeItem(e);
         const text = row ? renderTemplate(row, itemFacts(e)) : description;
         const b = h("button", { type: "button", "aria-pressed": String(e.id === selected), "data-id": e.id,
-          "aria-keyshortcuts": "Alt+Enter", "aria-description": message("navigation.details") }, text, economyMetrics(e, true));
+          "aria-keyshortcuts": "Alt+Enter" }, text, economyMetrics(e, true));
         if (text !== description) b.setAttribute("aria-label", `${text} — ${describe(e)}`);
         b.addEventListener("keydown", event => {
           if (event.key === "Enter" && event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -1950,13 +1957,15 @@ function view(container, input, options = {}, surface = {}) {
     return facts;
   }
   const fieldList = fields => h("dl", {}, ...fields.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-  // A repo-memory branch's content pane: each file, the first open, its text as written.
-  function memoryFiles(e) {
-    if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, "No files yet: a successful run of a workflow using this branch commits one.");
-    return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch}` },
-      ...e.files.map((f, i) => h("details", { role: "listitem", open: i === 0 },
+  function fileList(e) {
+    if (!e.files.length) return h("p", { class: "ccity-memory-empty" }, e.kind === "memory"
+      ? "No files yet: a successful run of a workflow using this branch commits one." : "No files in this revision.");
+    const entry = e.kind === "pull" && (e.files.find(f => f.path === "main.rb") ?? e.files.find(f => f.path === "main.tb"));
+    const first = entry || e.files[0];
+    return h("div", { class: "ccity-memory-files", role: "list", "aria-label": `Files on ${e.branch || e.ref || e.id}` },
+      ...e.files.map(f => h("details", { role: "listitem", open: f === first },
         h("summary", {}, octicon("file-code", "currentColor"), f.path),
-        h("pre", {}, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
+        h("pre", { tabIndex: 0 }, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
   }
   function itemRef(e) {
     if (e.kind === "hall") return e.label;
@@ -2143,7 +2152,14 @@ function view(container, input, options = {}, surface = {}) {
     ["close", "Close advisory", "shield-x", a => a.state === "triage" || a.state === "draft"],
     ["reopen", "Reopen advisory", "shield", a => a.state === "closed"],
   ];
-  const canAdvise = () => !live && !world.live && !world.replicated && !inRoom() && !options.playlist && typeof world.advisory === "function";
+  const canAdvise = () => localActions() && typeof world.advisory === "function";
+  const review = localActions() && typeof world.approve === "function" ? pullReview(h, tooltip.id, (id, action, body) => {
+    if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    const ok = action === "comment" ? world.comment(id, body, "You") :
+      action === "approve" ? world.approve(id, "You", body) : world.requestChanges(id, "You", body);
+    sync();
+    return ok;
+  }) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
@@ -2168,6 +2184,12 @@ function view(container, input, options = {}, surface = {}) {
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const work = e.kind === "pull" || e.kind === "issue";
+    const retry = e.kind === "run" && deploysPages(e.workflow) && !actionsTable && localActions() && h("button", {
+      type: "button", "data-control": "run.dispatch", class: "ccity-context-action", onclick() {
+        if (!localActions() || !world.dispatchRun(e.id)) { title.status.textContent = "The workflow cannot run right now."; return; }
+        sync();
+      },
+    }, octicon("play", "currentColor"), "Run workflow");
     details.classList.toggle("ccity-work", work);
     const summary = work && workDetails(h, octicon, author => [
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
@@ -2227,11 +2249,22 @@ function view(container, input, options = {}, surface = {}) {
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
     };
-    let icon, hall;
+    const files = (e.kind === "pull" && e.files) || target?.kind === "deployment" ? h("section") : null;
+    let icon, hall, previousFiles;
     refreshDetails = () => {
       const item = model.byId.get(e.id);
       if (item?.kind !== e.kind) { details.close(); return; }
-      if ((target?.id ?? null) !== (simulatorTarget(item)?.id ?? null)) { showDetails(item, origin); return; }
+      const currentTarget = simulatorTarget(item);
+      if ((target?.id ?? null) !== (currentTarget?.id ?? null) ||
+          (item.kind === "pull" && !!item.files !== !!files)) { showDetails(item, origin); return; }
+      const revision = currentTarget ?? item;
+      if (files && previousFiles !== revision.files) {
+        if (!previousFiles || previousFiles.length !== revision.files.length ||
+            revision.files.some((f, i) => f.path !== previousFiles[i].path || f.content !== previousFiles[i].content)) {
+          files.replaceChildren(fileList(revision));
+        }
+        previousFiles = revision.files;
+      }
       title.render(item, item.kind === "hall" ? model.name : item.label);
       if (extension) {
         extension.summary.textContent = item.summary;
@@ -2246,10 +2279,14 @@ function view(container, input, options = {}, surface = {}) {
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
       if (work) renderRelated(item);
+      review?.render(item.kind === "pull" && localActions() ? item : null);
       hud.inspect(itemFacts(item));
       hall?.refresh();
       refreshWork?.();
-      inspectorActions.replaceChildren(...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      const controls = [];
+      if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
+      inspectorActions.replaceChildren(...controls, ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      if (focused === retry) (focused.isConnected ? focused : close).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);
         (next ?? close).focus({ preventScroll: true });
@@ -2261,13 +2298,13 @@ function view(container, input, options = {}, surface = {}) {
       if (focused?.dataset.edge) (edgeButton(focused.dataset.edge, focused.dataset.id) ?? close).focus({ preventScroll: true });
       else if (focused?.classList.contains("ccity-relation") && (focused.hidden || !focused.isConnected)) close.focus();
     };
-    const content = simulator || (e.kind === "hall" && features.people !== false) ? h("section") : details;
+    const content = simulator || files || (e.kind === "hall" && features.people !== false) ? h("section") : details;
     if (summary) {
       details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), sections);
-    if (e.kind === "memory") details.append(memoryFiles(e));
+    if (e.kind === "memory") details.append(fileList(e));
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
@@ -2287,9 +2324,10 @@ function view(container, input, options = {}, surface = {}) {
     content.append(inspectorActions, actions);
     if (content !== details) {
       hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
-        content, e.kind === "hall", features.people !== false, simulator);
+        content, e.kind === "hall", features.people !== false, simulator, files);
       details.append(hall.tabs, ...hall.panels);
     }
+    if (review && e.kind === "pull") details.append(review.form);
     refreshDetails();
     if (chat || simChat) hud.command("session.create", e.kind === "hall" ? null : {
       run() {
@@ -2326,6 +2364,7 @@ function view(container, input, options = {}, surface = {}) {
     refreshDetails = null;
     refreshWork = null;
     inspectedPull = null;
+    review?.render(null);
     hud.inspect(null);
     hud.command("session.create", null);
   });
@@ -2357,11 +2396,11 @@ function view(container, input, options = {}, surface = {}) {
     const building = e.kind === "pull" ? architectureOf(e).label : e.farm ? "farm" : BUILDINGS[e.kind];
     const kind = e.kind === "hall" ? hallName() : e.kind === "portal" ? "Developer travel" : e.sessionPrompt ? "Simulated Copilot session" : e.lab ? "Copilot cloud \u00B7 R&D facility" : `${KIND_NAMES[e.kind]} \u00B7 ${building}`;
     const inspect = hud.interactions.ctrlClick === "inspect";
-    const hint = inspect ? MOD : "Alt";
+    const hint = inspect ? MOD : alt;
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       h("div", { class: "ccity-economy" }, economyMetrics(e)), fieldList(fields),
-      h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? " or Alt+Enter" : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
+      h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? ` or ${detailsKey}` : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
     const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
     const previewUrl = site?.protocol === "https:" ? site.href : "";
     // Keep the live frame attached while the pointer moves over the same site.
@@ -2611,7 +2650,7 @@ function view(container, input, options = {}, surface = {}) {
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
-    ...lot.kinds.filter(k => (k === "issue" ? !!permit : !!agentTable)), ...(simChat ? ["task"] : []),
+    ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(simChat ? ["task"] : []),
   ];
   const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);
   /** The free lot under the screen point that something can be built on, or null. */
@@ -2654,7 +2693,12 @@ function view(container, input, options = {}, surface = {}) {
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
     const action = lot && lotAction?.(lot);
-    if (action) return action(lot);
+    if (action) {
+      const draft = action(lot);
+      if (!draft) return false;
+      editor?.close(); closeBuild(false); closePick(false);
+      return permit.open(null, lot, draft);
+    }
     const kinds = lot ? kindsHere(lot) : [];
     if (!kinds.length) return false;
     editor?.close(); permit?.close(false); closePick(false);
@@ -2873,7 +2917,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   // Opens the permit about an entity or person id (null: a general issue) in the issues district.
   function fileAbout(id) {
-    if (!permit) return false;
+    if (!filing) return false;
     closeBuild(false); closePick(false);
     const target = id == null ? null : resolveRef(world.model, id);
     if (target && target.kind !== "person") select(target.id);
@@ -3039,7 +3083,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (e.key.toLowerCase() === "m" && sound) toggleSound();
     else if (e.key === "]") step(1);
     else if (e.key === "[") step(-1);
-    else if (e.key.toLowerCase() === "i" && permit) fileAbout(selected);
+    else if (e.key.toLowerCase() === "i" && filing) fileAbout(selected);
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
@@ -3154,6 +3198,7 @@ function view(container, input, options = {}, surface = {}) {
   let message, numbers;
   function localeChanged(translate, language) {
     message = translate;
+    review?.localize(translate);
     numbers = new Intl.NumberFormat(language);
     host.lang = language;
     delete daylight.dataset.period;
@@ -3192,7 +3237,7 @@ function view(container, input, options = {}, surface = {}) {
       .finally(() => { analyticsRunning = null; });
     return analyticsRunning;
   }
-  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
+  const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog, pull: review }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
     counters: options.counters, navigationButtons: options.navigationButtons,
     analyticsChanged(enabled) {
       analyticsEnabled = enabled;
@@ -3475,6 +3520,7 @@ function view(container, input, options = {}, surface = {}) {
      * false when filing is unavailable.
      */
     newIssue: ref => fileAbout(ref ?? null),
+    setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
     /** Opens the issue permit to edit an issue (an id or GitHub reference); returns false for other buildings or replicas. */
     editIssue: ref => { const e = resolveRef(model, ref); return editingIssues && e?.kind === "issue" && edit(e); },
     /** The id of the issue the permit is editing, or null. */

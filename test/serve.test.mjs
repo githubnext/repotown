@@ -106,6 +106,20 @@ test("--city serves a standalone simulation from any working directory", async t
   for (const flag of ["--city-read", "--city-write"]) assert.throws(() => parseCLI(["--city", flag]), /--city cannot be combined/);
 });
 
+test("tutorial reload is limited to explicit requests on the direct local simulation", async t => {
+  const { url } = await preview(t, {});
+  const path = "/.repotown/tutorial";
+  const headers = { "X-RepoTown-Reload": "page" };
+  assert.doesNotMatch((await get(url, "/", { headers: { forwarded: "for=localhost" } })).body, /repotown-tutorial/);
+  assert.equal((await get(url, path, { method: "POST" })).status, 400);
+  for (const extra of [{ "x-forwarded-host": "localhost" }, { origin: "https://example.org" }, { "sec-fetch-site": "cross-site" }]) {
+    assert.equal((await get(url, path, { method: "POST", headers: { ...headers, ...extra } })).status, 403);
+  }
+  const room = await preview(t, { room: { host: "127.0.0.1", port: 0 } });
+  assert.doesNotMatch((await get(room.url, "/")).body, /repotown-tutorial/);
+  assert.equal((await get(room.url, path)).status, 404);
+});
+
 test("city flags pick read or write mode, are single player only and validate the poll interval", () => {
   assert.deepEqual(parseCLI(["--city-read"]).city, { mode: "read", repo: undefined, interval: 30000 });
   assert.deepEqual(parseCLI(["--city-read", "--city-write", "--city-repo", "octo/city", "--city-interval", "10"]).city, { mode: "write", repo: "octo/city", interval: 10000 });

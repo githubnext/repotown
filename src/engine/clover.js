@@ -1,9 +1,8 @@
-import { elements } from "./dom.js";
+import { appleKeyboard, elements, keyLabel } from "./dom.js";
 import { AVATARS, residentName } from "./catalog.js";
 import { weatherTypes } from "./playbooks/on-call.js";
 import { imageParts, imagePreview } from "./ui/images.js";
 import { query, trackClover } from "./debug.js";
-import { textBox } from "./dictation/control.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef, resolveRef, urlOf } from "./refs.js";
 import { stackBlockerReason } from "./model.js";
@@ -106,6 +105,9 @@ export async function cloverConsole(viewer, key, footer) {
   }
   const host = viewer.el;
   const h = elements(host.ownerDocument);
+  const win = host.ownerDocument.defaultView;
+  const enter = keyLabel(shortcuts.send.key, win);
+  const chatHelp = `Press T to chat or / for commands. Use Tab to complete a command and ${enter} to send.`;
   const canvas = () => host.querySelector(".ccity-gl");
   const skills = catalog.skills.map(name => `/${name}`);
   const sdk = catalog.commands.map(name => `/${name}`);
@@ -113,16 +115,16 @@ export async function cloverConsole(viewer, key, footer) {
   const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
   const builtins = new Map([
     ["/help", key
-      ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
-      : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\nPress T to chat or / for commands. Use Tab to complete a command and Enter to send.\n${GUIDE} · /controls for shortcuts · /skills for commands and skills`],
-    ["/controls", controls],
+      ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
+      : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · /controls for shortcuts · /skills for commands and skills`],
+    ["/controls", controls(win)],
     ["/skills", [
       `On-device skill: ${GUIDE} ${GUIDE_SKILL}`,
       "Local campaign commands: /levels [search] · /level [id]",
       key && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
       key && !skills.length && "No local skills yet. Add .repotown/skills/<name>/SKILL.md and restart the server.",
-      "Type a command or skill followed by your request, then press Enter.",
+      `Type a command or skill followed by your request, then press ${enter}.`,
     ].filter(Boolean).join("\n")],
   ]);
   const weatherUsage = `/weather <${weatherTypes.join("|")}|auto>`;
@@ -143,15 +145,16 @@ export async function cloverConsole(viewer, key, footer) {
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
   const proposal = h("section", { class: "clover-plan", hidden: true, "aria-label": "Create Agent Session", "aria-live": "polite" });
-  const placeholder = key ? "Ask Clover about GitHub or type / for skills" : `Type ${GUIDE} to search GitHub activity in this town`;
+  const placeholder = key ? "Ask Clover or type / for skills…" : `Type ${GUIDE} to search this town…`;
   const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover", placeholder });
-  const send = h("button", { type: "submit" }, "Send");
-  const close = h("button", { type: "button", "aria-label": "Close chat" }, "Esc");
+  const icon = name => octiconSvg(host.ownerDocument, OCTICONS[name], "currentColor");
+  const send = h("button", { type: "submit", "aria-label": "Send", title: `Send (${enter})` }, icon("arrow-right"));
+  const close = h("button", { type: "button", "aria-label": "Close chat", title: "Close chat (Esc)", "aria-keyshortcuts": "Escape" }, icon("x"));
   const suggestions = h("div", { class: "clover-suggestions" });
-  const browse = h("button", { type: "button", title: shortcutHint("browse"), "aria-keyshortcuts": shortcuts.browse.key,
-    onclick() { viewer.browseActions(hide); } }, "Browse");
+  const browse = h("button", { type: "button", "aria-label": "Browse actions and saved searches", title: shortcutHint("browse", "", win), "aria-keyshortcuts": shortcuts.browse.key,
+    onclick() { viewer.browseActions(hide); } }, icon("plus"));
   const form = h("form", { hidden: true }, suggestions,
-    h("div", { class: "clover-line" }, h("span", { "aria-hidden": "true" }, ">"), textBox(input), browse, send, close));
+    h("div", { class: "clover-line" }, browse, input, close, send));
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
@@ -422,7 +425,9 @@ export async function cloverConsole(viewer, key, footer) {
     event.stopPropagation();
     if (event.isComposing) return;
     if (proposal.contains(event.target) && event.key !== "Escape") return;
-    if (event.altKey && event.key.toLowerCase() === "k") browse.click();
+    // Option can produce a symbol or a dead key rather than the letter K.
+    const optionK = event.code === "KeyK" && !event.ctrlKey && !event.metaKey && !event.shiftKey && appleKeyboard(win);
+    if (event.altKey && (event.key.toLowerCase() === "k" || optionK)) browse.click();
     else if (event.key === "Escape") hide();
     else if (event.key === "Tab" && matches.length && event.target === input) {
       if (event.shiftKey && completion < 0) completion = 0;

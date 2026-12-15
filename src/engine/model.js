@@ -12,6 +12,7 @@ import { workOf } from "./playbooks/settings.js";
 import { readDebt, readQuote } from "./debt.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { trackSources } from "./townbyte/history.js";
+import { changedLines } from "./townbyte/merge.js";
 import { STATES, SEVERITIES, SCAN_SEVERITIES, CVE_STATES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
@@ -202,8 +203,21 @@ function normalize(input, previous = null) {
   });
   list("pulls").forEach((o, i) => {
     const id = idOf(o, `pulls[${i}]`), where = `pull ${id}`;
-    const size = o.size == null ? 0 : Number(o.size);
+    let size = o.size == null ? 0 : Number(o.size);
     if (!Number.isFinite(size) || size < 0) fail(`${where}: size must be a non-negative number of changed lines`);
+    const files = o.files != null ? branchFiles(o.files, where, true) : null;
+    if (files) {
+      // main.tb has its own fork point in trackSources. Other files are snapshots.
+      const base = new Map(byId.get(HALL).files?.map(f => [f.path, f.content]));
+      base.delete("main.tb");
+      size = 0;
+      for (const file of files) {
+        if (file.path === "main.tb") continue;
+        size += changedLines(base.get(file.path), file.content);
+        base.delete(file.path);
+      }
+      for (const deleted of base.values()) size += changedLines(deleted, null);
+    }
     const health = o.health == null ? null : Number(o.health);
     if (health != null && !(health >= 0 && health <= 100)) fail(`${where}: health must be a number from 0 to 100`);
     if (o.reviewers != null && !Array.isArray(o.reviewers)) fail(`${where} reviewers must be an array`);
@@ -211,9 +225,9 @@ function normalize(input, previous = null) {
       ...(o.debtPlan != null && { debtPlan: structuredClone(readQuote(o.debtPlan)) }),
       related: o.related ?? [], reviewers: (o.reviewers ?? []).map(r => oneOf(r, [...AVATARS, ...ENGINES, "team"], `${where} reviewer`)),
       branch: text(o.branch, `${where} branch`, 255), base: text(o.base, `${where} base`, 255), ...workOf(o.work, `${where}.work`, true),
-      ...(o.files != null && { files: branchFiles(o.files, where, true) }),
+      ...(files && { files }),
       requireCI: o.work?.requireCI ?? branch.requireCI,
-      body: issueBody(o.body, `${where} body`),
+      body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
       author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...github(o, where) });
   });
