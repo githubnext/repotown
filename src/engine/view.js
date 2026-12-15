@@ -3322,7 +3322,7 @@ function view(container, input, options = {}, surface = {}) {
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {
     ledger = readEconomy();
-    hud.update(economy(ledger));
+    hud.update(economy(ledger, !!agentTable || model.entities.some(e => e.kind === "agent")));
     renderDaylight();
   }
   // All islands draw into one context. Move its canvas and GPU resources together

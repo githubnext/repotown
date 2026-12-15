@@ -27,12 +27,13 @@ export function town(hallName, features, capabilities) {
   };
 }
 
-/** @param {{entities: {kind: string, count?: number}[], people: unknown[]}} model */
+/** @param {{entities: {kind: string, state?: string, count?: number}[], people: unknown[]}} model */
 export function repository(model) {
   const s = summarize(model);
   const queues = model.entities.filter(e => e.kind === "queue");
   return { debt: null, debtBorrowed: null, debtRepaid: null, debtInterest: null,
-    ...s, pulls: s.openPulls + s.drafts, queues: queues.length, waiting: queues.reduce((n, q) => n + q.count, 0) };
+    ...s, pulls: s.openPulls + s.drafts, queues: queues.length, waiting: queues.reduce((n, q) => n + q.count, 0),
+    runs: model.entities.filter(e => e.kind === "run").length };
 }
 
 /** @returns {readonly EntityRow[] | null} */
@@ -51,11 +52,14 @@ export function eventState(event) {
   return { eventText: event?.text ?? "", eventTime: event?.time ?? "" };
 }
 
-/** @param {{wallet:number, budget:number, broken:boolean, factories:Record<string,{stalled:boolean}>, day:number, days:number, dayLength:number, month:number, value:number} | null} e */
-export function economy(e) {
+/**
+ * @param {{wallet:number, budget:number, broken:boolean, factories:Record<string,{stalled:boolean}>, day:number, days:number, dayLength:number, month:number, value:number} | null} e
+ * @param {boolean} [agentic] the town has, or lets the player build, agentic workflows that spend AI Credits
+ */
+export function economy(e, agentic = true) {
   const stalled = e && Object.values(e.factories).filter(f => f.stalled).length;
   return {
-    economy: !!e, wallet: e ? Math.floor(e.wallet) : null, budget: e?.budget, broken: e?.broken,
+    economy: !!e, spending: !!e && agentic, wallet: e ? Math.floor(e.wallet) : null, budget: e?.budget, broken: e?.broken,
     low: !!e && (e.broken || e.wallet < e.budget * 0.1), stalled: stalled ? ` (${stalled} stalled)` : "",
     day: e?.day, days: e?.days, dayLength: e?.dayLength, month: e?.month, value: e?.value,
   };

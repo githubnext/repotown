@@ -136,7 +136,10 @@ footer and automatic trace while keeping the chosen counters and in-town
 labels. Explicit `&debug` still shows the trace. Standalone tabs ignore `minimal`.
 `counters=` hides all built-in counters; omit it for the normal HUD. The list
 filters the usual live counters, without changing their order, visibility
-conditions, pickers or extension widgets. `navigationButtons=0` removes only
+conditions, pickers or extension widgets. Like GitHub without Actions, a town
+shows **builds running** and **failing** only once it has workflows, **agents
+active** only with agentic workflows, and AI Credits and Value only when it has
+or can build agentic workflows. `navigationButtons=0` removes only
 rotate, zoom and fit buttons; keyboard shortcuts, gestures and game actions
 still work. These URL settings override `config.view` and also work on lessons
 and random worlds. In `config.view` or options to `RepoTown.mount` and
