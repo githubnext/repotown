@@ -43,131 +43,85 @@
         "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'merged'", "interval": 5, "capacity": 256
       } },
       { "id": "overview", "point": "dashboards", "view": {
-        "apiVersion": "repotown.dev/v1alpha1",
-        "kind": "Dashboard",
-        "metadata": { "name": "community" },
-        "spec": {
-          "display": { "name": "Developer community", "description": "A live view of this simulated community." },
-          "duration": "1h",
-          "variables": [{ "kind": "TextVariable", "spec": { "name": "state", "value": "open" } }],
-          "panels": {
-            "pulls": { "kind": "Panel", "spec": {
-              "display": { "name": "Pull requests in selected state" },
-              "plugin": { "kind": "Stat", "spec": { "unit": "pulls", "decimals": 0 } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "count", "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = :state"
-              } } } }]
-            } },
-            "people": { "kind": "Panel", "spec": {
-              "display": { "name": "Community members" },
-              "plugin": { "kind": "Stat", "spec": { "unit": "people", "decimals": 0 } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "count", "query": "SELECT COUNT(*) AS value FROM people"
-              } } } }]
-            } },
-            "health": { "kind": "Panel", "spec": {
-              "display": { "name": "Average pull request health" },
-              "plugin": { "kind": "Stat", "spec": { "unit": "%", "decimals": 1 } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "average", "query": "SELECT AVG(health) AS value FROM pulls"
-              } } } }]
-            } },
-            "trend": { "kind": "Panel", "spec": {
-              "display": { "name": "Open pull requests over simulation time" },
-              "plugin": { "kind": "TimeSeriesChart", "spec": { "unit": "pulls", "decimals": 0 } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "open", "query": "SELECT time, value FROM observations WHERE metric = 'community:open-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time"
-              } } } }]
-            } },
-            "states": { "kind": "Panel", "spec": {
-              "display": { "name": "Pull requests by state" },
-              "plugin": { "kind": "Table", "spec": { "columns": [{ "name": "state", "label": "State" }, { "name": "count", "label": "Pull requests" }] } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "states", "query": "SELECT state, COUNT(*) AS count FROM pulls GROUP BY state"
-              } } } }]
-            } },
-            "authors": { "kind": "Panel", "spec": {
-              "display": { "name": "Pull requests by author avatar", "description": "The simulation records an avatar, not an individual NPC or team, as each pull request's author." },
-              "plugin": { "kind": "Table", "spec": { "columns": [{ "name": "author", "label": "Avatar" }, { "name": "count", "label": "Pull requests" }] } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "authors", "query": "SELECT author, COUNT(*) AS count FROM pulls GROUP BY author"
-              } } } }]
-            } },
-            "attention": { "kind": "Panel", "spec": {
-              "display": { "name": "Pull request health in selected state", "description": "Health below 75 is marked for attention." },
-              "plugin": { "kind": "Table", "spec": { "columns": [
-                { "name": "title", "label": "Pull request" }, { "name": "health", "label": "Health" },
-                { "name": "status", "label": "Assessment" }
-              ] } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "health", "query": "SELECT title, health, CASE WHEN health < 75 THEN 'Needs attention' ELSE 'Healthy' END AS status FROM pulls WHERE state = :state AND health IS NOT NULL ORDER BY health"
-              } } } }]
-            } },
-            "throughput": { "kind": "Panel", "spec": {
-              "display": { "name": "Pull request merge throughput", "description": "Change in merged pull requests per simulation second; missing or decreasing counters create gaps." },
-              "plugin": { "kind": "TimeSeriesChart", "spec": { "unit": "pulls/s", "decimals": 3, "transform": "rate" } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "merged", "query": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time"
-              } } } }]
-            } }
+        "apiVersion": "repotown.dev/v1alpha2",
+        "title": "Developer community",
+        "description": "A live view of this simulated community.",
+        "duration": "1h",
+        "variables": [{ "name": "state", "value": "open" }],
+        "panels": [
+          {
+            "id": "pulls", "title": "Pull requests in selected state", "type": "stat",
+            "options": { "unit": "pulls", "decimals": 0 },
+            "targets": [{ "refId": "count", "rawSql": "SELECT COUNT(*) AS value FROM pulls WHERE state = :state" }]
           },
-          "layouts": [{ "kind": "Grid", "spec": { "items": [
-            { "x": 0, "y": 0, "width": 4, "height": 2, "content": { "$ref": "#/spec/panels/pulls" } },
-            { "x": 4, "y": 0, "width": 4, "height": 2, "content": { "$ref": "#/spec/panels/people" } },
-            { "x": 8, "y": 0, "width": 4, "height": 2, "content": { "$ref": "#/spec/panels/health" } },
-            { "x": 0, "y": 2, "width": 8, "height": 5, "content": { "$ref": "#/spec/panels/trend" } },
-            { "x": 8, "y": 2, "width": 4, "height": 5, "content": { "$ref": "#/spec/panels/states" } },
-            { "x": 0, "y": 7, "width": 12, "height": 3, "content": { "$ref": "#/spec/panels/authors" } },
-            { "x": 0, "y": 10, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/attention" } },
-            { "x": 0, "y": 14, "width": 12, "height": 5, "content": { "$ref": "#/spec/panels/throughput" } }
-          ] } }]
-        }
+          {
+            "id": "people", "title": "Community members", "type": "stat",
+            "options": { "unit": "people", "decimals": 0 },
+            "targets": [{ "refId": "count", "rawSql": "SELECT COUNT(*) AS value FROM people" }]
+          },
+          {
+            "id": "health", "title": "Average pull request health", "type": "stat",
+            "options": { "unit": "%", "decimals": 1 },
+            "targets": [{ "refId": "average", "rawSql": "SELECT AVG(health) AS value FROM pulls" }]
+          },
+          {
+            "id": "trend", "title": "Open pull requests over simulation time", "type": "timeseries",
+            "options": { "unit": "pulls", "decimals": 0 },
+            "targets": [{ "refId": "open", "rawSql": "SELECT time, value FROM observations WHERE metric = 'community:open-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "states", "title": "Pull requests by state", "type": "table",
+            "options": { "columns": [{ "name": "state", "label": "State" }, { "name": "count", "label": "Pull requests" }] },
+            "targets": [{ "refId": "states", "rawSql": "SELECT state, COUNT(*) AS count FROM pulls GROUP BY state" }]
+          },
+          {
+            "id": "authors", "title": "Pull requests by author avatar", "type": "table",
+            "description": "The simulation records an avatar, not an individual NPC or team, as each pull request's author.",
+            "options": { "columns": [{ "name": "author", "label": "Avatar" }, { "name": "count", "label": "Pull requests" }] },
+            "targets": [{ "refId": "authors", "rawSql": "SELECT author, COUNT(*) AS count FROM pulls GROUP BY author" }]
+          },
+          {
+            "id": "attention", "title": "Pull request health in selected state", "type": "table",
+            "description": "Health below 75 is marked for attention.",
+            "options": { "columns": [{ "name": "title", "label": "Pull request" }, { "name": "health", "label": "Health" }, { "name": "status", "label": "Assessment" }] },
+            "targets": [{ "refId": "health", "rawSql": "SELECT title, health, CASE WHEN health < 75 THEN 'Needs attention' ELSE 'Healthy' END AS status FROM pulls WHERE state = :state AND health IS NOT NULL ORDER BY health" }]
+          },
+          {
+            "id": "throughput", "title": "Pull request merge throughput", "type": "timeseries",
+            "description": "Change in merged pull requests per simulation second; missing or decreasing counters create gaps.",
+            "options": { "unit": "pulls/s", "decimals": 3, "transform": "rate" },
+            "targets": [{ "refId": "merged", "rawSql": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          }
+        ]
       } },
       { "id": "pulse", "point": "dashboards", "view": {
-        "apiVersion": "repotown.dev/v1alpha1",
-        "kind": "Dashboard",
-        "metadata": { "name": "pulse" },
-        "spec": {
-          "display": { "name": "Community pulse", "description": "Compact graphs docked beside the town." },
-          "dock": "right",
-          "duration": "15m",
-          "panels": {
-            "open": { "kind": "Panel", "spec": {
-              "display": { "name": "Open" },
-              "plugin": { "kind": "Stat", "spec": { "unit": "pulls", "decimals": 0 } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "open", "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'"
-              } } } }]
-            } },
-            "health": { "kind": "Panel", "spec": {
-              "display": { "name": "Health" },
-              "plugin": { "kind": "Stat", "spec": { "unit": "%", "decimals": 0 } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "health", "query": "SELECT AVG(health) AS value FROM pulls"
-              } } } }]
-            } },
-            "trend": { "kind": "Panel", "spec": {
-              "display": { "name": "Open pull requests" },
-              "plugin": { "kind": "TimeSeriesChart", "spec": { "unit": "pulls", "decimals": 0 } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "open", "query": "SELECT time, value FROM observations WHERE metric = 'community:open-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time"
-              } } } }]
-            } },
-            "throughput": { "kind": "Panel", "spec": {
-              "display": { "name": "Merge throughput" },
-              "plugin": { "kind": "TimeSeriesChart", "spec": { "unit": "pulls/s", "decimals": 3, "transform": "rate" } },
-              "queries": [{ "kind": "TableQuery", "spec": { "plugin": { "kind": "RepoTownSQLQuery", "spec": {
-                "id": "merged", "query": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time"
-              } } } }]
-            } }
+        "apiVersion": "repotown.dev/v1alpha2",
+        "title": "Community pulse",
+        "description": "Compact graphs docked beside the town.",
+        "dock": "right",
+        "duration": "15m",
+        "panels": [
+          {
+            "id": "open", "title": "Open", "type": "stat",
+            "options": { "unit": "pulls", "decimals": 0 },
+            "targets": [{ "refId": "open", "rawSql": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" }]
           },
-          "layouts": [{ "kind": "Grid", "spec": { "items": [
-            { "x": 0, "y": 0, "width": 6, "height": 2, "content": { "$ref": "#/spec/panels/open" } },
-            { "x": 6, "y": 0, "width": 6, "height": 2, "content": { "$ref": "#/spec/panels/health" } },
-            { "x": 0, "y": 2, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/trend" } },
-            { "x": 0, "y": 6, "width": 12, "height": 4, "content": { "$ref": "#/spec/panels/throughput" } }
-          ] } }]
-        }
+          {
+            "id": "health", "title": "Health", "type": "stat",
+            "options": { "unit": "%", "decimals": 0 },
+            "targets": [{ "refId": "health", "rawSql": "SELECT AVG(health) AS value FROM pulls" }]
+          },
+          {
+            "id": "trend", "title": "Open pull requests", "type": "timeseries",
+            "options": { "unit": "pulls", "decimals": 0 },
+            "targets": [{ "refId": "open", "rawSql": "SELECT time, value FROM observations WHERE metric = 'community:open-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "throughput", "title": "Merge throughput", "type": "timeseries",
+            "options": { "unit": "pulls/s", "decimals": 3, "transform": "rate" },
+            "targets": [{ "refId": "merged", "rawSql": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          }
+        ]
       } }
     ]
   }]

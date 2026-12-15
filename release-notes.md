@@ -14,6 +14,16 @@ Update schema links to `skills/repotown/scripts/statebyte.schema.json`.
 See the [language guide](skills/repotown/references/statebyte.md) for integer
 events and registers. Existing finite domains retain their meaning.
 
+**Dashboard contributions.** Replace `repotown.dev/v1alpha1` views with
+[TownSignal](skills/repotown/references/contributes.md#dashboards-and-metrics)
+(`repotown.dev/v1alpha2`). Keep the contribution ID. Move display names to
+`title`, put `duration`, `dock` and unwrapped `variables` on the view, and
+list panels in display order instead of using grids and references. Use the
+old panel key as `id`, `stat`, `timeseries` or `table` as `type`, plugin
+settings as `options`, and `{ "refId": "A", "rawSql": "..." }` targets in
+place of nested queries. Discovery and snapshot `kind` values use the new
+lowercase types. Metric definitions and simulation-time SQL are unchanged.
+
 **Neural policy CLI.** Generate a fresh `experiment template PREFIX` and use
 a new `--registry DIR`. Designs now reserve `seeds.challenge`, budget
 `simulation.challengeRounds` and register `simulation.auditEvery`. The

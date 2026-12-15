@@ -8,7 +8,7 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
   const select = h("select", { "aria-label": "Dashboard" });
   const filters = h("div", { class: "ccity-dashboard-filters" });
   const status = h("p", { role: "status", "aria-live": "polite" });
-  const panels = h("div", { class: "ccity-dashboard-layouts" });
+  const panels = h("div", { class: "ccity-dashboard-grid" });
   const toggle = h("button", { type: "button", class: "ccity-dashboard-toggle", "data-control": "dashboards.toggle", "aria-expanded": "true", title: "Collapse dashboard" },
     h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), title);
   const dialog = h("dialog", { class: "ccity-dashboard", "aria-label": "Dashboards", "data-side": "right" },
@@ -155,9 +155,9 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
   }
   function renderPanel(data) {
     if (data.error) return h("p", { role: "alert" }, data.error);
-    if (data.kind === "Stat") return h("div", { class: "ccity-dashboard-stats" },
+    if (data.kind === "stat") return h("div", { class: "ccity-dashboard-stats" },
       data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query))));
-    if (data.kind === "TimeSeriesChart") return chart(data);
+    if (data.kind === "timeseries") return chart(data);
     return h("div", {}, data.tables.map(table => h("div", { class: "ccity-dashboard-table" },
       h("table", {}, h("caption", {}, table.query),
         h("thead", {}, h("tr", {}, table.columns.map(column => h("th", { scope: "col" }, column.label)))),
@@ -178,17 +178,11 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       }
     } else {
       renderedKey = key;
-      panels.replaceChildren(...definition.spec.layouts.map(layout => {
-        const grid = h("div", { class: "ccity-dashboard-grid" });
-        for (const item of [...layout.spec.items].sort((a, b) => a.y - b.y || a.x - b.x)) {
-          const id = item.content.$ref.slice("#/spec/panels/".length);
-          const panel = definition.spec.panels[id], data = snapshot.panelsById[id];
-          const card = h("section", { class: "ccity-dashboard-card", "data-panel": id, "data-kind": panel.spec.plugin.kind },
-          h("h3", panel.spec.display.description ? { title: panel.spec.display.description } : {}, panel.spec.display.name),
+      panels.replaceChildren(...definition.panels.map(({ id, type, title, description }) => {
+        const data = snapshot.panelsById[id];
+        return h("section", { class: "ccity-dashboard-card", "data-panel": id, "data-kind": type },
+          h("h3", description ? { title: description } : {}, title),
           data ? renderPanel(data) : h("p", {}, "Panel data unavailable."));
-          grid.append(card);
-        }
-        return h("section", {}, layout.spec.display?.title ? h("h3", {}, layout.spec.display.title) : null, grid);
       }));
     }
     status.textContent = snapshot.policy ? `Study ${snapshot.policy.experiment.slice(0, 12)} · ${snapshot.policy.state}` :
@@ -231,19 +225,19 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       const dashboard = await request({ op: "getDashboard", dashboard: selected });
       if (token !== serial || !dialog.open) return;
       definition = dashboard.definition;
-      title.textContent = definition.spec.display.name;
+      title.textContent = definition.title;
       const controls = [];
-      for (const variable of definition.spec.variables ?? []) {
-        const input = h("input", { type: "text", value: dashboard.variables[variable.spec.name], maxLength: 512, disabled: !!variable.spec.constant });
+      for (const { name, constant } of definition.variables ?? []) {
+        const input = h("input", { type: "text", value: dashboard.variables[name], maxLength: 512, disabled: !!constant });
         input.addEventListener("change", async () => {
           const current = ++serial;
           refreshController?.abort();
           try {
-            await request({ op: "updateVariables", dashboard: selected, variables: { [variable.spec.name]: input.value } });
+            await request({ op: "updateVariables", dashboard: selected, variables: { [name]: input.value } });
             if (current === serial) { lastSnapshot = null; refresh(); }
           } catch (error) { if (current === serial) status.textContent = error.message; }
         });
-        controls.push(h("label", {}, `${variable.spec.name} `, input));
+        controls.push(h("label", {}, `${name} `, input));
       }
       const range = h("select", { "aria-label": "Simulation time range" });
       for (const [value, label] of [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"]]) {
@@ -292,9 +286,9 @@ export function dashboardOverlay({ h, doc, host, map = host, bar, request, befor
       const dashboard = await request({ op: "getDashboard", dashboard: selected });
       if (destroyed || token !== serial || !dialog.open) return;
       const variables = {};
-      for (const variable of dashboard.definition.spec.variables ?? []) {
-        const value = url.searchParams.get(`dashboardVar.${variable.spec.name}`);
-        if (!variable.spec.constant && value !== null && value.length <= 512) variables[variable.spec.name] = value;
+      for (const { name, constant } of dashboard.definition.variables ?? []) {
+        const value = url.searchParams.get(`dashboardVar.${name}`);
+        if (!constant && value !== null && value.length <= 512) variables[name] = value;
       }
       if (Object.keys(variables).length) {
         await request({ op: "updateVariables", dashboard: selected, variables });

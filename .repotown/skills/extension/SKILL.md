@@ -20,14 +20,29 @@ Use the smallest live binding, not the current sample number:
   `{"heading":"Inbox","filter":{"kind":"issue","state":"open"}}` as `view`.
   Reference its contribution ID as `picker` on a HUD `counter` with a
   `label` to show and open the same matches. Avoid duplicate headings.
-- For a dashboard use `dashboards` with a Perses-shaped JSON `view`, and
-  optionally `metrics` to collect bounded simulation-time samples. Inspect
-  `repotown-ui` with `what: "dashboards"`, `"dashboardMetrics"` or
-  `"dashboardSnapshot"` and a namespaced `ref` as appropriate. For snapshot
-  rows, request `offset: nextOffset` until `nextOffset` is null. Check the
-  simulation, state and definition revisions before combining pages. Follow the
-  dashboard subset, SQL limits and full example in
-  `skills/repotown/references/contributes.md` and `spec/dashboard-spike.md`.
+- For `dashboards` use a TownSignal `view`, for example
+  `{"apiVersion":"repotown.dev/v1alpha2","title":"Triage","panels":[{"id":"open","title":"Open PRs","type":"stat","targets":[{"refId":"A","rawSql":"SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'"}]}]}`.
+  Keep panel IDs stable and use array order for display. Omit grid positions,
+  datasources and Grafana macros. RepoTown SQL reads tables such as `pulls`,
+  `issues` and `runs`; PRs and issues have `title` and `state`, PRs have
+  `health`, and runs have `status`. A `stat` selects one numeric `value`.
+  In a `table`, set `options.columns` to exactly the display columns in
+  order, each with a SQL column `name` and a `label`. Row queries may
+  implicitly return `id`; selecting only the desired fields is not enough
+  to hide it. Include sort columns in `SELECT`.
+  An editable filter is a view `variables` entry like
+  `{"name":"state","value":"open"}` with a SQL predicate `state = :state`.
+  For historical `timeseries`, pair the panel with a `metrics` contribution:
+  its `view` has `query` (one scalar aggregate), `interval` (simulation
+  seconds) and `capacity` (retained samples). Select `time, value` from
+  `observations` with `metric = 'EXTENSION:METRIC' AND time >= :range_start
+  AND time <= :range_end ORDER BY time`. Use the approved extension ID or
+  `clover.planetarium` for a new extension, and the metric contribution ID.
+  Set the dashboard `duration` for the requested window (e.g. `"5m"`).
+  The first UI read is enough to start authoring with this recipe; look up
+  `what: "dashboards"` only if schema discovery is needed. To check a
+  `dashboardSnapshot` after installation, use the namespaced dashboard `ref`
+  and follow `nextOffset`, comparing revisions across pages.
   Correct schema and SQL errors, preserve unrelated entries and stable IDs,
   and ask the player to approve the proposal. Verify the evaluated snapshot
   after installation or reload; do not assume history is replay-deterministic.

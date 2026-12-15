@@ -9,90 +9,78 @@ import { normalize } from "../src/engine/model.js";
 import { defineGame } from "../src/engine/world.js";
 
 const dashboard = () => ({
-  apiVersion: "repotown.dev/v1alpha1",
-  kind: "Dashboard",
-  metadata: { name: "community" },
-  spec: {
-    display: { name: "Community", description: "Current repository activity" },
-    panels: {
-      pulls: {
-        kind: "Panel",
-        spec: {
-          display: { name: "Open pull requests" },
-          plugin: { kind: "Stat", spec: { unit: "pulls", decimals: 0 } },
-          queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery",
-            spec: { id: "count", query: "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" } } } }],
-        },
-      },
-    },
-    layouts: [{ kind: "Grid", spec: { items: [
-      { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } },
-    ] } }],
-  },
+  apiVersion: "repotown.dev/v1alpha2",
+  title: "Community", description: "Current repository activity",
+  panels: [{
+    id: "pulls", title: "Open pull requests", type: "stat", options: { unit: "pulls", decimals: 0 },
+    targets: [{ refId: "count", rawSql: "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" }],
+  }],
 });
 
-test("worker dashboard validation compiles the Perses-shaped SQL queries", () => {
+test("worker dashboard validation compiles TownSignal SQL targets", () => {
   const runtime = createAnalytics(), definition = dashboard();
   const result = runtime.dispatch({ op: "validateDashboard", definition });
   assert.ok("queries" in result && Array.isArray(result.queries));
   assert.equal(result.queries[0].panel, "pulls");
   assert.deepEqual(result.queries[0].dependencies, ["pulls"]);
   assert.match(result.queries[0].ghql, /pulls\(where:/);
-  definition.spec.display.name = "Changed";
-  assert.equal(result.definition.spec.display.name, "Community");
+  definition.title = "Changed";
+  assert.equal(result.definition.title, "Community");
 });
 
-test("dashboard validation reports actionable schema, query and layout errors", () => {
+test("dashboard validation reports actionable panel, target and option errors", () => {
   const runtime = createAnalytics();
   const validate = definition => runtime.dispatch({ op: "validateDashboard", definition });
   const wrongVersion = dashboard();
-  wrongVersion.apiVersion = "repotown.dev/v2";
-  assert.throws(() => validate(wrongVersion), /dashboard.apiVersion: expected repotown.dev\/v1alpha1/);
+  wrongVersion.apiVersion = "repotown.dev/v1alpha1";
+  assert.throws(() => validate(wrongVersion), /dashboard.apiVersion: expected repotown.dev\/v1alpha2/);
+  assert.throws(() => validate({ ...dashboard(), layouts: [] }), /unknown property layouts/);
+  assert.throws(() => validate({ ...dashboard(), panels: { pulls: dashboard().panels[0] } }), /panels: expected array/);
   const unknown = dashboard();
-  unknown.spec.panels.pulls.spec.plugin.spec["script"] = "run()";
-  assert.throws(() => validate(unknown), /plugin.spec: unknown property script/);
+  unknown.panels[0].options["script"] = "run()";
+  assert.throws(() => validate(unknown), /options: unknown property script/);
   const badQuery = dashboard();
-  badQuery.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
-  assert.throws(() => validate(badQuery), /queries\[0\].*query: query syntax error/);
-  const invalidRef = dashboard();
-  invalidRef.spec.layouts[0].spec.items[0].content.$ref = "#/spec/panels/missing";
-  assert.throws(() => validate(invalidRef), /unknown panel missing/);
+  badQuery.panels[0].targets[0].rawSql = "DELETE FROM pulls";
+  assert.throws(() => validate(badQuery), /targets\[0\].rawSql: query syntax error/);
+  const duplicatePanel = dashboard();
+  duplicatePanel.panels.push(duplicatePanel.panels[0]);
+  assert.throws(() => validate(duplicatePanel), /panels\[1\].id: duplicate panel pulls/);
   const duplicate = dashboard();
-  duplicate.spec.panels.pulls.spec.queries.push(duplicate.spec.panels.pulls.spec.queries[0]);
-  assert.throws(() => validate(duplicate), /duplicate query count/);
+  duplicate.panels[0].targets.push(duplicate.panels[0].targets[0]);
+  assert.throws(() => validate(duplicate), /targets\[1\].refId: duplicate target count/);
   const sparse = dashboard();
-  sparse.spec.panels.pulls.spec.queries.length = 2;
-  assert.throws(() => validate(sparse), /queries\[1\]: missing array item/);
-  const outside = dashboard();
-  outside.spec.layouts[0].spec.items[0].x = 10;
-  assert.throws(() => validate(outside), /exceeds the 12-column grid/);
+  sparse.panels[0].targets.length = 2;
+  assert.throws(() => validate(sparse), /targets\[1\]: missing array item/);
+  const oversized = dashboard();
+  oversized.panels.length = 33;
+  assert.throws(() => validate(oversized), /panels: invalid number of items/);
   const wrongKind = dashboard();
-  wrongKind.spec.panels.pulls.spec.plugin.spec["timeField"] = "time";
-  assert.throws(() => validate(wrongKind), /timeField: requires TimeSeriesChart/);
-  delete wrongKind.spec.panels.pulls.spec.plugin.spec["timeField"];
-  wrongKind.spec.panels.pulls.spec.plugin.spec["transform"] = "rate";
-  assert.throws(() => validate(wrongKind), /transform: requires TimeSeriesChart/);
+  wrongKind.panels[0].options["timeField"] = "time";
+  assert.throws(() => validate(wrongKind), /timeField: requires timeseries/);
+  delete wrongKind.panels[0].options["timeField"];
+  wrongKind.panels[0].options["transform"] = "rate";
+  assert.throws(() => validate(wrongKind), /transform: requires timeseries/);
   const duplicateColumns = dashboard();
-  duplicateColumns.spec.panels.pulls.spec.plugin.kind = "Table";
-  duplicateColumns.spec.panels.pulls.spec.plugin.spec["columns"] = [{ name: "value", label: "Value" }, { name: "value", label: "Other" }];
+  duplicateColumns.panels[0].type = "table";
+  duplicateColumns.panels[0].options["columns"] = [{ name: "value", label: "Value" }, { name: "value", label: "Other" }];
   assert.throws(() => validate(duplicateColumns), /duplicate column/);
 });
 
 test("panel field bindings are checked before committing replacement or approving Clover proposals", async () => {
   const runtime = createAnalytics();
   const first = runtime.dispatch({ op: "installDashboard", dashboard: "town:community", definition: dashboard() });
-  for (const [kind, spec, sql, missing] of [
-    ["Stat", {}, "SELECT COUNT(*) AS n FROM pulls", "value"],
-    ["Stat", { valueField: "n" }, "SELECT COUNT(*) AS value FROM pulls", "n"],
-    ["TimeSeriesChart", {}, "SELECT value FROM observations", "time"],
-    ["TimeSeriesChart", { seriesField: "metric" }, "SELECT time, value FROM observations", "metric"],
-    ["Table", { columns: [{ name: "state", label: "State" }] }, "SELECT title FROM pulls", "state"],
+  for (const [type, options, sql, missing] of [
+    ["stat", {}, "SELECT COUNT(*) AS n FROM pulls", "value"],
+    ["stat", { valueField: "n" }, "SELECT COUNT(*) AS value FROM pulls", "n"],
+    ["timeseries", {}, "SELECT value FROM observations", "time"],
+    ["timeseries", { seriesField: "metric" }, "SELECT time, value FROM observations", "metric"],
+    ["table", { columns: [{ name: "state", label: "State" }] }, "SELECT title FROM pulls", "state"],
   ]) {
-    const definition = dashboard(), panel = definition.spec.panels.pulls.spec;
-    Object.assign(panel.plugin, { kind, spec });
-    panel.queries[0].spec.plugin.spec.query = String(sql);
+    const definition = dashboard(), panel = definition.panels[0];
+    Object.assign(panel, { type, options });
+    panel.targets[0].rawSql = String(sql);
     const entries = [{ id: "community", definition }];
-    const error = new RegExp(`panels.pulls.*queries\\[0\\].*requires column ${missing} `);
+    const error = new RegExp(`panels\\[0\\].targets\\[0\\].rawSql: .*requires column ${missing} `);
     assert.throws(() => runtime.dispatch({ op: "replaceExtension", extension: "town", dashboards: entries }), error);
     await assert.rejects(validateDashboards("town", entries), error);
   }
@@ -100,22 +88,40 @@ test("panel field bindings are checked before committing replacement or approvin
   assert.equal(retained["definitionRevision"], first["definitionRevision"]);
 });
 
+test("reordering panels preserves lookup by id and scopes target refs to each panel", () => {
+  const runtime = createAnalytics(), definition = dashboard();
+  definition.panels[0].targets[0].refId = "A";
+  definition.panels.push({ id: "people", title: "People", type: "stat", options: { unit: "people", decimals: 0 },
+    targets: [{ refId: "A", rawSql: "SELECT COUNT(*) AS value FROM people" }] });
+  const install = () => runtime.dispatch({ op: "installDashboard", dashboard: "town:overview", definition });
+  install();
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: { pulls: [], people: [{ id: "a" }] } });
+  definition.panels.reverse();
+  install();
+  const snapshot = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "town:overview" });
+  assert.ok("panels" in snapshot);
+  assert.deepEqual(snapshot.panels.map(p => p.id), ["people", "pulls"]);
+  assert.deepEqual(snapshot.results.map(r => [r.id, r.unit, r.rows[0].value]), [["A", "people", 1], ["A", "pulls", 0]]);
+  const inspected = runtime.dispatch({ op: "getPanel", dashboard: "town:overview", panel: "pulls" });
+  assert.deepEqual(inspected["definition"], definition.panels[1]);
+});
+
 test("dashboards may choose which side of the town they dock to", () => {
   const runtime = createAnalytics();
   const docked = dashboard();
-  docked.spec.dock = "left";
+  docked.dock = "left";
   runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition: docked });
   runtime.dispatch({ op: "installDashboard", dashboard: "sample:default", definition: dashboard() });
   assert.deepEqual(runtime.dispatch({ op: "listDashboards" }).dashboards.map(item => [item.id, item.dock]),
     [["sample:community", "left"], ["sample:default", null]]);
   const invalid = dashboard();
-  invalid.spec.dock = "top";
+  invalid.dock = "top";
   assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: invalid }), /dock/);
 });
 
 test("dashboard reload is atomic and snapshots share query results with subscribers", () => {
   const runtime = createAnalytics();
-  const definition = dashboard(), sql = definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query;
+  const definition = dashboard(), sql = definition.panels[0].targets[0].rawSql;
   const first = runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
   assert.ok("definitionRevision" in first);
   const listing = runtime.dispatch({ op: "listDashboards" });
@@ -123,8 +129,9 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.equal(listing.dashboards[0].name, "Community");
   assert.equal(listing.dashboards[0].extension, "sample");
   assert.equal(listing.dashboards[0].contribution, "community");
-  assert.deepEqual(listing.schemaVersions, ["repotown.dev/v1alpha1"]);
-  assert.deepEqual(listing.visualizations, ["Stat", "TimeSeriesChart", "Table"]);
+  assert.equal(listing.language, "TownSignal");
+  assert.deepEqual(listing.schemaVersions, ["repotown.dev/v1alpha2"]);
+  assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table"]);
   const panel = runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "pulls" });
   assert.ok("panel" in panel && "queries" in panel);
   assert.equal(panel.queries[0].sql, sql);
@@ -148,12 +155,12 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.ok("results" in other);
   assert.deepEqual(other.results[0].rows, initial.results[0].rows);
   const invalid = dashboard();
-  invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+  invalid.panels[0].targets[0].rawSql = "DELETE FROM pulls";
   assert.throws(() => runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition: invalid }), /query syntax error/);
   const retained = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:community" });
   assert.ok("definitionRevision" in retained);
   assert.equal(retained.definitionRevision, first.definitionRevision);
-  definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "SELECT COUNT(*) AS value FROM pulls";
+  definition.panels[0].targets[0].rawSql = "SELECT COUNT(*) AS value FROM pulls";
   const second = runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
   assert.ok("definitionRevision" in second);
   assert.ok(second.definitionRevision > first.definitionRevision);
@@ -186,11 +193,11 @@ test("dashboard snapshots retain the simulation revision across inspection trans
 
 test("dashboard text variables bind SQL safely and survive compatible reloads", () => {
   const runtime = createAnalytics(), definition = dashboard();
-  definition.spec["variables"] = [
-    { kind: "TextVariable", spec: { name: "state", value: "open" } },
-    { kind: "TextVariable", spec: { name: "fixed", value: "yes", constant: true } },
+  definition["variables"] = [
+    { name: "state", value: "open" },
+    { name: "fixed", value: "yes", constant: true },
   ];
-  definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "SELECT COUNT(*) AS value FROM pulls WHERE state = :state";
+  definition.panels[0].targets[0].rawSql = "SELECT COUNT(*) AS value FROM pulls WHERE state = :state";
   runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
   runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: {
     pulls: [{ id: "p", state: "open" }, { id: "q", state: "closed" }, { id: "r", state: "closed" }],
@@ -210,8 +217,9 @@ test("dashboard text variables bind SQL safely and survive compatible reloads", 
 
 test("dashboard time ranges bind simulation-time windows and expire old observations", () => {
   const runtime = createAnalytics(), definition = dashboard();
-  definition.spec["duration"] = "5s";
-  definition.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query =
+  definition["duration"] = "5s";
+  definition.panels[0].type = "timeseries";
+  definition.panels[0].targets[0].rawSql =
     "SELECT time, value FROM observations WHERE metric = 'pulls' AND time >= :range_start AND time <= :range_end ORDER BY time";
   runtime.dispatch({ op: "registerMetric", metric: "pulls", sql: "SELECT COUNT(*) AS n FROM pulls", interval: 5, capacity: 10 });
   runtime.dispatch({ op: "installDashboard", dashboard: "sample:community", definition });
@@ -241,9 +249,9 @@ test("dashboard time ranges bind simulation-time windows and expire old observat
 
 test("Clover pages large snapshots by UTF-8 bytes without losing evaluated rows", () => {
   const runtime = createAnalytics(), definition = dashboard();
-  const panel = definition.spec.panels.pulls.spec;
-  panel.plugin.kind = "Table";
-  panel.queries[0].spec.plugin.spec.query = "SELECT title FROM pulls ORDER BY id";
+  const panel = definition.panels[0];
+  panel.type = "table";
+  panel.targets[0].rawSql = "SELECT title FROM pulls ORDER BY id";
   runtime.dispatch({ op: "installDashboard", dashboard: "town:community", definition });
   const pulls = Array.from({ length: 500 }, (_, i) => ({ id: `p${i}`, title: "界".repeat(900) }));
   runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 7, tables: { pulls } });
@@ -267,7 +275,7 @@ test("extension-wide dashboard replacement is atomic and unloads only its own co
   runtime.dispatch({ op: "replaceExtension", extension: "sample", dashboards: entries });
   runtime.dispatch({ op: "replaceExtension", extension: "other", dashboards: [{ id: "first", definition: dashboard() }] });
   const invalid = dashboard();
-  invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+  invalid.panels[0].targets[0].rawSql = "DELETE FROM pulls";
   assert.throws(() => runtime.dispatch({ op: "replaceExtension", extension: "sample", dashboards: [
     { id: "first", definition: dashboard() }, { id: "second", definition: invalid },
   ] }), /query syntax error/);
@@ -288,13 +296,13 @@ test("dashboard contributions use extension identifiers and worker validation", 
   await validateDashboards(manifest.id, checked.dashboards);
   assert.throws(() => validate({ ...manifest, contributes: [entry, entry] }, new Set()), /duplicate contribution/);
   const invalid = dashboard();
-  invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+  invalid.panels[0].targets[0].rawSql = "DELETE FROM pulls";
   await assert.rejects(validateDashboards(manifest.id, [{ id: "community", definition: invalid }]), /query syntax error/);
 });
 
 test("Clover proposal validates dashboard definitions before player review", () => {
   const invalid = dashboard();
-  invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+  invalid.panels[0].targets[0].rawSql = "DELETE FROM pulls";
   const request = definition => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
     params: { name: "propose_extension", arguments: { contributes: [{ id: "community", point: "dashboards", view: definition }] } } }) + "\n";
   const run = definition => JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], {

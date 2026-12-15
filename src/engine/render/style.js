@@ -55,10 +55,9 @@ const CSS = `
 .ccity-dashboard :is(select,input){width:100%;min-height:24px;max-width:none;padding:2px 6px;color:var(--_cc-fg);background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px;font:12px var(--sans,system-ui,sans-serif);letter-spacing:normal;text-transform:none}
 .ccity-dashboard :is(button,select,input):focus-visible{outline:2px solid var(--_cc-accent);outline-offset:2px}
 .ccity-dashboard>[role=status]{order:9;margin:0;padding:4px 2px 0;color:var(--_cc-muted);font:10px var(--mono,monospace)}
-.ccity-dashboard-layouts>section>h3{padding:4px 2px 2px;color:var(--_cc-muted);font:600 10px/1.4 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase}
-.ccity-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense;gap:6px}
+.ccity-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .ccity-dashboard-card{grid-column:span 2;min-width:0;overflow:auto;padding:8px 10px;background:color-mix(in srgb,var(--_cc-bg) 72%,transparent);border:1px solid var(--_cc-line);border-radius:8px}
-.ccity-dashboard-card[data-kind=Stat]{grid-column:span 1}
+.ccity-dashboard-card[data-kind=stat]{grid-column:span 1}
 .ccity-dashboard-card>h3{font:600 12px/1.35 var(--sans,system-ui,sans-serif)}
 .ccity-dashboard-stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .ccity-dashboard-stats>div{flex:1 1 72px;min-width:0}
