@@ -426,11 +426,11 @@ async function openClover({ env, repo, skills, sources, research }) {
   }
 }
 
-export async function createClover({ cwd, env, repo, checkout = null, multiplayer = false, research = false, open = openClover }) {
+export async function createClover({ cwd, env, repo, checkout = null, multiplayer = false, research = false, open = openClover, chatOnly = false }) {
   const token = randomUUID();
-  const commands = [...sdkCommands.keys()].filter(name => enabledSdkCommand(name, research));
-  const skills = await cloverSkills(cwd);
-  const sources = multiplayer || env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1" ? {} : await cloverSources(cwd);
+  const commands = chatOnly ? [] : [...sdkCommands.keys()].filter(name => enabledSdkCommand(name, research));
+  const skills = chatOnly ? new Map() : await cloverSkills(cwd);
+  const sources = chatOnly || multiplayer || env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1" ? {} : await cloverSources(cwd);
   const chats = new Map();
   async function drop(id) {
     const chat = chats.get(id);
@@ -450,7 +450,7 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
       const reply = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
       const denied = localAccessError(req, token);
       if (denied) return reply(denied.status, { error: denied.error });
-      if (req.method === "GET") return reply(200, { repo, skills: [...skills.keys()].sort(), commands });
+      if (req.method === "GET") return reply(200, { repo, skills: [...skills.keys()].sort(), commands, ...(chatOnly && { chatOnly }) });
       if (req.method !== "POST") return reply(405, { error: "GET or POST required" });
       const body = await readBody(req, 2 * 1024 * 1024);
       if (body?.extensions != null) {

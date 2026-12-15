@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Clover search.** Removed free-form `/clover` search and its on-device
+model. Type part of a saved search and select a suggestion, or choose **+**
+to browse all searches. Copilot chat and optional dictation cleanup are
+unchanged.
+
 **Simulation creation limit.** The 200-item limit on simulation-created
 issues, pull requests and queued work now counts only items that are still
 open or queued, so long-running towns keep working after 200 merges. Saved

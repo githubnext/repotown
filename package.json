@@ -27,6 +27,7 @@
   "devDependencies": {
     "@eslint/js": "9.39.2",
     "@github/copilot-sdk": "1.0.34",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "24.19.4",
     "eslint": "9.39.2",
     "globals": "17.3.0",

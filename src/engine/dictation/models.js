@@ -1,7 +1,6 @@
 import { elements } from "../dom.js";
 
-// One local model service per document, shared by dictation, text cleanup and Clover's /clover skill: a single
-// worker, cache check, consent dialog and download. Speech uses Whisper; cleanup and commands share Qwen.
+// Dictation and text cleanup share one worker and download dialog per document.
 const CSS = `
 .ccity-with-mic:read-write{min-width:0;padding-right:38px!important}
 .ccity-mic[popover]{position:fixed;inset:auto;margin:0;padding:0;border:none;overflow:visible;background:none;color:var(--city-fg,var(--ui-hi,#f0f6fc));font:13px var(--sans,system-ui,sans-serif)}
@@ -21,9 +20,7 @@ const SIZES = {
   speech: "Whisper needs about 80 to 210 MB",
   qwen: "Qwen needs about 490 to 800 MB",
 };
-const HEADINGS = { speech: "Download dictation?", cleanup: "Download text cleanup?", commands: "Download Clover search?" };
-// Cleanup and commands may use different Qwen precisions, so each tracks its own files.
-const weights = model => model;
+const HEADINGS = { speech: "Download dictation?", cleanup: "Download text cleanup?" };
 const services = new WeakMap();
 
 /** Adds the microphone and model download dialog styles once per document. */
@@ -104,12 +101,10 @@ function createService(doc) {
     setup = null;
     if (dialog.open) dialog.close();
     dialog.remove();
-    if (!current) return;
-    if (ok) current.hooks.ready?.(true);
-    else current.hooks.cancelled?.();
+    if (ok) current?.hooks.ready?.(true);
   }
   cancel.onclick = () => {
-    if (setup && !prepared.has(weights(setup.model))) reset();
+    if (setup && !prepared.has(setup.model)) reset();
     finishSetup(false);
   };
   download.onclick = () => {
@@ -124,38 +119,38 @@ function createService(doc) {
         cancel.textContent = "Close";
         return;
       }
-      prepared.add(weights(model));
+      prepared.add(model);
       finishSetup(true);
     });
   };
   dialog.addEventListener("close", () => {
     if (!setup) return;
-    if (!prepared.has(weights(setup.model))) reset();
+    if (!prepared.has(setup.model)) reset();
     finishSetup(false);
   });
 
   return {
     /** Whether the model is known to be on this device for this session. */
-    ready: model => prepared.has(weights(model)),
+    ready: model => prepared.has(model),
     post,
     /**
      * Makes `model` available: checks storage, then asks before downloading. Hooks: `container()` for the dialog,
-     * `instructions`, `missing()` returning false to skip the dialog, `ready(downloaded)`, `cancelled()`,
-     * `error(message)` and `status(text)`.
+     * `instructions`, `missing()` returning false to skip the dialog, `ready(downloaded)`, `error(message)`
+     * and `status(text)`.
      */
     setup(model, hooks) {
-      if (prepared.has(weights(model))) return hooks.ready?.(false);
+      if (prepared.has(model)) return hooks.ready?.(false);
       post({ action: "check", model }, data => {
         if (data.error) return hooks.error?.(data.error);
-        if (data.cancelled) return hooks.cancelled?.();
+        if (data.cancelled) return;
         if (data.cached) {
-          prepared.add(weights(model));
+          prepared.add(model);
           return hooks.ready?.(false);
         }
         if (hooks.missing?.() === false) return;
         if (setup) finishSetup(false);
         setup = { model, hooks };
-        heading.textContent = HEADINGS[model] || HEADINGS.cleanup;
+        heading.textContent = HEADINGS[model];
         dialog.setAttribute("aria-label", heading.textContent);
         size.textContent = `${SIZES[model === "speech" ? "speech" : "qwen"]} from Hugging Face, plus the inference runtime from jsDelivr.`;
         privacy.textContent = model === "speech"

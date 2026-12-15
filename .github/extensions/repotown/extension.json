@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "repotown",
+      "displayName": "RepoTown",
+      "icon": "repotown.png",
+      "description": "Start the local RepoTown game and open it in a canvas with live MCP diagnostics.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "diagnostics": {
+            "type": "boolean",
+            "description": "Log canvas loading milestones to the extension log."
+          }
+        }
+      },
+      "actions": [
+        {
+          "name": "close_view",
+          "description": "Close this RepoTown view so it can be reopened in a fresh renderer."
+        }
+      ]
+    }
+  ]
+}

@@ -7,13 +7,10 @@ import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef, resolveRef, urlOf } from "./refs.js";
 import { stackBlockerReason } from "./model.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
-import { townGuide } from "./guide.js";
-import { asksForChange } from "./commands.js";
 import { matchesSearch } from "./ui/action-browser.js";
 import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
 
-const GUIDE = "/clover", GUIDE_SKILL = "Search GitHub activity in this town: failing checks, open PRs, workflows, and more.";
-const SEARCH_STARTERS = ["show", "find", "list", "open", "failing", "blocked", "merged", "visit"];
+const GUIDE = "/clover", GUIDE_DESCRIPTION = "Choose a saved search or use + to browse all saved searches and actions.";
 const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 const levelCommand = /^\/(levels|level)(?:\s+(.+))?$/;
@@ -94,10 +91,10 @@ export function parseCloverMessage(text, format = true) {
   });
 }
 
-// Without a key (no Copilot SDK connection), Clover still offers local commands such as Town Guide.
+// Without a Copilot connection, Clover still offers local commands and saved searches.
 export async function cloverConsole(viewer, key, footer) {
   const headers = { Authorization: `Bearer ${key}` };
-  let catalog = { repo: viewer.model.repo || viewer.model.name, skills: [], commands: [] };
+  let catalog = { repo: viewer.model.repo || viewer.model.name, skills: [], commands: [], chatOnly: false };
   if (key) {
     const response = await fetch("/.repotown/clover", { headers, mode: "same-origin", redirect: "error" });
     catalog = await response.json();
@@ -112,18 +109,18 @@ export async function cloverConsole(viewer, key, footer) {
   const skills = catalog.skills.map(name => `/${name}`);
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
-  const guideHelp = `${GUIDE}: ${GUIDE_SKILL} Try “${GUIDE} show me the PR with failing checks”.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
+  const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
   const builtins = new Map([
     ["/help", key
-      ? `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
+      ? `${catalog.chatOnly ? "Ask me about this simulated town. Try “Which PRs need review?”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
       : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · /controls for shortcuts · /skills for commands and skills`],
     ["/controls", controls(win)],
     ["/skills", [
-      `On-device skill: ${GUIDE} ${GUIDE_SKILL}`,
+      `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
-      key && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
+      sdk.length && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
-      key && !skills.length && "No local skills yet. Add .repotown/skills/<name>/SKILL.md and restart the server.",
+      key && !catalog.chatOnly && !skills.length && "No local skills yet. Add .repotown/skills/<name>/SKILL.md and restart the server.",
       `Type a command or skill followed by your request, then press ${enter}.`,
     ].filter(Boolean).join("\n")],
   ]);
@@ -145,7 +142,7 @@ export async function cloverConsole(viewer, key, footer) {
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
   const proposal = h("section", { class: "clover-plan", hidden: true, "aria-label": "Create Agent Session", "aria-live": "polite" });
-  const placeholder = key ? "Ask Clover or type / for skills…" : `Type ${GUIDE} to search this town…`;
+  const placeholder = key ? "Ask Clover or type / for skills…" : "Find a saved search or type / for commands…";
   const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover", placeholder });
   const icon = name => octiconSvg(host.ownerDocument, OCTICONS[name], "currentColor");
   const send = h("button", { type: "submit", "aria-label": "Send", title: `Send (${enter})` }, icon("arrow-right"));
@@ -158,10 +155,8 @@ export async function cloverConsole(viewer, key, footer) {
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
-  let chatId, cursor, draft, matches = [], completion = -1, busy = false, guiding = false;
+  let chatId, cursor, draft, matches = [], completion = -1, busy = false;
   let selectedSearch;
-  const guide = townGuide(host, text => { if (busy) thinking.lastChild.textContent = text; });
-  let thinking = null;
   const messages = new WeakMap();
 
   function renderPart(part) {
@@ -286,21 +281,16 @@ export async function cloverConsole(viewer, key, footer) {
       suggestions.replaceChildren();
       return;
     }
-    const searching = !slash && (explicit || guiding || !key);
-    const words = slash ? commands : searching ? SEARCH_STARTERS : [];
-    const searches = searching ? viewer.ui.searches : [];
-    const choices = words.map(word => ({ word, search: null }));
+    const searches = !slash && (explicit || !key) ? viewer.ui.searches : [];
+    const choices = slash ? commands.map(word => ({ word, search: null })) : [];
     for (const search of searches) {
       const heading = search.heading.toLowerCase();
-      const duplicate = words.includes(heading) || searches.some(s => s !== search && s.heading.toLowerCase() === heading);
+      const duplicate = searches.some(s => s !== search && s.heading.toLowerCase() === heading);
       choices.push({ word: duplicate ? `${search.heading} (${search.id})` : search.heading, search });
     }
     matches = choices.filter(({ word, search }) => word.toLowerCase().startsWith(prefix) ||
-      (search && prefix.length >= 2 && matchesSearch(search, prefix))).map(({ word, search }) => {
-      // A contributed heading that starts with "/" is still a search, not a command.
-      const addGuide = !slash && (explicit || !guiding || word.startsWith("/"));
-      return { word, search, value: addGuide ? `${GUIDE} ${word}` : word };
-    });
+      (search && prefix.length >= 2 && matchesSearch(search, prefix))).map(({ word, search }) =>
+      ({ word, search, value: search ? `${GUIDE} ${word}` : word }));
     suggestions.replaceChildren(...matches.map(match => h("button", { type: "button", onclick: () => choose(match) }, match.word)));
   }
   function open(prefix = "") {
@@ -328,16 +318,12 @@ export async function cloverConsole(viewer, key, footer) {
   if (key) planetariums.edit = id => {
     if (busy) { message("Clover", "Wait for Clover to finish."); return; }
     tileId = id;
-    guiding = false;
     open(`Update the Planetarium extension ${id}: `);
   };
   footer.prepend(toggle);
   trackClover(viewer, () => ({
     open: !form.hidden, busy, proposal: proposal.hidden ? null : proposal.getAttribute("aria-label"),
-    items: Array.from(log.children, row => {
-      const { who, text } = messages.get(row);
-      return { who, text: row === thinking ? row.lastChild.textContent : text };
-    }),
+    items: Array.from(log.children, row => ({ ...messages.get(row) })),
   }));
   function tileComparison(tiles) {
     const preview = h("div", { class: "clover-tiles" });
@@ -471,30 +457,6 @@ export async function cloverConsole(viewer, key, footer) {
     } else return;
     event.preventDefault();
   };
-  // The /clover skill: a local model picks one of the viewer's searches or places; the viewer validates and runs it.
-  async function navigate(text, request) {
-    message("You", text);
-    thinking = message("Clover", request ? "Thinking…" : "Checking the local model…", false);
-    busy = send.disabled = true;
-    try {
-      if (!request) {
-        if (await guide.prepare()) message("Clover", `Ready. ${GUIDE_SKILL} It runs on this device.`);
-        else message("Clover", `Download cancelled. Type ${GUIDE} to try again.`);
-        return;
-      }
-      const action = await guide.choose(request, viewer.guideActions());
-      if (action === undefined) message("Clover", `Download cancelled. Type ${GUIDE} to try again.`);
-      else if (!action || !viewer.guide(action.id)) message("Clover", asksForChange(request)
-        ? "I can only find things in town, not change them. Try a search such as failing checks."
-        : "I couldn’t match that to anything in town. Try a number, a name or a state such as failing.");
-      else message("Clover", action.label);
-    } catch (error) {
-      message("Clover", error.message);
-    } finally {
-      thinking.remove();
-      busy = send.disabled = false;
-    }
-  }
   form.onsubmit = async event => {
     event.preventDefault();
     const text = input.value.trim();
@@ -508,15 +470,12 @@ export async function cloverConsole(viewer, key, footer) {
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;
     const lesson = levelCommand.exec(text);
     if (lesson) {
-      guiding = false;
       message("You", text);
       try { message("Clover", describeLesson(viewer.debugId, lesson[1], lesson[2])); }
       catch (error) { message("Clover", `${error.message}. Try /levels.`); }
       return;
     }
     const request = guideRequest(text);
-    if (request !== null) guiding = true;
-    else if (text.startsWith("/")) guiding = false;
     if (search) {
       message("You", text);
       const action = viewer.ui.searches.includes(search) && viewer.guide(`list:${search.id}`);
@@ -525,7 +484,11 @@ export async function cloverConsole(viewer, key, footer) {
     }
     const question = blockerQuestion.exec(request ?? text);
     if (question) return explainPull(text, question[1] ?? question[2]);
-    if (request !== null || (guiding && !text.startsWith("/"))) return navigate(text, request ?? text);
+    if (request !== null) {
+      message("You", text);
+      message("Clover", guideHelp);
+      return;
+    }
     if (!key) {
       message("You", text);
       message("Clover", `Chat about GitHub needs the local preview with the Copilot SDK. ${guideHelp}`);

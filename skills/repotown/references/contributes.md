@@ -1156,8 +1156,8 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   row stays disabled while there are no matches.
 - **Make the search findable:** put `"aliases":["inbox","needs review"]`
   alongside `heading`. Use **Clover → Browse** to find an installed search
-  even when it has zero matches. Aliases help both autocomplete and `/clover`
-  Town Guide ranking; they do not create slash commands.
+  even when it has zero matches. Aliases help Browse and `/clover` autocomplete;
+  they do not create slash commands.
 - **Find town residents:** reuse `people` for selectable people or `agents`
   for running agents first. The latter reads **Agentic workflows** until
   the town has a lab, then **Agents**. Both work with counters and map layers.

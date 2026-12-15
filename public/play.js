@@ -24,6 +24,7 @@ window.citySim = citySim;
   const requestedLevel = () => fragment().get("level") ?? params.get("level");
   const practice = params.has("practice");
   const minimal = practice && window !== window.parent && params.has("minimal");
+  let reportCanvasLoad = null;
   document.querySelector("main").classList.toggle("minimal", minimal);
   let stageVisible = true;
   if (practice && window !== window.parent) {
@@ -83,6 +84,7 @@ window.citySim = citySim;
   source.rel = "noopener noreferrer";
   if (revision) source.title = `Open RepoTown commit ${revision} on GitHub`;
   function failed(error) {
+    reportCanvasLoad?.("startup-error");
     startupError = error;
     const missing = error instanceof MissingLevelError;
     const failure = document.getElementById("startup-error");
@@ -160,6 +162,27 @@ window.citySim = citySim;
     }
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks"), replayKey = !generated && localKey("replay");
+    const canvasKey = localKey("copilot-canvas");
+    if (canvasKey) {
+      const bridge = import("./engine/modules/copilot-canvas.js");
+      if (params.get("canvas-diagnostics") === "1") {
+        let failures = 0;
+        reportCanvasLoad = event => {
+          bridge.then(({ reportLoadEvent }) => reportLoadEvent(canvasKey, event))
+            .catch(error => console.warn("RepoTown: could not report canvas load event", error));
+        };
+        const visibility = () => reportCanvasLoad(document.hidden ? "hidden" : "visible");
+        window.addEventListener("error", () => { if (failures++ < 3) reportCanvasLoad("script-error"); });
+        window.addEventListener("unhandledrejection", () => { if (failures++ < 3) reportCanvasLoad("unhandled-rejection"); });
+        document.addEventListener("visibilitychange", visibility);
+        reportCanvasLoad("script-started");
+        visibility();
+      }
+      bridge.then(({ connect }) => connect(canvasKey)).catch(error => {
+        reportCanvasLoad?.("bridge-error");
+        console.warn("RepoTown: Copilot diagnostics disconnected", error);
+      });
+    }
     const playbookLibrary = libraryKey ? fetch("/.repotown/playbooks", {
       mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${libraryKey}` },
     }).then(async response => {
@@ -453,6 +476,10 @@ window.citySim = citySim;
     }
     const worldSession = generated ? await openWorld(generated, practice) : null;
     function controls(viewer) {
+      if (reportCanvasLoad) {
+        reportCanvasLoad("viewer-mounted");
+        requestAnimationFrame(() => reportCanvasLoad("first-frame"));
+      }
       worldSession?.start(viewer.world);
       if (admission) {
         document.querySelector("main").inert = true;

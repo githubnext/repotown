@@ -162,9 +162,11 @@ export function parseCLI(args) {
  *   room?: Parameters<typeof startRoom>[0] & {cert?: string, key?: string},
  *   city?: Parameters<typeof createRealCity>[0], hosted?: Parameters<typeof createHostedAuth>[0],
  *   resolveReplayItem?: (repo: string, item: object) => Promise<{title: string, body: string}>,
+ *   copilotCanvas?: { handle: (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => Promise<boolean>,
+ *     openClover?: Parameters<typeof createClover>[0]["open"] },
  *   multiplayer?: Omit<Parameters<typeof startMultiplayer>[0], "files" | "data"> & {data?: string}}} [options]
  */
-export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, resolveReplayItem, hosted: hostedOptions, copilotSdk, copilotSdkResearch, env: environment = process.env } = {}) {
+export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, resolveReplayItem, hosted: hostedOptions, copilotSdk, copilotSdkResearch, copilotCanvas, env: environment = process.env } = {}) {
   const root = await realpath(fileURLToPath(new URL("../../public/", import.meta.url)));
   try {
     await access(resolve(root, "engine/city.js"));
@@ -175,6 +177,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
   if (copilotSdkResearch && !copilotSdk) throw new Error("--copilot-sdk-research requires --copilot-sdk");
   if (hostedOptions && copilotSdk) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
+  if (copilotCanvas && (hostedOptions || roomOptions || cityOptions || sharedOptions)) throw new Error("The Copilot canvas requires a loopback simulation preview");
   if (hostedOptions && (roomOptions || cityOptions || sharedOptions)) throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
   if (sharedOptions && (roomOptions || cityOptions)) throw new Error("--multiplayer cannot be combined with --room or live city flags");
   if (cityOptions?.tasks && (!roomOptions || cityOptions.mode !== "read")) throw new Error("--city-tasks requires a room and no other city writes");
@@ -205,11 +208,13 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   if (copilotSdk && cityHost && cityHost !== "https://github.com") throw new Error("--copilot-sdk requires GitHub.com");
   // Local extension files and edited agentic workflows belong only in the target repository's checkout.
   const checkout = here && typeof repo === "string" && here.toLowerCase() === repo.toLowerCase() ? git("rev-parse", "--show-toplevel") || null : null;
-  const clover = copilotSdk && await createClover({ cwd, env, checkout,
+  const clover = (copilotSdk || copilotCanvas?.openClover) && await createClover({
+    cwd, env, checkout: copilotCanvas?.openClover ? null : checkout,
     multiplayer: Boolean(sharedOptions || roomOptions),
     repo: parseRepo(repo || "githubnext/repotown"),
     research: copilotSdkResearch,
-    open: typeof copilotSdk === "function" ? copilotSdk : undefined,
+    open: copilotCanvas?.openClover ?? (typeof copilotSdk === "function" ? copilotSdk : undefined),
+    chatOnly: !!copilotCanvas?.openClover,
   });
   // Only connect a room's task API after startRoom has issued the presenter credential.
   const connectCity = () => createRealCity({ env, host: cityHost, compile: ghAwCompiler({ root: checkout, env }), ...cityOptions, room: () => Boolean(live), repo,
@@ -274,6 +279,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     try {
       // DNS rebinding defense: a page on another hostname resolved to 127.0.0.1 still sends its own Host.
       if (!hosts.has((req.headers.host || "").toLowerCase())) throw failure(403, hosted ? "Host must match --hosted-url" : "Host must be a loopback address");
+      if (copilotCanvas && await copilotCanvas.handle(req, res)) return;
       let user;
       if (hosted) {
         if (await hosted.handle(req, res)) return;
@@ -339,6 +345,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
         }
       }
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
+        (copilotCanvas ? '<meta name="repotown-copilot-canvas">' : "") +
         (replayKey && directLoopback(req) ? `<meta name="repotown-replay" content="${REPLAY_PATH}">` : "") +
         (tutorials && directLoopback(req) ? `<meta name="repotown-tutorial" content="${TUTORIAL_PATH}">` : "") +
         (libraryKey && directLoopback(req) ? `<meta name="repotown-playbooks" content="${PLAYBOOKS_PATH}">` : "") +

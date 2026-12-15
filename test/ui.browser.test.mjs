@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 
@@ -1415,7 +1414,7 @@ cityTest("Clover finds words and aliases, and Browse keeps empty searches visibl
     return { out, actions };
   });
   assert.deepEqual(result.out, [[], true, "0 matches", false, "1 match", "waiting", ["Changes awaiting approval"], ["Changes awaiting approval"]]);
-  assert.equal(commandCandidates("show sign off", result.actions)[0]?.id, "list:waiting");
+  assert.equal(result.actions.find(action => action.id === "list:waiting")?.keywords, "sign off");
 });
 
 cityTest("one contextual action follows the picker row, inspector and Clover selection, with keyboard return", async ({ evaluate, send }) => {
@@ -1529,7 +1528,7 @@ cityTest("Clover submits only the selected live search, not an edited or stale c
   }
   for (const [key, message] of result.slice(4, 6)) {
     assert.equal(key, null);
-    assert.match(message, /not change them/);
+    assert.match(message, /Choose a saved search/);
   }
 });
 

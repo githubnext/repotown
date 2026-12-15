@@ -898,41 +898,45 @@ cityTest("Clover can request a filtered level list and inspect the matching desi
   async close() {},
 }) }));
 
-cityTest("Clover completes just the first search word without submitting or loading a model", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(({ document, Worker }) => {
+cityTest("Clover offers saved searches and never starts a model for /clover", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, Worker, town, frames2 }) => {
     const console = document.querySelector(".clover-console");
     const input = console.querySelector("input");
     const words = () => [...console.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
     const type = text => { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); };
-    const tab = shiftKey => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true }));
+    const toggle = () => document.querySelector(".clover-toggle").click();
+    const tab = () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    const submit = async () => {
+      input.form.requestSubmit();
+      await frames2();
+      return { picker: town.viewer.pickingVital(), reply: console.querySelector(".clover-log").lastElementChild.textContent };
+    };
     let posts = 0;
     Worker.prototype.postMessage = () => { posts++; };
-    document.querySelector(".clover-toggle").click();
-    const initial = words();
-    type("s");
-    const starters = words();
-    type("");
-    tab(false);
-    const cleared = [input.value, words()];
-    type("f");
-    tab(false);
-    if (input.value !== "/clover find ") throw Error("Expected the first matching search");
-    type("Fi");
-    console.querySelector(".clover-suggestions button").click();
-    const clicked = [input.value, document.activeElement === input, words()];
+    toggle();
     type("/clo");
-    tab(false);
-    const completed = [input.value, words()];
-    type("/clover f");
-    const filtered = words();
-    tab(true);
-    const reverse = input.value;
-    tab(false);
-    const forward = input.value;
-    type("/clover find blo");
-    return [initial, starters.includes("show"), cleared, clicked, completed, filtered, reverse, forward, input.value, words(), posts];
-  }), [[], true, ["", []], ["/clover find ", true, []], ["/clover ", []], ["find", "failing"],
-    "/clover failing ", "/clover find ", "/clover find blo", [], 0]);
+    tab();
+    const completion = input.value, help = await submit();
+    toggle();
+    type("/clover show me the PR with failing checks");
+    const starters = words(), freeform = await submit();
+    toggle();
+    type("open iss");
+    const searches = words();
+    tab();
+    const selected = await submit();
+    return { completion, help, starters, freeform, searches, selected, posts, dialog: !!document.querySelector(".ccity-download[open]") };
+  });
+  assert.equal(result.completion, "/clover ");
+  assert.deepEqual(result.starters, []);
+  for (const { picker, reply } of [result.help, result.freeform]) {
+    assert.equal(picker, null);
+    assert.match(reply, /Choose a saved search/);
+  }
+  assert.deepEqual(result.searches, ["Open issues"]);
+  assert.equal(result.selected.picker, "issues");
+  assert.equal(result.posts, 0);
+  assert.equal(result.dialog, false);
 });
 
 cityTest("Clover keeps composer actions and suggestions visible on narrow screens", async ({ send, evaluate }) => {
@@ -3057,7 +3061,7 @@ test("two browsers play one shared city without a room", {
     for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await new Promise(r => setTimeout(r, 25));
     return !!document.querySelector(".clover-toggle") && !!sessionStorage.getItem("repotown-clover");
   }));
-  // Joined players get only Clover's on-device skills, never the host's Copilot SDK key.
+  // Joined players get only Clover's local commands, never the host's Copilot SDK key.
   assert.ok(await b(() => !sessionStorage.getItem("repotown-clover")));
   await a(({ town }) => {
     town.viewer.world.setPlanetarium({ id: "local.sky", contributes: [
