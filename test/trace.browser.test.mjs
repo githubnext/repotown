@@ -1,6 +1,102 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+async function mountTeam(window) {
+  const { document, RepoTown } = window;
+  const world = RepoTown.createWorld({
+    name: "octo/team", host: false,
+    people: ["dev", "ops"].map(id => ({ id, avatar: "mona", script: "idle" })),
+  }, { economy: false, seed: 1 }, { playbooks: false });
+  const trace = RepoTown.createTrace(world, { query: "SELECT id FROM people" });
+  world.step();
+  trace.stop();
+  const recording = trace.snapshot();
+  recording.frames[1].npcs[0].x = -10;
+  recording.frames[1].npcs[1].x = 10;
+  const host = document.createElement("div");
+  host.style.cssText = "width:1000px;height:720px";
+  document.body.append(host);
+  window.player = RepoTown.replayTrace(host, recording);
+  await window.player.ready;
+}
+
+cityTest("replay follows walkers, reframes query results and yields to manual zoom", async ({ evaluate }) => {
+  await evaluate(mountTeam);
+  const result = await evaluate(async ({ player, frames2 }) => {
+    try {
+      const v = player.viewer, camera = v.el.querySelector('select[aria-label="Replay camera"]');
+      const choose = value => {
+        camera.value = value;
+        camera.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      choose("npc:dev");
+      await frames2();
+      const first = v.camera();
+      player.seek(1);
+      await frames2();
+      const solo = v.camera();
+      choose("team");
+      await frames2();
+      const team = v.camera(), canvas = v.el.querySelector(".ccity-gl").getBoundingClientRect();
+      const bottom = v.el.querySelector(".ccity-trace").getBoundingClientRect().top - canvas.top;
+      const framed = ["dev", "ops"].every(id => {
+        const p = v.locate(id);
+        return p.x > 10 && p.x < canvas.width - 10 && p.y > 10 && p.y < bottom - 10;
+      });
+      choose("matches");
+      player.configure({ query: "SELECT id FROM people WHERE id = 'ops'" });
+      await frames2();
+      const other = v.camera();
+      player.configure({ query: "SELECT id FROM people WHERE id = 'absent'" });
+      await frames2();
+      const empty = v.camera();
+      player.configure({ query: "SELECT id FROM people" });
+      player.seek(0);
+      await frames2();
+      const back = v.camera();
+      v.zoom(0.8);
+      const manual = v.camera();
+      player.seek(1);
+      await frames2();
+      return { first, solo, team, framed, other, empty, back, manual, after: v.camera(), mode: camera.value };
+    } finally { player.destroy(); }
+  });
+  assert.ok(result.solo.x < result.first.x - 10);
+  assert.ok(result.team.zoom < result.solo.zoom);
+  assert.equal(result.team.yaw, result.first.yaw);
+  assert.ok(result.framed);
+  assert.ok(result.other.x > result.team.x);
+  assert.deepEqual(result.empty, result.other);
+  assert.ok(Math.abs(result.back.x - result.first.x) < 0.01);
+  assert.equal(result.mode, "");
+  assert.deepEqual(result.after, result.manual);
+});
+
+cityTest("playing a trace gently turns toward a spreading team", async ({ evaluate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await evaluate(mountTeam);
+  const result = await evaluate(async ({ player, frames2 }) => {
+    try {
+      const v = player.viewer, camera = v.el.querySelector('select[aria-label="Replay camera"]');
+      camera.value = "team";
+      camera.dispatchEvent(new Event("change"));
+      const before = v.camera();
+      [...v.el.querySelectorAll(".ccity-trace button")].find(b => b.textContent === "Play").click();
+      const start = v.camera();
+      await frames2();
+      const turn = v.camera();
+      await new Promise(resolve => setTimeout(resolve, 650));
+      await frames2();
+      return { before, start, turn, end: v.camera(), position: player.replay.position };
+    } finally { player.destroy(); }
+  });
+  assert.equal(result.position, 1);
+  assert.deepEqual(result.before, result.start);
+  assert.ok(result.turn.yaw <= result.start.yaw);
+  assert.ok(result.end.yaw < result.start.yaw && result.end.yaw >= result.start.yaw - 23);
+  assert.ok(result.end.zoom < result.start.zoom);
+});
+
 cityTest("slice replay scrubs an isolated WebGL city and updates filters and layers", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const world = RepoTown.createWorld({
