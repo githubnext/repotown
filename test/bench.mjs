@@ -1,4 +1,5 @@
 // Opt-in replication benchmark: node --test test/bench.mjs
+// Transaction profiling: skills/repotown/references/city.md#attribute-replication-transactions
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
