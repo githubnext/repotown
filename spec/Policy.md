@@ -330,6 +330,10 @@ Support:
 * Successive halving.
 * Seeded evolution of discrete action preferences and neural grid entries,
   with gradient descent inside each new configuration.
+* Bounded SPSA campaigns with bias-corrected Adam updates in log-scaled
+  hyperparameter space. Use common training and development seeds for both
+  probes; skip incomplete pairs. Freeze the best eligible trial before
+  independent evaluation and never retry based on qualification results.
 * Configurable training budgets.
 * Early elimination of poor candidates.
 

@@ -44,7 +44,8 @@ export function modelCard(study, checkpoint, status = "Trained", selected = fals
   const limitations = ["Simulator evidence only, not a productivity assessment.", "Residual preferences are not probabilities.",
     ...(numerical && numerical.softwareAdapter !== false ? ["No hardware WebGPU qualification."] : []),
     ...(!qualified ? ["Not authorized for deployment."] : []), ...checkpoint.alerts];
-  const selectedFor = !selected ? "Development checkpoint only." : tuning.evolution ?
+  const selectedFor = !selected ? "Development checkpoint only." : tuning.campaign ?
+    `SPSA with Adam on development towns (${tuning.winner.fitness.met}/${design.primary.length} goals met against utility).` : tuning.evolution ?
     `Selected by simulated goal attainment against utility on development towns (${tuning.winner.fitness.met}/${design.primary.length} goals met).` :
     `Best seeded validation ${design.training.objective} among eligible configurations.`;
   const authority = qualified ? design.authority[authorities] ?? 0 : 0;

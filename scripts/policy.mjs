@@ -9,8 +9,11 @@ import { compare, deploy, reproduce, run } from "./policy/lifecycle.mjs";
 import { analyze, coverage, partition, splitDataset, validateDataset } from "./policy/data.mjs";
 
 const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DIR] [--json]
-  experiment template [PREFIX] [--evolve] | catalog [--catalog FILE] | create MANIFEST.json [--catalog FILE] | list | reproduce ID
+  experiment template [PREFIX] [--evolve|--campaign] | catalog [--catalog FILE] | create MANIFEST.json [--catalog FILE] | list | reproduce ID
   --evolve adds discrete NPC preferences and separate goal-selection towns to the template.
+  --campaign adds bounded SPSA + Adam optimization on separate development towns.
+  campaign ID|MANIFEST.json             Optimize, freeze and run through qualification; watch with serve ID
+  climb PANEL_ID TRIAL_ID ... [--reason TEXT]  Tune and rank campaigns; serve PANEL_ID for the trajectory
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
@@ -30,6 +33,7 @@ export async function cli(args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     registry: { type: "string", default: ".policy" }, json: { type: "boolean" }, human: { type: "boolean" },
     full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" }, evolve: { type: "boolean" },
+    campaign: { type: "boolean" },
     authority: { type: "string" }, file: { type: "string" }, options: { type: "string" }, catalog: { type: "string" },
     reason: { type: "string" }, replacement: { type: "string" }, port: { type: "string" },
   } });
@@ -38,15 +42,17 @@ export async function cli(args) {
   if (values.port !== undefined && command !== "serve") throw new Error("--port is for the study dashboard only");
   const operation = ["dataset", "experiment"].includes(command) ? words.shift() : command;
   if (values.evolve && !(command === "experiment" && operation === "template")) throw new Error("--evolve is for experiment templates only");
+  if (values.campaign && (command !== "experiment" || operation !== "template" || values.evolve))
+    throw new Error("--campaign is for experiment templates only and cannot be combined with --evolve");
   if (values.catalog && command !== "audit" && !(command === "experiment" && ["create", "catalog"].includes(operation)))
     throw new Error("--catalog is for catalog inspection, registration or audit only");
   if (values.replacement && command !== "audit") throw new Error("--replacement is for revalidation audits only");
-  if (values.reason !== undefined && !["retire", "deprecate", "quarantine"].includes(command))
-    throw new Error("--reason is for retirement, deprecation or quarantine only");
+  if (values.reason !== undefined && !["retire", "deprecate", "quarantine", "climb"].includes(command))
+    throw new Error("--reason is for retirement, deprecation, quarantine or a campaign proposal only");
   const extension = values.catalog ? read(values.catalog) : null;
   if (values.catalog && !extension) throw new Error("Expected a version 1 policy catalog");
   if (command === "experiment" && operation === "catalog") return policyCatalog(extension);
-  if (command === "experiment" && operation === "template") return template(words[0], values.evolve);
+  if (command === "experiment" && operation === "template") return template(words[0], values.evolve, values.campaign);
   if (values.file) {
     if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
       throw new Error("--file is for offline dataset inspection only");
@@ -73,7 +79,9 @@ export async function cli(args) {
   if (command === "dataset" && !["acquire", "validate", "analyze", "coverage", "split"].includes(operation))
     throw new Error("Unknown dataset command");
   if (operation === "deploy") return deploy(store, words[0]);
-  const study = store.open(words[0]);
+  const manifest = operation === "campaign" && words[0]?.endsWith(".json") ? read(words[0]) : null;
+  if (manifest && manifest.training?.search !== "spsa") throw new Error("Expected an SPSA campaign manifest");
+  const study = manifest ? store.create(manifest) : store.open(words[0]);
   if (operation === "serve") {
     const port = values.port === undefined ? 0 : Number(values.port);
     if (!Number.isInteger(port) || port < 0 || port > 65535 || values.port === "") throw new Error("Invalid study port");
@@ -90,10 +98,25 @@ export async function cli(args) {
     return dashboardReport(store, study);
   }
   const op = operation === "cross-validate" && values.nested ? "nested" : operation;
-  const { studyProgress } = await import("./policy/live-study.mjs");
+  const { studyProgress, climbProgress } = await import("./policy/live-study.mjs");
+  if (op === "climb") {
+    const { climb } = await import("./policy/climb.mjs");
+    return climb(store, study, words.slice(1).map(id => store.open(id)),
+      climbProgress(resolve(values.registry), study, values.reason));
+  }
+  const progress = studyProgress(resolve(values.registry), study.id, study.design.primary);
+  if (op === "campaign") {
+    if (study.design.training.search !== "spsa") throw new Error("Expected a registered SPSA campaign");
+    const tuning = await run(store, study, "tune", { progress });
+    const qualification = tuning.passed ? await run(store, study, "qualify", { progress }) : null;
+    return { version: 1, ...summarize(study), operation: op, passed: qualification?.passed ?? false,
+      failures: qualification?.failures ?? tuning.failures, cost: tuning.cost, history: tuning.campaign.history,
+      selection: study.last("tune").artifact, qualification, automaticActivation: false,
+      ...(values.full && { tuning }) };
+  }
   const value = await run(store, study, op, { authority: values.authority == null ? null : Number(values.authority),
     reason: values.reason, catalog: extension, replacement: values.replacement,
-    progress: studyProgress(resolve(values.registry), study.id, study.design.primary) });
+    progress });
   if (op === "acquire" && values.full && study.state !== "Retired") {
     const quality = await run(store, study, "validate");
     if (!quality.valid) return quality;

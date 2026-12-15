@@ -40,6 +40,13 @@ seeds after seeing a comparison.
 
 ## Improvement loop
 
+For an automated pass from registration through qualification, use an
+[optimization campaign](policy.md#run-an-optimization-campaign). Generate the
+template with `--campaign`, then follow the study mode checklist below using
+`campaign "$ID"` in place of `qualify "$ID"`. SPSA and Adam tune continuous
+settings on development towns only. The dashboard follows the search and
+then the frozen winner; confirmation and deployment remain separate decisions.
+
 1. **Choose a behavior and comparison.** Start with a concrete NPC decision
    and a town outcome, not just prediction accuracy. Check prior paired studies
    with `node scripts/experiments.mjs list`. Use Node.js 24+ and the same

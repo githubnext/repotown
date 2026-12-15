@@ -26,6 +26,8 @@ Use Node.js 24+. Choose the path that matches the work:
   study for someone, launch [study mode](references/neural-npc-evolution.md#run-a-study-in-study-mode)
   so they can watch the simulated city and statistics live. See the
   [policy command reference](references/policy.md) for deployment gates and details.
+  For an agent-directed search across campaigns, use the source checkout's
+  `.github/skills/campaign-climb/SKILL.md` and the [climb command](references/policy.md#compare-campaigns-on-a-development-panel).
 - **Write or check StateByte** (`.sb` or `.sb.json`): use the
   [JSON grammar and checker](references/statebyte.md#authoring-checklist)
   or inspect the [machines driving playbooks](references/statebyte.md#playbook-machines)
