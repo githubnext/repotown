@@ -212,8 +212,9 @@ symbol before the first building appears.
 
 For a [catalog lesson](city.md#levels), `features` is an allowlist.
 Start with `["task", "merge"]` for a first pull request. Add tools only
-as you teach them. Add `issueLabels` to show the **Labels** picker on new
-and existing issues. **Assignee** remains available without it.
+as you teach them. Add `issueLabels` to allow the **Labels** picker on new
+and existing issues. Players can still hide it in **Preferences**.
+**Assignee** remains available without it.
 Clover is available without an allowlist entry; set
 `config.game.features.clover` to `false` to disable her.
 Lessons [lock NPC behavior](playbooks.md#lock-npc-behavior) by default.

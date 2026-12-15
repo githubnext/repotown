@@ -37,7 +37,7 @@ function createIssueForm(env) {
   const { el, header, about, close, status, cancel, submit } = shell;
   const { fields, captions, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
   const timeline = createTimeline(h);
-  const labels = env.issueLabels === false ? null : createLabels(h, selected => { draft.labels = selected; render(); });
+  const labels = createLabels(h, selected => { draft.labels = selected; render(); });
   const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = id; render(); });
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
@@ -48,7 +48,7 @@ function createIssueForm(env) {
   const toggle = h("button", { type: "button", class: "ccity-is-toggle", "aria-label": "Choose a close reason", "aria-haspopup": "menu",
     "aria-controls": menu.id, "aria-expanded": "false" });
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
-  const dialog = dialogLayout(shell, { ...fields, timeline: [timeline.el], labels: labels?.nodes, assignee: assignee.nodes },
+  const dialog = dialogLayout(shell, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: assignee.nodes },
     { github, cancel, state: split, submit }, captions);
 
   let closeReason = CLOSE_REASONS[0];
@@ -130,7 +130,7 @@ function createIssueForm(env) {
     else about.textContent = target ? `About: ${named(target)}, ${where}` : `A new zoned plot ${where}`;
     submit.replaceChildren(...(issue ? [octicon("pencil", "currentColor"), "Save issue"] : [octicon("issue-opened", "currentColor"), "File issue"]));
     renderState(issue);
-    labels?.render(offered(), draft.labels);
+    labels.render(offered(), draft.labels);
     assignee.render(choices, draft.assignee, ENGINE_NAMES[draft.assignee] || draft.assignee);
     status.textContent = busy ? "Saving on GitHub\u2026" : error || (loading ? "Loading issue from GitHub\u2026" : loadError);
     status.classList.toggle("ccity-is-pending", busy || loading);

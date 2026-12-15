@@ -311,7 +311,7 @@ function view(container, input, options = {}, surface = {}) {
   let issueTemplates, navigationGroups, lotActions;
   const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
-    h, octicon, world, links: options.links, issueLabels: options.issueLabels, tableHeader,
+    h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),
     postComment(id, body) {
@@ -333,6 +333,8 @@ function view(container, input, options = {}, surface = {}) {
     },
     onClose: id => { navigate("closeIssue", id); schedule(); },
   }) : null;
+  const setIssueLabelsVisible = visible => permit?.setLabelsVisible(options.issueLabels !== false && visible);
+  setIssueLabelsVisible(true);
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
   const realText = h("p", {});
@@ -3520,7 +3522,7 @@ function view(container, input, options = {}, surface = {}) {
      * false when filing is unavailable.
      */
     newIssue: ref => fileAbout(ref ?? null),
-    setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
+    setIssueLabelsVisible,
     /** Opens the issue permit to edit an issue (an id or GitHub reference); returns false for other buildings or replicas. */
     editIssue: ref => { const e = resolveRef(model, ref); return editingIssues && e?.kind === "issue" && edit(e); },
     /** The id of the issue the permit is editing, or null. */

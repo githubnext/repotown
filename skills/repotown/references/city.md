@@ -43,7 +43,8 @@ clear the saved language and follow the scenario or browser.
 Turn off **Preferences → Show issue labels** to hide the Labels section when
 filing or editing issues. The browser remembers this choice. Hiding the picker
 doesn't change assigned labels or template defaults. Embeds can call
-`viewer.setIssueLabelsVisible(false)` to hide it or pass `true` to show it.
+`viewer.setIssueLabelsVisible(false)` to hide it or pass `true` to show it
+when the scenario allows label selection.
 Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
@@ -605,7 +606,8 @@ approving. `adds` supplies the new buildings after merge. `inherits` names
 an earlier lesson whose workflows should already be installed. Lessons
 have no scheduled meetings or meeting room. Opt into `issues`, `issueLabels`,
 `sessions`, `editor`, `npcEditor` and `minimap` individually for additional
-tools. `issueLabels` shows the label picker when filing or editing an issue.
+tools. `issueLabels` allows the label picker when filing or editing an issue
+unless the player has turned off **Show issue labels**.
 `npcEditor` unlocks [resident and playbook editing](playbooks.md#lock-npc-behavior);
 the lesson's guide stays on script.
 For a playable lesson, add named `main.tb` line arrays to `sources` and
