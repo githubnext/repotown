@@ -175,7 +175,7 @@ export function playLevel(level, world, refresh) {
       return {
         label: step() === "tile" ? "Choose a tile" : "Assign work to Copilot",
         title: item?.label ?? level.goal, text: level.brief, hint: item ? edit : draft,
-        directions: `Under Assignee, choose Assign to Agent to select Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
+        directions: `Under Assignee, choose Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
       };
     }
     if (!pull) return { label: "Copilot is working…" };

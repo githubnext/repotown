@@ -519,7 +519,6 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-is-dot{width:9px;height:9px;border-radius:50%;flex:none}.ccity-is-status,.ccity-is-error{margin:0;color:var(--city-fail,light-dark(#d1242f,#f85149))}.ccity-is-status:empty{position:absolute}
 .ccity-is-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px;padding-top:12px;border-top:1px solid var(--_cc-line)}.ccity-is-gh{display:inline-flex;align-items:center;gap:6px;margin-right:auto;color:var(--_cc-fg)}.ccity-is-gh[hidden]{display:none}
 .ccity .ccity-is .ccity-is-file{display:inline-flex;align-items:center;gap:6px}
-.ccity .ccity-is [data-control="issue.assignAgent"]{display:inline-flex;align-items:center;gap:6px;border-color:var(--_cc-accent)}
 .ccity-is-split:not([hidden]){position:relative;display:inline-flex}.ccity-is-split .ccity-is-state:has(+ :not([hidden])){border-radius:6px 0 0 6px}
 .ccity .ccity-is .ccity-is-toggle{border-radius:0 6px 6px 0;border-left:0;padding:0;color:var(--_cc-muted)}
 .ccity-is-toggle::before{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}

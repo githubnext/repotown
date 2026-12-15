@@ -538,9 +538,10 @@ merges it. In the other lessons Mona reviews and merges it herself.
 Select **Show instructions** or the level button for directions. Close the
 dialog with **Close** or `Esc`; it never performs the task. Choose an outlined
 tile or press `B` to open the issue draft. Review or edit its description,
-choose **Assign to Agent** under **Assignee**, then **File issue**. If you
-already filed it, select its plot and press `Enter` to assign it, then
-**Save issue**. Nothing is sent to GitHub.
+choose **Copilot** under **Assignee**, then **File issue**. If you
+already filed it, select its plot and press `Enter` (`Return` on Mac) to
+edit it. Choose **Copilot** under **Assignee**, then **Save issue**.
+Nothing is sent to GitHub.
 
 1. **Draw a paddle** (`?level=poem-generator`). Start the TownByte game
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
@@ -1915,10 +1916,9 @@ to its district as usual.
 Click an issue's centred plot (or press `Enter` on it, or activate it in the building list)
 to open its crafting table, headed by the issue title and state. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
-In a local simulation, **Assign to Agent** selects Copilot in the issue
-draft. From the open issue's inspector it opens the same draft for review.
-Only **File issue** or **Save issue** confirms the assignment; **Cancel**
-discards it.
+To give an open issue to Copilot in a local simulation, choose **Copilot**
+under **Assignee** in the new or existing issue draft. **File issue** or
+**Save issue** confirms the assignment; **Cancel** discards it.
 The timeline below the description shows recent edits and comments. Under
 **Add a comment**, write up to 4,000 characters of Markdown, then select
 **Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the

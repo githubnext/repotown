@@ -326,27 +326,28 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
     unrelated: "No activity recorded yet.", filing: true });
 });
 
-cityTest("Assign to Agent stages Copilot on the inspected issue until Save issue", async ({ evaluate }) => {
+cityTest("the Assignee picker stages Copilot until Save issue and Cancel keeps the original assignee", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(() => {
     const v = town.viewer;
-    v.update({ name: "sample/test", issues: [{ id: "task", title: "Repaint the station", assignee: "ducky" },
-      { id: "done", title: "Completed task", state: "closed" }] });
-    const assign = () => v.el.querySelector('dialog[open] [data-control="issue.assignAgent"]');
+    v.update({ name: "sample/test", issues: [{ id: "task", title: "Repaint the station", assignee: "ducky" }] });
     const owner = () => v.world.resolve("task").assignee;
-    v.inspect("done");
-    const closed = !!assign();
     v.inspect("task");
-    assign().click();
+    const inspector = v.el.querySelector("dialog[open]").innerText;
+    v.closeInspector();
     const form = v.el.querySelector(".ccity-is");
-    const staged = [v.editingIssue(), form.querySelector('[aria-label="Assignee"] [aria-pressed="true"]').textContent, owner()];
+    const selected = () => form.querySelector('[aria-label="Assignee"] [aria-pressed="true"]').textContent;
+    const chooseCopilot = () => [...form.querySelectorAll('[aria-label="Assignee"] button')].find(b => b.textContent === "Copilot").click();
+    v.editIssue("task");
+    const shortcut = [inspector, form.innerText].some(text => text.includes("Assign to Agent"));
+    chooseCopilot();
+    const staged = [selected(), owner()];
     form.querySelector('[data-control="issue.cancel"]').click();
-    const cancelled = owner();
-    v.inspect("task");
-    assign().click();
+    v.editIssue("task");
+    const cancelled = [selected(), owner()];
+    chooseCopilot();
     form.querySelector('[data-control="issue.submit"]').click();
-    v.inspect("task");
-    return [closed, staged, cancelled, owner(), !!assign()];
-  })()`), [false, ["task", "Copilot", "ducky"], "ducky", "copilot", false]);
+    return [shortcut, staged, cancelled, owner()];
+  })()`), [false, ["Copilot", "ducky"], ["Ducky", "ducky"], "copilot"]);
 });
 
 cityTest("Markdown images open above the inspector and Escape restores the preview", async ({ evaluate, send }) => {

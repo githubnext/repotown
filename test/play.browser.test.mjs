@@ -710,9 +710,14 @@ const lessonControls = `
     if (!button?.checkVisibility() || button.disabled) throw Error("Unavailable: " + selector);
     button.click();
   }
+  function chooseCopilot() {
+    const chip = [...permit.querySelectorAll('[aria-label="Assignee"] button[aria-pressed]')].find(b => b.textContent === "Copilot");
+    if (!chip?.checkVisibility() || chip.disabled) throw Error("Copilot is not available under Assignee");
+    chip.click();
+  }
   function fileTask() {
     key("b");
-    click('[data-control="issue.assignAgent"]', permit);
+    chooseCopilot();
     click('[data-control="issue.submit"]', permit);
   }
   async function openPR() {
@@ -2092,7 +2097,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
       RepoTown.advanceTime("town", { wall: 2.1 });
       document.querySelector(".level").click();
       const action = card.querySelector("button"), d = document.querySelector("#mission");
-      if (!d.open || !d.innerText.includes("outlined tile") || !d.innerText.includes("Assign to Agent")) throw Error("Missing directions");
+      if (!d.open || !d.innerText.includes("outlined tile") || !d.innerText.includes("Under Assignee, choose Copilot")) throw Error("Missing directions");
       const buttons = [...d.querySelectorAll("button")].map(b => b.textContent);
       d.querySelector("button").click();
       return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
@@ -2149,12 +2154,16 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
         click('[data-control="issue.submit"]', permit);
         RepoTown.advanceTime("town", { game: 1 });
         if (!progress.innerText.includes("Step 2") || !card.innerText.includes("issue plot")) throw Error("An unassigned issue started work");
+        click("button", card);
+        if (!d.innerText.includes("Under Assignee, choose Copilot") || !d.innerText.includes("Save issue")) throw Error("Missing edit directions");
+        click("button", d);
         key("Enter");
       }
       const frame = v.world.frame, body = permit.querySelector(".ccity-is-body");
       body.value += " Keep the rest unchanged.";
-      click('[data-control="issue.assignAgent"]', permit);
-      if (!permit.innerText.includes("Copilot") || v.world.model.entities.some(e => e.kind === "issue" && e.assignee)) throw Error("Assignment was not staged");
+      chooseCopilot();
+      if (permit.querySelector('[aria-label="Assignee"] [aria-pressed="true"]').textContent !== "Copilot" ||
+          !progress.innerText.includes("Step 2") || v.world.model.entities.some(e => e.kind === "issue" && e.assignee)) throw Error("Assignment was not staged");
       click('[data-control="issue.submit"]', permit);
       const issue = v.world.model.entities.find(e => e.kind === "issue");
       if (issue.assignee !== "copilot" || !issue.body.endsWith("Keep the rest unchanged.")) throw Error("Lost the player edit");
