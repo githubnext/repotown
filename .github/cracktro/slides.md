@@ -1747,13 +1747,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 45.5
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 1, voice 2, memorability 2
-fingerprint: a4871ba6f696
+total: 80.3
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: 42588d38096c
 rubric: 1
 ranked: 2026-12-15
-why: The layer tour ends on a build menu; JSON dominates and the capture shows no release wires.
-fix: “Follow the blocker holding up the release” — highlight one blocked issue’s path and dim unrelated wires.
+why: The staged path and captions connect v2.0 to PR #6’s failed checks; the unloaded town and duplicated Attention reason still compete with that payoff.
+fix: “Failed checks on PR #6 hold up v2.0” — directly label PR #6 and leave the status box for the next action.
 
 ### Search, tooltip and inspector extensions surface the facts your team triages by {#ext-inspect}
 
