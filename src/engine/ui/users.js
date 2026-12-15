@@ -9,5 +9,5 @@ export function createUserPicker(h, label, onChange) {
     for (const id of ids) if (!users.has(id)) users.set(id, multiple ? `Remove unavailable ${id}` : selectedName);
     group.replaceChildren(...[...users].map(([id, name]) => dialogChip(h, name, ids.has(id), "", () => onChange(id))));
   }
-  return { nodes: [h("h3", {}, label), group], render };
+  return { nodes: [h("h3", {}, label), group], group, render };
 }

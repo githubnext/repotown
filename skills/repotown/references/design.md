@@ -75,7 +75,7 @@ to make it part of the main progression.
 
 Store each runnable TownByte revision
 once as a named array of lines in `sources` (end with `""` for a final newline).
-Players can choose **Play pull request** before approving; Mona merges
+Players can open the PR's **Simulator** before approving; Mona merges
 the reviewed head to main. Use the same source on both sides when the lesson
 changes a workflow rather than the game. Scenarios are independent, so seed
 each lesson with its intended starting revision instead of assuming progress

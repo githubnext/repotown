@@ -326,6 +326,29 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
     unrelated: "No activity recorded yet.", filing: true });
 });
 
+cityTest("Assign to Agent stages Copilot on the inspected issue until Save issue", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "task", title: "Repaint the station", assignee: "ducky" },
+      { id: "done", title: "Completed task", state: "closed" }] });
+    const assign = () => v.el.querySelector('dialog[open] [data-control="issue.assignAgent"]');
+    const owner = () => v.world.resolve("task").assignee;
+    v.inspect("done");
+    const closed = !!assign();
+    v.inspect("task");
+    assign().click();
+    const form = v.el.querySelector(".ccity-is");
+    const staged = [v.editingIssue(), form.querySelector('[aria-label="Assignee"] [aria-pressed="true"]').textContent, owner()];
+    form.querySelector('[data-control="issue.cancel"]').click();
+    const cancelled = owner();
+    v.inspect("task");
+    assign().click();
+    form.querySelector('[data-control="issue.submit"]').click();
+    v.inspect("task");
+    return [closed, staged, cancelled, owner(), !!assign()];
+  })()`), [false, ["task", "Copilot", "ducky"], "ducky", "copilot", false]);
+});
+
 cityTest("Markdown images open above the inspector and Escape restores the preview", async ({ evaluate, send }) => {
   const preview = await evaluate(`(async () => {
     const v = town.viewer, image = "![Session spend](/engine/assets/avatars/clover.jpg)";
