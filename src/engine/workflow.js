@@ -801,6 +801,18 @@ function createRunner(host) {
 
   // ----- developers -----
   const pullOf = (id, where) => { const e = host.model.byId.get(String(id)); if (e?.kind !== "pull") fail(`${where}: unknown pull request ${id}`); return e; };
+  // Abstract branches track changed lines; source-backed branches measure their actual diff.
+  function editPull(id, files, by = "") {
+    const pull = pullOf(id, "editPull");
+    if (pull.state !== "draft" || files == null && pull.files) return false;
+    edit(state => {
+      const row = state.pulls.find(p => p.id === pull.id);
+      if (files != null) row.files = files;
+      else row.size += 20 + Math.floor(rng() * 180);
+    });
+    host.emit("pull:edited", { id: pull.id, by, size: host.model.byId.get(pull.id).size });
+    return true;
+  }
   /** A developer reviews an open pull request: "approved" unblocks its floor, "changes" asks for rework. */
   function review(id, verdict = "approved", by = "") {
     const pull = pullOf(id, "review");
@@ -974,7 +986,7 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${feature.id}-floor`);
-      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: `${feature.label}: part ${serial}`, state: "draft", size: 20 + Math.floor(rng() * 180), author: producer,
+      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: `${feature.label}: part ${serial}`, state: "draft", size: 0, author: producer,
         health: sampleHealth(quality, producer, rng), feature: feature.id });
       created++; own(id, "pull", state);
       say(state, `${by ? `${by} ` : ""}started a floor on ${feature.label}`);
@@ -1008,7 +1020,7 @@ function createRunner(host) {
    * feature the issue is about (an "about" flow to a feature, or to one of its floors); otherwise it stands on the
    * free lot nearest the issue's plot. Returns its id, or "".
    */
-  function code(issueId, producer, by = "", submission = null) {
+  function code(issueId, producer, by = "", submission = null, baseFiles = null) {
     const issue = host.model.byId.get(String(issueId));
     if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
     if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
@@ -1022,7 +1034,7 @@ function createRunner(host) {
       id = uid(state, `${issue.id}-pr`);
       state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(feature ? { feature: feature.id } : {}),
         ...(submission ? { state: "open", ...submission } :
-          { state: "draft", size: 20 + Math.floor(rng() * 180), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
+          { state: "draft", size: 0, ...(baseFiles && { files: baseFiles }), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
       created++; own(id, "pull", state);
       if (!feature) host.want?.(id, freeLot(issue.id));
       say(state, `${by ? `${by} ` : ""}opened a ${submission ? "" : "draft "}pull request for ${issue.label}`);
@@ -1164,7 +1176,7 @@ function createRunner(host) {
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
-      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, advisory: real("advisory"), leave, summon, SHODDY };
+      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
@@ -1172,7 +1184,7 @@ function createRunner(host) {
     },
     canSubmit: () => created < MAX_CREATED && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, resolveTownByte, markReady, comment, steer, build, code, leave, summon, SHODDY };
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {

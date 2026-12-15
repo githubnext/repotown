@@ -542,7 +542,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const data = { features: [{ id: "f" }], pulls: [
       { id: "base", feature: "f", state: "draft" },
       { id: "upper", feature: "f", state: "open", review: "approved", checks: "success" },
-      ...Array.from({ length: 100 }, (_, i) => ({ id: "gallery-" + i, state: "merged", size: 80 }))
+      ...Array.from({ length: 100 }, (_, i) => ({ id: "gallery-" + i, state: "merged", size: [0, 40, 180, 650][i % 4] }))
     ] };
     const v = RepoTown.view(div, data);
     await frames2();
@@ -552,6 +552,12 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       tooltip: v.el.querySelector(".ccity-tip").textContent,
       descriptions: [...v.el.querySelectorAll(".ccity-sr button")].map(b => b.textContent).join(" "),
       rendered: v.stats() };
+    const lower = () => v.el.querySelector('[data-id="base"]').textContent;
+    out.before = lower();
+    data.pulls[0].size = 600;
+    v.update(data);
+    await frames2();
+    out.after = lower();
     v.destroy();
     div.style.setProperty("--city-accent", "#00ff00");
     const empty = RepoTown.view(div, { branch: { name: "main" } });
@@ -576,6 +582,8 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.equal(architecture.opened, true);
   assert.equal(architecture.rendered.renderer, "webgl");
   assert.ok(architecture.rendered.triangles > 10000, "the full architectural gallery renders geometry");
+  assert.match(architecture.before, /House/);
+  assert.match(architecture.after, /Empire State Building/);
   assert.match(architecture.conflict, /merge conflict/);
   assert.match(architecture.tooltip, /merge the constructions below first/);
   for (const label of ["House", "Apartment", "High rise", "Empire State Building"]) {

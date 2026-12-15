@@ -1,20 +1,35 @@
 // Keep terminators: changing only the last newline is still an edit.
 const lines = text => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
-function diff(base, next, side) {
+function commonLines(base, next, remove = null) {
   const n = base.length, m = next.length;
-  // One rolling row of suffix LCS lengths and one decision per pair. Delete on ties.
-  const remove = new Uint8Array(n * m), lengths = new Uint16Array(m + 1);
+  // Only merges need the decisions for reconstructing the diff. Delete on ties.
+  const lengths = new Uint16Array(m + 1);
   for (let i = n - 1; i >= 0; i--) {
     let diagonal = 0;
     for (let j = m - 1; j >= 0; j--) {
       const below = lengths[j];
       if (base[i] === next[j]) lengths[j] = diagonal + 1;
-      else if (below >= lengths[j + 1]) remove[i * m + j] = 1;
-      else lengths[j] = lengths[j + 1];
+      else if (below < lengths[j + 1]) lengths[j] = lengths[j + 1];
+      else if (remove) remove[i * m + j] = 1;
       diagonal = below;
     }
   }
+  return lengths[0];
+}
+
+export function changedLines(before, after) {
+  if (before === after) return 0;
+  const base = lines(before ?? ""), next = lines(after ?? "");
+  while (base.length && base.at(-1) === next.at(-1)) { base.pop(); next.pop(); }
+  let start = 0;
+  while (start < base.length && base[start] === next[start]) start++;
+  return base.length + next.length - 2 * (start + commonLines(base.slice(start), next.slice(start)));
+}
+
+function diff(base, next, side) {
+  const n = base.length, m = next.length, remove = new Uint8Array(n * m);
+  commonLines(base, next, remove);
   const edits = [];
   let i = 0, j = 0;
   while (i < n || j < m) {

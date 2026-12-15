@@ -431,11 +431,33 @@ test("only daily issue and PR producers become farms, including after workflow e
   assert.notDeepEqual(draw(agent), draw(edit("schedule", "create-discussion")));
 });
 
-test("the PR architecture library gives every identity a stable, bounded construction in each state", () => {
+test("PR buildings grow with changed lines and keep their lot and stack order", () => {
+  const w = C.createWorld({ features: [{ id: "f" }], pulls: [
+    { id: "lower", feature: "f" }, { id: "upper", feature: "f" }, { id: "solo" },
+  ] });
+  const { x, z } = w.plan.lots.get("solo");
+  let height = 0;
+  for (const [size, design] of [[0, "house"], [19, "house"], [20, "apartment"], [99, "apartment"],
+    [100, "high-rise"], [499, "high-rise"], [500, "empire-state-building"]]) {
+    const state = C.toState(w.model);
+    state.pulls[0].size = state.pulls[2].size = size;
+    w.update(state);
+    const lower = w.resolve("lower"), upper = w.resolve("upper"), solo = w.resolve("solo");
+    assert.equal(architectureOf(solo).id, design);
+    assert.equal(architectureOf(lower).id, design);
+    assert.equal(upper.stack.base, lower.stack.top);
+    assert.ok(solo.stack.top > height);
+    assert.equal(solo.stack.top, heightOf(solo));
+    height = solo.stack.top;
+    assert.deepEqual([w.plan.lots.get("solo").x, w.plan.lots.get("solo").z], [x, z]);
+  }
+});
+
+test("the PR architecture library gives every size a stable, bounded construction in each state", () => {
   const T = Object.fromEntries(["building", "roof", "road", "bg", "fg", "info", "accent", "done", "fail", "warn", "line", "run"].map((k, i) => [k, [0.1 + i * 0.03, 0.3, 0.5]]));
   const mesh = (id, state, feature = false) => {
     const m = C.normalize({ features: feature ? [{ id: "f" }] : [], pulls: [
-      { id, state, size: 100, review: "approved", ...(feature ? { feature: "f" } : {}) },
+      { id, state, size: [0, 40, 180, 650][Number(id.slice(3)) % 4], review: "approved", ...(feature ? { feature: "f" } : {}) },
       ...(feature ? [{ id: "next", feature: "f", state: "draft" }] : []),
     ] });
     const e = m.byId.get(id), solid = buffer(), lines = buffer();
@@ -453,9 +475,8 @@ test("the PR architecture library gives every identity a stable, bounded constru
   assert.equal(ARCHITECTURES.filter(a => a.group === "basic").length, 3);
   assert.equal(ARCHITECTURES.filter(a => a.group === "landmark").length, 1);
   const ids = Array.from({ length: 120 }, (_, i) => `pr-${i}`);
-  assert.deepEqual(new Set(ids.map(id => architectureOf({ id }).id)), new Set(ARCHITECTURES.map(a => a.id)));
-  const house = buffer(), houseId = ids.find(id => architectureOf({ id }).id === "house");
-  architecture({ T, solid: house, c: rgb => rgb }, { id: houseId, state: "draft" }, { x: 0, z: 0 }, 0, 1, -1000);
+  const house = buffer();
+  architecture({ T, solid: house, c: rgb => rgb }, { id: "pr-0", size: 0, state: "draft" }, { x: 0, z: 0 }, 0, 1, -1000);
   const vertices = house.view();
   let slopedRoof = false;
   for (let i = 0; i < vertices.length; i += 3 * STRIDE) {

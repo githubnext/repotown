@@ -69,11 +69,10 @@ export function playLevel(level, world, refresh) {
     goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?`,
     hint: level.events[0] === "tile" ? "You can build on any outlined tile." : "Check the task details before assigning it.",
   });
-  world.on("pull:built", ({ id, issue: source, producer }) => {
-    if (!level.townbyte || source !== issue || producer !== "copilot") return;
-    const state = RepoTown.toState(world.model);
-    state.pulls.find(pr => pr.id === id).files = [{ path: "main.tb", content: level.townbyte.head }];
-    world.update(state);
+  world.on("agent:assigned", ({ id, issue: source, engine }) => {
+    if (!level.townbyte || source !== issue || engine !== "copilot") return;
+    const agent = world.npc(id);
+    if (agent) agent.memory.files = [{ path: "main.tb", content: level.townbyte.head }];
   });
   world.on("pull:ready", ({ id }) => {
     const pr = world.model.byId.get(id);

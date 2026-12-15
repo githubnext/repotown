@@ -1069,11 +1069,13 @@ drafts and shorten longer notes. They never download assets.
 
 #### Features and floors
 
-A PR's id deterministically chooses a design from a four-model low-poly library:
-house, apartment, high rise or Empire State Building.
-Seeded finishes, proportions and orientations distinguish individual PRs.
-Reviews, checks and merges do not change their designs. Changed-line counts
-modestly increase their height. The building list and tooltip name each model.
+A PR starts as a house and grows with its changed lines (additions plus
+deletions): an apartment at 20, a high rise at 100 and the Empire State
+Building at 500. Height also grows within each band. Source-backed PRs use
+their file changes, comparing `main.tb` against the PR's fork point. Other
+PRs use `size`. A smaller diff can shrink the building without moving its lot.
+The PR id seeds its finishes, proportions and orientation. Reviews, checks
+and merges do not change its design. The building list and tooltip name each model.
 
 A feature stacks these complete constructions on its lot, with corner supports
 and flat platforms between them. The existing `stack.floor`, `base`, `top` and
@@ -1585,7 +1587,9 @@ The world adds:
   by)` (a new draft floor, at most 12 per feature; returns its id). Each
   emits `pull:reviewed`, `pull:repaired`, `pull:merged`, `pull:ready` or
   `pull:built`. Scripts call the same actions on their NPC API, as that
-  person.
+  person. On a draft, `api.edit(id, files)` replaces the proposed files;
+  `api.edit(id)` adds simulated changed lines to a branch without source.
+  Both emit `pull:edited` on success.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
   unknown id, returns `false` when the dependency is already healthy and emits
@@ -1955,7 +1959,10 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
 1. It walks from the central plaza to the issue's plot and sits on it: it is
    now the agent working on that task, drawn on a cushion in the middle of the
    tile. The issue's tooltip names it, and its own tooltip names the issue.
-2. From its seat, it thinks, edits and opens a draft pull request that closes the issue. The pull request
+2. From its seat, it thinks and opens a small draft when it starts editing.
+   The edit writes the lesson's files or adds simulated changed lines to
+   the branch, resizing the same draft and emitting `pull:edited` with
+   `{ id, by, size }`. Main stays unchanged until merge. The pull request
    takes the issue's title, and its health is drawn from the engine's quality.
    When the issue is `about` a feature, or one of that feature's floors, the
    pull request becomes a new floor of that feature. Otherwise it stands on the
@@ -3323,7 +3330,8 @@ The built-in scripts, available in every game, are:
   approving green ones; say "Shipped!" when one merges.
 - `developer`: approve blocked floors, first requesting changes and reworking
   floors whose health is below 50; merge ready floors; mark drafts ready; and
-  build new draft floors on features.
+  build and edit new draft floors on features. Developers skip drafts that
+  another NPC is still editing.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
 - `guide`: leave Town Hall on `level:start`, say the hint (or the goal if no hint is supplied) and emit
   `level:briefed`. Walk to, approve and merge the matching open Copilot

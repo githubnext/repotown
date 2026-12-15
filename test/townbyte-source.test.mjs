@@ -29,6 +29,23 @@ test("line merge preserves terminators and boundaries, groups intersecting chang
   assert.deepEqual(mergeText("game", "game", null), [null]);
 });
 
+test("a PR grows with its diff, not unchanged source or later changes to main", () => {
+  const base = "x = 1\n".repeat(100);
+  const w = C.createWorld({ branch: { files: files(base) }, pulls: [pull("p", base)] });
+  const initial = w.resolve("p");
+  assert.equal(initial.size, 0);
+  const state = C.toState(w.model);
+  state.pulls[0].files = files("y = 2\n".repeat(20) + base);
+  w.update(state);
+  const edited = w.resolve("p");
+  assert.equal(edited.size, 20);
+  assert.ok(edited.stack.top > initial.stack.top);
+  assert.ok(w.merge("p"));
+  const saved = C.createWorld(JSON.parse(JSON.stringify(C.toState(w.model))));
+  assert.equal(saved.resolve("p").size, edited.size);
+  assert.equal(saved.resolve("p").stack.top, edited.stack.top);
+});
+
 test("conflicts survive save, reject stale reviews and preserve both parents on resolution and merge", () => {
   const start = { branch: { files: [...files("x = 1\n"), { path: "notes", content: "keep" }] },
     pulls: [pull("a", "x = 2\n"), pull("b", "x = 3\n")] };

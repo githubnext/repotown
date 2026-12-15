@@ -219,12 +219,18 @@ test("the first lesson unlocks Pages only after viewing main following Mona's me
   const tile = { x: 2.5, z: -0.5 };
   for (let i = 0; i < 62; i++) world.step();
   assert.ok(mission.choose(tile));
+  const drafts = [];
+  for (const event of ["pull:built", "pull:edited"]) world.on(event, ({ id }) => drafts.push(world.resolve(id)));
   mission.action().run();
 
   for (let i = 0; i < 600 && mission.action().label !== "Review pull request"; i++) world.step();
   const action = mission.action();
   const before = world.model.branch;
   const pr = world.model.byId.get(action.play);
+  assert.deepEqual(drafts.map(d => d.files[0].content), [before.files[0].content, first.townbyte.head]);
+  assert.equal(drafts[0].size, 0);
+  assert.ok(drafts[1].size > 0 && drafts[1].stack.top > drafts[0].stack.top);
+  assert.equal(pr.size, drafts[1].size);
   assert.notEqual(pr.files[0].content, before.files[0].content);
   mission.played(before);
   mission.played(pr);

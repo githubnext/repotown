@@ -1023,6 +1023,7 @@ test("personal edits debug one build break, replay the retry and carry the remai
     assert.equal(world.model.byId.get(id).checks, "");
     assert.match(world.model.byId.get(id).branch, /^work\/[a-z]+-[a-z]+-\d+$/);
     assert.equal(world.model.byId.get(id).base, "main");
+    assert.equal(world.model.byId.get(id).size, 181, "the retry adds one line to the two-region edit, including after restore");
     assert.deepEqual(board.snapshot().main, []);
     const files = board.inspect(id).files;
     assert.deepEqual(files.map(f => f.build), [true, false]);
@@ -1121,8 +1122,9 @@ test("manual-only developers skip automated failures across a retry and reload",
 
 test("manual use can diagnose a repair without mutating the published head until submission", () => {
   const file = { path: "ui:form", build: true, test: true, use: false };
-  const w = C.createWorld(data({ pulls: [{ ...green("p"), review: "changes",
+  const w = C.createWorld(data({ pulls: [{ ...green("p"), review: "changes", size: 19,
     work: { regions: ["form"], files: [file] } }] }), game({ manualMinutes: 2 }));
+  const draftHeight = w.resolve("p").stack.top;
   const board = w.playbooks;
   board.enable(short(repair, 2), ["ducky"]);
   for (let i = 0; i < 80 && board.currentWork("ducky")?.phase !== "debug"; i++) w.step();
@@ -1130,8 +1132,11 @@ test("manual use can diagnose a repair without mutating the published head until
   ticks(w, 3);
   assert.equal(board.inspect("p").files[0].use, true);
   assert.equal(w.model.byId.get("p").work.files[0].use, false);
+  assert.equal(w.resolve("p").size, 19);
   ticks(w, 4);
   assert.equal(w.model.byId.get("p").work.files[0].use, true);
+  assert.equal(w.resolve("p").size, 21);
+  assert.ok(w.resolve("p").stack.top > draftHeight);
   assert.equal(board.snapshot().stats.repairs, 1);
   assert.deepEqual(board.snapshot().main, []);
 });

@@ -521,7 +521,7 @@ export function createPlaybooks(host, saved) {
       job.submitting = true;
       if (job.strategy) work.strategy = job.strategy;
       const checks = agent && job.ci ? (job.ciFailure ? "failure" : "success") : ctx.ci ? "pending" : null;
-      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan);
+      const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan, job.changedLines);
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
       const pull = ctx.items.get(id);
@@ -542,7 +542,9 @@ export function createPlaybooks(host, saved) {
       p.tested = false;
       ctx.stats.repairs++;
       release(job, "Submitted repair", true);
-      publish(p, { checks: p.ci ? "pending" : null, review: "pending", work: { ...ctx.model.byId.get(p.id).work, regions: p.regions, files: p.files, head: p.head } },
+      const pull = ctx.model.byId.get(p.id);
+      publish(p, { size: pull.size + job.changedLines, checks: p.ci ? "pending" : null, review: "pending",
+        work: { ...pull.work, regions: p.regions, files: p.files, head: p.head } },
         { type: "pull:repaired", by: owner });
       return;
     }

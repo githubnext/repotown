@@ -1303,13 +1303,16 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
   run(world, 0.1);
   const agentId = world.model.people.find(p => p.script === "coder").id, npc = () => world.npc(agentId), plot = world.plan.lots.get(id);
-  let built = false;
-  world.on("pull:built", () => { built = true; assert.equal(npc().seated, id, "it opens the pull request from its seat"); });
+  const construction = [];
+  for (const event of ["pull:built", "pull:edited", "pull:ready"]) world.on(event, ({ id: pullId }) => {
+    const pr = world.resolve(pullId);
+    construction.push({ event, size: pr.size, height: pr.stack.top, state: pr.state, branch: pr.branch });
+    assert.equal(npc().seated, id, "it works on the pull request from its seat");
+  });
   for (let i = 0; i < 30 * 20 && !npc().seated; i++) world.step();
   assert.equal(npc().seated, id, "it sits on the issue's plot");
   assert.deepEqual([npc().x, npc().z, npc().lot, npc().walking], [plot.x, plot.z, id, false], "in the middle of the tile");
   assert.equal(world.snapshot().npcs.find(n => n.id === agentId).seated, id);
-  world.on("pull:ready", () => assert.equal(npc().seated, id, "it stays seated until the pull request is ready"));
   const phases = [];
   for (let i = 0; i < 8 * 30; i++) {
     world.step();
@@ -1317,7 +1320,13 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
     if (phase && phase !== phases.at(-1)) phases.push(phase);
   }
   assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test"]);
-  assert.ok(built);
+  assert.deepEqual(construction.map(c => c.event), ["pull:built", "pull:edited", "pull:ready"]);
+  const [start, edit, ready] = construction;
+  assert.equal(start.size, 0);
+  assert.equal(edit.branch, start.branch);
+  assert.equal(edit.state, "draft");
+  assert.ok(edit.size > 0 && edit.height > start.height);
+  assert.equal(ready.height, edit.height);
   assert.equal(world.model.entities.find(e => e.kind === "pull" && e.closes === id)?.state, "open");
   assert.ok(!npc() || npc().seated === null, "it stood up to leave");
   run(world, 40);
