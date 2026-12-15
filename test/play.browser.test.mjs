@@ -1414,7 +1414,7 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#world-industry" });
   await loaded;
-  for (const [id, expected] of Object.entries({ "world-industry": ["builds running", "! failing", "agents active"], "eco-aic": ["AIC", "month 1"] })) {
+  for (const [id, expected] of Object.entries({ "world-industry": ["builds running", "! failing", "agents active"], "eco-aic": ["AIC"] })) {
     assert.deepEqual(await evaluate(async ({ location, document }, id, camera) => {
       location.hash = id;
       for (let i = 0; i < 100; i++) {
@@ -2390,7 +2390,7 @@ cityTest("hiding issue labels persists across lessons without clearing labels on
 });
 
 cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
-  const samples = await evaluate(({ document, town, RepoTown }) => {
+  const result = await evaluate(({ document, town, RepoTown }) => {
     document.querySelector("button.settings").click();
     const lighting = document.querySelector("#lighting"), v = town.viewer;
     const ctx = document.createElement("canvas").getContext("2d");
@@ -2407,11 +2407,20 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
     for (let i = 0; i <= 4; i++) {
       if (i) RepoTown.advanceTime("town", { game: RepoTown.economy.dayLength / 4 });
       const solar = brightness(i ? "solar" : null);
-      const label = () => v.el.querySelector(".ccity-daylight").textContent;
+      const label = () => v.el.querySelector(".ccity-daylight .ccity-daylight-name").textContent;
       samples.push([solar, label(), brightness("night"), label(), brightness("day"), label()]);
     }
-    return samples;
+    // The economy rolls its calendar on the tick after the day boundary.
+    RepoTown.advanceTime("town", { game: 1 });
+    const chip = v.el.querySelector(".ccity-daylight");
+    return { samples, date: chip.querySelector("b").textContent, title: chip.title,
+      calendar: !!v.el.querySelector('.ccity-stats [data-id="calendar"]') };
   });
+  const { samples, date, title, calendar } = result;
+  const [day, days] = date.split("/");
+  assert.equal(day, "2", date);
+  assert.ok(title.startsWith(`Day. Month 1, day ${day} of ${days};`), title);
+  assert.equal(calendar, false);
   for (const [i, [solar, period, night, fixedNight, day, fixedDay]] of samples.entries()) {
     assert.deepEqual([period, fixedNight, fixedDay], [["Night", "Day", "Day", "Night", "Night"][i], "Night", "Day"]);
     assert.ok(night < day && night > day * 0.96);
@@ -2513,7 +2522,7 @@ cityTest("Settings set separate music and sound levels and stay in sync with the
   }), false);
 });
 
-cityTest("vital signs collapse to icons and counts in a narrow city without losing their names", async ({ send, evaluate }) => {
+cityTest("vital signs form an icon-and-count resource bar that keeps their names", async ({ send, evaluate }) => {
   const { root } = await send("DOM.getDocument");
   const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: '.ccity-stats [data-pick="issues"]' });
   const issueName = async () => {
@@ -2535,12 +2544,15 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
       historyVisible: tooltip.querySelector(".ccity-ui-history").checkVisibility(),
       visibleLabels: labels.filter(label => label.getBoundingClientRect().width > 1).length,
       hasIcon: chip.querySelector("svg").getBoundingClientRect().width > 1, count: chip.querySelector("b").innerText,
-      hint: tooltip.checkVisibility() ? tooltip.innerText : "" };
+      hint: tooltip.checkVisibility() ? tooltip.innerText : "",
+      alert: getComputedStyle(stats.querySelector('[data-pick="alerts"] b')).color,
+      merged: getComputedStyle(stats.querySelector('[data-pick="merged"] b')).color };
   }, width);
   const wide = await sample(901);
   assert.equal(wide.cityWidth, 901);
-  assert.ok(wide.visibleLabels > 0);
+  assert.equal(wide.visibleLabels, 0, "the resource bar names counters by icon, tooltip and accessible name");
   assert.ok(wide.visibleSparks > 0);
+  assert.notEqual(wide.alert, wide.merged, "a nonzero failure count is tinted");
   const name = await issueName();
   assert.match(name, /\d+ open issues/i);
 
@@ -2558,7 +2570,7 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
     document.querySelector('.ccity-stats [data-pick="issues"]').click();
     return !town.viewer.el.querySelector(".ccity-pick").hidden;
   }), true);
-  assert.equal((await sample(901)).visibleLabels, wide.visibleLabels);
+  assert.equal((await sample(901)).visibleSparks, wide.visibleSparks);
 });
 
 cityTest("HUD chips stay readable and reachable across screen sizes", async ({ send, evaluate }) => {

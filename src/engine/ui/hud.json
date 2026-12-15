@@ -229,7 +229,7 @@
       "type": "counter", "icon": "git-merge", "tone": "done", "picker": "merged", "label": "merged"
     }},
     { "id": "counter.debt", "point": "hud.widgets", "widget": {
-      "type": "counter", "tone": "warn", "label": "simulated debt (min)", "value": { "field": "debt" },
+      "type": "counter", "icon": "hourglass", "tone": "warn", "label": "simulated debt (min)", "value": { "field": "debt" },
       "visible": { "field": "debt", "above": -1 }, "trend": { "samples": 12 },
       "title": { "template": "Remediation minutes: {debtBorrowed} borrowed, {debtRepaid} repaid, {debtInterest} interest incurred" }
     }},
@@ -284,10 +284,6 @@
       "value": { "when": { "field": "broken" }, "then": "! {wallet}/{budget}", "else": "{wallet}/{budget}" },
       "label": { "when": { "field": "broken" }, "then": "AIC: broken", "else": "AIC{stalled}" },
       "title": { "when": { "field": "broken" }, "then": "AI Credits left this month (1 AIC = $0.01): the budget ran out, every agent factory is broken until next month", "else": "AI Credits left this month (1 AIC = $0.01)" }
-    }},
-    { "id": "calendar", "point": "hud.widgets", "widget": {
-      "type": "counter", "icon": "calendar", "tone": "idle", "visible": { "field": "economy" }, "value": { "template": "{day}/{days}" },
-      "label": { "template": "month {month}" }, "title": { "template": "Game day {day} of {days} (a day is {dayLength} s); the budget refills each month" }
     }},
     { "id": "value", "point": "hud.widgets", "widget": {
       "type": "counter", "icon": "operational-value", "tone": "done", "visible": { "field": "economy" }, "value": { "field": "value" },

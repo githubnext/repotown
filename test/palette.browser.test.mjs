@@ -82,8 +82,16 @@ cityTest("HUD text and categorical bars contrast with their rendered surfaces ac
       const badge = [...v.el.querySelectorAll(".ccity-budget")].find(el => el.textContent === "Delayed");
       const chart = v.el.querySelector('[aria-label="Samples: 1, 3, 2"]');
       const rgb = css => css.match(/[0-9.]+/g).map(n => n / 255);
+      // Resource-bar cells are transparent; the chart renders on the nearest painted surface.
+      const surface = el => {
+        for (; el; el = el.parentElement) {
+          const color = getComputedStyle(el).backgroundColor;
+          if (color === "rgba(0, 0, 0, 0)") continue;
+          return color.startsWith("color(srgb") ? color.match(/[0-9.]+/g).slice(0, 3).map(Number) : rgb(color).slice(0, 3);
+        }
+      };
       return { ink: rgb(getComputedStyle(badge).color), bg: rgb(getComputedStyle(badge).backgroundColor),
-        chart: rgb(getComputedStyle(chart.parentElement).backgroundColor),
+        chart: surface(chart.parentElement),
         bars: [...chart.children].map(el => rgb(getComputedStyle(el).backgroundColor)) };
     }, tokens);
     assert.equal(result.bg.length, 3);

@@ -137,7 +137,7 @@ window.CracktroDeck.slide({
       ["People · repo memory · stars", "repository", "HUD counters, Town Hall", ["measured"]],
       ["REST · GraphQL quota left", "signed-in session", "HUD (live towns only)", ["measured"]],
       ["Waiting work items · crates", "work queue", "HUD counter", ["experimental"]],
-      ["AIC wallet / budget · game day", "town, per month", "HUD counter, calendar", ["simulated"]],
+      ["AIC wallet / budget · game day", "town, per month", "HUD counter, day/night chip", ["simulated"]],
       ["Run cost: last run · month · AIC", "agent factory", "tile sign, inspector, picker", ["simulated"]],
       ["Value (gems)", "adopted output · target", "HUD counter, target tile sign", ["experimental"]],
       ["Session AIC", "agent lab", "tile only; not charged to wallet", ["simulated", "gap"]],

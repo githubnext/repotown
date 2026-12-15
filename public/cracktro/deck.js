@@ -22,7 +22,7 @@
     "auto-economics": "credits,merged",
     "auto-outputs": "agents,pulls",
     "auto-mixed": "people,pulls",
-    "eco-aic": "credits,calendar",
+    "eco-aic": "credits",
     "eco-congestion": "agents,queues",
     "eco-debt": "debt,merged",
     "eco-engines": "credits,agents",
