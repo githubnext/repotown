@@ -2198,6 +2198,9 @@ Keyboard, once the map has focus:
 | `Enter` | Focus the selection and open its editor, conversation or details |
 | `Escape` | Dismiss one layer at a time, even if focus moved: close the top dialog or menu first (drop a held block before closing the crafting table), then return from the islands map, hide the tooltip, clear the selection or leave full screen |
 
+District names stay horizontal as you rotate the town. They appear at zoom
+levels from 20 up to, but not including, 100, leaving close-ups clear.
+
 Click or tap an item to select it and centre the view, zooming in if needed.
 If the item is already centred, the click opens its editor, conversation or
 details instead. This also works after centring with a picker or the keyboard.

@@ -1435,7 +1435,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = `600 ${clamp(camera.k * 0.2, 9, 12)}px ${T.mono}`;
-    if (camera.k >= 20) for (const d of districts) {
+    if (camera.k >= 20 && camera.k < 100) for (const d of districts) {
       const p = project(b, d.x, 0, d.z);
       const name = d.kind === "playbook" ? "Playbooks" : plan.map.districts[d.kind];
       const text = name.toUpperCase().split("").join("\u2009");
