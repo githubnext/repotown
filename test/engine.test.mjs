@@ -1287,6 +1287,35 @@ test("an issue assigned to a coding agent summons its NPC, who opens a draft pul
   assert.deepEqual(world.errors, []);
 });
 
+test("Copilot returns to its pull request to address review feedback that mentions @copilot", () => {
+  const world = C.createWorld(state(), { seed: 1, economy: false }), events = [];
+  world.on("*", e => { if (["agent:revising", "pull:revised", "agent:left"].includes(e.type)) events.push(e.type); });
+  const issue = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
+  run(world, 40);
+  const pr = world.model.entities.find(e => e.kind === "pull" && e.closes === issue);
+  assert.equal(pr.state, "open");
+  events.length = 0;
+  world.requestChanges(pr.id, "You", "Looks off, but no mention");
+  run(world, 10);
+  assert.deepEqual(events, [], "Copilot only acts on feedback that mentions it");
+  const size = world.model.byId.get(pr.id).size;
+  world.requestChanges(pr.id, "You", "@copilot please add a test for the contrast");
+  run(world, 0.1);
+  const agent = world.model.people.find(p => p.avatar === "copilot");
+  assert.deepEqual(agent?.visits, [pr.id], "the agent works on the pull request itself");
+  world.comment(pr.id, "@copilot and update the docs", "You");
+  run(world, 0.1);
+  assert.equal(world.model.people.filter(p => p.avatar === "copilot").length, 1, "one agent per pull request");
+  run(world, 40);
+  const after = world.model.byId.get(pr.id);
+  assert.equal(after.state, "open");
+  assert.equal(after.review, "", "pushing changes asks for a fresh review");
+  assert.ok(after.size > size);
+  assert.match(after.timeline.at(-1).text, /Copilot pushed changes/);
+  assert.deepEqual(events, ["agent:revising", "pull:revised", "agent:left"]);
+  assert.deepEqual(world.errors, []);
+});
+
 test("guidance affects only the running Copilot factory job", () => {
   const world = C.createWorld({ name: "octo-org/tests", issues: [{ id: "i1" }], agents: [
     { id: "p", name: "Tests", engine: "copilot", workflow: { outputs: ["create-pull-request"] } },

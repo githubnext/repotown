@@ -88,6 +88,7 @@
           "review.heading": "Terminer votre revue",
           "review.body": "Commentaire de revue",
           "review.placeholder": "Laisser un commentaire…",
+          "review.mention": "Laisser un commentaire… Mentionnez @{agent} pour lui demander des modifications.",
           "review.approve": "Approuver",
           "review.approveHint": "Approuver ces modifications pour la fusion. Le commentaire est facultatif.",
           "review.requestChanges": "Demander des modifications",

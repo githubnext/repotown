@@ -1,4 +1,4 @@
-import { SIGNS } from "../catalog.js";
+import { ENGINES, SIGNS } from "../catalog.js";
 import { MAX_BODY } from "../issues.js";
 import { withImages } from "./images.js";
 import { createTimeline } from "./timeline.js";
@@ -197,7 +197,7 @@ export function pullReview(h, prefix, submit, merge = null) {
   const mergeStatus = h("small", { id: `${prefix}-merge-status`, class: "ccity-merge-status", hidden: true });
   const mergeButton = h("button", { type: "button", "data-control": "pull.merge", "aria-describedby": mergeStatus.id, hidden: true });
   const mergeBox = h("div", { class: "ccity-merge", hidden: true }, mergeStatus, mergeButton);
-  let mergeKey = "";
+  let mergeKey = "", agent = "";
   const heading = h("h3", { id: `${prefix}-review-title` });
   const input = h("textarea", { rows: 4, maxLength: MAX_BODY, autofocus: true, "data-control": "pull.review" });
   const help = h("small", { id: `${prefix}-review-help`, hidden: true });
@@ -232,7 +232,7 @@ export function pullReview(h, prefix, submit, merge = null) {
     open.textContent = message("review.open");
     heading.textContent = message("review.heading");
     input.setAttribute("aria-label", field.label ?? message("review.body"));
-    input.placeholder = field.placeholder ?? message("review.placeholder");
+    input.placeholder = field.placeholder ?? (agent ? message("review.mention").replace("{agent}", agent) : message("review.placeholder"));
     help.hidden = !field.guidance;
     help.textContent = field.guidance ?? "";
     if (field.guidance) input.setAttribute("aria-describedby", help.id);
@@ -323,6 +323,7 @@ export function pullReview(h, prefix, submit, merge = null) {
       }
       open.hidden = item.state !== "open" && item.state !== "draft";
       if (open.hidden) dialog.close();
+      agent = ENGINES.includes(item.author) ? item.author : "";
       const merging = !!merge && item.state === "open";
       const lost = mergeButton.ownerDocument.activeElement === mergeButton && !merging;
       mergeKey = merging ? mergeState(item) : "";

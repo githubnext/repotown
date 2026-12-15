@@ -8,6 +8,7 @@ const controls = {
   "review.heading": "Finish your review",
   "review.body": "Review comment",
   "review.placeholder": "Leave a comment…",
+  "review.mention": "Leave a comment… Mention @{agent} to ask it for changes.",
   "review.approve": "Approve",
   "review.approveHint": "Approve these changes for merging. A comment is optional.",
   "review.requestChanges": "Request changes",

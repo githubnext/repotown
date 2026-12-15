@@ -2037,6 +2037,21 @@ existing draft keeps its last edit and the agent does not mark it ready.
 Each open issue gets one coding agent at a time. Agents survive data updates
 that leave them out, until they leave.
 Reviewing and merging the pull request is left to developers.
+In a local simulation, the player reviews from the pull request's inspector:
+**Review changes** comments, approves or requests changes, and the merge box
+below the details shows what blocks the merge (review required, changes
+requested, required checks failing or pending, or a merge conflict). Select
+**Merge pull request** once it reads **Ready to merge**; the merge closes the
+linked issue and is recorded on the timeline. Lessons pass `merge: false`
+because Mona merges their pull requests.
+
+As on GitHub, a coding agent acts on feedback only when it is mentioned. A
+review or comment that mentions `@copilot` (or the agent's engine id) on its
+own open pull request brings the agent back from Town Hall. It works beside
+the building, pushes changes (a fresh quality draw and more lines), clears the
+previous verdict so the pull request needs a new review, records
+`Copilot pushed changes to address review feedback` and leaves. The world
+emits `agent:revising` and `pull:revised`. One agent works on a pull request at a time.
 A game can replace the `coder` script to change what coding agents do.
 
 ## Sound

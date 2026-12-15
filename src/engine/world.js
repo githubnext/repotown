@@ -244,6 +244,7 @@ function createWorld(state, gameInput, options = {}) {
       approve: ref => workflows.review(idOf(ref), "approved", n.person.label),
       requestChanges: ref => workflows.review(idOf(ref), "changes", n.person.label),
       repair: ref => workflows.repair(idOf(ref), n.person.avatar, n.person.label),
+      revise: ref => workflows.revise(idOf(ref), n.person.avatar, n.person.label),
       merge: ref => workflows.merge(idOf(ref), n.person.label),
       upgrade: ref => workflows.upgrade(idOf(ref), n.person.label),
       markReady: ref => workflows.markReady(idOf(ref), n.person.label),
