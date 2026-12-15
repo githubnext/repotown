@@ -40,8 +40,8 @@ export function overflow(ctx) {
 }
 
 // Any red required check needs a new push, including an unexplained flake nobody reran.
-// A switched-off feature is the least actionable blocker; never let it hide one about the work itself.
-const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled"]);
+// Switched-off features and epics are never claimable; never let them hide a blocker on actual work.
+const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled", "Implement the child issues"]);
 export const needsRepair = (p, e) => known(p).some(b => b.found === "review" || e.requireCI !== false) ||
   (p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= p.required;
 
