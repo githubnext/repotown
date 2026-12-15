@@ -202,14 +202,13 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         if (!el || !!pick !== (el.tagName === "BUTTON")) {
           item?.remove();
           el = pick ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) :
-            h("span", { class: "ccity-chip", ...role });
+            h("span", { class: "ccity-chip", ...(widget.trend ? { role: "group" } : role) });
           if (pick) el.addEventListener("click", run);
           if (widget.trend) {
             item = h("span", { class: "ccity-trend ccity-chip-item", ...role });
             trendTip = h("span", { id: trendId, class: "ccity-trend-tip", role: "tooltip" });
             item.append(el, trendTip);
             el.setAttribute("aria-describedby", trendId);
-            if (!pick) el.tabIndex = 0;
           } else item = pick && !nested ? h("span", { class: "ccity-chip-item", ...role }, el) : el;
           count = h("b");
           caption = h("span", { class: "ccity-chip-label" });
@@ -223,6 +222,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         }
         if (pick) el.setAttribute("aria-expanded", String(action.expanded()));
         if (widget.trend) {
+          if (!pick) el.setAttribute("aria-label", [value, label].filter(part => part != null && part !== "").join(" "));
           if (typeof value === "number" && Number.isFinite(value) && trendSamples.at(-1) !== value) {
             trendSamples.push(value);
             trendSamples.splice(0, trendSamples.length - (widget.trend.samples ?? 12));

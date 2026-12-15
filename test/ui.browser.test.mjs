@@ -963,7 +963,7 @@ cityTest("Ticker extensions render events; the bundled HUD has no default ticker
   });
 });
 
-cityTest("trend counters record distinct values and reveal an accessible chart on focus", async ({ evaluate }) => {
+cityTest("read-only trend counters record distinct values and describe their accessible chart", async ({ evaluate }) => {
   const result = await evaluate(async ({ town }) => {
     const v = town.viewer;
     const update = async count => {
@@ -986,18 +986,15 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
     const chart = tip.querySelector(".ccity-ui-history");
     const chartHeight = getComputedStyle(chart).height;
     const accessibleChart = tip.querySelector('[role="img"]').getAttribute("aria-label");
-    control.focus();
-    const focusedVisible = getComputedStyle(tip).display !== "none";
-    control.blur();
-    const blurredHidden = getComputedStyle(tip).display === "none";
+    const role = control.getAttribute("role"), name = control.getAttribute("aria-label"), tabIndex = control.tabIndex;
     ext.dispose();
     return { value: control.querySelector("b").textContent, samples: chart.children.length,
-      chartHeight, chartLabel: accessibleChart, described: id === tip.id, focusedVisible, blurredHidden };
+      chartHeight, chartLabel: accessibleChart, described: id === tip.id, role, name, tabIndex };
   });
   assert.deepEqual(result, {
     value: "2", samples: 4, chartLabel: "Trend issues trend: 0, 1, 3, 2",
     chartHeight: "42px",
-    described: true, focusedVisible: true, blurredHidden: true,
+    described: true, role: "group", name: "2 Trend issues", tabIndex: -1,
   });
 });
 
