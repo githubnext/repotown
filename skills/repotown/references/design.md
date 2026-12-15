@@ -117,7 +117,8 @@ skills and incentives in `game.simulation`, and the scope of work on each
 issue or PR. Inspect a losing offer as well as the one that won.
 
 Before changing the engine, [formalize the state transitions](playbooks.md#formalize-a-change)
-and [validate a counterexample](playbooks.md#validate-in-layers). A shortage,
+and [validate a counterexample](playbooks.md#validate-in-layers). For a single
+task, [check a small JSON state machine](fsm.md) alongside the prose. A shortage,
 an idle specialist or a queue of unreviewed agent PRs can be the intended
 result of the scenario.
 
@@ -260,6 +261,7 @@ the generated output.
 
 The build, `--check` and runtime packager validate each engine JSON module
 against both the server source and the browser copy in the release file list.
+They also [check the behavior](fsm.md#playbook-machines) of `*.fsm.json` files.
 Keep new HUD manifests under `src/engine/` and rebuild after editing them.
 When changing the public `contributes` contract, update the
 [authoring guide](contributes.md) and verify its examples against the same revision.

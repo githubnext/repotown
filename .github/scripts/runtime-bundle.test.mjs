@@ -30,6 +30,7 @@ const designReferences = [
   "references/copilot-sdk-commands.md",
   "references/cracktro.md",
   "references/design.md",
+  "references/fsm.md",
   "references/hosted-auth-spec.md",
   "references/playbooks.md",
   "references/reflection.md",
@@ -118,6 +119,13 @@ test("the released game runs from its archive, matching sources and the manifest
   const help = command => execFileSync("npm", ["run", "--silent", command, "--", "--help"], { cwd: dir, encoding: "utf8" });
   assert.match(help("serve"), /^Usage: node src\/runtime\/serve\.mjs /);
   assert.match(help("diagnose"), /^Usage: node src\/runtime\/diagnose\.mjs .*city .*query/);
+  const checked = execFileSync(process.execPath, ["skills/repotown/scripts/fsm.mjs", "skills/repotown/references/fsm.md"],
+    { cwd: dir, encoding: "utf8" });
+  assert.match(checked, /configurations/);
+  const machines = JSON.parse(execFileSync("npm", ["run", "--silent", "fsm", "--", "--json"], { cwd: dir, encoding: "utf8" }));
+  for (const name of ["DeveloperTask", "DeveloperCoding", "AgentSession", "AgentCoding"]) {
+    assert.ok(machines.some(m => m.name === name && m.ok), name);
+  }
   const { startPreview } = await import(pathToFileURL(join(dir, "src/runtime/serve.mjs")).href);
   const { server, url, room } = await startPreview({ cwd: dir, port: 0, room: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());

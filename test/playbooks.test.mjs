@@ -1068,6 +1068,31 @@ test("a delegated agent writes and runs automated tests independently of a manua
   assert.ok(pull.work.files.some(f => !f.use));
 });
 
+test("a redirected agent resumes through one local retry, CI and human verification before submitting red", () => {
+  const options = { ...game({ developers: { ducky: { proficiency: "learning" } }, flakePercent: 99, coverage: coverage(0) }), seed: 8 };
+  let w = C.createWorld(data({ runs, issues: [{ id: "x", work: { regions: ["a", "b"] } }] }), options);
+  w.playbooks.enable(short(delegate, 2), ["ducky"]);
+  const phases = [];
+  for (let i = 0; i < 90; i++) {
+    w.step();
+    const { doing, sessions } = w.playbooks.status("ducky"), phase = sessions[0]?.phase;
+    if (!phase) break;
+    if (phase === phases.at(-1)) continue;
+    phases.push(phase);
+    assert.equal(doing?.phase, ["brief", "redirect", "verify"].includes(phase) ? phase : undefined);
+    assert.ok(!w.model.entities.some(e => e.closes === "x"));
+    if (phase === "redirect") assert.ok(w.playbooks.inspect("x").files.every(f => f.test));
+    if (["brief", "redirect", "ci", "verify"].includes(phase)) w = restore(json(saveOf(w)), options);
+  }
+  const loop = ["think", "edit", "writeTests", "build", "test"];
+  assert.deepEqual(phases, ["brief", "think", "edit", "redirect", ...loop, "debug", ...loop, "ci", "verify"]);
+  const pull = w.model.entities.find(e => e.closes === "x");
+  assert.ok(pull.work.files.every(f => f.test));
+  assert.equal(pull.checks, "failure");
+  const { calls, prFlakes, retries } = w.playbooks.snapshot().stats;
+  assert.deepEqual([calls, prFlakes, retries], [2, 1, 0]);
+});
+
 test("manual-only developers skip automated failures across a retry and reload", () => {
   const file = { path: "ui:form", build: true, test: false, use: false };
   const input = data({ pulls: [{ ...green("p"), review: "changes", work: { regions: ["form"], files: [file] } }] });
@@ -1080,7 +1105,14 @@ test("manual-only developers skip automated failures across a retry and reload",
     const phase = w.playbooks.currentWork("ducky")?.phase;
     if (!phase || phase === phases.at(-1)) continue;
     phases.push(phase);
-    if (phase === "use") w = restore(json(saveOf(w)), options);
+    if (phase === "use") {
+      const saved = json(saveOf(w));
+      w = restore(saved, options);
+      for (const invalid of ["test", "select", "coding", "complete"]) {
+        saved.playbooks.jobs[0][1].phase = invalid;
+        assert.throws(() => restore(saved, options), /Invalid saved/);
+      }
+    }
   }
   assert.deepEqual(phases.slice(phases.indexOf("think")), ["think", "edit", "build", "use", "debug", "think", "edit", "build", "use"]);
   assert.deepEqual(w.model.byId.get("p").work.files, [{ ...file, use: true }]);

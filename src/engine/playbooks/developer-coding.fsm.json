@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../skills/repotown/scripts/fsm.schema.json",
+  "name": "DeveloperCoding",
+  "start": "select",
+  "end": ["complete"],
+  "vars": {
+    "localChecks": ["use", "both", "test"],
+    "retry": [false, true],
+    "built": [false, true],
+    "tested": [false, true],
+    "used": [false, true]
+  },
+  "transitions": [
+    { "from": "select", "on": "use", "to": "think", "set": { "localChecks": "use" } },
+    { "from": "select", "on": "both", "to": "think", "set": { "localChecks": "both" } },
+    { "from": "select", "on": "test", "to": "think", "set": { "localChecks": "test" } },
+    { "from": "think", "on": "plan", "to": "edit" },
+    { "from": "edit", "on": "edit", "to": "build" },
+    { "from": "build", "on": "pass", "to": "use", "when": { "localChecks": "use" }, "set": { "built": true } },
+    { "from": "build", "on": "pass", "to": "test", "when": { "localChecks": "both" }, "set": { "built": true } },
+    { "from": "build", "on": "pass", "to": "test", "when": { "localChecks": "test" }, "set": { "built": true } },
+    { "from": "build", "on": "fail", "to": "debug", "when": { "retry": false } },
+    { "from": "build", "on": "fail", "to": "complete", "when": { "retry": true } },
+    { "from": "test", "on": "pass", "to": "use", "when": { "localChecks": "both" }, "set": { "tested": true } },
+    { "from": "test", "on": "pass", "to": "complete", "when": { "localChecks": "test" }, "set": { "tested": true } },
+    { "from": "test", "on": "fail", "to": "debug", "when": { "retry": false } },
+    { "from": "test", "on": "fail", "to": "complete", "when": { "retry": true } },
+    { "from": "use", "on": "pass", "to": "complete", "set": { "used": true } },
+    { "from": "use", "on": "fail", "to": "debug", "when": { "retry": false } },
+    { "from": "use", "on": "fail", "to": "complete", "when": { "retry": true } },
+    { "from": "debug", "on": "retry", "to": "think", "set": { "retry": true, "built": false, "tested": false } }
+  ],
+  "never": [
+    { "state": "test", "built": false },
+    { "state": "use", "built": false },
+    { "state": "test", "localChecks": "use" },
+    { "state": "use", "localChecks": "test" },
+    { "state": "use", "localChecks": "both", "tested": false },
+    { "state": "debug", "retry": true },
+    { "state": "complete", "retry": false, "built": false },
+    { "state": "complete", "retry": false, "localChecks": "test", "tested": false },
+    { "state": "complete", "retry": false, "localChecks": "both", "used": false },
+    { "state": "complete", "retry": false, "localChecks": "use", "used": false }
+  ],
+  "reach": [
+    { "state": "complete", "localChecks": "use", "retry": false, "tested": false },
+    { "state": "complete", "localChecks": "both", "retry": false, "tested": true },
+    { "state": "complete", "localChecks": "test", "retry": false, "tested": true },
+    { "state": "complete", "retry": true, "built": false }
+  ]
+}
