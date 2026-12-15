@@ -36,7 +36,8 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     const box = map.getBoundingClientRect(), width = dialog.offsetWidth;
     const left = side === "left" ? box.left + 10 : box.right - 10 - width, right = left + width;
     let top = box.top + 10, bottom = box.bottom - 10;
-    const overlapping = selector => [...map.querySelector(selector)?.children ?? []].map(child => child.getBoundingClientRect())
+    const overlapping = selector => [...map.querySelectorAll(`${selector} > :not(.ccity-floating)`)]
+      .map(child => child.getBoundingClientRect())
       .filter(rect => rect.width && rect.height && rect.left < right && rect.right > left);
     for (const rect of overlapping(":scope > .ccity-hud")) top = Math.max(top, rect.bottom + 8);
     for (const rect of overlapping(":scope > .ccity-foot")) bottom = Math.min(bottom, rect.top - 8);
