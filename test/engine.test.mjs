@@ -1279,6 +1279,7 @@ test("an issue assigned to a coding agent summons its NPC, who opens a draft pul
   assert.deepEqual([pr.label, pr.state, pr.author], ["Add dark mode", "open", "copilot"], "it built a pull request that closes the issue and marked it ready");
   assert.equal(pr.body, "Fixes Add dark mode\n\n**Changes**\n- Implemented the change requested in the issue\n- Added tests covering it\n- Built the project and ran the automated tests");
   assert.equal(C.createWorld(C.toState(world.model)).model.byId.get(pr.id).body, pr.body);
+  assert.equal(world.model.byId.get(id).timeline.at(-1).text, "Copilot linked a pull request that will close this issue");
   const lot = world.plan.lots.get(pr.id), plot = world.plan.lots.get(id);
   assert.ok(Math.max(Math.abs(lot.bx - plot.bx), Math.abs(lot.bz - plot.bz)) <= 1, "the pull request stands beside the issue's plot");
   assert.equal(world.model.byId.has(agent.id), false, "the agent left");

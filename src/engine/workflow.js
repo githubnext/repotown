@@ -1090,6 +1090,8 @@ function createRunner(host) {
         ...(submission ? { state: "open", ...submission } :
           { state: "draft", size: 0, ...(baseFiles && { files: baseFiles }), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
       created++; own(id, "pull", state);
+      const row = state.issues.find(x => x.id === issue.id);
+      if (row) recordActivity(row, `${ENGINE_NAMES[producer] || AVATAR_NAMES[producer] || by || "Someone"} linked a pull request that will close this issue`);
       if (!feature) host.want?.(id, freeLot(issue.id));
       say(state, `${by ? `${by} ` : ""}opened a ${submission ? "" : "draft "}pull request for ${issue.label}`);
     });

@@ -1951,7 +1951,10 @@ to open its crafting table, headed by the issue title and state. Edit the title,
 To give an open issue to Copilot in a local simulation, choose **Copilot**
 under **Assignee** in the new or existing issue draft. **File issue** or
 **Save issue** confirms the assignment; **Cancel** discards it.
-The timeline below the description shows recent edits and comments. Under
+The timeline below the description shows recent edits and comments. When a
+pull request will close the issue, **Development** beside the issue state
+links to it; select one to open that pull request's inspector. A coding agent
+that opens such a pull request also records it on the issue's timeline. Under
 **Add a comment**, write up to 4,000 characters of Markdown, then select
 **Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the
 comment without saving other edits or closing the table. Post or clear a

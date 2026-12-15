@@ -325,6 +325,14 @@ function view(container, input, options = {}, surface = {}) {
       return true;
     },
     onOpen: () => { navigate("issue", permit.editing); sound?.ui("editor"); },
+    ...(!live && {
+      inspectPull(id) {
+        const pull = model.byId.get(id);
+        if (pull?.kind !== "pull") return;
+        permit.close(false);
+        showDetails(pull);
+      },
+    }),
     onFile: (id, issue) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the issues district.`);

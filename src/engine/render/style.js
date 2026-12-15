@@ -337,6 +337,9 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-details button:not(:where(.ccity-byte *)) .ccity-oct,.ccity-item-ref button .ccity-oct{margin:0;width:17px;height:17px}
 .ccity-details button.ccity-relation{display:inline-block;max-width:100%;color:var(--_cc-fg);font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 .ccity-details button.ccity-relation[hidden]{display:none}
+.ccity-is-development{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.ccity-is-development button.ccity-relation{padding:0;border:0;background:none;color:var(--_work-info,var(--_cc-accent));font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere}
+.ccity-is-development button.ccity-relation:focus-visible{outline:2px solid var(--_cc-accent);outline-offset:2px}
 .ccity-details button.ccity-stars{display:inline-flex;margin-top:16px;padding:6px 10px;border:1px solid var(--_cc-line);border-radius:999px}
 .ccity-details button.ccity-stars[hidden]{display:none}
 .ccity-source{width:100%;min-width:0;border:1px solid var(--_cc-line);border-radius:8px;overflow:hidden}
