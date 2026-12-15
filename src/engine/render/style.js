@@ -457,7 +457,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-review details{flex:1;min-width:0}
 .ccity-review:has(details[open]){flex-wrap:wrap}.ccity-review details[open]{flex-basis:100%}
 .ccity-review summary{cursor:pointer;font-weight:600}
-.ccity-review details:not([open]) summary{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ccity-review details:not([open]) summary{overflow:hidden;line-height:16px;max-height:32px;text-wrap:balance}
 .ccity-review dialog{width:min(460px,94vw);max-width:94vw;max-height:calc(100dvh - 24px);padding:clamp(14px,4vw,20px);overscroll-behavior:contain;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-bg);color:inherit;box-shadow:0 12px 48px #0005;font:14px/1.45 var(--sans,system-ui,sans-serif)}
 .ccity-review dialog::backdrop{background:#01040980}
 .ccity-review h3{margin:0 0 12px;font-size:16px}

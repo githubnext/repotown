@@ -1691,6 +1691,110 @@ cityTest("issue dialog contributions reorder existing controls without losing dr
     rejected: true, retained: true, restored: true, focused: true, draft: "Keep this draft" });
 });
 
+cityTest("PR review choices wait for submission and share the draft across compact inspector tabs", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`(async () => {
+    const files = [{ path: "main.tb", content: "clear(1)\\nflip()" }];
+    const v = town.viewer;
+    v.update({ name: "town/review", branch: { files }, pulls: [{ id: "change", title: "Adjust paddle speed", files, review: "pending" }] });
+    v.inspect("change"); v.world.step(); await frames2();
+    window.inspector = v.el.querySelector(".ccity-details[open]");
+    window.control = name => inspector.querySelector('[data-control="pull.' + name + '"]');
+    window.review = inspector.querySelector(".ccity-review dialog");
+    window.pull = () => v.world.model.byId.get("change");
+    window.hardware = () => [...inspector.querySelectorAll(".ccity-byte-shell, .ccity-byte-display, .ccity-byte-controls button")]
+      .map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    window.before = JSON.stringify(hardware());
+    control("reviewChanges").focus();
+  })()`);
+  const press = async (key, windowsVirtualKeyCode, text = "") => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode, text });
+  };
+  await press("Enter", 13, "\r");
+  assert.deepEqual(await evaluate(`(() => {
+    const input = control("review");
+    const out = [inspector.querySelector('[role=tab][aria-selected=true]').textContent, document.activeElement === input,
+      control("comment").checked, review.scrollWidth === review.clientWidth, review.scrollHeight === review.clientHeight];
+    control("requestChanges").click();
+    input.value = "   ";
+    control("submit").click();
+    out.push(review.open, input.getAttribute("aria-invalid"), document.activeElement === input, review.querySelector("[role=alert]").innerText);
+    input.value = "Check the left edge.";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return [...out, pull().review, pull().timeline.length];
+  })()`), ["Simulator", true, true, true, true, true, "true", true, "Write a comment before submitting.", "pending", 0]);
+  await press("Escape", 27);
+  const out = await evaluate(`(async () => {
+    const button = control("reviewChanges"), input = control("review");
+    const result = { dismissed: [inspector.open, !review.open, document.activeElement === button, pull().timeline.length] };
+    const tab = name => inspector.querySelector('[role=tab][id$="-' + name + '"]').click();
+    tab("files"); button.click();
+    result.retained = [input.value, control("requestChanges").checked, pull().review];
+    control("submit").click();
+    result.requested = [pull().review, inspector.querySelector(".ccity-review summary").innerText, review.open];
+    tab("simulator");
+    const summary = inspector.querySelector(".ccity-review summary");
+    result.fits = summary.scrollHeight <= summary.clientHeight && summary.scrollWidth <= summary.clientWidth && JSON.stringify(hardware()) === before;
+    tab("details"); button.click();
+    result.fresh = [input.value, control("comment").checked];
+    input.value = "Also try the right edge.";
+    control("submit").click();
+    result.commented = pull().review;
+    tab("simulator"); button.click();
+    control("approve").click();
+    result.pending = [pull().review, pull().timeline.length];
+    control("submit").click(); await frames2();
+    result.approved = [pull().review, JSON.stringify(hardware()) === before, button.getBoundingClientRect().bottom <= innerHeight];
+    inspector.querySelector(".ccity-review summary").click();
+    result.bodies = [...inspector.querySelectorAll(".ccity-review li p")].map(p => p.textContent);
+    return result;
+  })()`);
+  assert.deepEqual(out, {
+    dismissed: [true, true, true, 0], retained: ["Check the left edge.", true, "pending"],
+    requested: ["changes", "You requested changes (1)", false], fits: true, fresh: ["", true], commented: "changes",
+    pending: ["changes", 2], approved: ["approved", true, true], bodies: ["Check the left edge.", "Also try the right edge."],
+  });
+});
+
+cityTest("PR review contributions preserve player input and cannot enable verdicts on draft PRs", async ({ evaluate }) => {
+  const out = await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "town/review", pulls: [{ id: "first" }, { id: "second", state: "draft" }, { id: "done", state: "merged",
+      timeline: [{ text: "You approved", time: "0:01" }] }] });
+    v.inspect("first");
+    const root = v.el.querySelector(".ccity-review"), input = root.querySelector("textarea"), dialog = root.querySelector("dialog");
+    const control = name => root.querySelector('[data-control="pull.' + name + '"]');
+    const order = () => [...dialog.querySelectorAll("input")].map(el => el.value);
+    control("reviewChanges").click();
+    input.value = "Not ready yet";
+    const ext = v.ui.install({ version: 1, id: "team.reviews", contributes: [
+      { id: "feedback", point: "dialog.fields", dialog: { target: "pull", control: "review", order: 20,
+        label: "Paddle feedback", placeholder: "What happened at the edge?", guidance: "Try both edges before approving." } },
+      { id: "changes", point: "dialog.actions", dialog: { target: "pull", control: "requestChanges", order: 5 } }
+    ] });
+    const result = { installed: [order(), control("comment").checked, input.ariaLabel, input.placeholder,
+      document.getElementById(input.getAttribute("aria-describedby")).textContent] };
+    control("approve").click();
+    ext.dispose();
+    result.restored = [order(), control("approve").checked, dialog.open, input.value, input.hasAttribute("aria-describedby")];
+    dialog.querySelector("button[type=button]").click();
+    v.inspect("second");
+    control("reviewChanges").click();
+    result.draft = [input.value, control("comment").checked, control("approve").disabled, control("requestChanges").disabled];
+    input.value = "Looks promising";
+    control("submit").click();
+    result.counts = ["first", "second"].map(id => v.world.model.byId.get(id).timeline.length);
+    v.inspect("done");
+    result.history = [root.querySelector("summary").innerText, control("reviewChanges").getClientRects().length];
+    return result;
+  })()`);
+  assert.deepEqual(out, {
+    installed: [["requestChanges", "comment", "approve"], true, "Paddle feedback", "What happened at the edge?", "Try both edges before approving."],
+    restored: [["comment", "approve", "requestChanges"], true, true, "Not ready yet", false],
+    draft: ["", true, true, true], counts: [0, 1], history: ["You approved (1)", 0],
+  });
+});
+
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
