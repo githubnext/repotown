@@ -18,6 +18,7 @@ export function appClover(session, promptContributions = []) {
                 request: {
                     systemPrompt,
                     messages: [...history, message],
+                    maxTokens: 16_384,
                 },
             });
             if (response.action !== "success") throw new Error("Copilot did not complete Clover's inference.");

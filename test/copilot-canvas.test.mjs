@@ -61,7 +61,7 @@ test("Canvas Clover adds only local project guidance to app sampling and preserv
   assert.deepEqual(calls[1].request.messages.map(message => message.role), ["user", "assistant", "user"]);
   assert.equal(calls[1].request.systemPrompt, systemPrompt);
   assert.equal(calls[1].request.tools, undefined);
-  assert.ok(calls.every(({ request }) => !Object.hasOwn(request, "maxTokens")));
+  assert.deepEqual(calls.map(({ request }) => request.maxTokens), [16_384, 16_384]);
 });
 
 cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluate, waitForNavigation }) => {
