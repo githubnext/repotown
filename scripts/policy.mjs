@@ -13,7 +13,7 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   --evolve adds discrete NPC preferences and separate goal-selection towns to the template.
   --campaign adds bounded SPSA + Adam optimization on separate development towns.
   campaign ID|MANIFEST.json             Optimize, freeze and run through qualification; watch with serve ID
-  climb PANEL_ID TRIAL_ID ...           Tune and rank campaigns on common development towns only
+  climb PANEL_ID TRIAL_ID ... [--reason TEXT]  Tune and rank campaigns; serve PANEL_ID for the trajectory
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
@@ -47,8 +47,8 @@ export async function cli(args) {
   if (values.catalog && command !== "audit" && !(command === "experiment" && ["create", "catalog"].includes(operation)))
     throw new Error("--catalog is for catalog inspection, registration or audit only");
   if (values.replacement && command !== "audit") throw new Error("--replacement is for revalidation audits only");
-  if (values.reason !== undefined && !["retire", "deprecate", "quarantine"].includes(command))
-    throw new Error("--reason is for retirement, deprecation or quarantine only");
+  if (values.reason !== undefined && !["retire", "deprecate", "quarantine", "climb"].includes(command))
+    throw new Error("--reason is for retirement, deprecation, quarantine or a campaign proposal only");
   const extension = values.catalog ? read(values.catalog) : null;
   if (values.catalog && !extension) throw new Error("Expected a version 1 policy catalog");
   if (command === "experiment" && operation === "catalog") return policyCatalog(extension);
@@ -98,11 +98,11 @@ export async function cli(args) {
     return dashboardReport(store, study);
   }
   const op = operation === "cross-validate" && values.nested ? "nested" : operation;
-  const { studyProgress } = await import("./policy/live-study.mjs");
+  const { studyProgress, climbProgress } = await import("./policy/live-study.mjs");
   if (op === "climb") {
     const { climb } = await import("./policy/climb.mjs");
     return climb(store, study, words.slice(1).map(id => store.open(id)),
-      trial => studyProgress(resolve(values.registry), trial.id, trial.design.primary));
+      climbProgress(resolve(values.registry), study, values.reason));
   }
   const progress = studyProgress(resolve(values.registry), study.id, study.design.primary);
   if (op === "campaign") {

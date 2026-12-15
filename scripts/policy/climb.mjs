@@ -15,7 +15,7 @@ function contract(design) {
   return digest({ fixed, budget, counts, authority: base?.authority ?? defaults.authority });
 }
 
-export async function climb(store, panel, trials, progressFor) {
+export async function climb(store, panel, trials, observer) {
   const source = revision(), d = panel.design;
   if (!trials.length || panel.entries.length !== 1 || d.kind !== "exploratory" || d.training.search !== "spsa" ||
       !compatible(panel, source)) throw new Error("Expected an unused exploratory SPSA panel and at least one trial");
@@ -35,10 +35,11 @@ export async function climb(store, panel, trials, progressFor) {
     if (recipes.has(recipe)) throw new Error("Repeated campaign recipe");
     recipes.add(recipe);
   }
+  observer.start(trials);
   const reference = developmentTowns(d), history = [];
   let leader = null, stalls = 0, towns = cells;
   for (const trial of trials) {
-    const tuning = await run(store, trial, "tune", { progress: progressFor(trial) });
+    const tuning = await run(store, trial, "tune", { progress: observer.progress(trial) });
     const failures = [...tuning.failures];
     let fitness = null;
     if (tuning.passed) {
@@ -53,6 +54,7 @@ export async function climb(store, panel, trials, progressFor) {
     stalls = improved ? 0 : stalls + 1;
     history.push({ experiment: trial.id, selection: trial.last("tune").artifact, model: trial.model,
       validation: tuning.winner?.score ?? null, cost: tuning.cost, fitness, failures, improved, leader: leader?.experiment ?? null, stalls });
+    observer.record(history.at(-1), tuning.winner?.fitness ?? null);
   }
   return { version: 1, panel: panel.id, towns, history, winner: leader?.experiment ?? null,
     goalsMet: leader?.fitness.met === d.primary.length, developmentOnly: true };

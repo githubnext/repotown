@@ -60,6 +60,21 @@
   .card > header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:10px }
   .card h2 { margin:0; font:700 15px/1.3 var(--display); color:var(--ui-hi) }
   .card p.note { margin:8px 0 0; color:var(--ui-muted); font-size:12px }
+  #trajectory header { flex-wrap:wrap }
+  #trajectory-list { list-style:none; padding:0; margin:12px 0 0; font-size:13px }
+  #trajectory-list li { padding:10px 12px; border-top:1px solid var(--ui-line); overflow-wrap:anywhere }
+  #trajectory-list li:has([aria-current]) { background:var(--ui-bg); box-shadow:inset 3px 0 var(--ui-info) }
+  #trajectory-list .row { display:grid; grid-template-columns:minmax(0,1.4fr) 1fr 1fr minmax(0,1.4fr); gap:6px 12px; align-items:baseline }
+  #trajectory a { color:var(--ui-info-ink); font-weight:600; text-underline-offset:3px }
+  #trajectory-list summary { cursor:pointer; color:var(--ui-fg); margin-top:4px }
+  #trajectory-list .num { font-size:12px }
+  #trajectory-list .miss { color:var(--ui-warn-ink) }
+  #trajectory-list .best { color:var(--ui-ok-ink) }
+  #trajectory-list details p { margin:4px 0; color:var(--ui-fg) }
+  @media (max-width: 900px) {
+    #trajectory-list .row { grid-template-columns:1fr 1fr }
+    #trajectory-list .row > :is(a,strong) { grid-column:1/-1 }
+  }
   /* Plain-language result & call to action */
   .summary-card { border-width:1.5px; display:grid; gap:14px }
   .summary-card.tone-ok { border-color:var(--ui-accent) }
@@ -210,6 +225,15 @@
     <div class="label" id="experiment" tabindex="0" data-tip-title="Preregistered hypothesis" data-tip="Locked before any synthetic towns run. Fixing the goal metric, minimum improvement, baselines, and safety margins up front prevents cherry-picking metrics after seeing results.">Preregistered hypothesis</div>
     <h1 id="hypothesis">Loading the registered design…</h1>
     <div class="facts" id="facts"></div>
+  </section>
+
+  <section class="card" id="trajectory" aria-labelledby="trajectory-title" hidden>
+    <header>
+      <h2 id="trajectory-title">Campaign history</h2>
+      <span id="trajectory-leader" class="pill" role="status"></span>
+    </header>
+    <p class="note" id="trajectory-note"></p>
+    <ol id="trajectory-list"></ol>
   </section>
 
   <section class="card summary-card tone-info" id="summary-card" aria-labelledby="summary-title">

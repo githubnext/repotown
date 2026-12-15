@@ -82,6 +82,7 @@ test("study server shows matched pairs and towns without providing editing route
   assert.equal(scriptRes.status, 200);
   const scriptJs = await scriptRes.text();
   assert.match(scriptJs, /navigationButtons: false/);
+  assert.doesNotMatch(scriptJs, /node:fs|createServer|readFileSync/);
   assert.doesNotMatch(scriptJs, /policy\.mjs run /);
   assert.equal((await fetch(new URL("status", url), { method: "POST" })).status, 405);
   assert.equal((await fetch(new URL("play.js", url))).status, 404);
@@ -461,11 +462,30 @@ test("climb compares frozen trials on one development panel without opening any 
   changed.primary[0].minimum *= 2;
   await assert.rejects(compare(first, store.create(changed)), /match the panel/);
   assert.equal(store.open(first.id).entries.length, 1);
+  const { server, url } = await serveStudy(store, panel.id, root);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const status = async (suffix = "") => (await fetch(new URL(`status${suffix}`, url))).json();
+  assert.equal((await status()).id, panel.id);
+  const initial = await cli(["climb", panel.id, first.id, "--registry", root, "--reason", "Starting policy"]);
+  assert.equal((await status()).id, first.id);
   const result = await compare(first, second);
+  assert.deepEqual(result.history[0], initial.history[0]);
   assert.equal(result.history[0].leader, first.id);
   assert.equal(result.history[0].fitness.missed, 0);
   assert.equal(result.winner, result.history.at(-1).improved ? second.id : first.id);
   assert.deepEqual(await compare(first, second), result);
+  await assert.rejects(compare(second, first), /ordered campaign history/);
+  await assert.rejects(compare(first), /ordered campaign history/);
+  const latest = await status();
+  assert.equal(latest.id, second.id);
+  assert.deepEqual(latest.climb.history.map(row => row.result), result.history);
+  assert.equal(latest.climb.history[0].reason, "Starting policy");
+  const earlier = await status(`?trial=${first.id}`);
+  assert.equal(earlier.id, first.id);
+  assert.deepEqual(earlier.campaign.history, store.open(first.id).load("tune").campaign.history);
+  assert.deepEqual(earlier.climb, latest.climb);
+  for (const path of ["status", "town"])
+    assert.equal((await fetch(new URL(`${path}?trial=${panel.id}`, url))).status, 404);
   assert.equal(store.open(panel.id).entries.length, 1);
   for (const item of [first, second]) assert.equal(store.open(item.id).last("evaluate"), undefined);
   await run(store, store.open(first.id), "evaluate");

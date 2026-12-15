@@ -47,12 +47,13 @@ anything or start real agent sessions.
    the single `architectures` entry. Keep the same seed counts as the panel
    except that inner `seeds.evolution` may be smaller (default two, fixed
    across trials). Reject repeated recipes even under new seeds.
-2. Register the trial, start `node scripts/policy.mjs serve TRIAL --registry
-   DIR --port PORT` separately, verify `/status` and open the dashboard.
-   Reuse the browser panel for the next trial. Run:
+2. Register the trial. Start `node scripts/policy.mjs serve PANEL --registry
+   DIR --port PORT` once, verify `/status` and open the dashboard. Leave it
+   running across proposals. Include the parent, restart (if applicable)
+   and reasoning in the newest campaign's history entry:
 
    ```sh
-   node scripts/policy.mjs climb PANEL TRIAL1 ... NEW_TRIAL --registry DIR
+   node scripts/policy.mjs climb PANEL TRIAL1 ... NEW_TRIAL --registry DIR --reason "From #1: prioritize reviews to reduce queue time"
    ```
 
    Pass the entire ordered prefix, not just the current leader. Save each
@@ -97,7 +98,7 @@ anything or start real agent sessions.
 
 Record the stop reason and winning ID **before** opening any independent
 evidence. If there is no eligible winner, stop and report why. Otherwise
-open the winner's dashboard and run `node scripts/policy.mjs campaign WINNER
+select the winner in **Campaign history** and run `node scripts/policy.mjs campaign WINNER
 --registry DIR` once. This reuses its exact sealed selection. Report the
 start-to-best development change separately from the independent paired
 effects, intervals, adjusted p-values, guardrails, cost and failures. If

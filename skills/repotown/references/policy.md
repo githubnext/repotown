@@ -54,8 +54,8 @@ node scripts/policy.mjs campaign /tmp/review-campaign.json
 To **watch live**, register the JSON first with `experiment create`, start
 `serve ID` as described [below](#watch-a-study-live), then run `campaign ID`
 in another terminal. Use the same registry throughout. The dashboard tracks
-the current probe, completed steps, development runs and the last eight
-steps' leading settings, goals and guardrail misses. `campaign ID --full`
+the current probe, development runs and every step's leading settings,
+goals and guardrail misses. `campaign ID --full`
 includes all attempts. Repeating the command reuses sealed phases; an
 interrupted, unsealed tuning phase restarts deterministically. The live files
 are never inputs to selection.
@@ -106,6 +106,16 @@ validation result and costs, shared-panel improvements and rejections,
 incumbent and consecutive misses. `winner` is null if nothing is eligible.
 The winner is a development choice, not a deployment decision. Freeze it,
 then run `campaign WINNER_ID` once. Never return a tested trial to the climb.
+
+Start `node scripts/policy.mjs serve PANEL_ID` once to follow the active
+campaign, then the latest one. **Campaign history** persists beside the
+registry across page reloads and server restarts. Append trials in order;
+do not drop, reorder or share a trial between panels. Pass `--reason TEXT`
+to `climb` to record the newest proposal, including its parent or restart.
+Expand an entry for settings, validation, costs and guardrail changes. Select
+its link to pin the entire study, including every SPSA step. Return to `/`
+on the panel server to follow new campaigns. Serving an individual trial
+also shows its panel history. This observer data is not qualification evidence.
 
 The template is **exploratory**. Expect qualification to fail even if the
 scores look good. For confirmation generate a new template with a fresh seed
