@@ -14,7 +14,7 @@
     "start": "node src/runtime/serve.mjs",
     "serve": "node src/runtime/serve.mjs",
     "diagnose": "node src/runtime/diagnose.mjs",
-    "fsm": "node skills/repotown/scripts/fsm.mjs",
+    "statebyte": "node skills/repotown/scripts/statebyte.mjs",
     "policy": "node scripts/policy.mjs",
     "preperf": "node scripts/build.mjs 1>&2",
     "perf": "node test/random-town.bench.mjs",

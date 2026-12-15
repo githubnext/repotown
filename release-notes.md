@@ -8,6 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**StateByte.** Rename `*.fsm.json` models to `*.sb.json`, change marked
+Markdown fences from `json fsm` to `json statebyte` and run `npm run statebyte`.
+Update schema links to `skills/repotown/scripts/statebyte.schema.json`.
+See the [language guide](skills/repotown/references/statebyte.md) for integer
+events and registers. Existing finite domains retain their meaning.
+
 **Dashboard contributions.** Replace `repotown.dev/v1alpha1` views with
 [TownSignal](skills/repotown/references/contributes.md#dashboards-and-metrics)
 (`repotown.dev/v1alpha2`). Keep the contribution ID. Move display names to

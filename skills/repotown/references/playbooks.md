@@ -500,7 +500,7 @@ an impossible one.
 ### Developer coding loop
 
 The [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md#executable-task-machines)
-links the four [JSON state machines](fsm.md#playbook-machines) the engine runs.
+links the four [JSON state machines](statebyte.md#playbook-machines) the engine runs.
 `DeveloperTask` handles personal work and calls `DeveloperCoding` for
 `code` or `repair`. `AgentSession` calls `AgentCoding` after briefing or
 redirection. Finishing the local loop hands files back to the task, not a
@@ -909,11 +909,11 @@ an old completion arriving exactly as a new head replaces it. Require
 progress only under stated assumptions: an unfunded or unstaffed seat may
 remain open indefinitely.
 
-For one finite task, turn the rows into a [JSON state machine](fsm.md).
+For one finite task, turn the rows into a [JSON state machine](statebyte.md).
 Write a `never` pattern for the bad outcome and a `reach` pattern to show
 that the intended path is possible. Check the actual events in that witness.
-For an existing developer phase, edit the corresponding `*.fsm.json` under
-`src/engine/playbooks/` and run `npm run fsm`. Keep time, work units, seeded
+For an existing developer phase, edit the corresponding `*.sb.json` under
+`src/engine/playbooks/` and run `npm run statebyte`. Keep time, work units, seeded
 tickets, file effects and CI outcomes in the engine. Test the handoff to
 the next machine in a seeded town, including a save and reload.
 Use the TLA+ models below for interference or progress under fairness assumptions.

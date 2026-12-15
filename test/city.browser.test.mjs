@@ -102,6 +102,29 @@ cityTest("city bars follow query matches on buildings and people without a minim
   assert.deepEqual(result.removed, {});
 });
 
+cityTest("district names stay horizontal and disappear in close-ups", async ({ evaluate }) => {
+  const labels = await evaluate(`(() => {
+    const v = town.viewer, ctx = v.el.querySelector(".ccity-labels").getContext("2d");
+    const fillText = ctx.fillText, angles = [];
+    ctx.fillText = function (text, ...args) {
+      if (text.replaceAll("\\u2009", "") === "ISSUES") angles.push(this.getTransform().b);
+      fillText.call(this, text, ...args);
+    };
+    const at = zoom => {
+      angles.length = 0;
+      v.zoom(zoom / v.camera().zoom);
+      v.snapshot();
+      return [...angles];
+    };
+    try {
+      const townView = at(50);
+      v.rotate(1);
+      return [townView, at(100), at(50)];
+    } finally { ctx.fillText = fillText; }
+  })()`);
+  assert.deepEqual(labels, [[0], [], [0]]);
+});
+
 cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
   const labels = await evaluate(`(() => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);

@@ -2212,6 +2212,9 @@ Keyboard, once the map has focus:
 | `Enter` | Focus the selection and open its editor, conversation or details |
 | `Escape` | Dismiss one layer at a time, even if focus moved: close the top dialog or menu first (drop a held block before closing the crafting table), then return from the islands map, hide the tooltip, clear the selection or leave full screen |
 
+District names stay horizontal as you rotate the town. They appear at zoom
+levels from 20 up to, but not including, 100, leaving close-ups clear.
+
 Click or tap an item to select it and centre the view, zooming in if needed.
 If the item is already centred, the click opens its editor, conversation or
 details instead. This also works after centring with a picker or the keyboard.
@@ -4110,7 +4113,7 @@ fails when a required output is missing or stale.
 | `layout.js` | Lots, blocks, roads and routing |
 | `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
 | `playbooks/manifest.js`, `playbooks/settings.js`, `playbooks/board.js` | Playbook validation, incremental queries, scenario settings, eligibility and ranking |
-| `playbooks/*.fsm.json`, `playbooks/fsm.js`, `playbooks/attention.js`, `playbooks/coding.js` | [Task and coding machines](fsm.md#playbook-machines), time, supervision, [developer actions and branch files](playbooks.md#developer-coding-loop) |
+| `playbooks/*.sb.json`, `playbooks/statebyte.js`, `playbooks/attention.js`, `playbooks/coding.js` | [Task and coding machines](statebyte.md#playbook-machines), time, supervision, [developer actions and branch files](playbooks.md#developer-coding-loop) |
 | `playbooks/simulation.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, payroll, PR revisions, defects and replay |
 | `playbooks/tiles.js`, `playbooks/table.js` | Local playbook tiles, templates, shared rules, resident crafting grids and inspector details |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
