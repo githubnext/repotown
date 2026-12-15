@@ -114,7 +114,56 @@ seeds after seeing a comparison.
    `incident` deliberately stops the serving revision; use it only as a
    planned rollback drill. See [deployment and rollback](policy.md#control-deployment).
 
+## Run a study in study mode
+
+When an agent runs a study for someone, launch **study mode** so they can
+follow it live. It is a read-only dashboard with the RepoTown city being
+simulated, the evidence pipeline, matched-arm progress, running paired
+differences and, once sealed, the registered comparisons and guardrails.
+It is CLI only; there is no slash command.
+
+1. **Commit first.** The registry fingerprints the engine and policy
+   scripts, so any later change makes the study fail with "register a fresh
+   experiment". Run `npm run build` so the dashboard can load the engine bundle.
+2. **Register** with a fresh seed prefix and keep the design file and
+   registry outside the checkout, for example in the session's files.
+   Check `samplePlan`: `seeds.simulation` should cover `required`.
+3. **Start the dashboard as a long-lived, detached process** on a fixed
+   port and check that it responds before running anything:
+
+   ```sh
+   node scripts/policy.mjs serve "$ID" --registry "$REG" --port 59800
+   curl -s http://127.0.0.1:59800/status
+   ```
+
+   Open `http://127.0.0.1:59800/` in a browser panel for the user. The page
+   HTML is read at startup, so restart the server after editing it.
+4. **Run the study in a separate process** with the same ID and registry,
+   saving output as evidence:
+
+   ```sh
+   node scripts/policy.mjs qualify "$ID" --registry "$REG" > run.json
+   ```
+
+   `qualify` runs every missing prerequisite. Paired simulation runs each
+   arm on a seed before the next seed starts, so pairs and the city update
+   while it runs. A 48-seed, 2-workload, 6-arm study (576 town runs) takes
+   about a minute on a laptop.
+5. **Report from `/status` or the sealed evidence, not the live band.**
+   Live intervals are a provisional normal approximation; only the sealed
+   seed-block bootstrap with Holm adjustment decides. Give the primary
+   difference in minutes with its 95% interval and p value, every comparison,
+   the guardrails and the qualification failures. Leave the dashboard
+   running at the same URL and state that nothing was activated.
+
+## Example results
+
 The documented 45-seed study reached 84.9% held-out choice agreement but
 failed its required paired first-review improvement; no model was activated.
-That is a useful example of prediction succeeding while behavior validation
-rejects the proposed evolution, not a result to generalize to other studies.
+A later 48-seed exploratory study over standard and reviewer-limited towns
+cut capped first-review wait by 39 minutes against utility (95% CI -76 to
+-2), short of the 30-minute practical target and not significant after Holm
+adjustment (p = 0.21), with every guardrail non-inferior. These are useful
+examples of prediction or a point estimate succeeding while behavior
+validation rejects the proposed evolution, not results to generalize to
+other studies.

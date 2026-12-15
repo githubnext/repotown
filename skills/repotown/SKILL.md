@@ -22,7 +22,9 @@ Use Node.js 24+. Choose the path that matches the work:
   For delivery pressure versus maintenance, [model simulated technical debt](references/playbooks.md#manage-technical-debt)
   and compare early delivery, cumulative interest and outstanding remediation minutes.
   In a source checkout, [evolve neural NPC behavior](references/neural-npc-evolution.md)
-  using validators, grouped traces and paired simulations. See the
+  using validators, grouped traces and paired simulations. When running a
+  study for someone, launch [study mode](references/neural-npc-evolution.md#run-a-study-in-study-mode)
+  so they can watch the simulated city and statistics live. See the
   [policy command reference](references/policy.md) for deployment gates and details.
 - **Write or check StateByte** (`.sb` or `.sb.json`): use the
   [JSON grammar and checker](references/statebyte.md#authoring-checklist)

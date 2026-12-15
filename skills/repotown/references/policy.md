@@ -122,7 +122,8 @@ node scripts/policy.mjs serve "$ID" [--port PORT]
 node scripts/policy.mjs qualify "$ID"
 ```
 
-Add `--registry DIR` to both commands for a non-default registry. The
+Add `--registry DIR` to both commands for a non-default registry. Agents
+should follow the [study mode checklist](neural-npc-evolution.md#run-a-study-in-study-mode). The
 dashboard is read only: it has no game controls, editors or write routes and
 cannot start, modify, qualify or activate an experiment. It shows:
 
