@@ -75,10 +75,12 @@ and, for comparisons, `currentDataUrl`. The CLI saves the PNG to disk.
 
 Use `{"what":"tile","kind":"run","state":"failure"}` for a synthetic
 sample or `{"what":"tile","ref":"#2"}` for an actual building. Add `tile`
-to either query for a draft matching that selector. The sample
-uses the viewer's theme and angle in daylight with still effects and no
-sprites, labels or neighbors. It never installs the draft, moves the camera
-or steps the world. Scenery samples include the grass base.
+to either query for a draft matching that selector. A draft with its own
+`ref` uses that building's current state and dimensions, including production
+conditions for the simulated airport. Previews use the viewer's theme
+and angle in daylight with still effects and no sprites, labels or neighbors.
+They never install the draft, move the camera or step the world. Scenery
+samples include the grass base.
 
 To install, use the same view object as `pine` below. Inspect the result
 in the town at normal zoom as well as in isolation.

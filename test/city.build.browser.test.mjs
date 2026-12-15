@@ -245,7 +245,9 @@ cityTest("production details distinguish service health from deployment status a
       v.closeInspector();
       return text;
     };
-    const result = [read("prod"), read("test"), read("ada"), v.world.production.weather, v.world.production.at];
+    const sample = args => RepoTown.query(v.debugId, { what: "tile", ...args }).triangles;
+    const result = [read("prod"), read("test"), read("ada"), v.world.production.weather, v.world.production.at,
+      sample({ ref: "prod" }), sample({ ref: "test" }), sample({ kind: "deployment" })];
     v.destroy(); box.remove();
     return result;
   });
@@ -254,6 +256,8 @@ cityTest("production details distinguish service health from deployment status a
   assert.match(rows[2], /On call.*ada.*Fatigue.*Night pages.*Efficiency/);
   assert.equal(rows[3], "storm");
   assert.ok(rows[4] >= .5);
+  assert.ok(rows[5] > rows[6], "Only the production airport preview includes the storm");
+  assert.equal(rows[6], rows[7]);
 });
 
 cityTest("deployment previews fail closed without credentialless support", async ({ evaluate }) => {

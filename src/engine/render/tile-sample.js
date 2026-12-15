@@ -29,8 +29,9 @@ function surface(doc) {
   return result;
 }
 
-function sampleEntity(kind, id, state) {
-  if (kind === "pull") return { ...normalize({ pulls: [{ id: "sample", state, size: 10 }] }).byId.get("sample"), id };
+function sampleEntity(kind, state) {
+  const id = "sample";
+  if (kind === "pull") return normalize({ pulls: [{ id, state, size: 10 }] }).byId.get(id);
   return { kind, id, state, count: state === "empty" ? 0 : 3, assets: 2, files: state === "empty" ? [] : ["sample"],
     stack: { floors: state === "planned" ? [] : ["sample"], top: state === "planned" ? LOBBY : 0.9 } };
 }
@@ -54,11 +55,11 @@ function projection(buffers, { right, up, forward }) {
   ]);
 }
 
-export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis }, q) {
+export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis, traffic }, q) {
   const draft = q.tile === undefined ? null : validate({ version: 1, id: "sample",
     contributes: [{ id: "preview", point: "city.tiles", view: q.tile }] }, new Set()).tiles[0];
   if (q.compare && !draft) throw new TypeError("A tile comparison requires a draft view");
-  const ref = q.ref ?? (q.compare ? draft.ref : null);
+  const ref = q.ref ?? draft?.ref;
   const item = ref == null ? null : resolveRef(model, ref);
   if (ref != null && (!item || item.kind === "person")) throw new TypeError("tile ref must name a building");
   const kind = q.kind ?? item?.kind ?? draft?.kind;
@@ -66,7 +67,7 @@ export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis }, q
   const states = buildingStates[kind], state = q.state ?? item?.state ?? draft?.state ?? states?.[0];
   if (state != null && !states?.includes(state)) throw new TypeError(`Invalid tile state for ${kind}`);
   if (item && (item.kind !== kind || item.state !== state)) throw new TypeError("Tile kind or state does not match ref");
-  const e = item ?? sampleEntity(kind, draft?.ref ?? "sample", state);
+  const e = item ?? sampleEntity(kind, state);
   if (draft && (kind !== draft.kind || draft.state && draft.state !== state || draft.ref && draft.ref !== e.id)) {
     throw new TypeError("Tile view does not match sample");
   }
@@ -76,7 +77,7 @@ export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis }, q
   function geometry(tile) {
     const solid = buffer(), lines = buffer(), alpha = buffer();
     const ctx = terrainContext({ T, solid, lines, alpha, openStyle, c: packColor, stateColor: entity => T[buildingTone(entity)],
-      born: ALWAYS, basis, still: true, time: 0, arrival: 0, pulse: 1, sprite() {} }, tileFor);
+      born: ALWAYS, basis, still: true, time: 0, arrival: 0, pulse: 1, sprite() {}, ...(item && traffic) }, tileFor);
     if (LOT_SCENES.includes(kind)) ctx.tile("grass", 0, 0);
     tile.draw(ctx, e, lot, ALWAYS);
     tile.effect?.(ctx, e, lot, ALWAYS);

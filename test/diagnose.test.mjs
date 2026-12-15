@@ -243,6 +243,14 @@ test("tile diagnostics preview drafts without installation and follow scoped ove
   const sample = await inspectCity(send, options);
   assert.equal(sample.contribution, "repotown.tiles:deployment");
   assert.match(sample.dataUrl, /^data:image\/png;base64,/);
+  const scoped = await js(({ town, RepoTown }) => {
+    const pull = town.viewer.model.entities.find(e => e.kind === "pull" && e.state === "merged");
+    const tile = { kind: "pull", prefab: "pull", ref: pull.id };
+    const draft = RepoTown.query("town", { what: "tile", tile });
+    const target = RepoTown.query("town", { what: "tile", ref: pull.id, tile });
+    return [draft.ref === pull.id, draft.state, draft.dimensions.height === target.dimensions.height, draft.dataUrl === target.dataUrl];
+  });
+  assert.deepEqual(scoped, [true, "merged", true, true]);
   const result = await js(async ({ webMcpTools, town, RepoTown }) => {
     const v = town.viewer;
     await v.ui.ready;

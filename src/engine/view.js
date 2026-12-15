@@ -1,5 +1,5 @@
 // The WebGL viewer: renders a world (see world.js) as an isometric city with a DOM HUD, keyboard-navigable building
-// list, tooltips and camera controls. Building meshes come from render/buildings.js; NPCs are drawn from the world.
+// list, tooltips and camera controls. Building meshes come from city.tiles; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
 import { ENGINE_NAMES, AVATARS, AVATAR_FILES, AVATAR_NAMES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS, PLAYBOOK_ICONS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
@@ -433,9 +433,11 @@ function view(container, input, options = {}, surface = {}) {
     }
   };
   if (options.minimap != null && typeof options.minimap !== "boolean" && (typeof options.minimap !== "object" || Array.isArray(options.minimap))) fail("options.minimap must be a boolean or { layer, open, layers }");
+  // Islands share the canvas, but each viewer owns its contributions.
+  const tileSets = surface.tileSets ??= new WeakMap();
+  const localTiles = { lotStyles: new Map(), tileFor: null };
+  tileSets.set(host, localTiles);
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
-  let lotStyles = new Map();
-  let tileFor;
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
@@ -445,7 +447,7 @@ function view(container, input, options = {}, surface = {}) {
   const database = createCityDatabase(cityData);
   const minimap = options.minimap === false ? null : createMinimap(h, on, {
     ...cityData, database, message: key => message(key),
-    lotStyle: district => lotStyles.get(district),
+    lotStyle: district => localTiles.lotStyles.get(district),
     theme: () => theme || readTheme(), plan: () => plan,
     picker: key => VITALS[key].items(),
     viewport: () => { const b = basis(); return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ground(b, x, y)); },
@@ -934,12 +936,12 @@ function view(container, input, options = {}, surface = {}) {
           continue;
         }
         const offset = g => placed(g, t.x - t.cx, t.z - t.cz);
-        buildTown(t.viewer.model, t.viewer.layout, offset(staticSolid), offset(staticAlpha), offset(staticLines), c, false);
+        buildTown(t.viewer.model, t.viewer.layout, offset(staticSolid), offset(staticAlpha), offset(staticLines), c, tileSets.get(t.viewer.el));
       }
     }
     signals.length = 0;
     if (!localVisible) return;
-    buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
+    buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, localTiles);
     mark(staticSolid, null);
     if (!islands?.overview) {
       const ctx = { solid: staticSolid, T: theme, c: packColor };
@@ -947,7 +949,8 @@ function view(container, input, options = {}, surface = {}) {
       cityLayers.build(ctx, model, plan, selected, signals);
     }
   }
-  function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
+  function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, tiles) {
+    const local = tiles === localTiles, { tileFor, lotStyles } = tiles;
     const T = theme, e = extent(plan), ALWAYS = -1000;
     const track = local && (spotlight || fading);
     flat(staticSolid, e.x0 - 1, islands && plan.river ? plan.river.bank : e.z0 - 1, e.x1 + 1, e.z1 + 1, -0.02, c(T.ground), ALWAYS);
@@ -1060,6 +1063,7 @@ function view(container, input, options = {}, surface = {}) {
         if (rank >= islands.budget.limit) break;
         if (tile.slot === islands.current) continue;
         const { viewer } = tile, dx = tile.x - tile.cx, dz = tile.z - tile.cz;
+        const { tileFor } = tileSets.get(viewer.el);
         const neighbor = { ...fx, solid: placed(dynSolid, dx, dz), alpha: placed(dynAlpha, dx, dz),
           ...airportTraffic(viewer.world), arrival: 0,
           sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x + dx, y, z + dz, s, t0) };
@@ -1101,7 +1105,7 @@ function view(container, input, options = {}, surface = {}) {
         } else addSprite(b, ATLAS_SLOTS.indexOf(sign), x + signShift(e), y, z, Math.max(0.2, 9 / camera.k), t0);
       }
       fx.c = townLayer ? townLayer.color(e.id, T) : baseColor;
-      tileFor(e).effect?.(fx, e, lot, t0);
+      localTiles.tileFor(e).effect?.(fx, e, lot, t0);
       const f = flash.get(e.id);
       if (f && !still) {
         const p = clamp((clock() - f) / 1.4, 0, 1);
@@ -3272,8 +3276,8 @@ function view(container, input, options = {}, surface = {}) {
       navigationGroups = groups;
       if (list.childElementCount) refreshBuildings();
     },
-    lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
-    tilesChanged(tiles) { tileFor = tileResolver(tiles); staticDirty = true; schedule(); },
+    lotsChanged(styles) { localTiles.lotStyles = styles; surface.invalidateTiles?.(); },
+    tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     dialogId: `repotown-city-dashboard-${tooltipId}`, request: hud.analytics, beforeSnapshot: feedAnalytics });
@@ -3303,6 +3307,7 @@ function view(container, input, options = {}, surface = {}) {
       ({ gl, prog, sprite, atlasTexture, glBuffers } = surface.release());
     } else initGL();
     attachCanvas();
+    surface.invalidateTiles = () => { staticDirty = true; schedule(); };
     surface.release = () => {
       detachCanvas();
       const resources = { gl, prog, sprite, atlasTexture, glBuffers };
@@ -3663,7 +3668,8 @@ function view(container, input, options = {}, surface = {}) {
     guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
-    tile: q => tileSample({ doc, model, plan, tileFor, openStyle: lotStyles.get("open"), T: theme ?? readTheme(), basis: basis() }, q),
+    tile: q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
+      T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q),
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?
       hud.settleAnalytics().then(() => feedAnalytics(true)).then(() => hud.analytics(message)) : hud.analytics(message) });
   let players = null;

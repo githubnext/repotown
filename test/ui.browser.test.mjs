@@ -959,6 +959,36 @@ cityTest("Advisor keeps its event rotation and reduced-motion behavior after con
   }
 });
 
+cityTest("islands sharing a canvas resolve tile overrides per viewer, even with identical entity IDs", async ({ evaluate }) => {
+  const counts = await evaluate(({ town, RepoTown, document }) => {
+    town.destroy();
+    const viewers = [];
+    const data = name => ({ ...RepoTown.emptyCity(name), issues: [{ id: "same", state: "open", title: "An issue" }] });
+    const map = RepoTown.mount(document.querySelector("main"), { data: data("octo/home"),
+      game: RepoTown.defineGame({ maxRepos: 2 }), islands: "map", neighbors: [{ data: data("octo/away") }],
+      onReady: viewer => viewers.push(viewer) });
+    try {
+      const home = map.viewer, away = viewers.find(v => v !== home);
+      const count = () => { home.snapshot(); return home.stats().triangles; };
+      const extension = { version: 1, id: "alternate", contributes: [
+        { id: "plot", point: "city.tiles", view: { kind: "issue", ref: "same", draws: [
+          { mode: "LINES", vertices: [0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0] },
+        ] } },
+      ] };
+      const original = count(), neighbor = away.ui.install(extension);
+      const one = count(), local = home.ui.install(extension);
+      const both = count();
+      neighbor.dispose();
+      const other = count();
+      local.dispose();
+      return { original, one, both, other, restored: count() };
+    } finally { map.destroy(); }
+  });
+  assert.ok(counts.original > counts.one && counts.one > counts.both);
+  assert.equal(counts.one, counts.other);
+  assert.equal(counts.original, counts.restored);
+});
+
 cityTest("startup scenery geometry applies inside open and park tiles until the whole lot is replaced", async ({ evaluate, navigate }) => {
   const draws = [{ mode: "LINES", tone: "accent", vertices: [
     0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0,
