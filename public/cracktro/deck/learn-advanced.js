@@ -27,7 +27,8 @@ window.CracktroDeck.slide({
 
     function sync() {
       const w = t.win();
-      const model = w?.location.search.includes("level=poem-workflow") && w.town?.viewer?.world.model;
+      const model = w && (new URLSearchParams(w.location.hash.slice(1)).get("level") ??
+        new URLSearchParams(w.location.search).get("level")) === "poem-workflow" && w.town?.viewer?.world.model;
       const agent = model && workflow(model);
       const message = agent ? `${agent.label} · ${agent.state}`
         : w?.location.search.includes("creative") ? "In Creative · Reset to replay Level 3"

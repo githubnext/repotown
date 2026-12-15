@@ -148,9 +148,12 @@ minimap, so the player can keep panning, zooming and selecting. There is no
 full-screen view. Consecutive stats sit in pairs and other panels span the column, in
 array order; charts stay short and panel descriptions appear
 as tooltips. The title is a disclosure toggle, like the minimap's, that
-collapses the dashboard to its title and expands it again. The **Dashboards** button or
-Escape closes it. `dock` picks the
-`"left"` or `"right"` (default) side. Keep dashboards to a few stats, short
+collapses the dashboard to its title and expands it again. Each dashboard has a
+named HUD toggle on its `dock` side (`"left"` or `"right"`, the default).
+Select another toggle to switch dashboards, or use the active toggle or Escape
+to close it. The time-range slider steps through 5 minutes, 1 hour, 6 hours
+and 1 day of simulation time, plus the current range if it differs from those
+presets. Fixed-axis dashboards do not show the slider. Keep dashboards to a few stats, short
 charts and small tables.
 
 For historical observations, add a separate contribution such as

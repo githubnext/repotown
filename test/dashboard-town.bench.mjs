@@ -33,9 +33,9 @@ cityTest("dashboard cost in a 64-person simulated town", async ({ evaluate, navi
     const install = performance.now() - installAt;
     await snapshot();
     const closed = await measure(() => tick());
-    const button = viewer.el.querySelector('[data-control="dashboards.open"]');
-    for (let i = 0; i < 120 && button.hidden; i++) await frame();
-    button.click();
+    const button = () => viewer.el.querySelector('[data-dashboard="community:overview"]');
+    for (let i = 0; i < 120 && !button(); i++) await frame();
+    button().click();
     const dialog = viewer.el.querySelector(".ccity-dashboard");
     for (let i = 0; i < 120 && !dialog.querySelector(".ccity-dashboard-card"); i++) await frame();
     const active = await measure(() => tick());

@@ -402,6 +402,8 @@ function view(container, input, options = {}, surface = {}) {
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
   const daylight = h("span", { class: "ccity-chip ccity-daylight" });
   const foot = h("div", { class: "ccity-foot" }, daylight);
+  const dashboardDock = h("div", { class: "ccity-dashboard-dock", role: "group", "aria-label": "Dashboards" });
+  foot.append(dashboardDock);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
     foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null);
@@ -2179,6 +2181,24 @@ function view(container, input, options = {}, surface = {}) {
     simulator?.destroy();
     const target = simulatorTarget(e);
     simulator = target ? createSimulator(h, octicon, world, target.id, () => active, sync, options.onSimulatorReady) : null;
+    const promptByte = e.kind === "deployment" && (() => {
+      const environment = h("strong"), status = h("strong");
+      const panel = h("section", { class: "ccity-promptbyte", "aria-label": "PromptByte deployment screen" },
+        h("div", { class: "ccity-promptbyte-bezel" },
+          h("div", { class: "ccity-promptbyte-brand" }, "PROMPTBYTE", h("span", {}, "DEPLOYMENT")),
+          h("div", { class: "ccity-promptbyte-screen" },
+            h("div", {}, h("span", { "aria-hidden": "true" }, "> "), "environment ", environment),
+            h("div", {}, h("span", { "aria-hidden": "true" }, "> "), "status ", status))));
+      return {
+        panel,
+        render(item) {
+          environment.textContent = item.environment || "—";
+          status.textContent = String(item.state || "unknown").replaceAll("_", " ");
+          panel.dataset.state = item.state || "unknown";
+          panel.setAttribute("aria-label", `PromptByte deployment screen: ${item.environment || "unknown"} environment, ${status.textContent}`);
+        },
+      };
+    })();
     inspectedPull = e.kind === "pull" ? { id: e.id, previous: origin } : null;
     const title = itemTitle(`${tooltip.id}-title`, true);
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
@@ -2276,6 +2296,7 @@ function view(container, input, options = {}, surface = {}) {
         icon = pickIcon(item);
         bar.prepend(icon);
       }
+      if (promptByte) promptByte.render(item);
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
       if (work) renderRelated(item);
@@ -2303,7 +2324,7 @@ function view(container, input, options = {}, surface = {}) {
       details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
-    content.append(detailFields, ...(work ? [related] : []), sections);
+    content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), sections);
     if (e.kind === "memory") details.append(fileList(e));
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
@@ -3275,7 +3296,8 @@ function view(container, input, options = {}, surface = {}) {
     },
     lotsChanged(styles) { lotStyles = styles; staticDirty = true; schedule(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
-  dashboardView = dashboardOverlay({ h, doc, host, map, bar, request: hud.analytics, beforeSnapshot: feedAnalytics });
+  dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
+    dialogId: `repotown-city-dashboard-${tooltipId}`, request: hud.analytics, beforeSnapshot: feedAnalytics });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
   function refreshEconomy() {

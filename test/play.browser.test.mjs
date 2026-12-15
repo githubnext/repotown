@@ -232,11 +232,11 @@ cityTest("Creative's Town pulse shows live work and recent pull requests", async
   await navigate("?creative&cityTime");
   const result = await evaluate(async ({ town, RepoTown }) => {
     const { el, world } = town.viewer;
-    const button = el.querySelector('[data-control="dashboards.open"]');
+    const button = () => el.querySelector('[data-dashboard="creative:pulse"]');
     const dialog = el.querySelector(".ccity-dashboard");
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-    for (let i = 0; i < 120 && button.hidden; i++) await frame();
-    button.click();
+    for (let i = 0; i < 120 && !button(); i++) await frame();
+    button().click();
     const snapshot = () => RepoTown.query("town", { what: "dashboardSnapshot", ref: "creative:pulse" });
     RepoTown.advanceTime("town", { game: 3 });
     await snapshot();
@@ -698,9 +698,13 @@ cityTest("guided levels can search with Clover without the SDK", async ({ evalua
   await navigate("?level=poem-generator");
   assert.equal(await evaluate(async ({ town, document }) => {
     await town.viewer.ui.ready;
+    document.querySelector(".clover-toggle").click();
+    return document.querySelector(".clover-log").firstElementChild.textContent;
+  }), "<Clover> Hi!");
+  assert.equal(await evaluate(async ({ town, document }) => {
+    await town.viewer.ui.ready;
     town.viewer.world.fileIssue({ title: "Build a poem generator" }, "You");
     town.viewer.sync();
-    document.querySelector(".clover-toggle").click();
     const input = document.querySelector(".clover-line input");
     input.value = "/clover Open issues";
     input.dispatchEvent(new Event("input"));
@@ -863,6 +867,27 @@ cityTest("Clover keeps composer actions and suggestions visible on narrow screen
   }));
 });
 
+cityTest("Clover keeps a rounded keyboard composer without Browse, Send or Esc buttons", async ({ send, evaluate }) => {
+  const key = async (key, code, windowsVirtualKeyCode) => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
+  };
+  await key("t", "KeyT", 84);
+  assert.ok(await evaluate(({ document }) => document.activeElement.matches(".clover-line input:focus-visible")));
+  assert.deepEqual(await evaluate(({ document }) => [...document.querySelectorAll(".clover-line button")]
+    .map(button => button.textContent.trim()).filter(Boolean)), []);
+  const outline = () => evaluate(({ document, getComputedStyle }) => {
+    const line = document.querySelector(".clover-line");
+    const { borderTopLeftRadius, outlineStyle, outlineWidth, outlineColor, borderTopColor } = getComputedStyle(line);
+    return { rounded: parseFloat(borderTopLeftRadius) > 0, visible: outlineStyle === "solid" && parseFloat(outlineWidth) >= 2,
+      accent: outlineColor === borderTopColor };
+  });
+  assert.deepEqual(await outline(), { rounded: true, visible: true, accent: true });
+  await key("Escape", "Escape", 27);
+  assert.ok(await evaluate(({ document }) => document.activeElement.matches(".ccity-gl")));
+  assert.equal((await outline()).visible, false);
+});
+
 cityTest("Clover console completes commands, returns to the game and recalls chat without triggering shortcuts", async ({ send, evaluate }) => {
   assert.ok(await evaluate(async ({ document }) => {
     const button = document.querySelector('button[aria-label="Chat with Clover"]');
@@ -898,6 +923,8 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("/", "Slash", 191, "/");
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "/");
+  await key("Enter", "Enter", 13, "\r");
   assert.equal(await evaluate(({ document }) => document.activeElement.value), "/");
   const suggestions = () => evaluate(({ document }) => [...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent));
   assert.deepEqual(await suggestions(), []);
@@ -1167,15 +1194,15 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
   const before = await snapshot();
   assert.equal(before.results[0].rows[0].value, 4);
   const opened = await evaluate(async ({ document, frames2 }) => {
-    const button = document.querySelector('[data-control="dashboards.open"]');
-    for (let i = 0; i < 240 && button.hidden; i++) await frames2();
-    button.click();
+    const button = () => document.querySelector('[data-dashboard="clover.planetarium:community"]');
+    for (let i = 0; i < 240 && !button(); i++) await frames2();
+    button().click();
     const dialog = document.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
     return dialog.querySelector(".ccity-dashboard-stats strong").textContent;
   });
   assert.equal(opened, "4");
-  await evaluate(({ document }) => document.querySelector('[data-control="dashboards.open"]').click());
+  await evaluate(({ document }) => document.querySelector('[data-dashboard="clover.planetarium:community"]').click());
   const time = before.time;
   const bytes = await evaluate(async ({ town, RepoTown }) => {
     const v = town.viewer, state = RepoTown.toState(v.world.model);
@@ -1193,11 +1220,11 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
   assert.ok(edited.definitionRevision > before.definitionRevision);
   assert.ok(edited.time > time);
   assert.equal(await evaluate(async ({ document, frames2 }) => {
-    document.querySelector('[data-control="dashboards.open"]').click();
+    document.querySelector('[data-dashboard="clover.planetarium:community"]').click();
     const dialog = document.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
     const text = dialog.querySelector(".ccity-dashboard-stats strong").textContent;
-    document.querySelector('[data-control="dashboards.open"]').click();
+    document.querySelector('[data-dashboard="clover.planetarium:community"]').click();
     return text;
   }), "8");
   assert.equal(await propose("Invalid dashboard"), "Reload extension");
@@ -1991,10 +2018,11 @@ cityTest("practice links start a fresh lesson independently of saved campaign pr
   await navigate("?practice&level=poem-workflow");
   assert.deepEqual(await evaluate(({ document }) => {
     const levels = document.querySelector("#levels");
-    return [document.querySelector("main").inert, levels.querySelectorAll(".complete").length,
+    return [location.hash, new URLSearchParams(location.search).has("practice"), new URLSearchParams(location.search).has("level"),
+      document.querySelector("main").inert, levels.querySelectorAll(".complete").length,
       levels.querySelector("[aria-current]").textContent, levels.querySelector("a").hash,
       document.querySelector("#creative").search, localStorage.getItem("repotown-level:pages-action")];
-  }), [false, 2, "3. Add an Agentic Workflow0/1", "#level=poem-generator&theme=night", "?creative&practice", null]);
+  }), ["#level=poem-workflow", true, false, false, 2, "3. Add an Agentic Workflow0/1", "#level=poem-generator&theme=night", "?creative&practice", null]);
   await evaluate(() => localStorage.setItem("repotown-level:poem-generator", "1"));
   await navigate("?practice&level=poem-generator");
   assert.equal(await evaluate(({ document }) => document.querySelectorAll("#levels [aria-disabled]").length), 7);
@@ -2031,7 +2059,7 @@ cityTest("campaign navigation changes towns without reloading and supports brows
     window.history.back();
     await changed;
     return [!!window.pageMarker, window.location.hash, window.document.querySelector("#levels [aria-current]").textContent];
-  }), [true, "", "1. Draw a paddleComplete · 1/1"]);
+  }), [true, "#level=poem-generator", "1. Draw a paddleComplete · 1/1"]);
   assert.deepEqual(await evaluate(async window => {
     const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
     window.history.forward();
@@ -2323,10 +2351,10 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
   }), [false, ["Night shift", "Daylight", "Dark dimmed", "High contrast"], 4, "night"]);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
   const selection = ({ document }) => [document.querySelector("#theme :checked").value, document.documentElement.dataset.scheme,
-    document.querySelector("#levels a").search, document.querySelector("#creative").search];
-  assert.deepEqual(await evaluate(selection), ["daylight", "light", "?level=poem-generator&theme=daylight", "?creative&theme=daylight"]);
+    document.querySelector("#levels a").hash, document.querySelector("#creative").search];
+  assert.deepEqual(await evaluate(selection), ["daylight", "light", "#level=poem-generator&theme=daylight", "?creative&theme=daylight"]);
   await evaluate(({ document }) => document.querySelector('#theme input[value="night"]').click());
-  assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
+  assert.deepEqual(await evaluate(selection), ["night", "dark", "#level=poem-generator&theme=night", "?creative"]);
 });
 
 cityTest("Settings tabs filter by category and search returns one list across tabs", async ({ evaluate, navigate }) => {
