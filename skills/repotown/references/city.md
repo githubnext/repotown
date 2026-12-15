@@ -40,6 +40,10 @@ and **Audio** for music and sound. Search settings across all available tabs
 in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
+Turn off **Preferences → Show issue labels** to hide the Labels section when
+filing or editing issues. The browser remembers this choice. Hiding the picker
+doesn't change assigned labels or template defaults. Embeds can call
+`viewer.setIssueLabelsVisible(false)` to hide it or pass `true` to show it.
 Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
@@ -535,17 +539,20 @@ out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-
 attempt's current phase and next action, or who is working. In review lessons,
 you approve Copilot's pull request using the visible criteria; Mona then
 merges it. In the other lessons Mona reviews and merges it herself.
-Choose an outlined tile (or use **Choose nearest tile** or **B**), select
-**Assign to Copilot**, then follow the work to the review. The level button
-brings the tiles back into view or reopens a canceled task. Nothing is sent to
-GitHub.
+Select **Show instructions** or the level button for directions. Close the
+dialog with **Close** or `Esc`; it never performs the task. Choose an outlined
+tile or press `B` to open the issue draft. Review or edit its description,
+choose **Copilot** under **Assignee**, then **File issue**. If you
+already filed it, select its plot and press `Enter` (`Return` on Mac) to
+edit it. Choose **Copilot** under **Assignee**, then **Save issue**.
+Nothing is sent to GitHub.
 
 1. **Draw a paddle** (`?level=poem-generator`). Start the TownByte game
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
    check the merged paddle on `main` before unlocking Level 2.
 2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
    Mona's merge triggers the workflow. Open the Actions factory to play
-   the published game, or retry the workflow if it fails.
+   the published game, or choose **Run workflow** there if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that suggests game improvements.
 4. **Give Copilot a focused task** (`?level=agent-scope`). Add a falling
@@ -563,18 +570,22 @@ GitHub.
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
 actual changes. The lessons supply authored TownByte snapshots as the base
-and simulated pull request head. Select **Play pull
-request** from the review dialog to play it, then select **Files** to inspect its `main.tb`; return
-to the goal to approve it. Mona's merge publishes that head to the town's main.
-The briefs and PR changes are fixed: the game does not evaluate an edited
+and simulated pull request head. Use **Show review criteria** on Mona's card,
+then open the PR building or select the change from **PRs** and press `Enter`
+if needed. Try **Simulator** and inspect `main.tb` under **Files**. If the
+change meets the criteria, choose **Review changes**, **Approve**, then
+**Submit review**. Mona's merge publishes that head to the town's main.
+The suggested briefs and PR changes are authored: the game does not evaluate an edited
 prompt or automatically judge the review criteria.
 The last two add a configured workflow on merge; completion does not mean
 that workflow has run or that its output was reviewed. Simulated workflow
 runs produce their configured safe outputs rather than interpreting the
 prompt or checking the game contents.
 
-When the pull request merges, the issue closes. Finishing the lesson triggers
-confetti (a static message with reduced motion). Follow **Next** or select
+When the pull request merges, the issue closes. Finishing the lesson saves
+progress immediately. Confetti waits until you close any open dialog, such as
+Town Hall or the Pages preview. With reduced motion, only the completion
+message appears. Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
 the selected lessons. Existing `?level=` links still work. Only the current level's task
@@ -612,9 +623,10 @@ or `"capital"`.
 
 Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the
-map). `task` creates the level's issue and assigns it to Copilot. Finish
+map). `task` waits for Copilot to pick up the issue the player files on
+that tile. Finish
 with `mona-merge` for Mona's automatic review, or `review` for the player
-to select **Review pull request** and **Approve**. Mona merges in either
+to submit an approval on the matching pull request. Mona merges in either
 case. Append `play-main` or `play-pages` to require a frame from the merged
 game or its Pages deployment before unlocking the next lesson. `play-pages`
 requires a Pages Action with both push and manual dispatch triggers.
@@ -1069,9 +1081,13 @@ drafts and shorten longer notes. They never download assets.
 
 A PR starts as a house and grows with its changed lines (additions plus
 deletions): an apartment at 20, a high rise at 100 and the Empire State
-Building at 500. Height also grows within each band. Source-backed PRs use
-their file changes, comparing `main.tb` against the PR's fork point. Other
-PRs use `size`. A smaller diff can shrink the building without moving its lot.
+Building at 500. Height also grows within bands up to a cap. A PR with `files`
+uses the diff between snapshots, including removed files. RepoTown compares
+`main.tb` against the PR's fork point and other files against the default branch.
+Other PRs use `size`. A smaller diff can shrink the building without moving its lot.
+When a simulated issue declares `work.regions`, its coding agent and factory
+use the [same changed-line estimates as playbooks](playbooks.md#developer-coding-loop).
+Live PRs use GitHub's reported changes, never simulated edits.
 The PR id seeds its finishes, proportions and orientation. Reviews, checks
 and merges do not change its design. The building list and tooltip name each model.
 
@@ -1567,8 +1583,8 @@ The world adds:
   issue in place (keys left out keep their value; `state` is `open` or
   `closed`; a new `about` replaces its `about` flow) and returns the changed
   keys, `[]` when nothing changed.
-- `comment(id, body, by)` posts to an open or closed issue (up to 4,000
-  characters) or an open or draft pull request (one line, up to 80 characters).
+- `comment(id, body, by)` posts up to 4,000 characters to an open or closed
+  issue or an open or draft pull request without changing the review verdict.
   It returns `false` for a blank message or unavailable target. A successful
   post emits `comment:added` and can trigger `issue_comment` workflows.
 - `episodes()`: in a simulation or replica, returns a cached, read-only
@@ -1584,7 +1600,8 @@ The world adds:
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
   `null` when the game turns it off.
 - Developer actions on [floors](#features-and-floors). Each throws on an
-  unknown id and returns `false` (or `""`) when it does not apply: `approve(id, by)`, `requestChanges(id, by)`,
+  unknown id and returns `false` (or `""`) when it does not apply: `approve(id, by, body)`, `requestChanges(id, by, body)`
+  (optional review text up to 4,000 characters),
   `repair(id, producer, by)` (redraws the floor's health from the producer's
   distribution and keeps the better value), `merge(id, by)` (only a ready
   floor), `markReady(id, by)` (draft to open) and `build(feature, producer,
@@ -1594,6 +1611,14 @@ The world adds:
   person. On a draft, `api.edit(id, files)` replaces the proposed files;
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.
+
+  In a local simulation, select **Review changes** from Simulator, Files or
+  Details. Choose a verdict, write feedback (optional for **Approve**) and
+  select **Submit review**. **Comment** is the default and leaves the verdict
+  alone. Drafts accept only comments. **Approve** records a verdict, not a
+  merge. In player-review lessons it asks Mona to merge the assigned PR.
+  **Request changes** blocks that merge until approval. The PR timeline
+  retains the last 12 entries, including review text.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
   unknown id, returns `false` when the dependency is already healthy and emits
@@ -1897,6 +1922,9 @@ to its district as usual.
 Click an issue's centred plot (or press `Enter` on it, or activate it in the building list)
 to open its crafting table, headed by the issue title and state. Edit the title, Markdown description
 (up to 4,000 characters), labels or assignee, then press **Save issue**.
+To give an open issue to Copilot in a local simulation, choose **Copilot**
+under **Assignee** in the new or existing issue draft. **File issue** or
+**Save issue** confirms the assignment; **Cancel** discards it.
 The timeline below the description shows recent edits and comments. Under
 **Add a comment**, write up to 4,000 characters of Markdown, then select
 **Comment** or press `Ctrl+Enter` (`Cmd+Enter` on Mac). This posts the
@@ -1955,12 +1983,14 @@ Assigning an open issue to an [engine](#crafting-table) summons that
 engine's coding agent. The issue can be filed with the
 assignee, edited to assign it, or a data update can assign it. Issues that are already assigned in
 the data the world starts from summon no one.
+Filing or editing an issue records assignee changes in its timeline, including
+unassignments; assigning through an NPC playbook records them there too.
 
 The coding agent is a person the simulation adds, such as
 `{ avatar: "copilot", label: "Copilot coding agent", visits: [issueId], script: "coder" }`.
 It is drawn with its engine's badge and runs the built-in `coder` script:
 
-1. It walks from the central plaza to the issue's plot and sits on it: it is
+1. It walks out of Town Hall to the issue's plot and sits on it: it is
    now the agent working on that task, drawn on a cushion in the middle of the
    tile. The issue's tooltip names it, and its own tooltip names the issue.
 2. From its seat, it thinks and opens a small draft when it starts editing.
@@ -1968,15 +1998,18 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
    the branch, resizing the same draft and emitting `pull:edited` with
    `{ id, by, size }`. Main stays unchanged until merge. The pull request
    takes the issue's title, and its health is drawn from the engine's quality.
+   Copilot's `copilot-coding.json` playbook definition supplies a brief
+   Markdown description.
    When the issue is `about` a feature, or one of that feature's floors, the
    pull request becomes a new floor of that feature. Otherwise it stands on the
    free lot nearest the plot.
 3. It writes tests, builds, runs automated tests and marks the pull request ready for review, still seated.
-4. It stands up, walks back to the plaza and leaves the city.
+4. It stands up and walks back inside Town Hall before disappearing.
 
-If the issue is closed, removed or reassigned before the pull request is open,
-the agent leaves without opening one. Each open issue gets one coding agent at
-a time. Agents survive data updates that leave them out, until they leave.
+If the issue is closed, removed or reassigned, the agent stops work. Any
+existing draft keeps its last edit and the agent does not mark it ready.
+Each open issue gets one coding agent at a time. Agents survive data updates
+that leave them out, until they leave.
 Reviewing and merging the pull request is left to developers.
 A game can replace the `coder` script to change what coding agents do.
 
@@ -3337,8 +3370,8 @@ The built-in scripts, available in every game, are:
   approving green ones; say "Shipped!" when one merges.
 - `developer`: approve blocked floors, first requesting changes and reworking
   floors whose health is below 50; merge ready floors; mark drafts ready; and
-  build and edit new draft floors on features. Developers skip drafts that
-  another NPC is still editing.
+  build and edit new draft floors on features. Developers leave another
+  NPC's draft alone through editing, building and testing.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
 - `guide`: leave Town Hall on `level:start`, say the hint (or the goal if no hint is supplied) and emit
   `level:briefed`. Walk to, approve and merge the matching open Copilot

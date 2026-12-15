@@ -204,11 +204,12 @@ function view(container, input, options = {}, surface = {}) {
   // Propose opens a pull request with them. A read-only live city opens both read only: its workflows change on GitHub,
   // so the tables show the city's view of each workflow and link to the real one.
   const writing = live?.mode === "write" && !inRoom();
+  const localActions = () => !live && !world.live && !world.replicated && !inRoom() && !options.playlist;
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
   const editing = options.editor !== false && typeof world.setWorkflow === "function";
   const simulateTasks = options.sessions !== false && !live && !world.live && typeof world.startSession === "function";
   const liveTasks = options.sessions !== false && live?.tasks;
-  const lotAction = !live && !world.live ? options.lotAction : null;
+  const lotAction = localActions() && features.issues !== false && typeof world.fileIssue === "function" ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
   const tableEnv = {
     h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
@@ -305,10 +306,10 @@ function view(container, input, options = {}, surface = {}) {
   // about the selection), filled in and a plot is zoned on that lot.
   // Clicking an issue's plot reopens the permit to edit it.
   const filing = options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
-  const editingIssues = filing && (writing || typeof world.editIssue === "function");
+  const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
-  const permit = filing ? createIssueForm({
+  const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
@@ -1752,7 +1753,7 @@ function view(container, input, options = {}, surface = {}) {
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
-      build: !live && !!(permit || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
+      build: !live && !!(filing || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
     }));
     hud.rows();
     for (const [key, vital] of Object.entries(VITALS)) {
@@ -2151,7 +2152,6 @@ function view(container, input, options = {}, surface = {}) {
     ["close", "Close advisory", "shield-x", a => a.state === "triage" || a.state === "draft"],
     ["reopen", "Reopen advisory", "shield", a => a.state === "closed"],
   ];
-  const localActions = () => !live && !world.live && !world.replicated && !inRoom() && !options.playlist;
   const canAdvise = () => localActions() && typeof world.advisory === "function";
   const review = localActions() && typeof world.approve === "function" ? pullReview(h, tooltip.id, (id, action, body) => {
     if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
@@ -2184,6 +2184,12 @@ function view(container, input, options = {}, surface = {}) {
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
     const work = e.kind === "pull" || e.kind === "issue";
+    const retry = e.kind === "run" && deploysPages(e.workflow) && !actionsTable && localActions() && h("button", {
+      type: "button", "data-control": "run.dispatch", class: "ccity-context-action", onclick() {
+        if (!localActions() || !world.dispatchRun(e.id)) { title.status.textContent = "The workflow cannot run right now."; return; }
+        sync();
+      },
+    }, octicon("play", "currentColor"), "Run workflow");
     details.classList.toggle("ccity-work", work);
     const summary = work && workDetails(h, octicon, author => [
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
@@ -2277,7 +2283,10 @@ function view(container, input, options = {}, surface = {}) {
       hud.inspect(itemFacts(item));
       hall?.refresh();
       refreshWork?.();
-      inspectorActions.replaceChildren(...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      const controls = [];
+      if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
+      inspectorActions.replaceChildren(...controls, ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      if (focused === retry) (focused.isConnected ? focused : close).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);
         (next ?? close).focus({ preventScroll: true });
@@ -2641,7 +2650,7 @@ function view(container, input, options = {}, surface = {}) {
   // ----- building on empty lots -----
   // A live city files issues in the issues district (I), since GitHub has no lots.
   const kindsHere = lot => chat ? ["task"] : live ? [] : [
-    ...lot.kinds.filter(k => (k === "issue" ? !!permit : !!agentTable)), ...(simChat ? ["task"] : []),
+    ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(simChat ? ["task"] : []),
   ];
   const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);
   /** The free lot under the screen point that something can be built on, or null. */
@@ -2684,7 +2693,12 @@ function view(container, input, options = {}, surface = {}) {
   /** Opens the build menu on a free lot (from lotAt) at a client point (default: over the lot); returns whether it opened. */
   function openBuild(lot, point) {
     const action = lot && lotAction?.(lot);
-    if (action) return action(lot);
+    if (action) {
+      const draft = action(lot);
+      if (!draft) return false;
+      editor?.close(); closeBuild(false); closePick(false);
+      return permit.open(null, lot, draft);
+    }
     const kinds = lot ? kindsHere(lot) : [];
     if (!kinds.length) return false;
     editor?.close(); permit?.close(false); closePick(false);
@@ -2903,7 +2917,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   // Opens the permit about an entity or person id (null: a general issue) in the issues district.
   function fileAbout(id) {
-    if (!permit) return false;
+    if (!filing) return false;
     closeBuild(false); closePick(false);
     const target = id == null ? null : resolveRef(world.model, id);
     if (target && target.kind !== "person") select(target.id);
@@ -3069,7 +3083,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (e.key.toLowerCase() === "m" && sound) toggleSound();
     else if (e.key === "]") step(1);
     else if (e.key === "[") step(-1);
-    else if (e.key.toLowerCase() === "i" && permit) fileAbout(selected);
+    else if (e.key.toLowerCase() === "i" && filing) fileAbout(selected);
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
@@ -3506,6 +3520,7 @@ function view(container, input, options = {}, surface = {}) {
      * false when filing is unavailable.
      */
     newIssue: ref => fileAbout(ref ?? null),
+    setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
     /** Opens the issue permit to edit an issue (an id or GitHub reference); returns false for other buildings or replicas. */
     editIssue: ref => { const e = resolveRef(model, ref); return editingIssues && e?.kind === "issue" && edit(e); },
     /** The id of the issue the permit is editing, or null. */

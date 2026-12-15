@@ -3,7 +3,7 @@
 // Data and clients choose scripts by name and never supply code.
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
-import { agentLoop } from "./playbooks/coding.js";
+import { agentLoop, copilotPullBody } from "./playbooks/coding.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -90,7 +90,8 @@ function* developer(npc, api) {
   for (;;) {
     const blocked = floors(api, e => e.stack?.blocked && e.review !== "approved" && (e.checks !== "failure" || e.requireCI === false));
     const ready = floors(api, e => e.stack?.ready);
-    const drafts = floors(api, e => e.state === "draft" && !api.npcs().some(n => n.memory.editing === e.id));
+    const inProgress = new Set(api.npcs().map(n => n.memory.editing));
+    const drafts = floors(api, e => e.state === "draft" && !inProgress.has(e.id));
     const features = api.find({ kind: "feature" });
     let job = null;
     if (blocked.length) job = { pr: api.pick(blocked), act: "review" };
@@ -134,7 +135,7 @@ function* developer(npc, api) {
 function* coder(npc, api) {
   const issueId = npc.person.visits[0];
   const mine = () => (e => e?.kind === "issue" && e.state === "open" && e.assignee === npc.person.avatar)(api.get(issueId));
-  api.place(HALL);
+  api.place(api.lot(HALL));
   if (mine()) {
     npc.memory.coding = true;
     api.say("On it!");
@@ -144,34 +145,31 @@ function* coder(npc, api) {
     for (const phase of agentLoop) {
       npc.memory.phase = phase;
       if (phase === "edit") {
-        pr = mine() ? api.code(issueId, npc.memory.files && api.get(HALL).files) : "";
+        pr = mine() ? api.code(issueId, npc.person.avatar === "copilot" ? copilotPullBody : "", npc.memory.files && api.get(HALL).files) : "";
         if (!pr) break;
         npc.memory.editing = pr;
       }
       if (phase === "build") api.say("Building...", durations.build);
       yield durations[phase];
+      if (!mine() || pr && api.get(pr)?.state !== "draft") {
+        pr = "";
+        break;
+      }
       if (phase === "edit") {
-        delete npc.memory.editing;
-        if (!mine() || api.get(pr)?.state !== "draft" || !api.edit(pr, npc.memory.files)) {
-          pr = "";
-          break;
-        }
+        if (!api.edit(pr, npc.memory.files)) { pr = ""; break; }
         durations.build = (3 + api.random() * 2) * (api.get(pr)?.debtEffort ?? 1) - 2;
       }
     }
+    delete npc.memory.editing;
+    delete npc.memory.phase;
+    npc.memory.coding = false;
     if (pr) {
-      delete npc.memory.phase;
-      npc.memory.coding = false;
-      if (api.get(pr)?.state === "draft") {
-        if (npc.memory.guidance) api.repair(pr);
-        api.markReady(pr); api.say("Ready for review");
-      }
+      if (npc.memory.guidance) api.repair(pr);
+      api.markReady(pr); api.say("Ready for review");
       yield 1.5;
     }
   }
-  delete npc.memory.phase;
-  npc.memory.coding = false;
-  yield api.walkTo(HALL);
+  yield api.enter(HALL);
   api.leave();
 }
 

@@ -1,10 +1,78 @@
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { heightOf } from "../src/engine/layout.js";
 import { signHeight } from "../src/engine/render/atlas.js";
-import { cityTest } from "./city-browser.mjs";
+import { cityTest, pageEvaluator } from "./city-browser.mjs";
+
+test("cityTest and browser evaluation reject script strings before contacting Chrome", async () => {
+  // @ts-expect-error Verify the runtime guard for untyped callers.
+  assert.throws(() => cityTest("invalid", "document.title"), TypeError);
+  const evaluate = pageEvaluator(() => assert.fail("Unexpected browser command"));
+  // @ts-expect-error Verify the runtime guard for untyped callers.
+  await assert.rejects(evaluate("document.title"), TypeError);
+});
+
+cityTest("browser callbacks receive fixture data by value and surface rejected promises", async ({ evaluate }) => {
+  const fixture = { label: "a `quoted` ${value}\nline", items: [1] };
+  const result = await evaluate(async ({ frames2 }, data, item) => {
+    await frames2();
+    data.items.push(item);
+    return data;
+  }, fixture, 2);
+  assert.deepEqual(result, { label: fixture.label, items: [1, 2] });
+  assert.deepEqual(fixture.items, [1]);
+  await assert.rejects(evaluate(async () => { throw new Error("page failure"); }), /page failure/);
+});
+
+cityTest("an NPC edit raises the same draft's WebGL beams without moving its foundation", async ({ evaluate }) => {
+  const [start, edited] = await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:640px;height:480px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/growth" }, {
+      game: { seed: 4, economy: false }, motion: false, sound: false, minimap: false
+    });
+    try {
+      await frames2();
+      const issue = v.world.fileIssue({ title: "Add dark mode", assignee: "copilot" });
+      const canvas = v.el.querySelector(".ccity-gl");
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const width = ctx.canvas.width = canvas.clientWidth, height = ctx.canvas.height = canvas.clientHeight;
+      // Selection changes only this mesh in the WebGL canvas, excluding labels and the agent.
+      function pixels(id) {
+        v.select(id);
+        v.snapshot();
+        ctx.drawImage(canvas, 0, 0, width, height);
+        return new Uint32Array(ctx.getImageData(0, 0, width, height).data.buffer);
+      }
+      const samples = [];
+      for (let i = 0; i < 80 && samples.length < 2; i++) {
+        RepoTown.advanceTime(v.debugId, { game: 0.25 });
+        const pr = v.model.entities.find(e => e.closes === issue);
+        if (!pr || pr.size === samples.at(-1)?.size) continue;
+        if (!samples.length) {
+          v.select(pr.id);
+          v.focus(pr.id);
+          v.zoom(110 / v.camera().zoom);
+        }
+        const plain = pixels(null), selected = pixels(pr.id);
+        const changed = (color, j) => color !== selected[j];
+        samples.push({ id: pr.id, branch: pr.branch, state: pr.state, size: pr.size, renderer: v.stats().renderer,
+          top: Math.floor(plain.findIndex(changed) / width), bottom: Math.floor(plain.findLastIndex(changed) / width) });
+      }
+      return samples;
+    } finally { v.destroy(); box.remove(); }
+  });
+  assert.equal(start.renderer, "webgl");
+  assert.equal(start.size, 0);
+  assert.equal(start.state, "draft");
+  assert.deepEqual([edited.id, edited.branch, edited.state], [start.id, start.branch, "draft"]);
+  assert.ok(edited.size > 0 && edited.top >= 0 && edited.top < start.top);
+  assert.equal(edited.bottom, start.bottom);
+});
 
 cityTest("Selection highlights the factory surface without painting the road", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2, document }) => {
     const v = town.viewer;
     const factory = v.model.entities.find(e => e.kind === "agent" && v.layout.lots.get(e.id)?.slot === 3);
     v.select(factory.id);
@@ -28,12 +96,12 @@ cityTest("Selection highlights the factory surface without painting the road", a
     v.select(factory.id);
     const [selectedRoof] = await sample();
     return { steady: roof === selectedRoof, highlighted: roof !== plainRoof, clear: road === plainRoad };
-  })()`);
+  });
   assert.deepEqual(result, { steady: true, highlighted: true, clear: true });
 });
 
 cityTest("Town Hall occludes a street circuit until the camera turns around", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div");
     box.style.cssText = "width:800px;height:600px";
     document.body.append(box);
@@ -68,12 +136,12 @@ cityTest("Town Hall occludes a street circuit until the camera turns around", as
       input.click();
       return { hidden, visible: front !== await sample(1) };
     } finally { v.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(result, { hidden: true, visible: true });
 });
 
 cityTest("city bars follow query matches on buildings and people without a minimap", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
     const data = number => ({ name: "octo/bars", people: [{ id: "m", avatar: "mona" }],
       issues: [{ id: "i", number }, { id: "closed", state: "closed" }] });
@@ -94,7 +162,7 @@ cityTest("city bars follow query matches on buildings and people without a minim
       ext.dispose();
       return { initial, updated, rejected, retained, removed: read() };
     } finally { v.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(result.initial, { i: 40, branch: 100, m: 0 });
   assert.deepEqual(result.updated, { i: 100, branch: 100, m: 0 });
   assert.ok(result.rejected);
@@ -103,11 +171,11 @@ cityTest("city bars follow query matches on buildings and people without a minim
 });
 
 cityTest("district names stay horizontal and disappear in close-ups", async ({ evaluate }) => {
-  const labels = await evaluate(`(() => {
+  const labels = await evaluate(({ town }) => {
     const v = town.viewer, ctx = v.el.querySelector(".ccity-labels").getContext("2d");
     const fillText = ctx.fillText, angles = [];
     ctx.fillText = function (text, ...args) {
-      if (text.replaceAll("\\u2009", "") === "ISSUES") angles.push(this.getTransform().b);
+      if (text.replaceAll("\u2009", "") === "ISSUES") angles.push(this.getTransform().b);
       fillText.call(this, text, ...args);
     };
     const at = zoom => {
@@ -121,12 +189,12 @@ cityTest("district names stay horizontal and disappear in close-ups", async ({ e
       v.rotate(1);
       return [townView, at(100), at(50)];
     } finally { ctx.fillText = fillText; }
-  })()`);
+  });
   assert.deepEqual(labels, [[0], [], [0]]);
 });
 
 cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
-  const labels = await evaluate(`(() => {
+  const labels = await evaluate(({ document, RepoTown }) => {
     const box = document.createElement("div"); box.style.cssText = "width:800px;height:600px"; document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/releases", releases: [{ id: "release", tag: "v1", name: "v1" }] },
       { renderer: "none", motion: false, sound: false });
@@ -134,12 +202,12 @@ cityTest("the Shipyard dock has no floating label", async ({ evaluate }) => {
     ctx.fillText = (text, ...args) => { texts.push(String(text)); fillText(text, ...args); };
     try { v.snapshot(); return texts; }
     finally { v.destroy(); box.remove(); }
-  })()`);
+  });
   assert.equal(labels.includes("Shipyard"), false);
 });
 
 cityTest("dependency title text and its linked reference share a baseline", async ({ evaluate }) => {
-  const offset = await evaluate(`(async () => {
+  const offset = await evaluate(async ({ town, document }) => {
     const v = town.viewer;
     v.el.querySelector('.ccity-sr [data-id="dep-vite"]').click();
     await document.fonts.ready;
@@ -150,12 +218,12 @@ cityTest("dependency title text and its linked reference share a baseline", asyn
       return range.getBoundingClientRect().top;
     };
     return top(heading.querySelector("a").firstChild) - top(heading.firstChild);
-  })()`);
+  });
   assert.equal(offset, 0, "title and reference text should sit at the same height");
 });
 
 cityTest("the Star button confirms GitHub writes and follows the signed-in account", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); document.body.append(box);
     const writes = [];
     const state = { mode: "write", repo: "octo/repo", data: { name: "octo/repo", stars: 5801 }, starred: false, version: 1 };
@@ -197,14 +265,14 @@ cityTest("the Star button confirms GitHub writes and follows the signed-in accou
     out.readOnly = readButton.disabled;
     reader.destroy(); box.remove();
     return out;
-  })()`);
+  });
   assert.deepEqual(result, { initial: "5.8k Stars", exact: true, asked: true, cancelled: true, readOnly: true,
     writes: [true, false, true].map(starred => ({ type: "repo.star", starred })),
     added: ["5.8k Starred", "true", 5802], removed: ["5.8k Stars", "false", 5801], failed: ["5.8k Stars", "GitHub said no: Star refused"] });
 });
 
 cityTest("Town Hall opens from the fallback list and follows stars and default-branch CI", async ({ evaluate }) => {
-  const states = await evaluate(`(() => {
+  const states = await evaluate(({ document, RepoTown }) => {
     const box = document.createElement("div"); document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
     v.el.querySelector('.ccity-sr [data-id="branch"]').click();
@@ -216,13 +284,13 @@ cityTest("Town Hall opens from the fallback list and follows stars and default-b
     });
     v.destroy(); box.remove();
     return states;
-  })()`);
+  });
   assert.deepEqual(states, [["0 Stars", "Default branchReleaseCIpending"], ["1 Star", "Default branchReleaseCIrunning"],
     ["2 Stars", "Default branchReleaseCIfailing"], ["3 Stars", "Default branchReleaseCIpassing"]]);
 });
 
 cityTest("Town Hall browses nested source as text and keeps the file open across CI updates", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ document, RepoTown }) => {
     const box = document.createElement("div"); document.body.append(box);
     const branch = { name: "dev", files: [{ path: "src/app.js", content: "<b>text</b>" }] };
     const v = RepoTown.view(box, { branch }, { renderer: "none", sound: false });
@@ -239,12 +307,12 @@ cityTest("Town Hall browses nested source as text and keeps the file open across
     out.push(box.querySelector(".ccity-source").textContent);
     v.destroy(); box.remove();
     return out;
-  })()`);
+  });
   assert.deepEqual(result, ["<b>text</b>", false, true, "app.js", "SourceNo source files available."]);
 });
 
 cityTest("Town Hall Code previews main.tb before README.md and Back restores the root file list", async ({ evaluate }) => {
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town, document }) => {
     const v = town.viewer;
     const files = [{ path: "README.md", content: "# Game <b>notes</b>" }, { path: "src/main.tb", content: "nested" }];
     function preview(files) {
@@ -259,19 +327,19 @@ cityTest("Town Hall Code previews main.tb before README.md and Back restores the
       return [...reading, document.activeElement.textContent, pane.querySelectorAll("[aria-live] button").length];
     }
     return [preview(files), preview([...files, { path: "main.tb", content: "flip()" }])];
-  })()`);
+  });
   assert.deepEqual(result, [[true, "# Game <b>notes</b>", false, false, "README.md", 2],
     [true, "flip()", false, true, "main.tb", 3]]);
 });
 
 cityTest("Town Hall floats a CI icon and reveals repository details only on interaction", async ({ send, evaluate }) => {
   const hall = { kind: "hall" };
-  const at = await evaluate(`(async () => {
+  const at = await evaluate(async ({ town, frames2, document }, signOffset) => {
     const v = town.viewer;
     v.rotate(); v.focus("branch"); await frames2();
     const p = v.locate("branch"), { zoom, pitch } = v.camera();
     const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect();
-    const y = p.y - ${signHeight(hall) - heightOf(hall) / 2} * zoom * Math.cos(pitch * Math.PI / 180);
+    const y = p.y - signOffset * zoom * Math.cos(pitch * Math.PI / 180);
     const sign = async () => {
       const image = new Image(); image.src = v.snapshot(); await image.decode();
       const ctx = document.createElement("canvas").getContext("2d"), scale = image.width / canvas.clientWidth;
@@ -286,27 +354,28 @@ cityTest("Town Hall floats a CI icon and reveals repository details only on inte
     wire.click();
     return { x: rect.left + p.x, y: rect.top + y, normal, muted,
       fixed: !!v.el.querySelector(".ccity-repo-tile,.ccity-hud :is(.ccity-title,.ccity-stars,.ccity-ci),.ccity-tip:not([hidden])") };
-  })()`);
+  }, signHeight(hall) - heightOf(hall) / 2);
   assert.equal(at.fixed, false);
   assert.ok(at.normal.vivid > 100, "the passing CI sign renders above the tower");
   assert.ok(at.muted.vivid < 10 && at.muted.visible > 100, "the layer mutes the green sign without hiding it");
   const mouse = type => send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
   await mouse("mouseMoved");
-  const tip = await evaluate(`town.viewer.el.querySelector(".ccity-tip:not([hidden])").textContent`);
+  const tip = await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-tip:not([hidden])").textContent);
   assert.match(tip, /Capitalocto-org\/hello-cityDefault branchmainCIpassing/);
-  assert.ok(tip.includes(await evaluate(`"Stars" + (5800).toLocaleString()`)));
+  assert.ok(tip.includes(await evaluate(() => "Stars" + (5800).toLocaleString())));
   await mouse("mousePressed"); await mouse("mouseReleased");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town }) => {
     const dialog = town.viewer.el.querySelector(".ccity-details[open]"), button = dialog.querySelector(".ccity-stars");
     dialog.querySelector('[role=tab]:last-child').click();
     button.click();
     return [dialog.querySelector("h2").textContent, button.getAttribute("aria-pressed")];
-  })()`), ["octo-org/hello-city main", "true"]);
+  }), ["octo-org/hello-city main", "true"]);
 });
 
 cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back and links to GitHub", async ({ send, evaluate }) => {
-  const budget = await evaluate(`(async () => {
+  const budget = await evaluate(async ({ document, RepoTown }) => {
     const box = document.createElement("div"); document.body.append(box);
+    /** @type {() => void} */
     let notify;
     const live = { mode: "read", repo: "octo/live", data: { name: "octo/live" }, version: 1, labels: [],
       act: async () => ({}), on(fn) { notify = fn; return () => {}; }, start() {}, stop() {} };
@@ -320,13 +389,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     out.recovered = v.el.querySelector(".ccity-budget").textContent;
     v.destroy(); box.remove();
     return out;
-  })()`);
+  });
   assert.match(budget.stats, /80\/100REST.*5\/500GraphQL/);
   assert.equal(budget.points, 5);
   assert.match(budget.alert, /GraphQL low: polling slowed/);
   assert.equal(budget.recovered, "");
 
-  const stars = await evaluate(`(() => {
+  const stars = await evaluate(({ document, RepoTown }) => {
     const box = document.createElement("div"); document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/repo" }, { renderer: "none", sound: false });
     v.el.querySelector('[data-id="branch"]').click();
@@ -344,12 +413,12 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     counts.push(button.textContent);
     v.destroy(); box.remove();
     return counts;
-  })()`);
+  });
   assert.deepEqual(stars, ["0 Stars", "1 Star", "999 Stars", "5.8k Stars", "1.2M Stars", null, "1 Starred", "0 Stars"]);
 
-  const initial = await evaluate(`({ stats: town.viewer.stats(), errors: window.errors,
-    octicons: town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,
-    faces: [...town.viewer.el.querySelectorAll(".ccity-stats img.ccity-face")].filter(i => i.naturalWidth > 0).length })`);
+  const initial = await evaluate(window => ({ stats: window.town.viewer.stats(), errors: window.errors,
+    octicons: window.town.viewer.el.querySelectorAll(".ccity-stats svg.ccity-oct path").length,
+    faces: [...window.town.viewer.el.querySelectorAll(".ccity-stats img.ccity-face")].filter(i => i.naturalWidth > 0).length }));
   assert.deepEqual(initial.errors, []);
   assert.equal(initial.stats.renderer, "webgl");
   assert.ok(initial.stats.entities > 10 && initial.stats.triangles > 1000);
@@ -357,7 +426,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   assert.equal(initial.faces, 2, "HUD shows the Mona and Ducky avatars");
 
   // Count GitHub state colours in the rendered frame: purple (merged/done), green (open/ok) and the background.
-  const colours = expression => evaluate(`new Promise(resolve => {
+  const colours = () => evaluate(({ document, town }) => new Promise(resolve => {
     const img = new Image(); img.onload = () => {
       const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
       const ctx = c.getContext("2d"); ctx.drawImage(img, 0, 0);
@@ -366,13 +435,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       for (let i = 0; i < d.length; i += 4) { if (near(i, [171, 125, 248]) || near(i, [130, 80, 223])) done++; if (near(i, [63, 185, 80]) || near(i, [26, 127, 55])) open++; }
       resolve({ done, open, corner: [d[0], d[1], d[2]] });
     };
-    img.src = ${expression};
-  })`);
-  const night = await colours("town.viewer.snapshot()");
+    img.src = town.viewer.snapshot();
+  }));
+  const night = await colours();
   assert.ok(night.done > 250, `merged towers and signs are Primer purple (${night.done})`);
   assert.ok(night.open > 200, `open signs are Primer green (${night.open})`);
 
-  const flows = await evaluate(`(async () => {
+  const flows = await evaluate(async ({ document, RepoTown }) => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;inset:0;width:600px;height:400px"; document.body.append(box);
     const data = { name: "octo/roads", issues: [{ id: "i", title: "Fix clock" }], pulls: [{ id: "p", title: "Repair" }] };
     const v = RepoTown.view(box, data, { motion: false, sound: false });
@@ -382,13 +451,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const out = { count: v.stats().flows, unchanged: v.snapshot() === before, legend: v.el.querySelector(".ccity-legend").textContent };
     v.destroy(); box.remove();
     return out;
-  })()`);
+  });
   assert.equal(flows.count, 2);
   assert.ok(flows.unchanged, "active and inactive flows leave the map clear");
   assert.doesNotMatch(flows.legend, /Packets/);
 
   // Buildings that report a health carry a HUD progress bar coloured by it; floors of a feature do not.
-  const { bars, custom, hidden, restored } = await evaluate(`(async () => {
+  const { bars, custom, hidden, restored } = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:800px;height:600px"; document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/health", features: [{ id: "f", title: "Feature" }], pulls: [
       { id: "a", title: "Sound", state: "merged", feature: "f", health: 90 }, { id: "b", title: "Worn", state: "merged", feature: "f", health: 70 },
@@ -413,7 +482,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     await frames2();
     const restored = read();
     v.destroy(); box.remove(); return { bars, custom, hidden, restored };
-  })()`);
+  });
   assert.deepEqual(bars.map(b => [b.id, b.health]).sort(), [["f", 80], ["t", 30]], "the feature and the rated tower show their health; floors and unrated towers do not");
   const tone = { f: [63, 185, 80], t: [248, 81, 73] };
   for (const b of bars) assert.ok(b.pixel.every((v, i) => Math.abs(v - tone[b.id][i]) < 40), `${b.id} bar is filled with its health colour (${b.pixel})`);
@@ -423,71 +492,77 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
 
   // Real pointer input selects the building under the cursor (the first one not covered by a HUD panel); locate() is in
   // unscaled canvas pixels.
-  const { at, hit } = await evaluate(`(() => {
+  const { at, hit } = await evaluate(({ town, document }) => {
     const canvas = town.viewer.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
     for (const e of town.viewer.model.entities) {
       if (e.kind === "hall") continue;
       const p = town.viewer.locate(e.id), scale = r.width / canvas.clientWidth, at = { x: r.x + p.x * scale, y: r.y + p.y * scale };
       if (document.elementFromPoint(at.x, at.y) === canvas) return { at, hit: town.viewer.pick(p.x, p.y) };
     }
-  })()`);
+  });
   assert.ok(hit, "a building is under its own location (or one occluding it)");
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
-  assert.equal(await evaluate(`town.viewer.el.querySelector('[data-id=${JSON.stringify(hit)}]').getAttribute("aria-pressed")`), "true");
+  assert.equal(await evaluate(({ town }, hit) => town.viewer.el.querySelector(`[data-id="${hit}"]`).getAttribute("aria-pressed"), hit), "true");
   // The click zooms in on it; frame the whole city again for the colour checks below.
   await new Promise(r => setTimeout(r, 500));
-  assert.ok(await evaluate(`town.viewer.camera().zoom >= 60 && town.viewer.glowing() === ${JSON.stringify(hit)}`), "the click centres on the building and makes it glow");
-  assert.ok(await evaluate(`(() => {
+  assert.ok(await evaluate(({ town }, hit) => town.viewer.camera().zoom >= 60 && town.viewer.glowing() === hit, hit), "the click centres on the building and makes it glow");
+  assert.ok(await evaluate(({ town }) => {
     const button = town.viewer.el.querySelector('.ccity-bar button[aria-label="Fit the city (0)"]');
     const zoom = town.viewer.camera().zoom;
     button.click();
     return !button.textContent && !!button.querySelector("svg.ccity-oct path") && town.viewer.camera().zoom < zoom;
-  })()`), "the Fit Octicon frames the whole city");
+  }), "the Fit Octicon frames the whole city");
   await new Promise(r => setTimeout(r, 500));
 
-  const before = await evaluate(`town.viewer.camera().yaw`);
-  const [rotateLeft, rotateRight, minus, plus] = await evaluate(`["Rotate left", "Rotate right", "Zoom out", "Zoom in"].map(label => {
+  const before = await evaluate(({ town }) => town.viewer.camera().yaw);
+  const [rotateLeft, rotateRight, minus, plus] = await evaluate(({ town }) => ["Rotate left", "Rotate right", "Zoom out", "Zoom in"].map(label => {
     const button = town.viewer.el.querySelector('.ccity-bar button[aria-label^="' + label + '"]');
     const { width, height } = button.querySelector("path").getBoundingClientRect();
     button.click();
     const { yaw, zoom } = town.viewer.camera();
     return { width, height, yaw, zoom };
-  })`);
+  }));
   assert.ok([rotateLeft, rotateRight, minus, plus].every(icon => icon.width >= 14), "camera icons span at least 14px before stroke");
   assert.ok([rotateLeft, rotateRight, plus].every(icon => icon.height >= 14));
   assert.deepEqual([rotateLeft.yaw, rotateRight.yaw], [before - 90, before]);
   assert.ok(minus.zoom < rotateRight.zoom && plus.zoom > minus.zoom);
-  await evaluate(`town.viewer.rotate(1)`);
-  assert.equal(await evaluate(`town.viewer.camera().yaw`), before + 90);
+  await evaluate(({ town }) => town.viewer.rotate(1));
+  assert.equal(await evaluate(({ town }) => town.viewer.camera().yaw), before + 90);
 
   // Updates keep surviving lots in place.
-  const kept = await evaluate(`(() => {
-    const issue = town.viewer.model.entities.find(e => e.kind === "issue").id, was = { ...town.viewer.layout.lots.get(issue) };
-    town.viewer.update({ ...citySim.snapshot(), events: [] });
-    const now = town.viewer.layout.lots.get(issue);
+  const kept = await evaluate(window => {
+    const issue = window.town.viewer.model.entities.find(e => e.kind === "issue").id, was = { ...window.town.viewer.layout.lots.get(issue) };
+    window.town.viewer.update({ ...window.citySim.snapshot(), events: [] });
+    const now = window.town.viewer.layout.lots.get(issue);
     return { same: !now || (now.x === was.x && now.z === was.z), errors: window.errors };
-  })()`);
+  });
   assert.deepEqual(kept, { same: true, errors: [] });
 
   // Switching the palette re-themes the city: light background and the light Primer purple.
-  await evaluate(`citySim.skin("daylight"); frames2()`);
-  const day = await colours("town.viewer.snapshot()");
+  await evaluate(({ citySim, frames2 }) => { citySim.skin("daylight"); return frames2(); });
+  const day = await colours();
   assert.ok(day.corner.every(v => v > 200), `daylight background is light (${day.corner})`);
   assert.ok(day.done > 300, "merged towers stay purple in the light theme");
 
-  const full = () => evaluate(`(b => ({ text: b.textContent, label: b.getAttribute("aria-label"), pressed: b.getAttribute("aria-pressed") }))(town.viewer.el.querySelector("button.ccity-full"))`);
-  assert.equal(await evaluate(`(() => {
-    const rect = document.querySelector("main .ccity-gl").getBoundingClientRect();
-    return rect.width === innerWidth && rect.height === innerHeight && !globalThis.CracktroDeck;
-  })()`), true);
+  const full = () => evaluate(({ town }) => (b => ({ text: b.textContent, label: b.getAttribute("aria-label"), pressed: b.getAttribute("aria-pressed") }))(town.viewer.el.querySelector("button.ccity-full")));
+  assert.equal(await evaluate(window => {
+    const rect = window.document.querySelector("main .ccity-gl").getBoundingClientRect();
+    return rect.width === innerWidth && rect.height === innerHeight && !window.CracktroDeck;
+  }), true);
   assert.deepEqual(await full(), { text: "\u26F6", label: "Full screen (F)", pressed: "false" });
 
-  const shared = await evaluate(`(() => {
-    const box = document.createElement("div");
-    document.body.append(box);
-    let handlers, reply, notify, off = 0, closed = 0, status = "live";
+  const shared = await evaluate(window => {
+    const box = window.document.createElement("div");
+    window.document.body.append(box);
+    /** @type {{ message(from: string, body: string): void, reset(): void }} */
+    let handlers;
+    /** @type {{ actor: string }} */
+    let reply;
+    /** @type {(state: object, status: string) => void} */
+    let notify;
+    let off = 0, closed = 0, status = "live";
     const channels = [];
     const room = {
       state: () => ({ participants: [{ id: "p1", login: "mona", anonymous: true }] }),
@@ -496,11 +571,11 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       pipe(ch, h) {
         channels.push(ch);
         handlers = h;
-        return { send(to, body) { reply = JSON.parse(body); }, close() { closed++; } };
+        return { send(_to, body) { reply = JSON.parse(body); }, close() { closed++; } };
       },
       close() { throw Error("closed the host room"); },
     };
-    const game = RepoTown.mount(box, { data: { name: "sample/shared" }, room, renderer: "none" });
+    const game = window.RepoTown.mount(box, { data: { name: "sample/shared" }, room, renderer: "none" });
     handlers.message("p1", JSON.stringify({ op: "join" }));
     const actor = reply.actor, world = game.viewer.world, joined = !!world.npc(actor);
     handlers.reset();
@@ -514,24 +589,24 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     game.destroy();
     window.CracktroRoom = room;
     try {
-      const other = RepoTown.mount(box, { data: { name: "sample/implicit" }, renderer: "none" });
+      const other = window.RepoTown.mount(box, { data: { name: "sample/implicit" }, renderer: "none" });
       other.destroy();
     } finally { delete window.CracktroRoom; box.remove(); }
     return { joined, released, rejoined, gone, channels, off, closed };
-  })()`);
+  });
   assert.deepEqual(shared, { joined: true, released: true, rejoined: true, gone: true, channels: ["city-play", "city-play", "city-play"], off: 2, closed: 3 });
 
   // A mounted history playlist starts at the configured position and steps through frames while active,
   // and a playlist URL that fails to load leaves a status message instead of a city.
-  const replayed = await evaluate(`(async () => {
-    const box = document.createElement("div"); box.style.cssText = "width:400px;height:300px"; document.body.append(box);
+  const replayed = await evaluate(async window => {
+    const box = window.document.createElement("div"); box.style.cssText = "width:400px;height:300px"; window.document.body.append(box);
     const start = { name: "octo/city", issues: [{ id: "i1", number: 1, title: "Bug" }] };
     const frames = [
       { time: "Mon", text: "Pull request opened", ops: [{ op: "put", key: "pulls/p1", value: { id: "p1", number: 2, title: "Fix", closes: "i1" } }] },
       { time: "Tue", text: "Merged", ops: [{ op: "merge", key: "pulls/p1", value: { state: "merged" } }, { op: "merge", key: "issues/i1", value: { state: "closed" } }] },
     ];
     const seen = [];
-    const s = RepoTown.mount(box, { id: "hist", playlist: { format: RepoTown.playlist.format, version: 1, start, frames }, renderer: "none",
+    const s = window.RepoTown.mount(box, { id: "hist", playlist: { format: window.RepoTown.playlist.format, version: 1, start, frames }, renderer: "none",
       replay: { interval: 0.05, onFrame: f => seen.push(f.position) } });
 
     const first = s.viewer.model.entities.filter(e => e.kind === "pull").length;
@@ -539,31 +614,32 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     await new Promise(r => setTimeout(r, 400));
     const end = { position: s.player.position, playing: s.player.playing, merged: s.viewer.model.entities.find(e => e.id === "p1")?.state };
     s.destroy();
-    const bad = RepoTown.mount(box, { id: "bad", playlist: "missing/history.json", renderer: "none" });
+    const bad = window.RepoTown.mount(box, { id: "bad", playlist: "missing/history.json", renderer: "none" });
     await bad.loading;
     const error = { viewer: bad.viewer, message: bad.el.querySelector(".ccity-error")?.textContent };
     bad.destroy(); box.remove();
     return { first, started, end, seen, error, errors: window.errors };
-  })()`);
+  });
   assert.deepEqual(replayed, {
     first: 0, started: true, end: { position: 2, playing: false, merged: "merged" }, seen: [0, 1, 2, 2],
     error: { viewer: null, message: "City history unavailable: missing/history.json: HTTP 404" }, errors: [],
   });
 
-  const fallback = await evaluate(`(() => {
+  const fallback = await evaluate(({ document, RepoTown, citySim }) => {
     const div = document.createElement("div"); div.style.cssText = "width:400px;height:300px"; document.body.append(div);
     const v = RepoTown.view(div, citySim.snapshot(), { renderer: "none" });
     const out = { renderer: v.stats().renderer, buttons: v.el.querySelectorAll(".ccity-sr button").length };
     v.destroy(); out.removed = !div.contains(v.el); div.remove(); return out;
-  })()`);
+  });
   assert.equal(fallback.renderer, "none");
   assert.ok(fallback.buttons > 10, "building list stays navigable without WebGL");
   assert.equal(fallback.removed, true);
 
-  const architecture = await evaluate(`(async () => {
+  const architecture = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const div = document.createElement("div"); div.style.cssText = "width:800px;height:600px"; document.body.append(div);
+    const base = { id: "base", feature: "f", state: "draft", size: 0 };
     const data = { features: [{ id: "f" }], pulls: [
-      { id: "base", feature: "f", state: "draft" },
+      base,
       { id: "upper", feature: "f", state: "open", review: "approved", checks: "success" },
       ...Array.from({ length: 100 }, (_, i) => ({ id: "gallery-" + i, state: "merged", size: [0, 40, 180, 650][i % 4] }))
     ] };
@@ -577,7 +653,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       rendered: v.stats() };
     const lower = () => v.el.querySelector('[data-id="base"]').textContent;
     out.before = lower();
-    data.pulls[0].size = 600;
+    base.size = 600;
     v.update(data);
     await frames2();
     out.after = lower();
@@ -597,7 +673,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     out.emptyButtons = empty.el.querySelectorAll(".ccity-sr button").length;
     empty.destroy(); div.remove();
     return out;
-  })()`);
+  });
   assert.equal(architecture.hallButton, true);
   assert.ok(architecture.roof > 100, "Town Hall's accent roof renders in the empty plaza");
   assert.equal(architecture.plazaPick, "branch");
@@ -613,9 +689,9 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     assert.ok(architecture.descriptions.includes(label), `${label} is accessible in the building list`);
   }
 
-  const linked = await evaluate(`(() => {
-    const div = document.createElement("div"); div.style.cssText = "width:400px;height:300px"; document.body.append(div);
-    const v = RepoTown.view(div, { name: "octo-org/linked", issues: [{ id: "i", number: 12 }], pulls: [{ id: "p", number: 13, closes: "#12" }],
+  const linked = await evaluate(window => {
+    const div = window.document.createElement("div"); div.style.cssText = "width:400px;height:300px"; window.document.body.append(div);
+    const v = window.RepoTown.view(div, { name: "octo-org/linked", issues: [{ id: "i", number: 12 }], pulls: [{ id: "p", number: 13, closes: "#12" }],
       features: [{ id: "f", title: "Dark mode" }], agents: [{ id: "a", name: "Triage", engine: "copilot" }], people: [{ id: "m", avatar: "mona" }] }, { renderer: "none" });
     const a = v.el.querySelector("a.ccity-gh"), opened = [], open = window.open;
     const link = () => ({ hidden: a.hidden, href: a.href, text: a.textContent, rel: a.rel, target: a.target });
@@ -628,14 +704,14 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     const unchanged = a.textContent === pull.text && !v.el.querySelector("dialog[open]");
     // Items without a page of their own still lead back to GitHub: a search, the Actions tab or the repository.
     const fallback = ["f", "a", "m"].map(id => { v.select(id); return { href: a.href, text: a.textContent }; });
-    const focusTip = id => { const b = v.el.querySelector(\`.ccity-sr button[data-id="\${id}"]\`); b.focus(); const t = v.el.querySelector(".ccity-tip-gh")?.textContent; b.blur(); return t; };
+    const focusTip = id => { const b = v.el.querySelector(`.ccity-sr button[data-id="${id}"]`); b.focus(); const t = v.el.querySelector(".ccity-tip-gh")?.textContent; b.blur(); return t; };
     const tips = { pull: focusTip("p"), feature: focusTip("f") };
     v.editWorkflow("a");
     const wf = v.el.querySelector('[data-table="agent"] h2 a'), editor = { href: wf.href, text: wf.textContent, target: wf.target };
     window.open = open;
     v.destroy(); div.remove();
     return { repo, pull, opened, unchanged, fallback, tips, editor };
-  })()`);
+  });
   assert.deepEqual(linked.repo, { hidden: false, href: "https://github.com/octo-org/linked", text: "octo-org/linked \u2197", rel: "noopener noreferrer", target: "_blank" });
   assert.equal(linked.pull.href, "https://github.com/octo-org/linked/pull/13");
   assert.equal(linked.pull.text, "#13 \u2197");
@@ -648,13 +724,13 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     { href: `https://github.com/search?type=issues&q=${encodeURIComponent('repo:octo-org/linked "Dark mode"')}`, text: "Search \u2197" },
     { href: "https://github.com/octo-org/linked/actions", text: "Actions \u2197" },
     { href: "https://github.com/octo-org/linked", text: "octo-org/linked \u2197" }]);
-  const mod = await evaluate(`/mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "\u2318" : "Ctrl"`);
+  const mod = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "\u2318" : "Ctrl");
   const inspectHint = mod === "Ctrl" ? "Alt-click or Alt+Enter" : "Option-click or Option+Return";
   assert.equal(linked.tips.pull, `${inspectHint} for details \u00B7 ${mod}-click \u2197 github.com/octo-org/linked/pull/13`);
   assert.equal(linked.tips.feature, `${inspectHint} for details \u00B7 ${mod}-click \u2197 github.com/search`);
   assert.deepEqual(linked.editor, { href: "https://github.com/octo-org/linked/actions", text: "a", target: "_blank" }, "a workflow without a run links its ID to Actions");
 
-  const titles = await evaluate(`(async () => {
+  const titles = await evaluate(async ({ document, RepoTown, navigator }) => {
     const box = document.createElement("div"); box.style.cssText = "width:400px;height:600px"; document.body.append(box);
     const v = RepoTown.view(box, { name: "octo-org/linked", issues: [{ id: "i", number: 12, title: "Fix it" }],
       memories: [{ id: "memory/notes", files: [{ path: "notes.md", content: "Hello" }] }] }, { renderer: "none" });
@@ -686,7 +762,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       memory.close();
       return out;
     } finally { delete navigator.clipboard.writeText; v.destroy(); box.remove(); }
-  })()`);
+  });
   const issueUrl = "https://github.com/octo-org/linked/issues/12";
   const branchUrl = "https://github.com/octo-org/linked/tree/memory/notes";
   assert.deepEqual(titles, { heading: "Fix it #12", ref: "#12", href: issueUrl, target: "_blank", rel: "noopener noreferrer",
@@ -694,17 +770,17 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     memory: { heading: "memory/notes", href: branchUrl, copied: branchUrl, file: "Hello" } });
 
   // A synthetic city's items have no GitHub pages: they link to the page that says they are fictional.
-  const fictional = await evaluate(`(() => {
+  const fictional = await evaluate(({ document, RepoTown }) => {
     const box = document.createElement("div"); box.style.cssText = "width:400px;height:600px"; document.body.append(box);
     const v = RepoTown.view(box, { name: "octo-org/hello-city", host: false, issues: [{ id: "i", number: 12, title: "Fix it" }], pulls: [{ id: "p", title: "Faster" }],
       memories: [{ id: "memory/docs" }] }, { renderer: "none" });
     const open = id => {
       v.select(id);
-      const item = v.el.querySelector(\`.ccity-sr button[data-id="\${id}"]\`);
+      const item = v.el.querySelector(`.ccity-sr button[data-id="${id}"]`);
       if (item) item.dispatchEvent(new MouseEvent("click", { altKey: true }));
       else v.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       const dialog = v.el.querySelector("dialog:modal"), a = dialog.querySelector("h2 a"), url = new URL(a.href), q = Object.fromEntries(url.searchParams);
-      const out = { path: url.pathname.replace(/^.*\\//, ""), ...q, text: a.textContent, copy: !!dialog.querySelector('h2 button[aria-label="Copy link"]'),
+      const out = { path: url.pathname.replace(/^.*\//, ""), ...q, text: a.textContent, copy: !!dialog.querySelector('h2 button[aria-label="Copy link"]'),
         toolbar: v.el.querySelector("a.ccity-gh").textContent };
       dialog.close();
       return out;
@@ -714,7 +790,7 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       const a = v.el.querySelector("a.ccity-gh"), issue = [a.textContent, new URL(a.href).searchParams.get("real")];
       return { memory: open("memory/docs"), pull: open("p"), issue };
     } finally { v.destroy(); box.remove(); }
-  })()`);
+  });
   assert.deepEqual(fictional.memory, { path: "fictional.html", kind: "Repo memory", name: "memory/docs", repo: "octo-org/hello-city",
     real: "https://github.com/octo-org/hello-city/tree/memory/docs", text: "memory/docs", copy: true, toolbar: "memory/docs \u2197" });
   assert.deepEqual(fictional.pull, { path: "fictional.html", kind: "Pull request", name: "Faster", repo: "octo-org/hello-city",
@@ -724,34 +800,34 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
   // Alt-click inspects; native link gestures leave selection and camera alone.
   // Real input goes through CDP; a document listener records whether
   // the viewer let the browser follow the link, then cancels it so no tab opens during the test.
-  const target = await evaluate(`(() => {
-    const div = document.createElement("div"); div.id = "cover-city"; div.style.cssText = "position:fixed;left:0;top:0;width:400px;height:300px;z-index:2147483647"; document.body.append(div);
-    const v = window.coverCity = RepoTown.view(div, { name: "octo-org/linked", pulls: [{ id: "p", title: "Update <code>", number: 13, size: 42 }] });
+  const target = await evaluate(window => {
+    const div = window.document.createElement("div"); div.id = "cover-city"; div.style.cssText = "position:fixed;left:0;top:0;width:400px;height:300px;z-index:2147483647"; window.document.body.append(div);
+    const v = window.coverCity = window.RepoTown.view(div, { name: "octo-org/linked", pulls: [{ id: "p", title: "Update <code>", number: 13, size: 42 }] });
     window.followed = [];
-    for (const type of ["click", "auxclick"]) document.addEventListener(type, e => { if (e.target.closest?.("#cover-city a.ccity-cover")) { followed.push({ type, button: e.button, follows: !e.defaultPrevented }); e.preventDefault(); } });
+    for (const type of ["click", "auxclick"]) window.document.addEventListener(type, e => { if (e.target.closest?.("#cover-city a.ccity-cover")) { window.followed.push({ type, button: e.button, follows: !e.defaultPrevented }); e.preventDefault(); } });
     const canvas = div.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect(), p = v.locate("p"), scale = r.width / canvas.clientWidth;
     const at = { x: r.x + p.x * scale, y: r.y + p.y * scale };
-    const top = document.elementFromPoint(at.x, at.y);
+    const top = window.document.elementFromPoint(at.x, at.y);
     return { at, under: top === canvas, top: top?.className, hit: v.pick(p.x, p.y) };
-  })()`);
+  });
   assert.ok(target.under && target.hit === "p", `the pull request is under its own location: ${JSON.stringify(target)}`);
   const click = async (button, modifiers = 0) => {
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...target.at, modifiers });
     await send("Input.dispatchMouseEvent", { type: "mousePressed", ...target.at, button, clickCount: 1, modifiers });
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...target.at, button, clickCount: 1, modifiers });
-    return evaluate(`(() => { const out = { followed: followed.splice(0), selected: coverCity.el.querySelector("a.ccity-gh").textContent }; coverCity.select(null); return out; })()`);
+    return evaluate(({ followed, coverCity }) => { const out = { followed: followed.splice(0), selected: coverCity.el.querySelector("a.ccity-gh").textContent }; coverCity.select(null); return out; });
   };
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...target.at });
-  const hovered = await evaluate(`document.querySelector("#cover-city a.ccity-cover").href`);
-  const camera = await evaluate("coverCity.camera()");
+  const hovered = await evaluate(({ document }) => document.querySelector("#cover-city a.ccity-cover").href);
+  const camera = await evaluate(({ coverCity }) => coverCity.camera());
   const native = await click("left", mod === "Ctrl" ? 2 : 4);
   assert.deepEqual(native, { followed: [{ type: "click", button: 0, follows: true }], selected: "octo-org/linked \u2197" });
-  assert.deepEqual(await evaluate("coverCity.camera()"), camera);
-  assert.equal(await evaluate(`!!coverCity.el.querySelector("dialog[open]")`), false);
+  assert.deepEqual(await evaluate(({ coverCity }) => coverCity.camera()), camera);
+  assert.equal(await evaluate(({ coverCity }) => !!coverCity.el.querySelector("dialog[open]")), false);
   const inspect = await click("left", 1);
   assert.deepEqual(inspect, { followed: [{ type: "click", button: 0, follows: false }], selected: "octo-org/linked \u2197" });
-  assert.deepEqual(await evaluate("window.errors"), []);
-  const detail = await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(window => window.errors), []);
+  const detail = await evaluate(async ({ coverCity, navigator }) => {
     const dialog = coverCity.el.querySelector("dialog:modal"), a = dialog.querySelector("h2 a");
     let copied;
     const clipboard = navigator.clipboard;
@@ -762,23 +838,23 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       return { title: dialog.querySelector("h2").textContent, href: a.href, copied, status: dialog.querySelector('[role=status]').textContent,
         size: [...dialog.querySelectorAll("dd")].some(d => d.textContent === "42 lines") };
     } finally { delete clipboard.writeText; }
-  })()`);
+  });
   assert.deepEqual(detail, { title: "Update <code> #13", href: hovered, copied: hovered, status: "Copied!", size: true });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-  assert.equal(await evaluate(`!coverCity.el.querySelector("dialog[open]") && document.activeElement === coverCity.el.querySelector("canvas.ccity-gl")`), true);
+  assert.equal(await evaluate(({ coverCity, document }) => !coverCity.el.querySelector("dialog[open]") && document.activeElement === coverCity.el.querySelector("canvas.ccity-gl")), true);
   const clicks = { shift: await click("left", 8), middle: await click("middle"), plain: await click("left") };
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
-  const left = await evaluate(`(() => { const a = document.querySelector("#cover-city a.ccity-cover"), out = a.hasAttribute("href"); coverCity.destroy(); document.getElementById("cover-city").remove(); return out; })()`);
+  const left = await evaluate(({ document, coverCity }) => { const a = document.querySelector("#cover-city a.ccity-cover"), out = a.hasAttribute("href"); coverCity.destroy(); document.getElementById("cover-city").remove(); return out; });
   assert.equal(hovered, "https://github.com/octo-org/linked/pull/13", "the map links to the item under the mouse");
   assert.deepEqual(clicks.plain, { followed: [{ type: "click", button: 0, follows: false }], selected: "#13 \u2197" }, "a plain click selects and does not follow the link");
   assert.deepEqual(clicks.shift, { followed: [{ type: "click", button: 0, follows: true }], selected: "octo-org/linked \u2197" });
   assert.deepEqual(clicks.middle, { followed: [{ type: "auxclick", button: 1, follows: true }], selected: "octo-org/linked \u2197" }, "a middle click is left to the browser");
   assert.equal(left, false, "the map is not a link when the mouse is off the items");
   await send("Emulation.setUserAgentOverride", {
-    userAgent: await evaluate("navigator.userAgent"), platform: "Win32",
+    userAgent: await evaluate(({ navigator }) => navigator.userAgent), platform: "Win32",
     userAgentMetadata: { platform: "Windows", platformVersion: "10.0.0", architecture: "x86", model: "", mobile: false },
   });
-  const local = await evaluate(`(async () => {
+  const local = await evaluate(async ({ document, RepoTown, navigator }) => {
     const box = document.createElement("div"); document.body.append(box);
     const v = RepoTown.view(box, { name: "octo/local", issues: [{ id: "road", title: "Pave road" }, { id: "i", number: 12 }] }, { links: false });
     let copied;
@@ -798,11 +874,11 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
       return { ...out, ref: copied, linkedIssue: !!permit.querySelector("h2 a"),
         muted: getComputedStyle(ref).color === getComputedStyle(permit.querySelector(".ccity-is-about")).color };
     } finally { delete navigator.clipboard.writeText; v.destroy(); box.remove(); }
-  })()`);
+  });
   await send("Emulation.setUserAgentOverride", { userAgent: "" });
   assert.deepEqual(local, { hint: "Alt-click or Alt+Enter for details", copied: "road", linked: false, open: false, ref: "#12", linkedIssue: false, muted: true });
 
-  const sound = await evaluate(`(() => {
+  const sound = await evaluate(({ document, RepoTown }) => {
     localStorage.removeItem("repotown-city-sound");
     const div = document.createElement("div"); div.style.cssText = "width:400px;height:300px"; document.body.append(div);
     const v = RepoTown.view(div, { name: "octo-org/sound", issues: [{ id: "i1" }] }, { renderer: "none" });
@@ -820,26 +896,26 @@ cityTest("repo city renders WebGL, picks, rotates, changes themes, falls back an
     quiet.destroy(); v.destroy();
     div.remove(); localStorage.removeItem("repotown-city-sound");
     return out;
-  })()`);
+  });
   assert.deepEqual(sound, { muted: true, changed: true, playing: true, cue: true, stored: "on", after: false, restored: true, off: true });
 });
 
 cityTest("the minimap starts collapsed and can be opened by players or options", async ({ send, evaluate }) => {
-  assert.equal(await evaluate(`town.viewer.minimap()`), false);
-  await evaluate(`town.viewer.el.querySelector(".ccity-minimap summary").click(); frames2()`);
-  assert.equal(await evaluate(`town.viewer.minimap()`), true, "Map expands the collapsed panel");
-  await evaluate(`town.viewer.el.querySelector(".ccity-gl").focus()`);
+  assert.equal(await evaluate(({ town }) => town.viewer.minimap()), false);
+  await evaluate(({ town, frames2 }) => { town.viewer.el.querySelector(".ccity-minimap summary").click(); return frames2(); });
+  assert.equal(await evaluate(({ town }) => town.viewer.minimap()), true, "Map expands the collapsed panel");
+  await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-gl").focus());
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
-  assert.equal(await evaluate(`town.viewer.minimap()`), false, "N collapses the panel");
+  assert.equal(await evaluate(({ town }) => town.viewer.minimap()), false, "N collapses the panel");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
-  assert.equal(await evaluate(`town.viewer.minimap()`), true, "N expands the panel");
-  await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-layer="status"]').focus()`);
+  assert.equal(await evaluate(({ town }) => town.viewer.minimap()), true, "N expands the panel");
+  await evaluate(({ town }) => town.viewer.el.querySelector('.ccity-minimap [data-layer="status"]').focus());
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN" });
-  const closed = await evaluate(`frames2().then(() => RepoTown.query("town", "navigation"))`);
+  const closed = await evaluate(({ frames2, RepoTown }) => frames2().then(() => RepoTown.query("town", "navigation")));
   assert.partialDeepStrictEqual(closed, { focused: { id: "minimap.toggle", label: "Map" }, minimap: { open: false } });
   assert.deepEqual(closed.items.map(row => row.type), ["closeMap", "openMap", "closeMap", "openMap"]);
 
-  const configured = await evaluate(`(() => {
+  const configured = await evaluate(({ document, RepoTown }) => {
     const box = document.createElement("div"); document.body.append(box);
     try {
       return [{}, { open: false }, { open: true }].map(minimap => {
@@ -849,12 +925,12 @@ cityTest("the minimap starts collapsed and can be opened by players or options",
         return open;
       });
     } finally { box.remove(); }
-  })()`);
+  });
   assert.deepEqual(configured, [false, false, true]);
 });
 
 cityTest("tutorial framing centers the town and its targets beside the visible minimap", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div");
     box.style.cssText = "position:fixed;left:40px;top:0;width:800px;height:600px;transform:scale(.75)";
     document.body.append(box);
@@ -887,7 +963,7 @@ cityTest("tutorial framing centers the town and its targets beside the visible m
       return { initial, full, reopened, focused, camera, preserved, group, fitted, free,
         hidden: panel.hidden, narrow: offset(canvas.clientWidth) };
     } finally { v.destroy(); box.remove(); }
-  })()`);
+  });
   for (const key of ["initial", "reopened", "fitted", "narrow"]) {
     assert.ok(Math.abs(result[key] - result.full) < 0.01, `${key} centers the town in the available width`);
   }
@@ -898,20 +974,20 @@ cityTest("tutorial framing centers the town and its targets beside the visible m
 });
 
 cityTest("the minimap switches data layers, recentres the camera and selects buildings", async ({ send, evaluate }) => {
-  await evaluate(`town.viewer.minimap(true); town.viewer.minimapLayer("status"); frames2()`);
-  const panel = await evaluate(`(() => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();
-    return { open: m.open, layers: [...m.querySelectorAll("[data-layer]")].map(b => b.dataset.layer), width: c.width, rect: { x: r.left, y: r.top, w: r.width, h: r.height } }; })()`);
+  await evaluate(({ town, frames2 }) => { town.viewer.minimap(true); town.viewer.minimapLayer("status"); return frames2(); });
+  const panel = await evaluate(({ town }) => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();
+    return { open: m.open, layers: [...m.querySelectorAll("[data-layer]")].map(b => b.dataset.layer), width: c.width, rect: { x: r.left, y: r.top, w: r.width, h: r.height } }; });
   assert.equal(panel.open, true);
   assert.deepEqual(panel.layers, ["status", "activity", "health-map", "attention", "debt", "interest", "delivery", "adoption"]);
   assert.ok(panel.width > 0 && panel.rect.w > 0, "the minimap canvas is drawn");
 
-  const layer = await evaluate(`(() => { const out = town.viewer.minimapLayer("attention"); const pressed = town.viewer.el.querySelector(".ccity-minimap [aria-pressed=true]").dataset.layer; return { out, pressed }; })()`);
+  const layer = await evaluate(({ town }) => { const out = town.viewer.minimapLayer("attention"); const pressed = town.viewer.el.querySelector(".ccity-minimap [aria-pressed=true]").dataset.layer; return { out, pressed }; });
   assert.deepEqual(layer, { out: "attention", pressed: "attention" });
-  await evaluate(`town.viewer.el.querySelector('.ccity-minimap [data-layer="activity"]').click(); frames2()`);
-  assert.equal(await evaluate(`town.viewer.minimapLayer()`), "activity");
+  await evaluate(({ town, frames2 }) => { town.viewer.el.querySelector('.ccity-minimap [data-layer="activity"]').click(); return frames2(); });
+  assert.equal(await evaluate(({ town }) => town.viewer.minimapLayer()), "activity");
 
   // A game designer's layer: a query whose rows project to title, url and status, drawn like the built-in ones.
-  const custom = await evaluate(`(async () => {
+  const custom = await evaluate(async ({ town, frames2 }) => {
     const pulls = town.viewer.minimapQuery("SELECT title, url, state AS status FROM pulls");
     const listed = town.viewer.minimapLayers({ reviews: { name: "Reviews", query: "SELECT title, url, state AS status FROM pulls WHERE state IN ('open', 'draft')", tones: { draft: "warn" }, empty: "No reviews" } });
     town.viewer.minimapLayer("reviews"); await frames2();
@@ -925,7 +1001,7 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
     town.viewer.minimapLayers({ attention: { name: "Attention", query: "SELECT title, url, attention AS status FROM entities WHERE attention IS NOT NULL" } });
     town.viewer.minimapLayer("activity");
     return out;
-  })()`);
+  });
   assert.ok(custom.pulls > 0 && custom.open > 0, "the city has pull requests to query");
   assert.deepEqual(custom.ids, [...panel.layers, "reviews"]);
   assert.match(custom.ghql, /pulls\(where: \{state: \{_in: \["open", "draft"\]\}\}\) \{ title url status: state id \}/);
@@ -939,33 +1015,33 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
   const click = async (x, y) => {
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
   };
-  const target = await evaluate(`(() => { const e = town.viewer.model.entities.find(e => town.viewer.minimapLocate(e.id));
+  const target = await evaluate(({ town }) => { const e = town.viewer.model.entities.find(e => town.viewer.minimapLocate(e.id));
     const rect = town.viewer.el.querySelector(".ccity-minimap canvas").getBoundingClientRect();
-    return { id: e.id, at: town.viewer.minimapLocate(e.id), x: rect.left, y: rect.top }; })()`);
+    return { id: e.id, at: town.viewer.minimapLocate(e.id), x: rect.left, y: rect.top }; });
   assert.ok(target.at, "a building has a minimap dot");
   await click(target.x + target.at.x, target.y + target.at.y);
-  await evaluate(`frames2()`);
-  assert.equal(await evaluate(`RepoTown.diagnostics().cities.find(c => c.selected)?.selected ?? null`), target.id, "clicking a dot selects its building");
+  await evaluate(({ frames2 }) => frames2());
+  assert.equal(await evaluate(({ RepoTown }) => RepoTown.diagnostics().cities.find(c => c.selected)?.selected ?? null), target.id, "clicking a dot selects its building");
 
-  await evaluate(`town.viewer.select(null); frames2()`);
-  const before = await evaluate(`town.viewer.camera()`);
-  const free = await evaluate(`(() => { const r = town.viewer.el.querySelector(".ccity-minimap canvas").getBoundingClientRect(); const ids = town.viewer.model.entities.map(e => town.viewer.minimapLocate(e.id)).filter(Boolean);
-    for (const [fx, fy] of [[0.1, 0.9], [0.9, 0.9], [0.1, 0.1], [0.5, 0.95]]) { const x = r.width * fx, y = r.height * fy; if (ids.every(p => Math.hypot(p.x - x, p.y - y) > 10)) return { x: r.left + x, y: r.top + y }; } })()`);
+  await evaluate(({ town, frames2 }) => { town.viewer.select(null); return frames2(); });
+  const before = await evaluate(({ town }) => town.viewer.camera());
+  const free = await evaluate(({ town }) => { const r = town.viewer.el.querySelector(".ccity-minimap canvas").getBoundingClientRect(); const ids = town.viewer.model.entities.map(e => town.viewer.minimapLocate(e.id)).filter(Boolean);
+    for (const [fx, fy] of [[0.1, 0.9], [0.9, 0.9], [0.1, 0.1], [0.5, 0.95]]) { const x = r.width * fx, y = r.height * fy; if (ids.every(p => Math.hypot(p.x - x, p.y - y) > 10)) return { x: r.left + x, y: r.top + y }; } });
   await click(free.x, free.y);
-  await evaluate(`new Promise(r => setTimeout(r, 900))`);
-  const after = await evaluate(`town.viewer.camera()`);
+  await evaluate(() => new Promise(r => setTimeout(r, 900)));
+  const after = await evaluate(({ town }) => town.viewer.camera());
   assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 1, "clicking the ground recentres the camera");
 
-  await evaluate(`town.viewer.el.querySelector("canvas.ccity-gl").focus()`);
+  await evaluate(({ town }) => town.viewer.el.querySelector("canvas.ccity-gl").focus());
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "n", code: "KeyN", text: "n" });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "n", code: "KeyN" });
-  assert.equal(await evaluate(`town.viewer.minimap()`), false, "N hides the minimap");
-  assert.equal(await evaluate(`town.viewer.minimap(true)`), true);
+  assert.equal(await evaluate(({ town }) => town.viewer.minimap()), false, "N hides the minimap");
+  assert.equal(await evaluate(({ town }) => town.viewer.minimap(true)), true);
 
-  const small = await evaluate(`(async () => {
+  const small = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const boxes = [0, 1].map(() => { const box = document.createElement("div"); box.style.cssText = "position:fixed;left:0;top:0;width:400px;height:300px"; return document.body.appendChild(box); });
     const [v, off] = [RepoTown.view(boxes[0], { name: "octo-org/small" }), RepoTown.view(boxes[1], { name: "octo-org/off" }, { minimap: false })]; await frames2();
     try { return { hidden: v.el.querySelector(".ccity-minimap").hidden, off: off.minimap() }; } finally { v.destroy(); off.destroy(); boxes.forEach(b => b.remove()); }
-  })()`);
+  });
   assert.deepEqual(small, { hidden: true, off: false }, "small viewers leave the minimap out and minimap: false disables it");
 });

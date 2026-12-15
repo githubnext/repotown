@@ -121,7 +121,7 @@ function createWorld(state, gameInput, options = {}) {
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
-  let playbooks;
+  let playbooks, production, starting = true;
 
   const record = entry => { errors.push(Object.freeze({ ...entry, time })); if (errors.length > MAX_ERRORS) errors.shift(); };
   function emit(type, detail = {}) {
@@ -221,6 +221,7 @@ function createWorld(state, gameInput, options = {}) {
         n.x = n.px = at.x; n.z = n.pz = at.z; n.seated = null;
       },
       walkTo: target => go(n, r, target, false),
+      enter: target => go(n, r, target, false, { x: 0, z: 0 }),
       sit: target => go(n, r, target, true),
       stop() { endWalk(n, r, false); },
       speed(value) {
@@ -248,7 +249,7 @@ function createWorld(state, gameInput, options = {}) {
       markReady: ref => workflows.markReady(idOf(ref), n.person.label),
       build: ref => workflows.build(idOf(ref), n.person.avatar, n.person.label),
       // Coding agents (see the coder script): open a draft pull request that closes an issue, and leave the city.
-      code: (ref, baseFiles) => workflows.code(idOf(ref), n.person.avatar, n.person.label, null, baseFiles),
+      code: (ref, body, baseFiles) => workflows.code(idOf(ref), n.person.avatar, n.person.label, null, body, baseFiles),
       edit: (ref, files) => workflows.editPull(idOf(ref), files, n.person.label),
       leave: () => workflows.leave(n.id),
       waitFor(type, filter) {
@@ -554,6 +555,8 @@ function createWorld(state, gameInput, options = {}) {
     for (const p of next.people) {
       if (away.has(p.id)) continue;
       const n = npcs.get(p.id);
+      // A first-turn draft edit must finish before the next resident starts their script.
+      if (!n && starting) continue;
       if (!n) { spawn(p, false, p.id === arriving); continue; }
       const restart = scriptName(p) !== n.script;
       n.person = p;
@@ -735,13 +738,14 @@ function createWorld(state, gameInput, options = {}) {
     quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`),
     live: !!options.live, history: !!options.history });
   for (const p of model.people) spawn(p);
+  starting = false;
   const resident = id => {
     const n = npcs.get(id), r = runtime.get(id);
     return n && !r.player && !r.stopped && AVATARS.includes(n.person.avatar) &&
       ["idle", "patrol", "wander", "greeter", "reviewer", "developer"].includes(n.script);
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
-  const production = options.live || options.history || !game.production ? null : productionHost({
+  production = options.live || options.history || !game.production ? null : productionHost({
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
     resume() {
       while (queuedSteps && !production.waiting) { queuedSteps--; step(); }
@@ -807,9 +811,9 @@ function createWorld(state, gameInput, options = {}) {
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       awaitsAdoption: economy.awaitsAdoption,
-      submit: (id, producer, by, work, checks, debtPlan, size) => workflows.code(id, producer, by, {
+      submit: (id, producer, by, work, checks, debtPlan, size, body) => workflows.code(id, producer, by, {
         debtPlan, base: model.branch.label, work, checks, size,
-      }),
+      }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);
   }

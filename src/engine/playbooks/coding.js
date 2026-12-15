@@ -3,8 +3,10 @@ import { draw, fields } from "./manifest.js";
 import { machine } from "./statebyte.js";
 import developerCoding from "./developer-coding.sb.json" with { type: "json" };
 import agentCoding from "./agent-coding.sb.json" with { type: "json" };
+import copilotCoding from "./copilot-coding.json" with { type: "json" };
 
 export const coding = action => action === "code" || action === "repair";
+export const copilotPullBody = copilotCoding.pullRequestBody;
 const checks = ["build", "test", "use"];
 const events = { think: "plan", edit: "edit", writeTests: "write", debug: "retry" };
 const success = phase => checks.includes(phase) ? "pass" : events[phase];
@@ -84,9 +86,11 @@ export function validateCoding(job, item) {
     fail("Invalid saved coding phase");
 }
 
+export const linesForRegions = count => count >= 4 ? 650 : count >= 2 ? 180 : 40;
+
 function editFiles(job) {
   const count = job.files.length;
-  job.changedLines += job.action === "repair" ? count : count >= 4 ? 650 : count >= 2 ? 180 : 40;
+  job.changedLines += job.action === "repair" ? count : linesForRegions(count);
   for (const file of job.files) {
     const roll = draw(20, ...job.key, "edit", file.path);
     if (roll < checks.length) file[checks[roll]] = false;

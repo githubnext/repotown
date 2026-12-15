@@ -4,6 +4,12 @@ import { GAMES as games, SCRIPTS as scripts } from "../../src/engine/games.js";
 export const GAMES = { ...games, fixture: "patrol" };
 export const SCRIPTS = {
   ...scripts,
+  *editor(npc, api) {
+    const [pull] = npc.person.visits;
+    api.edit(pull);
+    yield 1;
+    api.edit(pull);
+  },
   *clumsy(_npc, api) {
     api.say("Hold my coffee", 2);
     yield 0.2;

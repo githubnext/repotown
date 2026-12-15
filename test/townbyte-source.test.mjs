@@ -46,6 +46,17 @@ test("a PR grows with its diff, not unchanged source or later changes to main", 
   assert.equal(saved.resolve("p").stack.top, edited.stack.top);
 });
 
+test("source snapshots count removed files, replacements and additions once, and shrink on revert", () => {
+  const base = [...files("x = 1\n"), { path: "old.rb", content: "old\n".repeat(18) }, { path: "keep.rb", content: "same\n" }];
+  const head = [...files("x = 2\n"), { path: "new.rb", content: "new\n" }, base[2]];
+  const w = C.createWorld({ branch: { files: base }, pulls: [{ id: "p", files: head }] });
+  assert.equal(w.resolve("p").size, 21);
+  const state = C.toState(w.model);
+  state.pulls[0].files = base;
+  w.update(state);
+  assert.equal(w.resolve("p").size, 0);
+});
+
 test("conflicts survive save, reject stale reviews and preserve both parents on resolution and merge", () => {
   const start = { branch: { files: [...files("x = 1\n"), { path: "notes", content: "keep" }] },
     pulls: [pull("a", "x = 2\n"), pull("b", "x = 3\n")] };

@@ -68,6 +68,8 @@
           "settings.lighting.solar": "Cycles solaires",
           "settings.lighting.day": "Jour",
           "settings.lighting.night": "Nuit",
+          "settings.issue-labels.label": "Afficher les étiquettes des tickets",
+          "settings.issue-labels.hint": "Afficher le sélecteur d’étiquettes lors de la création ou de la modification d’un ticket.",
           "settings.sound.label": "Son",
           "settings.sound.hint": "En ville, appuyez sur M pour activer ou couper le son.",
           "settings.music.label": "Musique",
