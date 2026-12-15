@@ -10,6 +10,11 @@ agentic workflows are farms or agent factories.
 Town Hall marks the central plaza. The icon above its clock tower shows
 default-branch CI. Hover over the icon or building for the repository name,
 branch and stars.
+Finished work reads from the buildings themselves: merged pull requests and
+completed issues hide their floating sign until you zoom to street level
+(zoom 60 or closer), hover or select them, so the skyline's signs point at
+work that still needs someone. Until you pan, zoom or rotate, the fitted
+camera (and the repository map) eases out as towns grow.
 Mona (maintainer) and Ducky (contributor) walk between the lots they work on.
 They walk without announcing their destination. Stationary residents show
 a clock when idle or paused and an action icon while working. Packages for
@@ -3207,7 +3212,9 @@ const shot = RepoTown.query("town", "screenshot");
 At the default speed, `{ wall: 4 }` and `{ game: 2 }` both advance the viewer clock
 four seconds and the simulation two seconds, including with reduced motion. Pass exactly one
 increment (0–3600 seconds, fractions allowed). `advanceTime` returns the
-updated summary. State and screenshots include `wallTime` alongside `time`
+updated summary. Buildings that appear during a jump are stamped when they
+appear, so a long jump ends with them fully grown rather than mid-animation.
+State and screenshots include `wallTime` alongside `time`
 (completed game ticks) and `frame`; partial ticks carry over. The city stays
 frozen between calls. Reload and replay inputs to reach an earlier state.
 

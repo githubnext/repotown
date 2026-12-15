@@ -71,6 +71,86 @@ cityTest("an NPC edit raises the same draft's WebGL beams without moving its fou
   assert.equal(edited.bottom, start.bottom);
 });
 
+cityTest("a building born during a time-travel jump has grown in when the jump ends", async ({ evaluate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const [jumped, settled] = await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:640px;height:480px";
+    document.body.append(box);
+    const start = async () => {
+      const v = RepoTown.view(box, { name: "octo/jump" }, { game: { seed: 4, economy: false }, sound: false, minimap: false });
+      await frames2();
+      return { v, issue: v.world.fileIssue({ title: "Add dark mode", assignee: "copilot" }) };
+    };
+    // Find when the agent opens its pull request, then replay the same seed in one jump that ends well after it.
+    let { v, issue } = await start(), seconds = 0;
+    while (seconds < 200 && !v.model.entities.some(e => e.closes === issue)) RepoTown.advanceTime(v.debugId, { game: 1 }), seconds++;
+    v.destroy();
+    ({ v, issue } = await start());
+    try {
+      RepoTown.advanceTime(v.debugId, { game: seconds + 4 });
+      const pr = v.model.entities.find(e => e.closes === issue);
+      v.fitEntities([pr.id]);
+      const canvas = v.el.querySelector(".ccity-gl");
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const width = ctx.canvas.width = canvas.clientWidth, height = ctx.canvas.height = canvas.clientHeight;
+      function pixels(id) {
+        v.select(id);
+        v.snapshot();
+        ctx.drawImage(canvas, 0, 0, width, height);
+        return new Uint32Array(ctx.getImageData(0, 0, width, height).data.buffer);
+      }
+      // Selection repaints only the selected mesh, so the changed area measures how much of the building is drawn.
+      const area = () => { const plain = pixels(null), selected = pixels(pr.id); return plain.filter((c, j) => c !== selected[j]).length; };
+      const jumped = area();
+      RepoTown.advanceTime(v.debugId, { wall: 1.6 });
+      return [jumped, area()];
+    } finally { v.destroy(); box.remove(); }
+  });
+  assert.ok(settled > 0);
+  assert.ok(jumped >= settled * 0.5, `drawn area ${jumped} right after the jump, ${settled} once settled`);
+});
+
+cityTest("the fitted camera follows a growing town until the player moves it", async ({ evaluate }) => {
+  const [start, grown, moved, kept] = await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:640px;height:480px";
+    document.body.append(box);
+    const data = n => ({ name: "octo/grow", pulls: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: `Change ${i}`, state: "merged", size: 40 })) });
+    const v = RepoTown.view(box, data(1), { game: { seed: 1, economy: false }, sound: false, minimap: false, motion: false });
+    try {
+      await frames2();
+      const start = v.camera().zoom;
+      v.update(data(40));
+      const grown = v.camera().zoom;
+      v.zoom(1.5);
+      const moved = v.camera().zoom;
+      v.update(data(120));
+      return [start, grown, moved, v.camera().zoom];
+    } finally { v.destroy(); box.remove(); }
+  });
+  assert.ok(grown < start * 0.9, `zoom ${start} -> ${grown}`);
+  assert.equal(kept, moved);
+});
+
+cityTest("finished work hides its sign until the camera is at street level", async ({ evaluate }) => {
+  const [far, near] = await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:640px;height:480px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo/signs", issues: [{ id: "done", title: "Done", state: "closed" }, { id: "todo", title: "Todo" }],
+      pulls: [{ id: "shipped", title: "Shipped", state: "merged", size: 40 }, { id: "wip", title: "Open", state: "open", size: 40 }] },
+    { game: { seed: 1, economy: false }, sound: false, minimap: false, motion: false });
+    try {
+      await frames2();
+      const triangles = zoom => { v.zoom(zoom / v.camera().zoom); v.snapshot(); return v.stats().triangles; };
+      return [triangles(20), triangles(80)];
+    } finally { v.destroy(); box.remove(); }
+  });
+  // Two quads: the merged pull request's and the completed issue's signs.
+  assert.equal(near - far, 4);
+});
+
 cityTest("Selection highlights the factory surface without painting the road", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, frames2, document }) => {
     const v = town.viewer;
