@@ -127,16 +127,21 @@ should follow the [study mode checklist](neural-npc-evolution.md#run-a-study-in-
 dashboard is read only: it has no game controls, editors or write routes and
 cannot start, modify, qualify or activate an experiment. It shows:
 
-- the evidence pipeline, from registration to qualification, as sealed phases arrive;
+- a plain-language result and next-steps summary explaining completion status,
+  why exploratory pilots cannot qualify directly, which speed or safety gates
+  passed or missed, and copyable CLI follow-up commands;
+- the evidence pipeline, from registration to qualification, as sealed phases arrive,
+  with concept tooltips across every phase, control, policy arm, workload and metric;
 - live fitting and the sealed epoch history. Scrub the loss curves to inspect
   gradient norms, clipping and the first in-cohort validation decision with
   alternatives. The replay shows up to four leading offers plus the recorded
   choice, with quantized adjustments. It never changes the checkpoint;
 - for evolutionary studies, the leading genome, goals met and guardrail
   misses per generation, averaged over initializations on development towns;
-- the RepoTown city of the town currently being simulated, with its arm,
-  seed, workload and simulated hour. Snapshots come from the simulator and
-  never feed back into it;
+- the RepoTown city of the town currently being simulated (or its final
+  snapshot once all runs finish), with camera/layer toolbar buttons hidden,
+  plus its arm, seed, workload and simulated hour. Snapshots come from the
+  simulator and never feed back into it;
 - matched-arm progress. Every arm runs a seed before the next seed starts;
 - the primary metric's running candidate-minus-utility difference over
   matched towns, with a provisional normal-approximation band, and each

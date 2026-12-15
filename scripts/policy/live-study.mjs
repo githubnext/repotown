@@ -135,19 +135,24 @@ export function snapshot(store, id, root) {
     outcome: simulation && { passed: simulation.passed, failures: simulation.failures ?? [simulation.failure].filter(Boolean),
       comparisons: (simulation.comparisons ?? []).filter(r => r.required || r.baselinePolicy === "utility").map(summary),
       pairs: sealed ? sealedPairs(simulation, d.primary) : null },
-    qualification: qualification && { passed: qualification.passed, failures: qualification.failures },
-    phases: study.entries.filter(e => !["model-card", "dataset-card"].includes(e.operation))
-      .map(e => ({ phase: e.phase, operation: e.operation, state: e.state })),
+    qualification: qualification && { passed: qualification.passed, failures: qualification.failures, details: qualification.details ?? {} },
+    phases: study.entries.filter(e => !["model-card", "dataset-card"].includes(e.operation)).map(e => {
+      const value = e.artifact ? study.load(e.operation) : null;
+      const reasons = value?.passed === false ? (value.failures ?? value.errors?.map(err => err.code ?? String(err)) ??
+        value.violations?.map(v => v.family ?? String(v)) ?? [value.failure].filter(Boolean)) : [];
+      return { phase: e.phase, operation: e.operation, state: e.state, passed: value?.passed !== false, reasons };
+    }),
   };
 }
 
 const TYPES = { ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg" };
 const ENGINE = new Set(PUBLIC_FILES.filter(file => file.startsWith("engine/")).map(file => `/${file}`));
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
   "worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
 
 export async function serveStudy(store, id, root, port = 0) {
   const page = readFileSync(new URL("./live-study.html", import.meta.url));
+  const script = readFileSync(new URL("./live-study.js", import.meta.url));
   const publicRoot = new URL("../../public/", import.meta.url);
   try { readFileSync(new URL("engine/city.js", publicRoot)); }
   catch { throw new Error("Missing public/engine/city.js. Run npm run build first."); }
@@ -167,6 +172,7 @@ export async function serveStudy(store, id, root, port = 0) {
         response.setHeader("Content-Security-Policy", CSP);
         return send("text/html; charset=utf-8", page);
       }
+      if (path === "/live-study.js") return send(TYPES[".js"], script);
       if (path === "/status") return send(TYPES[".json"], Buffer.from(JSON.stringify(snapshot(store, id, root))));
       if (path === "/town") {
         const view = readOptional(town(root, id));

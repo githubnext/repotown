@@ -149,7 +149,7 @@ It is CLI only; there is no slash command.
    ```
 
    Open `http://127.0.0.1:59800/` in a browser panel for the user. The page
-   HTML is read at startup, so restart the server after editing it.
+   HTML and client script are read at startup, so restart the server after editing them.
 4. **Run the study in a separate process** with the same ID and registry,
    saving output as evidence:
 

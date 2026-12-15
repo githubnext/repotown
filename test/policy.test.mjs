@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import RepoTown from "../src/engine/index.js";
-import { index, QUANTUM } from "../src/engine/playbooks/decision.js";
-import { infer } from "../src/engine/playbooks/inference.js";
+import { actions, index, QUANTUM, schema } from "../src/engine/playbooks/decision.js";
+import { infer, preference } from "../src/engine/playbooks/inference.js";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
 import { validate } from "../src/engine/ui/manifest.js";
 import { policyDashboards } from "../src/engine/ui/policy.js";
@@ -68,10 +68,31 @@ test("study server shows matched pairs and towns without providing editing route
   progress({ type: "town", arm: "candidate", ...cell, hour: 2, hours: 6, world: null });
   const view = await read("town");
   assert.deepEqual([view.hour, view.data.name, view.data.pulls.length], [1, "study/town", 1]);
+  const pageRes = await fetch(url);
+  assert.equal(pageRes.status, 200);
+  assert.doesNotMatch(pageRes.headers.get("content-security-policy") ?? "", /script-src[^;]*unsafe-inline/);
+  const pageHtml = await pageRes.text();
+  assert.match(pageHtml, /id="summary-card"/);
+  assert.match(pageHtml, /id="tooltip"[^>]*role="tooltip"/);
+  assert.match(pageHtml, /\.city \.ccity-bar \{ display:none !important \}/);
+  assert.match(pageHtml, /<script type="module" src="\/live-study\.js"><\/script>/);
+  assert.doesNotMatch(pageHtml, /async function poll/);
+  const scriptRes = await fetch(new URL("live-study.js", url));
+  assert.equal(scriptRes.status, 200);
+  const scriptJs = await scriptRes.text();
+  assert.match(scriptJs, /navigationButtons: false/);
+  assert.doesNotMatch(scriptJs, /policy\.mjs run /);
   assert.equal((await fetch(new URL("status", url), { method: "POST" })).status, 405);
   assert.equal((await fetch(new URL("play.js", url))).status, 404);
   assert.equal((await fetch(new URL("engine/city.js", url))).status, 200);
   assert.equal(store.open(study.id).entries.length, 1);
+  study.record("validate", { version: 1, passed: false, errors: [{ code: "missing_seed" }] });
+  study.record("qualify", { version: 1, passed: false, failures: ["Exploratory results cannot qualify a model"], details: { exploratory: false } });
+  const sealed = await read("status");
+  assert.deepEqual(sealed.phases.find(p => p.operation === "validate"),
+    { phase: "V2", operation: "validate", state: "Rejected", passed: false, reasons: ["missing_seed"] });
+  assert.deepEqual(sealed.qualification,
+    { passed: false, failures: ["Exploratory results cannot qualify a model"], details: { exploratory: false } });
 });
 
 const design = validateDesign(pilot());
@@ -484,6 +505,9 @@ test("shadow, event-sourced counterfactual forks, authority bounds and applied-a
   assert.ok(failed.quarantined && failed.violations.length);
   assert.equal(failed.state, ordinary.state);
   assert.ok(Number.isFinite(infer(model, training[0].offers[0].features)));
+  const nonActionOnes = Array.from({ length: schema.features.length }, (_, i) => i < actions.length ? 0 : 1);
+  assert.equal(preference({ preferences: { [actions[0]]: 4 } }, nonActionOnes), 0);
+  assert.equal(preference({ preferences: { [actions[1]]: -2 } }, nonActionOnes.with(1, 1)), -.5);
   assert.equal(ordinary.metrics.exposure, 0);
   assert.equal(ordinary.metrics.escapesPer100, null);
   const empty = simulate(scenario("empty", "empty", 0, 0), { horizons, policy: model });

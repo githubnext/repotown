@@ -9,7 +9,8 @@ export const validPreferences = values => values && typeof values === "object" &
 // Discrete preferences and the learned residual share one bounded output.
 export function preference(model, features) {
   if (!model.preferences) return 0;
-  return (model.preferences[actions[features.indexOf(1)]] ?? 0) / 4;
+  for (let i = 0; i < actions.length; i++) if (features[i] === 1) return (model.preferences[actions[i]] ?? 0) / 4;
+  return 0;
 }
 export const quantize = (value, limit) => {
   if (!Number.isFinite(value) || !Number.isFinite(limit) || limit < 0 || limit > 8 || Math.abs(value) > limit + 1e-6)

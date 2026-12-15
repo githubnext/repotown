@@ -9,10 +9,11 @@
     "module": "NodeNext",
     "resolveJsonModule": true,
     "paths": {
-      "/.repotown/room/api/transport.js": ["./src/engine/net/transport.js"]
+      "/.repotown/room/api/transport.js": ["./src/engine/net/transport.js"],
+      "/engine/city.js": ["./src/engine/index.js"]
     },
     "types": ["node"]
   },
-  "include": ["src/**/*", "scripts/**/*.mjs", "public/**/*.js", ".github/scripts/**/*.mjs", "skills/**/*.mjs", "test/**/*", "eslint.config.mjs"],
+  "include": ["src/**/*", "scripts/**/*.mjs", "scripts/**/*.js", "public/**/*.js", ".github/scripts/**/*.mjs", "skills/**/*.mjs", "test/**/*", "eslint.config.mjs"],
   "exclude": ["public/engine/city.js", "public/engine/modules", "public/cracktro"]
 }
