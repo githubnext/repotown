@@ -110,14 +110,16 @@ export async function cloverConsole(viewer, key, footer) {
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
+  const commandHelp = "/clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
-      ? `${catalog.chatOnly ? "Ask me about this simulated town. Try “Which PRs need review?”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · /controls for shortcuts · /skills for commands and skills`
-      : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · /controls for shortcuts · /skills for commands and skills`],
+      ? `${catalog.chatOnly ? "Ask me about this simulated town. Try “Which PRs need review?”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
+      : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · ${commandHelp}`],
     ["/controls", controls(win)],
     ["/skills", [
       `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
+      "Chat maintenance: /clear",
       sdk.length && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
       key && !catalog.chatOnly && !skills.length && "No local skills yet. Add .repotown/skills/<name>/SKILL.md and restart the server.",
@@ -130,6 +132,18 @@ export async function cloverConsole(viewer, key, footer) {
   localCommands.set("/list", { level: PLAYER, run: () => {
     const names = viewer.model.people.filter(p => AVATARS.includes(p.avatar)).map(residentName);
     return `Residents (${names.length}): ${names.join(", ") || "none"}`;
+  } });
+  const clearChat = () => {
+    chatId = undefined;
+    history.length = 0;
+    log.replaceChildren();
+    proposal.hidden = true;
+    proposal.replaceChildren();
+  };
+  localCommands.set("/clear", { level: PLAYER, run: value => {
+    if (value) return "Usage: /clear";
+    clearChat();
+    return "";
   } });
   localCommands.set("/weather", { level: WORLD_COMMAND, run: value => {
     if (!weatherTypes.includes(value) && value !== "auto") return `Usage: ${weatherUsage}`;
@@ -237,7 +251,7 @@ export async function cloverConsole(viewer, key, footer) {
     else {
       try {
         const reply = command.run(args.join(" "));
-        message("Clover", name === "/help" ? `${reply}\n/list for residents · ${weatherUsage} (operator only)` : reply);
+        if (reply) message("Clover", name === "/help" ? `${reply}\n/list for residents · ${weatherUsage} (operator only)` : reply);
       } catch (error) {
         message("Clover", error.message);
       }
