@@ -38,6 +38,8 @@ import { publicRepo, fromRest, parseRepo } from "./github.js";
 import { openSaved, listSaved, dbName } from "./saved.js";
 import { emptyCity } from "./picker.js";
 import { query, diagnostics, advanceTime, fitEntities, QUERIES } from "./debug.js";
+import { createTrace, createTraceReplay } from "./trace.js";
+import { replayTrace } from "./trace-view.js";
 
 const api = {
   commit: /** @type {string | null} */ (null),
@@ -57,6 +59,7 @@ const api = {
   quality: QUALITY, defineDebt,
   features: FEATURES,
   diagnostics, query, advanceTime, fitEntities, queries: QUERIES,
+  createTrace, createTraceReplay, replayTrace,
   HALL, MEETING_ROOM, engines: ENGINES, avatars: AVATARS, scripts: Object.freeze(Object.keys(SCRIPTS)),
   games: Object.freeze(Object.keys(GAMES)),
 };
