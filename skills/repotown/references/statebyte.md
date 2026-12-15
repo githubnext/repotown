@@ -5,6 +5,46 @@ which events can happen, what they change and what must never happen.
 The [checker](../scripts/statebyte.mjs) explores the **model**, not the engine.
 It needs Node.js 24+, no installation, game server or network.
 
+## Authoring checklist
+
+1. Return **one raw JSON object** for a `.sb` or `.sb.json` file. No
+   comments, fences, trailing commas or duplicate keys. Use `.sb.json`
+   for engine modules. List the forbidden outcomes and required examples
+   before writing rows. Do not add a separate `states` or `events` list.
+2. Declare every control state in `from` or `end`. Use `from`/`to` for
+   control, `when`/`set` for stored facts, and `range` for incoming integers.
+   `when` and `set` are maps, **not** expressions. Tests within a pattern
+   are AND. Each `never` entry forbids a separate case; each `reach` entry
+   needs its own witness. Split alternatives into separate patterns.
+3. For each source and reachable combination of stored values, group
+   enabled rows by event. For an integer event offered there, sort ranges
+   by `min`: each next `min` must equal the previous `max` **plus one**.
+   Don't use an unguarded row as an `else`. A plain event may match only once.
+4. Run `node skills/repotown/scripts/statebyte.mjs --json model.sb` in a
+   checkout. Read `pointer`, `error`, `trace` and `example` on failure;
+   correct the model, not the requirement. On success inspect the events
+   and final values in **every** witness. Test both sides of each cutoff,
+   both valid orders of independent gates, and histories after a reset.
+   One shortest witness does not establish any of those alternatives.
+
+Shape notation below uses `?` for optional fields, `[T]` for a JSON array
+and `{K: T}` for a map. `id` includes string literals; `int` is a safe
+integer. The schema checks shape; the CLI also checks references and behavior.
+
+```text
+machine  = {name: id, start: id, transitions: [row], end?: [id],
+            vars?: {id: domain}, inputs?: {id: bounds},
+            never?: [pattern], reach?: [pattern], $schema?: string}
+row      = {from: id, on: id, to: id, range?: bounds,
+            when?: {var: test}, set?: {var: literal | "$input"}}
+domain   = [literal, ...] | {initial: int, min?: int, max?: int}
+literal  = id | boolean | int
+bounds   = {min?: int, max?: int}
+test     = literal | nonempty bounds
+pattern  = nonempty map of state: id and/or var: test
+var      = declared variable name other than "state"
+```
+
 ## Write a spec
 
 Start with a bad outcome and a path that should still work. Save the JSON
@@ -48,7 +88,7 @@ npm run --silent statebyte -- --mermaid src/engine/playbooks/agent-session.sb.js
 npm run --silent statebyte -- --json - < spec/ReviewGate.sb.json
 ```
 
-Without paths, check `*.sb.json` under `spec/` and `src/engine/`, plus
+Without paths, check `*.sb` and `*.sb.json` under `spec/` and `src/engine/`, plus
 marked blocks in `spec/**/*.md`.
 Explicit paths can be mixed; `-` reads one JSON object from standard input.
 An explicitly named Markdown file must contain a model. Use matching
@@ -165,6 +205,9 @@ registers and tries one concrete input per piece. Two registers capturing
 the same input never get independent choices. Only the visited key uses
 cell numbers. Traces and runtime guards see concrete values. No arithmetic,
 comparisons between registers or comparisons of an input to a stored value.
+See `spec/BuildBand.sb.json` for a complete two-step classification. Try
+299 and 300, then 899 and 900. Shifting both sides of a partition together
+can preserve coverage but implement the wrong policy.
 
 ## Read a result
 
@@ -195,6 +238,42 @@ Read successful witnesses too. Changing the **source** of `approve` to `red`
 can satisfy both prohibitions but reach merge via `fail`, `approve`, `merge`.
 The endpoint alone does not tell you how it was reached. Keep enough state
 to express the requirement and compare the trace with a real scenario.
+
+## TLA+ export and Lean semantics
+
+From a checkout, run the behavioral checker first. Export **one** model,
+using `--silent` with npm to keep its banner out of the module:
+
+```sh
+node skills/repotown/scripts/statebyte.mjs --json spec/BuildBand.sb.json
+out=$(mktemp -d)
+node skills/repotown/scripts/statebyte.mjs --tla spec/BuildBand.sb.json > "$out/StateByte.tla"
+cp spec/StateByte.cfg "$out/"
+(cd "$out" && java -cp "$TLA_JAR" tlc2.TLC -workers 1 StateByte)
+lean spec/StateByte.lean
+```
+
+Set `TLA_JAR` to the absolute path of the verified TLC jar (see
+`CONTRIBUTING.md`). The config is `INIT Init`, `NEXT Next`, `INVARIANT Safe`
+on separate lines. `--tla` checks structure and references, **not** behavior:
+it can export a failing safety property for independent diagnosis.
+Each `StepN` translates row N, not a precomputed search graph. The comments
+map generated identifiers back to names. Values are tagged strings to avoid
+TLC integer limits and mixed-type comparisons. Registers use cells; one
+choice updates all captures together. Terminal states stutter so other
+deadlocks remain visible. `Safe` excludes all `never` patterns.
+
+`reach` is existential, **not** an eventuality on every path. To find a
+witness for `/reach/0`, add `INVARIANT AvoidGoal0` to the config: a TLC
+counterexample to that invariant reaches the goal. Test other goals one at
+a time. Use the checker for concrete inputs, partition errors, ambiguous
+events and unused rows. The export shares the checker's cell construction.
+
+`spec/StateByte.lean` defines steps, reachability, safety and goals for
+validated, normalized rows. It proves frame and shared-capture laws,
+determinism given unique enabled rows, interval cut agreement and a
+simulation step when a representative preserves all receiving tests.
+It does not verify the JSON parser, JavaScript implementation or exporter.
 
 ## Playbook machines
 
@@ -237,15 +316,15 @@ are local conventions, not standards.
 - **F1.** Michael Foster, Achim D. Brucker, Ramsay G. Taylor and John Derrick (2020).
   [A Formal Model of Extended Finite State Machines](https://isa-afp.org/entries/Extended_Finite_State_Machines.html).
   *Archive of Formal Proofs*, 7 September. Control state plus registers;
-  here domains are finite and updates are literals.
+  here updates are literals or captures of the current input.
 - **F2.** Edsger W. Dijkstra (1975).
   [Guarded commands, nondeterminacy and formal derivation of programs](https://doi.org/10.1145/360933.360975).
   *Communications of the ACM* 18(8), 453-457. Choice among enabled alternatives.
 - **F3.** Constance L. Heitmeyer, Ralph D. Jeffords and Bruce G. Labaw (1996).
   [Automated consistency checking of requirements specifications](https://doi.org/10.1145/234426.234431).
   *ACM Transactions on Software Engineering and Methodology* 5(3), 231-261.
-  Disjointness and coverage; here check overlap per event at reachable
-  configurations, not completeness for every possible input.
+  Disjointness and coverage; here require complete coverage only for
+  integer events offered in each reachable configuration.
 - **F4.** Leslie Lamport (1994).
   [The Temporal Logic of Actions](https://doi.org/10.1145/177492.177726).
   *ACM Transactions on Programming Languages and Systems* 16(3), 872-923.
@@ -264,7 +343,8 @@ are local conventions, not standards.
 - **F7.** Yuan Yu, Panagiotis Manolios and Leslie Lamport (1999).
   [Model Checking TLA+ Specifications](https://doi.org/10.1007/3-540-48153-2_6).
   *CHARME*, LNCS 1703, 54-66. FIFO exploration, visited states, predecessors,
-  invariant checks, deadlocks and shortest traces. Here keys store full values.
+  invariant checks, deadlocks and shortest traces. Here keys store control
+  state, enumerated values and register cell IDs.
 - **F8.** Orna Kupferman and Moshe Y. Vardi (2003).
   [Vacuity detection in temporal model checking](https://doi.org/10.1007/s100090100062).
   *International Journal on Software Tools for Technology Transfer* 4(2),
@@ -338,3 +418,10 @@ are local conventions, not standards.
   [Construction of abstract state graphs with PVS](https://doi.org/10.1007/3-540-63166-6_10).
   Here the restricted tests and writes allow exact finite classes with
   concrete witnesses, not a general abstraction procedure.
+
+### Formal semantics and export
+
+- **F24.** Leslie Lamport (2002). [Specifying Systems](https://lamport.azurewebsites.net/tla/book.html).
+  Here export guarded actions and state invariants, not fairness assumptions.
+- **F25.** [Theorem Proving in Lean 4](https://lean-lang.org/theorem_proving_in_lean4/).
+  Inductive definitions and proofs over normalized models, not extracted code.

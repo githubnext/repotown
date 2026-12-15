@@ -28,7 +28,7 @@
       }
     },
     "transitions": {
-      "description": "Each source declares a state. At most one row per event may be enabled in a configuration.",
+      "description": "Each source declares a state. After filtering by from and when, at most one row may match an event and concrete input. If an integer event is offered, cover its domain exactly once.",
       "type": "array", "items": { "$ref": "#/definitions/transition" }
     },
     "never": {
@@ -45,10 +45,12 @@
     "variable": { "allOf": [{ "$ref": "#/definitions/id" }, { "not": { "const": "state" } }] },
     "integer": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
     "interval": {
-      "type": "object", "additionalProperties": false, "required": [],
+      "description": "Inclusive safe-integer bounds. Omitted row bounds inherit the input domain.",
+      "type": "object", "additionalProperties": false,
       "properties": { "min": { "$ref": "#/definitions/integer" }, "max": { "$ref": "#/definitions/integer" } }
     },
     "register": {
+      "description": "Stored integer with explicit initial value. Use this, not an enumeration, for range tests and $input captures.",
       "type": "object", "additionalProperties": false, "required": ["initial"],
       "properties": {
         "initial": { "$ref": "#/definitions/integer" },
@@ -73,6 +75,7 @@
       "additionalProperties": { "$ref": "#/definitions/test" }
     },
     "writes": {
+      "description": "Use literals or \"$input\" to capture the current event integer into a register. No expressions.",
       "type": "object", "propertyNames": { "$ref": "#/definitions/variable" },
       "additionalProperties": { "anyOf": [{ "$ref": "#/definitions/value" }, { "const": "$input" }] }
     },

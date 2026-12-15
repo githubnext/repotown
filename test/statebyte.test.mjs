@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkMachine } from "../skills/repotown/scripts/statebyte.mjs";
+import { checkMachine, readModel, toTLA } from "../skills/repotown/scripts/statebyte.mjs";
+import band from "../spec/BuildBand.sb.json" with { type: "json" };
 import gate from "../spec/ReviewGate.sb.json" with { type: "json" };
 import agentCoding from "../src/engine/playbooks/agent-coding.sb.json" with { type: "json" };
 import { advanceCoding } from "../src/engine/playbooks/coding.js";
@@ -168,10 +169,109 @@ test("a fractional goal cannot round to an integer witness during JSON parsing",
   assert.equal(run(["-"], spec("1.20e1")).status, 0);
 });
 
-test("the CLI does not silently overwrite a duplicate escaped guard key", () => {
-  const bad = run(["-"], JSON.stringify(gate).replace('"when":{"approved":true}', '"when":{"approved":false,"\\u0061pproved":true}'));
+test("raw JSON errors point at the exact duplicate or rounded value", () => {
+  const bad = run(["--json", "-"], JSON.stringify(gate).replace('"when":{"approved":true}', '"when":{"approved":false,"\\u0061pproved":true}'));
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /Duplicate JSON key 'approved'/);
+  const [failure] = JSON.parse(bad.stdout);
+  assert.match(failure.error, /Duplicate JSON key 'approved'/);
+  assert.equal(failure.pointer, "/transitions/5/when/approved");
+  assert.throws(() => readModel('{"a~/b":[[],{"value":1e-400}]}'), { pointer: "/a~0~1b/1/value" });
+});
+
+test("the guide contains executable finite, input and register examples", () => {
+  const result = run(["--json", "skills/repotown/references/statebyte.md"]);
+  assert.equal(result.status, 0, result.stdout);
+  const reports = JSON.parse(result.stdout);
+  const witness = name => reports.find(r => r.name === name).witnesses[0].trace;
+  assert.deepEqual(witness("Gate").map(s => s.event), [null, "approve", "merge"]);
+  assert.equal(witness("ReviewCount")[1].input, 2);
+  assert.equal(witness("ReviewSnapshot")[1].input, 5);
+});
+
+test("partitions are checked after guards, with a concrete gap or overlap after the trace", () => {
+  const toggle = { from: "ready", on: "toggle", to: "ready", set: { strict: true } };
+  const row = { from: "ready", on: "score", when: { strict: true } };
+  const model = {
+    name: "Score", start: "ready", end: ["low", "high"], vars: { strict: [false, true] },
+    inputs: { score: { min: 0, max: 100 } },
+    transitions: [toggle, { ...row, when: { strict: false }, to: "low" },
+      { ...row, range: { min: 80 }, to: "high" }, { ...row, range: { max: 79 }, to: "low" }],
+  };
+  assert.equal(checkMachine(model).configurations, 5);
+  for (const [max, input, pointer] of [[78, 79, "/inputs/score"], [80, 80, "/transitions/2"]]) {
+    const changed = { ...model, transitions: [...model.transitions.slice(0, 3), { ...row, range: { max }, to: "low" }] };
+    const result = run(["--json", "-"], JSON.stringify(changed));
+    assert.equal(result.status, 1);
+    const [failure] = JSON.parse(result.stdout);
+    assert.equal(failure.pointer, pointer);
+    assert.deepEqual(failure.example, { event: "score", input });
+    assert.deepEqual(failure.trace.map(s => s.event), [null, "toggle"]);
+  }
+});
+
+test("integer witnesses replay at the same thresholds as concrete playbook steps", () => {
+  const { configurations, witnesses } = checkMachine(band);
+  assert.equal(configurations, 7);
+  assert.deepEqual(witnesses.map(w => w.trace[1].input), [0, 300, 900]);
+  const runtime = machine(band);
+  for (const input of [0, 299, 300, 306, 899, 900, Number.MAX_SAFE_INTEGER]) {
+    const job = { phase: runtime.start, ...runtime.initial };
+    runtime.step(job, "quote", { input });
+    assert.equal(job.seconds, input);
+    assert.equal(runtime.step(job, "classify"), input < 300 ? "fast" : input < 900 ? "standard" : "slow");
+  }
+  for (const input of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const job = { phase: runtime.start, ...runtime.initial };
+    assert.throws(() => runtime.step(job, "quote", { input }), /invalid input/);
+    assert.equal(job.phase, "ready");
+  }
+});
+
+test("captures split at both registers' property cuts without inventing independent inputs", () => {
+  const model = {
+    name: "Pair", start: "open", end: ["done"], inputs: { sample: {} },
+    vars: { x: { initial: 0 }, y: { initial: 0 } },
+    transitions: [{ from: "open", on: "sample", to: "done", set: { x: "$input", y: "$input" } }],
+    never: [{ x: { max: -1 }, y: { min: 1 } }],
+    reach: [{ state: "done", x: -3 }, { y: 5 }, { y: Number.MAX_SAFE_INTEGER }],
+  };
+  const { witnesses } = checkMachine(model);
+  assert.deepEqual(witnesses.map(w => w.trace[1].input), [-3, 5, Number.MAX_SAFE_INTEGER]);
+  for (const { trace } of witnesses) assert.equal(trace[1].config.x, trace[1].config.y);
+  assert.throws(() => checkMachine({ ...model, never: [{ x: -3, y: -3 }] }), { pointer: "/never/0" });
+  assert.throws(() => checkMachine({ ...model, vars: { ...model.vars, x: { initial: 0, min: 0 } } }),
+    { pointer: "/transitions/0/set/x", message: /exceeds register domain/ });
+});
+
+test("invalid agent drafts get field-specific repair guidance", () => {
+  const row = { from: "start", on: "go", to: "done" };
+  const base = { name: "Draft", start: "start", end: ["done"], transitions: [row], vars: { n: [0, 1] } };
+  for (const [change, pointer, message] of /** @type {const} */ ([
+    [{ reach: { state: "done" } }, "/reach", /array of patterns/],
+    [{ transitions: [{ ...row, guard: {} }] }, "/transitions/0/guard", /allowed: .*when/],
+    [{ transitions: [{ ...row, when: { n: { min: 0 } } }] }, "/transitions/0/when/n", /Enumerations require equality/],
+    [{ transitions: [{ ...row, when: { n: "$input" } }] }, "/transitions/0/when/n", /only in set/],
+    [{ transitions: [{ ...row, range: { min: 1 } }] }, "/transitions/0/range", /inputs/],
+    [{ inputs: { go: { min: 2, max: 1 } } }, "/inputs/go", /Empty interval/],
+    [{ vars: { n: { min: 0 } } }, "/vars/n", /Missing 'initial'/],
+  ])) assert.throws(() => checkMachine({ ...base, ...change }), { pointer, message });
+});
+
+test("TLA+ export translates rows even for unsafe models, but never emits malformed or combined models", () => {
+  const changed = structuredClone(gate);
+  delete changed.transitions[4].set;
+  const exported = run(["--tla", "-"], JSON.stringify(changed));
+  assert.equal(exported.status, 0, exported.stderr);
+  assert.match(exported.stdout, /^---- MODULE StateByte ----/);
+  assert.match(exported.stdout, /Step4 ==[^]*?UNCHANGED <<v1>>/);
+  assert.match(exported.stdout, /Safe == ~\(pc = "string:pending" \/\\ v1 = "boolean:true"\)/);
+  assert.match(exported.stdout, /AvoidGoal0 == ~\(pc = "string:merged"\)/);
+  assert.match(toTLA(band), /v1' = "cell:0".*v1' = "cell:1".*v1' = "cell:2"/);
+  for (const args of [["--tla", "-"], ["--tla", "skills/repotown/references/statebyte.md"], ["--json", "--tla", "-"]]) {
+    const result = run(args, "{}");
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+  }
 });
 
 test("the Mermaid projection preserves guards and updates", () => {

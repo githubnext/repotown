@@ -26,11 +26,12 @@ class MachineError extends Error {
 function object(input, path, shape = null) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new MachineError(path, "Expected an object");
   if (!shape) return;
-  for (const key of shape.required) {
-    if (!Object.hasOwn(input, key)) throw new MachineError(path, `Missing '${key}'`);
-  }
   for (const key of Object.keys(input)) {
-    if (!Object.hasOwn(shape.properties, key)) throw new MachineError(child(path, key), "Unknown field");
+    if (!Object.hasOwn(shape.properties, key))
+      throw new MachineError(child(path, key), `Unknown field '${key}'; allowed: ${Object.keys(shape.properties).join(", ")}`);
+  }
+  for (const key of shape.required ?? []) {
+    if (!Object.hasOwn(input, key)) throw new MachineError(path, `Missing '${key}'`);
   }
 }
 
@@ -72,7 +73,10 @@ function validate(model) {
   id(name, "/name");
   if ("$schema" in model && typeof model.$schema !== "string") throw new MachineError("/$schema", "Expected a string");
   for (const [key, list] of Object.entries({ end, transitions, never, reach })) {
-    if (!Array.isArray(list)) throw new MachineError(`/${key}`, "Expected an array");
+    if (!Array.isArray(list)) {
+      const item = { end: "state names", transitions: "rows with from, on and to", never: "patterns", reach: "patterns" }[key];
+      throw new MachineError(`/${key}`, `Expected an array of ${item}, even for one item`);
+    }
   }
   end.forEach((state, i) => id(state, `/end/${i}`));
   const ends = new Set(end), outgoing = new Map();
@@ -123,7 +127,10 @@ function validate(model) {
         known(value, at);
         continue;
       }
-      if (!Object.hasOwn(vars, key)) throw new MachineError(at, `Unknown variable '${key}'`);
+      if (key === "state") throw new MachineError(at, `Use '${kind === "set" ? "to" : "from"}' for the control state`);
+      if (!Object.hasOwn(vars, key)) throw new MachineError(at, `Unknown variable '${key}'; declare it in vars`);
+      if (value === "$input" && kind !== "set")
+        throw new MachineError(at, "Use $input only in set; range tests the input and when tests stored values");
       const register = registers.get(key);
       if (kind === "set" && value === "$input") {
         if (!register) throw new MachineError(at, "Only an integer register can store $input");
@@ -131,6 +138,8 @@ function validate(model) {
         if (range.min < register.min || range.max > register.max)
           throw new MachineError(at, `Input range [${range.min}..${range.max}] exceeds register domain [${register.min}..${register.max}]`);
       } else if (!register) {
+        if (value && typeof value === "object" && kind !== "set")
+          throw new MachineError(at, "Enumerations require equality; declare an integer register with initial for range tests");
         if (!vars[key].includes(value)) throw new MachineError(at, `Expected one of ${JSON.stringify(vars[key])}`);
       } else if (kind === "set") integer(value, at, register);
       else observe(register, value, at);
@@ -148,7 +157,7 @@ function validate(model) {
     if ("when" in rule) bindings(rule.when, `${pointer}/when`, "when");
     if ("set" in rule) bindings(rule.set, `${pointer}/set`, "set", range);
     if (!outgoing.has(rule.from)) outgoing.set(rule.from, []);
-    outgoing.get(rule.from).push({ ...rule, pointer, range, writes: Object.entries(rule.set ?? {}) });
+    outgoing.get(rule.from).push({ ...rule, index: i, pointer, range, writes: Object.entries(rule.set ?? {}) });
   }
   for (const event of domains.keys()) {
     if (!transitions.some(rule => rule.on === event)) throw new MachineError(`/inputs/${event}`, `Unused input '${event}'`);
@@ -162,8 +171,9 @@ function validate(model) {
   return { initial, outgoing, domains, cells, never, reach };
 }
 
-const matches = (config, pattern) => Object.entries(pattern).every(([k, v]) => typeof v === "object"
-  ? config[k] >= (v.min ?? integers.min) && config[k] <= (v.max ?? integers.max) : config[k] === v);
+const accepts = (value, test) => typeof test === "object"
+  ? value >= (test.min ?? integers.min) && value <= (test.max ?? integers.max) : value === test;
+const matches = (config, pattern) => Object.entries(pattern).every(([k, v]) => accepts(config[k], v));
 
 function cell(starts, value) {
   let lo = 0, hi = starts.length;
@@ -193,7 +203,7 @@ function partition(event, rows, domain, node) {
     return;
   }
   function gap(input) {
-    throw new MachineError(`/inputs/${event}`, `No '${event}' row for input ${input}`, node, { event, input });
+    throw new MachineError(`/inputs/${event}`, `No '${event}' row for input ${input} in '${node.config.state}'; check inclusive ranges after when filtering`, node, { event, input });
   }
   let previous;
   for (const row of rows.toSorted((a, b) => a.range.min - b.range.min)) {
@@ -294,6 +304,63 @@ function mermaid({ name, start, end = [], inputs = {}, vars = {}, transitions })
     ...end.map(state => `    ${ids.get(state)} --> [*]`), "```"].join("\n");
 }
 
+/** Translate validated rows, not BFS results: TLC can find a violated invariant independently. */
+export function toTLA(model) {
+  const { initial, outgoing, cells, never, reach } = validate(model);
+  const keys = Object.keys(initial);
+  const names = new Map(keys.map((key, i) => [key, i ? `v${i}` : "pc"]));
+  const variables = [...names.values()].join(", ");
+  const lines = ["---- MODULE StateByte ----", `\\* ${model.name}`, "VARIABLES " + variables];
+  for (const key of keys) {
+    const starts = cells.get(key);
+    lines.push(`\\* ${names.get(key)}: ${key}${starts ? ` (cell starts: ${starts.join(", ")})` : ""}`);
+  }
+
+  // TLC has bounded integers and cannot compare arbitrary mixed types. Use
+  // strings for all values and generated identifiers for user-defined keys.
+  function literal(key, value) {
+    if (cells.has(key)) return `"cell:${cell(cells.get(key), value)}"`;
+    return `"${typeof value}:${value}"`;
+  }
+  function predicate(pattern) {
+    return Object.entries(pattern).map(([key, test]) => {
+      const name = names.get(key);
+      if (typeof test !== "object") return `${name} = ${literal(key, test)}`;
+      const allowed = cells.get(key).filter(n => accepts(n, test)).map(n => literal(key, n));
+      return `${name} \\in {${allowed.join(", ")}}`;
+    }).join(" /\\ ");
+  }
+  lines.push("", `Init == ${predicate(initial)}`, "");
+  const actions = [];
+  for (const rows of outgoing.values()) {
+    for (const row of rows) {
+      const action = `Step${row.index}`;
+      actions.push(action);
+      lines.push(`\\* ${row.pointer}: ${row.on}${row.range ? ` ${bounds(row.range, undefined)}` : ""}`,
+        `${action} ==`, `    /\\ ${predicate({ state: row.from, ...row.when })}`);
+      const unchanged = keys.filter(k => k !== "state" && !Object.hasOwn(row.set ?? {}, k)).map(k => names.get(k));
+      if (unchanged.length) lines.push(`    /\\ UNCHANGED <<${unchanged.join(", ")}>>`);
+      lines.push(`    /\\ pc' = ${literal("state", row.to)}`);
+      if (row.writes.length) {
+        const choices = representatives(row, cells).map(input => row.writes.map(([k, v]) =>
+          `${names.get(k)}' = ${literal(k, v === "$input" ? input : v)}`).join(" /\\ "));
+        lines.push(`    /\\ ((${choices.join(") \\/ (")}))`);
+      }
+      lines.push("");
+    }
+  }
+  if (model.end?.length) {
+    const terminals = model.end.map(s => literal("state", s));
+    lines.push(`Terminal == pc \\in {${terminals.join(", ")}} /\\ UNCHANGED <<${variables}>>`, "");
+    actions.push("Terminal");
+  }
+  lines.push(`Next == ${actions.join(" \\/ ")}`, "",
+    `Safe == ${never.map(goal => `~(${predicate(goal)})`).join(" /\\ ") || "TRUE"}`);
+  reach.forEach((goal, i) => lines.push(`AvoidGoal${i} == ~(${predicate(goal)})`));
+  lines.push("====", "");
+  return lines.join("\n");
+}
+
 function blocks(markdown) {
   const lines = markdown.split(/\r\n?|\n/), found = [];
   let fence;
@@ -315,39 +382,51 @@ function blocks(markdown) {
 export function readModel(source) {
   const model = JSON.parse(source);
   // JSON.parse can silently overwrite a guard or round a fraction to an integer.
-  const objects = [];
-  const tokens = /"(?:[^"\\]|\\.)*"\s*:?|[{}]|-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?/g;
+  const stack = [];
+  let path = "";
+  const tokens = /"(?:[^"\\]|\\.)*"\s*:?|[{}[\],]|-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?/g;
   for (const [token, whole, fraction = "", exponent = "0"] of source.matchAll(tokens)) {
-    if (token === "{") objects.push(new Set());
-    else if (token === "}") objects.pop();
+    const parent = stack.at(-1);
+    if (token === "{") stack.push({ path, keys: new Set() });
+    else if (token === "[") {
+      stack.push({ path, index: 0 });
+      path += "/0";
+    } else if (token === "}" || token === "]") path = stack.pop().path;
+    else if (token === "," && parent.index !== undefined) path = `${parent.path}/${++parent.index}`;
     else if (token.endsWith(":")) {
-      const key = JSON.parse(token.slice(0, -1)), keys = objects.at(-1);
-      if (keys.has(key)) throw new MachineError("", `Duplicate JSON key '${key}'`);
-      keys.add(key);
+      const key = JSON.parse(token.slice(0, -1));
+      path = child(parent.path, key);
+      if (parent.keys.has(key)) throw new MachineError(path, `Duplicate JSON key '${key}'`);
+      parent.keys.add(key);
     } else if (whole && Number.isSafeInteger(Number(token))) {
       const places = fraction.length - Number(exponent);
       if (places > 0 && /[1-9]/.test((whole + fraction).slice(-places)))
-        throw new MachineError("", `Expected an exact integer; ${token} would round to ${Number(token)}`);
+        throw new MachineError(path, `Expected an exact integer; ${token} would round to ${Number(token)}`);
     }
   }
   return model;
 }
 
-const help = `Usage: node skills/repotown/scripts/statebyte.mjs [--json | --mermaid] [FILE ...]
+const help = `Usage: node skills/repotown/scripts/statebyte.mjs [--json | --mermaid | --tla] [FILE ...]
 Check JSON files or fenced 'json statebyte' blocks in Markdown.
-Default: *.sb.json under spec/ and src/engine/, and Markdown under spec/.
+Default: *.sb and *.sb.json under spec/ and src/engine/, and Markdown under spec/.
 Use - to read one JSON machine from stdin.
 --json     Print results with JSON pointers and full shortest traces.
---mermaid  Print fenced control-state diagrams for checked machines.`;
+--mermaid  Print fenced control-state diagrams for checked machines.
+--tla      Export one structurally valid machine as StateByte.tla (INIT Init, NEXT Next, INVARIANT Safe).`;
 
 function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-    json: { type: "boolean" }, mermaid: { type: "boolean" }, help: { type: "boolean", short: "h" },
+    json: { type: "boolean" }, mermaid: { type: "boolean" }, tla: { type: "boolean" }, help: { type: "boolean", short: "h" },
   } });
   if (values.help) return console.log(help);
-  if (values.json && values.mermaid) {
+  if ([values.json, values.mermaid, values.tla].filter(Boolean).length > 1) {
     process.exitCode = 1;
-    return console.error("Choose either --json or --mermaid");
+    return console.error("Choose only one of --json, --mermaid or --tla");
+  }
+  if (values.tla && positionals.length !== 1) {
+    process.exitCode = 1;
+    return console.error("--tla requires exactly one file or -");
   }
   const results = [];
   function failure(file, line, error) {
@@ -359,13 +438,14 @@ function main() {
       if (trace) console.error(`  ${pathText(trace)}`);
     }
   }
-  const files = positionals.length ? positionals : globSync(["spec/**/*.{sb.json,md}", "src/engine/**/*.sb.json"]).sort();
+  const files = positionals.length ? positionals : globSync(["spec/**/*.{sb,sb.json,md}", "src/engine/**/*.{sb,sb.json}"]).sort();
   for (const file of files) {
     let inputs;
     try {
       const source = readFileSync(file === "-" ? 0 : file, "utf8");
       inputs = file.endsWith(".md") ? blocks(source) : [{ source, line: 1 }];
       if (!inputs.length && positionals.length) throw new MachineError("", "No json statebyte blocks found");
+      if (values.tla && inputs.length !== 1) throw new MachineError("", "--tla requires exactly one machine");
     } catch (error) {
       if (!(error instanceof MachineError) && !error.code) throw error;
       failure(file, 1, error);
@@ -377,7 +457,9 @@ function main() {
         continue;
       }
       try {
-        const model = readModel(source), result = checkMachine(model);
+        const model = readModel(source);
+        if (values.tla) return process.stdout.write(toTLA(model));
+        const result = checkMachine(model);
         results.push({ file, line, ok: true, ...result });
         if (values.mermaid) console.log(mermaid(model));
         else if (!values.json) {
