@@ -71,7 +71,8 @@ Open the printed `/cracktro/` URL. The game build must exist so `public/engine/`
 
 - Playable towns: see [Embed RepoTown in Cracktro](../skills/repotown/references/cracktro.md).
 - Captions, reading view, slide index and JSON-LD: generated from `.github/cracktro/slides.md`.
-- Voice: unavailable.
+- Voice: recorded synthetic Host/Builder narration for every slide, available
+  from the kiosk voice control.
 - Tests: `node --test --test-name-pattern="slide URLs|interactive towns" test/play.browser.test.mjs` with Chrome.
 - Stories: unavailable.
 

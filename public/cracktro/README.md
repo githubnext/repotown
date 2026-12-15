@@ -30,6 +30,10 @@ The deck marks its frames `data-repotown-silent` so even generated worlds
 and lessons mount without game audio. **Open** uses the standalone game's
 own sound settings.
 
+Press **V** in kiosk mode to hear the recorded synthetic Host and Builder
+narration. Each clip is tied to its slide's captions; changed or missing
+recordings fall back to the browser's speech synthesis.
+
 Choose the town presentation by slide ID in `deck.js`:
 
 - `minimalSlides`: slide controls drive the demo. **•••** holds variants,
