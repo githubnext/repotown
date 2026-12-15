@@ -1930,7 +1930,8 @@ cityTest("Cracktro steps follow town variants, nested inspectors and live offer 
       throw Error("Missing state: " + check);
     };
   });
-  assert.deepEqual(await evaluate(({ active, deck, until }) => {
+  assert.deepEqual(await evaluate(async ({ active, deck, until }) => {
+    await until(() => !!active(".rt-bar .rt-seg button:last-child"));
     active(".rt-bar .rt-seg button:last-child").click();
     deck.step(1); return until(() => active(".wp-check").textContent.includes("dev-1 · synthetic-42/"));
   }), [4, 5]);
