@@ -3700,6 +3700,122 @@ Use `npm run --silent perf -- --playbooks mixed --repos 100` for a month
 with 500 NPCs, 1,000 issues, varying review and CI policies and one client
 connected to the first repository.
 
+### Attribute replication transactions
+
+The separate `test/bench.mjs` benchmark writes one issue per repository per
+sequence. To attribute its server `transact` CPU samples without changing
+the benchmark or engine, build once and profile each existing test separately.
+Run on the same machine and Node version, sequentially; keep the profiles in
+a new temporary directory:
+
+```sh
+node scripts/build.mjs
+profiles=$(mktemp -d)
+for repos in 1 8 32; do
+  for run in 1 2 3; do
+    dir="$profiles/$repos-$run"
+    mkdir "$dir"
+    node --cpu-prof --cpu-prof-dir="$dir" \
+      --test-name-pattern="^City replication with $repos active " test/bench.mjs \
+      > "$dir/bench.txt" || exit 1
+  done
+done
+```
+
+Aggregate the three profiles for each count with Node. The table reports the
+median percentage of samples under `transact` and the relative spread
+`(max - min) / median` across the three percentages, for inclusive and self
+samples. A zero median has undefined spread.
+
+```sh
+node --input-type=module - "$profiles" <<'NODE'
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.argv[2];
+const callees = {
+  applyOps: ["applyOps", "/net/store.js"],
+  dataOf: ["dataOf", "/net/store.js"],
+  overlay: ["overlay", "/net/store.js"],
+  update: ["update", "/world.js"],
+  normalize: ["normalize", "/model.js"],
+  layout: ["layout", "/layout.js"],
+  commit: ["commit", "/net/server.js"],
+  syncLots: ["syncLots", "/net/server.js"],
+};
+const matches = (node, [name, path]) =>
+  node.callFrame.functionName === name && node.callFrame.url.endsWith(path);
+const summarize = values => {
+  const [min, median, max] = values.toSorted((a, b) => a - b);
+  return `${median.toFixed(1)}% (spread ${median ? ((max - min) / median * 100).toFixed(1) + "%" : "n/a"})`;
+};
+for (const repos of [1, 8, 32]) {
+  const runs = [];
+  for (let run = 1; run <= 3; run++) {
+    const dir = join(root, `${repos}-${run}`);
+    const files = readdirSync(dir).filter(name => name.endsWith(".cpuprofile"));
+    if (files.length !== 1) throw new Error(`Expected one profile in ${dir}`);
+    const profile = JSON.parse(readFileSync(join(dir, files[0]), "utf8"));
+    const nodes = new Map(profile.nodes.map(node => [node.id, node]));
+    const parents = new Map();
+    for (const node of profile.nodes) for (const child of node.children || []) parents.set(child, node.id);
+    const counts = Object.fromEntries(Object.keys(callees).map(name => [name, [0, 0]]));
+    let total = 0;
+    for (const id of profile.samples) {
+      const stack = [];
+      for (let current = id; nodes.has(current); current = parents.get(current)) stack.push(nodes.get(current));
+      if (!stack.some(node => matches(node, ["transact", "/net/server.js"]))) continue;
+      total++;
+      for (const [name, target] of Object.entries(callees)) {
+        if (stack.some(node => matches(node, target))) counts[name][0]++;
+        if (matches(stack[0], target)) counts[name][1]++;
+      }
+    }
+    if (!total) throw new Error(`No transact samples in ${dir}`);
+    runs.push({ total, counts });
+  }
+  console.log(`repos=${repos} transact samples=${runs.map(run => run.total).join("/")}`);
+  for (const name of Object.keys(callees)) {
+    const values = index => runs.map(run => run.counts[name][index] / run.total * 100);
+    console.log(`${name}: inclusive ${summarize(values(0))}; self ${summarize(values(1))}`);
+  }
+}
+NODE
+```
+
+Inclusive counts overlap: `normalize` and `layout` are inside `update`,
+and `syncLots` is inside `commit`. They must not be added together. Other
+`transact` work, including `syncWorld`, is not listed. Only stacks containing
+the server's `transact` are counted, so client layout is excluded. Samples
+include warmup and can miss short functions, optimized or inlined frames, and
+GC without a transaction stack. They are approximate CPU attribution, not the
+benchmark's elapsed-time p50 or an exhaustive division of wall time.
+Do not compare profiled timings with unprofiled timings.
+
+For example, on Linux, Node 24.22.1, engine revision `fc3e1178`, three
+sequential profiles per count yielded 6/2/2, 102/107/104 and 410/412/395
+transaction samples respectively. The median inclusive `update` share was
+86.9% (7.0% relative spread) at 8 repositories and 88.3% (3.9% spread) at
+32: it is the dominant sampled owner in each of those runs. At one repository
+the sample count is too small to identify an owner. For 8 and 32 repositories,
+the measured median sample percentages (relative spread in parentheses) were:
+
+| Callee | 8 inclusive | 8 self | 32 inclusive | 32 self |
+|---|---:|---:|---:|---:|
+| `applyOps` | 1.9% (157.4%) | 0.0% (n/a) | 2.3% (75.2%) | 0.2% (103.8%) |
+| `dataOf` | 1.9% (104.9%) | 1.9% (104.9%) | 1.5% (31.5%) | 1.5% (47.5%) |
+| `overlay` | 1.9% (105.9%) | 1.9% (53.5%) | 1.7% (48.8%) | 1.0% (30.2%) |
+| `update` | 86.9% (7.0%) | 14.7% (42.8%) | 88.3% (3.9%) | 10.9% (46.4%) |
+| `normalize` | 33.7% (41.3%) | 2.9% (4.8%) | 24.8% (27.2%) | 3.2% (43.7%) |
+| `layout` | 6.9% (57.6%) | 5.8% (53.4%) | 7.8% (15.0%) | 7.1% (23.5%) |
+| `commit` | 2.9% (61.7%) | 0.0% (n/a) | 2.7% (42.0%) | 0.5% (96.6%) |
+| `syncLots` | 2.8% (36.3%) | 1.9% (105.9%) | 2.4% (55.2%) | 2.4% (55.2%) |
+
+The hypothesis that whole-state passes dominate is consistent with this
+result, but the costs of the entity diff and individual passes are not
+established by `update` alone. Re-run the procedure on the target revision
+before using it to choose an optimization.
+
 ### Through the live room
 
 Start `node src/runtime/serve.mjs --room`, open the private presenter URL and click
