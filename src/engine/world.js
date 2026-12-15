@@ -121,7 +121,7 @@ function createWorld(state, gameInput, options = {}) {
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
-  let playbooks;
+  let playbooks, production, starting = true;
 
   const record = entry => { errors.push(Object.freeze({ ...entry, time })); if (errors.length > MAX_ERRORS) errors.shift(); };
   function emit(type, detail = {}) {
@@ -554,6 +554,8 @@ function createWorld(state, gameInput, options = {}) {
     for (const p of next.people) {
       if (away.has(p.id)) continue;
       const n = npcs.get(p.id);
+      // A first-turn draft edit must finish before the next resident starts their script.
+      if (!n && starting) continue;
       if (!n) { spawn(p, false, p.id === arriving); continue; }
       const restart = scriptName(p) !== n.script;
       n.person = p;
@@ -735,13 +737,14 @@ function createWorld(state, gameInput, options = {}) {
     quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`),
     live: !!options.live, history: !!options.history });
   for (const p of model.people) spawn(p);
+  starting = false;
   const resident = id => {
     const n = npcs.get(id), r = runtime.get(id);
     return n && !r.player && !r.stopped && AVATARS.includes(n.person.avatar) &&
       ["idle", "patrol", "wander", "greeter", "reviewer", "developer"].includes(n.script);
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
-  const production = options.live || options.history || !game.production ? null : productionHost({
+  production = options.live || options.history || !game.production ? null : productionHost({
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
     resume() {
       while (queuedSteps && !production.waiting) { queuedSteps--; step(); }

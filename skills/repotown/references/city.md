@@ -1071,9 +1071,13 @@ drafts and shorten longer notes. They never download assets.
 
 A PR starts as a house and grows with its changed lines (additions plus
 deletions): an apartment at 20, a high rise at 100 and the Empire State
-Building at 500. Height also grows within each band. Source-backed PRs use
-their file changes, comparing `main.tb` against the PR's fork point. Other
-PRs use `size`. A smaller diff can shrink the building without moving its lot.
+Building at 500. Height also grows within bands up to a cap. A PR with `files`
+uses the diff between snapshots, including removed files. RepoTown compares
+`main.tb` against the PR's fork point and other files against the default branch.
+Other PRs use `size`. A smaller diff can shrink the building without moving its lot.
+When a simulated issue declares `work.regions`, its coding agent and factory
+use the [same changed-line estimates as playbooks](playbooks.md#developer-coding-loop).
+Live PRs use GitHub's reported changes, never simulated edits.
 The PR id seeds its finishes, proportions and orientation. Reviews, checks
 and merges do not change its design. The building list and tooltip name each model.
 
@@ -1970,9 +1974,10 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
 3. It writes tests, builds, runs automated tests and marks the pull request ready for review, still seated.
 4. It stands up, walks back to the plaza and leaves the city.
 
-If the issue is closed, removed or reassigned before the pull request is open,
-the agent leaves without opening one. Each open issue gets one coding agent at
-a time. Agents survive data updates that leave them out, until they leave.
+If the issue is closed, removed or reassigned, the agent stops work. Any
+existing draft keeps its last edit and the agent does not mark it ready.
+Each open issue gets one coding agent at a time. Agents survive data updates
+that leave them out, until they leave.
 Reviewing and merging the pull request is left to developers.
 A game can replace the `coder` script to change what coding agents do.
 
@@ -3333,8 +3338,8 @@ The built-in scripts, available in every game, are:
   approving green ones; say "Shipped!" when one merges.
 - `developer`: approve blocked floors, first requesting changes and reworking
   floors whose health is below 50; merge ready floors; mark drafts ready; and
-  build and edit new draft floors on features. Developers skip drafts that
-  another NPC is still editing.
+  build and edit new draft floors on features. Developers leave another
+  NPC's draft alone through editing, building and testing.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
 - `guide`: leave Town Hall on `level:start`, say the hint (or the goal if no hint is supplied) and emit
   `level:briefed`. Walk to, approve and merge the matching open Copilot

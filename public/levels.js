@@ -72,7 +72,10 @@ export function playLevel(level, world, refresh) {
   world.on("agent:assigned", ({ id, issue: source, engine }) => {
     if (!level.townbyte || source !== issue || engine !== "copilot") return;
     const agent = world.npc(id);
-    if (agent) agent.memory.files = [{ path: "main.tb", content: level.townbyte.head }];
+    if (agent) agent.memory.files = [
+      { path: "main.tb", content: level.townbyte.head },
+      ...(world.model.branch.files ?? []).filter(file => file.path !== "main.tb"),
+    ];
   });
   world.on("pull:ready", ({ id }) => {
     const pr = world.model.byId.get(id);

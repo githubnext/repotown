@@ -207,10 +207,16 @@ function normalize(input, previous = null) {
     if (!Number.isFinite(size) || size < 0) fail(`${where}: size must be a non-negative number of changed lines`);
     const files = o.files != null ? branchFiles(o.files, where, true) : null;
     if (files) {
+      // main.tb has its own fork point in trackSources. Other files are snapshots.
+      const base = new Map(byId.get(HALL).files?.map(f => [f.path, f.content]));
+      base.delete("main.tb");
       size = 0;
       for (const file of files) {
-        if (file.path !== "main.tb") size += changedLines(byId.get(HALL).files?.find(f => f.path === file.path)?.content, file.content);
+        if (file.path === "main.tb") continue;
+        size += changedLines(base.get(file.path), file.content);
+        base.delete(file.path);
       }
+      for (const deleted of base.values()) size += changedLines(deleted, null);
     }
     const health = o.health == null ? null : Number(o.health);
     if (health != null && !(health >= 0 && health <= 100)) fail(`${where}: health must be a number from 0 to 100`);

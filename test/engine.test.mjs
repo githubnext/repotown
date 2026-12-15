@@ -700,13 +700,15 @@ test("agentic workflows run on their trigger and their safe outputs edit the cit
   ] }), { seed: 3, economy: false });
   const seen = [];
   for (const name of ["workflow:triggered", "workflow:output", "workflow:completed"]) world.on(name, e => seen.push([name, e.id || e.agent, e.output || e.trigger || ""]));
-  world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues, { id: "bug" }] });
+  world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues,
+    { id: "bug", work: { regions: ["form", "menu", "theme", "layout"] } }] });
   run(world, 10);
   const m = world.model;
   assert.deepEqual(m.byId.get("bug").labels, ["agentic-workflow"]);
   assert.equal(m.byId.get("bug").state, "closed", "the comment triggered the closer");
   const pr = m.entities.find(e => e.kind === "pull" && e.closes === "bug");
   assert.ok(pr, "the triage agent opened a pull request closing the issue");
+  assert.equal(pr.size, 650, "factory output uses the issue's four-region scope");
   assert.equal(m.byId.get("triage").state, "success");
   assert.deepEqual(seen.filter(([n]) => n === "workflow:triggered").map(([, id, t]) => `${id}:${t}`).slice(0, 2), ["triage:issues", "closer:issue_comment"]);
   assert.ok(seen.some(([n, id, o]) => n === "workflow:output" && id === "triage" && o === "add-labels"));
@@ -1332,6 +1334,46 @@ test("a coding agent sits on its issue's plot while it works, then stands up and
   run(world, 40);
   assert.equal(world.npc(agentId), null, "and left the city");
   assert.deepEqual(world.errors, []);
+});
+
+test("developers leave the coding agent's draft alone through build and test", () => {
+  const world = C.createWorld({ people: [{ id: "dev", avatar: "mona", script: "developer" }] }, { seed: 1, economy: false });
+  const ready = [];
+  world.on("pull:ready", ({ by }) => ready.push(by));
+  world.fileIssue({ title: "Feature", assignee: "copilot" });
+  run(world, 15);
+  assert.deepEqual(ready, ["Copilot coding agent"]);
+  assert.deepEqual(world.errors, []);
+});
+
+test("closing the issue stops pending edits or publication without discarding the draft", () => {
+  for (const phase of ["edit", "build"]) {
+    const world = C.createWorld({}, { seed: 1, economy: false });
+    const issue = world.fileIssue({ title: "Feature", assignee: "copilot" });
+    for (let i = 0; i < 600 && !world.npcs.some(n => n.memory.phase === phase); i++) world.step();
+    const draft = world.model.entities.find(e => e.closes === issue);
+    assert.equal(draft.size > 0, phase === "build");
+    world.editIssue(issue, { state: "closed" });
+    run(world, 15);
+    const pull = world.resolve(draft.id);
+    assert.deepEqual([pull.state, pull.size], ["draft", draft.size]);
+    assert.equal(world.npcs.length, 0);
+    assert.deepEqual(world.errors, []);
+  }
+});
+
+test("successive NPC edits accumulate the scoped change only on simulated drafts", () => {
+  const data = { pulls: [{ id: "p", branch: "work/topics", state: "draft", size: 19, work: { regions: ["form", "menu"] } }],
+    people: ["mona", "ducky"].map(avatar => ({ id: avatar, avatar, visits: ["p"], script: "editor" })) };
+  for (const live of [false, true]) {
+    const world = fixture.createWorld(data, { game: "fixture" }, { live });
+    const sizes = [];
+    world.on("pull:edited", ({ size }) => sizes.push(size));
+    run(world, 3);
+    assert.deepEqual(world.errors, []);
+    assert.deepEqual(sizes, live ? [] : [199, 379, 559, 739]);
+    assert.equal(world.resolve("p").size, live ? 19 : 739);
+  }
 });
 
 test("the agent script sits on the first issue it visits, stands by other buildings and follows data updates", () => {

@@ -214,7 +214,10 @@ test("the first lesson unlocks Pages only after viewing main following Mona's me
   assert.deepEqual(first.events, ["tile", "task", "review", "play-main"]);
   assert.equal(first.reviewCriteria.length, 2);
 
-  const world = RepoTown.createWorld(first.config.data, first.config.game);
+  const data = structuredClone(first.config.data);
+  const notes = { path: "README", content: "unchanged\n" };
+  data.branch.files.push(notes);
+  const world = RepoTown.createWorld(data, first.config.game);
   const mission = playLevel(first, world, () => {});
   const tile = { x: 2.5, z: -0.5 };
   for (let i = 0; i < 62; i++) world.step();
@@ -227,11 +230,13 @@ test("the first lesson unlocks Pages only after viewing main following Mona's me
   const action = mission.action();
   const before = world.model.branch;
   const pr = world.model.byId.get(action.play);
-  assert.deepEqual(drafts.map(d => d.files[0].content), [before.files[0].content, first.townbyte.head]);
+  const source = item => item.files.find(file => file.path === "main.tb").content;
+  assert.deepEqual(drafts.map(source), [source(before), first.townbyte.head]);
+  assert.deepEqual(pr.files.find(file => file.path === notes.path), notes, "the edit leaves unrelated files in the draft");
   assert.equal(drafts[0].size, 0);
   assert.ok(drafts[1].size > 0 && drafts[1].stack.top > drafts[0].stack.top);
   assert.equal(pr.size, drafts[1].size);
-  assert.notEqual(pr.files[0].content, before.files[0].content);
+  assert.notEqual(source(pr), source(before));
   mission.played(before);
   mission.played(pr);
   const merges = [];
@@ -246,7 +251,7 @@ test("the first lesson unlocks Pages only after viewing main following Mona's me
   assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "merged");
   assert.deepEqual(merges, ["Mona"]);
   assert.equal(mission.action().inspect, RepoTown.HALL);
-  assert.equal(world.model.branch.files[0].content, pr.files[0].content);
+  assert.equal(source(world.model.branch), source(pr));
   mission.played(pr);
   mission.played(before);
   assert.equal(second.blockedBy, first);
