@@ -3193,6 +3193,38 @@ after reload or remount. This history is local to the viewer, not shared
 through a room. Use `events` for simulation activity and `errors` for script
 failures. The observer never needs to read form values or click controls.
 
+#### Synthetic player matrix
+
+In a source checkout with Node 24+ and Chrome (`CHROME_PATH` if needed):
+
+```sh
+node scripts/build.mjs
+node scripts/player-playtest.mjs > player-runs.jsonl
+node scripts/player-playtest.mjs player-garden-9 extension-maniac
+```
+
+The optional arguments are a seed (or `all`) and a player. Each of ten
+projects rotates through ten target issues and goals. All five players see
+the same fixtures, including two local HUD extensions. `gamer` explores
+the map, `old-dev` inspects with Alt+Enter, `pm` searches the open backlog,
+`12yo-noob` tries the issue editor first, and `extension-maniac` prefers
+the contributed issue and pull radar pickers. These are input strategies,
+not predictions about people. The matrix exhausts those 500 combinations,
+not every game state or free-text input.
+
+Each attempt starts in a fresh browser context on loopback. The player
+uses accessible controls and keyboard input for at most 25 actions. The
+same-tab observer then reads diagnostics independently. JSON Lines on
+stdout include inputs, ordered navigation, final evidence and stop reason;
+counts go to stderr. A repeated state/action is a **possible** deadlock,
+not proof that the simulation froze. Approving a draft without changing
+its state is an intentionally impossible control. A missing merge button
+in simulation is a blocked route, not proof no workflow can merge.
+Only solved goals and expected impossible controls exit cleanly. Inspect
+`harness-error` and `observer-gap` separately from renderer crashes or
+game errors. These tests verify repository actions, not the contents of
+the proposed patches.
+
 #### Time travel
 
 To freeze a local simulation for incremental debugging, load `?cityTime`
