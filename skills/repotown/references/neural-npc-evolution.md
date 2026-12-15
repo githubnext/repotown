@@ -48,7 +48,7 @@ seeds after seeing a comparison.
 2. **Register and inspect an exploratory pilot.** From the checkout root:
 
    ```sh
-   node scripts/policy.mjs experiment template npc-pilot > /tmp/npc-pilot.json
+   node scripts/policy.mjs experiment template npc-pilot --evolve > /tmp/npc-pilot.json
    # Edit the hypothesis, behavior, cohort, objectives, workloads and budgets.
    node scripts/policy.mjs experiment create /tmp/npc-pilot.json
    ```
@@ -57,6 +57,15 @@ seeds after seeing a comparison.
    simulation seeds are for exploration, not confirmation. The returned
    `samplePlan` describes the independent seed requirement for the registered
    objectives. Use a fresh prefix for every new study.
+
+   `--evolve` pairs **discrete NPC preferences** with **gradient-trained
+   neural weights**. Edit `training.evolution.preferences` to declare
+   possible levels for each action. `tune` mutates the leading configurations,
+   refits their weights and compares the same development towns against
+   utility. Inspect `evolution.generations`, `winner.fitness`, the individual
+   attempts and `cost` in the full report. A goal met on these towns is a
+   selection result, not independent evidence. Omit `--evolve` for a
+   prediction-only grid search. See [fit and interpretation](policy.md#fit-and-interpretation).
 
 3. **Find a reason to change the policy.** Examine data and selection before
    exposing the independent test:
@@ -117,7 +126,10 @@ seeds after seeing a comparison.
 ## Run a study in study mode
 
 When an agent runs a study for someone, launch **study mode** so they can
-follow it live. It is a read-only dashboard with the RepoTown city being
+follow it live. The epoch slider replays training and validation loss and
+the same validation decision; **Best epoch** returns to the restored
+checkpoint. NPC evolution shows each generation's leading preferences and
+goal progress on development towns. It is a read-only dashboard with the RepoTown city being
 simulated, the evidence pipeline, matched-arm progress, running paired
 differences and, once sealed, the registered comparisons and guardrails.
 It is CLI only; there is no slash command.
@@ -137,7 +149,7 @@ It is CLI only; there is no slash command.
    ```
 
    Open `http://127.0.0.1:59800/` in a browser panel for the user. The page
-   HTML is read at startup, so restart the server after editing it.
+   HTML and client script are read at startup, so restart the server after editing them.
 4. **Run the study in a separate process** with the same ID and registry,
    saving output as evidence:
 

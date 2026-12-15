@@ -1,4 +1,4 @@
-import { bound, transform, validateModel, widths } from "./inference.js";
+import { bound, preference, transform, validateModel, widths } from "./inference.js";
 
 function shader(model, precision) {
   const dims = widths(model);
@@ -26,15 +26,16 @@ function shader(model, precision) {
       if (id.x >= arrayLength(&outputs)) { return; }
       var x: array<${precision}, ${Math.max(...dims)}>;
       var y: array<${precision}, ${Math.max(...dims)}>;
-      for (var k = 0u; k < ${dims[0]}u; k++) { x[k] = ${precision}(inputs[id.x * ${dims[0]}u + k]); }
+      let start = id.x * ${dims[0] + 1}u;
+      for (var k = 0u; k < ${dims[0]}u; k++) { x[k] = ${precision}(inputs[start + k]); }
       ${layers.join("\n")}
-      outputs[id.x] = tanh(f32(x[0])) * f32(${bound(model)});
+      outputs[id.x] = tanh(f32(x[0]) + inputs[start + ${dims[0]}u]) * f32(${bound(model)});
     }`;
 }
 
 async function gpuBatch(device, pipeline, weights, model, vectors) {
   const usage = globalThis["GPUBufferUsage"], size = vectors.length * 4;
-  const packed = Float32Array.from(vectors.flatMap(f => [...transform(model.transform, f)]));
+  const packed = Float32Array.from(vectors.flatMap(f => [...transform(model.transform, f), preference(model, f)]));
   const input = device.createBuffer({ size: packed.byteLength, usage: usage.STORAGE | usage.COPY_DST });
   const output = device.createBuffer({ size, usage: usage.STORAGE | usage.COPY_SRC });
   const read = device.createBuffer({ size, usage: usage.MAP_READ | usage.COPY_DST });

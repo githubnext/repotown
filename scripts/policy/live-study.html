@@ -9,8 +9,8 @@
   :root {
     color-scheme: dark;
     --ui-bg:#0d1117; --ui-card:#151b23; --ui-inset:#010409; --ui-hi:#f0f6fc; --ui-body:#e6edf3; --ui-fg:#c9d1d9; --ui-muted:#9198a1;
-    --ui-line:#3d444d; --ui-accent:#3fb950; --ui-accent-soft:#3fb95026; --ui-info:#4493f8; --ui-warn:#db6d28; --ui-warn-ink:#ffa657;
-    --ui-ok-ink:#7ee787; --ui-run:#d29922;
+    --ui-line:#3d444d; --ui-accent:#3fb950; --ui-accent-soft:#3fb95026; --ui-info:#4493f8; --ui-info-soft:#4493f824; --ui-info-ink:#79c0ff;
+    --ui-warn:#db6d28; --ui-warn-soft:#db6d2824; --ui-warn-ink:#ffa657; --ui-ok-ink:#7ee787; --ui-run:#d29922;
     --display:"Mona Sans","Mona Sans VF",system-ui,-apple-system,"Segoe UI",sans-serif;
     --sans:"Mona Sans","Mona Sans VF",system-ui,-apple-system,"Segoe UI",sans-serif;
     --mono:"Monaspace Neon",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -19,14 +19,22 @@
     :root {
       color-scheme: light;
       --ui-bg:#ffffff; --ui-card:#f6f8fa; --ui-inset:#ffffff; --ui-hi:#1f2328; --ui-body:#1f2328; --ui-fg:#424a53; --ui-muted:#59636e;
-      --ui-line:#d1d9e0; --ui-accent:#1a7f37; --ui-accent-soft:#1a7f371f; --ui-info:#0969da; --ui-warn:#bc4c00; --ui-warn-ink:#bc4c00;
-      --ui-ok-ink:#1a7f37; --ui-run:#9a6700;
+      --ui-line:#d1d9e0; --ui-accent:#1a7f37; --ui-accent-soft:#1a7f371f; --ui-info:#0969da; --ui-info-soft:#0969da1a; --ui-info-ink:#0969da;
+      --ui-warn:#bc4c00; --ui-warn-soft:#bc4c001a; --ui-warn-ink:#bc4c00; --ui-ok-ink:#1a7f37; --ui-run:#9a6700;
     }
   }
   * { box-sizing:border-box }
   body { margin:0; background:var(--ui-bg); color:var(--ui-body); font:14px/1.5 var(--sans); font-variant-ligatures:none }
   .label { font:600 11px/1.4 var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--ui-muted); white-space:nowrap }
   .num { font-family:var(--mono); font-variant-numeric:tabular-nums }
+  [data-tip] { cursor:help; border-radius:4px; outline-offset:2px }
+  :is(h2,.label,span)[data-tip]:not(.pill) { text-decoration:underline dotted color-mix(in srgb,var(--ui-muted) 65%,transparent); text-underline-offset:3px }
+  [data-tip]:focus-visible, button:focus-visible, input:focus-visible { outline:2px solid var(--ui-accent) }
+  .floating-tip { position:fixed; left:10px; top:10px; z-index:40; width:max-content; max-width:min(340px,calc(100vw - 20px));
+    padding:10px 12px; border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-bg); box-shadow:0 10px 28px #0008;
+    color:var(--ui-fg); font:12px/1.45 var(--sans); pointer-events:none }
+  .floating-tip[hidden] { display:none }
+  .floating-tip b { display:block; margin-bottom:4px; color:var(--ui-hi); font:600 12px/1.35 var(--sans) }
   header.top { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px clamp(12px,3vw,28px);
     background:color-mix(in srgb,var(--ui-bg) 92%,transparent); border-bottom:1px solid var(--ui-line); backdrop-filter:blur(8px) }
   header.top img { width:28px; height:28px; border-radius:50%; border:1px solid var(--ui-line) }
@@ -37,25 +45,48 @@
   .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border:1px solid var(--ui-line); border-radius:999px;
     font:600 11px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--ui-fg); white-space:nowrap }
   .pill.accent { border-color:var(--ui-accent); color:var(--ui-ok-ink); background:var(--ui-accent-soft) }
-  .pill.warn { border-color:var(--ui-warn); color:var(--ui-warn-ink) }
+  .pill.info { border-color:var(--ui-info); color:var(--ui-info-ink); background:var(--ui-info-soft) }
+  .pill.warn { border-color:var(--ui-warn); color:var(--ui-warn-ink); background:var(--ui-warn-soft) }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--ui-muted) }
+  .done .dot { background:var(--ui-accent) }
   .live .dot { background:var(--ui-accent); box-shadow:0 0 0 0 #3fb95055; animation:pulse 1.6s infinite }
   @keyframes pulse { 70% { box-shadow:0 0 0 8px #3fb95000 } 100% { box-shadow:0 0 0 0 #3fb95000 } }
   @media (prefers-reduced-motion: reduce) { .live .dot { animation:none } .step.active .mark { animation:none } }
-  main { padding:clamp(12px,3vw,28px); display:grid; gap:16px; max-width:1680px; margin:auto }
-  .hero h1 { margin:4px 0 10px; font:700 clamp(20px,2.4vw,30px)/1.25 var(--display); color:var(--ui-hi); max-width:70ch }
+  main { padding:clamp(12px,3vw,28px); display:grid; grid-template-columns:minmax(0,1fr); gap:16px; max-width:1680px; margin:auto }
+  .hero h1 { margin:4px 0 10px; font:700 clamp(20px,2.4vw,30px)/1.25 var(--display); color:var(--ui-hi); max-width:74ch }
   .hero h1 em { font-style:normal; color:var(--ui-accent) }
   .facts { display:flex; flex-wrap:wrap; gap:6px }
   .card { background:var(--ui-card); border:1px solid var(--ui-line); border-radius:12px; padding:16px; min-width:0 }
   .card > header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:10px }
   .card h2 { margin:0; font:700 15px/1.3 var(--display); color:var(--ui-hi) }
   .card p.note { margin:8px 0 0; color:var(--ui-muted); font-size:12px }
+  /* Plain-language result & call to action */
+  .summary-card { border-width:1.5px; display:grid; gap:14px }
+  .summary-card.tone-ok { border-color:var(--ui-accent) }
+  .summary-card.tone-info { border-color:var(--ui-info) }
+  .summary-card.tone-warn { border-color:var(--ui-warn) }
+  .summary-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:10px 16px }
+  .summary-head h2 { margin:4px 0 0; font:700 clamp(17px,1.8vw,22px)/1.3 var(--display); color:var(--ui-hi); max-width:72ch }
+  .takeaways { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px }
+  .takeaway { background:var(--ui-bg); border:1px solid var(--ui-line); border-radius:10px; padding:12px 14px }
+  .takeaway header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px }
+  .takeaway p { margin:0; color:var(--ui-fg); font-size:13px; line-height:1.5 }
+  .cta-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 16px; padding-top:12px; border-top:1px solid var(--ui-line) }
+  .cta-copy { min-width:min(100%,280px); flex:1 }
+  .cta-copy b { display:block; color:var(--ui-hi); font:600 13px/1.35 var(--sans); margin-bottom:2px }
+  .cta-copy p { margin:0; color:var(--ui-muted); font-size:12px }
+  .cta-actions { display:flex; flex-wrap:wrap; gap:8px }
+  .btn { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:6px; border:1px solid var(--ui-line);
+    background:var(--ui-bg); color:var(--ui-hi); font:600 12px/1.4 var(--sans); cursor:pointer }
+  .btn:hover { border-color:var(--ui-accent) }
+  .btn.primary { border-color:var(--ui-accent); background:var(--ui-accent-soft); color:var(--ui-ok-ink) }
+  .btn code { font:500 11px var(--mono); color:var(--ui-fg) }
   /* Experiment pipeline */
   .pipeline { display:grid; grid-template-columns:repeat(13,minmax(0,1fr)); gap:4px; list-style:none; margin:0; padding:0 }
-  .step { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; min-width:0 }
-  .step::before { content:""; position:absolute; top:9px; left:-50%; width:100%; height:2px; background:var(--ui-line); z-index:0 }
+  .step { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; min-width:0; padding:2px }
+  .step::before { content:""; position:absolute; top:11px; left:-50%; width:100%; height:2px; background:var(--ui-line); z-index:0 }
   .step:first-child::before { display:none }
-  .step.done::before, .step.active::before { background:var(--ui-accent) }
+  .step.done::before, .step.failed::before, .step.active::before { background:var(--ui-accent) }
   .step .mark { position:relative; z-index:1; display:grid; place-items:center; width:20px; height:20px; border-radius:50%;
     border:2px solid var(--ui-line); background:var(--ui-card); font:700 11px var(--mono); color:var(--ui-muted) }
   .step.done .mark { border-color:var(--ui-accent); background:var(--ui-accent); color:var(--ui-bg) }
@@ -63,19 +94,6 @@
   .step.active .mark { border-color:var(--ui-accent); color:var(--ui-accent); animation:pulse 1.6s infinite }
   .step .name { font:600 11px/1.25 var(--sans); color:var(--ui-fg); overflow-wrap:anywhere }
   .step.failed .name { color:var(--ui-warn-ink) }
-  .step { cursor:help; border-radius:8px; outline-offset:2px }
-  .step:focus-visible { outline:2px solid var(--ui-accent) }
-  .step .tip { position:absolute; z-index:4; top:calc(100% + 8px); left:50%; transform:translateX(-50%); width:min(260px,80vw);
-    padding:10px 12px; border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-bg); box-shadow:0 8px 24px #0006;
-    color:var(--ui-fg); font:12px/1.45 var(--sans); text-align:left; visibility:hidden; opacity:0; transition:opacity .12s }
-  .step .tip b { display:block; margin-bottom:4px; color:var(--ui-hi); font:600 12px var(--sans) }
-  .step:is(:hover,:focus-visible):not(.dismissed) .tip { visibility:visible; opacity:1 }
-  .step:first-child .tip { left:0; transform:none }
-  .step:last-child .tip { left:auto; right:0; transform:none }
-  @media (max-width: 1100px) {
-    .step:nth-child(7n+1) .tip { left:0; transform:none }
-    .step:nth-child(7n) .tip { left:auto; right:0; transform:none }
-  }
   /* Layout */
   .grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:16px; align-items:start }
   .stack { display:grid; gap:16px; min-width:0 }
@@ -85,6 +103,8 @@
   .town > header { padding:14px 16px 0 }
   .caption { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px 12px }
   .city { position:relative; height:clamp(340px,52vh,620px); border-top:1px solid var(--ui-line); background:var(--ui-inset) }
+  .city .ccity-bar { display:none !important }
+  .city-badge { position:absolute; top:12px; right:12px; z-index:3; background:color-mix(in srgb,var(--ui-bg) 88%,transparent); backdrop-filter:blur(6px) }
   .city .waiting { position:absolute; inset:0; display:grid; place-items:center; padding:24px; text-align:center; color:var(--ui-muted) }
   .clock { display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--ui-line) }
   .clock .track { flex:1; height:6px; border-radius:3px; background:var(--ui-line); overflow:hidden }
@@ -123,6 +143,34 @@
   .legend .l-zero { width:16px; border-top:2px dashed var(--ui-muted) }
   .legend .l-dot { width:9px; height:9px; border-radius:50%; background:var(--ui-accent) }
   .legend .l-ring { width:9px; height:9px; transform:rotate(45deg); border:2px solid var(--ui-accent) }
+  /* Model fitting */
+  #fit, #inference { overflow-wrap:anywhere }
+  #fit header, #inference header { flex-wrap:wrap }
+  #fit .legend { margin:8px 0 6px }
+  #fit input { flex:1; min-width:0; accent-color:var(--ui-accent) }
+  #fit label { display:flex; align-items:center; gap:12px; font:12px var(--mono) }
+  #fit button { border:1px solid var(--ui-line); background:var(--ui-bg); color:var(--ui-fg); border-radius:6px;
+    font:600 12px var(--sans); padding:5px 10px; cursor:pointer }
+  #fit button:hover { border-color:var(--ui-accent) }
+  #fit .controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px }
+  #inference table { width:100%; border-collapse:collapse; font:12px var(--mono) }
+  #inference :is(th,td) { padding:9px 4px; border-bottom:1px solid var(--ui-line); text-align:right }
+  #inference :is(th,td):first-child { text-align:left }
+  #inference th { color:var(--ui-muted); font:600 12px var(--sans) }
+  #inference tbody tr:first-child { color:var(--ui-ok-ink); font-weight:600 }
+  #inference td small { display:block; font:12px var(--sans); color:var(--ui-fg) }
+  .fit-grid { align-items:stretch }
+  #generations { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px }
+  #generations div { border-left:3px solid var(--ui-line); padding-left:12px }
+  #generations div:last-child { border-color:var(--ui-accent) }
+  #generations span { display:block; font:12px/1.6 var(--mono); color:var(--ui-fg) }
+  @media (max-width: 520px) {
+    .card > header { flex-wrap:wrap }
+    .card > header .label, .hero .label, .kv .label { white-space:normal }
+    .kv div { overflow-wrap:anywhere }
+    #fit label { flex-wrap:wrap; gap:4px }
+    #fit input { flex-basis:100% }
+  }
   /* Arms */
   .arms { display:grid; gap:8px }
   .arm { display:grid; grid-template-columns:9ch 1fr 8ch; gap:10px; align-items:center }
@@ -150,35 +198,109 @@
   <img src="/engine/assets/avatars/clover.jpg" alt="">
   <span class="brand">Repo<span>Town</span></span>
   <span class="sep">/</span>
-  <span class="label">Study mode</span>
-  <span class="pill">Read only</span>
+  <span class="label" tabindex="0" data-tip-title="Study Mode" data-tip="Live and post-run observer for NPC policy experiments. Inspect how neural weights fit, how NPC preferences evolve, and how candidate policies behave across matched towns.">Study mode</span>
+  <span class="pill" tabindex="0" data-tip-title="Read-only observer" data-tip="This dashboard never starts runs, edits weights, or activates policies in your town. All changes happen explicitly via the policy CLI so viewing cannot corrupt sealed evidence.">Read only</span>
   <span class="spacer"></span>
-  <span class="pill" id="kind">Study</span>
-  <span class="pill" id="state">Loading</span>
-  <span class="pill" id="connection" role="status"><span class="dot"></span><span>Connecting</span></span>
+  <span class="pill" id="kind" tabindex="0">Study</span>
+  <span class="pill" id="state" tabindex="0">Loading</span>
+  <span class="pill" id="connection" role="status" tabindex="0"><span class="dot"></span><span>Connecting</span></span>
 </header>
 <main>
   <section class="hero" aria-labelledby="hypothesis">
-    <div class="label" id="experiment">Preregistered hypothesis</div>
+    <div class="label" id="experiment" tabindex="0" data-tip-title="Preregistered hypothesis" data-tip="Locked before any synthetic towns run. Fixing the goal metric, minimum improvement, baselines, and safety margins up front prevents cherry-picking metrics after seeing results.">Preregistered hypothesis</div>
     <h1 id="hypothesis">Loading the registered design…</h1>
     <div class="facts" id="facts"></div>
   </section>
 
+  <section class="card summary-card tone-info" id="summary-card" aria-labelledby="summary-title">
+    <div class="summary-head">
+      <div>
+        <div class="label" tabindex="0" data-tip-title="Plain-language summary" data-tip="Translates the statistical gates, simulation status, and registry rules into a clear outcome and concrete next step.">Result &amp; next steps</div>
+        <h2 id="summary-title">Checking experiment status…</h2>
+      </div>
+      <span class="pill info" id="summary-badge" tabindex="0">Loading</span>
+    </div>
+    <div class="takeaways" id="summary-items"></div>
+    <div class="cta-bar">
+      <div class="cta-copy">
+        <b id="cta-title">Recommended next step</b>
+        <p id="cta-body">Waiting for study state…</p>
+      </div>
+      <div class="cta-actions" id="cta-actions"></div>
+    </div>
+  </section>
+
   <section class="card" aria-labelledby="pipeline-title">
-    <header><h2 id="pipeline-title">Evidence pipeline</h2><span class="label" id="pipeline-status"></span></header>
+    <header>
+      <h2 id="pipeline-title" tabindex="0" data-tip-title="Evidence pipeline" data-tip="Every study runs these 13 steps in order: locking the design, collecting decisions, fitting and tuning the model, testing on unseen towns, checking safety, and evaluating qualification.">Evidence pipeline</h2>
+      <span class="label" id="pipeline-status" tabindex="0"></span>
+    </header>
     <ol class="pipeline" id="pipeline"></ol>
+  </section>
+
+  <div class="grid fit-grid">
+    <section class="card" id="fit" aria-labelledby="fit-title">
+      <header>
+        <h2 id="fit-title" tabindex="0" data-tip-title="Model fitting" data-tip="Trains small neural weights to adjust the default Utility score on recorded NPC decisions. Lower validation loss means better predictions on towns the optimizer never trained on.">Model fitting</h2>
+        <span class="pill" id="fit-status" tabindex="0">Waiting</span>
+      </header>
+      <p class="note" id="fit-note" tabindex="0">Training begins after the baseline comparisons.</p>
+      <div id="fit-history" hidden>
+        <div class="legend">
+          <span tabindex="0" data-tip-title="Training loss" data-tip="Weighted cross-entropy error on the training towns. Measures how closely the neural network fits decisions it directly learns from (lower is better)."><i class="l-line"></i>Training loss <span id="training-loss"></span></span>
+          <span tabindex="0" data-tip-title="Validation loss" data-tip="Cross-entropy error on separate validation towns held out from gradient updates. RepoTown restores the epoch with the lowest validation loss to prevent overfitting."><i class="l-target"></i>Validation loss <span id="validation-loss"></span></span>
+        </div>
+        <svg class="chart" id="loss" viewBox="0 0 520 126" role="img" aria-label="Loss by epoch"></svg>
+        <div class="controls">
+          <label><span id="epoch-label" tabindex="0" data-tip-title="Training epoch" data-tip="One complete pass over the training decisions. Drag the slider to inspect how losses, gradients, and action rankings changed epoch by epoch.">Epoch</span><input id="epoch" type="range" min="1" step="1" aria-label="Inspect epoch"></label>
+          <button id="best" type="button" data-tip-title="Best validation checkpoint" data-tip="Jumps to the epoch with the lowest validation loss — the exact weights RepoTown restores and freezes for testing.">Best epoch</button>
+        </div>
+        <p class="note num" id="gradient" tabindex="0"></p>
+      </div>
+      <p class="note" id="fit-failures"></p>
+    </section>
+    <section class="card" id="inference" aria-labelledby="inference-title">
+      <header>
+        <h2 id="inference-title" tabindex="0" data-tip-title="Inference replay" data-tip="Shows how the neural checkpoint at the selected epoch scores every eligible work item for one real validation decision, without dispatching any live tasks.">Inference replay</h2>
+        <span class="label" id="decision" tabindex="0" data-tip-title="Validation decision snapshot" data-tip="A held-out NPC decision point where multiple eligible tasks competed. Scrubbing epochs on the left updates these scores immediately.">Validation decision</span>
+      </header>
+      <div id="offers"><p class="note">Inspect how each epoch ranks the same eligible offers. No work is assigned.</p></div>
+      <p class="note" id="inference-note"></p>
+    </section>
+  </div>
+
+  <section class="card" id="evolution" aria-labelledby="evolution-title" hidden>
+    <header>
+      <h2 id="evolution-title" tabindex="0" data-tip-title="Evolutionary NPC optimization" data-tip="Searches discrete action preferences (−4 to +4 per work type) alongside neural weights on separate development towns, keeping candidates that hit primary goals without breaking safety guardrails.">NPC evolution</h2>
+      <span class="label" id="rollouts" tabindex="0" data-tip-title="Development town rollouts" data-tip="Total simulated development towns used during evolutionary search. These use dedicated tuning seeds and never touch the final test seeds."></span>
+    </header>
+    <div id="generations"></div>
+    <p class="note">Each generation tests new preferences and neural fits on the same development towns. Leaders are compared with utility, not the independent test. Positive progress favors the goal.</p>
   </section>
 
   <div class="grid">
     <div class="stack">
-      <section class="card town" aria-labelledby="town-title">
-        <header><h2 id="town-title">Live town</h2><span class="label">Rendered from the simulator · no controls</span></header>
+      <section class="card town" id="town-card" aria-labelledby="town-title">
+        <header>
+          <h2 id="town-title" tabindex="0" data-tip-title="Simulated town viewer" data-tip="Renders the latest town snapshot from the paired simulation. Camera toolbars and interactive task menus are disabled so observing never perturbs the study.">Live town</h2>
+          <span class="label" id="town-sub" tabindex="0" data-tip-title="Observer mode" data-tip="Snapshots come directly from the simulator. Ambient clouds and aircraft still animate gently in the viewer even after the simulation finishes.">Rendered from the simulator · no controls</span>
+        </header>
         <div class="caption" id="caption"><span class="pill">Waiting for paired towns</span></div>
-        <div class="city" id="city"><p class="waiting" id="city-waiting">The city appears when the paired simulation starts.<br>Earlier phases train and test the policy offline.</p></div>
-        <div class="clock"><span class="label" id="clock-label">Hour 0</span><div class="track"><div class="fill" id="clock-fill"></div></div><span class="label" id="clock-total"></span></div>
+        <div class="city" id="city">
+          <span class="pill city-badge" id="city-badge" hidden tabindex="0"></span>
+          <p class="waiting" id="city-waiting">The city appears when the paired simulation starts.<br>Earlier phases train and test the policy offline.</p>
+        </div>
+        <div class="clock">
+          <span class="label" id="clock-label" tabindex="0" data-tip-title="Simulated town clock" data-tip="Elapsed simulated work hours inside the currently displayed town run.">Hour 0</span>
+          <div class="track"><div class="fill" id="clock-fill"></div></div>
+          <span class="label" id="clock-total" tabindex="0" data-tip-title="Simulation horizon" data-tip="Total simulated duration for each town run before outcomes and safety guardrails are measured."></span>
+        </div>
       </section>
       <section class="card" aria-labelledby="arms-title">
-        <header><h2 id="arms-title">Matched arms</h2><span class="label num" id="arms-total"></span></header>
+        <header>
+          <h2 id="arms-title" tabindex="0" data-tip-title="Matched policy arms" data-tip="Every policy ('arm') is tested on the exact same town seeds, developer rosters, and arrival schedules so outcome differences come from policy choices, not luck.">Matched arms</h2>
+          <span class="label num" id="arms-total" tabindex="0" data-tip-title="Simulation run counter" data-tip="Completed town runs out of the total scheduled runs across all policy arms, seeds, and workloads."></span>
+        </header>
         <div class="arms" id="arms"><p class="empty">Every arm runs the same towns, seeds and schedules.</p></div>
         <p class="note">Each seed runs under every policy before the next seed starts, so pairs complete as the study goes.</p>
       </section>
@@ -186,28 +308,39 @@
 
     <div class="stack">
       <section class="card" aria-labelledby="outcome-title">
-        <header><h2 id="outcome-title">Primary outcome</h2><span class="pill" id="verdict">Collecting</span></header>
-        <div class="label" id="metric-name">Candidate − utility</div>
+        <header>
+          <h2 id="outcome-title" tabindex="0" data-tip-title="Primary outcome" data-tip="The main preregistered metric comparing the candidate neural policy against the default hand-tuned Utility policy across identical towns.">Primary outcome</h2>
+          <span class="pill" id="verdict" tabindex="0">Collecting</span>
+        </header>
+        <div class="label" id="metric-name" tabindex="0" data-tip-title="Paired difference (Candidate − Utility)" data-tip="For time-to-review metrics, negative minutes mean the candidate policy gets pull requests reviewed faster than default Utility.">Candidate − utility</div>
         <div class="headline">
-          <div class="big" id="delta">—</div>
-          <div id="delta-ci" class="num"></div>
+          <div class="big" id="delta" tabindex="0">—</div>
+          <div id="delta-ci" class="num" tabindex="0"></div>
         </div>
         <div class="kv">
-          <div><span class="label">Utility mean</span><b id="mean-utility">—</b></div>
-          <div><span class="label">Candidate mean</span><b id="mean-candidate">—</b></div>
-          <div><span class="label">Matched towns</span><b id="pairs">0</b></div>
+          <div><span class="label" tabindex="0" data-tip-title="Utility mean" data-tip="Average outcome across all simulated towns when NPCs use RepoTown's default hand-tuned Utility formula.">Utility mean</span><b id="mean-utility">—</b></div>
+          <div><span class="label" tabindex="0" data-tip-title="Candidate mean" data-tip="Average outcome across the exact same towns when NPCs use the trained Neural candidate policy.">Candidate mean</span><b id="mean-candidate">—</b></div>
+          <div><span class="label" tabindex="0" data-tip-title="Matched town pairs" data-tip="Number of town configurations (seed × workload × team size) completed under both Candidate and Utility so far.">Matched towns</span><b id="pairs">0</b></div>
         </div>
       </section>
       <section class="card" aria-labelledby="running-title">
-        <header><h2 id="running-title">Running estimate</h2><span class="label" id="running-kind">Provisional</span></header>
+        <header>
+          <h2 id="running-title" tabindex="0" data-tip-title="Running estimate" data-tip="Tracks how the average difference between Candidate and Utility evolves as more matched town pairs finish.">Running estimate</h2>
+          <span class="label" id="running-kind" tabindex="0">Provisional</span>
+        </header>
         <svg class="chart" id="running" viewBox="0 0 520 240" role="img" aria-label="No matched towns yet"></svg>
         <div class="legend">
-          <span><i class="l-line"></i>Mean difference</span><span><i class="l-band"></i>95% band (normal approx.)</span>
-          <span><i class="l-target"></i>Registered target</span><span><i class="l-zero"></i>No effect</span>
+          <span tabindex="0" data-tip-title="Cumulative mean difference" data-tip="Running average of (Candidate − Utility) across completed town pairs."><i class="l-line"></i>Mean difference</span>
+          <span tabindex="0" data-tip-title="95% uncertainty band" data-tip="Approximate 95% confidence band as towns accumulate. Wide bands mean too few towns have run to be sure the gain isn't random noise."><i class="l-band"></i>95% band (normal approx.)</span>
+          <span tabindex="0" data-tip-title="Registered practical target" data-tip="The minimum improvement required by the preregistered hypothesis (for example, at least 30 minutes faster reviews)."><i class="l-target"></i>Registered target</span>
+          <span tabindex="0" data-tip-title="Zero-difference line" data-tip="Zero difference between Candidate and Utility. Crossing zero means we cannot rule out no improvement or a regression."><i class="l-zero"></i>No effect</span>
         </div>
       </section>
       <section class="card" aria-labelledby="strip-title">
-        <header><h2 id="strip-title">Paired differences by town</h2><span class="label">One mark per matched town</span></header>
+        <header>
+          <h2 id="strip-title" tabindex="0" data-tip-title="Paired differences by town" data-tip="Plots every matched town individually so you can see whether improvements are consistent across workloads or driven by a single outlier town.">Paired differences by town</h2>
+          <span class="label" tabindex="0" data-tip-title="Individual town comparison" data-tip="Each circle or diamond compares Candidate minus Utility on one exact seed and workload.">One mark per matched town</span>
+        </header>
         <svg class="chart" id="strip" viewBox="0 0 520 150" role="img" aria-label="No matched towns yet"></svg>
         <div class="legend" id="strip-legend"></div>
       </section>
@@ -216,337 +349,26 @@
 
   <div class="bottom">
     <section class="card" aria-labelledby="forest-title">
-      <header><h2 id="forest-title">Registered comparisons</h2><span class="label">Seed-block bootstrap · Holm adjusted</span></header>
+      <header>
+        <h2 id="forest-title" tabindex="0" data-tip-title="Registered baseline comparisons" data-tip="To justify neural complexity, the candidate must beat every required simpler baseline — with its entire 95% confidence interval clearing the target.">Registered comparisons</h2>
+        <span class="label" tabindex="0" data-tip-title="Seed-block bootstrap & Holm adjustment" data-tip="Resamples whole seed blocks (keeping workloads on the same seed grouped) for honest 95% intervals, and adjusts p-values across multiple baselines with Holm's step-down method.">Seed-block bootstrap · Holm adjusted</span>
+      </header>
       <div id="forest"><p class="empty">Sealed when the paired simulation finishes. Each comparison must clear the target with its whole interval.</p></div>
       <div id="guardrails"></div>
     </section>
     <section class="card" aria-labelledby="prediction-title">
-      <header><h2 id="prediction-title">Held-out prediction</h2><span class="label">Agreement with recorded choices</span></header>
+      <header>
+        <h2 id="prediction-title" tabindex="0" data-tip-title="Held-out action prediction" data-tip="Offline accuracy on unseen recorded decisions. High agreement means the model imitates logged choices well — which is different from improving live town outcomes.">Held-out prediction</h2>
+        <span class="label" tabindex="0" data-tip-title="Top-1 choice agreement" data-tip="Share of held-out decisions where each policy's top-ranked offer matches the action taken in the recorded log.">Agreement with recorded choices</span>
+      </header>
       <div id="prediction"><p class="empty">Available after the hold-out test.</p></div>
       <p class="note">Prediction is not behavior: only the paired towns can show a change in outcomes.</p>
     </section>
   </div>
 </main>
 <footer class="foot" id="foot">RepoTown study mode observes sealed evidence and simulator snapshots. It cannot start, change, qualify or activate a study.</footer>
+<div id="tooltip" class="floating-tip" role="tooltip" hidden></div>
 
-<script type="module">
-  const $ = id => document.getElementById(id);
-  const NS = "http://www.w3.org/2000/svg";
-  const el = (tag, attrs = {}, ...kids) => {
-    const node = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) if (v != null) node.setAttribute(k, v);
-    for (const kid of kids) node.append(kid);
-    return node;
-  };
-  const html = (tag, attrs = {}, ...kids) => {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) if (v != null) node.setAttribute(k, v);
-    node.append(...kids);
-    return node;
-  };
-  const write = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
-  const pill = (text, cls = "") => html("span", { class: `pill ${cls}` }, text);
-
-  const LABELS = { cappedHours: "Capped time to first review", reviewHours: "Time to first review", escapesPer100: "Escaped defects per 100 merges",
-    diversity: "Action diversity", concentration: "Work concentration", merges: "Merges", unreviewed: "Unreviewed PRs" };
-  const metricName = m => LABELS[m] ?? m;
-  const hours = m => /hours$/i.test(m);
-  // Time metrics are stored in hours; differences read better in minutes.
-  const scale = m => hours(m) ? 60 : 1;
-  const unit = m => hours(m) ? "min" : "";
-  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : "—";
-  const signed = (v, d = 1) => Number.isFinite(v) ? `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(d)}` : "—";
-  const SHORT = { "Practical improvement not established": "short of target", "Statistical significance not established": "not significant",
-    "Missing paired observations": "missing pairs", "Too few independent seed blocks": "too few seeds", "Non-inferiority not established": "not non-inferior" };
-  const ARM = { utility: "Utility", random: "Random", contextual: "Context", linear: "Linear", tiny: "Tiny NN", candidate: "Neural" };
-
-  const PIPELINE = [
-    ["design", "Register", "Freezes the hypothesis, metrics, seeds, budgets and pass criteria before any data is collected."],
-    ["acquire", "Collect", "Runs synthetic towns under the logging policy and records every NPC decision with its eligible alternatives."],
-    ["validate", "Validate", "Checks the schema, provenance and seeds, and reconciles recorded decisions with the engine's claims and completions."],
-    ["analyze", "Analyze", "Summarizes feature distributions and correlations in the training towns only."],
-    ["split", "Split", "Freezes training, validation and test groups so related towns never cross partitions, and reports coverage gaps."],
-    ["baselines", "Baselines", "Scores simpler policies (utility, random, contextual, linear and a tiny network) as comparisons."],
-    ["train", "Train", "Fits the first neural checkpoint on training decisions."],
-    ["tune", "Tune", "Searches architectures and learning rates on validation towns, then freezes the winner before any test."],
-    ["evaluate", "Hold-out", "Scores the frozen model once on unseen decisions, NPCs and repositories. This measures prediction, not town outcomes."],
-    ["simulate", "Paired towns", "Runs every policy on the same seeds and schedules, then compares outcomes with the registered target and guardrails."],
-    ["stress-test", "Stress", "Exercises unusual towns, such as outages, bursts and turnover, for invariant violations and input sensitivity."],
-    ["benchmark", "Numerics", "Compares CPU and WebGPU inference and replays every recorded adjustment deterministically."],
-    ["qualify", "Qualify", "Requires every mandatory gate. Exploratory studies never qualify, and qualification never activates a policy."]];
-  const STEP = Object.fromEntries(PIPELINE.map(([op, name]) => [op, name]));
-  const STATUS = { done: "Done", failed: "Did not pass", active: "In progress", pending: "Not started" };
-
-  function pipeline(phases, active, failed = new Set()) {
-    const done = new Map();
-    let rejectedAt = null, previous = null;
-    for (const p of phases) {
-      done.set(p.operation, p.state);
-      if (p.state === "Rejected" && previous !== "Rejected" && !rejectedAt) rejectedAt = p.operation;
-      previous = p.state;
-    }
-    const firstOpen = PIPELINE.find(([op]) => !done.has(op))?.[0];
-    const list = PIPELINE.map(([op, name, about], i) => {
-      const status = op === rejectedAt || failed.has(op) ? "failed" : done.has(op) ? "done" : active && op === firstOpen ? "active" : "pending";
-      const mark = status === "done" ? "✓" : status === "failed" ? "×" : String(i + 1);
-      const tip = `step-tip-${i}`;
-      return html("li", { class: `step ${status}`, tabindex: "0", "aria-describedby": tip },
-        html("span", { class: "mark", "aria-hidden": "true" }, mark), html("span", { class: "name" }, name),
-        html("span", { class: "sr" }, `: ${STATUS[status]}`),
-        html("span", { class: "tip", id: tip, role: "tooltip" }, html("b", {}, `${name} · ${STATUS[status]}`), about));
-    });
-    const key = list.map(li => li.className).join();
-    if ($("pipeline").dataset.key !== key) { $("pipeline").replaceChildren(...list); $("pipeline").dataset.key = key; }
-    const last = phases.at(-1);
-    write("pipeline-status", last ? `${STEP[last.operation] ?? last.operation} · ${last.state}` : "");
-  }
-
-  function stats(diffs) {
-    const n = diffs.length, mean = n ? diffs.reduce((a, b) => a + b, 0) / n : NaN;
-    const sd = n > 1 ? Math.sqrt(diffs.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : NaN;
-    const half = n > 1 ? 1.96 * sd / Math.sqrt(n) : NaN;
-    return { n, mean, lo: mean - half, hi: mean + half };
-  }
-
-  function running(objective, expected, sealed) {
-    const s = scale(objective.metric), diffs = objective.pairs.map(p => (p.candidate - p.utility) * s);
-    const svg = $("running"), W = 520, H = 240, L = 46, R = 16, T = 12, B = 30;
-    const points = diffs.map((_, i) => stats(diffs.slice(0, i + 1)));
-    const target = (objective.direction === "min" ? -1 : 1) * objective.minimum * s;
-    const values = [0, target, ...points.flatMap(p => [p.mean, p.lo, p.hi]), ...(sealed?.interval ?? []).map(v => v * s)].filter(Number.isFinite);
-    let lo = Math.min(...values), hi = Math.max(...values);
-    const pad = (hi - lo || 1) * .12; lo -= pad; hi += pad;
-    const n = Math.max(expected, diffs.length, 2);
-    const x = i => L + (W - L - R) * (i / (n - 1)), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
-    const kids = [];
-    const step = niceStep(hi - lo);
-    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
-      kids.push(el("line", { class: "axis", x1: L, x2: W - R, y1: y(v), y2: y(v), "stroke-opacity": .5 }),
-        el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, signed(v, step < 1 ? 1 : 0)));
-    }
-    kids.push(el("line", { class: "zero", x1: L, x2: W - R, y1: y(0), y2: y(0) }),
-      el("line", { class: "target", x1: L, x2: W - R, y1: y(target), y2: y(target) }),
-      el("text", { class: "target-label", x: W - R, y: y(target) - 6, "text-anchor": "end" }, `target ${signed(target, 0)} ${unit(objective.metric)}`));
-    const band = points.map((p, i) => [i, p]).filter(([, p]) => Number.isFinite(p.lo));
-    if (band.length > 1) kids.push(el("path", { class: "band",
-      d: `M${band.map(([i, p]) => `${x(i)},${y(p.hi)}`).join("L")}L${band.toReversed().map(([i, p]) => `${x(i)},${y(p.lo)}`).join("L")}Z` }));
-    if (points.length) kids.push(el("path", { class: "line", d: `M${points.map((p, i) => `${x(i)},${y(p.mean)}`).join("L")}` }));
-    if (points.length) kids.push(el("circle", { class: "mark", cx: x(points.length - 1), cy: y(points.at(-1).mean), r: 4.5 }));
-    if (sealed?.interval) {
-      const [a, b] = sealed.interval.map(v => v * s), xe = W - R + 2;
-      kids.push(el("line", { class: sealed.pass ? "ci-pass" : "ci-fail", x1: xe, x2: xe, y1: y(a), y2: y(b) }),
-        el("circle", { class: sealed.pass ? "pt-pass" : "pt-fail", cx: xe, cy: y(sealed.delta * s), r: 5 }));
-    }
-    kids.push(el("text", { x: L, y: H - 8 }, "0"), el("text", { x: W - R, y: H - 8, "text-anchor": "end" }, `${n} matched towns`),
-      el("text", { x: (L + W - R) / 2, y: H - 8, "text-anchor": "middle" }, `${unit(objective.metric)} · candidate − utility`));
-    svg.replaceChildren(...kids);
-    const last = points.at(-1);
-    svg.setAttribute("aria-label", last ? `After ${points.length} matched towns the mean difference is ${signed(last.mean)} ${unit(objective.metric)}` : "No matched towns yet");
-    return last;
-  }
-
-  function niceStep(range) {
-    const raw = range / 5, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
-    return p * (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10);
-  }
-
-  function strip(objective, workloads) {
-    const s = scale(objective.metric), svg = $("strip"), W = 520, H = 150, L = 16, R = 16, T = 10, B = 26;
-    const diffs = objective.pairs.map(p => ({ ...p, d: (p.candidate - p.utility) * s }));
-    const target = (objective.direction === "min" ? -1 : 1) * objective.minimum * s;
-    const vals = [0, target, ...diffs.map(p => p.d)];
-    let lo = Math.min(...vals), hi = Math.max(...vals);
-    const pad = (hi - lo || 1) * .08; lo -= pad; hi += pad;
-    const x = v => L + (W - L - R) * (v - lo) / (hi - lo);
-    const kids = [el("line", { class: "axis", x1: L, x2: W - R, y1: H - B, y2: H - B })];
-    const step = niceStep(hi - lo);
-    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
-      kids.push(el("text", { x: x(v), y: H - 8, "text-anchor": "middle" }, signed(v, 0)));
-    kids.push(el("line", { class: "zero", x1: x(0), x2: x(0), y1: T, y2: H - B }),
-      el("line", { class: "target", x1: x(target), x2: x(target), y1: T, y2: H - B }));
-    // Stack marks in bins so dense regions stay readable without random jitter.
-    const bins = new Map(), size = 8;
-    for (const p of diffs) {
-      const bin = Math.round(x(p.d) / size), level = bins.get(bin) ?? 0;
-      bins.set(bin, level + 1);
-      const cx = x(p.d), cy = H - B - 7 - (level % 12) * 8;
-      const alt = workloads.indexOf(p.family) % 2 === 1;
-      kids.push(alt ? el("rect", { class: "mark alt", x: cx - 3.5, y: cy - 3.5, width: 7, height: 7, transform: `rotate(45 ${cx} ${cy})` },
-        el("title", {}, `${p.family} · seed ${p.index ?? ""} · ${signed(p.d)} ${unit(objective.metric)}`)) :
-        el("circle", { class: "mark", cx, cy, r: 4 }, el("title", {}, `${p.family} · seed ${p.index ?? ""} · ${signed(p.d)} ${unit(objective.metric)}`)));
-    }
-    if (diffs.length) {
-      const m = diffs.reduce((a, p) => a + p.d, 0) / diffs.length;
-      kids.push(el("line", { class: "line", x1: x(m), x2: x(m), y1: T, y2: H - B }));
-    }
-    svg.replaceChildren(...kids);
-    const better = diffs.filter(p => objective.direction === "min" ? p.d < 0 : p.d > 0).length;
-    svg.setAttribute("aria-label", `${diffs.length} matched towns; candidate better in ${better}`);
-    const legend = workloads.map((w, i) => html("span", {}, html("i", { class: i % 2 ? "l-ring" : "l-dot" }), w));
-    const ties = diffs.filter(p => p.d === 0).length;
-    legend.push(html("span", {}, html("i", { class: "l-line" }), "mean"), html("span", {}, `${better} better · ${ties} tied · ${diffs.length - better - ties} worse for the candidate`));
-    $("strip-legend").replaceChildren(...legend);
-  }
-
-  function forest(comparisons, primary) {
-    const rows = comparisons.filter(r => r.kind === "primary" && r.required);
-    if (!rows.length) return;
-    const objective = primary[0], s = scale(objective.metric), target = (objective.direction === "min" ? -1 : 1) * objective.minimum * s;
-    const W = 640, rowH = 34, T = 18, B = 26, L = 110, R = 150, H = T + B + rows.length * rowH;
-    const vals = [0, target, ...rows.flatMap(r => (r.interval ?? [r.delta]).map(v => v * s))].filter(Number.isFinite);
-    let lo = Math.min(...vals), hi = Math.max(...vals);
-    const pad = (hi - lo || 1) * .1; lo -= pad; hi += pad;
-    const x = v => L + (W - L - R) * (v - lo) / (hi - lo);
-    const kids = [];
-    const step = niceStep(hi - lo);
-    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
-      kids.push(el("text", { x: x(v), y: H - 6, "text-anchor": "middle" }, signed(v, 0)));
-    kids.push(el("line", { class: "zero", x1: x(0), x2: x(0), y1: T - 8, y2: H - B }),
-      el("line", { class: "target", x1: x(target), x2: x(target), y1: T - 8, y2: H - B }),
-      el("text", { class: "target-label", x: x(target), y: T - 10, "text-anchor": "middle" }, "target"));
-    rows.forEach((r, i) => {
-      const cy = T + i * rowH + rowH / 2, [a, b] = (r.interval ?? [r.delta, r.delta]).map(v => v * s);
-      kids.push(el("text", { class: "row-label", x: 0, y: cy + 4 }, `vs ${ARM[r.baseline] ?? r.baseline}`),
-        el("line", { class: r.pass ? "ci-pass" : "ci-fail", x1: x(a), x2: x(b), y1: cy, y2: cy }),
-        el("circle", { class: r.pass ? "pt-pass" : "pt-fail", cx: x(r.delta * s), cy, r: 5.5 }),
-        el("text", { x: W - R + 10, y: cy - 2 }, `${signed(r.delta * s)} ${unit(objective.metric)}`),
-        el("text", { class: r.pass ? "ok" : "bad", x: W - R + 10, y: cy + 12 }, r.pass ? "✓ passed" : `× ${SHORT[r.reasons[0]] ?? "not passed"}`));
-    });
-    kids.push(el("text", { x: (L + W - R) / 2, y: H + 10, "text-anchor": "middle" }, `${unit(objective.metric)} · candidate − comparator · 95% intervals`));
-    const svg = el("svg", { class: "chart", viewBox: `0 0 ${W} ${H + 14}`, role: "img",
-      "aria-label": rows.map(r => `versus ${r.baseline}: ${signed(r.delta * s)} ${unit(objective.metric)}, ${r.pass ? "passed" : "not passed"}`).join("; ") }, ...kids);
-    $("forest").replaceChildren(svg);
-  }
-
-  function guardrails(comparisons) {
-    const rows = comparisons.filter(r => r.kind === "guardrail" && r.baseline === "utility");
-    if (!rows.length) return $("guardrails").replaceChildren();
-    const table = html("table", {}, html("caption", { class: "sr" }, "Guardrails versus utility"),
-      html("thead", {}, html("tr", {}, ...["Guardrail vs utility", "Δ", "95% interval", "Margin", "Result"].map(t => html("th", { scope: "col" }, t)))),
-      html("tbody", {}, ...rows.map(r => html("tr", {},
-        html("td", {}, metricName(r.metric)), html("td", {}, signed(r.delta, 3)),
-        html("td", {}, r.interval ? `${signed(r.interval[0], 3)} to ${signed(r.interval[1], 3)}` : "—"),
-        html("td", {}, fmt(r.margin, 2)),
-        html("td", { class: r.pass ? "pass" : "fail" }, r.pass ? "✓ non-inferior" : `× ${r.reasons.join("; ") || "not passed"}`)))));
-    $("guardrails").replaceChildren(html("div", { class: "label", style: "margin:14px 0 4px" }, "Guardrails"), table);
-  }
-
-  function prediction(p) {
-    if (!p) return;
-    const rows = [["candidate", p.score], ...Object.entries(p.baselines).filter(([k]) => k !== "candidate")].filter(([, v]) => Number.isFinite(v));
-    const W = 520, rowH = 26, L = 80, R = 56, H = rows.length * rowH;
-    const kids = rows.flatMap(([name, v], i) => {
-      const cy = i * rowH;
-      return [el("text", { class: "row-label", x: 0, y: cy + 16 }, ARM[name] ?? name),
-        el("rect", { class: "bar-bg", x: L, y: cy + 5, width: W - L - R, height: 14, rx: 3 }),
-        el("rect", { class: `bar ${name === "candidate" ? "hero" : ""}`, x: L, y: cy + 5, width: (W - L - R) * v, height: 14, rx: 3 }),
-        el("text", { x: W - R + 8, y: cy + 16 }, `${(100 * v).toFixed(1)}%`)];
-    });
-    $("prediction").replaceChildren(el("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img",
-      "aria-label": rows.map(([n, v]) => `${n} ${(100 * v).toFixed(1)}%`).join(", ") }, ...kids),
-      html("p", { class: "note" }, `${p.n ?? "—"} held-out decisions with alternatives · ${p.passed ? "independent test passed" : "independent test not passed"}`));
-  }
-
-  function arms(live, design) {
-    if (!live?.total) return;
-    const per = live.total / Object.keys(live.arms).length;
-    const order = ["utility", "candidate", ...Object.keys(live.arms).filter(a => a !== "utility" && a !== "candidate")];
-    $("arms").replaceChildren(...order.filter(a => a in live.arms).map(a => {
-      const n = live.arms[a];
-      return html("div", { class: `arm${a === "candidate" ? " hero" : ""}${live.current?.arm === a && live.completed < live.total ? " now" : ""}` },
-        html("span", { class: "who" }, ARM[a] ?? a),
-        html("div", { class: "track", role: "progressbar", "aria-label": `${a} runs`, "aria-valuemin": 0, "aria-valuemax": per, "aria-valuenow": n },
-          html("div", { class: "fill", style: `width:${100 * n / per}%` })),
-        html("span", { class: "n" }, `${n}/${per}`));
-    }));
-    write("arms-total", `${live.completed} / ${live.total} town runs`);
-  }
-
-  let viewer = null, townKey = null, townTime = 0, seedKey = null, RepoTown = null;
-  async function town(expected) {
-    const response = await fetch("/town");
-    if (response.status === 204) return;
-    if (!response.ok) throw new Error(`town HTTP ${response.status}`);
-    const view = await response.json();
-    if (view.time === townTime) return;
-    townTime = view.time;
-    const seed = `${view.seed}|${view.family}`;
-    $("caption").replaceChildren(pill(`Arm · ${ARM[view.arm] ?? view.arm}`, view.arm === "candidate" ? "accent" : ""),
-      pill(`Seed ${view.index + 1} of ${expected.seeds}`), pill(`Workload · ${view.family}`), pill(`${view.population} developers`));
-    write("clock-label", `Hour ${Math.round(view.hour)}`);
-    write("clock-total", `${view.hours} h horizon`);
-    $("clock-fill").style.width = `${100 * view.hour / view.hours}%`;
-    RepoTown ??= (await import("/engine/city.js")).default;
-    if (!viewer) {
-      $("city-waiting").remove();
-      const town = RepoTown.mount($("city"), { id: "study", title: "Study town", data: view.data, editor: false, playbooks: false, issues: false,
-        sessions: false, players: false, links: false, islands: false, sound: false, minimap: false, lotAction: () => () => false });
-      viewer = town.viewer;
-    } else viewer.update(view.data);
-    if (seed !== seedKey) { seedKey = seed; viewer?.fit(); }
-    townKey = view.arm;
-  }
-
-  async function poll() {
-    try {
-      const response = await fetch("/status");
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const s = await response.json(), d = s.design, objective = s.live?.objectives?.[0] ?? { ...d.primary[0], pairs: [] };
-      const sealedPrimary = s.outcome?.comparisons.find(r => r.kind === "primary" && r.baseline === "utility");
-      const terminal = ["Rejected", "Qualified", "Retired"].includes(s.state) || !!s.qualification;
-      const simulating = !!s.live && !s.outcome && s.live.completed < s.live.total;
-      $("connection").className = `pill ${terminal ? "" : "live"}`;
-      $("connection").lastElementChild.textContent = terminal ? "Finished" : simulating ? "Live" : "Watching";
-      write("kind", `${s.kind} study`);
-      $("state").className = `pill ${s.state === "Rejected" ? "warn" : s.state === "Qualified" ? "accent" : ""}`;
-      write("state", s.state);
-      write("experiment", `Preregistered hypothesis · experiment ${s.id.slice(0, 12)}`);
-      write("hypothesis", s.hypothesis);
-      const expected = d.seeds * d.workloads.length * d.populations.length;
-      const target = d.primary[0];
-      if (!$("facts").childElementCount) $("facts").replaceChildren(
-        pill(`${d.arms.length} arms`), pill(`${d.seeds} seeds × ${d.workloads.length} workloads`), pill(`${d.horizons.at(-1)} h horizon`),
-        pill(`alpha ${d.alpha} · power ${fmt(d.plan[0]?.expectedPower, 2)}`),
-        pill(`target ≥ ${fmt(target.minimum * scale(target.metric), 0)} ${unit(target.metric)} ${target.direction === "min" ? "faster" : "higher"}`, "accent"));
-      pipeline(s.phases, !terminal, new Set([s.prediction?.passed === false && "evaluate", s.outcome?.passed === false && "simulate",
-        s.qualification?.passed === false && "qualify"].filter(Boolean)));
-      arms(s.live, d);
-
-      write("metric-name", `${metricName(objective.metric)} · candidate − utility`);
-      const last = running(objective, expected, sealedPrimary);
-      strip(objective, d.workloads);
-      const sc = scale(objective.metric), mean = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : NaN;
-      write("mean-utility", `${fmt(mean(objective.pairs.map(p => p.utility)), 2)} h`);
-      write("mean-candidate", `${fmt(mean(objective.pairs.map(p => p.candidate)), 2)} h`);
-      write("pairs", `${objective.pairs.length} / ${expected}`);
-      if (sealedPrimary) {
-        $("delta").replaceChildren(signed(sealedPrimary.delta * sc), html("small", {}, unit(objective.metric)));
-        write("delta-ci", `95% CI ${signed(sealedPrimary.interval?.[0] * sc)} to ${signed(sealedPrimary.interval?.[1] * sc)} ${unit(objective.metric)} · ${sealedPrimary.n} seed blocks · Holm p ${fmt(sealedPrimary.p, 3)}`);
-        $("verdict").className = `pill ${sealedPrimary.pass ? "accent" : "warn"}`;
-        write("verdict", sealedPrimary.pass ? "✓ Target met" : "× Not established");
-        write("running-kind", "Sealed · bracket = bootstrap 95%");
-      } else if (last) {
-        $("delta").replaceChildren(signed(last.mean), html("small", {}, unit(objective.metric)));
-        write("delta-ci", Number.isFinite(last.lo) ? `provisional ${signed(last.lo)} to ${signed(last.hi)} ${unit(objective.metric)} · not a gate` : "provisional");
-        $("verdict").className = "pill";
-        write("verdict", "Provisional");
-      }
-      if (s.outcome) { forest(s.outcome.comparisons, d.primary); guardrails(s.outcome.comparisons); }
-      prediction(s.prediction);
-      if (s.qualification) write("foot", `Qualification ${s.qualification.passed ? "passed" : `not passed: ${s.qualification.failures.join("; ")}`}. No policy is activated from this page.`);
-      if (s.live) await town(d);
-    } catch (error) {
-      $("connection").className = "pill warn";
-      $("connection").lastElementChild.textContent = "Reconnecting";
-      console.error(error);
-    } finally { setTimeout(poll, 1000); }
-  }
-  $("pipeline").addEventListener("keydown", event => {
-    if (event.key === "Escape") event.target.closest(".step")?.classList.add("dismissed");
-  });
-  $("pipeline").addEventListener("focusout", event => event.target.closest?.(".step")?.classList.remove("dismissed"));
-  $("pipeline").addEventListener("pointerleave", () => $("pipeline").querySelectorAll(".dismissed").forEach(step => step.classList.remove("dismissed")));
-  poll();
-</script>
+<script type="module" src="/live-study.js"></script>
 </body>
 </html>

@@ -44,14 +44,17 @@ export function modelCard(study, checkpoint, status = "Trained", selected = fals
   const limitations = ["Simulator evidence only, not a productivity assessment.", "Residual preferences are not probabilities.",
     ...(numerical && numerical.softwareAdapter !== false ? ["No hardware WebGPU qualification."] : []),
     ...(!qualified ? ["Not authorized for deployment."] : []), ...checkpoint.alerts];
-  const selectedFor = selected ? `Best seeded validation ${design.training.objective} among eligible configurations.` : "Development checkpoint only.";
+  const selectedFor = !selected ? "Development checkpoint only." : tuning.evolution ?
+    `Selected by simulated goal attainment against utility on development towns (${tuning.winner.fitness.met}/${design.primary.length} goals met).` :
+    `Best seeded validation ${design.training.objective} among eligible configurations.`;
   const authority = qualified ? design.authority[authorities] ?? 0 : 0;
   const summary = simulation?.comparisons?.filter(r => r.required).map(r =>
     `- ${r.baselinePolicy}, ${r.metric}: ${r.delta ?? "missing"} (${r.n} seeds, CI ${r.interval?.join(" to ") ?? "unavailable"}; ` +
       `${r.kind === "primary" ? `minimum ${r.minimum}, Holm p ${r.adjustedP ?? "unavailable"}` : `margin ${r.margin}`}; ${r.pass ? "pass" : "fail"})`).join("\n");
   const training = study.last("acquire").artifact, overhead = evidence("shadow")?.bytes ?? null;
+  const method = config.optimizer === "sarah" ? "SARAH recursive gradient descent" : "mini-batch SGD";
   return { version: 1, type: "model", experiment: study.id, revision, status, qualified, purpose: design.behavior, population: design.cohort,
-    schema: model.schema, hidden: model.hidden, parameters: model.weights.length, method: "mini-batch SGD, ReLU, bounded tanh residual",
+    schema: model.schema, hidden: model.hidden, parameters: model.weights.length, method: `${method}, ReLU, bounded tanh residual`,
     config, seed, transform: digest(model.transform), checkpoint: digest(checkpoint), training, provenance: study.load("acquire").provenance,
     split: study.last("split").artifact, validationLoss: checkpoint.bestLoss, bestEpoch: checkpoint.bestEpoch,
     methodology: "Grouped development runs, frozen selection, independent test, paired simulation seed blocks and separate stress suite.",
@@ -62,7 +65,8 @@ export function modelCard(study, checkpoint, status = "Trained", selected = fals
     validationScore: tuning?.winner?.score ?? null, testScore: test?.score ?? null,
     independentTest: selected ? study.last("evaluate")?.artifact ?? null : null,
     markdown: `# Policy ${revision}\n\n**${status}** - ${design.behavior}\n\n${selectedFor} ${model.hidden.length ? `ReLU ${model.hidden.join(" x ")}` : "Linear"}, ` +
-      `${model.weights.length} parameters, schema v${model.schema}. SGD (${config.loss}), seed ${seed}, best epoch ${checkpoint.bestEpoch}.\n\n` +
+      `${model.weights.length} parameters, schema v${model.schema}. ${method} (${config.loss}), seed ${seed}, best epoch ${checkpoint.bestEpoch}.\n\n` +
+      (model.preferences ? `NPC preferences: ${JSON.stringify(model.preferences)}.\n\n` : "") +
       `Population: ${JSON.stringify(design.cohort)}. Data: ${training}. Validation ${design.training.objective}: ${tuning?.winner?.score ?? "not selected"}; ` +
       `independent score: ${test?.score ?? "not measured"}.\n\n` +
       `Grouped comparison with ${design.baselines.join(", ")}. ${failed.length ? `Failed: ${failed.join(", ")}.` : ""}\n\n` +

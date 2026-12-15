@@ -7,6 +7,8 @@ import { PUBLIC_FILES } from "../../src/engine-files.mjs";
 import { samplePlan } from "./design.mjs";
 
 const live = (root, id) => join(root, `live-${id}.json`);
+const fitting = (root, id) => join(root, `live-${id}-fit.json`);
+const evolving = (root, id) => join(root, `live-${id}-evolution.json`);
 const town = (root, id) => join(root, `live-${id}-town.json`);
 const key = row => JSON.stringify([row.seed, row.family, row.population]);
 const TOWN_INTERVAL_MS = 900;
@@ -22,12 +24,30 @@ function readOptional(file) {
   catch (error) { if (error.code === "ENOENT") return null; throw error; }
 }
 
-// Observes one paired simulation. Writes only observer files beside the registry, never sealed evidence.
+function fitSummary({ config, seed, bestEpoch, steps, history }) {
+  const { optimizer, loss, hidden, learningRate, epochs, preferences } = config;
+  return { optimizer, loss, hidden, learningRate, epochs, preferences, seed, bestEpoch, steps,
+    history: history.map(({ epoch, trainingLoss, validationLoss, gradients, clipping, inference }) =>
+      ({ epoch, trainingLoss, validationLoss, gradient: gradients.mean, clipping, inference })) };
+}
+
+// Writes only observer files beside the registry, never sealed evidence.
 export function studyProgress(root, id, objectives, now = () => performance.now()) {
   const state = { completed: 0, total: 0, arms: {}, current: null, objectives: objectives.map(o => ({ ...o, pairs: [] })) };
   const pending = new Map();
-  let lastTown = -Infinity;
+  let lastTown = -Infinity, lastFit = -Infinity;
   return step => {
+    if (step.type === "generation") {
+      publish(evolving(root, id), { generations: step.generations, towns: step.towns });
+      return;
+    }
+    if (step.type === "fit") {
+      const at = now();
+      if (at - lastFit < 250) return;
+      lastFit = at;
+      publish(fitting(root, id), { operation: step.operation, provisional: true, ...fitSummary(step) });
+      return;
+    }
     if (step.type === "town") {
       const at = now();
       if (step.hour < step.hours && at - lastTown < TOWN_INTERVAL_MS) return;
@@ -66,6 +86,19 @@ export function studyProgress(root, id, objectives, now = () => performance.now(
   };
 }
 
+function studyFit(study, root) {
+  if (!study.last("tune")) {
+    const pending = readOptional(fitting(root, study.id));
+    if (pending && !study.last(pending.operation)) return pending;
+  }
+  const operation = study.last("tune") ? "tune" : "train";
+  if (!study.last(operation)) return null;
+  const result = study.load(operation);
+  const checkpoint = operation === "tune" ? result.winner?.best.checkpoint : result;
+  const failures = result.failures ?? [result.failure].filter(Boolean);
+  return { operation, provisional: false, failures, ...(checkpoint?.model && fitSummary(checkpoint)) };
+}
+
 const summary = r => r && ({ metric: r.metric, family: r.family ?? null, kind: r.kind, baseline: r.baselinePolicy, direction: r.direction,
   minimum: r.minimum ?? null, margin: r.margin ?? null, delta: r.delta, interval: r.interval, alpha: r.alpha, n: r.n, missing: r.missing,
   p: r.adjustedP ?? r.p ?? null, required: r.required, pass: r.pass, reasons: r.reasons ?? [] });
@@ -85,6 +118,7 @@ export function snapshot(store, id, root) {
   const simulation = has("simulate") ? study.load("simulate") : null;
   const evaluation = has("evaluate") ? study.load("evaluate") : null;
   const qualification = has("qualify") ? study.load("qualify") : null;
+  const tuning = has("tune") ? study.load("tune") : null;
   const progress = readOptional(live(root, id));
   const sealed = simulation?.arms?.candidate && simulation.arms.utility;
   return {
@@ -93,24 +127,32 @@ export function snapshot(store, id, root) {
       arms: [...d.baselines, "candidate"], comparisons: d.comparisons, primary: d.primary, guardrails: d.guardrails,
       alpha: d.thresholds.alpha, power: d.thresholds.power, plan: samplePlan(d) },
     live: progress && { ...progress, objectives: sealed ? sealedPairs(simulation, d.primary) : progress.objectives },
-    prediction: evaluation && { passed: evaluation.passed, score: evaluation.score, n: evaluation.metrics?.alternatives?.n ?? null,
+    fit: studyFit(study, root),
+    evolution: !d.training.evolution ? null : tuning ? { generations: tuning.evolution?.generations ?? [], towns: tuning.cost?.towns ?? 0 } :
+      readOptional(evolving(root, id)) ?? { generations: [], towns: 0 },
+    prediction: evaluation && { passed: evaluation.passed, score: evaluation.metrics?.alternatives?.top1 ?? null, n: evaluation.metrics?.alternatives?.n ?? null,
       baselines: Object.fromEntries(Object.entries(evaluation.baselines ?? {}).map(([name, m]) => [name, m.alternatives?.top1 ?? null])) },
     outcome: simulation && { passed: simulation.passed, failures: simulation.failures ?? [simulation.failure].filter(Boolean),
       comparisons: (simulation.comparisons ?? []).filter(r => r.required || r.baselinePolicy === "utility").map(summary),
       pairs: sealed ? sealedPairs(simulation, d.primary) : null },
-    qualification: qualification && { passed: qualification.passed, failures: qualification.failures },
-    phases: study.entries.filter(e => !["model-card", "dataset-card"].includes(e.operation))
-      .map(e => ({ phase: e.phase, operation: e.operation, state: e.state })),
+    qualification: qualification && { passed: qualification.passed, failures: qualification.failures, details: qualification.details ?? {} },
+    phases: study.entries.filter(e => !["model-card", "dataset-card"].includes(e.operation)).map(e => {
+      const value = e.artifact ? study.load(e.operation) : null;
+      const reasons = value?.passed === false ? (value.failures ?? value.errors?.map(err => err.code ?? String(err)) ??
+        value.violations?.map(v => v.family ?? String(v)) ?? [value.failure].filter(Boolean)) : [];
+      return { phase: e.phase, operation: e.operation, state: e.state, passed: value?.passed !== false, reasons };
+    }),
   };
 }
 
 const TYPES = { ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg" };
 const ENGINE = new Set(PUBLIC_FILES.filter(file => file.startsWith("engine/")).map(file => `/${file}`));
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
   "worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
 
 export async function serveStudy(store, id, root, port = 0) {
   const page = readFileSync(new URL("./live-study.html", import.meta.url));
+  const script = readFileSync(new URL("./live-study.js", import.meta.url));
   const publicRoot = new URL("../../public/", import.meta.url);
   try { readFileSync(new URL("engine/city.js", publicRoot)); }
   catch { throw new Error("Missing public/engine/city.js. Run npm run build first."); }
@@ -130,6 +172,7 @@ export async function serveStudy(store, id, root, port = 0) {
         response.setHeader("Content-Security-Policy", CSP);
         return send("text/html; charset=utf-8", page);
       }
+      if (path === "/live-study.js") return send(TYPES[".js"], script);
       if (path === "/status") return send(TYPES[".json"], Buffer.from(JSON.stringify(snapshot(store, id, root))));
       if (path === "/town") {
         const view = readOptional(town(root, id));

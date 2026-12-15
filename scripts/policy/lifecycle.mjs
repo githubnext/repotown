@@ -142,13 +142,15 @@ async function compute(store, study, operation, timings, options = {}) {
     const failures = d.baselines.filter(name => !metrics[name]?.n).map(name => `${name}: no applicable validation decisions`);
     return { version, policies, metrics, failures, passed: !failures.length };
   }
-  if (operation === "train") return firstFit(training, validation, d, timings);
+  const progress = options.progress && (step => options.progress({ ...step, operation }));
+  if (operation === "train") return firstFit(training, validation, d, timings, progress);
   if (operation === "tune") {
-    const result = search(training, validation, d, timings, load("train"));
+    const result = search(training, validation, d, timings, load("train"), progress);
     const best = result.winner?.best;
     const failures = [];
     if (!best) failures.push("No eligible checkpoint");
     else {
+      if (result.winner.fitness?.missed || best.fitness?.missed) failures.push("Development guardrail regression");
       if (result.winner.unstable) failures.push("Initialization seed variance exceeded its threshold");
       if (Math.min(result.winner.score, best.score) < d.thresholds.validationScore) failures.push("Validation score below threshold");
       if (best.checkpoint.alerts.includes("divergence")) failures.push("Divergent optimization");

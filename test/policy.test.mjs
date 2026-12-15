@@ -4,18 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import RepoTown from "../src/engine/index.js";
-import { index, QUANTUM } from "../src/engine/playbooks/decision.js";
-import { infer } from "../src/engine/playbooks/inference.js";
+import { actions, index, QUANTUM, schema } from "../src/engine/playbooks/decision.js";
+import { infer, preference } from "../src/engine/playbooks/inference.js";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
 import { validate } from "../src/engine/ui/manifest.js";
 import { policyDashboards } from "../src/engine/ui/policy.js";
 import { currentCatalogDigest, policyCatalog } from "../scripts/policy/catalog.mjs";
 import { challengeDesign, template, validateDesign } from "../scripts/policy/design.mjs";
+import { attainment, byAttainment } from "../scripts/policy/evolution.mjs";
 import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
 import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
 import { coverage, decisions, digest, partition, splitDataset, validateDataset } from "../scripts/policy/data.mjs";
 import { bootstrap, describe, distance, holm, paired, planSamples, spearman } from "../scripts/policy/statistics.mjs";
-import { calibration, evaluate, loggedValue, predict, rankingMetrics } from "../scripts/policy/metrics.mjs";
+import { calibration, evaluate, inCohort, loggedValue, predict, rankingMetrics } from "../scripts/policy/metrics.mjs";
 import { baselinePolicies, crossValidate, firstFit, search } from "../scripts/policy/selection.mjs";
 import { train } from "../scripts/policy/train.mjs";
 import { distributions, drift, mine, monitor, shadowStudy, targetConditions } from "../scripts/policy/monitor.mjs";
@@ -24,7 +25,7 @@ import { equivalence } from "../scripts/policy/benchmark.mjs";
 import { registry, transition } from "../scripts/policy/registry.mjs";
 import { deploy, reproduce, run } from "../scripts/policy/lifecycle.mjs";
 import { dashboardReport } from "../scripts/policy/dashboard.mjs";
-import { serveStudy, studyProgress } from "../scripts/policy/live-study.mjs";
+import { serveStudy, snapshot, studyProgress } from "../scripts/policy/live-study.mjs";
 import { cli } from "../scripts/policy.mjs";
 
 function pilot(prefix = "policy-test") {
@@ -67,16 +68,74 @@ test("study server shows matched pairs and towns without providing editing route
   progress({ type: "town", arm: "candidate", ...cell, hour: 2, hours: 6, world: null });
   const view = await read("town");
   assert.deepEqual([view.hour, view.data.name, view.data.pulls.length], [1, "study/town", 1]);
+  const pageRes = await fetch(url);
+  assert.equal(pageRes.status, 200);
+  assert.doesNotMatch(pageRes.headers.get("content-security-policy") ?? "", /script-src[^;]*unsafe-inline/);
+  const pageHtml = await pageRes.text();
+  assert.match(pageHtml, /id="summary-card"/);
+  assert.match(pageHtml, /id="tooltip"[^>]*role="tooltip"/);
+  assert.match(pageHtml, /\.city \.ccity-bar \{ display:none !important \}/);
+  assert.match(pageHtml, /<script type="module" src="\/live-study\.js"><\/script>/);
+  assert.doesNotMatch(pageHtml, /async function poll/);
+  const scriptRes = await fetch(new URL("live-study.js", url));
+  assert.equal(scriptRes.status, 200);
+  const scriptJs = await scriptRes.text();
+  assert.match(scriptJs, /navigationButtons: false/);
+  assert.doesNotMatch(scriptJs, /policy\.mjs run /);
   assert.equal((await fetch(new URL("status", url), { method: "POST" })).status, 405);
   assert.equal((await fetch(new URL("play.js", url))).status, 404);
   assert.equal((await fetch(new URL("engine/city.js", url))).status, 200);
   assert.equal(store.open(study.id).entries.length, 1);
+  study.record("validate", { version: 1, passed: false, errors: [{ code: "missing_seed" }] });
+  study.record("qualify", { version: 1, passed: false, failures: ["Exploratory results cannot qualify a model"], details: { exploratory: false } });
+  const sealed = await read("status");
+  assert.deepEqual(sealed.phases.find(p => p.operation === "validate"),
+    { phase: "V2", operation: "validate", state: "Rejected", passed: false, reasons: ["missing_seed"] });
+  assert.deepEqual(sealed.qualification,
+    { passed: false, failures: ["Exploratory results cannot qualify a model"], details: { exploratory: false } });
 });
 
 const design = validateDesign(pilot());
 const data = acquire(design, { engine: digest("test"), experiment: digest(design) });
 const split = splitDataset(data, design.split), sets = partition(data, split);
 const training = decisions(sets.training), validation = decisions(sets.validation);
+
+test("study mode replaces provisional epochs with the frozen fit and replays only a validation decision", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-fitting-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = registry(root), study = store.create(pilot());
+  const read = () => snapshot(store, study.id, root);
+  assert.equal(read().fit, null);
+  const progress = studyProgress(root, study.id, study.design.primary);
+  const updates = [];
+  await run(store, study, "train", { progress(step) {
+    progress(step);
+    if (!updates.length) updates.push(read().fit);
+  } });
+  const [first] = updates;
+  assert.equal(first.provisional, true);
+  assert.equal(first.history.length, 1);
+  assert.equal(read().fit.provisional, false);
+  const { winner } = await run(store, study, "tune", { progress });
+  const { fit, prediction } = read(), checkpoint = winner.best.checkpoint;
+  assert.equal(prediction, null);
+  assert.equal(fit.operation, "tune");
+  assert.equal(fit.bestEpoch, checkpoint.bestEpoch);
+  assert.equal(fit.history.length, checkpoint.history.length);
+  assert.equal(fit.history[fit.bestEpoch - 1].validationLoss, checkpoint.bestLoss);
+  const rows = decisions(partition(study.load("acquire"), study.load("split")).validation);
+  const row = rows.find(d => d.offers.length > 1 && inCohort(d, study.design.cohort));
+  const { ranking, applied } = predict(checkpoint.model, row, 1, study.design.cohort);
+  const sample = fit.history[fit.bestEpoch - 1].inference;
+  assert.ok(sample.offers.some(o => o.recorded));
+  for (const offer of sample.offers) {
+    const i = ranking[offer.rank - 1];
+    assert.deepEqual([offer.action, offer.target, offer.recorded, offer.adjustment],
+      [row.offers[i].action, row.offers[i].target, row.selected === i, applied[i] / QUANTUM]);
+  }
+  assert.doesNotMatch(JSON.stringify(fit), /"weights"|"features"/);
+  assert.match((await run(store, study, "model-card")).markdown, /SARAH/);
+});
 
 test("policy declarations resolve typed forward references and reproduce from the frozen V0 snapshot", async t => {
   const root = mkdtempSync(join(tmpdir(), "policy-catalog-"));
@@ -261,6 +320,77 @@ test("statistics use independent seed blocks, handle ties and missing exposure a
   assert.equal(reversed.regret, 2);
 });
 
+test("recursive descent refreshes the full gradient and carries same-batch differences across steps", () => {
+  // Identical centered inputs leave just the output bias. Different durations
+  // cancel in each gradient difference, so the exact iterate is known.
+  const row = training[0];
+  const rows = [0, 1, 2].map(hours => ({ ...row, selected: 0, offers: [row.offers[0]],
+    outcome: { status: "completed", time: row.time + 3600 * hours } }));
+  const config = { optimizer: "sarah", hidden: [], loss: "outcome", learningRate: .1, batchSize: 1, epochs: 2, decay: 0 };
+  const fit = train(rows, null, config, "recursive");
+  const target = -(Math.log(2) + Math.log(3)) / 3;
+  assert.ok(Math.abs(fit.model.weights[0] - target * (1 - .8 ** 6)) < 1e-12);
+  assert.equal(fit.gradientExamples, 14);
+  assert.ok(fit.history[1].trainingLoss < fit.history[0].trainingLoss);
+  assert.notDeepEqual(fit.model.weights, train(rows, null, { ...config, optimizer: "sgd" }, "recursive").model.weights);
+  assert.throws(() => train(rows, null, { ...config, optimizer: "unknown" }, "recursive"), /configuration/);
+  const weighted = rows.map((d, i) => ({ ...d, weight: i === 2 ? .5 : 1 }));
+  const full = train(weighted, null, { ...config, epochs: 1, batchSize: 3 }, "recursive");
+  assert.ok(Math.abs(full.model.weights[0] + .2 * (Math.log(2) + .5 * Math.log(3)) / 2.5) < 1e-12);
+});
+
+test("evolution registers distinct validation towns, bounded NPC genes and the full rollout budget", () => {
+  const d = template("hybrid", true);
+  const exposed = { ...d.seeds, evolution: d.seeds.simulation };
+  assert.throws(() => validateDesign({ ...d, seeds: exposed }), /seed reuse/);
+  assert.throws(() => validateDesign({ ...d, simulation: { ...d.simulation, budget: 300 } }), /exceed budget/);
+  d.training.evolution.preferences.review.push(5);
+  assert.throws(() => validateDesign(d), /configuration/);
+});
+
+test("goal attainment respects direction, family scope, missing evidence and guardrail margins", () => {
+  const plan = { primary: [{ metric: "reviews", direction: "max", minimum: 2, family: "manual" },
+    { metric: "cappedHours", direction: "min", minimum: 1 }], guardrails: [{ metric: "paid", direction: "min", margin: 1 }] };
+  const row = (family, reviews, cappedHours, paid) => ({ family, seed: "dev", population: 6,
+    metrics: { reviews, cappedHours, paid }, violations: [], exposed: true });
+  const base = [row("manual", 1, 4, 5), row("standard", 10, 3, 5)];
+  const score = (reviews, paid) => attainment(plan, base, [row("manual", reviews, 2, paid), row("standard", 0, 3, paid)]);
+  assert.deepEqual(score(3, 6).primary, [2, 1]);
+  assert.ok(byAttainment(score(3, 6), score(5, 7)) < 0);
+  assert.ok(byAttainment(score(3, 6), score(2, 6)) < 0);
+  assert.equal(score(null, 5), null);
+  assert.equal(attainment(plan, base, base.toReversed()), null);
+});
+
+test("evolution mutates earlier leaders and freezes a goal winner rather than the most accurate imitation", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-evolution-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const input = await cli(["experiment", "template", "hybrid", "--evolve"]);
+  const store = registry(root), study = store.create(input), d = study.design;
+  const result = await run(store, study, "tune", { progress: studyProgress(root, study.id, d.primary) });
+  const { attempts, evolution, winner, cost } = result;
+  assert.equal(study.last("evaluate"), undefined);
+  assert.equal(cost.towns, evolution.reference.length * (1 + d.training.configurations * d.seeds.training.length));
+  assert.deepEqual([...new Set(evolution.reference.map(r => r.seed))], d.seeds.evolution);
+  assert.equal(new Set(attempts.map(a => a.i)).size, d.training.configurations);
+  for (const trial of attempts) {
+    assert.deepEqual(trial.runs.map(r => [r.seed, r.family, r.population]), evolution.reference.map(r => [r.seed, r.family, r.population]));
+    if (!trial.round) continue;
+    const parent = attempts.find(a => a.i === trial.parent);
+    assert.ok(parent.round < trial.round);
+    const changes = Object.keys(parent.params.preferences).filter(k => parent.params.preferences[k] !== trial.params.preferences[k]);
+    assert.deepEqual(changes, trial.mutation === "network" ? [] : [trial.mutation]);
+  }
+  assert.ok(attempts.some(a => a.score > winner.best.score && a.fitness.met < winner.fitness.met));
+  assert.equal(winner.fitness.missed, 0);
+  assert.equal(winner.fitness.met, d.primary.length);
+  assert.deepEqual(winner.best.checkpoint.model.preferences, winner.config.preferences);
+  const status = snapshot(store, study.id, root);
+  assert.equal(status.evolution.generations.at(-1).leader, winner.i);
+  assert.deepEqual(status.fit.preferences, winner.config.preferences);
+  assert.equal(store.routing().serving, null);
+});
+
 test("selection uses only development groups, restores a reproducible checkpoint and reports every attempt", () => {
   const fit = train(training, validation, { epochs: 8, learningRate: .2, patience: 2 }, "fit");
   assert.equal(fit.bestLoss, Math.min(...fit.history.map(h => h.validationLoss)));
@@ -375,6 +505,9 @@ test("shadow, event-sourced counterfactual forks, authority bounds and applied-a
   assert.ok(failed.quarantined && failed.violations.length);
   assert.equal(failed.state, ordinary.state);
   assert.ok(Number.isFinite(infer(model, training[0].offers[0].features)));
+  const nonActionOnes = Array.from({ length: schema.features.length }, (_, i) => i < actions.length ? 0 : 1);
+  assert.equal(preference({ preferences: { [actions[0]]: 4 } }, nonActionOnes), 0);
+  assert.equal(preference({ preferences: { [actions[1]]: -2 } }, nonActionOnes.with(1, 1)), -.5);
   assert.equal(ordinary.metrics.exposure, 0);
   assert.equal(ordinary.metrics.escapesPer100, null);
   const empty = simulate(scenario("empty", "empty", 0, 0), { horizons, policy: model });

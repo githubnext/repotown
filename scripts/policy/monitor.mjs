@@ -150,7 +150,7 @@ function priorities(runs, model, cohort) {
     if (x.some(v => Math.abs(v) > 3)) reasons.push("out-of-distribution");
     if (d.outcome && d.outcome.time - d.time > 24 * 3600 || offer.features[index.forecast] > 100) reasons.push("high-consequence");
     if (model.loss === "outcome" && d.outcome?.status === "completed" &&
-        Math.abs(forward(model, x).raw + Math.log1p((d.outcome.time - d.time) / 3600)) > .5) reasons.push("prediction-error");
+        Math.abs(forward(model, x, offer.features).raw + Math.log1p((d.outcome.time - d.time) / 3600)) > .5) reasons.push("prediction-error");
     if (reasons.length) points.push({ id: d.id, family: d.family, personality: d.personality, action: d.action, reasons, branchable: d.offers.length > 1 });
   }
   return points.sort((a, b) => b.reasons.length - a.reasons.length);

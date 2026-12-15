@@ -14,7 +14,7 @@ export const phases = [
 const invariants = ["eligibility", "claims", "payroll", "approvals", "no-mutation", "no-leakage", "finite", "bounded", "replay"];
 const baselines = ["utility", "random", "contextual", "linear", "tiny"];
 
-export function template(prefix = "pilot") {
+export function template(prefix = "pilot", evolve = false) {
   const seeds = (name, n) => Array.from({ length: n }, (_, i) => `${prefix}-${name}-${i}`);
   const { catalog: _catalog, conditions: _conditions, ...editable } = resolveContributions({
     version: 1, kind: "exploratory", hypothesis: "Context-sensitive offer ranking reduces time waiting for a first review.",
@@ -25,7 +25,7 @@ export function template(prefix = "pilot") {
     guardrails: ["action-mix", "balance", "escapes"],
     invariants: [...invariants], baselines: [...baselines], comparisons: ["utility", "contextual", "linear", "tiny"],
     architectures: ["small", "medium"], workloads: ["standard", "manual"], populations: [6, 10],
-    training: { base: { loss: "choice" }, search: "grid", grid: { learningRate: [.01, .04] }, configurations: 4,
+    training: { base: { loss: "choice", optimizer: "sarah" }, search: "grid", grid: { learningRate: [.01, .04] }, configurations: 4,
       epochs: 6, folds: 2, fractions: [.01, .05, .1, .25, .5, .75, 1], objective: "agreement" },
     simulation: { budget: 500, warmup: 0, horizons: [6, 24, 48], miningPairs: 2, challengeRounds: 2, auditEvery: 1 },
     split: { method: "random", fractions: [.6, .2, .2] },
@@ -38,6 +38,11 @@ export function template(prefix = "pilot") {
       shadowDecisions: 10, saturation: .25, latencyMs: 10, bytes: 1e6,
       drift: "persistent" },
   });
+  if (evolve) {
+    Object.assign(editable.training, { search: "evolution", configurations: 6,
+      evolution: { population: 2, preferences: { review: [0, 2, 4], repair: [-2, 0, 2], delegate: [-2, 0, 2] } } });
+    editable.seeds.evolution = seeds("evolution", 2);
+  }
   return editable;
 }
 
@@ -80,8 +85,9 @@ export function validateDesign(input, extension = null) {
   requireValue(unique([...d.primary, ...d.guardrails].map(p => `${p.family ?? "*"}:${p.metric}`)) &&
     d.primary.some(p => !["throughput", "merges", "reviews"].includes(p.metric)), "predeclare distinct metrics and a non-productivity objective");
   const { seeds, training, simulation, thresholds: t } = d;
+  const evolve = training?.search === "evolution";
   const all = [];
-  for (const key of ["data", "training", "simulation", "stress", "shadow", "monitor", "mining"]) {
+  for (const key of ["data", "training", "simulation", "stress", "shadow", "monitor", "mining", ...evolve ? ["evolution"] : []]) {
     requireValue(unique(seeds?.[key]) && seeds[key].every(text), `distinct ${key} seeds required`);
     all.push(...seeds[key]);
   }
@@ -101,8 +107,11 @@ export function validateDesign(input, extension = null) {
   requireValue(d.split && ["random", "chronological"].includes(d.split.method) && d.split.fractions?.length === 3 &&
     d.split.fractions.every(positive) && Math.abs(d.split.fractions.reduce((a, b) => a + b) - 1) < 1e-8, "invalid development partition");
   requireValue(count(training?.epochs) && count(training.configurations) && count(training.folds) && training.folds >= 2 &&
-    ["grid", "random", "halving"].includes(training.search) && ["agreement", "mae", "ndcg"].includes(training.objective) &&
+    ["grid", "random", "halving", "evolution"].includes(training.search) && ["agreement", "mae", "ndcg"].includes(training.objective) &&
     increasing(training.fractions) && training.fractions.every(positive) && training.fractions.at(-1) === 1, "invalid training plan");
+  requireValue(evolve ? count(training.evolution?.population) && training.evolution.population >= 2 &&
+    training.configurations > training.evolution.population && training.configurations % training.evolution.population === 0 &&
+    !training.base?.preferences && !training.grid?.preferences : !training.evolution && !seeds.evolution, "invalid evolution plan");
   for (const hidden of d.architectures) configuration({ ...training.base, hidden, epochs: training.epochs });
   for (const params of configurations(d)) configuration(params);
   requireValue(count(simulation?.budget) && increasing(simulation.horizons) && simulation.horizons.every(h => positive(h) && Number.isInteger(h * 4)) &&
@@ -111,7 +120,8 @@ export function validateDesign(input, extension = null) {
   const runs = seeds.simulation.length * d.populations.length * d.workloads.length;
   const planned = seeds.data.length + (d.mining?.length ?? 0) + runs * (expected.length + d.authority.length + 2 * simulation.challengeRounds) +
     seeds.stress.length * Object.keys(stressors).length * 2 + seeds.shadow.length * 2 + seeds.monitor.length * (d.authority.length - 1) +
-    simulation.miningPairs * 2 + 6;
+    simulation.miningPairs * 2 + 6 + (evolve ? seeds.evolution.length * d.workloads.length * d.populations.length *
+      (1 + training.configurations * seeds.training.length) : 0);
   requireValue(planned <= simulation.budget, `planned ${planned} runs exceed budget`);
   requireValue(t && count(t.minRuns) && t.minRuns >= 2 && positive(t.alpha) && t.alpha <= .1 && positive(t.power) && t.power > .5 && t.power < 1 &&
     [t.validationScore, t.testScore].every(score => Number.isFinite(score) && (training.objective === "mae" ? score <= 0 : score >= 0 && score <= 1)) &&

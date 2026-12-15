@@ -19,7 +19,7 @@ export default [
     languageOptions: { globals: globals.nodeBuiltin },
   },
   {
-    files: ["src/engine/**/*.js", "public/**/*.js", "test/fixtures/*.js", "test/*.browser.test.mjs",
+    files: ["src/engine/**/*.js", "scripts/**/*.js", "public/**/*.js", "test/fixtures/*.js", "test/*.browser.test.mjs",
       "test/{diagnose,dictation}.test.mjs", "test/{analytics,dashboard-town,ui}.bench.mjs", "test/clover-lab.mjs"],
     languageOptions: { globals: globals.browser },
   },
