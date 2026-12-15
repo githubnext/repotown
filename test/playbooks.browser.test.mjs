@@ -88,6 +88,26 @@ cityTest("NPC slash commands run locally without operator privileges or player i
     "<NPC: You> /plan build something", "<Clover> That command is unavailable to NPCs."]]);
 });
 
+cityTest("chat maintenance commands clear the local conversation", async ({ navigate, evaluate }) => {
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: rows }))}`);
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer;
+    const input = v.el.querySelector(".clover-console input");
+    const log = v.el.querySelector(".clover-log");
+    input.value = "hello";
+    input.form.requestSubmit();
+    input.value = "/clear";
+    input.form.requestSubmit();
+    const cleared = log.childElementCount;
+    input.value = "/clear extra";
+    input.form.requestSubmit();
+    const usage = log.lastElementChild?.textContent;
+    input.value = "/clear";
+    input.form.requestSubmit();
+    return [cleared, usage, log.childElementCount];
+  }), [0, "<Clover> Usage: /clear", 0]);
+});
+
 cityTest("the local operator can override production weather and restore automatic weather", async ({ navigate, evaluate }) => {
   const data = { ...rows, deployments: [{ id: "prod", status: "success" }] };
   const game = { production: { baseline: 0 } };

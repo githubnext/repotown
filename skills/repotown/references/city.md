@@ -500,6 +500,9 @@ has operator privileges (level 4). In a local production simulation, use
 and `/weather auto` to return control to the simulation. NPC commands never
 reach Copilot, local model downloads or checkout skills.
 
+Use `/clear` to clear the Clover conversation log and start a fresh local chat
+session. The command accepts no arguments.
+
 Use `/levels` or `/levels agent-` to browse campaign goals and prerequisites.
 Use `/level` for your current attempt or `/level agent-context` to see a
 specific brief, TownByte revision names, review criteria and practice path.
