@@ -53,16 +53,17 @@ test("goal cards only accept host actions at the top level of the HUD", () => {
   ]) assert.throws(() => check(spec), TypeError);
 });
 
-test("ticker widgets require a top-level HUD contribution with a label and value", () => {
-  const ticker = { type: "ticker", label: "Advisor", value: { field: "eventText" }, visible: { field: "eventText" } };
+test("ticker widgets require a top-level HUD contribution with a value and allow an optional label", () => {
+  const ticker = { type: "ticker", value: { field: "eventText" }, visible: { field: "eventText" } };
   const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }), new Set());
   check(ticker);
+  check({ ...ticker, label: "Activity" });
   check({ ...ticker, value: { when: { field: "eventTime" }, then: "{eventTime}: {eventText}", else: "{eventText}" } });
   for (const point of ["alerts", "inspector.sections", "session.context"]) {
     assert.throws(() => check(ticker, point), TypeError);
   }
   for (const spec of [
-    { type: "ticker", value: "Missing label" }, { type: "ticker", label: "Missing value" },
+    { type: "ticker", label: "Missing value" },
     { ...ticker, command: "camera.fit" }, { ...ticker, icon: "zap" },
     { type: "row", children: [ticker] },
   ]) assert.throws(() => check(spec), TypeError);

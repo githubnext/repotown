@@ -565,7 +565,7 @@
         { "properties": { "type": { "const": "button" } }, "required": ["command"] },
         { "properties": { "type": { "const": "minimap" }, "command": { "const": "minimap.toggle" } }, "required": ["command", "label", "title"] },
         { "properties": { "type": { "const": "legend" } }, "required": ["label"] },
-        { "properties": { "type": { "const": "ticker" }, "icon": false }, "required": ["label", "value"] },
+        { "properties": { "type": { "const": "ticker" }, "icon": false }, "required": ["value"] },
         { "properties": { "type": { "const": "goal" }, "command": { "const": "goal" }, "icon": false }, "required": ["label"] },
         { "properties": { "type": { "const": "progress" }, "label": { "$ref": "#/definitions/accessibleValue" } }, "required": ["value", "max", "label"] },
         { "properties": { "type": { "const": "chart" }, "label": { "$ref": "#/definitions/accessibleValue" } }, "required": ["series", "label"] },

@@ -849,18 +849,18 @@ cityTest("notification recipes preview locally and filter future alerts only aft
   await evaluate(({ v }) => v.destroy());
 });
 
-cityTest("Advisor is a declarative footer ticker with host-local, configurable event bindings", async ({ evaluate }) => {
+cityTest("Ticker extensions render events; the bundled HUD has no default ticker", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, Worker, RepoTown }) => {
     const v = town.viewer, messages = [], post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function(...args) { messages.push(JSON.stringify(args[0])); return post.apply(this, args); };
     try {
-      const read = el => [el.firstElementChild.textContent, el.lastChild.textContent];
+      const read = el => [el.querySelector("b")?.textContent ?? "", el.lastChild.textContent];
       const update = async events => {
         v.update({ name: "sample/clock", host: false, events });
         await v.ui.ready;
       };
       await update([{ text: "Older event" }, { text: "Private event <b>text</b>", time: "12:10" }]);
-      const advisor = v.el.querySelector(".ccity-ticker"), base = read(advisor);
+      const noDefault = !v.el.querySelector(".ccity-ticker");
       const manifest = label => ({ version: 1, id: "sample.ticker", contributes: [{
         id: "activity", point: "hud.widgets", widget: {
           type: "ticker", label, value: { template: "{eventText} at {eventTime}" },
@@ -870,34 +870,33 @@ cityTest("Advisor is a declarative footer ticker with host-local, configurable e
       const ext = v.ui.install(manifest("Activity"));
       await v.ui.ready;
       const nodes = [...v.el.querySelectorAll(".ccity-foot > .ccity-ticker")];
-      const configured = read(nodes[1]);
+      const ticker = nodes[0], configured = read(ticker);
       ext.reload(manifest("Updates"));
       await v.ui.ready;
-      const reloaded = read([...v.el.querySelectorAll(".ccity-ticker")][1]);
-      const retained = advisor === v.el.querySelector(".ccity-ticker");
-      const safe = advisor.querySelectorAll("b").length === 1 && nodes[1].querySelectorAll("b").length === 1;
+      const updatedTicker = v.el.querySelector(".ccity-ticker");
+      const reloaded = read(updatedTicker);
+      const safe = updatedTicker.querySelectorAll("b").length === 1 && updatedTicker.querySelector("b").textContent === "Updates" &&
+        updatedTicker.lastChild.textContent === "Private event <b>text</b> at 12:10";
       await update([{ text: "Untimed event" }]);
-      const untimed = read(v.el.querySelector(".ccity-ticker"));
-      const hidden = v.el.querySelectorAll(".ccity-ticker").length === 1;
+      const hidden = !v.el.querySelector(".ccity-ticker");
       ext.dispose();
       await v.ui.ready;
       await update([]);
       const empty = !v.el.querySelector(".ccity-ticker");
       await update([{ text: "Back again", time: "12:11" }]);
-      const restored = advisor === v.el.querySelector(".ccity-ticker") && v.el.querySelectorAll(".ccity-ticker").length === 1;
-      const contribution = RepoTown.query("town", { what: "ui", match: "advisor" }).contributions.items
-        .find(c => c.id === "advisor");
-      return { base, configured, reloaded, retained, safe, untimed, hidden, empty, restored,
-        registered: contribution.point === "hud.widgets" && contribution.visible,
+      const absentAfterDisposal = !v.el.querySelector(".ccity-ticker");
+      const defaultContribution = RepoTown.query("town", { what: "ui", match: "advisor" }).contributions.items
+        .some(c => c.id === "advisor");
+      return { noDefault, configured, reloaded, safe, hidden, empty, absentAfterDisposal,
+        defaultContribution,
         private: !messages.some(m => /Private event|12:10|Untimed event|Back again|12:11/.test(m)) };
     } finally { Worker.prototype.postMessage = post; }
   });
   assert.deepEqual(result, {
-    base: ["Advisor", "12:10 \u00b7 Private event <b>text</b>"],
+    noDefault: true,
     configured: ["Activity", "Private event <b>text</b> at 12:10"],
-    reloaded: ["Updates", "Private event <b>text</b> at 12:10"], retained: true, safe: true,
-    untimed: ["Advisor", "Untimed event"], hidden: true, empty: true, restored: true,
-    registered: true, private: true,
+    reloaded: ["Updates", "Private event <b>text</b> at 12:10"], safe: true,
+    hidden: true, empty: true, absentAfterDisposal: true, defaultContribution: false, private: true,
   });
 });
 
@@ -937,26 +936,6 @@ cityTest("trend counters record distinct values and reveal an accessible chart o
     chartHeight: "42px",
     described: true, focusedVisible: true, blurredHidden: true,
   });
-});
-
-cityTest("Advisor keeps its event rotation and reduced-motion behavior after configuration", async ({ evaluate, navigate, send }) => {
-  const config = encodeURIComponent(JSON.stringify({
-    data: { name: "sample/clock", host: false, events: [{ text: "First" }, { text: "Latest", time: "12:10" }] },
-    game: "stroll",
-  }));
-  for (const motion of ["no-preference", "reduce"]) {
-    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
-    await navigate(`?config=${config}&cityTime`);
-    const result = await evaluate(async ({ town, document, RepoTown }) => {
-      await town.viewer.ui.ready;
-      const text = () => document.querySelector(".ccity-ticker").textContent;
-      const latest = text();
-      RepoTown.advanceTime("town", { wall: 7 });
-      await town.viewer.ui.ready;
-      return [latest, text()];
-    });
-    assert.deepEqual(result, ["Advisor12:10 \u00b7 Latest", motion === "reduce" ? "Advisor12:10 \u00b7 Latest" : "AdvisorFirst"]);
-  }
 });
 
 cityTest("islands sharing a canvas resolve tile overrides per viewer, even with identical entity IDs", async ({ evaluate }) => {
