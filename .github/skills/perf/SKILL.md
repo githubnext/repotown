@@ -59,6 +59,9 @@ compare them directly to the continuous-write scenario. All repositories
 stay resident together. Watch `peakRssKiB` (whole-process high-water mark)
 before increasing the workload. The largest case can take several minutes.
 
+For long-run stability and pacing without clients, add `--days`. See the
+[RepoTown skill](../../../skills/repotown/SKILL.md#before-editing-the-engine).
+
 ## Profile NPC work over a month
 
 ```sh
