@@ -888,6 +888,32 @@ protocol, threat model, normative controls and conformance checks.
 
 ## Shared multiplayer
 
+### Multiple screens
+
+For a Node-hosted world, open the same `play:` or `join:` link **including
+its fragment** in each window. Each window gets its own client, camera and
+selection. The address bar no longer contains the token after joining.
+
+Without a multiplayer server, open `/?screens=wall` in multiple windows
+of the same browser profile on the same origin (HTTPS or localhost).
+Use another name for a separate world. The first window holds a Web Lock
+and runs the simulation. All windows, including that one, use separate
+City clients over BroadcastChannel. The host's `config.data` and `config.game`
+initialize the town; `config.view` stays local to each screen. Ordinary
+pages without `screens` remain independent. This mode is for synthetic
+towns, not live repositories, campaigns, or room sessions.
+
+If the host exits, the next window starts a new simulation from its last
+confirmed repository rows. The clock and NPCs restart; in-flight edits
+may be lost. Closing every window discards the world. Use Node when the
+simulation must continue uninterrupted. A multiplayer page always uses
+Node, never a browser fallback after an unsuccessful join.
+
+Embeds can call `await RepoTown.joinScreens({ name, data, game })` and
+mount `session.client` as `world`. Call `session.close()` on teardown.
+
+### Node host
+
 Run `node src/runtime/serve.mjs --multiplayer` to play one city with friends. It
 does not need a room, presenter or phone page. The server runs the
 [authoritative simulation](#server-and-clients) in Node. Every browser is an

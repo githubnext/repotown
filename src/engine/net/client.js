@@ -33,7 +33,8 @@ const now = () => (typeof performance !== "undefined" ? performance.now() : Date
 function connect(endpoint, options = {}) {
   endpoint = portEndpoint(endpoint);
   const id = options.id ?? `c${Math.random().toString(36).slice(2, 12)}`, clock = options.clock ?? now;
-  const ch = channel(endpoint), rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
+  const rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
+  let ch = channel(endpoint);
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
   let features = defineFeatures(), production = null, episodes = null, renderedAt = null, replay = false;
@@ -144,8 +145,13 @@ function connect(endpoint, options = {}) {
     for (const e of d.events || []) notify(e.type, Object.freeze(e));
   }
 
-  const watching = ch.call(`/${SERVICE}/Watch`, { clientId: id }, { onMessage: onDelta });
-  watching.then(() => fail(new CityError(Code.UNAVAILABLE, "RepoTown: the server ended the stream")), fail);
+  function watch() {
+    const stream = ch.call(`/${SERVICE}/Watch`, { clientId: id }, { onMessage: onDelta });
+    const ended = err => { if (stream === watching) fail(err); };
+    stream.then(() => ended(new CityError(Code.UNAVAILABLE, "RepoTown: the server ended the stream")), ended);
+    return stream;
+  }
+  let watching = watch();
   function fail(err) {
     if (closed) return;
     closed = err;
@@ -252,6 +258,18 @@ function connect(endpoint, options = {}) {
     },
   };
   bindTownByteChannel(client, ch);
+  // A replacement browser authority starts a fresh revision stream. Never promote
+  // predicted rows or replay outstanding calls against the new server.
+  options.onRestart?.(() => clone(dataOf(Array.from(rows, ([key, row]) => [key, row.value]))), next => {
+    if (closed) return;
+    ch.close();
+    endpoint = portEndpoint(next);
+    pending = [];
+    ack = 0;
+    ch = channel(endpoint);
+    bindTownByteChannel(client, ch);
+    watching = watch();
+  });
   return client;
 }
 
