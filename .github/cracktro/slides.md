@@ -1672,13 +1672,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 45.5
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 1, voice 2, memorability 2
-fingerprint: e4f2ac67cfcd
+total: 80.3
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: 00e5f49d24e5
 rubric: 1
 ranked: 2026-12-15
-why: The sequence lands on a filter with no visible effect; JSON replaces the counter and alert.
-fix: “Fix the last red check and watch the alert disappear” — compare before and after at the same town position.
+why: The before/after pair lands the action title cleanly, but in full motion the right half is an empty unloaded town panel and the middle step (Open its search) changes nothing visible, so the peak happens in a dashed mock rather than the town's real HUD.
+fix: Apply the slide-patterns before/after archetype in the town itself: auto-mount the embedded town (or show a static capture of its HUD) so the live alert badge sits in the right panel and vanishes in place at the Fix step, and make Open its search visibly highlight PR #12 in the list; title: "Fix PR #12's red check and the HUD alert clears itself".
 
 ### Map layers expose what's holding up v2.0 {#ext-map}
 
