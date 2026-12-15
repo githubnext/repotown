@@ -25,7 +25,7 @@ export default [
   },
   { files: ["public/engine/debug.js"], languageOptions: { globals: { process: "readonly" } } },
   {
-    files: ["src/room/phone/page.mjs"],
+    files: ["src/room/phone/page.mjs", "scripts/policy/live-study.mjs"],
     languageOptions: { globals: globals.browser },
   },
 ];

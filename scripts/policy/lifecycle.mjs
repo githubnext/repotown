@@ -283,7 +283,7 @@ export async function run(store, study, operation, options = {}) {
     if (op === "train" && !study.load("baselines").passed) throw new Error("Missing comparable baseline evidence");
     if (["tune", "model-card"].includes(op) && !study.load("train").model) throw new Error("No valid training checkpoint");
     if (op === "model-card") return compute(store, study, op, []);
-    if (op === "evaluate" && (!study.model || study.design.kind === "confirmatory" && !study.load("tune").passed))
+    if (op === "evaluate" && (!study.model || (study.design.kind === "confirmatory" || study.design.training.search === "spsa") && !study.load("tune").passed))
       throw new Error("Independent test requires frozen, eligible selection");
     const timings = [];
     const serving = route?.serving?.experiment === study.id;

@@ -27,6 +27,23 @@ Item details show incoming and outgoing flow counts without drawing routes on th
 Designers working on the engine can start with the [design guide](design.md).
 See [GitHub branding](branding.md) before changing how the game looks.
 
+## Section index
+
+| Heading | Purpose |
+|---|---|
+| [Standalone play](#standalone-play) | Local startup, controls, recipes, Clover and campaign levels |
+| [Hosted GitHub App sign-in](#hosted-github-app-sign-in) / [Shared multiplayer](#shared-multiplayer) | Hosted access and room play |
+| [Loading](#loading) / [Data](#data) | Embed the engine and shape the repository data it consumes |
+| [GitHub references](#github-references) / [Agentic workflows](#agentic-workflows) | Entity references and simulation of workflow runs |
+| [Sound](#sound) / [Theme](#theme) | Presentation settings and theme API |
+| [API](#api) | Viewer controls, events, queries and extension hooks |
+| [Debugging](#debugging) | [Screenshot framing](#screenshot-framing), [WebMCP](#webmcp-and-agent-access), [paired playtests](#paired-playtests) and [time travel](#time-travel) |
+| [Engine](#engine) / [Maps](#maps) | Simulation internals and town layout |
+| [Games and NPC scripts](#games-and-npc-scripts) / [NPC playbooks](#npc-playbooks) | Scenario rules, scripts and assignments |
+| [Server and clients](#server-and-clients) / [Presenter-only Copilot cloud tasks](#presenter-only-copilot-cloud-tasks) | Replication and presenter handoffs |
+| [For real mode](#for-real-mode) / [Repo picker](#repo-picker) | Live GitHub operations and selecting repositories |
+| [History playlists](#history-playlists) / [Source layout](#source-layout) | Mine and replay history; find engine source files |
+
 ## Standalone play
 
 Run `npm start` from a source checkout or `node src/runtime/serve.mjs` from an unpacked
@@ -3166,6 +3183,11 @@ RepoTown.query("town", { what: "actions", match: "pull" });
 town.viewer.guide("entity:fix"); // Select and centre the pull.
 town.viewer.inspect("#2");      // Inspect, then use Close or closeInspector().
 ```
+
+For CLI replay, run `node src/runtime/diagnose.mjs session --preview URL --port 0`
+against the printed loopback preview URL. Both agents can send requests to
+the printed `session:` URL; the observer should use only `query`. Run
+`node src/runtime/diagnose.mjs session --help` for the request formats.
 
 The observer uses only `repotown_city_query` or `RepoTown.query`:
 

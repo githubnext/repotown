@@ -41,6 +41,82 @@ node scripts/policy.mjs qualify "$ID" --full
 node scripts/policy.mjs model-card "$ID" --human
 ```
 
+### Run an optimization campaign
+
+Use `--campaign` instead of `--evolve` for continuous hyperparameter search.
+For a single unattended run, review the generated design, then run:
+
+```sh
+node scripts/policy.mjs experiment template review-campaign --campaign > /tmp/review-campaign.json
+node scripts/policy.mjs campaign /tmp/review-campaign.json
+```
+
+To **watch live**, register the JSON first with `experiment create`, start
+`serve ID` as described [below](#watch-a-study-live), then run `campaign ID`
+in another terminal. Use the same registry throughout. The dashboard tracks
+the current probe, development runs and every step's leading settings,
+goals and guardrail misses. `campaign ID --full`
+includes all attempts. Repeating the command reuses sealed phases; an
+interrupted, unsealed tuning phase restarts deterministically. The live files
+are never inputs to selection.
+
+`training.search: "spsa"` fixes one architecture. For each parameter to tune
+(`learningRate`, `clip`, `decay`, `maximum`), supply a positive increasing
+`[low, high]` in `training.grid`, not also in `training.base`. The remaining
+settings are fixed. Set `training.configurations` to one plus three per
+step (13 for four steps). Budget the shared utility reference and every
+possible configuration times every training seed for each workload,
+population and `seeds.evolution` development seed. Each distinct point trains
+from scratch; repeated points reuse their measurements.
+
+The first trial is the geometric midpoint. Because the simulator ranks
+quantized decisions, its outcomes cannot be backpropagated directly.
+[SPSA](https://doi.org/10.1109/9.119632) estimates a gradient from two
+opposite seeded perturbations in normalized log space, using identical
+training seeds and towns. [Adam](https://arxiv.org/abs/1412.6980) uses
+bias-corrected moments to propose a bounded update, which is also evaluated.
+Incomplete probe pairs skip the update, never imputing a missing outcome.
+The descent loss penalizes ineligibility and guardrail misses and rewards
+bounded worst and mean goal progress plus a smaller validation score term.
+The final choice prioritizes eligible fits, then [goal attainment](#evolve-npc-preferences-against-simulated-goals),
+not the last update or the lowest probe loss.
+
+Failed selection stops before the independent test. Otherwise `campaign`
+freezes one winner and runs the normal `qualify` chain exactly once, without
+feeding any independent evidence back into optimization. `passed` and the
+exit status reflect qualification, **not** loop completion. A completed pilot
+returns a failed qualification by design. There is no automatic activation.
+
+### Compare campaigns on a development panel
+
+For an agent-guided hill climb, follow `.github/skills/campaign-climb/SKILL.md`
+in the source checkout. Register one unused exploratory `--campaign` design
+as a panel, then register distinct trial recipes with fresh seed prefixes.
+`node scripts/policy.mjs climb PANEL_ID TRIAL1_ID TRIAL2_ID` runs each
+campaign through `tune` only and scores its frozen checkpoint against utility
+on the panel's `seeds.evolution`. Supply the full ordered trial list on
+each call. Already sealed fits are reused; panel scores are recomputed.
+Budget one reference plus one run per eligible trial for each panel seed,
+workload and population per call. Keep the panel at registration only.
+
+Change the architecture, base training settings or continuous search bounds,
+not the objective, authority, thresholds or budgets. The panel may have more
+development seeds than the trials. `history` reports each trial's own
+validation result and costs, shared-panel improvements and rejections,
+incumbent and consecutive misses. `winner` is null if nothing is eligible.
+The winner is a development choice, not a deployment decision. Freeze it,
+then run `campaign WINNER_ID` once. Never return a tested trial to the climb.
+
+Start `node scripts/policy.mjs serve PANEL_ID` once to follow the active
+campaign, then the latest one. **Campaign history** persists beside the
+registry across page reloads and server restarts. Append trials in order;
+do not drop, reorder or share a trial between panels. Pass `--reason TEXT`
+to `climb` to record the newest proposal, including its parent or restart.
+Expand an entry for settings, validation, costs and guardrail changes. Select
+its link to pin the entire study, including every SPSA step. Return to `/`
+on the panel server to follow new campaigns. Serving an individual trial
+also shows its panel history. This observer data is not qualification evidence.
+
 The template is **exploratory**. Expect qualification to fail even if the
 scores look good. For confirmation generate a new template with a fresh seed
 prefix, set `kind` to `confirmatory` and `prior` to the exploratory experiment
