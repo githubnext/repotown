@@ -6,9 +6,9 @@ import { architecture } from "../src/engine/render/architecture.js";
 import { STRUCTURES, EFFECTS, airportFlight, dependencyVoyage, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { LOT_SCENES, lotSceneOf, drawFreeLot, drawDistrictLot } from "../src/engine/render/lots.js";
-import { KINDS } from "../src/engine/catalog.js";
+import { ENGINES, KINDS } from "../src/engine/catalog.js";
 import hud from "../src/engine/ui/hud.json" with { type: "json" };
-import { signOf } from "../src/engine/render/atlas.js";
+import { ATLAS_SLOTS, signOf } from "../src/engine/render/atlas.js";
 import { AIRPORT, heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 import { expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget } from "../src/engine/islands.js";
 import { visibleTowns } from "../src/engine/render/islands.js";
@@ -24,6 +24,17 @@ const state = (extra = {}) => ({
   flows: [{ from: "i3", to: "a1" }, { from: "a1", to: "p1", active: false }],
   events: [{ time: "09:12", text: "CI failed on p1" }],
   ...extra,
+});
+
+test("workflow factories show their configured engine mark alongside the status badge", () => {
+  const model = C.normalize({ agents: ENGINES.map(engine => ({ id: engine, engine, status: "idle" })) });
+  for (const engine of ENGINES) {
+    const marks = [];
+    const ctx = { solid: buffer(), c: rgb => [...rgb, 1, 0], stateColor: () => [0, 0, 0],
+      sprite: slot => marks.push(ATLAS_SLOTS[slot]), basis: { right: [1, 0, 0] }, still: true };
+    EFFECTS.agent(ctx, model.byId.get(engine), { x: 0, z: 0 }, 0);
+    assert.deepEqual(marks.slice(0, 2), [engine, "agent:idle"]);
+  }
 });
 
 test("TownByte snapshots preserve distinct main and PR source without truncation or ambiguity", () => {

@@ -1,7 +1,7 @@
 // Building kinds as data-driven "prefabs": each kind registers a static mesh builder (STRUCTURES) and an optional
 // per-frame animation (EFFECTS). The viewer looks a kind up here, so new building types plug in without touching it.
 import { hash } from "../util.js";
-import { ENGINES, TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES, SEVERITIES } from "../catalog.js";
+import { TRIGGERS, OUTPUTS, MAX_MEMORY, MAX_MEMORY_FILES, SEVERITIES } from "../catalog.js";
 import { DEFAULT_WORKFLOW } from "../workflow.js";
 import { LOBBY } from "../model.js";
 import { architecture, dome, sphere } from "./architecture.js";
@@ -854,7 +854,7 @@ const EFFECTS = {
       }
     }
     const bob = still ? 0 : Math.sin(time * 2 + seed * 6) * 0.04;
-    sprite(2 + ENGINES.indexOf(e.engine), x, 1.32 + bob, z, 0.2, t0);
+    sprite(ATLAS_SLOTS.indexOf(e.engine), x, 1.32 + bob, z, 0.2, t0);
     // The engine mark carries the factory's identity; a small Octicon badge beside it carries its status.
     sprite(ATLAS_SLOTS.indexOf(signOf(e)), x + b.right[0] * 0.2, 1.2 + bob, z + b.right[2] * 0.2, 0.1, t0);
     // WHEN and THEN badges: the trigger over its intake, each safe output over its dock.
