@@ -246,6 +246,7 @@ function createWorld(state, gameInput, options = {}) {
         return signal(() => !!test());
       },
       // Developer actions on pull request floors (see workflow.js): the NPC's avatar is the producer of its work.
+      ...("perform" in workflows && { perform: (action, target, intent, text) => workflows.perform(n.person, action, target, intent, text) }),
       approve: ref => workflows.review(idOf(ref), "approved", n.person.label),
       requestChanges: ref => workflows.review(idOf(ref), "changes", n.person.label),
       repair: ref => workflows.repair(idOf(ref), n.person.avatar, n.person.label),

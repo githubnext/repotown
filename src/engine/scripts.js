@@ -234,16 +234,16 @@ const greeter = {
   on: { wave(_npc, e, api) { api.say(`hi ${String(e.client ?? "there").slice(0, 40)}`); } },
 };
 
-// Shadow offers explain a recorded action without claiming a job or writing a second outcome.
+// Evaluate the offer on the pre-event town. A nudge changes priority, not
+// query eligibility, and a failed attempt never blocks the historical log.
 export const replay = {
   init(_npc, api) { api.place(HALL); },
   on: {
-    "replay:activity"(npc, { actor, target, action, text }, api) {
-      if (actor !== npc.id || !api.world.replay) return;
-      const item = api.get(target);
-      const work = ACTION_TARGETS[action] === "hall" ? HALL : action === "code" && item?.closes || target;
+    "replay:nudge"(npc, { actor, target, action, text, intent }, api) {
+      if (actor !== npc.id) return;
+      const work = ACTION_TARGETS[action] === "hall" ? HALL : action === "code" ? intent?.closes : target;
       let best;
-      if (action) for (const book of STARTERS) {
+      if (work && ACTION_TARGETS[action]) for (const book of STARTERS) {
         for (const rule of materialize(book, api.world.model).rules) {
           if (!rule.targets.has(work) || threshold(rule)) continue;
           const score = rule.priority + (rule.action.id === action ? 20 : 0);
@@ -251,10 +251,18 @@ export const replay = {
         }
       }
       npc.memory.playbook = best?.action === action ? best.book : null;
-      const destination = npc.memory.playbook ? work : target;
-      api.emit("replay:choice", { target, destination, playbook: npc.memory.playbook });
+      const destination = npc.memory.playbook && action !== "chat" ? work : target;
+      const chosen = npc.memory.playbook ? best.action : ["ready", "merge"].includes(action) ? action : null;
+      api.emit("replay:choice", { target, destination, playbook: npc.memory.playbook, action: chosen });
+      const applied = !!chosen && !!api.perform(chosen, target, intent, text);
+      api.emit("replay:attempt", { target, action, applied, playbook: npc.memory.playbook });
       api.say(npc.memory.playbook ? `${npc.memory.playbook}: ${text}` : text);
       api.walkTo(api.lot(destination) ? destination : HALL);
+    },
+    "replay:activity"(npc, { actor, target, action, text }, api) {
+      if (actor !== npc.id || action) return;
+      api.say(text);
+      api.walkTo(api.lot(target) ? target : HALL);
     },
   },
 };

@@ -227,11 +227,11 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
           break;
         case "merged": continue; // Use merged_at and merged_by, even if the timeline also reports a close.
         case "reopened": patch = { state: "open", closeReason: null }; break;
-        case "ready_for_review": patch = { state: "open" }; action = "review"; break;
+        case "ready_for_review": patch = { state: "open" }; action = "ready"; break;
         case "convert_to_draft": patch = { state: "draft" }; break;
         case "renamed": patch = { title: title(e.rename.to) }; break;
         case "assigned": case "unassigned":
-          action = mascot(e.assignee) === "copilot" ? "delegate" : "assign";
+          if (!isPull) action = e.event === "assigned" && mascot(e.assignee) === "copilot" ? "delegate" : "assign";
           if (!isPull) patch = { assignee: e.event === "assigned" ? mascot(e.assignee) : null };
           break;
         case "labeled": case "unlabeled":
@@ -241,19 +241,19 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
           break;
         case "reviewed": case "review_dismissed": {
           const state = e.state?.toLowerCase();
-          action = "review";
           if (e.event === "review_dismissed") patch = { review: "pending" };
           else if (state === "approved" || state === "changes_requested") {
+            action = "review";
             patch = { review: state === "approved" ? "approved" : "changes" };
             text = patch.review;
-          }
+          } else if (state === "commented") action = "chat";
           break;
         }
         case "review_requested": case "review_request_removed":
           patch = { reviewers: e.event === "review_requested" ? [e.requested_team ? "team" : mascot(e.requested_reviewer)] : [] };
           break;
         case "committed": action = "repair"; text = placeholder("Commit", e.sha); break;
-        case "commented": text = placeholder("Comment", e.body || e.id); action = isPull ? "review" : "chat"; break;
+        case "commented": text = placeholder("Comment", e.body || e.id); action = "chat"; break;
         case "milestoned": case "demilestoned": {
           const feature = milestones.get(e.milestone?.number ?? i.milestone);
           if (isPull && e.event === "demilestoned") patch = { feature: null };
@@ -267,14 +267,14 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
       if (text) add(date, id, `#${number} ${text}`, actor, action, patch && merge(key, patch));
     }
     if (closed && (merged || !timeline.some(t => t.event.event === "closed" && instant(t.date) === instant(closed)))) {
-      add(closed, id, `#${number} ${merged ? "merged" : "closed"}`, pr?.merged_by ?? i.closed_by, "",
+      add(closed, id, `#${number} ${merged ? "merged" : "closed"}`, pr?.merged_by ?? i.closed_by, merged ? "merge" : "",
         merge(key, { state: merged ? "merged" : "closed", ...(!isPull && { closeReason: githubCloseReason(i.state_reason) }) }));
     }
     delete entry.item;
   }
   for await (const c of pages(`/pulls/comments?since=${updatedAfter}`, "", true)) {
     const pull = work.get(Number(c.pull_request_url?.split("/").at(-1)));
-    if (pull && instant(c.created_at) >= pull.created) add(c.created_at, pull.id, placeholder("Review comment", c.body || c.id), c.user, "review");
+    if (pull && instant(c.created_at) >= pull.created) add(c.created_at, pull.id, placeholder("Review comment", c.body || c.id), c.user, "chat");
   }
   for (const task of tasks) {
     if (task.repository?.toLowerCase() !== name || !task.createdAt) continue;
@@ -290,7 +290,7 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
     add(date, id, added ? "Enqueued" : "Dequeued", actor, "", put("queues/merge", { name: "Merge queue", items: [...waiting.values()] }));
   }
   for await (const c of pages(`/commits?since=${start}&until=${end}`, "", true)) {
-    add(c.commit.committer.date, "branch", placeholder("Commit", c.sha), c.author ?? c.committer, "code");
+    add(c.commit.committer.date, "branch", placeholder("Commit", c.sha), c.author ?? c.committer, "");
   }
   for await (const b of pages("/branches", "", true)) {
     if (!b.name.startsWith("memory/") || !MEMORY_BRANCH_NAME.test(b.name)) continue;

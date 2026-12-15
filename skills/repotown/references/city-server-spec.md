@@ -222,6 +222,9 @@ chat IDs and transcripts MUST NOT be sent over `Watch` or room pipes.
 ## 4. Transactions and simulation updates
 
 In historical replay mode only the local replay driver applies transactions.
+Before committing an event, the server MAY replicate provisional NPC work.
+It MUST reconcile the resulting rows to the recorded projection even if the
+attempt failed, changed unrelated fields or created additional rows.
 The server MUST reject every `Transact` RPC with `PERMISSION_DENIED`, even
 before a watch. Replicas MUST NOT predict writes or emit events in this mode.
 The `replay` flag conveys no authority to resolve items through the private API.

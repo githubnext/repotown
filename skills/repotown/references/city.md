@@ -315,9 +315,11 @@ This reconstructs **observable activity**, not an audit log:
   alone never supplies a passing check or an approval.
 - The log retains all recorded transactions. The map shows the latest 500
   touched buildings, 64 residents and 400 flows; a later touch restores a
-  displaced building from its digest. NPCs [shadow eligible starter
-  playbooks](playbooks.md#shadow-historical-work) without running a second
-  simulation, dispatching workflows or changing outcomes.
+  displaced building from its digest. NPCs [choose playbooks and attempt
+  operations](playbooks.md#rehearse-historical-work) before the corresponding
+  log entries. Viewers may see provisional work, such as a draft PR. At each
+  event the server corrects any differences to match the record. Seeking
+  with `--from` folds older events directly, without replaying their attempts.
 
 ### Repository islands
 

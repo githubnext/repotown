@@ -49,7 +49,7 @@ async function fixture(args) {
       { event: "closed", created_at: date(-3) }, { event: "reopened", created_at: date(0), actor: user },
       { event: "commented", created_at: date(5), user, body }, { event: "closed", created_at: date(24) },
     ],
-    "pulls/2": { ...pull, merged_at: date(16), merged_by: user, base: { ref: "main" }, additions: 8, deletions: 1 },
+    "pulls/2": { ...pull, merged_at: date(16), merged_by: user, head: { ref: "feature" }, base: { ref: "main" }, additions: 8, deletions: 1 },
     "issues/2/timeline": [
       { event: "ready_for_review", created_at: date(3), actor: user },
       { event: "reviewed", submitted_at: date(8), user, state: "approved", body },
@@ -137,10 +137,10 @@ test("a compact log restores the boundary and replays two repositories through t
   assert.deepEqual(seen, seen.slice().sort((a, b) => a - b));
   assert.equal(seen[0], since);
   assert.equal(seen.at(-1), until);
+  assert.deepEqual(city.world.errors, []);
   assert.ok(choices.includes("town.review"));
   assert.ok(choices.includes("town.code"));
   assert.ok(checks.has("success"));
-  assert.deepEqual(city.world.errors, []);
   assert.equal(other.city.model.people[0].id, city.model.people[0].id);
   assert.equal(city.model.byId.get("issue-1").state, "open");
   assert.equal(city.model.byId.get("pull-2").state, "merged");
@@ -192,6 +192,64 @@ test("a compact log restores the boundary and replays two repositories through t
   t.after(again.close);
   assert.equal(again.step(), null);
   assert.deepEqual(again.towns.get(0).city.data(), city.data());
+});
+
+test("NPCs perform work before the log corrects provisional results and enforces blocked operations", async t => {
+  const file = destination(t);
+  await mine(file, ["octo/example"], since, until, { async run(args) {
+    if (args[1].includes("/issues/2/timeline?")) return JSON.stringify([
+      { event: "reviewed", submitted_at: date(8), user, state: "changes_requested" },
+    ]);
+    if (args[1].includes("/issues?")) return JSON.stringify([{ ...item, created_at: date(0), closed_at: null }, pull]);
+    if (args[1].includes("/issues/1/timeline?")) return "[]";
+    return fixture(args);
+  } });
+  const session = await serve(file);
+  t.after(session.close);
+  const [{ city }] = session.towns.values();
+  const attempts = [], built = [];
+  city.world.on("replay:attempt", e => attempts.push([e.action, e.applied, e.playbook]));
+  city.world.on("pull:built", e => built.push(e.id));
+  session.begin();
+  assert.match(city.model.byId.get("issue-1").timeline[0].text, /opened this issue/);
+  session.step();
+  assert.match(city.model.byId.get("issue-1").timeline[0].text, /Issue #1 opened/);
+  session.begin();
+  assert.deepEqual(city.world.errors, []);
+  assert.equal(city.model.byId.get("pull-2").state, "draft");
+  assert.match(city.model.byId.get("pull-2").branch, /^work\//);
+  session.step();
+  assert.equal(city.model.byId.get("pull-2").state, "open");
+  assert.match(city.model.byId.get("pull-2").branch, /^head [a-f0-9]{12}$/);
+  while (session.step() != null) city.step();
+  city.step().step();
+  assert.deepEqual(city.world.errors, []);
+  assert.deepEqual(built, ["pull-2"]);
+  assert.deepEqual(attempts, [
+    ["createIssue", true, "town.createIssue"], ["code", true, "town.code"],
+    ["review", true, "town.review"], ["merge", false, null],
+  ]);
+  assert.equal(city.model.byId.get("pull-2").state, "merged");
+  assert.equal(city.model.byId.get("pull-2").review, "changes");
+  assert.equal(city.model.byId.get("issue-1").state, "open");
+  const folded = await serve(file, { from: until });
+  t.after(folded.close);
+  folded.step();
+  assert.deepEqual(city.data(), folded.towns.get(0).city.data());
+  const timed = await serve(file, { rate: 20 });
+  t.after(timed.close);
+  const live = timed.towns.get(0).city, states = [];
+  const watcher = live.watch({ clientId: "observer" }, delta => {
+    const pull = delta.rows?.find(row => row.key === "pulls/pull-2");
+    if (pull) states.push(pull.value.state);
+    if (!delta.full) watcher.ack();
+  });
+  t.after(() => watcher.close());
+  await timed.play();
+  live.flush();
+  assert.ok(states.indexOf("draft") >= 0 && states.indexOf("draft") < states.indexOf("open"));
+  assert.equal(states.at(-1), "merged");
+  assert.deepEqual(live.data(), city.data());
 });
 
 test("overlapping dialog reads share in-flight requests but do not cache full content", async () => {

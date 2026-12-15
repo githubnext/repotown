@@ -77,7 +77,8 @@ npm run replay -- serve week.sqlite --rate 1
 ```
 
 Open a printed link to start the shared clock. Each repository has a read-only
-town. Replay again offline, or add `--from 2026-01-05` to study a later point.
+town. NPCs attempt the work using playbooks, then the server reconciles
+their results to the log. Replay offline, or add `--from 2026-01-05` to study a later point.
 Mining waits and retries when GitHub throttles requests. The database keeps
 titles, first sentences, digests and essential properties, not GitHub objects.
 Opening an item dialog in the private preview fetches current GitHub text

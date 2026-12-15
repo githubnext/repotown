@@ -124,18 +124,25 @@ but leaves the tile. Accepted jobs retain their terms unless invalidated.
 Enrolled PRs still require valid reviews. If they stall, inspect the PR and
 assign a suitable playbook rather than bypassing the requirement.
 
-### Shadow historical work
+### Rehearse historical work
 
-In [GitHub replay](city.md#replay-a-github-window), `replay:activity` nudges
-only the recorded actor. The server assigns the `replay` script only in
-read-only replay mode, not through the game's cast. It evaluates starter queries and
-metric thresholds, adding 20 priority points for the observed action. For
-example, an approval can select `town.review` on an open PR; a contribution
-linked to an open issue can select `town.code` at its plot. `replay:choice`
-reports the destination and winning playbook, or `null` when no matching
-offer wins. In that case the NPC visits the recorded target if it has a lot.
-These are observations, not assignments: no job, pay, approval, merge or
-other simulated result is created by a nudge.
+In [GitHub replay](city.md#replay-a-github-window), the server sends a
+`replay:nudge` to the recorded actor **before** applying a log entry. The
+replay-only NPC script evaluates starter queries and metric thresholds against
+the current town. The intended action gets 20 extra priority points, but
+the nudge cannot make a closed issue eligible for `town.code`.
+
+When the matching offer wins, the NPC performs a local operation: file or
+assign an issue, delegate it, open a linked draft, review, repair or comment.
+Ready-for-review and merge attempts use the engine directly because they
+have no starter rule. `replay:choice` reports the action and playbook
+(`null` without a matching rule); `replay:attempt` reports whether it applied.
+These attempts do not run unrelated jobs, dispatch Actions or write to GitHub.
+
+The next `replay:activity` marks the recorded result. The server reconciles
+all changed rows, even if the NPC couldn't act. For example, a failed check
+can block the NPC's merge attempt, but the recorded merge still arrives
+without manufacturing a successful check.
 
 ### Lock NPC behavior
 

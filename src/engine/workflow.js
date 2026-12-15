@@ -203,9 +203,8 @@ function toState(model, includeDebt = true) {
  * build floors through review(), repair(), merge(), markReady() and build(). Actions runs run their GitHub Actions
  * workflows (see actions.js) through setActions(), dispatchRun() and runStatus().
  * host: { model, plan, time, npc(id), update(state), emit(type, detail), on(type, fn), want(id, lot), reserved, ship, economy, quality, random, actionsRandom, live, replay }.
- * Live and replay hosts observe repository activity without simulating it: workflows never fire, assigned
- * issues summon no coding agent, developers cannot review, merge or build, and file, edit, dispatch, run dispatch and
- * workflow edits throw, because those changes happen on GitHub and arrive with the next poll. runStatus() reports the
+ * Live and replay hosts never fire workflows, summon agents, or accept player writes.
+ * Replay scripts alone can attempt local operations before the next correction. runStatus() reports the
  * real run: its GitHub state and whether its real workflow has the workflow_dispatch trigger, with no simulated jobs.
  */
 function createRunner(host) {
@@ -1103,11 +1102,13 @@ function createRunner(host) {
     let id = "";
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
-      id = uid(state, `${issue.id}-pr`);
-      state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(body ? { body } : {}), ...(feature ? { feature: feature.id } : {}),
+      id = host.replay ? submission.id : uid(state, `${issue.id}-pr`);
+      const branch = `work/${safeSlug(state.name, host.replay ? submission.number : serial)}`;
+      state.pulls.push({ id, branch, title: issue.label, author: producer, closes: issue.id, ...(body ? { body } : {}), ...(feature ? { feature: feature.id } : {}),
         ...(submission ? { state: "open", ...submission } :
           { state: "draft", size: 0, ...(baseFiles && { files: baseFiles }), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
-      track(id); own(id, "pull", state);
+      if (!host.replay) track(id);
+      own(id, "pull", state);
       const row = state.issues.find(x => x.id === issue.id);
       // Coding agents (see summon) announce their pull request on the issue, as Copilot does on GitHub.
       if (row && by === `${ENGINE_NAMES[producer]} coding agent`) recordActivity(row, `${ENGINE_NAMES[producer]} linked a pull request that will close this issue`);
@@ -1163,8 +1164,8 @@ function createRunner(host) {
     let id = "";
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
-      id = uid(state, "issue");
-      const row = { id, title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
+      id = host.replay ? options.id : uid(state, "issue");
+      const row = { id, ...(host.replay && { number: options.number }), title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
       recordActivity(row, by ? `${by} opened this issue` : "Issue opened");
       if (issue.assignee) recordAssignment(row, "", issue.assignee, by);
       state.issues.push(row);
@@ -1246,6 +1247,23 @@ function createRunner(host) {
     host.emit("issue:edited", { id: issue.id, changed, title, labels, assignee, about, state, by });
     return changed;
   }
+  // Keep ordinary repository checks in force. Only the replay driver can
+  // subsequently commit a historical result that this model would reject.
+  function perform(person, action, target, intent, text) {
+    const item = host.model.byId.get(target), by = person.label;
+    switch (action) {
+      case "createIssue": return !item && canPlan(1) && file(intent, by, { id: target, number: intent.number });
+      case "code": return !item && host.model.byId.get(intent?.closes)?.kind === "issue" &&
+        code(intent.closes, person.avatar, by, { id: target, number: intent.number, title: intent.title, state: "draft" }, intent.body);
+      case "assign": case "delegate": return item?.kind === "issue" && editIssue(target, { assignee: intent.assignee }, by).length > 0;
+      case "review": return item?.kind === "pull" && review(target, intent.review, by);
+      case "repair": return item?.kind === "pull" && repair(target, person.avatar, by);
+      case "ready": return item?.kind === "pull" && markReady(target, by);
+      case "merge": return item?.kind === "pull" && merge(target, by);
+      case "chat": return comment(target, text, by);
+      default: return false;
+    }
+  }
   if (live) {
     const real = name => () => fail(host.replay ? `${name}: historical replay is read-only` : `${name}: a live city changes on GitHub, not in the simulation`);
     const no = () => false, none = () => "";
@@ -1257,7 +1275,7 @@ function createRunner(host) {
       const reason = host.replay ? "replay" : s.reason === "trigger" ? "trigger" : "";
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
-    return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
+    return { tick, ...(host.replay && { perform }), set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,

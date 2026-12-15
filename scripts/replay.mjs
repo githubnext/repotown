@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { MAX_FLOWS, MAX_PEOPLE } from "../src/engine/catalog.js";
 import { MAX_TIMELINE } from "../src/engine/issues.js";
-import { applyOps, dataOf, rowsOf, same } from "../src/engine/net/store.js";
+import { applyOps, dataOf, rowsOf, same, splitRows } from "../src/engine/net/store.js";
 import { parseRepo } from "../src/engine/github.js";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { ghRunner } from "../src/server/real.mjs";
@@ -38,6 +38,12 @@ function projection(initial) {
   }
   for (const key of rows.keys()) touch(key);
 
+  function resident(actor) {
+    if (!actor) return;
+    const key = `people/${actor}`;
+    if (!rows.has(key)) rows.set(key, { id: actor, avatar: actor.split("-")[0], label: `Developer ${actor.slice(-6)}` });
+    touch(key);
+  }
   function update({ ops, at, actor, target, text }) {
     const { writes } = applyOps(key => ({ value: rows.get(key) }), ops);
     for (const [key, value] of writes) {
@@ -45,11 +51,7 @@ function projection(initial) {
       else rows.set(key, value);
       touch(key);
     }
-    if (actor) {
-      const key = `people/${actor}`;
-      rows.set(key, { id: actor, avatar: actor.split("-")[0], label: `Developer ${actor.slice(-6)}` });
-      touch(key);
-    }
+    resident(actor);
     const item = ids.get(target);
     touch(item);
     const event = { time: new Date(at).toISOString(), text: actor ? `${actor.slice(-6)}: ${text}` : text };
@@ -74,6 +76,16 @@ function projection(initial) {
     }
     return next;
   }
+  function changes(previous) {
+    const next = snapshot(), ops = [];
+    for (const [key, value] of next) {
+      const old = previous.get(key);
+      if (old !== value && !same(old, value)) ops.push({ op: "put", key, value });
+    }
+    for (const key of previous.keys()) if (!next.has(key)) ops.push({ op: "delete", key });
+    visible = next;
+    return ops;
+  }
   return {
     update,
     save() {
@@ -82,18 +94,18 @@ function projection(initial) {
       return [...[...rows].filter(([key]) => !recent.has(key)), ...[...recent].map(key => [key, rows.get(key)])];
     },
     start() { visible = snapshot(); return dataOf(visible); },
-    transaction(event) {
+    nudge({ actor, target, action, text, ops }) {
+      resident(actor);
+      const intent = ops.find(op => op.key.endsWith(`/${target}`))?.value;
+      return [...changes(visible), { op: "emit", type: "replay:nudge", detail: { actor, target, action, text, intent } }];
+    },
+    transaction(event, actual) {
       update(event);
-      const next = snapshot(), ops = [];
-      for (const [key, value] of next) {
-        const old = visible.get(key);
-        if (old !== value && !same(old, value)) ops.push({ op: "put", key, value });
-      }
-      for (const key of visible.keys()) if (!next.has(key)) ops.push({ op: "delete", key });
-      visible = next;
+      // Reconcile against what the NPC actually did, including incidental edits
+      // and newly created rows, not just the fields touched in the log.
+      const ops = changes(actual ? splitRows(actual) : visible);
       const { at, actor, target, action, text } = event;
-      ops.push({ op: "emit", type: "replay:activity", detail: { at, actor, target, action, text } });
-      return ops;
+      return [...ops, { op: "emit", type: "replay:activity", detail: { at, actor, target, action, text } }];
     },
   };
 }
@@ -178,11 +190,24 @@ export async function serve(file, { rate = 1, from, run = ghRunner() } = {}) {
       town.city = town.preview.multiplayer.city;
     }
     const cursor = db.prepare("SELECT * FROM activity WHERE at >= ? ORDER BY at, seq").iterate(from);
-    let next = cursor.next(), seq = 0;
+    let next = cursor.next(), seq = 0, count = 0, pending;
+    function begin() {
+      if (next.done || pending) return;
+      const event = decode(next.value), { city, state } = towns.get(event.town);
+      const nudged = !!(event.actor && event.action);
+      pending = { event, city, state, nudged };
+      if (nudged) {
+        city.transact({ clientId: "replay", seq: ++seq, ops: state.nudge(event) });
+        city.step().flush();
+      }
+    }
     const step = () => {
       if (next.done) return null;
-      const event = decode(next.value), { city, state } = towns.get(event.town);
-      city.transact({ clientId: "replay", seq: ++seq, ops: state.transaction(event) });
+      begin();
+      const { event, city, state, nudged } = pending;
+      city.transact({ clientId: "replay", seq: ++seq, ops: state.transaction(event, nudged && city.data()) });
+      pending = null;
+      count++;
       next = cursor.next();
       return next.done ? null : delay(Number(next.value.at) - event.at);
     };
@@ -194,15 +219,22 @@ export async function serve(file, { rate = 1, from, run = ghRunner() } = {}) {
               timer = setTimeout(tick, 100);
               return;
             }
+            if (!pending) {
+              begin();
+              if (pending?.nudged) { timer = setTimeout(tick, 1000 / rate); return; }
+            }
             const wait = step();
-            if (wait == null) resolve(seq);
-            else timer = setTimeout(tick, wait);
+            if (wait == null) resolve(count);
+            else {
+              begin();
+              timer = setTimeout(tick, wait);
+            }
           } catch (error) { reject(error); }
         }
         tick();
       });
     }
-    return { towns, step, play, close };
+    return { towns, begin, step, play, close };
   } catch (error) {
     close();
     throw error;
