@@ -28,7 +28,7 @@ import { STRIDE, WATER, buffer, tri, box, flat, ring, dot, beam, placed, packCol
 import { VERTEX, FRAGMENT, SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { STRUCTURES, EFFECTS, releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
-import { drawSignals } from "./render/layers.js";
+import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
@@ -945,7 +945,11 @@ function view(container, input, options = {}, surface = {}) {
     if (!localVisible) return;
     buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, true);
     mark(staticSolid, null);
-    if (!islands?.overview) cityLayers.build({ solid: staticSolid, T: theme, c: packColor }, model, plan, selected, signals);
+    if (!islands?.overview) {
+      const ctx = { solid: staticSolid, T: theme, c: packColor };
+      if (!layered()) buildDescendantLinks(ctx, model, plan);
+      cityLayers.build(ctx, model, plan, selected, signals);
+    }
   }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, local) {
     const T = theme, e = extent(plan), ALWAYS = -1000;
