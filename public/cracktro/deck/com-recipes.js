@@ -23,7 +23,7 @@ window.CracktroDeck.slide({
         })),
         { label: "Review rush", config: { world: rush } },
       ],
-      hint: "Play → Q / E to switch islands · G for the map · Shift+Esc to return. Each map opens fresh in practice.",
+      hint: "Click or Tab into the town. Q / E switches islands · G opens the map · Shift+Esc returns to the map choices.",
     });
     const census = h("div", { "aria-live": "polite", "aria-atomic": "true" });
     let lastBoard, revision;
@@ -80,7 +80,7 @@ window.CracktroDeck.slide({
       enter() { census.textContent = "Opening the map…"; },
       leave() { lastBoard = undefined; revision = undefined; },
       extra: { tick: inspect },
-      notes: "Synthetic practice only. Switch from repos 1–8 to 9–16 and 17–20, then use Play and E to inspect each island. Read the active board against whole-recipe starting totals, not simultaneous activity. Review rush is a separate built-in profile, not a controlled comparison. Outside the deck an authenticated, read-only scan pools recent GitHub activity into numeric estimates, not identities or verified skill measurements.",
+      notes: "Synthetic practice only. Switch from repos 1–8 to 9–16 and 17–20, then click or Tab into the town and use E to inspect each island. Read the active board against whole-recipe starting totals, not simultaneous activity. Review rush is a separate built-in profile, not a controlled comparison. Outside the deck an authenticated, read-only scan pools recent GitHub activity into numeric estimates, not identities or verified skill measurements.",
     });
     result.el.classList.add("s-com-recipes");
     return result;

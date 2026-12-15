@@ -1834,22 +1834,23 @@ cityTest("interactive towns on the recipes slide use slide controls outside the 
     frame().offsetHeight === frame().closest(".rt-town").clientHeight &&
     controls.getBoundingClientRect().bottom < frame().getBoundingClientRect().top &&
     slide.querySelector(".rt-side").scrollHeight <= slide.querySelector(".rt-side").clientHeight`));
-  assert.deepEqual(await evaluate(`[...controls.querySelectorAll("button")].map(b => b.textContent.trim())`),
-    ["Repos 1–8", "Repos 9–16", "Repos 17–20", "Review rush", "Play", "Reset"]);
+  assert.deepEqual(await evaluate(`[...controls.querySelectorAll("button, a")].map(b => b.textContent.trim())`),
+    ["Repos 1–8", "Repos 9–16", "Repos 17–20", "Review rush"]);
   assert.ok(await evaluate(`window.original = frame();
     window.rush = [...controls.querySelectorAll("button")].find(b => b.textContent === "Review rush");
     rush.click();
-    ready().then(() => !original.isConnected && frame().src !== original.src && rush.ariaPressed === "true" &&
-      controls.querySelector("a").href === frame().src)`));
-  assert.ok(await evaluate(`window.rushFrame = frame();
-    controls.querySelector('[aria-label^="Reset"]').click();
-    ready().then(() => !rushFrame.isConnected && frame().src === rushFrame.src)`));
-  assert.ok(await evaluate(`window.play = controls.querySelector(".rt-primary");
-    play.focus(); play.click();
-    document.activeElement === frame() && frame().contentDocument.activeElement.matches(".ccity-gl")`));
+    ready().then(() => !original.isConnected && frame().src !== original.src && rush.ariaPressed === "true")`));
+  const tabIntoTown = async () => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab" });
+    assert.ok(await evaluate(`document.activeElement === frame()`));
+  };
+  await evaluate("rush.focus()");
+  await tabIntoTown();
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-  assert.ok(await evaluate(`document.activeElement === play && frame().inert`));
+  assert.ok(await evaluate(`document.activeElement === rush`));
+  await tabIntoTown();
 });
 
 cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {
