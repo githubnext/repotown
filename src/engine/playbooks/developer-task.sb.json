@@ -3,11 +3,13 @@
   "name": "DeveloperTask",
   "start": "preparing",
   "end": ["complete"],
-  "vars": { "result": ["none", "coded", "validated"] },
+  "vars": { "result": ["none", "coded", "validated", "answered"] },
   "transitions": [
     { "from": "preparing", "on": "depart", "to": "traveling" },
     { "from": "traveling", "on": "code", "to": "coding" },
     { "from": "traveling", "on": "work", "to": "working" },
+    { "from": "traveling", "on": "answer", "to": "answering" },
+    { "from": "answering", "on": "done", "to": "complete", "set": { "result": "answered" } },
     { "from": "coding", "on": "rework", "to": "coding" },
     { "from": "coding", "on": "done", "to": "complete", "set": { "result": "coded" } },
     { "from": "working", "on": "done", "to": "validating" },
@@ -15,5 +17,9 @@
     { "from": "validating", "on": "done", "to": "complete", "set": { "result": "validated" } }
   ],
   "never": [{ "state": "complete", "result": "none" }],
-  "reach": [{ "state": "complete", "result": "coded" }, { "state": "complete", "result": "validated" }]
+  "reach": [
+    { "state": "complete", "result": "coded" },
+    { "state": "complete", "result": "validated" },
+    { "state": "complete", "result": "answered" }
+  ]
 }
