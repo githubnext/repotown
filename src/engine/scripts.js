@@ -4,6 +4,8 @@
 import { HALL } from "./catalog.js";
 import { SHODDY } from "./quality.js";
 import { agentLoop, copilotPullBody, copilotReadyBody } from "./playbooks/coding.js";
+import { ACTION_TARGETS, materialize, STARTERS } from "./playbooks/manifest.js";
+import { threshold } from "./playbooks/board.js";
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -230,6 +232,31 @@ function* agent(npc, api) {
 const greeter = {
   run: patrol,
   on: { wave(_npc, e, api) { api.say(`hi ${String(e.client ?? "there").slice(0, 40)}`); } },
+};
+
+// Shadow offers explain a recorded action without claiming a job or writing a second outcome.
+export const replay = {
+  init(_npc, api) { api.place(HALL); },
+  on: {
+    "replay:activity"(npc, { actor, target, action, text }, api) {
+      if (actor !== npc.id || !api.world.replay) return;
+      const item = api.get(target);
+      const work = ACTION_TARGETS[action] === "hall" ? HALL : action === "code" && item?.closes || target;
+      let best;
+      if (action) for (const book of STARTERS) {
+        for (const rule of materialize(book, api.world.model).rules) {
+          if (!rule.targets.has(work) || threshold(rule)) continue;
+          const score = rule.priority + (rule.action.id === action ? 20 : 0);
+          if (!best || best.score < score) best = { book: book.id, action: rule.action.id, score };
+        }
+      }
+      npc.memory.playbook = best?.action === action ? best.book : null;
+      const destination = npc.memory.playbook ? work : target;
+      api.emit("replay:choice", { target, destination, playbook: npc.memory.playbook });
+      api.say(npc.memory.playbook ? `${npc.memory.playbook}: ${text}` : text);
+      api.walkTo(api.lot(destination) ? destination : HALL);
+    },
+  },
 };
 
 export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent, guide });

@@ -98,6 +98,38 @@ export function workDetails(h, octicon, authorFace, load) {
   return { meta, card, render };
 }
 
+// Current GitHub text belongs to this dialog, never to the historical model.
+export function replayDetails(h, dialog, load) {
+  const result = h("div", { role: "status" });
+  const button = h("button", { type: "button", class: "ccity-context-action", "data-control": "replay.item" });
+  const panel = h("section", { class: "ccity-replay-details" }, button, result);
+  const active = () => dialog.open && panel.isConnected;
+  async function read() {
+    if (!active()) return;
+    button.disabled = true;
+    button.textContent = "Loading current GitHub details\u2026";
+    result.replaceChildren();
+    try {
+      const current = await load();
+      if (!active()) return;
+      result.append(h("article", { class: "ccity-work-card" },
+        h("header", {}, current.title), h("div", {}, h("p", {}, current.body || "No description provided."))));
+      button.textContent = "Hide current GitHub details";
+      button.onclick = () => {
+        result.hidden = !result.hidden;
+        button.textContent = result.hidden ? "Show current GitHub details" : "Hide current GitHub details";
+      };
+    } catch (error) {
+      if (!active()) return;
+      result.textContent = `Could not load GitHub details: ${error.message}`;
+      button.textContent = "Retry loading current GitHub details";
+      button.onclick = read;
+    } finally { button.disabled = false; }
+  }
+  queueMicrotask(read);
+  return panel;
+}
+
 // Keep in sync with the full-screen dialog rules in render/style.js.
 const PHONE = "(max-width: 640px)";
 const media = (node, query) => !!node.ownerDocument?.defaultView?.matchMedia?.(query).matches;

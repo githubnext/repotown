@@ -8,6 +8,7 @@ import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
 import { layout, withPlaybookLots, routeBetween, doorOf, pathAt, lengthOf, roadAt } from "./layout.js";
 import { GAMES, SCRIPTS } from "./games.js";
+import { replay } from "./scripts.js";
 import { resolveRef } from "./refs.js";
 import { createRunner } from "./workflow.js";
 import { DAY, defineEconomy, createEconomy } from "./economy.js";
@@ -25,11 +26,13 @@ const COURIER_SECONDS = 1.6, WALK_SECONDS = COURIER_SECONDS / 0.8;
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
 const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production"];
-const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => {
+function defineScript(name, value) {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
-  return [name, Object.freeze({ name, ...hooks, on })];
-}));
+  return Object.freeze({ name, ...hooks, on });
+}
+const scripts = new Map(Object.entries(SCRIPTS).map(([name, value]) => [name, defineScript(name, value)]));
+const replayScript = defineScript("replay", replay);
 
 /** Validate a built-in game id or data options and return an immutable game for createWorld or view. */
 function defineGame(def = {}) {
@@ -88,18 +91,20 @@ const messageOf = err => String(err?.message || err).slice(0, 200);
 /**
  * Creates a simulation world for a repository state. step() advances one fixed tick; advance(seconds) feeds game
  * time through an accumulator and returns the interpolation alpha for rendering between the last two ticks.
- * options.live makes a live world for a real repository (see real.js): people still walk, but nothing is simulated
+ * options.live follows a real repository; options.replay follows a historical log. People still walk, but nothing is simulated
  * and the simulation's write actions throw (see createRunner). options.lots restores saved lot positions (see lotsOf):
  * { [id]: { bx, bz, slot } }; a lot that is taken, pinned or terrain is ignored and the building is zoned as usual.
  */
 function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
+  const observed = options.live || options.replay;
+  const simulateChanges = !observed && !options.history;
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
-  if (!options.live && !options.history) model = withPullCI(model);
-  const simulateDebt = !options.live && !options.history && game.features.pulls && game.debt;
+  if (simulateChanges) model = withPullCI(model);
+  const simulateDebt = simulateChanges && game.features.pulls && game.debt;
   if (simulateDebt) model = withDebt(model, game);
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
-  const simulated = !options.live && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
+  const simulated = !observed && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
     game.features.people && game.features.pulls;
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
   let meets = simulated && (game.simulation.meetings.length > 0 ||
@@ -292,10 +297,15 @@ function createWorld(state, gameInput, options = {}) {
     if (s.run) guard(n, r, () => { const out = s.run(n, r.api); r.iter = isIterator(out) ? out : null; });
     resume(n, r);
   }
-  function scriptName(person) { return person.script || game.cast.get(person.id) || game.defaultScript; }
-  function spawn(person, player = false, arriving = false) {
-    const name = player ? "idle" : scriptName(person), script = game.scripts.get(name);
+  function scriptOf(person) {
+    if (options.replay) return replayScript;
+    const name = person.script || game.cast.get(person.id) || game.defaultScript;
+    const script = game.scripts.get(name);
     if (!script) fail(`person ${person.id} script "${name}" is not defined`);
+    return script;
+  }
+  function spawn(person, player = false, arriving = false) {
+    const script = player ? game.scripts.get("idle") : scriptOf(person), name = script.name;
     const hall = standAt(HALL);
     const n = { id: person.id, person, script: name, x: hall.x, z: hall.z, px: hall.x, pz: hall.z, dx: 1, dz: 0,
       lot: HALL, seated: null, target: null, walking: false, speech: null, error: null, memory: {} };
@@ -419,7 +429,7 @@ function createWorld(state, gameInput, options = {}) {
     }
   }
   const dt = game.step;
-  const retention = options.live || options.history ? 0 : game.closedIssueRetentionDays * DAY;
+  const retention = simulateChanges ? game.closedIssueRetentionDays * DAY : 0;
   const expires = new Map();
   function trackClosures(next) {
     if (!retention) return;
@@ -489,6 +499,7 @@ function createWorld(state, gameInput, options = {}) {
   // Locally approved tiles survive repository polls without becoming GitHub writes.
   const planetariums = new Map();
   function setPlanetarium(tile, lot) {
+    if (options.replay) fail("historical replay is read-only");
     const item = planetariumOf(tile);
     const existing = model.byId.get(item.id);
     if (existing && existing.kind !== "planetarium" || reserved.has(item.id)) fail(`occupied Planetarium id ${item.id}`);
@@ -511,11 +522,11 @@ function createWorld(state, gameInput, options = {}) {
   }
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
-    if (!options.live && !options.history) next = withPullCI(next);
+    if (simulateChanges) next = withPullCI(next);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model);
-    for (const p of next.people) { const name = scriptName(p); if (!game.scripts.has(name)) fail(`person ${p.id} script "${name}" is not defined`); }
+    for (const p of next.people) scriptOf(p);
     const before = model;
     if (options.live && lots) for (const [id, lot] of Object.entries(lots)) wanted.set(id, lot);
     for (const [id, r] of runtime) {
@@ -559,7 +570,7 @@ function createWorld(state, gameInput, options = {}) {
       // A first-turn draft edit must finish before the next resident starts their script.
       if (!n && starting) continue;
       if (!n) { spawn(p, false, p.id === arriving); continue; }
-      const restart = scriptName(p) !== n.script;
+      const restart = scriptOf(p).name !== n.script;
       n.person = p;
       if (restart) { despawn(p.id); spawn(p); continue; }
       const r = runtime.get(p.id);
@@ -576,7 +587,7 @@ function createWorld(state, gameInput, options = {}) {
 
   function createPlayer(participant) {
     const id = `room:${participant.id}`;
-    if (options.live || model.byId.has(id) || runtime.has(id)) return null;
+    if (observed || model.byId.has(id) || runtime.has(id)) return null;
     const { login, anonymous } = participant;
     const avatar = anonymous ? login : "github";
     const photo = anonymous ? null : participant.avatar;
@@ -611,7 +622,7 @@ function createWorld(state, gameInput, options = {}) {
   const world = {
     get portal() { return portal; },
     enablePortal(home) {
-      if (portal || options.live || options.replicated || !game.features.people) return;
+      if (portal || observed || options.replicated || !game.features.people) return;
       teamHome = home;
       portal = { id: "portal", kind: "portal", label: "Repository portal", state: "open" };
       plan = furnish(plan, model, plan);
@@ -682,6 +693,7 @@ function createWorld(state, gameInput, options = {}) {
     get version() { return version; },
     get alpha() { return alpha; },
     get live() { return !!options?.live; },
+    get replay() { return !!options.replay; },
     get playbooks() { return playbooks?.api ?? null; },
     get production() { return production?.state ?? null; },
     productionTruth: () => production?.truth() ?? null,
@@ -737,7 +749,7 @@ function createWorld(state, gameInput, options = {}) {
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
     quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`),
-    live: !!options.live, history: !!options.history });
+    live: !!options.live, replay: !!options.replay, history: !!options.history });
   for (const p of model.people) spawn(p);
   starting = false;
   const resident = id => {
@@ -746,7 +758,7 @@ function createWorld(state, gameInput, options = {}) {
       ["idle", "patrol", "wander", "greeter", "reviewer", "developer"].includes(n.script);
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
-  production = options.live || options.history || !game.production ? null : productionHost({
+  production = !simulateChanges || !game.production ? null : productionHost({
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
     resume() {
       while (queuedSteps && !production.waiting) { queuedSteps--; step(); }

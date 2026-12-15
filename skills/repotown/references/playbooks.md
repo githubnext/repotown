@@ -124,6 +124,19 @@ but leaves the tile. Accepted jobs retain their terms unless invalidated.
 Enrolled PRs still require valid reviews. If they stall, inspect the PR and
 assign a suitable playbook rather than bypassing the requirement.
 
+### Shadow historical work
+
+In [GitHub replay](city.md#replay-a-github-window), `replay:activity` nudges
+only the recorded actor. The server assigns the `replay` script only in
+read-only replay mode, not through the game's cast. It evaluates starter queries and
+metric thresholds, adding 20 priority points for the observed action. For
+example, an approval can select `town.review` on an open PR; a contribution
+linked to an open issue can select `town.code` at its plot. `replay:choice`
+reports the destination and winning playbook, or `null` when no matching
+offer wins. In that case the NPC visits the recorded target if it has a lot.
+These are observations, not assignments: no job, pay, approval, merge or
+other simulated result is created by a nudge.
+
 ### Lock NPC behavior
 
 Decide whether players should **change the rules** or **observe the results**.

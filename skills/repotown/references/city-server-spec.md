@@ -72,7 +72,7 @@ it is not a GitHub write or a promise of persistence across restarts.
 The singleton keys are `repo` (name and host), `branch` and `events` (an
 array of repository data, **not** the live event stream). Collection keys
 are `<collection>/<id>` for `features`, `issues`, `pulls`, `runs`, `deployments`, `releases`, `agents`,
-`dependencies`, `memories`, `queues` and `people`. IDs in operation keys
+`dependencies`, `codeScanning`, `advisories`, `memories`, `queues` and `people`. IDs in operation keys
 MUST be nonempty, trimmed and at most 120 UTF-16 code units. A flow key
 is `flows/<from>><to>` (for example `flows/a>b`), with nonempty trimmed
 endpoints. The key determines the stored identity, not fields supplied
@@ -148,6 +148,7 @@ GitHub API without credentials, never the presenter's `gh` account.
 | --- | --- | --- |
 | `/.repotown/clover` | `clover` | Catalog, chat and Planetarium files, only with `--copilot-sdk` |
 | `/.repotown/models` | `models` | Local `gh aw` inventory, not in room or multiplayer mode |
+| `/.repotown/replay?id=…` | `replay` | Local replay preview only; current title and body for a visible issue, pull request, milestone or release in that town |
 | `/.repotown/city/api/` | `city` | Live state, issue and workflow reads; actions only in write mode |
 | `/.repotown/city/api/` with `--city-tasks` | `room` | Presenter reads and confirmed cloud tasks, not ordinary writes |
 
@@ -159,6 +160,10 @@ or request logs. The browser MUST remove the parameter from history,
 preserve other launch parameters and keep the key at most for the tab
 session. Possession of the private link authorizes use on this machine;
 the server does not authenticate an OS account.
+
+Replay lookups MUST derive the repository and item kind from authoritative
+rows, never an endpoint or repository supplied by the viewer. The result is
+transient inspector text, not a City transaction, event or SQLite update.
 
 Before reading a request body, serving cached data or running any local
 `gh` or SDK operation, the server MUST check **each** request:
@@ -215,6 +220,11 @@ still requires the presenter's explicit confirmation. Clover credentials,
 chat IDs and transcripts MUST NOT be sent over `Watch` or room pipes.
 
 ## 4. Transactions and simulation updates
+
+In historical replay mode only the local replay driver applies transactions.
+The server MUST reject every `Transact` RPC with `PERMISSION_DENIED`, even
+before a watch. Replicas MUST NOT predict writes or emit events in this mode.
+The `replay` flag conveys no authority to resolve items through the private API.
 
 The server MUST serialize `Transact({clientId, seq, ops})` in arrival
 order, not timestamp order. `Watch` is not a prerequisite for the raw
@@ -282,6 +292,7 @@ Absent lists represent no entries. The following rules define one capture:
 | --- | --- | --- |
 | `game`, `map`, `step`, `interval` | Game ID, map input or `null`, step seconds and snapshot interval seconds | Omitted |
 | `features` | Immutable `game.features` boolean switches; omitted by older servers means all enabled | Omitted |
+| `replay` | `true` only for a read-only historical replay | Omitted |
 | `rows` | All live rows in document order | Complete live rows with `rev > sent`, in document order |
 | `removed` | Omitted | Keys with deletion revision greater than `sent` |
 | `npcs`, `gone` | All current NPCs, no removals | Changed/new records and vanished IDs relative to the last sent sample |

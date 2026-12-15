@@ -170,7 +170,7 @@ function toState(model, includeDebt = true) {
     if (e.explicitRelated?.length) base.related = e.explicitRelated.map(link => ({ ...link }));
     if (e.reviewers?.length) base.reviewers = [...e.reviewers];
     if (e.timeline?.length) base.timeline = e.timeline.map(entry => ({ ...entry }));
-    if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["url"]) });
+    if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["body", "url"]) });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
     else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]), ...base });
     else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]),
@@ -202,8 +202,8 @@ function toState(model, includeDebt = true) {
  * until then it blocks the building and its Value waits. Developers (the developer script) approve, rework, merge and
  * build floors through review(), repair(), merge(), markReady() and build(). Actions runs run their GitHub Actions
  * workflows (see actions.js) through setActions(), dispatchRun() and runStatus().
- * host: { model, plan, time, npc(id), update(state), emit(type, detail), on(type, fn), want(id, lot), reserved, ship, economy, quality, random, actionsRandom, live }.
- * A live host (a city showing a real repository, see real.js) simulates nothing: workflows never fire, assigned
+ * host: { model, plan, time, npc(id), update(state), emit(type, detail), on(type, fn), want(id, lot), reserved, ship, economy, quality, random, actionsRandom, live, replay }.
+ * Live and replay hosts observe repository activity without simulating it: workflows never fire, assigned
  * issues summon no coding agent, developers cannot review, merge or build, and file, edit, dispatch, run dispatch and
  * workflow edits throw, because those changes happen on GitHub and arrive with the next poll. runStatus() reports the
  * real run: its GitHub state and whether its real workflow has the workflow_dispatch trigger, with no simulated jobs.
@@ -215,7 +215,8 @@ function createRunner(host) {
   const runs = new Map(), overrides = new Map(), createdBy = new Map(), taskAgents = new Map();
   const recent = new Map();
   const commentRun = Symbol("comment run");
-  const mine = !host.live && !host.history;
+  const live = !!(host.live || host.replay);
+  const mine = !live && !host.history;
   let sampled = host.model, graph = mine ? groupEpisodes(0, [], sampled) : EMPTY_EPISODES;
   let runId = 0, dirty = false, nextSample = 1;
   function sampleEpisodes(now, model) {
@@ -288,7 +289,6 @@ function createRunner(host) {
     host.emit("workflow:triggered", { id: agent.id, trigger: manual ? "workflow_dispatch" : agent.workflow.on, target: target || "" });
     return true;
   }
-  const live = !!host.live;
   const fire = (on, target, detail = {}) => {
     if (live) return;
     for (const a of agents().factories) {
@@ -1247,14 +1247,14 @@ function createRunner(host) {
     return changed;
   }
   if (live) {
-    const real = name => () => fail(`${name}: a live city changes on GitHub, not in the simulation`);
+    const real = name => () => fail(host.replay ? `${name}: historical replay is read-only` : `${name}: a live city changes on GitHub, not in the simulation`);
     const no = () => false, none = () => "";
     // Nothing is ever dispatched here, so the status is the real run's: its GitHub state, and only its real triggers decide
     // whether it can be dispatched (GitHub queues a dispatch behind a running one).
     const runStatus = id => {
       const s = actions.status(id);
       if (!s) return null;
-      const reason = s.reason === "trigger" ? "trigger" : "";
+      const reason = host.replay ? "replay" : s.reason === "trigger" ? "trigger" : "";
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
     return { tick, set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,

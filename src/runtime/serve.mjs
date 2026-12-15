@@ -78,6 +78,7 @@ const inside = (root, path) => {
 };
 const failure = (status, message) => Object.assign(new Error(message), { status });
 const TUTORIAL_PATH = "/.repotown/tutorial";
+const REPLAY_PATH = "/.repotown/replay";
 
 export function parseCLI(args) {
   const { values } = parseArgs({
@@ -160,9 +161,10 @@ export function parseCLI(args) {
  *   copilotSdk?: boolean | Parameters<typeof createClover>[0]["open"], copilotSdkResearch?: boolean,
  *   room?: Parameters<typeof startRoom>[0] & {cert?: string, key?: string},
  *   city?: Parameters<typeof createRealCity>[0], hosted?: Parameters<typeof createHostedAuth>[0],
+ *   resolveReplayItem?: (repo: string, item: object) => Promise<{title: string, body: string}>,
  *   multiplayer?: Omit<Parameters<typeof startMultiplayer>[0], "files" | "data"> & {data?: string}}} [options]
  */
-export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, hosted: hostedOptions, copilotSdk, copilotSdkResearch, env: environment = process.env } = {}) {
+export async function startPreview({ cwd = process.cwd(), port = 4329, room: roomOptions, city: cityOptions, multiplayer: sharedOptions, resolveReplayItem, hosted: hostedOptions, copilotSdk, copilotSdkResearch, env: environment = process.env } = {}) {
   const root = await realpath(fileURLToPath(new URL("../../public/", import.meta.url)));
   try {
     await access(resolve(root, "engine/city.js"));
@@ -181,6 +183,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const env = { ...environment };
   const models = !hostedOptions && !roomOptions && !sharedOptions ? modelInventory({ cwd, env }) : null;
   const modelsKey = models && randomUUID();
+  const replayKey = sharedOptions?.replay && resolveReplayItem && randomUUID();
   const serverUrl = env.GH_HOST ? `https://${env.GH_HOST}` : env.GITHUB_SERVER_URL;
   let cityHost;
   if (serverUrl) {
@@ -280,6 +283,22 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       if (live && (req.url || "").startsWith(PRESENTER_PREFIX)) return await live.room.presenter(req, res);
       if (real && (req.url || "").startsWith(CITY_PREFIX)) return await real.handle(req, res);
       if (clover && req.url === CLOVER_PATH) return await clover.handle(req, res);
+      if (replayKey && req.url?.startsWith(`${REPLAY_PATH}?`)) {
+        if (req.method !== "GET") throw failure(405, "Only GET is supported");
+        const denied = localAccessError(req, replayKey);
+        res.setHeader("Content-Type", "application/json");
+        if (denied) return res.writeHead(denied.status).end(JSON.stringify({ error: denied.error }));
+        const id = new URL(req.url, "http://localhost").searchParams.get("id");
+        const model = shared.city.model, item = model.byId.get(id);
+        if (!item || item.repo || !["issue", "pull", "release", "feature"].includes(item.kind))
+          return res.writeHead(404).end(JSON.stringify({ error: "Not a recorded item in this town" }));
+        try {
+          const result = await resolveReplayItem(model.name, item);
+          return res.end(JSON.stringify(result));
+        } catch (error) {
+          return res.writeHead(error.status ?? 502).end(JSON.stringify({ error: error.message }));
+        }
+      }
       if (tutorials && req.url === TUTORIAL_PATH) {
         const { origin, host, "sec-fetch-site": site } = req.headers;
         if (!directLoopback(req) || origin && origin !== `http://${host}` || site && site !== "same-origin")
@@ -320,6 +339,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
         }
       }
       const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
+        (replayKey && directLoopback(req) ? `<meta name="repotown-replay" content="${REPLAY_PATH}">` : "") +
         (tutorials && directLoopback(req) ? `<meta name="repotown-tutorial" content="${TUTORIAL_PATH}">` : "") +
         (libraryKey && directLoopback(req) ? `<meta name="repotown-playbooks" content="${PLAYBOOKS_PATH}">` : "") +
         (hosted ? '<meta name="repotown-hosted" content="true">' : "") +
@@ -357,6 +377,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   function localLink(...parts) {
     if (clover) parts.push(`clover=${clover.token}`);
     if (modelsKey) parts.push(`models=${modelsKey}`);
+    if (replayKey) parts.push(`replay=${replayKey}`);
     if (libraryKey) parts.push(`playbooks=${libraryKey}`);
     return `${url}#${parts.join("&")}`;
   }

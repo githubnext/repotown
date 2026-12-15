@@ -58,7 +58,7 @@ message GameFrame {
 
 message Op {
   string op = 1;                        // put, merge, delete or emit
-  string key = 2;                       // singleton or collection key; see City server specification section 2
+  string key = 2;                       // singleton or collection key (including advisories/<id>); see City server specification section 2
   google.protobuf.Value value = 3;      // put: the new row; merge: a JSON Merge Patch (RFC 7386)
   optional uint64 rev = 4;              // compare-and-set: the row's committed revision (0: must not exist)
   string type = 5;                      // emit: world event type
@@ -129,4 +129,5 @@ message Delta {
   // Full or changed only: {runs, traits: [{from, to, trait, label?, count}], episodes: [[edge]], limited?}.
   // Work edges: {from, to, trait, label?}. Only observed handoffs add source and target run IDs.
   google.protobuf.Struct episodes = 19;
+  bool replay = 20;                     // full only: historical replay; no prediction or client writes
 }

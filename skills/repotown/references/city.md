@@ -241,6 +241,84 @@ Both round to five percentage points and default to zero without submissions.
 These are simulation proxies, not measurements of individual skill or usage.
 All NPCs retain the triage and repair playbooks.
 
+### Replay a GitHub window
+
+Unlike `scan` (a synthetic recipe) or a [playlist](#history-playlists)
+(a single viewer), replay runs one authoritative, read-only City server per
+repository. From a Node.js 24+ checkout with authenticated `gh`:
+
+```sh
+npm run build
+npm run replay -- mine --since 2026-01-01 --until 2026-01-08 -o week.sqlite owner/one owner/two
+npm run replay -- serve week.sqlite --rate 1
+```
+
+Use ISO dates (midnight UTC) or timestamps with an offset. Both bounds are
+inclusive. Use a new output path; a failed mine removes its incomplete file.
+Mining makes paginated reads, including individual timelines, PR details and
+deployment statuses. No GitHub writes or token are needed to **serve** the
+result after building.
+
+Mining shares a quota budget across repositories. At 50 or fewer remaining
+requests with a known reset time, it waits before the next read. A throttled
+read retries in place up to three times, respecting `Retry-After` and the
+reset time for exhausted quota. Without timing information it waits 1, 2,
+then 4 minutes. Waits are reported on stderr. Persistent throttling aborts
+the mine rather than silently dropping a source or saving a partial log.
+
+Open the printed loopback links in separate tabs. The first connected watcher
+starts all towns on the same ordered stream; the clock waits while nobody is
+connected. `--rate` targets 0.1–20 transactions per wall second across the set
+(default 1). An exponentially weighted mean of log inter-event gaps tracks
+local density. Short bursts stretch out and long pauses compress to between
+half and twice the target interval, without skipping ties. Clients consume
+ordinary City deltas, so a slow watcher may miss intermediate motion, not
+the resulting state. The last state stays available until Ctrl+C. Restart
+`serve` to repeat, or add `--from 2026-01-04T12:00:00Z` to fold earlier
+transactions into the starting rows without playing them in real time.
+
+The SQLite file stores a compressed starting document per town and dated
+operations ordered by timestamp and sequence. Developers use stable aliases
+across repositories. Issues, pull requests, milestones and releases keep a
+title (up to 160 characters) and the first sentence of the description or
+release notes (up to 240 characters, excluding HTML comments). Comments,
+commit IDs and memory content use short digests. The log stores no GitHub
+response objects, task prompts, workflow sources or file contents.
+**Not anonymous:** excerpts can contain sensitive text. Names, labels, tags,
+numbers, timestamps and linkable hashes can identify the source. Keep the file
+and printed launch links private.
+
+**Replay (read only)** is distinct from a live GitHub session or a simulation.
+Viewers cannot edit the town, even temporarily. Playback, selection and hover
+need no GitHub reads. Opening an issue, pull request, milestone or release
+dialog in the private preview fetches its full current title and description
+with authenticated `gh`. This is today's text, not a historical revision.
+It stays in that dialog, never in SQLite or shared City updates. A multiplayer
+invitation does not grant GitHub access. If offline or throttled, the excerpt
+remains available and playback continues. Unlike mining, the inspector
+reports the wait and lets you retry.
+
+This reconstructs **observable activity**, not an audit log:
+
+- Issues and PRs include quiet open work, creation, close/reopen, draft,
+  review, comment, labeling and assignment activity. Milestones stand in for
+  features; local closing references yield flows. Queue entries depend on
+  recorded enqueue/dequeue events. Default-branch commits, surviving stars,
+  `memory/` branch updates and published releases contribute dated events.
+- Actions runs update CI and `.lock.yml` agent factories. Deployment statuses
+  update the corresponding environment. Accessible Dependabot and code scanning
+  alert lifecycles and repository advisory states appear as digests. Copilot
+  labs use your latest 1000 visible tasks, filtered to these repositories.
+  The CLI warns when an optional source is inaccessible. Deleted objects,
+  expired runs, prior edits and permissions can leave gaps. Current metadata
+  is an approximation where GitHub has no timestamped history. A merged PR
+  alone never supplies a passing check or an approval.
+- The log retains all recorded transactions. The map shows the latest 500
+  touched buildings, 64 residents and 400 flows; a later touch restores a
+  displaced building from its digest. NPCs [shadow eligible starter
+  playbooks](playbooks.md#shadow-historical-work) without running a second
+  simulation, dispatching workflows or changing outcomes.
+
 ### Repository islands
 
 Open `?islands` or press **G** in Creative mode, a custom scenario or a
@@ -3644,7 +3722,7 @@ in Quake and Source:
   `avatar` and `label` instead.
 
 Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
-`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `codeScanning/<id>`, `advisories/<id>`, `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
 | --- | --- |

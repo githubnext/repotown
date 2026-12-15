@@ -83,6 +83,21 @@ export const stamp = iso => {
 };
 const byTime = (a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
 
+/** Keep only rate-limit metadata from `gh api --include`, including on nonzero exits. */
+export function ghResponse(output) {
+  const status = /^HTTP\/[\d.]+ (\d{3})\b/.exec(output);
+  if (!status) return { body: output, quota: null };
+  const boundary = /\r?\n\r?\n/.exec(output);
+  const headers = output.slice(0, boundary?.index);
+  const body = boundary ? output.slice(boundary.index + boundary[0].length) : "";
+  return { body, quota: {
+    status: Number(status[1]),
+    remaining: Number(headers.match(/^x-ratelimit-remaining:[ \t]*(\d+)/im)?.[1]),
+    reset: Number(headers.match(/^x-ratelimit-reset:[ \t]*(\d+)/im)?.[1]) * 1000,
+    retryAfter: headers.match(/^retry-after:[ \t]*(.+)$/im)?.[1]?.trim(),
+  } };
+}
+
 /** Runs gh with fixed arguments (no shell) and resolves its stdout; rejects with gh's own error message. */
 export function ghRunner({ gh = "gh", timeout = 30000, env = process.env } = {}) {
   debug.gh("runner: %s, timeout %d ms", gh, timeout);
@@ -92,7 +107,9 @@ export function ghRunner({ gh = "gh", timeout = 30000, env = process.env } = {})
       if (!error) return resolve(String(stdout));
       debug.gh("pid %s failed: code %s signal %s killed %s: %s", child.pid, error.code, error.signal, error.killed, clip(error.message, 300));
       const message = clip(String(stderr || error.message).split("\n").filter(Boolean).slice(-3).join(" "), 300);
-      reject(fail(502, `gh ${args[0]} ${args[1] || ""}: ${message || "failed"}`.replace(/\s+:/, ":")));
+      const failure = fail(502, `gh ${args[0]} ${args[1] || ""}: ${message || "failed"}`.replace(/\s+:/, ":"));
+      if (args[0] === "api" && args.includes("--include")) Object.assign(failure, { quota: ghResponse(stdout).quota });
+      reject(failure);
     });
     if (input !== undefined) {
       child.stdin.on("error", e => reject(fail(502, `gh input failed: ${e.message}`)));

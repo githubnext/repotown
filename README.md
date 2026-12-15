@@ -65,6 +65,25 @@ To offer a recipe under **Random town → Built-in recipes**, save it in
 becomes the public menu label. Use a synthetic name, for example
 `-o "recipes/Busy harbor.json"`. Keep private recipes outside that folder.
 
+## Replay GitHub activity
+
+For a dated reconstruction instead of pooled estimates, use Node.js 24+
+and authenticated `gh` in a source checkout:
+
+```sh
+npm run build
+npm run replay -- mine --since 2026-01-01 --until 2026-01-08 -o week.sqlite owner/one owner/two
+npm run replay -- serve week.sqlite --rate 1
+```
+
+Open a printed link to start the shared clock. Each repository has a read-only
+town. Replay again offline, or add `--from 2026-01-05` to study a later point.
+Mining waits and retries when GitHub throttles requests. The database keeps
+titles, first sentences, digests and essential properties, not GitHub objects.
+Opening an item dialog in the private preview fetches current GitHub text
+with `gh` without changing the replay. Keep the database and launch links private.
+See [coverage, clock and limits](skills/repotown/references/city.md#replay-a-github-window).
+
 ## Build your own level
 
 Give Copilot the [RepoTown skill](skills/repotown/SKILL.md) to design a map,

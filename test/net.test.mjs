@@ -415,6 +415,16 @@ test("deployment rows sync airport lots and updated site links", async () => {
   } finally { close(); }
 });
 
+test("advisory state and lots replicate with other issue district rows", async () => {
+  const { server, clients: [a, b], sync, close } = await setup({ data: state({ advisories: [{ id: "notice", state: "draft" }] }) });
+  try {
+    await a.transact([{ op: "merge", key: "advisories/notice", value: { state: "published" } }]);
+    await sync();
+    assert.equal(b.model.byId.get("notice").state, "published");
+    assert.deepEqual(b.plan.lots.get("notice"), server.world.plan.lots.get("notice"));
+  } finally { close(); }
+});
+
 test("dependencies sync with derived river berths between server and clients", async () => {
   const { server, clients: [a], sync, close } = await setup({ data: state({ dependencies: [{ id: "lodash", version: "4.17.20", latest: "4.17.21", ecosystem: "npm" }] }) });
   try {

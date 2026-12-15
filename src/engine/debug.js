@@ -86,6 +86,7 @@ function summary(entry) {
     seed: typeof world.game === "object" ? world.game?.seed ?? null : null,
     replica: typeof world.revision === "number",
     live: !!(world.live || entry.live?.()),
+    ...(world.replay && { replay: true }),
     ...clockInfo(entry),
     time: r3(world.time),
     frame: world.frame,
@@ -416,7 +417,7 @@ async function registerTools(context, viewers, signal) {
       }, ["ref"]),
       run: input => {
         const entry = cityOf(input.city, viewers);
-        if (entry.live?.() || entry.world.live) bad("Inspection is only available in simulated towns");
+        if (entry.live?.() || entry.world.live || entry.world.replay) bad("Inspection is only available in simulated towns");
         const result = entry.inspectPull(input.ref, input.relatedIssue);
         if (!result) bad("Unknown pull request or unavailable related issue");
         return { city: entry.id, ...result };

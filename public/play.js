@@ -159,7 +159,7 @@ window.citySim = citySim;
       if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
-    const libraryKey = !generated && localKey("playbooks");
+    const libraryKey = !generated && localKey("playbooks"), replayKey = !generated && localKey("replay");
     const playbookLibrary = libraryKey ? fetch("/.repotown/playbooks", {
       mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${libraryKey}` },
     }).then(async response => {
@@ -484,7 +484,7 @@ window.citySim = citySim;
       info.before(footer);
       footer.append(info);
       // Clover's local /clover skill works without the Copilot SDK; the clover key adds GitHub chat.
-      if (viewer.world.plan.features?.clover !== false) cloverConsole(viewer, clover || null, footer).catch(error => console.error("Clover:", error));
+      if (!viewer.world.replay && viewer.world.plan.features?.clover !== false) cloverConsole(viewer, clover || null, footer).catch(error => console.error("Clover:", error));
       const version = document.createElement("button");
       version.className = "version";
       version.textContent = revision ? `RepoTown ${RepoTown.release?.tag || revision.slice(0, 7)}` : "RepoTown";
@@ -495,7 +495,7 @@ window.citySim = citySim;
       if (options.session) {
         const { session } = options;
         const show = (n, title = session.invite ? "Copy the invite link" : `You are ${session.id}`) => viewer.setCommand("players", {
-          label: `${n} player${n === 1 ? "" : "s"}`, title,
+          label: session.client.replay ? `Replay (read only) · ${n} viewer${n === 1 ? "" : "s"}` : `${n} player${n === 1 ? "" : "s"}`, title,
           run() {
             if (session.invite) navigator.clipboard?.writeText(session.invite).then(
               () => show(session.players, "Invite link copied"), () => show(session.players, "Could not copy invite link"));
@@ -544,6 +544,14 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        resolveReplayItem: session?.client.replay && replayKey && (async id => {
+          const response = await fetch(`/.repotown/replay?id=${encodeURIComponent(id)}`, {
+            mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${replayKey}` },
+          });
+          const result = await response.json();
+          if (!response.ok) throw Error(result.error || `HTTP ${response.status}`);
+          return result;
+        }),
         ...(window.frameElement?.hasAttribute("data-repotown-silent") && { sound: false }),
         ...(counters !== null && { counters: counters ? counters.split(",") : [] }),
         ...(navigation !== null && { navigationButtons: navigation === "1" }),

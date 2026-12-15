@@ -14,11 +14,11 @@ import { defineMap } from "../map.js";
 import { resolveRef } from "../refs.js";
 import { freeze } from "../playbooks/manifest.js";
 import { Code, CityError, portEndpoint, channel } from "./rpc.js";
-import { SERVICE } from "./server.js";
+import { replayDenied, SERVICE } from "./server.js";
 import { dataOf, applyOps, diffOps, clone } from "./store.js";
 import { bindTownByteChannel } from "../townbyte/stream.js";
 
-const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", deployments: "deployment", agents: "agent", memories: "memory", queues: "queue", codeScanning: "scan" };
+const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", deployments: "deployment", agents: "agent", memories: "memory", queues: "queue", codeScanning: "scan", advisories: "advisory" };
 const MAX_ERRORS = 50, MAX_SAMPLES = 8, MAX_EXTRAPOLATE = 0.25;
 // A person with no row (one the simulation added, such as a coding agent) comes from its NPC record.
 const personOf = rec => ({ id: rec.id, kind: "person", avatar: [...AVATARS, ...ENGINES].includes(rec.avatar) ? rec.avatar : "mona",
@@ -36,7 +36,7 @@ function connect(endpoint, options = {}) {
   const ch = channel(endpoint), rows = new Map(), npcs = new Map(), listeners = new Map(), errors = [];
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
-  let features = defineFeatures(), production = null, episodes = null, renderedAt = null;
+  let features = defineFeatures(), production = null, episodes = null, renderedAt = null, replay = false;
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
   ready.catch(() => {});
@@ -58,6 +58,7 @@ function connect(endpoint, options = {}) {
   // Operator extensions belong to the local checkout, never to replicated rows or transactions.
   const planetariums = new Map();
   function setPlanetarium(tile, lot) {
+    if (replay) throw replayDenied();
     const previous = planetariums.get(tile.id);
     planetariums.set(tile.id, planetariumOf(tile));
     const undo = () => {
@@ -94,6 +95,7 @@ function connect(endpoint, options = {}) {
       rows.clear(); npcs.clear(); plan = null; dirty = true;
       map = d.map ? defineMap(d.map) : null;
       game = typeof d.game === "string" ? d.game : null;
+      replay = d.replay === true;
       features = defineFeatures(d.features);
       if (d.interval > 0) interval = d.interval;
     }
@@ -168,6 +170,7 @@ function connect(endpoint, options = {}) {
   /** Predicts ops locally and sends them; resolves { seq, revision } once committed, rejects when the server refuses. */
   function transact(ops) {
     if (closed || !model) return Promise.reject(notReady());
+    if (replay) return Promise.reject(replayDenied());
     try { tryApply(visible, ops); } catch (err) { return Promise.reject(err); }
     const s = ++seq;
     pending.push({ seq: s, ops: clone(ops) });
@@ -189,6 +192,7 @@ function connect(endpoint, options = {}) {
     get plan() { return plan; },
     /** The server's predefined game id, once ready. */
     get game() { return game; },
+    get replay() { return replay; },
     get time() { return time; },
     get frame() { return frame; },
     get alpha() { return 0; },
@@ -209,6 +213,7 @@ function connect(endpoint, options = {}) {
     /** Sends the difference between the visible state and data as one transaction; throws when data is invalid. */
     update(data) {
       if (closed || !model) throw notReady();
+      if (replay) throw replayDenied();
       if (data?.byId) throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: a client updates from repository data, not a normalized model");
       // diffOps validates data, and data is the whole next state, so the ops always apply to the visible state.
       const ops = diffOps(visible, data);
@@ -216,7 +221,10 @@ function connect(endpoint, options = {}) {
       return client;
     },
     /** Queues a world event on the server (scripts see it with detail.client set to this client's id). */
-    emit(type, detail = {}) { transact([{ op: "emit", type, detail }]).catch(() => {}); },
+    emit(type, detail = {}) {
+      if (replay) throw replayDenied();
+      transact([{ op: "emit", type, detail }]).catch(() => {});
+    },
     on(type, fn) {
       if (typeof type !== "string" || !type || typeof fn !== "function") throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: on(type, fn) needs an event type and a function");
       if (!listeners.has(type)) listeners.set(type, new Set());
