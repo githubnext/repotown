@@ -4,18 +4,18 @@
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or comment on its timeline.
 import { ENGINE_NAMES } from "./catalog.js";
-import { dialogFields, dialogForm, dialogLayout, workState } from "./ui/dialog.js";
+import { dialogFields, dialogForm, dialogLayout, phoneLayout, touchScreen, workState } from "./ui/dialog.js";
 import { createLabels } from "./ui/labels.js";
 import { createTimeline } from "./ui/timeline.js";
 import { createUserPicker } from "./ui/users.js";
 import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TIMELINE, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
-const ASSIGNEES = [["", "Nobody"], ["mona", "Mona"], ["ducky", "Ducky"], ["waypoint", "Waypoint"], ["copilot", "Copilot"]];
+const ASSIGNEES = [["copilot", "Copilot"], ["mona", "Mona"], ["ducky", "Ducky"], ["waypoint", "Waypoint"]];
 let forms = 0;
 
 /**
  * Creates the permit form. env: { h, octicon, world, tableHeader, links (false hides the GitHub link), onFile(id, issue),
- * onEdit(id, issue, changed), onOpen(target), onClose(editing), assignees, labels, submit }. Returns { el, open(target, lot),
+ * onEdit(id, issue, changed), onOpen(target), onClose(editing), assignees, avatar(id), labels, submit }. Returns { el, open(target, lot),
  * edit(id), close(), refresh(), isOpen, editing }. Editing needs world.editIssue or submit. assignees ([[id, name]])
  * replaces the assignee chips. labels() returns the label stickers to offer instead of the default ones, as
  * [{ name, color }], such as a real repository's labels; a new permit drops suggested labels that are not among them. submit(kind, id, issue) ("file" or "edit") saves somewhere else than the world, such as GitHub
@@ -34,11 +34,12 @@ function createIssueForm(env) {
   const choices = env.assignees || ASSIGNEES;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
   const shell = dialogForm(env, `ccity-is-title-${n}`, "issue", () => api.close(), () => save(false));
-  const { el, header, about, close, status, cancel, submit } = shell;
+  const { el, header, about, close, back, status, cancel, submit } = shell;
   const { fields, captions, title, body, comment, post, feedback, composer } = dialogFields(h, n, MAX_TITLE, MAX_BODY);
   const timeline = createTimeline(h);
   const labels = createLabels(h, selected => { draft.labels = selected; render(); });
-  const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = id; render(); });
+  // Pressing the selected assignee again unassigns the issue.
+  const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = draft.assignee === id ? "" : id; render(); }, env.avatar);
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
   const changeState = h("button", { type: "button", "data-control": "issue.state", class: "ccity-is-state" });
@@ -275,8 +276,11 @@ function createIssueForm(env) {
     el.hidden = false;
     el.scrollTop = 0;
     render(); env.onOpen?.(target);
-    title.focus({ preventScroll: true });
-    if (title.value) title.select();
+    if (touchScreen(el)) (header.el.querySelector('[data-control="item.copy"]') ?? (phoneLayout(el) ? back : close)).focus({ preventScroll: true });
+    else {
+      title.focus({ preventScroll: true });
+      if (title.value) title.select();
+    }
     if (loading) Promise.resolve().then(() => env.loadIssue(id)).then(issue => {
       if (request !== opening) return;
       loading = false;

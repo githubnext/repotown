@@ -568,7 +568,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-is-timeline li::before{content:"";position:absolute;inset:12px auto auto -4px;width:7px;height:7px;border-radius:50%;background:var(--_cc-muted);box-shadow:0 0 0 4px var(--_cc-bg)}
 .ccity-is-timeline small{font-size:12px}.ccity-is-timeline small::before{content:" · "}
 .ccity-is-timeline li small,.ccity-is-status.ccity-is-pending,.ccity-is-comment-actions span:not(.ccity-is-error){color:var(--_cc-muted)}
-.ccity-is-chips{display:flex;flex-wrap:wrap;gap:6px}.ccity .ccity-is .ccity-is-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;min-height:28px}
+.ccity-is-chip .ccity-face{width:20px;height:20px;margin:-2px 0 -2px -6px}.ccity-is-chip .ccity-oct{width:16px;height:16px;margin:0 0 0 -4px}.ccity-is-chips{display:flex;flex-wrap:wrap;gap:6px}.ccity .ccity-is .ccity-is-chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;min-height:28px}
 .ccity-is-dot{width:9px;height:9px;border-radius:50%;flex:none}.ccity-is-status,.ccity-is-error{margin:0;color:var(--city-fail,light-dark(#d1242f,#f85149))}.ccity-is-status:empty{position:absolute}
 .ccity-is-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px;padding-top:12px;border-top:1px solid var(--_cc-line)}.ccity-is-gh{display:inline-flex;align-items:center;gap:6px;margin-right:auto;color:var(--_cc-fg)}.ccity-is-gh[hidden]{display:none}
 .ccity .ccity-is .ccity-is-file{display:inline-flex;align-items:center;gap:6px}
@@ -606,6 +606,17 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-real h2{margin:0 0 8px;font-size:20px;color:var(--city-warn,#d29922)}.ccity-real p{margin:0 0 14px;line-height:1.45}
 .ccity-real-actions{display:flex;justify-content:flex-end;gap:8px}.ccity .ccity-real .ccity-real-yes{border-color:var(--city-warn,#d29922);background:color-mix(in srgb,var(--city-warn,#d29922) 24%,var(--_cc-bg))}
 @media(max-width:640px){.ccity-hud .ccity-head{max-width:100%}.ccity-bar{max-width:100%;align-self:flex-end}.ccity-hud{flex-direction:column}.ccity-legend{display:none}}
+.ccity-back-bar{display:none}
+@media(pointer:coarse),(max-width:640px){.ccity :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select){font-size:16px!important}}
+@media(max-width:640px){
+  .ccity .ccity-details,.ccity .ccity-review dialog,.ccity .ccity-wf.ccity-is{inset:0;transform:none;width:100%;max-width:100%;height:100%;max-height:100%;margin:0;padding:0 16px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:0;box-shadow:none}
+  .ccity .ccity-details:is(.ccity-work,.ccity-chat,:has(>.ccity-byte:not([hidden]))){width:100%;height:100%;max-height:100%;padding:0 16px calc(16px + env(safe-area-inset-bottom))}
+  .ccity .ccity-details::backdrop{backdrop-filter:none}
+  .ccity-back-bar{position:sticky;top:0;z-index:3;display:flex;align-items:center;flex:none;min-height:48px;margin:0 -16px 8px;padding:env(safe-area-inset-top) 4px 0;background:var(--_cc-bg);border-bottom:1px solid var(--_cc-line)}
+  .ccity .ccity-back-bar .ccity-back{display:inline-flex;align-items:center;gap:2px;min-height:44px;min-width:44px;padding:0 12px 0 4px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--city-info,light-dark(#0969da,#4493f8));font:600 16px var(--sans,system-ui,sans-serif)}
+  .ccity .ccity-back-bar .ccity-back .ccity-oct{width:24px;height:24px;margin:0}
+  .ccity :is(.ccity-is .ccity-wf-x,[data-control="inspector.close"],[data-control="inspector.back"],.ccity-chat .ccity-details-bar>button:last-child){display:none}
+}
 @media(prefers-reduced-motion:reduce){.ccity *{transition:none!important}}
 .ccity-preview{width:min(460px,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto 12px auto auto;padding:16px;border:1px solid var(--_cc-line);border-radius:14px;background:var(--_cc-bg);color:var(--_cc-fg);font:inherit;line-height:1.5;overflow-wrap:anywhere;overscroll-behavior:contain}
 .ccity-preview::backdrop{background:color-mix(in srgb,var(--_cc-bg) 20%,transparent)}
