@@ -8,32 +8,10 @@ function episodeControls(h, read, changed) {
   const status = h("div", { role: "status" });
   const el = h("div", { class: "ccity-episodes" }, filter, status);
   let report, message, connections = [];
-  const details = new Map();
-  const pair = (from, to) => JSON.stringify([from, to]);
   const edgeKey = e => e.source == null ? JSON.stringify([e.from, e.to, e.trait, e.label]) : `${e.source}:${e.target}`;
   function select() {
-    details.clear();
-    connections = [];
-    if (!report) return;
     const selected = filter.selectedIndex - 1;
-    connections = selected < 0 ? report.traits : report.episodes[selected];
-    function add({ from, to }, text) {
-      const id = pair(from, to);
-      if (!details.has(id)) details.set(id, []);
-      details.get(id).push(text);
-    }
-    const reason = edge => edge.label || message(`layers.trait.${edge.trait}`);
-    if (selected < 0) for (const edge of report.traits) {
-      if (edge.count > 1) add(edge, `${reason(edge)} × ${edge.count}`);
-    }
-    report.episodes.forEach((edges, i) => {
-      if (selected >= 0 && selected !== i) return;
-      const prefix = selected < 0 ? `${filter.options[i + 1].text}: ` : "";
-      for (const edge of edges) {
-        const runs = edge.source == null ? "" : ` · ${edge.source} → ${edge.target}`;
-        add(edge, `${prefix}${reason(edge)}${runs}`);
-      }
-    });
+    connections = !report ? [] : selected < 0 ? report.traits : report.episodes[selected];
   }
   function refresh() {
     filter.hidden = !report || report.episodes.length < 2;
@@ -71,9 +49,6 @@ function episodeControls(h, read, changed) {
       return true;
     },
     get connections() { return connections; },
-    details(from, to) {
-      return details.get(pair(from, to))?.map(text => h("div", {}, text));
-    },
   };
 }
 
@@ -103,12 +78,11 @@ export function createCityLayers(h, host, changed, readEpisodes) {
         input.onchange = changed;
         const count = h("span");
         const row = h("label", {}, input, h("span", {}, layer.name), count);
-        const connections = h("ul");
-        const details = h("details", {}, h("summary", {}, message("layers.connections").replace("{name}", () => layer.name)), connections);
-        next.set(key, { layer, input, count, row, details, connections, controls: key === EPISODES ? episodes : null });
+        const controls = key === EPISODES ? episodes : null;
+        next.set(key, { layer, input, count, row, controls });
       }
       entries = next;
-      list.replaceChildren(...[...entries.values()].flatMap(entry => [entry.row, entry.controls?.el, entry.details].filter(Boolean)));
+      list.replaceChildren(...[...entries.values()].flatMap(({ row, controls }) => controls ? [row, controls.el] : [row]));
       if (panel.open && focused) (entries.get(focused)?.input ?? done).focus();
       changed();
     },
@@ -125,10 +99,6 @@ export function createCityLayers(h, host, changed, readEpisodes) {
           if (entry.controls) entry.controls.el.hidden = !entry.input.checked;
         }
         entry.count.textContent = `${paths.length}${limited ? "+" : ""}`;
-        entry.details.hidden = !paths.length;
-        if (panel.open) entry.connections.replaceChildren(...paths.map(({ from, to }) =>
-          h("li", {}, `${model.byId.get(from).label} → ${model.byId.get(to).label}`,
-            entry.controls?.details(from, to))));
         const tone = entry.layer.tone ?? "accent";
         entry.row.style.setProperty("--wire", hex(ctx.T[tone]));
         if (entry.input.checked) buildLayer(ctx, paths, tone, selected, signals);

@@ -3313,13 +3313,13 @@ console, slash commands, /help, /controls, keyboard shortcuts, minimap, saved se
 - I just arrived. Do I have to know what to ask before I can get help?
 - Press slash to see the menu. The help command explains how to send a message, and the controls list tells you which key brings up the minimap.
 - What if I just want to see which issues are open?
-- Choose Browse. The saved searches show a count beside each entry. The browser can do that without asking a model.
+- Press Alt+K in chat to browse saved searches. Each entry shows a count, without asking a model.
 
 #### Reading
 
 [
   {"type":"text","text":"In the synthetic Night Train town, choose Play. T opens chat and / opens the command menu. Send /help by itself for examples, then /controls for shortcuts. Press Enter to send each command. N toggles the minimap while playing."},
-  {"type":"text","text":"In chat, choose Browse or press Alt+K. Filter saved searches by “open” to see two open issues and one open pull request. Browse and these exact commands work without AI, unlike free-form /clover searches that use an optional on-device model. Shift+Esc returns to the slides."}
+  {"type":"text","text":"Press Alt+K in chat to browse saved searches. Filter by “open” to see two open issues and one open pull request. Browsing and these exact commands work without AI, unlike free-form /clover searches that use an optional on-device model. Shift+Esc returns to the slides."}
 ]
 
 #### Evidence

@@ -28,12 +28,12 @@ window.CracktroDeck.slide({
           input.dispatchEvent(new w.Event("input", { bubbles: true }));
         };
         if (form.hidden) toggle.click();
+        const input = form.querySelector("input");
         if (action === "Browse") {
-          form.querySelector('[aria-keyshortcuts="Alt+K"]').click();
+          input.dispatchEvent(new w.KeyboardEvent("keydown", { key: "k", altKey: true, bubbles: true }));
           type(host.querySelector(".ccity-catalog input"), "open");
           return;
         }
-        const input = form.querySelector("input");
         if (action !== "/") {
           type(input, action);
           form.requestSubmit();

@@ -309,7 +309,7 @@ export async function cloverConsole(viewer, key, footer) {
     cursor = history.length;
     input.value = prefix;
     if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot uses credits.`
-      : `Hi! ${guideHelp} It runs on this device.`);
+      : "Hi!");
     suggest();
     log.scrollTop = log.scrollHeight;
     input.focus();
@@ -471,11 +471,10 @@ export async function cloverConsole(viewer, key, footer) {
     event.preventDefault();
     const text = input.value.trim();
     const local = builtins.get(text);
-    if (busy && !local) return;
+    if (!text || text === "/" || (busy && !local)) return;
     const search = selectedSearch?.draft === input.value && selectedSearch.search;
     selectedSearch = null;
     hide();
-    if (!text || text === "/") return;
     if (history.at(-1) !== text) history.push(text);
     if (history.length > 100) history.shift();
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;

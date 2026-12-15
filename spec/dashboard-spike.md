@@ -115,7 +115,8 @@ below the HUD and above the minimap, legend or ticker, so the map stays
 interactive; there is no full-screen view. `dock` (`left` or `right`,
 default right) picks the side. The title is a minimap-style disclosure toggle
 that collapses the column to its title, and `dashboardCollapsed=1` keeps that
-state in the URL. The Dashboards button or Escape closes it.
+state in the URL. Each dashboard has a named toggle on its configured dock side;
+the active toggle or Escape closes it. A stepped slider sets the time range.
 Variable and time-range changes have a separate context revision and preserve
 compatible values across definition reloads. A worker-side `observations` SQL
 table exposes retained metric samples for time-window and `TIME_BUCKET`

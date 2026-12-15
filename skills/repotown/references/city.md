@@ -291,7 +291,8 @@ news with the starting town. Boats never install updates or write to GitHub.
 Clover is the calf who helps you explore GitHub activity from town.
 She is available by default, including in guided levels. Set
 `game.features.clover` to `false` to disable her. Press **T** or click her
-avatar, then type `/clover` and a request, for example
+avatar. The rounded composer outlines the prompt when it has keyboard focus.
+Type `/clover` and a request, for example
 `/clover show me the PR with failing checks`. This on-device skill searches
 GitHub activity in this town: failing checks, open PRs, workflows, and more.
 A local model picks one search, item or island from the town's current list,
@@ -318,7 +319,7 @@ Submit a selected search unchanged to open that exact list without loading
 the model. If the search was replaced, removed or emptied, Clover tells you
 instead. Editing the completion or typing a heading yourself uses normal routing.
 Without the Copilot SDK, choosing a suggestion in a
-fresh chat inserts `/clover` for you. Only **Enter** or **Send** submits it.
+fresh chat inserts `/clover` for you. Press **Enter** to submit or **Escape** to close chat.
 
 Choose **+** (Browse, Alt+K in chat, Option+K on macOS) to filter saved searches, including
 disabled zero-match rows, and actions on the selected town item. Use arrows
@@ -588,7 +589,8 @@ Town Hall or the Pages preview. With reduced motion, only the completion
 message appears. Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
-the selected lessons. Existing `?level=` links still work. Only the current level's task
+the selected lessons. Existing standalone `?level=` links open the same lesson
+and move it to `#level=` in the address bar. Only the current level's task
 counts. Creative mode, custom scenarios,
 live repositories and shared games do not earn progress.
 
@@ -1335,8 +1337,8 @@ motion leaves the arrows in place without moving dots. See
 
 Turn on **Layers → Episodes** to explore connected work and factory
 handoffs. The graph updates even when the layer is off. Each arrow
-represents a distinct pair of buildings. Expand the connections to see
-the relationship, or filter to isolate one group.
+represents a distinct pair of buildings. Use the filter to isolate one
+group and follow its arrows through the town.
 
 **Work groups** are mined from the current synthetic town, even before
 any workflows run. For example, a CI run points to its pull request,
@@ -1346,8 +1348,8 @@ parents, mentions, agent targets, feature floors, queued work and town
 flows. It skips unresolved references and people. A configured dispatch
 route is a relationship, not proof that either factory ran.
 
-**Run episodes** show observed handoffs separately, with trigger counts
-and parent and child run IDs. A shared work target never creates a call.
+**Run episodes** show observed handoffs separately. A shared work target
+never creates a call.
 
 In a simulation, the town samples changed links and the last 20 started
 factory runs at most once per game second, without contacting GitHub.
