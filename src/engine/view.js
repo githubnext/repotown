@@ -3520,6 +3520,7 @@ function view(container, input, options = {}, surface = {}) {
      * false when filing is unavailable.
      */
     newIssue: ref => fileAbout(ref ?? null),
+    setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
     /** Opens the issue permit to edit an issue (an id or GitHub reference); returns false for other buildings or replicas. */
     editIssue: ref => { const e = resolveRef(model, ref); return editingIssues && e?.kind === "issue" && edit(e); },
     /** The id of the issue the permit is editing, or null. */

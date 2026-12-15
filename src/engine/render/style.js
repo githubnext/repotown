@@ -506,7 +506,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-work dl:empty{display:none}.ccity-work dl>div{display:block;min-width:0}.ccity-work dt{font-size:12px;margin-bottom:2px}
 .ccity-work dd button.ccity-relation{color:var(--_work-info);min-height:0}
 .ccity-is-form,.ccity-is-fields{display:flex;flex-direction:column;gap:8px}.ccity-is-form label,.ccity-is-form h3{margin:4px 0 0;font-weight:600}.ccity-is input[type=text],.ccity-is-fields textarea{font-size:14px;min-height:36px}
-.ccity-is-fields[hidden]{display:none}.ccity-is-fields textarea::placeholder{color:var(--_cc-muted);opacity:1}
+.ccity-is-form h3[hidden],.ccity-is-chips[hidden],.ccity-is-fields[hidden]{display:none}.ccity-is-fields textarea::placeholder{color:var(--_cc-muted);opacity:1}
 .ccity-is-comment-actions{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}.ccity-is-post{margin-left:auto}
 .ccity-is-timeline{overflow-wrap:anywhere}.ccity-is-timeline .ccity-wf-hint{margin:2px 0}
 .ccity-is-timeline ol{margin:-8px 0 0 12px;padding:8px 0 0;list-style:none;border-inline-start:1px solid var(--_cc-line)}

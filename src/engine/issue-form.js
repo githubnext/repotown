@@ -203,6 +203,9 @@ function createIssueForm(env) {
 
   const api = {
     el, dialog,
+    setLabelsVisible(visible) {
+      for (const node of labels.nodes) node.hidden = !visible;
+    },
     get isOpen() { return !el.hidden; },
     /** The id of the issue being edited, or null. */
     get editing() { return el.hidden ? null : editing; },

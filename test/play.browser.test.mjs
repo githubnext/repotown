@@ -2290,8 +2290,42 @@ cityTest("Settings tabs filter by category and search returns one list across ta
     const empty = [visible(), d.querySelector("[role=status]").innerText];
     find("");
     return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
-  })()`), [["language", "lighting"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+  })()`), [["language", "lighting", "issueLabels"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
     [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
+});
+
+cityTest("hiding issue labels persists across lessons without clearing labels on save", async ({ evaluate, navigate }) => {
+  const toggle = `(() => {
+    document.querySelector("button.settings").click();
+    const button = document.querySelector('#settings [data-setting="issueLabels"] button');
+    button.click();
+    document.querySelector("#settings .close").click();
+    return button.getAttribute("aria-pressed");
+  })()`;
+  const visibility = `(() => {
+    const form = document.querySelector(".ccity-is:not([hidden])");
+    const labels = form.querySelector('[aria-label="Labels"]');
+    return [labels.previousElementSibling.checkVisibility(), labels.checkVisibility(),
+      form.querySelector('[aria-label="Assignee"]').checkVisibility()];
+  })()`;
+  assert.equal(await evaluate(toggle), "false");
+  await navigate("?practice&level=poem-generator&cityTime");
+  await evaluate(`RepoTown.advanceTime("town", { wall: 3 }); town.viewer.buildMenu()`);
+  assert.deepEqual(await evaluate(visibility), [false, false, true]);
+  await navigate("?demo&cityTime");
+  await evaluate(`town.viewer.update({name: "team/project", issues: [{id: "i", title: "Fix", labels: ["bug"]}]});
+    town.viewer.editIssue("i")`);
+  assert.deepEqual(await evaluate(visibility), [false, false, true]);
+  assert.deepEqual(await evaluate(`(() => {
+    document.querySelector(".ccity-is-name").value = "Fix wording";
+    document.querySelector('[data-control="issue.submit"]').click();
+    const issue = town.viewer.world.resolve("i");
+    return [issue.label, issue.labels];
+  })()`), ["Fix wording", ["bug"]]);
+  assert.equal(await evaluate(toggle), "true");
+  await evaluate(`town.viewer.editIssue("i")`);
+  assert.deepEqual(await evaluate(visibility), [true, true, true]);
+  assert.equal(await evaluate(`document.querySelector('.ccity-is [aria-label="Labels"] [aria-pressed=true]').textContent`), "bug");
 });
 
 cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {

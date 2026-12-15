@@ -40,6 +40,10 @@ and **Audio** for music and sound. Search settings across all available tabs
 in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
+Turn off **Preferences → Show issue labels** to hide the Labels section when
+filing or editing issues. The browser remembers this choice. Hiding the picker
+doesn't change assigned labels or template defaults. Embeds can call
+`viewer.setIssueLabelsVisible(false)` to hide it or pass `true` to show it.
 Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
