@@ -2015,6 +2015,40 @@ cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) =
   }), [false, true]);
 });
 
+cityTest("a player can take a Copilot issue through feedback to merge in one town", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 640, height: 400, deviceScaleFactor: 1, mobile: false });
+  const result = await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer;
+    v.update({ name: "town/delivery", issues: [{ id: "clock", number: 1, title: "Repair the clock" }] });
+    v.world.editIssue("clock", { assignee: "copilot" }, "You");
+    RepoTown.advanceTime(v.debugId, { game: 40 });
+    v.editIssue("clock");
+    const link = v.el.querySelector(".ccity-is-development button");
+    link.click();
+    const panel = v.el.querySelector(".ccity-details[open]");
+    const control = name => panel.querySelector(`[data-control="pull.${name}"]`);
+    const pull = () => v.world.model.entities.find(e => e.kind === "pull" && e.closes === "clock");
+    const ready = pull().state;
+    control("reviewChanges").click();
+    control("requestChanges").click();
+    const input = control("review");
+    input.value = "@copilot please cover the clock reset";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    control("submit").click();
+    const blocked = control("merge").disabled;
+    RepoTown.advanceTime(v.debugId, { game: 40 });
+    const revised = pull().timeline.at(-1)?.text;
+    const awaitingReview = control("merge").disabled;
+    control("reviewChanges").click();
+    control("approve").click();
+    control("submit").click();
+    control("merge").click();
+    return { ready, blocked, revised, awaitingReview, pull: pull().state, issue: v.world.model.byId.get("clock").state };
+  });
+  assert.deepEqual(result, { ready: "open", blocked: true, revised: "Copilot pushed changes to address review feedback",
+    awaitingReview: true, pull: "merged", issue: "closed" });
+});
+
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, RepoTown, document }) => {
     const v = town.viewer, ui = v.ui;
