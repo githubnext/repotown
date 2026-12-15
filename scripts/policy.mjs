@@ -13,6 +13,7 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   --evolve adds discrete NPC preferences and separate goal-selection towns to the template.
   --campaign adds bounded SPSA + Adam optimization on separate development towns.
   campaign ID|MANIFEST.json             Optimize, freeze and run through qualification; watch with serve ID
+  climb PANEL_ID TRIAL_ID ...           Tune and rank campaigns on common development towns only
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
@@ -98,6 +99,11 @@ export async function cli(args) {
   }
   const op = operation === "cross-validate" && values.nested ? "nested" : operation;
   const { studyProgress } = await import("./policy/live-study.mjs");
+  if (op === "climb") {
+    const { climb } = await import("./policy/climb.mjs");
+    return climb(store, study, words.slice(1).map(id => store.open(id)),
+      trial => studyProgress(resolve(values.registry), trial.id, trial.design.primary));
+  }
   const progress = studyProgress(resolve(values.registry), study.id, study.design.primary);
   if (op === "campaign") {
     if (study.design.training.search !== "spsa") throw new Error("Expected a registered SPSA campaign");

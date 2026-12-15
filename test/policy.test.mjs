@@ -437,6 +437,42 @@ test("campaign with missing development outcomes stops before independent testin
   assert.equal(snapshot(store, study.id, root).campaign.sealed, true);
 });
 
+test("climb compares frozen trials on one development panel without opening any holdouts", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-climb-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = registry(root);
+  function recipe(prefix) {
+    const d = template(prefix, false, true);
+    d.populations = [6];
+    d.workloads = ["standard"];
+    d.training.configurations = 4;
+    d.training.epochs = 3;
+    return d;
+  }
+  const panel = store.create(recipe("panel")), first = store.create(recipe("review-campaign"));
+  const next = recipe("new-prior");
+  next.training.base.preferences = { review: 1 };
+  const second = store.create(next);
+  const compare = (...studies) => cli(["climb", panel.id, ...studies.map(s => s.id), "--registry", root]);
+  const repeat = recipe("repeat");
+  repeat.training.base.preferences = { review: 0 };
+  await assert.rejects(compare(first, store.create(repeat)), /Repeated campaign/);
+  const changed = recipe("different-goal");
+  changed.primary[0].minimum *= 2;
+  await assert.rejects(compare(first, store.create(changed)), /match the panel/);
+  assert.equal(store.open(first.id).entries.length, 1);
+  const result = await compare(first, second);
+  assert.equal(result.history[0].leader, first.id);
+  assert.equal(result.history[0].fitness.missed, 0);
+  assert.equal(result.winner, result.history.at(-1).improved ? second.id : first.id);
+  assert.deepEqual(await compare(first, second), result);
+  assert.equal(store.open(panel.id).entries.length, 1);
+  for (const item of [first, second]) assert.equal(store.open(item.id).last("evaluate"), undefined);
+  await run(store, store.open(first.id), "evaluate");
+  await assert.rejects(compare(first, second), /unexposed/);
+  await assert.rejects(cli(["climb", first.id, second.id, "--registry", root]), /unused/);
+});
+
 test("goal attainment respects direction, family scope, missing evidence and guardrail margins", () => {
   const plan = { primary: [{ metric: "reviews", direction: "max", minimum: 2, family: "manual" },
     { metric: "cappedHours", direction: "min", minimum: 1 }], guardrails: [{ metric: "paid", direction: "min", margin: 1 }] };

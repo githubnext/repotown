@@ -87,6 +87,26 @@ feeding any independent evidence back into optimization. `passed` and the
 exit status reflect qualification, **not** loop completion. A completed pilot
 returns a failed qualification by design. There is no automatic activation.
 
+### Compare campaigns on a development panel
+
+For an agent-guided hill climb, follow `.github/skills/campaign-climb/SKILL.md`
+in the source checkout. Register one unused exploratory `--campaign` design
+as a panel, then register distinct trial recipes with fresh seed prefixes.
+`node scripts/policy.mjs climb PANEL_ID TRIAL1_ID TRIAL2_ID` runs each
+campaign through `tune` only and scores its frozen checkpoint against utility
+on the panel's `seeds.evolution`. Supply the full ordered trial list on
+each call. Already sealed fits are reused; panel scores are recomputed.
+Budget one reference plus one run per eligible trial for each panel seed,
+workload and population per call. Keep the panel at registration only.
+
+Change the architecture, base training settings or continuous search bounds,
+not the objective, authority, thresholds or budgets. The panel may have more
+development seeds than the trials. `history` reports each trial's own
+validation result and costs, shared-panel improvements and rejections,
+incumbent and consecutive misses. `winner` is null if nothing is eligible.
+The winner is a development choice, not a deployment decision. Freeze it,
+then run `campaign WINNER_ID` once. Never return a tested trial to the climb.
+
 The template is **exploratory**. Expect qualification to fail even if the
 scores look good. For confirmation generate a new template with a fresh seed
 prefix, set `kind` to `confirmatory` and `prior` to the exploratory experiment
