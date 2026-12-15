@@ -1940,6 +1940,8 @@ Assigning an open issue to an [engine](#crafting-table) summons that
 engine's coding agent. The issue can be filed with the
 assignee, edited to assign it, or a data update can assign it. Issues that are already assigned in
 the data the world starts from summon no one.
+Filing or editing an issue records assignee changes in its timeline, including
+unassignments; assigning through an NPC playbook records them there too.
 
 The coding agent is a person the simulation adds, such as
 `{ avatar: "copilot", label: "Copilot coding agent", visits: [issueId], script: "coder" }`.
@@ -1950,6 +1952,8 @@ It is drawn with its engine's badge and runs the built-in `coder` script:
    tile. The issue's tooltip names it, and its own tooltip names the issue.
 2. From its seat, it thinks, edits and opens a draft pull request that closes the issue. The pull request
    takes the issue's title, and its health is drawn from the engine's quality.
+   Copilot's `copilot-coding.json` playbook definition supplies a brief
+   Markdown description.
    When the issue is `about` a feature, or one of that feature's floors, the
    pull request becomes a new floor of that feature. Otherwise it stands on the
    free lot nearest the plot.

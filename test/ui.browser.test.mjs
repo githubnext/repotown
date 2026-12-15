@@ -1691,6 +1691,19 @@ cityTest("issue dialog contributions reorder existing controls without losing dr
     rejected: true, retained: true, restored: true, focused: true, draft: "Keep this draft" });
 });
 
+cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(() => {
+    const v = town.viewer;
+    v.update({ name: "sample/test", issues: [{ id: "i", title: "Repair the clock" }] });
+    v.world.editIssue("i", { assignee: "copilot" }, "Mona");
+    v.editIssue("i");
+    const timeline = v.el.querySelector(".ccity-is-timeline");
+    const result = [timeline.hidden, timeline.textContent.includes("Mona assigned Copilot")];
+    v.closeIssue();
+    return result;
+  })()`), [false, true]);
+});
+
 cityTest("saved searches share results with counters and Clover across updates, reload and removal", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
     const v = town.viewer, ui = v.ui;
