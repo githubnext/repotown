@@ -47,60 +47,25 @@ const metrics = ext.contributes.filter(c => c.point === "metrics").map(c => ({
 }));
 
 const stressDashboard = {
-  apiVersion: "repotown.dev/v1alpha1",
-  kind: "Dashboard",
-  metadata: { name: "random-town-bench" },
-  spec: {
-    display: { name: "Random town query bench" },
-    duration: "1h",
-    variables: [{ kind: "TextVariable", spec: { name: "state", value: "open" } }],
-    panels: {
-      "by-kind": { kind: "Panel", spec: {
-        display: { name: "Entities by kind and state" },
-        plugin: { kind: "Table", spec: { columns: [{ name: "kind", label: "Kind" }, { name: "state", label: "State" }, { name: "n", label: "Count" }] } },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: {
-          id: "by-kind", query: "SELECT kind, state, COUNT(*) AS n FROM entities GROUP BY kind, state ORDER BY n DESC",
-        } } } }],
-      } },
-      "like-search": { kind: "Panel", spec: {
-        display: { name: "Matching issues" },
-        plugin: { kind: "Stat", spec: {} },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: {
-          id: "like-search", query: "SELECT COUNT(*) AS value FROM issues WHERE title LIKE '%search%' OR title LIKE '%billing%'",
-        } } } }],
-      } },
-      "bucketed": { kind: "Panel", spec: {
-        display: { name: "Bucketed observations" },
-        plugin: { kind: "TimeSeriesChart", spec: {} },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: {
-          id: "bucketed",
-          query: "SELECT TIME_BUCKET(30, time) AS time, AVG(value) AS value FROM observations WHERE metric = 'community:open-pulls' AND time >= :range_start AND time <= :range_end GROUP BY time ORDER BY time",
-        } } } }],
-      } },
-      "people-busy": { kind: "Panel", spec: {
-        display: { name: "Busy developers" },
-        plugin: { kind: "Table", spec: { columns: [{ name: "avatar", label: "Avatar" }, { name: "busy_n", label: "Busy" }, { name: "total", label: "Total" }] } },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: {
-          id: "people-busy", query: "SELECT avatar, SUM(CASE WHEN busy THEN 1 ELSE 0 END) AS busy_n, COUNT(*) AS total FROM people GROUP BY avatar ORDER BY total DESC",
-        } } } }],
-      } },
-      "pulls-scored": { kind: "Panel", spec: {
-        display: { name: "Scored pull requests" },
-        plugin: { kind: "Table", spec: { columns: [{ name: "title", label: "Pull request" }, { name: "score", label: "Score" }] } },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: {
-          id: "pulls-scored",
-          query: "SELECT title, CASE WHEN health IS NULL THEN 50 ELSE health * 2 END AS score FROM pulls WHERE state = :state ORDER BY score DESC LIMIT 50",
-        } } } }],
-      } },
-    },
-    layouts: [{ kind: "Grid", spec: { items: [
-      { x: 0, y: 0, width: 6, height: 4, content: { $ref: "#/spec/panels/by-kind" } },
-      { x: 6, y: 0, width: 6, height: 4, content: { $ref: "#/spec/panels/like-search" } },
-      { x: 0, y: 4, width: 6, height: 4, content: { $ref: "#/spec/panels/bucketed" } },
-      { x: 6, y: 4, width: 6, height: 4, content: { $ref: "#/spec/panels/people-busy" } },
-      { x: 0, y: 8, width: 12, height: 4, content: { $ref: "#/spec/panels/pulls-scored" } },
-    ] } }],
-  },
+  apiVersion: "repotown.dev/v1alpha2",
+  title: "Random town query bench",
+  duration: "1h",
+  variables: [{ name: "state", value: "open" }],
+  panels: [
+    { id: "by-kind", title: "Entities by kind and state", type: "table",
+      options: { columns: [{ name: "kind", label: "Kind" }, { name: "state", label: "State" }, { name: "n", label: "Count" }] },
+      targets: [{ refId: "by-kind", rawSql: "SELECT kind, state, COUNT(*) AS n FROM entities GROUP BY kind, state ORDER BY n DESC" }] },
+    { id: "like-search", title: "Matching issues", type: "stat",
+      targets: [{ refId: "like-search", rawSql: "SELECT COUNT(*) AS value FROM issues WHERE title LIKE '%search%' OR title LIKE '%billing%'" }] },
+    { id: "bucketed", title: "Bucketed observations", type: "timeseries",
+      targets: [{ refId: "bucketed", rawSql: "SELECT TIME_BUCKET(30, time) AS time, AVG(value) AS value FROM observations WHERE metric = 'community:open-pulls' AND time >= :range_start AND time <= :range_end GROUP BY time ORDER BY time" }] },
+    { id: "people-busy", title: "Busy developers", type: "table",
+      options: { columns: [{ name: "avatar", label: "Avatar" }, { name: "busy_n", label: "Busy" }, { name: "total", label: "Total" }] },
+      targets: [{ refId: "people-busy", rawSql: "SELECT avatar, SUM(CASE WHEN busy THEN 1 ELSE 0 END) AS busy_n, COUNT(*) AS total FROM people GROUP BY avatar ORDER BY total DESC" }] },
+    { id: "pulls-scored", title: "Scored pull requests", type: "table",
+      options: { columns: [{ name: "title", label: "Pull request" }, { name: "score", label: "Score" }] },
+      targets: [{ refId: "pulls-scored", rawSql: "SELECT title, CASE WHEN health IS NULL THEN 50 ELSE health * 2 END AS score FROM pulls WHERE state = :state ORDER BY score DESC LIMIT 50" }] },
+  ],
 };
 
 const worlds = [];

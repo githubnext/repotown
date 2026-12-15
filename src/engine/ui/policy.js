@@ -22,7 +22,7 @@ const charts = {
 };
 
 function dashboard(id, { title, panels }) {
-  const items = [], definitions = {};
+  const definitions = [];
   for (const [key, name] of Object.entries(panels)) {
     const range = ["intervals", "distributions", "optimization"].includes(key);
     const fields = ["label", "value", ...range ? ["low", "high"] : [], "detail"];
@@ -30,16 +30,14 @@ function dashboard(id, { title, panels }) {
     const chart = charts[key];
     const query = chart ? `SELECT step, value, ${chart.series} FROM policy WHERE panel = '${chart.panel}'${key === "distribution" ? " AND label = :feature" : ""}` :
       `SELECT ${fields.join(", ")} FROM policy WHERE panel = '${key}'`;
-    const plugin = chart ? { kind: "TimeSeriesChart", spec: { timeField: "step", xUnit: chart.unit, seriesField: chart.series, decimals: 4 } } :
-      { kind: "Table", spec: { columns, decimals: 6 } };
-    definitions[key] = { kind: "Panel", spec: { display: { name }, plugin,
-      queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: { id: key, query } } } }] } };
-    items.push({ x: 0, y: items.length * 5, width: 12, height: 5, content: { $ref: `#/spec/panels/${key}` } });
+    definitions.push({ id: key, title: name, type: chart ? "timeseries" : "table",
+      options: chart ? { timeField: "step", xUnit: chart.unit, seriesField: chart.series, decimals: 4 } : { columns, decimals: 6 },
+      targets: [{ refId: key, rawSql: query }] });
   }
-  return { id, point: "dashboards", view: { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: id },
-    spec: { display: { name: title, description: "Imported synthetic study. No data means no evidence, not a pass." },
-      ...(id === "dataset" && { variables: [{ kind: "TextVariable", spec: { name: "feature", value: "ageHours" } }] }),
-      panels: definitions, layouts: [{ kind: "Grid", spec: { items } }] } } };
+  return { id, point: "dashboards", view: { apiVersion: "repotown.dev/v1alpha2", title,
+    description: "Imported synthetic study. No data means no evidence, not a pass.",
+    ...(id === "dataset" && { variables: [{ name: "feature", value: "ageHours" }] }),
+    panels: definitions } };
 }
 
 export function policyDashboards() {

@@ -17,8 +17,8 @@ function requireColumn(result, name) {
 }
 
 /** Prepare bounded, presentation-ready panel data from evaluated worker results. */
-export function preparePanel(id, panel, results, range) {
-  const { kind, spec } = panel.spec.plugin;
+export function preparePanel(panel, results, range) {
+  const { id, type: kind, options = {} } = panel;
   try {
     const failed = results.find(result => result.error);
     if (failed) throw new Error(`query ${failed.id}: ${failed.error}`);
@@ -27,41 +27,41 @@ export function preparePanel(id, panel, results, range) {
     }
     const cells = results.reduce((sum, result) => sum + result.rows.length * result.columns.length, 0);
     if (cells > MAX_CELLS) throw new RangeError(`panel exceeds ${MAX_CELLS} result cells`);
-    if (kind === "Stat") {
-      const field = spec.valueField ?? "value";
+    if (kind === "stat") {
+      const field = options.valueField ?? "value";
       const values = results.map(result => {
         requireColumn(result, field);
         if (result.rows.length > 1) throw new RangeError(`query ${result.id}: Stat requires at most one row`);
         const value = result.rows[0]?.[field] ?? null;
         if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
-        return { query: result.id, value, text: formatted(value, spec), missing: value === null };
+        return { query: result.id, value, text: formatted(value, options), missing: value === null };
       });
       return { id, kind, values, error: null };
     }
-    if (kind === "Table") {
+    if (kind === "table") {
       const tables = results.map(result => {
-        const columns = spec.columns ?? result.columns.map(column => ({ name: column.name, label: column.name }));
+        const columns = options.columns ?? result.columns.map(column => ({ name: column.name, label: column.name }));
         for (const column of columns) requireColumn(result, column.name);
         return {
           query: result.id,
           columns: columns.map(column => ({ name: column.name, label: column.label })),
-          rows: result.rows.map(row => columns.map(column => formatted(row[column.name], { ...spec, ...column }))),
+          rows: result.rows.map(row => columns.map(column => formatted(row[column.name], { ...options, ...column }))),
         };
       });
       return { id, kind, tables, error: null };
     }
-    const timeField = spec.timeField ?? "time", valueField = spec.valueField ?? "value";
+    const timeField = options.timeField ?? "time", valueField = options.valueField ?? "value";
     const byKey = new Map();
     for (const result of results) {
       requireColumn(result, timeField);
       requireColumn(result, valueField);
-      if (spec.seriesField) requireColumn(result, spec.seriesField);
+      if (options.seriesField) requireColumn(result, options.seriesField);
       for (const row of result.rows) {
         const time = row[timeField], value = row[valueField] ?? null;
         if (typeof time !== "number" || !Number.isFinite(time)) throw new TypeError(`query ${result.id}: ${timeField} must be numeric`);
         if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
-        if (!spec.xUnit && (time < range.start || time > range.end)) continue;
-        const label = spec.seriesField ? String(row[spec.seriesField] ?? "No data") : result.id;
+        if (!options.xUnit && (time < range.start || time > range.end)) continue;
+        const label = options.seriesField ? String(row[options.seriesField] ?? "No data") : result.id;
         const key = JSON.stringify([result.id, label]);
         if (!byKey.has(key)) {
           if (byKey.size >= MAX_SERIES) throw new RangeError(`panel exceeds ${MAX_SERIES} series`);
@@ -74,7 +74,7 @@ export function preparePanel(id, panel, results, range) {
       a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
     for (const item of series) {
       item.points.sort((a, b) => a.time - b.time);
-      if (spec.transform === "rate") {
+      if (options.transform === "rate") {
         let previous = null;
         item.points = item.points.map(point => {
           const current = point.value === null ? null : point;
@@ -96,13 +96,13 @@ export function preparePanel(id, panel, results, range) {
         ...point,
         x: maxTime === minTime ? 0.5 : (point.time - minTime) / (maxTime - minTime),
         y: point.value === null ? null : maxValue === minValue ? 0.5 : (point.value - minValue) / (maxValue - minValue),
-        text: `${formatted(point.time, { unit: spec.xUnit ?? "s" })}: ${formatted(point.value, spec)}`,
+        text: `${formatted(point.time, { unit: options.xUnit ?? "s" })}: ${formatted(point.value, options)}`,
       }));
     }
     const domain = series.length ? {
-      start: formatted(minTime, { unit: spec.xUnit ?? "s" }), end: formatted(maxTime, { unit: spec.xUnit ?? "s" }),
-      minimum: minValue === Infinity ? "No data" : formatted(minValue, spec),
-      maximum: maxValue === -Infinity ? "No data" : formatted(maxValue, spec),
+      start: formatted(minTime, { unit: options.xUnit ?? "s" }), end: formatted(maxTime, { unit: options.xUnit ?? "s" }),
+      minimum: minValue === Infinity ? "No data" : formatted(minValue, options),
+      maximum: maxValue === -Infinity ? "No data" : formatted(maxValue, options),
     } : null;
     return { id, kind, series, domain, error: null };
   } catch (error) {

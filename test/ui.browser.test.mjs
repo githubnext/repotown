@@ -89,7 +89,7 @@ cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }
     const request = (message, signal) => {
       if (message.op === "listDashboards") return Promise.resolve({ dashboards: [{ id: "demo:one", name: "One" }] });
       if (message.op === "getDashboard") return Promise.resolve({
-        definition: { spec: { display: { name: "One" }, variables: [], layouts: [], panels: {} } },
+        definition: { title: "One", variables: [], panels: [] },
         variables: {}, range: { duration: 300 },
       });
       if (message.op === "dashboardSnapshot") return new Promise((resolve, reject) => {
@@ -132,9 +132,7 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
     document.body.append(host, bar);
     let dashboards = [{ id: "demo:one", name: "One" }];
     const def = (id, panelId, title) => ({
-      definition: { spec: { display: { name: title }, variables: [],
-        panels: { [panelId]: { kind: "Panel", spec: { display: { name: title }, plugin: { kind: "Stat", spec: {} }, queries: [] } } },
-        layouts: [{ kind: "Grid", spec: { items: [{ x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/" + panelId } }] } }] } },
+      definition: { title, panels: [{ id: panelId, title, type: "stat", targets: [] }] },
       variables: {}, range: { duration: 300 },
     });
     const request = message => {
@@ -145,7 +143,7 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
         const panelId = message.dashboard === "demo:one" ? "p1" : "p2";
         return Promise.resolve({ dashboard: message.dashboard, definitionRevision: message.dashboard === "demo:one" ? 1 : 2,
           timeText: "0", revision: 1, timeRange: { duration: 300 }, variables: {},
-          panelsById: { [panelId]: { kind: "Stat", values: [{ query: "q", text: message.dashboard }] } } });
+          panelsById: { [panelId]: { kind: "stat", values: [{ query: "q", text: message.dashboard }] } } });
       }
       throw new Error("unexpected " + message.op);
     };
@@ -174,14 +172,9 @@ cityTest("dashboard URL restore switches cleanly when another dashboard is alrea
 
 cityTest("dashboard inspection waits for initial worldState and destroy during persist does not hang", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
-    const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "live" },
-      spec: { display: { name: "Live" }, panels: { pulls: { kind: "Panel", spec: {
-        display: { name: "Open" }, plugin: { kind: "Stat", spec: {} },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery",
-          spec: { id: "count", query: "SELECT COUNT(*) AS value FROM pulls" } } } }]
-      } } }, layouts: [{ kind: "Grid", spec: { items: [
-        { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } }
-      ] } }] } };
+    const definition = { apiVersion: "repotown.dev/v1alpha2", title: "Live", panels: [{
+      id: "pulls", title: "Open", type: "stat", targets: [{ refId: "count", rawSql: "SELECT COUNT(*) AS value FROM pulls" }]
+    }] };
     const manifest = id => ({ version: 1, id, contributes: [{ id: "live", point: "dashboards", view: definition }] });
     const box = document.body.appendChild(document.createElement("div"));
     const first = RepoTown.view(box, { name: "sample/first", pulls: [{ id: "p1", state: "open" }] }, { renderer: "none", sound: false });
@@ -204,17 +197,12 @@ cityTest("dashboard inspection waits for initial worldState and destroy during p
 
 cityTest("dashboard contributions activate atomically after worker validation", async ({ evaluate }) => {
   const result = await evaluate(`(async () => {
-    const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "community" },
-      spec: { display: { name: "Community" }, panels: { pulls: { kind: "Panel", spec: {
-        display: { name: "Open" }, plugin: { kind: "Stat", spec: {} },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery",
-          spec: { id: "count", query: "SELECT COUNT(*) AS value FROM pulls" } } } }]
-      } } }, layouts: [{ kind: "Grid", spec: { items: [
-        { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/pulls" } }
-      ] } }] } };
+    const definition = { apiVersion: "repotown.dev/v1alpha2", title: "Community", panels: [{
+      id: "pulls", title: "Open", type: "stat", targets: [{ refId: "count", rawSql: "SELECT COUNT(*) AS value FROM pulls" }]
+    }] };
     const manifest = view => ({ version: 1, id: "dashboard.demo", contributes: [
       { id: "community", point: "dashboards", view },
-      { id: "notice", point: "hud.widgets", widget: { type: "text", value: view.spec.display.name } }
+      { id: "notice", point: "hud.widgets", widget: { type: "text", value: view.title } }
     ] });
     const ui = town.viewer.ui, handle = ui.install(manifest(definition));
     try {
@@ -244,12 +232,12 @@ cityTest("dashboard contributions activate atomically after worker validation", 
       const later = await RepoTown.query(town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
       const invalid = structuredClone(definition);
-      invalid.spec.display.name = "Invalid dashboard";
-      invalid.spec.panels.pulls.spec.queries[0].spec.plugin.spec.query = "DELETE FROM pulls";
+      invalid.title = "Invalid dashboard";
+      invalid.panels[0].targets[0].rawSql = "DELETE FROM pulls";
       const error = await handle.reload(manifest(invalid)).then(() => null, error => error.message);
       const retained = town.viewer.el.textContent.includes("Community") && !town.viewer.el.textContent.includes("Invalid dashboard");
       const afterFailure = await RepoTown.query(town.viewer.debugId, { what: "dashboard", ref: "dashboard.demo:community" });
-      definition.spec.display.name = "Repaired dashboard";
+      definition.title = "Repaired dashboard";
       const reloading = handle.reload(manifest(definition));
       const duringReload = await RepoTown.query(town.viewer.debugId,
         { what: "dashboardSnapshot", ref: "dashboard.demo:community" });
@@ -275,7 +263,7 @@ cityTest("dashboard contributions activate atomically after worker validation", 
         value: snapshot.results[0].rows[0].value, expected, time, laterTime: later.time,
         stateRevision: snapshot.simulationStateRevision, repeatedRevision: inspectedAgain.simulationStateRevision,
         concurrentRevisions: [...new Set(concurrent.map(item => item.revision))].length,
-        retainedName: afterFailure.definition.spec.display.name,
+        retainedName: afterFailure.definition.title,
         pendingError, pendingRemoved: !afterPending.dashboards.some(d => d.id === "dashboard.pending:community"),
         unlisted: !afterRemoval.dashboards.some(d => d.id === "dashboard.demo:community") };
     } finally { await handle.dispose(); }
@@ -485,6 +473,21 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   })()`), [true, "merged", "300"]);
 });
 
+cityTest("dashboard cards follow array order even when a later stat fits an earlier gap", async ({ evaluate, navigate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8"));
+  const pulse = config.extensions[0].contributes.find(entry => entry.id === "pulse").view;
+  const [open, health, trend] = pulse.panels;
+  pulse.panels = [open, trend, health];
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}&dashboard=community%3Apulse`);
+  const cards = await evaluate(`(async () => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 240 && !dialog.querySelector("[data-panel]"); i++) await new Promise(requestAnimationFrame);
+    return [...dialog.querySelectorAll("[data-panel]")].map(card => [card.dataset.panel, card.getBoundingClientRect().top]);
+  })()`);
+  assert.deepEqual(cards.map(([id]) => id), ["open", "trend", "health"]);
+  assert.ok(cards[0][1] < cards[1][1] && cards[1][1] < cards[2][1]);
+});
+
 cityTest("dashboards dock compactly beside the HUD, collapse like the minimap and leave the town interactive", async ({ evaluate, navigate, send }) => {
   const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
   await navigate(`?cityTime&config=${encodeURIComponent(config)}&dashboard=community%3Apulse`);
@@ -502,7 +505,7 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
     return { open: dialog.open, modal: dialog.matches(":modal"), expanded: toggle.getAttribute("aria-expanded"),
       pressed: viewer.el.querySelector('[data-control="dashboards.open"]').getAttribute("aria-pressed"),
       right: Math.round(map.right - box.right), width: box.width, belowBar: box.top >= bar.bottom, aboveMinimap: box.bottom <= minimap.top,
-      stats: [...dialog.querySelectorAll('[data-kind="Stat"]')].map(card => Math.round(card.getBoundingClientRect().width)), zoom };
+      stats: [...dialog.querySelectorAll('[data-kind="stat"]')].map(card => Math.round(card.getBoundingClientRect().width)), zoom };
   })()`);
   assert.deepEqual([docked.open, docked.modal, docked.expanded, docked.pressed], [true, false, "true", "true"]);
   assert.equal(docked.right, 10);

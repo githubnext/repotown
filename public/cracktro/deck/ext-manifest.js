@@ -68,20 +68,11 @@ window.CracktroDeck.slide({
         { id: "open", point: "metrics", view: {
           query: "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", interval: 1, capacity: 60 } },
         { id: "desk", point: "dashboards", view: {
-          apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "desk" },
-          spec: {
-            display: { name: "Merge desk" }, duration: "1m",
-            panels: { trend: { kind: "Panel", spec: {
-              display: { name: "Open PRs (excluding drafts)" },
-              plugin: { kind: "TimeSeriesChart", spec: { decimals: 0 } },
-              queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: {
-                id: "trend", query: "SELECT time, value FROM observations WHERE metric = 'demo.flow:open' AND time >= :range_start AND time <= :range_end ORDER BY time",
-              } } } }],
-            } } },
-            layouts: [{ kind: "Grid", spec: { items: [
-              { x: 0, y: 0, width: 12, height: 4, content: { $ref: "#/spec/panels/trend" } },
-            ] } }],
-          },
+          apiVersion: "repotown.dev/v1alpha2", title: "Merge desk", duration: "1m",
+          panels: [{
+            id: "trend", title: "Open PRs (excluding drafts)", type: "timeseries", options: { decimals: 0 },
+            targets: [{ refId: "trend", rawSql: "SELECT time, value FROM observations WHERE metric = 'demo.flow:open' AND time >= :range_start AND time <= :range_end ORDER BY time" }],
+          }],
         } },
       ],
     };

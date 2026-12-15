@@ -19,13 +19,9 @@ cityTest("synthetic analytics worker query cost", async ({ evaluate }) => {
       worker.postMessage({ protocol: "repotown.analytics/1", id: 1, request: id, ...payload });
     });
     const sql = "SELECT COUNT(*) AS value FROM people WHERE busy";
-    const definition = { apiVersion: "repotown.dev/v1alpha1", kind: "Dashboard", metadata: { name: "bench" },
-      spec: { display: { name: "Bench" }, panels: { count: { kind: "Panel", spec: {
-        display: { name: "Busy" }, plugin: { kind: "Stat", spec: {} },
-        queries: [{ kind: "TableQuery", spec: { plugin: { kind: "RepoTownSQLQuery", spec: { id: "count", query: sql } } } }]
-      } } }, layouts: [{ kind: "Grid", spec: { items: [
-        { x: 0, y: 0, width: 4, height: 2, content: { $ref: "#/spec/panels/count" } }
-      ] } }] } };
+    const definition = { apiVersion: "repotown.dev/v1alpha2", title: "Bench", panels: [{
+      id: "count", title: "Busy", type: "stat", targets: [{ refId: "count", rawSql: sql }]
+    }] };
     const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
     try {
       const output = [];

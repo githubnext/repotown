@@ -80,7 +80,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
-| Show worker-computed analytics | `dashboards` | Perses-shaped JSON dashboard in `view`; see [dashboard spike](../../../spec/dashboard-spike.md) |
+| Show worker-computed analytics | `dashboards` | Grafana Classic-style JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `label`, `value` and optional `visible` bindings to `eventText` and `eventTime`; see [Advisor ticker](city.md#ui-extensions) |
@@ -112,22 +112,40 @@ payload. Combine entries only when the player needs both behaviors.
 
 ### Dashboards and metrics
 
-The experimental dashboard format is JSON-only and versioned independently
-from Perses. Use `apiVersion: "repotown.dev/v1alpha1"`, `kind: "Dashboard"`,
-`metadata.name` and the `spec` shown in the [dashboard spike](../../../spec/dashboard-spike.md).
+Use a Grafana Classic-style `view` with a title and an ordered array of
+panels. This is a [RepoTown schema](../../../src/engine/ui/dashboard.schema.json),
+not a Grafana import. For example, add this entry to `contributes`:
+
+```json
+{
+  "id": "overview", "point": "dashboards",
+  "view": {
+    "apiVersion": "repotown.dev/v1alpha2", "title": "Triage",
+    "panels": [{
+      "id": "open", "title": "Open PRs", "type": "stat",
+      "targets": [{ "refId": "A", "rawSql": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" }]
+    }]
+  }
+}
+```
+
+Give each panel a stable string `id`, a `title`, a `type` (`stat`,
+`timeseries` or `table`) and one or more `targets`. Each `refId` must be
+unique within its panel. Put formatting and field bindings in `options`.
+Use RepoTown SQL, not Grafana macros or datasource configuration. See the
+[dashboard spike](../../../spec/dashboard-spike.md) for limits and field aliases.
 The complete [community example](../../../public/examples/community-dashboard.json)
-contains a filter, stat panels, a time series and tables. Put each definition
-in `{ "id": "overview", "point": "dashboards", "view": { ... } }`.
+contains a filter, stat panels, a time series and tables.
 IDs are namespaced as `extension-id:contribution-id`; an extension may
 contribute multiple dashboards. SQL runs in the UI worker, not in the renderer.
 
 Dashboards always open as compact graphs docked beside the town, like the
 minimap, so the player can keep panning, zooming and selecting. There is no
-full-screen view. Stat panels sit in pairs and other panels span the column, in
-layout order (`y`, then `x`); charts stay short and panel descriptions appear
+full-screen view. Consecutive stats sit in pairs and other panels span the column, in
+array order; charts stay short and panel descriptions appear
 as tooltips. The title is a disclosure toggle, like the minimap's, that
 collapses the dashboard to its title and expands it again. The **Dashboards** button or
-Escape closes it. `spec.dock` picks the
+Escape closes it. `dock` picks the
 `"left"` or `"right"` (default) side. Keep dashboards to a few stats, short
 charts and small tables.
 
@@ -135,13 +153,14 @@ For historical observations, add a separate contribution such as
 `{ "id": "open-pulls", "point": "metrics", "view": { "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", "interval": 5, "capacity": 256 } }`.
 Its query must select one scalar aggregate. Query the worker's `observations`
 table by namespaced `metric` and simulation `time`; `:range_start` and
-`:range_end` are reserved range parameters. `TextVariable` values bind named
-parameters. Read the spike's limits and sampling caveat before relying on
+`:range_end` are reserved range parameters. Set `"duration": "5m"` for the
+last five simulation minutes. `"variables": [{ "name": "state", "value": "open" }]`
+binds `:state`. Read the spike's limits and sampling caveat before relying on
 historical data.
 
 For a fixed numeric horizontal axis, set `timeField` to the numeric column
-and `xUnit` to a label such as `"epoch"`, `"bin"` or `"%"` on a
-`TimeSeriesChart`. This disables the simulation-time filter for that axis;
+and `xUnit` to a label such as `"epoch"`, `"bin"` or `"%"` in a
+`timeseries` panel's `options`. This disables the simulation-time filter for that axis;
 `transform: "rate"` requires simulation time. Include a table of values.
 
 With an exported [policy study](policy.md#inspect-a-study), call
