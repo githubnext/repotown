@@ -250,7 +250,23 @@ function createRunner(host) {
   // Buildings the simulation owns (workflow-created issues and pull requests, editor-added agents), kept by id
   // with their latest raw state so a data update that does not mention them carries them over.
   const owned = new Map();
-  let created = 0, serial = 0, editing = false, broken = false;
+  // Simulation-created items still in play (open issues and pull requests, queued work). The cap stops a runaway
+  // workflow, not a long-lived town: merged, closed and consumed items free their slot.
+  const active = new Map();
+  let serial = 0, editing = false, broken = false;
+  const inPlay = ({ id, queue }) => {
+    if (host.reserved.has(id)) return true;
+    const e = host.model.byId.get(queue || id);
+    if (queue) return !!e?.items?.some(i => i.id === id);
+    return e?.kind === "issue" ? e.state === "open" : e?.kind === "pull" && (e.state === "open" || e.state === "draft");
+  };
+  // Pruning only at the cap keeps this cheap and its result a function of the saved set and the current town.
+  function full() {
+    if (active.size < MAX_CREATED) return false;
+    for (const [key, item] of active) if (!inPlay(item)) active.delete(key);
+    return active.size >= MAX_CREATED;
+  }
+  const track = (id, queue = "") => active.set(queue ? `${queue}\n${id}` : id, queue ? { id, queue } : { id });
   // Repository edits replace the model. Reuse its work lists between edits instead of scanning every tick.
   let agentLists;
   function agents() {
@@ -328,14 +344,16 @@ function createRunner(host) {
   }
   // A resumed playbook must issue the same next PR id and cannot bypass a factory's pending adoption.
   function saveWork() {
-    return { serial, created, pulls: [...owned].filter(([, o]) => o.kind === "pull").map(([id]) => id), adoptions: economy.saveAdoptions() };
+    return { serial, active: [...active.values()], pulls: [...owned].filter(([, o]) => o.kind === "pull").map(([id]) => id), adoptions: economy.saveAdoptions() };
   }
   function resumeWork(saved) {
-    if (!Number.isSafeInteger(saved?.serial) || saved.serial < 0 || !Number.isInteger(saved.created) || saved.created < 0 ||
-        saved.created > MAX_CREATED || !Array.isArray(saved.pulls) || !Array.isArray(saved.adoptions) ||
-        saved.pulls.length > MAX_CREATED || saved.adoptions.length > MAX_CREATED) fail("Invalid saved work");
+    if (!Number.isSafeInteger(saved?.serial) || saved.serial < 0 || !Array.isArray(saved.active) || saved.active.length > MAX_CREATED ||
+        saved.active.some(o => typeof o?.id !== "string" || (o.queue !== undefined && typeof o.queue !== "string")) ||
+        !Array.isArray(saved.pulls) || !Array.isArray(saved.adoptions) ||
+        saved.pulls.length > MAX_ENTITIES || saved.adoptions.length > MAX_CREATED) fail("Invalid saved work");
     serial = saved.serial;
-    created = saved.created;
+    active.clear();
+    for (const o of saved.active) track(o.id, o.queue);
     const state = toState(host.model, false);
     for (const id of saved.pulls) if (host.model.byId.get(id)?.kind === "pull") own(id, "pull", state);
     economy.restoreAdoptions(saved.adoptions);
@@ -442,12 +460,12 @@ function createRunner(host) {
     const feature = [target, a.for].map(id => state.features.find(f => f.id === id)?.id || state.pulls.find(o => o.id === id)?.feature).find(Boolean);
     for (const out of agent.workflow.outputs) {
       let to = "", item;
-      if (out === "create-issue" && enabled("issues") && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
+      if (out === "create-issue" && enabled("issues") && !full() && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-issue`);
         item = { id: to, title: `${agent.label}: report`, state: "open", labels: Object.freeze(["agentic-workflow"]) };
         host.reserved.set(to, { id: to, kind: "issue" });
-        created++;
-      } else if (out === "create-pull-request" && enabled("pulls") && created < MAX_CREATED && buildingCount(state) < MAX_ENTITIES) {
+        track(to);
+      } else if (out === "create-pull-request" && enabled("pulls") && !full() && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-pr`);
         const scope = issueScope(issue);
         if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
@@ -455,14 +473,14 @@ function createRunner(host) {
           size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
-        created++;
-      } else if (out === "enqueue" && created < MAX_CREATED) {
+        track(to);
+      } else if (out === "enqueue" && !full()) {
         const pool = state.queues.find(q => q.id === target) || state.queues.find(q => q.agent === agent.id);
         if (!pool) continue;
         to = pool.id;
         const id = uid(state, `${agent.id}-work`, pool.items);
         item = { id, title: `${agent.label}: work`, target: any?.id || feature || a.for || "" };
-        created++;
+        track(id, to);
       } else if (out === "add-comment" && any) to = any.id;
       else if (["add-labels", "close-issue", "remove-labels", "update-issue", "assign-to-agent"].includes(out) && issue) to = issue.id;
       else if (out === "close-pull-request" && pull?.state === "open") to = pull.id;
@@ -990,14 +1008,14 @@ function createRunner(host) {
   function build(featureId, producer, by = "") {
     const feature = host.model.byId.get(String(featureId));
     if (feature?.kind !== "feature") fail(`build: unknown feature ${featureId}`);
-    if (created >= MAX_CREATED || (feature.stack?.floors.length ?? 0) >= MAX_FLOORS) return "";
+    if (full() || (feature.stack?.floors.length ?? 0) >= MAX_FLOORS) return "";
     let id = "";
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) return;
       id = uid(state, `${feature.id}-floor`);
       state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: `${feature.label}: part ${serial}`, state: "draft", size: 0, author: producer,
         health: sampleHealth(quality, producer, rng), feature: feature.id });
-      created++; own(id, "pull", state);
+      track(id); own(id, "pull", state);
       say(state, `${by ? `${by} ` : ""}started a floor on ${feature.label}`);
     });
     if (id) host.emit("pull:built", { id, feature: feature.id, producer, by });
@@ -1034,7 +1052,7 @@ function createRunner(host) {
     if (issue?.kind !== "issue") fail(`code: unknown issue ${issueId}`);
     if (![...ENGINES, ...AVATARS].includes(producer)) fail(`code: producer is ${JSON.stringify(producer)}; expected one of ${[...ENGINES, ...AVATARS].join(", ")}`);
     body = issueBody(body, "code: body");
-    if (issue.state !== "open" || issue.work?.unplaced || created >= MAX_CREATED) return "";
+    if (issue.state !== "open" || issue.work?.unplaced || full()) return "";
     const about = host.model.flows.filter(f => f.from === issue.id).map(f => host.model.byId.get(f.to));
     const feature = about.map(e => e?.kind === "feature" ? e : e?.kind === "pull" && e.feature ? host.model.byId.get(e.feature) : null)
       .find(f => f && (f.stack?.floors.length ?? 0) < MAX_FLOORS);
@@ -1045,7 +1063,7 @@ function createRunner(host) {
       state.pulls.push({ id, branch: `work/${safeSlug(state.name, serial)}`, title: issue.label, author: producer, closes: issue.id, ...(body ? { body } : {}), ...(feature ? { feature: feature.id } : {}),
         ...(submission ? { state: "open", ...submission } :
           { state: "draft", size: 0, ...(baseFiles && { files: baseFiles }), health: sampleHealth(quality, producer, rng), ...issueScope(issue) }) });
-      created++; own(id, "pull", state);
+      track(id); own(id, "pull", state);
       if (!feature) host.want?.(id, freeLot(issue.id));
       say(state, `${by ? `${by} ` : ""}opened a ${submission ? "" : "draft "}pull request for ${issue.label}`);
     });
@@ -1199,7 +1217,7 @@ function createRunner(host) {
     forgetIssues(ids) {
       for (const id of ids) { owned.delete(id); createdBy.delete(id); }
     },
-    canSubmit: () => created < MAX_CREATED && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
+    canSubmit: () => !full() && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
     setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
 }

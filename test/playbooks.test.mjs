@@ -1228,6 +1228,27 @@ test("concurrent branches overwrite shared files in merge order, preserve unrela
   assert.throws(() => C.createWorld(data({ pulls: [pull("bad", ["a"], [b])] }), game()), /file/);
 });
 
+test("simulated pull requests are bounded while open, not over the town's lifetime, across saves", () => {
+  const options = game(), w = C.createWorld(data({ issues: [{ id: "x" }] }), options);
+  w.playbooks.enable(code, ["ducky"]);
+  for (let i = 0; i < 220; i++) {
+    const id = w.code("x");
+    assert.ok(id, `pull ${i}`);
+    const state = C.toState(w.model);
+    state.pulls.find(p => p.id === id).state = "closed";
+    w.update(state);
+  }
+  const copy = restore(json(saveOf(w)), options);
+  const open = [];
+  for (let id; (id = copy.code("x"));) open.push(id);
+  assert.equal(open.length, 200);
+  const state = C.toState(copy.model);
+  state.pulls.find(p => p.id === open[0]).state = "closed";
+  copy.update(state);
+  assert.ok(copy.code("x"));
+  assert.deepEqual([...w.errors, ...copy.errors], []);
+});
+
 test("PR Actions catch the same submitted break independently of whether the merge rule requires CI", () => {
   const run = (workflow, requireCI) => {
     const work = { regions: ["7", "14"], ...(requireCI != null && { requireCI }) };
