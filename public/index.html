@@ -5,6 +5,106 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RepoTown</title>
 <link rel="icon" href="engine/assets/avatars/clover.jpg">
+<link rel="modulepreload" href="engine/city.js">
+<style>
+  /* Title screen and preloader: self-contained, painted before any engine module runs. */
+  #landing { display:none }
+  html[data-landing] #landing { --l-bg:#0d1117; --l-card:#151b23; --l-fg:#f0f6fc; --l-body:#c9d1d9; --l-muted:#9198a1; --l-line:#3d444d; --l-grid:#ffffff0d; --l-accent:#3fb950; --l-title:#5fed83; --mx:70%; --my:60%;
+    position:fixed; inset:0; z-index:20; display:grid; grid-template-columns:minmax(0,560px) 1fr; grid-template-rows:1fr auto; overflow:hidden;
+    color:var(--l-fg); background:radial-gradient(120% 90% at 78% 100%,#0fbf3e26,transparent 60%),var(--l-bg);
+    font:16px/1.5 var(--sans,"Mona Sans",system-ui,sans-serif); font-variant-ligatures:none; transition:opacity .4s, background-color .6s }
+  html[data-landing] #landing.light { --l-bg:#ffffff; --l-card:#f6f8fa; --l-fg:#1f2328; --l-body:#1f2328; --l-muted:#59636e; --l-line:#d1d9e0; --l-grid:#1f23280d; --l-accent:#1a7f37; --l-title:#08872b }
+  html[data-landing] #menu.admission { visibility:hidden }
+  /* Universe-style grid that drifts, lit by a spotlight that follows the pointer. */
+  .landing-grid { position:absolute; inset:0; pointer-events:none; transition:opacity .8s;
+    background:linear-gradient(var(--l-grid) 1px,transparent 1px) 0 0/64px 64px,linear-gradient(90deg,var(--l-grid) 1px,transparent 1px) 0 0/64px 64px;
+    -webkit-mask:radial-gradient(520px circle at var(--mx) var(--my),#000,#0006 45%,transparent 75%); mask:radial-gradient(520px circle at var(--mx) var(--my),#000,#0006 45%,transparent 75%);
+    animation:landing-drift 18s linear infinite }
+  @keyframes landing-drift { to { background-position:64px 64px,64px 64px } }
+  #landing::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .8s;
+    background:linear-gradient(90deg,var(--l-bg) 0 min(520px,70%),color-mix(in srgb,var(--l-bg) 25%,transparent)) }
+  html[data-landing] #landing.landing-live { background:transparent }
+  #landing.landing-live::before { opacity:1 }
+  #landing.landing-live .landing-grid { opacity:.5 }
+  /* Leaving wipes the screen away in pixel-sized steps. */
+  #landing.landing-leaving { pointer-events:none; animation:landing-wipe .5s steps(10,end) forwards }
+  @keyframes landing-wipe { to { clip-path:inset(0 0 100% 0); opacity:.6 } }
+  .landing-art { position:absolute; right:-4vw; bottom:4vh; width:min(64vw,900px); height:auto; max-height:86vh; overflow:visible;
+    transform:perspective(1200px) rotateX(var(--tx,0deg)) rotateY(var(--ty,0deg)); transition:transform .4s ease-out, opacity .6s .5s }
+  #landing.landing-live .landing-art { opacity:0 }
+  .landing-block { transform-box:fill-box; transform-origin:50% 100%; animation:landing-rise .7s cubic-bezier(.2,.9,.3,1.2) var(--delay) both }
+  #landing.landing-live .landing-block { animation:landing-fall .45s ease-in calc(var(--delay) * .35) both }
+  .landing-block.landing-commit polygon:last-child { animation:landing-commit .9s ease-out }
+  @keyframes landing-rise { from { transform:scaleY(0); opacity:0 } }
+  @keyframes landing-fall { to { transform:scaleY(0); opacity:0 } }
+  @keyframes landing-commit { 30% { fill:#ffffff } }
+  .landing-spark { animation:landing-spark 1.1s ease-out forwards }
+  @keyframes landing-spark { to { transform:translateY(-70px); opacity:0 } }
+  .landing-panel { position:relative; grid-row:1; align-self:center; padding:48px clamp(24px,6vw,72px) }
+  .landing-panel > * { animation:landing-in .7s cubic-bezier(.2,.8,.2,1) both }
+  .landing-panel > :nth-child(2) { animation-delay:.12s }
+  .landing-panel > :nth-child(3) { animation-delay:.3s }
+  .landing-menu > * { animation:landing-in .6s cubic-bezier(.2,.8,.2,1) both }
+  .landing-menu > :nth-child(1) { animation-delay:.45s }
+  .landing-menu > :nth-child(2) { animation-delay:.55s }
+  .landing-menu > :nth-child(3) { animation-delay:.65s }
+  @keyframes landing-in { from { opacity:0; transform:translateY(18px) } }
+  #landing h1 .landing-kicker { display:flex; align-items:center; gap:.3em; margin:0 0 .25em; color:var(--l-fg); font-size:clamp(26px,3.6vw,40px); letter-spacing:normal }
+  .landing-kicker svg { width:1em; height:1em; fill:currentColor }
+  #landing h1 { margin:0; color:var(--l-fg); font:700 clamp(56px,9vw,104px)/0.95 var(--display,"Mona Sans",system-ui,sans-serif); letter-spacing:normal; white-space:nowrap }
+  #landing h1 > [data-scramble] + [data-scramble] { color:var(--l-title) }
+  /* Pixel squares after the wordmark, blinking like a cursor of commits. */
+  .landing-pixels { display:inline-grid; grid-template-columns:repeat(2,.16em); gap:.03em; margin-left:.08em; vertical-align:.12em }
+  .landing-pixels i { width:.16em; height:.16em; background:var(--l-title); animation:landing-blink 2.4s steps(1,end) infinite }
+  .landing-pixels i:nth-child(2) { background:#bf8700; animation-delay:-.6s }
+  .landing-pixels i:nth-child(3) { background:var(--l-accent); animation-delay:-1.2s }
+  .landing-pixels i:nth-child(4) { background:#8cf2a6; animation-delay:-1.8s }
+  @keyframes landing-blink { 50% { opacity:0 } }
+  .landing-tag strong { color:var(--l-fg) }
+  .landing-tag { max-width:40ch; margin:18px 0 24px; color:var(--l-body); font-size:18px }
+  .landing-label { min-height:1.5em; margin:0 0 10px; color:var(--l-accent); font:500 14px var(--mono,ui-monospace,monospace) }
+  .landing-label::after { content:""; display:inline-block; width:.6em; height:1.1em; margin-left:2px; vertical-align:-.2em; background:currentColor; animation:landing-blink 1s steps(1,end) infinite }
+  .landing-menu { display:grid; gap:10px; max-width:420px }
+  html[data-landing=splash] :is(.landing-menu,.landing-tag,.landing-label) { display:none }
+  #landing button { position:relative; box-sizing:border-box; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:2px 14px; width:100%; padding:14px 18px; overflow:hidden;
+    border:1px solid var(--l-line); border-radius:12px; background:var(--l-card); color:var(--l-fg); font:inherit; text-align:left; cursor:pointer;
+    transition:border-color .15s, box-shadow .15s, transform .2s cubic-bezier(.2,.8,.2,1) }
+  #landing button svg { grid-row:1 / 3; width:24px; height:24px; fill:currentColor; transition:transform .3s cubic-bezier(.3,1.6,.5,1) }
+  #landing button strong { font:700 20px var(--display,"Mona Sans",system-ui,sans-serif) }
+  #landing button small { grid-column:2; color:var(--l-muted); font-size:14px }
+  #landing button b { grid-row:1 / 3; grid-column:3; color:var(--l-muted); font-size:18px; transition:transform .25s cubic-bezier(.3,1.6,.5,1), color .15s }
+  #landing button.landing-primary { border-color:var(--l-accent); background:color-mix(in srgb,var(--l-accent) 16%,var(--l-card)) }
+  #landing button.landing-primary svg { color:var(--l-accent) }
+  #landing button.landing-primary::after { content:""; position:absolute; inset:0; pointer-events:none; transform:translateX(-100%);
+    background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--l-title) 22%,transparent) 50%,transparent 70%); animation:landing-sheen 3.6s ease-in-out 1.2s infinite }
+  @keyframes landing-sheen { 40%,100% { transform:translateX(100%) } }
+  #landing button:hover, #landing button:focus-visible { border-color:var(--l-accent); box-shadow:0 0 0 4px #3fb95033, 0 12px 32px -12px #3fb95066; transform:translateY(-2px); outline:none }
+  #landing button:hover svg, #landing button:focus-visible svg { transform:scale(1.18) rotate(-6deg) }
+  #landing button:hover b, #landing button:focus-visible b { color:var(--l-accent); transform:translate(3px,-3px) }
+  #landing button:active { transform:translateY(0) scale(.98) }
+  #landing button[aria-busy=true] small::after { content:" · Starting when the town is ready…" }
+  .landing-more { display:flex; gap:10px }
+  #landing .landing-more button { display:block; padding:10px 14px; font-weight:600; text-align:center }
+  .landing-load { position:relative; grid-column:1 / -1; display:flex; align-items:center; gap:14px; padding:16px clamp(24px,6vw,72px) 24px; color:var(--l-muted); font:12px var(--mono,ui-monospace,monospace) }
+  .landing-bar { flex:0 1 280px; height:8px; background:var(--l-line);
+    -webkit-mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 10px); mask:repeating-linear-gradient(90deg,#000 0 8px,transparent 8px 10px) }
+  .landing-bar i { display:block; height:100%; background:linear-gradient(90deg,var(--l-accent),var(--l-title)); transform:scaleX(0); transform-origin:left; transition:transform .3s ease-out }
+  #landing.landing-live .landing-load { visibility:hidden }
+  @media (max-width:760px) {
+    html[data-landing] #landing { grid-template-columns:1fr }
+    .landing-art { right:-20vw; bottom:auto; top:2vh; width:120vw; opacity:.35 }
+    .landing-panel { align-self:end; padding-top:24px }
+  }
+  @media (max-height:560px) {
+    .landing-panel { padding-block:16px }
+    .landing-tag { margin:8px 0 14px }
+    #landing button { padding:8px 14px }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    #landing, #landing *, #landing::before, #landing *::before, #landing *::after { animation:none !important; transition:none !important }
+    .landing-art { transform:none }
+  }
+</style>
 <style>
   body { margin:0; background:var(--ui-bg,#0d1117); color:var(--ui-hi,#f0f6fc); font:14px system-ui,sans-serif }
   main { position:fixed; inset:0 }
@@ -248,6 +348,22 @@
 </style>
 </head>
 <body>
+<section id="landing" aria-labelledby="landing-title">
+  <div class="landing-grid" aria-hidden="true"></div>
+  <svg class="landing-art" aria-hidden="true"></svg>
+  <div class="landing-panel">
+    <h1 id="landing-title" aria-label="GitHub RepoTown"><span class="landing-kicker"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</span><span data-scramble>Repo</span><span data-scramble>Town</span><span class="landing-pixels"><i></i><i></i><i></i><i></i></span></h1>
+    <p class="landing-tag"><strong>Play GitHub.</strong> Assign work to Copilot, review its pull requests and grow a town of repositories.</p>
+    <p class="landing-label" aria-hidden="true" data-type="choose-your-mode/"></p>
+    <nav class="landing-menu" aria-label="Start playing">
+      <button class="landing-primary" data-choice="tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z"/></svg><strong>Tutorial</strong><small>Learn to work with Copilot, one level at a time.</small><b aria-hidden="true">↗</b></button>
+      <button data-choice="creative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7Zm0 2.3L5.5 7.9 12 11.5l6.5-3.6ZM5 9.6v6.2l6 3.4v-6.3Zm8 9.6 6-3.4V9.6l-6 3.3Z"/></svg><strong>Creative</strong><small>Every feature unlocked. Build your own town.</small><b aria-hidden="true">↗</b></button>
+      <div class="landing-more"><button data-choice="levels">All levels</button><button data-choice="random">Random town</button></div>
+    </nav>
+  </div>
+  <div class="landing-load"><div class="landing-bar"><i></i></div><span class="landing-status" role="status"></span></div>
+</section>
+<script src="landing.js"></script>
 <main aria-label="RepoTown"></main>
 <section id="startup-error" aria-labelledby="error-title" hidden>
   <div class="error-map" aria-hidden="true"><img src="engine/assets/avatars/clover.jpg" alt=""> <span>404</span></div>

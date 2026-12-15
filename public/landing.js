@@ -1,0 +1,192 @@
+// RepoTown's title screen and preloader. A classic script with no imports so it paints
+// before the engine's module graph is parsed. play.js mounts the town behind it and
+// reports progress through window.RepoTownLanding.
+(() => {
+  const root = document.getElementById("landing");
+  const html = document.documentElement;
+  const off = { boot() {}, ready() {}, dismiss() {} };
+  const params = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
+  if (!root || window !== window.parent || params.has("practice") || globalThis.RepoTownRoom || globalThis.CracktroRoom) {
+    root?.remove();
+    window.RepoTownLanding = off;
+    return;
+  }
+  const display = ["theme", "counters", "navigationButtons"];
+  // Deep links, rooms and live cities skip the menu: the screen only covers loading.
+  const menu = [...params.keys()].every(key => display.includes(key)) && !hash.has("level") && !hash.has("join") &&
+    !document.querySelector('meta[name="repotown-live"], meta[name="repotown-multiplayer"]');
+  const theme = hash.get("theme") ?? params.get("theme");
+  html.dataset.landing = menu ? "menu" : "splash";
+  if (theme === "daylight") root.classList.add("light");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // A contribution graph raised into an isometric town: each square becomes a block.
+  const svg = root.querySelector(".landing-art"), ns = "http://www.w3.org/2000/svg";
+  const size = 11, w = 40, tops = ["#212830", "#08872b", "#0fbf3e", "#5fed83", "#bfffd1"];
+  const lefts = ["#161b22", "#066b22", "#0b9431", "#3fcb63", "#8cf2a6"], rights = ["#10151b", "#054d1b", "#08752a", "#0fbf3e", "#5fed83"];
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const blocks = [];
+  for (let d = 0; d < size * 2 - 1; d++) {
+    for (let c = Math.max(0, d - size + 1); c <= Math.min(d, size - 1); c++) {
+      const r = d - c, centre = 1 - Math.hypot(c - 5, r - 5) / 7.5;
+      const level = Math.max(0, Math.min(4, Math.round(random() * 2.6 + centre * 2.4 - 0.6)));
+      const x = (c - r) * w / 2, y = (c + r) * w / 4, h = level ? 8 + level * 12 + random() * 14 : 2;
+      const g = /** @type {SVGGElement} */ (document.createElementNS(ns, "g"));
+      g.setAttribute("class", "landing-block");
+      g.style.setProperty("--delay", `${Math.round(d * 45 + random() * 120)}ms`);
+      const faces = [
+        [lefts[level], `${x - w / 2},${y} ${x},${y + w / 4} ${x},${y + w / 4 - h} ${x - w / 2},${y - h}`],
+        [rights[level], `${x + w / 2},${y} ${x},${y + w / 4} ${x},${y + w / 4 - h} ${x + w / 2},${y - h}`],
+        [tops[level], `${x},${y - w / 4 - h} ${x + w / 2},${y - h} ${x},${y + w / 4 - h} ${x - w / 2},${y - h}`],
+      ];
+      for (const [fill, points] of faces) {
+        const face = document.createElementNS(ns, "polygon");
+        face.setAttribute("fill", fill);
+        face.setAttribute("points", points);
+        g.append(face);
+      }
+      svg.append(g);
+      if (level) blocks.push(g);
+    }
+  }
+  svg.setAttribute("viewBox", `${-size * w / 2 - 4} ${-110} ${size * w + 8} ${size * w / 2 + 120}`);
+  // Commits land on random blocks while the town loads, each sending a pixel skyward.
+  const pulse = reduce ? 0 : setInterval(() => {
+    const block = blocks[Math.floor(Math.random() * blocks.length)];
+    block.classList.remove("landing-commit");
+    block.getBoundingClientRect();
+    block.classList.add("landing-commit");
+    const top = block.lastElementChild.getAttribute("points").split(" ")[0].split(",").map(Number);
+    const spark = document.createElementNS(ns, "rect");
+    spark.setAttribute("class", "landing-spark");
+    spark.setAttribute("x", String(top[0] - 3));
+    spark.setAttribute("y", String(top[1] + 4));
+    spark.setAttribute("width", "6");
+    spark.setAttribute("height", "6");
+    spark.setAttribute("fill", Math.random() < 0.2 ? "#bf8700" : "#5fed83");
+    svg.append(spark);
+    setTimeout(() => spark.remove(), 1200);
+  }, 450);
+
+  if (!reduce) {
+    // Letters resolve from glyph noise, left to right, like a terminal decoding.
+    const glyphs = "!<>-_\\/[]{}=+*^?#01";
+    for (const [index, el] of [...root.querySelectorAll("[data-scramble]")].entries()) {
+      const text = el.textContent, start = performance.now() + 150 + index * 180;
+      const frame = now => {
+        const t = Math.max(0, now - start) / 650;
+        el.textContent = [...text].map((ch, i) => t * text.length > i ? ch : glyphs[Math.floor(Math.random() * glyphs.length)]).join("");
+        if (t < 1) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }
+    // The pointer lights the grid and tilts the city.
+    const art = /** @type {SVGElement} */ (svg);
+    root.addEventListener("pointermove", event => {
+      root.style.setProperty("--mx", `${event.clientX}px`);
+      root.style.setProperty("--my", `${event.clientY}px`);
+      const x = event.clientX / innerWidth - 0.5, y = event.clientY / innerHeight - 0.5;
+      art.style.setProperty("--ty", `${(x * 8).toFixed(2)}deg`);
+      art.style.setProperty("--tx", `${(-y * 6).toFixed(2)}deg`);
+    });
+  }
+  const label = /** @type {HTMLElement} */ (root.querySelector("[data-type]"));
+  if (label) {
+    const text = label.dataset.type;
+    if (reduce) label.textContent = text;
+    else for (let i = 1; i <= text.length; i++) setTimeout(() => { label.textContent = text.slice(0, i); }, 700 + i * 45);
+  }
+
+  const bar = /** @type {HTMLElement} */ (root.querySelector(".landing-bar i")), status = root.querySelector(".landing-status");
+  let modules = 0, stage = "Loading engine", floor = 0, done = false;
+  function progress() {
+    const value = stage === "Ready" ? 1 : floor + (0.92 - floor) * (1 - Math.exp(-modules / 30));
+    bar.style.transform = `scaleX(${value.toFixed(3)})`;
+    status.textContent = stage === "Ready" ? "Ready" : `${stage}… ${Math.round(value * 100)}%`;
+  }
+  const observer = typeof PerformanceObserver === "function" ? new PerformanceObserver(list => {
+    modules += list.getEntries().filter(entry => /\.(js|json)(\?|$)/.test(entry.name)).length;
+    progress();
+  }) : null;
+  try { observer?.observe({ type: "resource", buffered: true }); } catch { /* resource timing unavailable */ }
+  progress();
+  addEventListener("error", event => {
+    if (done || !(event.target instanceof HTMLScriptElement)) return;
+    stage = "Failed";
+    status.setAttribute("role", "alert");
+    status.textContent = "RepoTown couldn't load. Reload the page to try again.";
+  }, true);
+
+  const buttons = /** @type {HTMLButtonElement[]} */ ([...root.querySelectorAll("button[data-choice]")]);
+  let info = null, pending = null;
+  function choose(choice, button) {
+    if (done) return;
+    if (choice === "creative") {
+      const query = new URLSearchParams();
+      for (const key of display) if (params.has(key)) query.set(key, params.get(key));
+      if (theme && !params.has("theme")) query.set("theme", theme);
+      location.assign(info?.creative ?? `?creative${query.size ? `&${query}` : ""}`);
+      return;
+    }
+    if (!info) {
+      pending = choice;
+      for (const other of buttons) other.removeAttribute("aria-busy");
+      button.setAttribute("aria-busy", "true");
+      return;
+    }
+    const run = info[choice];
+    dismiss();
+    run?.();
+  }
+  for (const button of buttons) button.addEventListener("click", () => choose(button.dataset.choice, button));
+  root.addEventListener("keydown", event => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const list = buttons.filter(button => button.checkVisibility());
+    const index = list.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
+    list[(index + (event.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]?.focus();
+    event.preventDefault();
+  });
+  if (menu) buttons[0].focus({ preventScroll: true });
+
+  function dismiss() {
+    if (done) return;
+    done = true;
+    clearInterval(pulse);
+    observer?.disconnect();
+    removeEventListener("hashchange", dismiss);
+    const focused = root.contains(document.activeElement);
+    root.classList.add("landing-leaving");
+    root.inert = true;
+    delete html.dataset.landing;
+    const remove = () => root.remove();
+    if (reduce) remove();
+    else setTimeout(remove, 500);
+    if (focused) /** @type {HTMLElement | null} */ (document.querySelector("main .ccity-gl"))?.focus({ preventScroll: true });
+  }
+  addEventListener("hashchange", dismiss);
+  window.RepoTownLanding = {
+    // The engine modules have loaded and play.js is building the town.
+    boot() {
+      if (done) return;
+      stage = "Building the town";
+      floor = Math.max(floor, 0.75);
+      progress();
+    },
+    // `choices` holds the menu actions when play.js admits the player; null skips the menu.
+    ready(choices) {
+      if (done) return;
+      if (!menu || !choices) return dismiss();
+      info = choices;
+      stage = "Ready";
+      progress();
+      root.classList.add("landing-live");
+      clearInterval(pulse);
+      if (choices.tutorialLabel) root.querySelector('[data-choice="tutorial"] small').textContent = choices.tutorialLabel;
+      const focused = buttons.includes(/** @type {HTMLButtonElement} */ (document.activeElement));
+      if (pending) choose(pending, buttons.find(button => button.dataset.choice === pending));
+      else if (!focused) buttons[0].focus({ preventScroll: true });
+    },
+    dismiss,
+  };
+})();

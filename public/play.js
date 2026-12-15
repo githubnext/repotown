@@ -13,6 +13,8 @@ window.RepoTown = RepoTown;
 window.citySim = citySim;
 
 (async () => {
+  const landing = window.RepoTownLanding;
+  landing?.boot();
   const trace = document.getElementById("trace");
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
@@ -106,6 +108,7 @@ window.citySim = citySim;
     main.classList.add("failed");
     main.replaceChildren(failure);
     if (menu.open) menu.close();
+    landing?.dismiss();
     document.title = missing ? "Level not found · RepoTown" : "City unavailable · RepoTown";
     heading.focus();
     trace.hidden = false;
@@ -460,8 +463,17 @@ window.citySim = citySim;
         menu.querySelector("h2").textContent = "Choose a level";
         showLevels();
         menu.show();
+        const next = campaign.find(level => !level.blockedBy && !level.complete) ?? campaign.findLast(level => !level.blockedBy);
+        landing?.ready(next && {
+          tutorial: () => location.assign(levelUrl(next)),
+          tutorialLabel: `${campaign.some(level => level.count) ? "Continue with" : "Start with"} Level ${next.number} of ${campaign.length}: ${next.goal}`,
+          creative: document.getElementById("creative").getAttribute("href"),
+          levels: () => /** @type {HTMLElement} */ (menu.querySelector("#levels a"))?.focus(),
+          random: () => document.getElementById("generate").click(),
+        });
         return;
       }
+      landing?.ready(null);
       if (active) {
         document.querySelector("main").classList.add("campaign");
         menu.querySelector("p").textContent = active.brief;
