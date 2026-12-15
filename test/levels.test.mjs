@@ -74,7 +74,7 @@ test("generated towns bind PM playbooks only to PMs and preserve the requested d
     assert.deepEqual(managers.map(p => world.game.simulation.developers[p.id].team), teams);
     assert.ok(managers.every(p => p.avatar === "waypoint" && p.label.startsWith("Program manager")));
     for (const book of books) {
-      const pm = ["town.createIssue", "town.createEpic", "town.place"].includes(book.manifest.id);
+      const pm = ["town.createIssue", "town.createEpic", "town.place", "town.closeEpic"].includes(book.manifest.id);
       const assignedManagers = book.developers.filter(d => managers.some(p => p.id === d.id));
       assert.equal(assignedManagers.length, pm ? teams.length : 0);
       if (pm) assert.equal(book.developers.length, teams.length);

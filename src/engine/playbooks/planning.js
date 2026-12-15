@@ -3,7 +3,7 @@ import { competency, developer } from "./settings.js";
 import { HALL } from "../catalog.js";
 
 export const isEpic = entity => entity.labels?.includes("epic") || entity.related?.some(link => link.relation === "subIssue");
-export const destination = job => job.action === "place" ? HALL : job.target;
+export const destination = job => job.action === "place" || job.action === "closeEpic" ? HALL : job.target;
 
 export function assigneeFor(ctx, issue) {
   const load = new Map();
@@ -30,6 +30,12 @@ export function planningBlocker(ctx, person, item, action) {
     if (entity.assignee || entity.work?.assigneeId) return "Already assigned";
     if (ctx.linked.has(item.id)) return "Already has a pull request";
     return assigneeFor(ctx, item) ? null : "No qualified developer with an implementation playbook";
+  }
+  if (action === "closeEpic") {
+    if (!isEpic(entity)) return "Not an epic";
+    // Like GitHub, parents stay open until someone closes them; closed children may already have expired.
+    return entity.related?.some(link => link.relation === "subIssue" && ctx.model.byId.get(link.id)?.state === "open") ?
+      "Child issues still open" : null;
   }
   const count = action === "createEpic" ? 3 : 1;
   if (!ctx.canPlan(count)) return "Town capacity reached";

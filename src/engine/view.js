@@ -72,7 +72,7 @@ const LIVE_ASSIGNEES = [["", "Nobody"], ["mona", "You (Mona)"], ["copilot", "Cop
 // Why Run workflow is off for an Actions run, by runStatus() reason.
 const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, so GitHub cannot run it by hand" };
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
-  assign: "Assigning", place: "Placing" };
+  assign: "Assigning", place: "Placing", closeEpic: "Closing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
 const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
   think: "Thinking about", writeTests: "Writing tests for",

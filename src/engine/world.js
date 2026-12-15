@@ -810,6 +810,7 @@ function createWorld(state, gameInput, options = {}) {
       },
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
+      closeIssue: (id, by) => workflows.editIssue(id, { state: "closed", closeReason: "completed" }, by),
       awaitsAdoption: economy.awaitsAdoption,
       submit: (id, producer, by, work, checks, debtPlan, size, body) => workflows.code(id, producer, by, {
         debtPlan, base: model.branch.label, work, checks, size,

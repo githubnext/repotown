@@ -256,6 +256,7 @@ Closing an edit restores the original definition.
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
 | `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
 | `town.assign` | `assign` a placed open issue | Same issue seat as implementation; assigns an exact resident ID |
+| `town.closeEpic` | `closeEpic` from the town hall once no sub-issue is open | Same issue seat; closes the parent as completed |
 | `town.chat` | `chat` at the town hall | One chat claim at a time, separate from planning |
 
 ### Post to chat
@@ -287,8 +288,8 @@ Set a resident's `game.simulation.developers[id].role` to `"pm"` (the
 default role is `"developer"`), then explicitly enable PM
 starters for that resident. PMs plan and release work rather than implement
 or review it. Generated towns add one **Program manager** per developer team
-in addition to the requested developer count, with creation and placement
-enabled. Enable `town.assign` separately when PMs should hand work to a
+in addition to the requested developer count, with creation, placement
+and epic closing enabled. Enable `town.assign` separately when PMs should hand work to a
 specific developer instead of letting developers choose.
 The PM uses **Waypoint**, the elephant matriarch mascot (`avatar: "waypoint"`);
 the developer delegation and experience percentages remain unchanged.
@@ -309,9 +310,13 @@ filed by players or authored without this flag still appear immediately.
 
 An epic is an issue with ordinary `parent`/`subIssue` relationships, not a
 new building kind. PMs place the parent and children independently, and
-implementation and assignment playbooks skip the parent. PM-created parents
-keep their `epic` label after closed children expire, so they remain
-coordination issues for the player to track and close.
+implementation and assignment playbooks skip the parent. As on GitHub,
+closing every child does not close the parent, and PM-created parents keep
+their `epic` label after closed children expire. Open parents count toward
+`planningLimit`, so PMs need the `town.closeEpic` starter (enabled for PMs
+in generated towns) to close an epic as completed from the town hall once
+none of its sub-issues is open. Without it, finished epics stay open for the
+player to close and can fill the backlog until planning stops.
 Assignment chooses a qualified developer with an enabled, matching
 `code` or `delegate` playbook, preferring fewer open assigned issues and
 then resident ID. Without one, the PM reports a blocker. An assignment

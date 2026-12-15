@@ -272,6 +272,34 @@ test("PM epics atomically create an issue with two linked children, never an imp
   assert.deepEqual(w.errors, []);
 });
 
+test("PMs close epics only after their child issues are closed, freeing the planning backlog", () => {
+  const options = pmGame({ planningLimit: 3 }), w = C.createWorld(data({ people: [manager] }), options);
+  const closeEpic = C.playbooks.find(book => book.id === "town.closeEpic");
+  w.playbooks.enable(short(createEpic, 1), [manager.id]);
+  w.playbooks.enable(short(place, 1), [manager.id]);
+  ticks(w, 400);
+  w.playbooks.disable(createEpic.id);
+  const epic = w.model.entities.find(e => e.kind === "issue" && e.labels.includes("epic"));
+  const children = epic.related.filter(link => link.relation === "subIssue").map(link => link.id);
+  assert.ok(w.plan.lots.has(epic.id));
+  const pending = w.playbooks.preview(closeEpic, [manager.id]).choices[0];
+  assert.equal(pending.pick, null);
+  assert.ok(pending.reasons.some(r => r.target === epic.id && r.reason === "Child issues still open"));
+  for (const id of children) w.editIssue(id, { state: "closed" });
+  ticks(w, 1441);
+  assert.ok(children.every(id => !w.model.byId.has(id)));
+  assert.equal(w.resolve(epic.id).state, "open");
+  const plan = () => w.playbooks.preview(createEpic, [manager.id]).choices[0].reasons.map(r => r.reason);
+  assert.ok(plan().includes("Planning backlog limit reached"));
+  w.playbooks.enable(short(closeEpic, 1), [manager.id]);
+  ticks(w, 300);
+  assert.equal(w.resolve(epic.id).state, "closed");
+  assert.equal(w.resolve(epic.id).closeReason, "completed");
+  assert.match(w.playbooks.status(manager.id).last.result, new RegExp(`Closed ${epic.id}`));
+  assert.ok(!plan().includes("Planning backlog limit reached"));
+  assert.deepEqual(w.errors, []);
+});
+
 test("PM assignment selects a qualified resident, not every developer sharing their avatar", () => {
   const people = [manager, ...["b-dev", "c-dev"].map(id => ({ id, avatar: "ducky", script: "idle" }))];
   const w = C.createWorld(data({ people, issues: [{ id: "task", work: { domain: "api" } }] }), pmGame({

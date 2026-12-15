@@ -528,6 +528,9 @@ export function createPlaybooks(host, saved) {
         host.publish(new Map([[target, { assignee: ctx.model.byId.get(id).avatar, work: { ...e.work, assigneeId: id } }]]),
           { type: "issue:assigned", id: target, assignee: id, by: owner });
         release(job, `Assigned to ${id}`, true);
+      } else if (action === "closeEpic") {
+        release(job, `Closed ${target}`, true);
+        host.closeIssue(target, owner);
       } else {
         const domain = DOMAINS[draw(DOMAINS.length, ...job.key, ctx.now, action)];
         const ids = host.createPlan({ domain, epic: action === "createEpic" }, owner);

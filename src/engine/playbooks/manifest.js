@@ -7,7 +7,7 @@ export const ACTIONS = Object.freeze({
   investigate: "Investigate failing PRs", review: "Review open PRs", repair: "Repair findings",
   code: "Code an open issue", delegate: "Delegate an issue to Copilot",
   createIssue: "Plan a new issue", createEpic: "Plan an epic with child issues", assign: "Assign issues to developers",
-  place: "Place backlog issues in town",
+  place: "Place backlog issues in town", closeEpic: "Close epics whose child issues are done",
   meeting: "Attend a meeting", standup: "Attend team standup",
   chat: "Post a message in chat",
 });
@@ -27,8 +27,8 @@ export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release
 export const STRATEGIES = ["standard", "rapid", "refactor"];
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
-  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", meeting: "hall", standup: "hall", chat: "hall" };
-export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place"];
+  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall" };
+export const PM_ACTIONS = ["createIssue", "createEpic", "assign", "place", "closeEpic"];
 export const isMeeting = action => action === "meeting" || action === "standup";
 export const meetingDefaults = action => ({
   start: action === "standup" ? 540 : 660, minutes: action === "standup" ? 30 : 20,
@@ -97,7 +97,7 @@ function profile(action, input, at) {
   if (input === undefined) input = {
     version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
     ...(action === "chat" ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
-      agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
+      agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" || action === "closeEpic" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
       { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
     ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
   };
