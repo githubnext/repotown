@@ -9,7 +9,8 @@ import { compare, deploy, reproduce, run } from "./policy/lifecycle.mjs";
 import { analyze, coverage, partition, splitDataset, validateDataset } from "./policy/data.mjs";
 
 const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DIR] [--json]
-  experiment template [PREFIX] | catalog [--catalog FILE] | create MANIFEST.json [--catalog FILE] | list | reproduce ID
+  experiment template [PREFIX] [--evolve] | catalog [--catalog FILE] | create MANIFEST.json [--catalog FILE] | list | reproduce ID
+  --evolve adds discrete NPC preferences and separate goal-selection towns to the template.
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
@@ -28,7 +29,7 @@ const summarize = study => ({ experiment: study.id, state: study.state, model: s
 export async function cli(args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     registry: { type: "string", default: ".policy" }, json: { type: "boolean" }, human: { type: "boolean" },
-    full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" },
+    full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" }, evolve: { type: "boolean" },
     authority: { type: "string" }, file: { type: "string" }, options: { type: "string" }, catalog: { type: "string" },
     reason: { type: "string" }, replacement: { type: "string" }, port: { type: "string" },
   } });
@@ -36,6 +37,7 @@ export async function cli(args) {
   if (!command || values.help || command === "help") return help;
   if (values.port !== undefined && command !== "serve") throw new Error("--port is for the study dashboard only");
   const operation = ["dataset", "experiment"].includes(command) ? words.shift() : command;
+  if (values.evolve && !(command === "experiment" && operation === "template")) throw new Error("--evolve is for experiment templates only");
   if (values.catalog && command !== "audit" && !(command === "experiment" && ["create", "catalog"].includes(operation)))
     throw new Error("--catalog is for catalog inspection, registration or audit only");
   if (values.replacement && command !== "audit") throw new Error("--replacement is for revalidation audits only");
@@ -44,7 +46,7 @@ export async function cli(args) {
   const extension = values.catalog ? read(values.catalog) : null;
   if (values.catalog && !extension) throw new Error("Expected a version 1 policy catalog");
   if (command === "experiment" && operation === "catalog") return policyCatalog(extension);
-  if (command === "experiment" && operation === "template") return template(words[0]);
+  if (command === "experiment" && operation === "template") return template(words[0], values.evolve);
   if (values.file) {
     if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
       throw new Error("--file is for offline dataset inspection only");

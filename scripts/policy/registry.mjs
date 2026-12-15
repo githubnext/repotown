@@ -11,6 +11,7 @@ import { challengeDesign, phases, validateDesign } from "./design.mjs";
 import { currentCatalogDigest } from "./catalog.mjs";
 import { compatible, context, currentChallenge, deployment, sameSource, withdrawal } from "./governance.mjs";
 import { selectionScore } from "./selection.mjs";
+import { attainment } from "./evolution.mjs";
 import { stressors } from "./simulator.mjs";
 import { scoreTrajectories } from "./studies.mjs";
 
@@ -92,6 +93,18 @@ function checkPass(op, value, design, model, last, load, timing) {
       best.score === selectionScore(best.metrics, design.training.objective) && !best.checkpoint.alerts.includes("divergence") &&
       value.attempts.some(a => a.checkpoint && digest(a.checkpoint.model) === model));
     validateModel(best.checkpoint.model);
+    if (design.training.evolution) {
+      const reference = value.evolution?.reference, generations = value.evolution?.generations;
+      const cells = design.workloads.flatMap(f => design.populations.flatMap(p => seeds.evolution.map(s => [f, p, s])));
+      require(reference && digest(reference.map(r => [r.family, r.population, r.seed])) === digest(cells) &&
+        generations?.at(-1)?.leader === value.winner.i && digest(generations.at(-1).fitness) === digest(value.winner.fitness));
+      const trials = value.attempts.filter(a => a.i === value.winner.i);
+      require(digest(trials.map(a => a.seed)) === digest(seeds.training) && trials.some(a => digest(a) === digest(best)) &&
+        trials.every(a => !a.error && a.fitness && digest(a.checkpoint.model.preferences) === digest(value.winner.config.preferences) &&
+          digest(a.fitness) === digest(attainment(design, reference, a.runs))));
+      const pooled = attainment(design, trials.flatMap(() => reference), trials.flatMap(a => a.runs));
+      require(pooled && !pooled.missed && !best.fitness.missed && digest(pooled) === digest(value.winner.fitness));
+    }
   } else if (op === "evaluate") {
     require(model && value.model === model && value.selection === last("tune")?.artifact &&
       value.unseen?.share === 1 && value.unseen.total > 0 && value.score >= t.testScore &&

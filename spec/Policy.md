@@ -328,6 +328,8 @@ Support:
 * Grid search.
 * Seeded random search.
 * Successive halving.
+* Seeded evolution of discrete action preferences and neural grid entries,
+  with gradient descent inside each new configuration.
 * Configurable training budgets.
 * Early elimination of poor candidates.
 
@@ -345,7 +347,10 @@ Evaluate:
 * Training duration.
 * Personality conditioning.
 
-Use validation data exclusively for model selection.
+Use validation data exclusively for model selection. For evolutionary search,
+preregister separate development simulation seeds. Rank by goal attainment
+against matched utility towns with guardrails, never by qualification runs.
+Keep generation lineage, per-seed outcomes and gradient evaluation counts.
 
 Support nested grouped cross-validation when dataset size and computational budget justify it.
 

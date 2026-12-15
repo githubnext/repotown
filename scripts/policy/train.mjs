@@ -1,11 +1,11 @@
 import { random } from "../../src/engine/util.js";
 import { schema } from "../../src/engine/playbooks/decision.js";
-import { bound, forward, parameterCount, transform, validateModel, widths } from "../../src/engine/playbooks/inference.js";
+import { bound, forward, parameterCount, transform, validateModel, validPreferences, widths } from "../../src/engine/playbooks/inference.js";
 import { describe, mean, quantile, shuffled, sum, variance } from "./statistics.mjs";
 
 export const defaults = {
   hidden: [8], learningRate: .025, batchSize: 8, decay: .0001, clip: 3, normalization: "standard",
-  loss: "choice", authority: 1, maximum: 4, epochs: 10, patience: 3, personality: true, omit: [],
+  optimizer: "sgd", loss: "choice", authority: 1, maximum: 4, epochs: 10, patience: 3, personality: true, omit: [], preferences: {},
 };
 const norm = xs => Math.sqrt(xs.reduce((s, v) => s + v * v, 0));
 const finite = (x, min, max) => Number.isFinite(x) && x >= min && x <= max;
@@ -16,9 +16,9 @@ export function configuration(input) {
       !Array.isArray(c.hidden) || c.hidden.length > 3 || c.hidden.some(n => !Number.isInteger(n) || n < 1 || n > 128) ||
       ![c.batchSize, c.epochs, c.patience].every(n => Number.isInteger(n) && n > 0 && n <= 10000) ||
       !finite(c.learningRate, 1e-10, 10) || !finite(c.clip, 1e-10, 1e6) || !finite(c.decay, 0, 1) ||
-      !finite(c.authority, .001, 1) || !finite(c.maximum, .001, 8) ||
+      !finite(c.authority, .001, 1) || !finite(c.maximum, .001, 8) || !["sgd", "sarah"].includes(c.optimizer) ||
       !["standard", "robust", "none"].includes(c.normalization) || !["choice", "pairwise", "mse", "outcome"].includes(c.loss) ||
-      typeof c.personality !== "boolean" || !Array.isArray(c.omit) || c.omit.some(g => !schema.features.some(f => f.group === g)))
+      !validPreferences(c.preferences) || typeof c.personality !== "boolean" || !Array.isArray(c.omit) || c.omit.some(g => !schema.features.some(f => f.group === g)))
     throw new TypeError("Invalid training configuration");
   return c;
 }
@@ -43,6 +43,7 @@ function initialize(rows, config, seed) {
   const rng = random(seed);
   const { hidden, maximum, authority, loss } = config;
   const model = { version: 1, schema: schema.version, hidden, maximum, authority, loss, seed,
+    ...(!config.omit.includes("action") && Object.keys(config.preferences).length && { preferences: config.preferences }),
     transform: fitTransform(rows, config), weights: [] };
   const dims = widths(model);
   for (const [l, n] of dims.slice(1).entries()) {
@@ -87,7 +88,7 @@ function backprop(model, layers, delta, gradients) {
 
 function loss(model, example, gradients = null, stats = null) {
   const { inputs, utility, decision: d } = example, selected = d.selected;
-  const predictions = inputs.map(x => forward(model, x)), n = predictions.length;
+  const predictions = inputs.map((x, i) => forward(model, x, d.offers[i].features)), n = predictions.length;
   const scores = predictions.map((p, i) => p.adjustment + utility[i]);
   const deriv = new Float64Array(n);
   let value = 0;
@@ -132,7 +133,19 @@ function loss(model, example, gradients = null, stats = null) {
   return d.weight * value;
 }
 
-export function train(training, validation, input, seed, timings = []) {
+function gradient(model, batch, result, decay, meanWeight = null) {
+  result.fill(0);
+  let weight = 0;
+  for (const example of batch) {
+    loss(model, example, result);
+    weight += example.decision.weight;
+  }
+  // Recursive differences estimate the same weighted objective even for a one-row batch.
+  const divisor = meanWeight === null ? weight : batch.length * meanWeight;
+  for (let j = 0; j < result.length; j++) result[j] = result[j] / divisor + decay * model.weights[j];
+}
+
+export function train(training, validation, input, seed, timings = [], onEpoch = null) {
   const config = configuration(input), { epochs, patience, learningRate, batchSize, clip, decay } = config;
   if (typeof seed !== "string" || !seed.length) throw new Error("Training seed required");
   const seen = new Set(training.map(d => d.seed));
@@ -142,20 +155,29 @@ export function train(training, validation, input, seed, timings = []) {
   const model = initialize(training, config, seed), trainSet = examples(training, model), validSet = validation ? examples(validation, model) : [];
   const history = [], initialNorm = norm(model.weights), alerts = new Set();
   const gradients = new Float64Array(parameterCount(widths(model)));
+  const recursive = config.optimizer === "sarah";
+  const previous = recursive && { ...model, weights: new Float64Array(gradients.length) };
+  const current = recursive && new Float64Array(gradients.length), prior = recursive && new Float64Array(gradients.length);
+  const meanWeight = mean(trainSet.map(row => row.decision.weight));
   let best, bestLoss = Infinity, bestEpoch = 0, steps = 0;
   const average = (rows, stats = null) => sum(rows.map(row => loss(model, row, null, stats))) / sum(rows.map(row => row.decision.weight));
   for (let epoch = 1; epoch <= epochs; epoch++) {
     const start = performance.now(), order = shuffled(trainSet, `${seed}:${epoch}`), norms = [];
-    let clipped = 0;
+    let clipped = 0, gradientExamples = 0;
     for (let i = 0; i < order.length; i += batchSize) {
-      const batch = order.slice(i, i + batchSize);
-      gradients.fill(0);
-      let weight = 0;
-      for (const example of batch) {
-        loss(model, example, gradients);
-        weight += example.decision.weight;
+      const batch = recursive && !i ? trainSet : order.slice(i, i + batchSize);
+      if (recursive && i) {
+        // SARAH: refresh on the full training set each epoch, then update the
+        // unclipped estimate with the same batch at consecutive iterates.
+        gradient(model, batch, current, decay, meanWeight);
+        gradient(previous, batch, prior, decay, meanWeight);
+        for (let j = 0; j < gradients.length; j++) gradients[j] += current[j] - prior[j];
+        gradientExamples += 2 * batch.length;
+      } else {
+        gradient(model, batch, gradients, decay);
+        gradientExamples += batch.length;
       }
-      for (let j = 0; j < gradients.length; j++) gradients[j] = gradients[j] / weight + decay * model.weights[j];
+      if (recursive) previous.weights.set(model.weights);
       const size = norm(gradients);
       if (!Number.isFinite(size)) throw new RangeError("Non-finite gradient norm");
       norms.push(size);
@@ -166,11 +188,11 @@ export function train(training, validation, input, seed, timings = []) {
     }
     const stats = { predictions: [], adjustments: [], activations: [], alive: model.hidden.map(() => new Set()) };
     const trainingLoss = average(trainSet, stats), split = performance.now(), validationLoss = validation ? average(validSet) : null, end = performance.now();
-    timings.push({ seed, epoch, steps: norms.length, durationMs: end - start, trainingPerSecond: 1000 * trainSet.length / Math.max(.001, split - start),
+    timings.push({ seed, epoch, steps: norms.length, gradientExamples, durationMs: end - start, trainingPerSecond: 1000 * trainSet.length / Math.max(.001, split - start),
       validationPerSecond: 1000 * validSet.length / Math.max(.001, end - split) });
     const parameterNorm = norm(model.weights);
     const saturation = stats.adjustments.filter(a => Math.abs(a) >= .99 * bound(model)).length / stats.adjustments.length;
-    history.push({ epoch, trainingLoss, validationLoss, gap: validation ? validationLoss - trainingLoss : null, learningRate, parameterNorm,
+    history.push({ epoch, trainingLoss, validationLoss, gap: validation ? validationLoss - trainingLoss : null, learningRate, parameterNorm, gradientExamples,
       gradients: describe(norms), clipping: clipped / norms.length, nonFinite: 0, saturation,
       predictions: describe(stats.predictions), adjustments: describe(stats.adjustments), activations: describe(stats.activations),
       deadReLU: model.hidden.map((n, i) => n - stats.alive[i].size) });
@@ -183,12 +205,14 @@ export function train(training, validation, input, seed, timings = []) {
     if (!validation || validationLoss < bestLoss) {
       validateModel(model);
       bestLoss = validationLoss; bestEpoch = epoch; best = structuredClone(model);
-    } else if (epoch - bestEpoch >= patience) {
+    }
+    onEpoch?.(model, history, bestEpoch, steps);
+    if (epoch - bestEpoch >= patience) {
       if (epoch < epochs / 2) alerts.add("premature-convergence");
       break;
     }
   }
   if (history.length > 1 && history.at(-1).trainingLoss >= .99 * history[0].trainingLoss && bestLoss > .1) alerts.add("underfitting");
   return { version: 1, config, seed, model: best, bestEpoch, bestLoss, history, alerts: [...alerts], steps,
-    trainingExamples: trainSet.length, validationExamples: validSet.length };
+    gradientExamples: sum(history.map(h => h.gradientExamples)), trainingExamples: trainSet.length, validationExamples: validSet.length };
 }

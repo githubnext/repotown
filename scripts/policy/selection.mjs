@@ -1,7 +1,8 @@
-import { index, schema } from "../../src/engine/playbooks/decision.js";
+import { index, QUANTUM, schema } from "../../src/engine/playbooks/decision.js";
 import { infer } from "../../src/engine/playbooks/inference.js";
 import { decisions, developmentFolds, digest } from "./data.mjs";
-import { evaluate } from "./metrics.mjs";
+import { attainment, byAttainment, developmentTowns, evolutionSpace, offspring } from "./evolution.mjs";
+import { evaluate, inCohort, predict, utility } from "./metrics.mjs";
 import { configuration, train } from "./train.mjs";
 import { describe, group, mean, quantile, shuffled, sum } from "./statistics.mjs";
 
@@ -25,6 +26,7 @@ export function configurations(design) {
     configs = configs.flatMap(c => values.map(x => ({ ...c, [key]: x })));
   }
   if (configs.some(c => c.epochs > epochs)) throw new Error("Epoch budget exceeded");
+  if (search === "evolution") return evolutionSpace(configs, design);
   if (search === "random") configs = shuffled(configs, design.seeds.search);
   return configs.slice(0, limit);
 }
@@ -41,15 +43,33 @@ export function selectionScore(metrics, objective) {
   return score;
 }
 
-function trial(config, budget, stages, round, i, seed, training, validation, timings) {
+// Follow one fixed validation decision, not a hand-picked success or a test example.
+function inferencePreview(model, decision, cohort) {
+  const { ranking, applied } = predict(model, decision, 1, cohort);
+  const shown = ranking.slice(0, 4);
+  if (!shown.includes(decision.selected)) shown.push(decision.selected);
+  return { role: decision.role, total: ranking.length, offers: shown.map(index => {
+    const offer = decision.offers[index];
+    return { rank: ranking.indexOf(index) + 1, action: offer.action, target: offer.target, recorded: index === decision.selected,
+      utility: utility(offer), adjustment: applied[index] / QUANTUM };
+  }) };
+}
+
+function trial(config, design, stages, round, i, seed, training, validation, timings, progress) {
+  const { training: budget, cohort } = design;
   const epochs = Math.min(config.epochs, Math.max(1, Math.floor(budget.epochs / 2 ** (stages - round))));
   const params = configuration({ ...config, epochs }), start = timings.length;
+  const example = validation.find(d => d.offers.length > 1 && inCohort(d, cohort));
   try {
-    const checkpoint = train(training, validation, params, seed, timings);
+    const checkpoint = train(training, validation, params, seed, timings, (model, history, bestEpoch, steps) => {
+      history.at(-1).inference = example ? inferencePreview(model, example, cohort) : null;
+      progress?.({ type: "fit", config: params, seed, bestEpoch, steps, history });
+    });
     return { round, i, seed, params, checkpoint, steps: checkpoint.steps, epochs: checkpoint.history.length };
   } catch (error) {
     if (!(error instanceof RangeError) && !/^No (usable .* labels|features left)$/.test(error.message)) throw error;
     return { round, i, seed, params, error: error.message, nonFinite: /non-finite/i.test(error.message),
+      gradientExamples: sum(timings.slice(start).map(t => t.gradientExamples)),
       epochs: timings.length - start, steps: sum(timings.slice(start).map(t => t.steps)) };
   } finally {
     for (const record of timings.slice(start)) Object.assign(record, { round, configuration: i });
@@ -59,38 +79,51 @@ function trial(config, budget, stages, round, i, seed, training, validation, tim
 const stagesFor = (design, size) => design.training.search === "halving" ? Math.ceil(Math.log2(size)) : 0;
 
 // V6 ends at the first valid fit. V7 reuses the entire prefix, including unsuccessful fits.
-export function firstFit(training, validation, design, timings) {
-  const pool = configurations(design), stages = stagesFor(design, pool.length), attempts = [];
+export function firstFit(training, validation, design, timings, progress = null) {
+  const space = configurations(design), stages = stagesFor(design, space.length), attempts = [];
+  const pool = space.slice(0, design.training.evolution?.population ?? space.length);
   for (const [i, config] of pool.entries()) for (const seed of design.seeds.training) {
-    const fit = trial(config, design.training, stages, 0, i, seed, training, validation, timings);
+    const fit = trial(config, design, stages, 0, i, seed, training, validation, timings, progress);
     if (fit.checkpoint) return { ...fit.checkpoint, i, attempts, passed: true };
     attempts.push(fit);
   }
   return { version: 1, attempts, passed: false, failures: ["No candidate could be trained"] };
 }
 
-export function search(training, validation, design, timings = [], initial = null) {
+export function search(training, validation, design, timings = [], initial = null, progress = null) {
   const { training: budget, seeds } = design;
   const attempts = [], seedsPerConfig = seeds.training.length;
-  let pool = configurations(design).map((config, i) => ({ config, i })), round = 0;
+  const space = configurations(design), size = budget.evolution?.population ?? space.length;
+  let pool = space.slice(0, size).map((config, i) => ({ config, i, parent: null, mutation: null })), round = 0;
+  const visited = new Set(pool.map(p => p.i)), elite = [], generations = [];
+  const reference = budget.evolution ? developmentTowns(design) : null;
+  let towns = reference?.length ?? 0;
   let winner = null;
   const halving = budget.search === "halving";
   const stages = stagesFor(design, pool.length);
   do {
     const survivors = [];
-    for (const { config, i } of pool) {
+    for (const { config, i, parent, mutation } of pool) {
       const results = [];
       for (const seed of seeds.training) {
         const previous = round === 0 && initial?.attempts.find(a => a.i === i && a.seed === seed);
         if (previous) { attempts.push(previous); continue; }
         const fit = round === 0 && initial?.i === i && seed === initial.seed ?
           { round, i, seed, params: initial.config, checkpoint: initial, steps: initial.steps, epochs: initial.history.length } :
-          trial(config, budget, stages, round, i, seed, training, validation, timings);
+          trial(config, design, stages, round, i, seed, training, validation, timings, progress);
         const { checkpoint } = fit;
         if (!checkpoint) { attempts.push(fit); continue; }
         try {
           const metrics = evaluate(validation, checkpoint.model, design.cohort), score = selectionScore(metrics, budget.objective);
-          const result = { ...fit, score, bestEpoch: checkpoint.bestEpoch, loss: checkpoint.bestLoss, metrics };
+          const runs = reference && developmentTowns(design, checkpoint.model);
+          const fitness = runs && attainment(design, reference, runs);
+          const result = { ...fit, score, bestEpoch: checkpoint.bestEpoch, loss: checkpoint.bestLoss, metrics,
+            ...(reference && { parent, mutation, runs, fitness }) };
+          towns += runs?.length ?? 0;
+          if (reference && (!fitness || checkpoint.alerts.includes("divergence"))) {
+            attempts.push({ ...result, error: fitness ? "Divergent optimization" : "Incomplete or invalid development towns" });
+            continue;
+          }
           results.push(result); attempts.push(result);
         } catch (error) {
           if (!(error instanceof RangeError) && !error.message.startsWith("No validation evidence")) throw error;
@@ -99,22 +132,40 @@ export function search(training, validation, design, timings = [], initial = nul
       }
       if (results.length !== seedsPerConfig) continue;
       const scores = describe(results.map(r => r.score));
+      const fitness = reference && attainment(design, results.flatMap(() => reference), results.flatMap(r => r.runs));
       survivors.push({ i, config, score: scores.mean, sd: scores.sd, unstable: scores.sd > design.thresholds.seedSD,
-        best: results.sort((a, b) => b.score - a.score || a.loss - b.loss)[0] });
+        ...(reference && { fitness, parent, mutation }),
+        best: results.sort((a, b) => (reference && byAttainment(a.fitness, b.fitness)) || b.score - a.score || a.loss - b.loss)[0] });
     }
-    survivors.sort((a, b) => Number(a.unstable) - Number(b.unstable) || b.score - a.score ||
+    const ranked = reference ? elite : survivors;
+    if (reference) elite.push(...survivors);
+    ranked.sort((a, b) => Number(a.unstable) - Number(b.unstable) || (reference && byAttainment(a.fitness, b.fitness)) || b.score - a.score ||
       a.best.checkpoint.model.weights.length - b.best.checkpoint.model.weights.length || a.i - b.i);
-    winner = survivors[0] ?? null;
+    winner = ranked[0] ?? null;
+    if (reference) {
+      const generation = { round, candidates: pool.map(p => p.i), leader: winner?.i ?? null, fitness: winner?.fitness ?? null,
+        preferences: winner?.config.preferences ?? null };
+      generations.push(generation);
+      progress?.({ type: "generation", generations, towns });
+      if (!winner || visited.size >= budget.configurations) break;
+      pool = offspring(space, elite, visited, Math.min(size, budget.configurations - visited.size));
+      round++;
+      continue;
+    }
     if (!halving || !winner || round === stages) break;
     pool = survivors.slice(0, Math.ceil(survivors.length / 2));
     round++;
   } while (pool.length);
-  return { version: 1, attempts, winner, cost: { fits: attempts.length, epochs: sum(attempts.map(r => r.epochs)),
-    steps: sum(attempts.map(r => r.steps)), trainingDecisions: training.length, validationDecisions: validation.length } };
+  return { version: 1, attempts, winner, ...(reference && { evolution: { reference, generations } }),
+    cost: { fits: attempts.length, epochs: sum(attempts.map(r => r.epochs)), towns,
+      gradientExamples: sum(attempts.map(r => r.checkpoint?.gradientExamples ?? r.gradientExamples)),
+      steps: sum(attempts.map(r => r.steps)), trainingDecisions: training.length, validationDecisions: validation.length } };
 }
 
 // The independent test set is not an argument to any of the development routines.
 export function crossValidate(runs, design, nested = false, timings = []) {
+  // Fold diagnostics compare the underlying neural grid, never reuse goal-selection towns.
+  if (design.training.evolution) design = { ...design, training: { ...design.training, search: "grid", evolution: null } };
   const { training: { folds: k, objective }, seeds } = design;
   const folds = developmentFolds(runs, design, seeds.split, nested);
   if (!folds.length) throw new Error("Insufficient groups for cross-validation");

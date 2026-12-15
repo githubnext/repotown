@@ -137,7 +137,7 @@ export function evaluate(rows, policy, cohort = {}, k = 3) {
       ranking.push(rankingMetrics(d.reference, values, order));
     }
     if (policy.loss === "outcome" && d.outcome?.status === "completed") {
-      const { raw } = forward(policy, transform(policy.transform, d.offers[top].features));
+      const { raw } = forward(policy, transform(policy.transform, d.offers[top].features), d.offers[top].features);
       const actual = (d.outcome.time - d.time) / 3600;
       outcomes.push({ actual, predicted: Math.max(0, Math.expm1(-raw)), action: d.action, family: d.family, horizon: d.horizon });
     }

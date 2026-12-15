@@ -42,7 +42,7 @@
   .live .dot { background:var(--ui-accent); box-shadow:0 0 0 0 #3fb95055; animation:pulse 1.6s infinite }
   @keyframes pulse { 70% { box-shadow:0 0 0 8px #3fb95000 } 100% { box-shadow:0 0 0 0 #3fb95000 } }
   @media (prefers-reduced-motion: reduce) { .live .dot { animation:none } .step.active .mark { animation:none } }
-  main { padding:clamp(12px,3vw,28px); display:grid; gap:16px; max-width:1680px; margin:auto }
+  main { padding:clamp(12px,3vw,28px); display:grid; grid-template-columns:minmax(0,1fr); gap:16px; max-width:1680px; margin:auto }
   .hero h1 { margin:4px 0 10px; font:700 clamp(20px,2.4vw,30px)/1.25 var(--display); color:var(--ui-hi); max-width:70ch }
   .hero h1 em { font-style:normal; color:var(--ui-accent) }
   .facts { display:flex; flex-wrap:wrap; gap:6px }
@@ -123,6 +123,34 @@
   .legend .l-zero { width:16px; border-top:2px dashed var(--ui-muted) }
   .legend .l-dot { width:9px; height:9px; border-radius:50%; background:var(--ui-accent) }
   .legend .l-ring { width:9px; height:9px; transform:rotate(45deg); border:2px solid var(--ui-accent) }
+  /* Model fitting */
+  #fit, #inference { overflow-wrap:anywhere }
+  #fit header, #inference header { flex-wrap:wrap }
+  #fit .legend { margin:8px 0 6px }
+  #fit input { flex:1; min-width:0; accent-color:var(--ui-accent) }
+  #fit label { display:flex; align-items:center; gap:12px; font:12px var(--mono) }
+  #fit button { border:1px solid var(--ui-line); background:var(--ui-bg); color:var(--ui-fg); border-radius:6px;
+    font:600 12px var(--sans); padding:5px 10px; cursor:pointer }
+  #fit button:hover { border-color:var(--ui-accent) }
+  #fit .controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px }
+  #inference table { width:100%; border-collapse:collapse; font:12px var(--mono) }
+  #inference :is(th,td) { padding:9px 4px; border-bottom:1px solid var(--ui-line); text-align:right }
+  #inference :is(th,td):first-child { text-align:left }
+  #inference th { color:var(--ui-muted); font:600 12px var(--sans) }
+  #inference tbody tr:first-child { color:var(--ui-ok-ink); font-weight:600 }
+  #inference td small { display:block; font:12px var(--sans); color:var(--ui-fg) }
+  .fit-grid { align-items:stretch }
+  #generations { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px }
+  #generations div { border-left:3px solid var(--ui-line); padding-left:12px }
+  #generations div:last-child { border-color:var(--ui-accent) }
+  #generations span { display:block; font:12px/1.6 var(--mono); color:var(--ui-fg) }
+  @media (max-width: 520px) {
+    .card > header { flex-wrap:wrap }
+    .card > header .label, .hero .label, .kv .label { white-space:normal }
+    .kv div { overflow-wrap:anywhere }
+    #fit label { flex-wrap:wrap; gap:4px }
+    #fit input { flex-basis:100% }
+  }
   /* Arms */
   .arms { display:grid; gap:8px }
   .arm { display:grid; grid-template-columns:9ch 1fr 8ch; gap:10px; align-items:center }
@@ -167,6 +195,35 @@
   <section class="card" aria-labelledby="pipeline-title">
     <header><h2 id="pipeline-title">Evidence pipeline</h2><span class="label" id="pipeline-status"></span></header>
     <ol class="pipeline" id="pipeline"></ol>
+  </section>
+
+  <div class="grid fit-grid">
+    <section class="card" id="fit" aria-labelledby="fit-title">
+      <header><h2 id="fit-title">Model fitting</h2><span class="pill" id="fit-status">Waiting</span></header>
+      <p class="note" id="fit-note">Training begins after the baseline comparisons.</p>
+      <div id="fit-history" hidden>
+        <div class="legend"><span><i class="l-line"></i>Training loss <span id="training-loss"></span></span>
+          <span><i class="l-target"></i>Validation loss <span id="validation-loss"></span></span></div>
+        <svg class="chart" id="loss" viewBox="0 0 520 126" role="img" aria-label="Loss by epoch"></svg>
+        <div class="controls">
+          <label><span id="epoch-label">Epoch</span><input id="epoch" type="range" min="1" step="1" aria-label="Inspect epoch"></label>
+          <button id="best" type="button">Best epoch</button>
+        </div>
+        <p class="note num" id="gradient"></p>
+      </div>
+      <p class="note" id="fit-failures"></p>
+    </section>
+    <section class="card" id="inference" aria-labelledby="inference-title">
+      <header><h2 id="inference-title">Inference replay</h2><span class="label" id="decision">Validation decision</span></header>
+      <div id="offers"><p class="note">Inspect how each epoch ranks the same eligible offers. No work is assigned.</p></div>
+      <p class="note" id="inference-note"></p>
+    </section>
+  </div>
+
+  <section class="card" id="evolution" aria-labelledby="evolution-title" hidden>
+    <header><h2 id="evolution-title">NPC evolution</h2><span class="label" id="rollouts"></span></header>
+    <div id="generations"></div>
+    <p class="note">Each generation tests new preferences and neural fits on the same development towns. Leaders are compared with utility, not the independent test. Positive progress favors the goal.</p>
   </section>
 
   <div class="grid">
@@ -267,8 +324,8 @@
     ["analyze", "Analyze", "Summarizes feature distributions and correlations in the training towns only."],
     ["split", "Split", "Freezes training, validation and test groups so related towns never cross partitions, and reports coverage gaps."],
     ["baselines", "Baselines", "Scores simpler policies (utility, random, contextual, linear and a tiny network) as comparisons."],
-    ["train", "Train", "Fits the first neural checkpoint on training decisions."],
-    ["tune", "Tune", "Searches architectures and learning rates on validation towns, then freezes the winner before any test."],
+    ["train", "Train", "Fits a neural policy to training decisions. The checkpoint with the lowest validation loss is restored."],
+    ["tune", "Tune", "Compares fits on validation data. Evolution also ranks NPC preferences by goals in development towns. The winner is frozen before independent testing."],
     ["evaluate", "Hold-out", "Scores the frozen model once on unseen decisions, NPCs and repositories. This measures prediction, not town outcomes."],
     ["simulate", "Paired towns", "Runs every policy on the same seeds and schedules, then compares outcomes with the registered target and guardrails."],
     ["stress-test", "Stress", "Exercises unusual towns, such as outages, bursts and turnover, for invariant violations and input sensitivity."],
@@ -431,6 +488,94 @@
     $("guardrails").replaceChildren(html("div", { class: "label", style: "margin:14px 0 4px" }, "Guardrails"), table);
   }
 
+  let fit = null;
+  const compact = v => Number(v.toPrecision(4)).toString();
+
+  function inspectEpoch(epoch) {
+    const h = fit.history[epoch - 1], sample = h.inference;
+    $("epoch").value = epoch;
+    write("epoch-label", `Epoch ${epoch} / ${fit.history.length}`);
+    write("gradient", `Mean gradient norm ${compact(h.gradient)} · ${fmt(100 * h.clipping, 1)}% clipped · ${fit.steps} total steps`);
+    const values = fit.history.flatMap(p => [p.trainingLoss, p.validationLoss]);
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const x = i => fit.history.length === 1 ? 280 : 62 + (i - 1) * 448 / (fit.history.length - 1);
+    const y = v => hi === lo ? 62 : 110 - 96 * (v - lo) / (hi - lo);
+    const kids = [];
+    for (const v of new Set([lo, (lo + hi) / 2, hi])) kids.push(
+      el("line", { class: "axis", x1: 62, x2: 510, y1: y(v), y2: y(v) }),
+      el("text", { x: 56, y: y(v) + 4, "text-anchor": "end" }, compact(v)));
+    kids.push(el("line", { class: "zero", x1: x(epoch), x2: x(epoch), y1: 6, y2: 118 }));
+    for (const [key, cls] of [["trainingLoss", "line"], ["validationLoss", "target"]]) {
+      kids.push(el("polyline", { class: cls, fill: "none", points: fit.history.map(p => `${x(p.epoch)},${y(p[key])}`).join(" ") }),
+        el("circle", { cx: x(epoch), cy: y(h[key]), r: 4, fill: cls === "line" ? "var(--ui-accent)" : "var(--ui-info)" }));
+    }
+    $("loss").replaceChildren(...kids);
+    const summary = `Epoch ${epoch}: training loss ${compact(h.trainingLoss)}, validation loss ${compact(h.validationLoss)}`;
+    $("epoch").setAttribute("aria-valuetext", summary);
+    $("loss").setAttribute("aria-label", summary);
+    write("training-loss", compact(h.trainingLoss));
+    write("validation-loss", compact(h.validationLoss));
+    write("decision", `Validation · epoch ${epoch}`);
+    if (!sample) {
+      $("offers").replaceChildren();
+      return write("inference-note", "No validation decision with alternatives in this cohort.");
+    }
+    const rows = sample.offers.map(o => {
+      const label = html("td", {}, `${o.rank}. ${o.action} ${o.target}`);
+      if (o.recorded) label.append(html("small", {}, "Recorded choice"));
+      return html("tr", {}, label, html("td", {}, fmt(o.utility, 3)), html("td", {}, signed(o.adjustment, 3)),
+        html("td", {}, fmt(o.utility + o.adjustment, 3)));
+    });
+    $("offers").replaceChildren(html("table", {}, html("caption", { class: "sr" }, "Validation offers ranked by the model"),
+      html("thead", {}, html("tr", {}, ...["Offer", "Utility", "Adjustment", "Score"].map(k => html("th", { scope: "col" }, k)))),
+      html("tbody", {}, ...rows)));
+    write("inference-note", `First eligible ${sample.role} example · showing ${rows.length} of ${sample.total} offers. ` +
+      `The model ${sample.offers[0].recorded ? "matches" : "differs from"} the recorded choice. Adjustments are bounded preferences, not probabilities.`);
+  }
+
+  function fitting(next) {
+    if (!next || (fit && !fit.provisional && fit.operation === next.operation)) return;
+    fit = next;
+    const status = next.provisional ? "Fitting" : !next.history ? "No checkpoint" : next.operation === "tune" ? "Frozen candidate" : "First fit";
+    write("fit-status", status);
+    write("fit-failures", next.failures?.join("; ") ?? "");
+    $("fit-history").hidden = !next.history;
+    if (!next.history) {
+      write("fit-note", "No eligible model to inspect.");
+      write("decision", "Unavailable");
+      $("offers").replaceChildren();
+      return write("inference-note", "Inference requires a fitted checkpoint.");
+    }
+    const method = next.optimizer === "sarah" ? "SARAH · recursive gradient descent" : "Mini-batch SGD";
+    const profile = preferences(next.preferences);
+    write("fit-note", `${method} · ${next.loss} loss · ${next.hidden.length ? `ReLU ${next.hidden.join(" × ")}` : "linear"} · rate ${next.learningRate} · ${next.seed}` +
+      (profile ? ` · ${profile}` : ""));
+    $("epoch").max = next.history.length;
+    $("epoch").disabled = next.history.length === 1;
+    write("best", `Best epoch ${next.bestEpoch}`);
+    inspectEpoch(next.provisional ? next.history.length : next.bestEpoch);
+  }
+  $("epoch").addEventListener("input", event => inspectEpoch(Number(event.target.value)));
+  $("best").addEventListener("click", () => inspectEpoch(fit.bestEpoch));
+
+  function preferences(profile) {
+    return Object.entries(profile ?? {}).map(([k, v]) => `${k} ${v || 0}`).join(" · ");
+  }
+
+  function evolution(result, design) {
+    if (!result) return;
+    $("evolution").hidden = false;
+    write("rollouts", `${result.towns} development runs`);
+    const goal = design.primary[0];
+    $("generations").replaceChildren(...result.generations.map(({ round, leader, fitness, preferences: profile }) => {
+      const card = html("div", {}, html("b", {}, `Generation ${round + 1} · ${leader === null ? "No eligible candidate" : `Genome ${leader + 1}`}`));
+      if (fitness) card.append(html("span", {}, preferences(profile)),
+        html("span", {}, `${metricName(goal.metric)}: ${signed(fitness.primary[0] * scale(goal.metric))} ${unit(goal.metric)} toward goal`),
+        html("span", {}, `${fitness.met}/${design.primary.length} goals met · ${fitness.missed} guardrail misses`));
+      return card;
+    }));
+  }
+
   function prediction(p) {
     if (!p) return;
     const rows = [["candidate", p.score], ...Object.entries(p.baselines).filter(([k]) => k !== "candidate")].filter(([, v]) => Number.isFinite(v));
@@ -511,6 +656,8 @@
       pipeline(s.phases, !terminal, new Set([s.prediction?.passed === false && "evaluate", s.outcome?.passed === false && "simulate",
         s.qualification?.passed === false && "qualify"].filter(Boolean)));
       arms(s.live, d);
+      fitting(s.fit);
+      evolution(s.evolution, d);
 
       write("metric-name", `${metricName(objective.metric)} · candidate − utility`);
       const last = running(objective, expected, sealedPrimary);

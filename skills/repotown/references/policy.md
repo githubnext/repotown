@@ -128,6 +128,12 @@ dashboard is read only: it has no game controls, editors or write routes and
 cannot start, modify, qualify or activate an experiment. It shows:
 
 - the evidence pipeline, from registration to qualification, as sealed phases arrive;
+- live fitting and the sealed epoch history. Scrub the loss curves to inspect
+  gradient norms, clipping and the first in-cohort validation decision with
+  alternatives. The replay shows up to four leading offers plus the recorded
+  choice, with quantized adjustments. It never changes the checkpoint;
+- for evolutionary studies, the leading genome, goals met and guardrail
+  misses per generation, averaged over initializations on development towns;
 - the RepoTown city of the town currently being simulated, with its arm,
   seed, workload and simulated hour. Snapshots come from the simulator and
   never feed back into it;
@@ -223,12 +229,52 @@ an inconclusive score, not a promotion for an eliminated trial.
 ### Fit and interpretation
 
 Set `architectures` to hidden-width arrays. `training.base` and
-`training.grid` accept `learningRate`, `batchSize`, `decay`, `clip`,
+`training.grid` accept `optimizer`, `learningRate`, `batchSize`, `decay`, `clip`,
 `normalization` (`standard`, `robust`, `none`), `loss`, `authority`,
 `maximum`, `epochs`, `patience`, `personality` and `omit` (feature groups).
-Choose `grid`, seeded `random` or successive `halving` search. Training
-restores the lowest validation-loss checkpoint. Selection uses validation
-scores across seeds, not the last epoch or the independent test.
+Training restores the lowest validation-loss checkpoint. `grid`, seeded
+`random` and successive `halving` search use validation scores across seeds,
+not the last epoch or the independent test.
+
+Templates use `sarah` (recursive gradient descent). Each epoch starts with
+the full weighted training gradient. Each remaining step adds the difference
+of gradients on the same shuffled mini-batch at the current and previous
+weights. Only the update is clipped. `sgd` uses a fresh mini-batch gradient
+each step. Compare `cost.gradientExamples` as well as `cost.steps`: a
+recursive update evaluates its batch twice.
+
+#### Evolve NPC preferences against simulated goals
+
+```sh
+node scripts/policy.mjs experiment template npc-goals --evolve > /tmp/npc-goals.json
+node scripts/policy.mjs experiment create /tmp/npc-goals.json
+# Use the returned experiment ID in study mode.
+node scripts/policy.mjs tune "$ID" --full
+```
+
+`training.search: "evolution"` starts with a neutral profile and a seeded
+sample of the declared grid. Set `training.evolution.population` to at least
+two and `training.configurations` to a larger multiple of that size.
+`training.evolution.preferences` maps action names to distinct integer
+levels from -4 to 4, including zero. A level adds one quarter of its value
+to the neural output before the bounded tanh. It never changes eligibility,
+payroll, the cohort or the authority limit. Each child changes one action
+level or the neural grid entry of a leading genome. Every new genome fits
+from scratch on the same initialization seeds. No genome is evaluated twice.
+
+`seeds.evolution` is reserved separately. Each fit runs all combinations
+of those seeds, workloads and populations against a shared utility reference.
+Budget one reference plus one run per configuration and initialization per
+combination. Missing metrics, absent cohort alternatives, divergence or
+runtime violations invalidate that fit. All initializations must finish.
+Among stable configurations, prefer fewer guardrail misses, then more primary
+goals met, then better worst and mean progress relative to the registered
+minimum improvements. Validation prediction breaks ties. The same goal
+ordering selects the representative initialization. A guardrail regression
+in either the pooled winner or its selected fit fails tuning. Prediction
+thresholds still apply. Cross-validation diagnoses the underlying neural
+grid only; it does not reuse development towns to estimate generalization.
+The independent test, paired simulation and deployment gates stay separate.
 
 `choice` learns a recorded selection, `pairwise` compares the selected offer
 to others, `mse` fits known reference utilities and `outcome` fits negative
