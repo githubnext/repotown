@@ -2,24 +2,24 @@ import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("a Pages Actions run opens the published TownByte snapshot, not main", async ({ evaluate, send }) => {
-  const point = await evaluate(`(() => {
+  const point = await evaluate(({ town, RepoTown }) => {
     const v = town.viewer;
     const files = content => [{path:"main.tb", content}];
-    v.update({name:"town/pages", branch:{files:files("clear(7)\\nflip()")},
+    v.update({name:"town/pages", branch:{files:files("clear(7)\nflip()")},
       runs:[{id:"pages",status:"success",workflow:{on:["workflow_dispatch"],jobs:[{id:"deploy"}]}},
             {id:"test",status:"success",workflow:{on:["workflow_dispatch"],jobs:[{id:"test"}]}}],
       deployments:[{id:"site",environment:"github-pages",status:"success"}]});
     const next = RepoTown.toState(v.world.model);
-    next.branch.files = files("clear(2)\\nflip()");
+    next.branch.files = files("clear(2)\nflip()");
     v.update(next);
     v.fit();
     const { x, y } = v.locate("pages"), rect = v.el.querySelector("canvas.ccity-gl").getBoundingClientRect();
     return { x: rect.x + x, y: rect.y + y };
-  })()`);
+  });
   for (const type of ["mousePressed", "mouseReleased"]) {
     await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
   }
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
     v.world.step();
     const panel = v.el.querySelector(".ccity-byte");
@@ -30,15 +30,15 @@ cityTest("a Pages Actions run opens the published TownByte snapshot, not main", 
     const airport = v.el.querySelector(".ccity-byte details pre")?.textContent;
     v.inspect("test");
     return [published, airport, !!v.el.querySelector(".ccity-byte")];
-  })()`);
+  });
   assert.deepEqual(result, [["Finished", "clear(7)\nflip()", "Actions run"], "clear(7)\nflip()", false]);
 });
 
 cityTest("Town Hall highlights incomplete .tb source without interpreting markup or changing text", async ({ evaluate }) => {
   const content = "if held(A) and x >= 2:  # <b>flip()</b>\n    clear(";
-  const result = await evaluate(`(() => {
+  const result = await evaluate(({ town }, content) => {
     const v = town.viewer;
-    v.update({ name:"town/code", branch:{ files:[{ path:"example.tb", content:${JSON.stringify(content)} }] } });
+    v.update({ name:"town/code", branch:{ files:[{ path:"example.tb", content:content }] } });
     v.inspect("branch");
     v.el.querySelector('.ccity-details[open] [role=tab]:last-child').click();
     const pane = v.el.querySelector(".ccity-source");
@@ -46,16 +46,16 @@ cityTest("Town Hall highlights incomplete .tb source without interpreting markup
     const pre = pane.querySelector("pre");
     const tokens = name => [...pre.querySelectorAll(".ccity-tb-" + name)].map(s => s.textContent);
     return [pre.textContent, !!pre.querySelector("b"), ...["keyword","function","constant","comment"].map(tokens)];
-  })()`);
+  }, content);
   assert.deepEqual(result, [content, false, ["if", "and", ">="], ["held", "clear"], ["A", "2"], ["# <b>flip()</b>"]]);
 });
 
 cityTest("TownByte presents all palette entries and all four corners after WebGL restoration", async ({ evaluate }) => {
   const source = ["clear(0)", ...Array.from({ length: 16 }, (_, i) => `rect(${i},0,1,1,${i})`),
     "rect(159,0,1,1,2)", "rect(0,119,1,1,3)", "rect(159,119,1,1,4)", "flip()"].join("\n");
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, frames2 }, source) => {
     const v = town.viewer;
-    v.update({name:"town/palette", branch:{files:[{path:"main.tb",content:${JSON.stringify(source)}}]}});
+    v.update({name:"town/palette", branch:{files:[{path:"main.tb",content:source}]}});
     v.inspect("branch"); v.world.step();
     const panel = v.el.querySelector(".ccity-byte");
     async function wait(state) {
@@ -77,21 +77,21 @@ cityTest("TownByte presents all palette entries and all four corners after WebGL
     ext.loseContext(); await wait("Unavailable");
     ext.restoreContext(); await wait("Finished");
     return [before,read()];
-  })()`);
+  }, source);
   const expected = ["000000", "ffffff", "ff2121", "ff93c4", "ff8135", "fff609", "249ca3", "78dc52",
     "003fad", "87f2ff", "8e2ec4", "a4839f", "5c406c", "e5cdc4", "91463d", "000000", "ff2121", "ff93c4", "ff8135"];
   assert.deepEqual(result, [expected, expected]);
 });
 
 cityTest("TownByte previews worker edits and resolves a conflict without changing the running PR until publication", async ({ evaluate }) => {
-  const out = await evaluate(`(async () => {
+  const out = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, files = content => [{ path:"main.tb", content }];
-    const base = "clear(1)\\nflip()\\n";
+    const base = "clear(1)\nflip()\n";
     const rule = { version:1, id:"pink", edits:[{ match:{kind:"call", name:"clear"}, replace:{args:[3]} }] };
     const edit = await RepoTown.editTownByte({ id:"base", source:base }, "base", rule, "preview");
     const pr = (id, content) => ({ id, title:id, files:files(content), review:"approved" });
     v.update({ name:"town/conflict", branch:{files:files(base)},
-      pulls:[pr("green","clear(7)\\nflip()\\n"),pr("pink",edit.revision.source)] });
+      pulls:[pr("green","clear(7)\nflip()\n"),pr("pink",edit.revision.source)] });
     v.world.merge("green"); v.sync(); v.inspect("pink"); v.world.step();
     const panel = v.el.querySelector(".ccity-byte");
     const conflicts = panel.querySelector(".ccity-byte-conflicts");
@@ -104,7 +104,7 @@ cityTest("TownByte previews worker edits and resolves a conflict without changin
     await frames2();
     const pull = v.world.resolve("pink");
     return [edit.status, before, conflicts.hidden, pull.files[0].content, pull.review, v.world.model.branch.files[0].content];
-  })()`);
+  });
   assert.deepEqual(out, ["APPLIED", ["Finished", 3, "clear(1)\n", "clear(7)\n", "clear(3)\n"],
     true, "clear(7)\nflip()\n", "pending", "clear(7)\nflip()\n"]);
 });
@@ -119,42 +119,42 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
     flip()`;
   const data = { name: "town/byte", branch: { files: [{ path: "main.tb", content: source }] },
     pulls: [{ id: "change", title: "Change speed", files: [{ path: "main.tb", content: "while 1" }] }] };
-  await evaluate(`(async () => {
-    window.v = town.viewer;
-    window.data = ${JSON.stringify(data)};
-    window.panel = () => v.el.querySelector(".ccity-byte");
-    window.statusOf = () => panel()?.querySelector("strong").textContent;
+  await evaluate(async (window, initialData) => {
+    window.v = window.town.viewer;
+    window.data = initialData;
+    window.panel = () => window.v.el.querySelector(".ccity-byte");
+    window.statusOf = () => window.panel()?.querySelector("strong").textContent;
     window.wait = async check => {
-      for (let i = 0; i < 100; i++) { if (check()) return; await frames2(); }
-      throw Error("Timed out: " + panel()?.innerText);
+      for (let i = 0; i < 100; i++) { if (check()) return; await window.frames2(); }
+      throw Error("Timed out: " + window.panel()?.innerText);
     };
     window.pixel = (x, y) => {
-      const gl = panel().querySelector("canvas").getContext("webgl"), rgba = new Uint8Array(4);
+      const gl = window.panel().querySelector("canvas").getContext("webgl"), rgba = new Uint8Array(4);
       gl.readPixels(x,119-y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
       return [...rgba].slice(0,3).join(",");
     };
-    v.update(data);
-    v.inspect("branch");
-    await wait(() => statusOf() === "Playing");
-    v.world.step();
-    await wait(() => pixel(0,0) === "120,220,82");
-  })()`);
-  assert.deepEqual(await evaluate(`[pixel(1,0),pixel(159,119),document.activeElement === panel().querySelector("canvas")]`),
+    window.v.update(window.data);
+    window.v.inspect("branch");
+    await window.wait(() => window.statusOf() === "Playing");
+    window.v.world.step();
+    await window.wait(() => window.pixel(0,0) === "120,220,82");
+  }, data);
+  assert.deepEqual(await evaluate(({ pixel, document, panel }) => [pixel(1,0),pixel(159,119),document.activeElement === panel().querySelector("canvas")]),
     ["255,147,196", "0,0,0", true]);
-  const point = await evaluate(`(() => {
+  const point = await evaluate(({ panel }) => {
     const buttons = [...panel().querySelectorAll(".ccity-byte-pad button")];
     const right = buttons.find(b => b.ariaLabel === "Right").getBoundingClientRect();
     return { x: right.x + right.width / 2, y: right.y + right.height / 2,
       icons: buttons.filter(b => b.querySelector("svg.ccity-oct path") && b.offsetWidth === b.offsetHeight).length };
-  })()`);
+  });
   assert.equal(point.icons, 4);
   const mouse = type => send("Input.dispatchMouseEvent", { type, x: point.x, y: point.y, button: "left", clickCount: 1 });
   await mouse("mousePressed");
-  await evaluate(`(async () => { await frames2(); v.world.step(); await wait(() => pixel(159,119) === "255,246,9"); })()`);
+  await evaluate(async ({ frames2, v, wait, pixel }) => { await frames2(); v.world.step(); await wait(() => pixel(159,119) === "255,246,9"); });
   await mouse("mouseReleased");
-  await evaluate(`(async () => { await frames2(); v.world.step(); await wait(() => pixel(159,119) === "0,0,0"); })()`);
+  await evaluate(async ({ frames2, v, wait, pixel }) => { await frames2(); v.world.step(); await wait(() => pixel(159,119) === "0,0,0"); });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowRight", code: "ArrowRight" });
-  await evaluate(`(async () => {
+  await evaluate(async ({ frames2, v, wait, pixel, panel, statusOf }) => {
     await frames2();
     v.world.step();
     await wait(() => pixel(159,119) === "255,246,9");
@@ -162,9 +162,9 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
     await wait(() => statusOf() === "Paused");
     panel().querySelector(".ccity-byte-tools button:nth-child(2)").click();
     await wait(() => panel().innerText.includes("Next: main.tb:2"));
-  })()`);
+  });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight" });
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ panel, wait, statusOf, pixel, v, document, data }) => {
     const canvas = panel().querySelector("canvas");
     const ext = canvas.getContext("webgl").getExtension("WEBGL_lose_context");
     ext.loseContext();
@@ -181,7 +181,7 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
     const highlighted = document.activeElement === panel().querySelector("mark") &&
       document.activeElement.querySelector(".ccity-tb-keyword")?.textContent === "while";
     const hidden = panel().querySelector("canvas").hidden;
-    data.pulls[0].files[0].content = "clear(2)\\nflip()";
+    data.pulls[0].files[0].content = "clear(2)\nflip()";
     v.update(data);
     v.world.step();
     await wait(() => statusOf() === "Finished");
@@ -191,18 +191,20 @@ cityTest("TownByte plays the selected revision on world ticks and never paints o
     await wait(() => statusOf() === "Missing source");
     v.el.querySelector(".ccity-details [role=tab]:last-child").click();
     return [restored, error.split(" ")[0], highlighted, hidden, fixed, panel().hidden];
-  })()`), ["255,246,9", "main.tb:1:8", true, true, "255,33,33", true]);
+  }), ["255,246,9", "main.tb:1:8", true, true, "255,33,33", true]);
 });
 
 cityTest("TownByte shares a city worker run with a room viewer, transfers control and releases the final subscription", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
-    const files = [{path:"main.tb", content:"x = 1\\nwhile 1:\\n    x = x + 1\\n    clear(7)\\n    flip()"}];
+  const result = await evaluate(async ({ RepoTown, document, frames2 }) => {
+    const files = [{path:"main.tb", content:"x = 1\nwhile 1:\n    x = x + 1\n    clear(7)\n    flip()"}];
     const server = RepoTown.spawn({ data: {branch: {files}, pulls:[{id:"p",files}]} });
     await server.ready;
-    let handlers, deliver;
-    const hosted = RepoTown.hostRoom(server, {room:{pipe(channel, events) {
+    /** @type {{ message(from: string, data: string): void, leave(id: string): void }} */
+    let handlers;
+    let deliver;
+    const hosted = RepoTown.hostRoom(server, {room:{pipe(_channel, events) {
       handlers = events;
-      return {send(to, data) { deliver(data); }, close() {}};
+      return {send(_to, data) { deliver(data); }, close() {}};
     }}});
     const guest = RepoTown.connect({
       post(data) { handlers.message("second", data); },
@@ -263,6 +265,6 @@ cityTest("TownByte shares a city worker run with a room viewer, transfers contro
       hosted.close();
       server.terminate();
     }
-  })()`);
+  });
   assert.deepEqual(result, [true, true, [120, 220, 82, 255], "main.tb:1:8"]);
 });

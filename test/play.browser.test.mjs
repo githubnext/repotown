@@ -10,11 +10,11 @@ import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { OCTICONS } from "../src/engine/octicons.js";
 import { safeSlug } from "../src/engine/safe-names.js";
-import { cityTest } from "./city-browser.mjs";
+import { cityTest, onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const chrome = findChrome();
 cityTest("Demo refreshes keep closed issues for one game day without bringing them back", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, citySim }) => {
     const v = town.viewer, w = v.world;
     const issues = w.model.entities.filter(e => e.kind === "issue");
     const closed = issues.find(e => e.state === "closed").id;
@@ -30,149 +30,155 @@ cityTest("Demo refreshes keep closed issues for one game day without bringing th
     const before = refresh();
     w.step();
     return [before, refresh(), refresh()];
-  })()`), [["closed", "closed"], ["gone", "gone"], ["gone", "gone"]]);
+  }), [["closed", "closed"], ["gone", "gone"], ["gone", "gone"]]);
 });
 
 cityTest("Minimal practice HUD is scoped to embeds and preserves selected counters", async ({ evaluate, navigate }) => {
   const search = "?practice&minimal&counters=issues&config=%7B%7D";
-  const visible = `doc => [".ccity-stats", ".ccity-bar", ".ccity-foot", "main footer", "#trace"]
-    .map(selector => doc.querySelector(selector).getClientRects().length > 0)`;
   await navigate(search);
-  assert.deepEqual(await evaluate(`town.viewer.ui.ready.then(() => (${visible})(document))`), [true, true, true, true, true]);
-  assert.deepEqual(await evaluate(`(async () => {
+  const [standalone, embedded] = await evaluate(async ({ town, document, location }) => {
+    const visible = doc => [".ccity-stats", ".ccity-bar", ".ccity-foot", "main footer", "#trace"]
+      .map(selector => doc.querySelector(selector).getClientRects().length > 0);
+    await town.viewer.ui.ready;
+    const standalone = visible(document);
     const frame = document.createElement("iframe");
     const loaded = new Promise(resolve => frame.onload = resolve);
     frame.src = location.href;
     document.body.append(frame);
     await loaded;
     await frame.contentWindow.town.viewer.ui.ready;
-    return (${visible})(frame.contentDocument);
-  })()`), [true, false, false, false, false]);
+    return [standalone, visible(frame.contentDocument)];
+  });
+  assert.deepEqual(standalone, [true, true, true, true, true]);
+  assert.deepEqual(embedded, [true, false, false, false, false]);
 });
 
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));
-  await evaluate(`document.querySelector("#generate").click()`);
+  await evaluate(({ document }) => document.querySelector("#generate").click());
   const loaded = waitForNavigation();
-  await evaluate(`(() => {
+  await evaluate(({ document }) => {
     const form = document.querySelector("#preset-world"), select = form.querySelector("select");
     select.selectedIndex = [...select.options].findIndex(option => option.text.startsWith("Review rush"));
     if (form.hidden || select.selectedIndex < 0) throw Error("Missing built-in recipe");
     form.requestSubmit();
-  })()`);
+  });
   await loaded;
-  assert.deepEqual(await evaluate(`JSON.parse(new URLSearchParams(location.search).get("config"))`), expected);
+  assert.deepEqual(await evaluate(({ location }) => JSON.parse(new URLSearchParams(location.search).get("config"))), expected);
 });
 
 cityTest("Random town validates a local recipe and opens synthetic PRs with review assignments", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
-  await evaluate(`document.querySelector("#generate").click()`);
-  const load = world => evaluate(`(() => {
+  await evaluate(({ document }) => document.querySelector("#generate").click());
+  const load = world => evaluate(({ document }, fileContents) => {
     const form = document.querySelector("#load-world"), files = new DataTransfer();
-    files.items.add(new File([${JSON.stringify(JSON.stringify({ world }))}], "town.json"));
+    files.items.add(new File([fileContents], "town.json"));
     form.querySelector("input").files = files.files;
     form.requestSubmit();
-  })()`);
+  }, JSON.stringify({ world }));
   const recipe = { size: 4, seed: 23, repos: 1, affinity: 50, experience: 50, profile: { issues: 2, pulls: 3, reviewers: 2 } };
   await load({ ...recipe, host: "invalid" });
-  assert.match(await evaluate(`(async () => {
+  assert.match(await evaluate(async ({ document }) => {
     const alert = document.querySelector("#load-world [role=alert]");
     while (!alert.textContent) await new Promise(requestAnimationFrame);
     return alert.textContent;
-  })()`), /host/);
+  }), /host/);
   const loaded = waitForNavigation();
   await load(recipe);
   await loaded;
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async window => {
     while (!window.town) await new Promise(requestAnimationFrame);
-    const w = town.viewer.world;
+    const w = window.town.viewer.world;
     return [w.model.entities.filter(e => e.kind === "pull").length,
       w.playbooks.save().books.find(b => b.manifest.id === "town.review").developers.length];
-  })()`), [3, 2]);
+  }), [3, 2]);
 });
 
 cityTest("Random town shares a recipe and resumes local work from Previous towns", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const loaded = waitForNavigation();
-  await evaluate(`(() => {
+  await evaluate(({ document }) => {
     document.querySelector("#generate").click();
     const form = document.querySelector("#world-form");
     form.elements.namedItem("size").value = "8";
     form.elements.namedItem("repos").value = "2";
     form.elements.namedItem("affinity").value = "100";
     form.requestSubmit();
-  })()`);
+  });
   await loaded;
-  const ready = `(async () => {
+  const ready = async window => {
     for (let n = 0; n < 200 && !window.town; n++) await new Promise(resolve => setTimeout(resolve, 50));
-    if (!window.town) throw Error(JSON.stringify([location.search, window.errors, document.body.innerText.slice(0, 300)]));
-  })()`;
+    if (!window.town) throw Error(JSON.stringify([window.location.search, window.errors, window.document.body.innerText.slice(0, 300)]));
+  };
   await evaluate(ready);
-  const search = await evaluate("location.search");
+  const search = await evaluate(({ location }) => location.search);
   const { world } = JSON.parse(new URLSearchParams(search).get("config"));
   assert.equal(world.size, 8);
   assert.equal(world.repos, 2);
   await navigate(`${search}&cityTime`);
   await evaluate(ready);
-  const [count, delegates, calls, now] = await evaluate(`(() => {
+  const [count, delegates, calls, now] = await evaluate(({ town, RepoTown }) => {
     const w = town.viewer.world;
     RepoTown.advanceTime("town", { game: 5 });
     const board = w.playbooks.save();
     return [w.model.people.length, board.books.find(b => b.manifest.id === "town.delegate").developers.length,
       board.stats.calls, board.now];
-  })()`);
+  });
   assert.equal(count, 5);
   assert.equal(delegates, 4);
   assert.ok(calls > 0);
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document, town }, now) => {
     const island = document.querySelector('[data-island="1"]');
     island.click();
     const w = town.viewer.world;
-    w.playbooks.disable("town.delegate");
     return [document.querySelectorAll(".ccity-empty-island, .ccity-island-form").length,
-      w.model.name, w.model.people.length, w.playbooks.save().now === ${now}];
-  })()`), [0, `synthetic-${world.seed}/${safeSlug(world.seed, 2)}`, 5, true]);
+      w.model.name, w.model.people.length, w.playbooks.save().now === now];
+  }, now), [0, `synthetic-${world.seed}/${safeSlug(world.seed, 2)}`, 5, true]);
   await navigate();
-  const previous = await evaluate(`(async () => {
+  const previous = await evaluate(async ({ document }) => {
     document.querySelector("#generate").click();
     for (let n = 0; n < 120 && !document.querySelector("#previous a"); n++) await new Promise(requestAnimationFrame);
     return document.querySelector("#previous a").search;
-  })()`);
+  });
   assert.equal(previous, search);
   await navigate(`${previous}&cityTime`);
   await evaluate(ready);
-  assert.equal(await evaluate("town.viewer.world.playbooks.save().now"), now);
+  assert.equal(await evaluate(({ town }) => town.viewer.world.playbooks.save().now), now);
   await navigate(`${previous}&repo=2&practice&cityTime`);
   await evaluate(ready);
-  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), true);
+  const delegateEnabled = ({ town }) => town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled;
+  assert.equal(await evaluate(delegateEnabled), true);
+  // Change the practice copy, not the autosaved town, before leaving through the visit form.
+  await evaluate(({ town }) => town.viewer.world.playbooks.disable("town.delegate"));
+  assert.equal(await evaluate(delegateEnabled), false);
   const visit = waitForNavigation();
-  await evaluate(`(() => {
+  await evaluate(({ document }) => {
     document.querySelector("#generate").click();
     const form = document.querySelector("#visit-repo");
     form.querySelector("input").value = "1";
     form.requestSubmit();
-  })()`);
+  });
   await visit;
-  assert.equal(await evaluate(`new URLSearchParams(location.search).has("practice")`), true);
+  assert.equal(await evaluate(({ location }) => new URLSearchParams(location.search).has("practice")), true);
   await navigate(`${previous}&repo=2&cityTime`);
   await evaluate(ready);
-  assert.equal(await evaluate(`town.viewer.world.playbooks.entries().find(b => b.manifest.id === "town.delegate").enabled`), true);
+  assert.equal(await evaluate(delegateEnabled), true);
 });
 
 cityTest("Mona finishes a route in four wall seconds at 80% of courier pace", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, RepoTown }) => {
     const mona = town.viewer.world.npc("mona");
     const target = mona.target;
     RepoTown.advanceTime("town", { wall: 3.2 });
     const underway = mona.walking && mona.target === target;
     RepoTown.advanceTime("town", { game: 0.4 });
     return [underway, !mona.walking && mona.lot === target];
-  })()`), [true, true]);
+  }), [true, true]);
 });
 
 cityTest("Mona and Ducky skip trip announcements and stay put for a second click", async ({ evaluate }) => {
-  const results = await evaluate(`(async () => {
+  const results = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), box = canvas.getBoundingClientRect();
     const ctx = v.el.querySelector(".ccity-labels").getContext("2d"), draw = ctx.fillText.bind(ctx), lines = [];
     ctx.fillText = (line, ...args) => { lines.push(line); draw(line, ...args); };
@@ -199,7 +205,7 @@ cityTest("Mona and Ducky skip trip announcements and stay put for a second click
       results.push(n.x !== x || n.z !== z);
     }
     return results;
-  })()`);
+  });
   assert.deepEqual(results, [true, true, "Hi! What's up?", true, true, true, "Quack! What's up?", true, true]);
 });
 
@@ -209,22 +215,22 @@ cityTest("the town keeps running after P and while the menu is open", async ({ e
     await navigate("?config=%7B%7D");
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "p", code: "KeyP", windowsVirtualKeyCode: 80 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "p", code: "KeyP", windowsVirtualKeyCode: 80 });
-    assert.deepEqual(await evaluate(`(async () => {
+    assert.deepEqual(await evaluate(async ({ document, town }) => {
       document.querySelector(".version").click();
       const menu = document.querySelector("#menu"), world = town.viewer.world, start = world.frame;
       const controls = [...document.querySelectorAll(".ccity-bar button, #menu button")]
-        .filter(b => /^(play|pause|resume)\\b/i.test(b.textContent) || /simulation \\(P\\)/.test(b.title));
+        .filter(b => /^(play|pause|resume)\b/i.test(b.textContent) || /simulation \(P\)/.test(b.title));
       for (let i = 0; i < 30 && world.frame === start; i++) await new Promise(requestAnimationFrame);
       const running = menu.open && world.frame > start;
       menu.querySelector("header button").click();
       return [controls.length, running, menu.open];
-    })()`), [0, true, false], value);
+    }), [0, true, false], value);
   }
 });
 
 cityTest("Creative's Town pulse shows live work and recent pull requests", async ({ evaluate, navigate }) => {
   await navigate("?creative&cityTime");
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown }) => {
     const { el, world } = town.viewer;
     const button = el.querySelector('[data-control="dashboards.open"]');
     const dialog = el.querySelector(".ccity-dashboard");
@@ -251,19 +257,19 @@ cityTest("Creative's Town pulse shows live work and recent pull requests", async
       latest: [...dialog.querySelectorAll("tbody tr")].map(row => [...row.cells].map(cell => cell.textContent)),
       expected: pulls.sort((a, b) => b.number - a.number).slice(0, 5).map(p => [p.ref, p.checks, p.review]),
     };
-  })()`);
+  });
   assert.equal(result.opened, "Town pulse");
   assert.ok(result.updated);
   assert.deepEqual(result.history.slice(-2), [result.initial, result.initial - 1]);
   assert.equal(result.series, 2);
   assert.deepEqual(result.latest, result.expected);
   await navigate(`?creative&config=${encodeURIComponent(JSON.stringify({ extensions: [] }))}`);
-  assert.deepEqual(await evaluate(`town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" })).then(r => r.dashboards)`), []);
+  assert.deepEqual(await evaluate(({ town, RepoTown }) => town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" })).then(r => r.dashboards)), []);
 });
 
 cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
   await navigate("?creative");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document, RepoTown }) => {
     document.querySelector("button.settings").click();
     const toggles = [...document.querySelectorAll("#settings [data-feature]")];
     const seen = [];
@@ -277,23 +283,25 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
       complete: Object.keys(RepoTown.features).every(key => seen.includes(key)) && seen.length === Object.keys(RepoTown.features).length,
       allOn: toggles.every(toggle => toggle.getAttribute("aria-pressed") === "true"),
     };
-  })()`), { visible: true, complete: true, allOn: true });
-  assert.equal(await evaluate(`(() => {
+  }), { visible: true, complete: true, allOn: true });
+  assert.equal(await evaluate(({ document }) => {
     const toggle = document.querySelector('[data-feature="dependencies"]');
     toggle.click();
     return toggle.getAttribute("aria-pressed");
-  })()`), "false");
+  }), "false");
   const applied = waitForNavigation();
-  await evaluate(`document.querySelector('[data-feature="releases"]').click();
+  await evaluate(({ document }) => {
+    document.querySelector('[data-feature="releases"]').click();
     document.querySelector('#settings [data-tab="work"]').click();
     const npcEditor = document.querySelector('[data-feature="npcEditor"]');
     if (!npcEditor.checkVisibility()) throw new Error("Missing Edit NPC behavior in Work");
     npcEditor.click();
     document.querySelector('#settings [data-tab="town"]').click();
     document.querySelector("#town-hall").value = "city";
-    document.querySelector("#feature-settings form").requestSubmit()`);
+    document.querySelector("#feature-settings form").requestSubmit();
+  });
   await applied;
-  assert.deepEqual(await evaluate(`[
+  assert.deepEqual(await evaluate(({ location, town, document }) => [
     new URLSearchParams(location.search).has("creative"),
     town.viewer.layout.river,
     town.viewer.world.game.features.dependencies,
@@ -303,14 +311,16 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
     town.viewer.world.game.cast.get("mona"),
     document.querySelector("#town-hall").value,
     town.viewer.layout.lots.get("branch").hall.name
-  ]`), [true, null, false, false, false, false, "reviewer", "city", "City Hall"]);
+  ]), [true, null, false, false, false, false, "reviewer", "city", "City Hall"]);
   const automatic = waitForNavigation();
-  await evaluate(`document.querySelector("#town-hall").value = "";
-    document.querySelector("#feature-settings form").requestSubmit()`);
+  await evaluate(({ document }) => {
+    document.querySelector("#town-hall").value = "";
+    document.querySelector("#feature-settings form").requestSubmit();
+  });
   await automatic;
-  assert.equal(await evaluate(`town.viewer.layout.lots.get("branch").hall.name`), "Capital");
+  assert.equal(await evaluate(({ town }) => town.viewer.layout.lots.get("branch").hall.name), "Capital");
   await navigate("?level=poem-generator");
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, document }) => {
     await town.viewer.ui.ready;
     const legend = document.querySelector(".ccity-legend").textContent;
     document.querySelector("button.settings").click();
@@ -325,10 +335,10 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
       legend.includes("Issue plot:"), legend.includes("PR:"),
       ["Docked boat:", "Shipyard:", "Agent factory:", "Factory:", "Feature:", "Data center:"].some(text => legend.includes(text))
     ];
-  })()`), [true, false, [], true, null, true, true, true, false]);
+  }), [true, false, [], true, null, true, true, true, false]);
   const config = encodeURIComponent(JSON.stringify({ game: { features: { dependencies: false, releases: false, people: false, editor: false } } }));
   await navigate(`?creative&config=${config}`);
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, document }) => {
     await town.viewer.ui.ready;
     town.viewer.minimap(true);
     document.querySelector("button.settings").click();
@@ -339,26 +349,26 @@ cityTest("Creative offers every world feature in Settings while levels keep thei
       town.viewer.model.entities.some(e => ["release", "dependency"].includes(e.kind)),
       document.querySelector(".ccity-legend").textContent.includes("Mona and Ducky:")
     ];
-  })()`), [null, "false", "false", false, false]);
-  await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+  }), [null, "false", "false", false, false]);
+  await evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 });
 
 cityTest("repository islands accept drops, follow cargo and cycle occupied towns without losing edits", async ({ evaluate, navigate }) => {
   await navigate("?islands");
-  assert.deepEqual(await evaluate(`(async () => {
-    const home = town.viewer;
-    const key = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-    const slot = i => document.querySelector('[data-island="' + i + '"]');
-    const dialog = document.querySelector(".ccity-island-form");
+  assert.deepEqual(await evaluate(async window => {
+    const home = window.town.viewer;
+    const key = key => window.document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const slot = i => window.document.querySelector('[data-island="' + i + '"]');
+    const dialog = window.document.querySelector(".ccity-island-form");
     const drop = async (i, text) => {
       await new Promise(requestAnimationFrame);
       const r = slot(i).getBoundingClientRect();
       const clientX = r.left + r.width / 2, clientY = r.top + r.height / 2;
       const dataTransfer = new DataTransfer();
       dataTransfer.setData("text/uri-list", text);
-      document.elementFromPoint(clientX, clientY).dispatchEvent(new DragEvent("drop", { clientX, clientY, dataTransfer, bubbles: true, cancelable: true }));
+      window.document.elementFromPoint(clientX, clientY).dispatchEvent(new DragEvent("drop", { clientX, clientY, dataTransfer, bubbles: true, cancelable: true }));
     };
-    const result = { empty: document.querySelectorAll(".ccity-empty-island").length };
+    const result = { empty: window.document.querySelectorAll(".ccity-empty-island").length };
     await drop(3, "https://example.org/not/a-repo");
     key("e");
     result.invalid = dialog.open && dialog.querySelector("[role=status]").textContent.includes("owner/name");
@@ -369,30 +379,30 @@ cityTest("repository islands accept drops, follow cargo and cycle occupied towns
     for (let i = 0; i < 30 && dialog.open && dialog.querySelector("[role=status]").textContent.startsWith("Loading"); i++)
       await new Promise(requestAnimationFrame);
     if (dialog.open) throw new Error(dialog.querySelector("[role=status]").textContent);
-    result.loaded = [town.viewer.model.name, town.viewer.live?.mode, slot(3).textContent];
+    result.loaded = [window.town.viewer.model.name, window.town.viewer.live?.mode, slot(3).textContent];
     await drop(4, "ORG/LIB");
     result.duplicate = dialog.querySelector("[role=status]").textContent.includes("already");
     dialog.querySelector(":scope > button").click();
-    result.added = [town.viewer.model.name, document.querySelectorAll(".ccity-empty-island").length];
+    result.added = [window.town.viewer.model.name, window.document.querySelectorAll(".ccity-empty-island").length];
     key("e");
-    result.wrapped = town.viewer === home;
+    result.wrapped = window.town.viewer === home;
     key("i");
     const title = home.el.querySelector(".ccity-is-name");
     title.focus(); key("q");
-    result.typing = town.viewer === home && home.filingIssue();
+    result.typing = window.town.viewer === home && home.filingIssue();
     title.value = "Keep my island"; title.dispatchEvent(new Event("input"));
     home.el.querySelector(".ccity-is-file").click();
     home.el.querySelector(".ccity-gl").focus();
-    key("e"); result.forward = [town.viewer.model.name];
-    key("e"); result.forward.push(town.viewer.model.name);
+    key("e"); result.forward = [window.town.viewer.model.name];
+    key("e"); result.forward.push(window.town.viewer.model.name);
     key("g");
-    document.querySelector('.ccity-cargo[title*="synthetic/island-4"]').click();
-    result.delivery = [town.viewer === home, town.viewer.glowing(), home.model.entities.some(e => e.label === "Keep my island")];
-    key("q"); result.backward = town.viewer.model.name;
-    town.destroy();
-    result.remaining = [RepoTown.diagnostics().cities.length, document.querySelectorAll(".ccity-gl").length];
+    window.document.querySelector('.ccity-cargo[title*="synthetic/island-4"]').click();
+    result.delivery = [window.town.viewer === home, window.town.viewer.glowing(), home.model.entities.some(e => e.label === "Keep my island")];
+    key("q"); result.backward = window.town.viewer.model.name;
+    window.town.destroy();
+    result.remaining = [window.RepoTown.diagnostics().cities.length, window.document.querySelectorAll(".ccity-gl").length];
     return result;
-  })()`), {
+  }), {
     empty: 4, invalid: true, loaded: ["org/lib", "read", "org/lib"], duplicate: true,
     added: ["synthetic/island-4", 7], wrapped: true, typing: true, forward: ["org/lib", "synthetic/island-4"],
     delivery: [true, "release-stable", true], backward: "synthetic/island-4", remaining: [0, 0],
@@ -401,41 +411,43 @@ cityTest("repository islands accept drops, follow cargo and cycle occupied towns
 
 cityTest("empty islands highlight across the tile and open on a direct click", async ({ evaluate, navigate, send }) => {
   await navigate("?islands");
-  const point = await evaluate(`(async () => {
+  const point = await evaluate(async window => {
     await new Promise(requestAnimationFrame);
-    const r = document.querySelector('.ccity-empty-island').getBoundingClientRect();
+    const r = window.document.querySelector('.ccity-empty-island').getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    const labels = town.viewer.el.querySelector('.ccity-labels'), box = labels.getBoundingClientRect();
+    const labels = window.town.viewer.el.querySelector('.ccity-labels'), box = labels.getBoundingClientRect();
     window.tileAlpha = () => labels.getContext('2d').getImageData(
       (x - box.left) * labels.width / box.width, (y - box.top) * labels.height / box.height, 1, 1).data[3];
     return { x: x + 45, y };
-  })()`);
-  assert.equal(await evaluate("tileAlpha()"), 0);
+  });
+  assert.equal(await evaluate(({ tileAlpha }) => tileAlpha()), 0);
   await send("Input.dispatchMouseEvent", { ...point, type: "mouseMoved" });
-  assert.ok(await evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(tileAlpha() > 0)))"));
+  assert.ok(await evaluate(({ tileAlpha }) => new Promise(resolve => requestAnimationFrame(() => resolve(tileAlpha() > 0)))));
   for (const type of ["mousePressed", "mouseReleased"]) {
     await send("Input.dispatchMouseEvent", { ...point, type, button: "left", clickCount: 1 });
   }
-  assert.equal(await evaluate("document.querySelector('.ccity-island-form').open"), true);
-  const headerOffset = await evaluate(`(() => {
+  assert.equal(await evaluate(({ document }) => document.querySelector('.ccity-island-form').open), true);
+  const headerOffset = await evaluate(({ document }) => {
     const header = document.querySelector(".ccity-island-form[open] .ccity-details-bar");
     const middle = selector => {
       const { top, bottom } = header.querySelector(selector).getBoundingClientRect();
       return (top + bottom) / 2;
     };
     return Math.abs(middle("h2") - middle("button"));
-  })()`);
+  });
   assert.ok(headerOffset < 0.1, `Add repository heading and Cancel are ${headerOffset}px out of alignment`);
-  await evaluate(`document.querySelector('.ccity-island-form').close(); town.viewer.rotate();
-    document.querySelector('.ccity-empty-island').focus()`);
+  await evaluate(({ document, town }) => {
+    document.querySelector('.ccity-island-form').close(); town.viewer.rotate();
+    document.querySelector('.ccity-empty-island').focus();
+  });
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  assert.equal(await evaluate("document.querySelector('.ccity-island-form').open"), true);
+  assert.equal(await evaluate(({ document }) => document.querySelector('.ccity-island-form').open), true);
 });
 
 cityTest("repository portals move one developer between simulated towns and restore local visits", async ({ evaluate, navigate }) => {
   await navigate("?islands&theme=daylight");
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ town, document }) => {
     const home = town.viewer, original = home.world.npc("mona");
     const portal = v => v.model.entities.find(e => e.kind === "portal");
     const single = !portal(home);
@@ -467,7 +479,7 @@ cityTest("repository portals move one developer between simulated towns and rest
     return [single, away, arrived, town.viewer === home, !other.world.npc("mona"),
       JSON.stringify(home.world.npc("mona").person.visits) === JSON.stringify(original.person.visits),
       other.model.entities.some(e => e.label === "Local work"), home.world.errors, other.world.errors];
-  })()`), [true, true, true, true, true, true, true, [], []]);
+  }), [true, true, true, true, true, true, true, [], []]);
 });
 
 cityTest("portal arrivals animate the pickable developer without slowing the walk", async ({ evaluate, navigate, send }) => {
@@ -475,7 +487,7 @@ cityTest("portal arrivals animate the pickable developer without slowing the wal
   for (const value of ["no-preference", "reduce"]) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
     await navigate("?islands&cityTime");
-    const { emerging, picked, walk } = await evaluate(`(() => {
+    const { emerging, picked, walk } = await evaluate(({ document, town, RepoTown }) => {
       document.querySelector('.ccity-empty-island[data-island="1"]').click();
       document.querySelector('.ccity-island-form > button').click();
       document.querySelector('[data-island="1"]').click();
@@ -492,7 +504,7 @@ cityTest("portal arrivals animate the pickable developer without slowing the wal
       advance(1.2);
       walk.push([npc.x, npc.z]);
       return { emerging, picked, walk };
-    })()`);
+    });
     assert.equal(emerging, value === "no-preference");
     assert.ok(picked);
     assert.notDeepEqual(walk[0], walk[1]);
@@ -503,7 +515,7 @@ cityTest("portal arrivals animate the pickable developer without slowing the wal
 
 cityTest("simulated towns open shared neighboring slots and grow beyond the starting islands", async ({ evaluate, navigate }) => {
   await navigate("?islands");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document, town }) => {
     const counts = [];
     for (const i of [1, 2, 3, 4, 5]) {
       document.querySelector('.ccity-empty-island[data-island="' + i + '"]').click();
@@ -516,19 +528,19 @@ cityTest("simulated towns open shared neighboring slots and grow beyond the star
     const home = town.viewer.model.name;
     key("q");
     return [counts, last.model.name, home, town.viewer === last];
-  })()`), [[6, 7, 8, 8, 10], "synthetic/island-5", "octo-org/hello-city", true]);
+  }), [[6, 7, 8, 8, 10], "synthetic/island-5", "octo-org/hello-city", true]);
 });
 
 cityTest("render budgets keep every island reachable and promote the visited town", async ({ evaluate, navigate }) => {
   const world = { size: 24, repos: 6, seed: 42, affinity: 50, experience: 50, workload: 2 };
   const play = (view, repos = 6) => navigate("?practice&cityTime&config=" + encodeURIComponent(JSON.stringify({ world: { ...world, repos }, view })));
   await play(undefined, 16);
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ RepoTown, town }) => {
     RepoTown.advanceTime("town", { game: 1 });
     return [town.viewer.islandRendering.slots.length, RepoTown.diagnostics().cities.filter(c => c.frame === 30).length,
       town.viewer.stats().triangles > 0];
-  })()`), [9, 9, true]);
-  assert.deepEqual(await evaluate(`(() => {
+  }), [9, 9, true]);
+  assert.deepEqual(await evaluate(({ town, document, RepoTown }) => {
     const canvas = town.viewer.el.querySelector(".ccity-gl"), gl = canvas.getContext("webgl");
     const overview = town.viewer.stats().triangles;
     for (let i = 1; i <= 9; i++) {
@@ -547,10 +559,10 @@ cityTest("render budgets keep every island reachable and promote the visited tow
     RepoTown.advanceTime("town", { game: 1 });
     return [document.querySelectorAll(".ccity-gl").length, gl.getError(), focused > 0 && focused < overview,
       after.map((n, i) => n - before[i]), frames().map((n, i) => n - after[i])];
-  })()`), [1, 0, true, [30, ...Array(8).fill(0)], Array(9).fill(30)]);
+  }), [1, 0, true, [30, ...Array(8).fill(0)], Array(9).fill(30)]);
   await play({ renderBudget: { maxRepos: 4 } });
-  assert.deepEqual(await evaluate("town.viewer.islandRendering"), { fps: null, slots: [0, 1, 2, 3] });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town }) => town.viewer.islandRendering), { fps: null, slots: [0, 1, 2, 3] });
+  assert.deepEqual(await evaluate(({ document, RepoTown }) => {
     const labels = [...document.querySelectorAll("[data-island]")];
     RepoTown.advanceTime("town", { game: 5 });
     const frames = RepoTown.diagnostics().cities.map(c => c.frame);
@@ -558,22 +570,22 @@ cityTest("render budgets keep every island reachable and promote the visited tow
     labels[1].click();
     const current = document.querySelector('[data-island][aria-current]');
     return [frames, stable, current.dataset.island, current.hidden];
-  })()`), [[150, 150, 150, 150, 0, 0], true, "1", true]);
+  }), [[150, 150, 150, 150, 0, 0], true, "1", true]);
   await play({ renderBudget: { minRepos: 2, maxRepos: 2 } });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, document, RepoTown }) => {
     const before = town.viewer.islandRendering.slots;
     document.querySelector('[data-island="5"]').click();
     RepoTown.advanceTime(town.viewer.debugId, { wall: 2 });
     return [before, town.viewer.islandRendering, document.querySelectorAll("[data-island]").length];
-  })()`), [[0, 1], { fps: null, slots: [5, 1] }, 6]);
+  }), [[0, 1], { fps: null, slots: [5, 1] }, 6]);
 
   const view = { renderBudget: { minFps: 1000, minRepos: 2, maxRepos: 3 } };
   await navigate("?practice&config=" + encodeURIComponent(JSON.stringify({ world, view })));
-  const { fps, slots } = await evaluate(`(async () => {
+  const { fps, slots } = await evaluate(async ({ town }) => {
     const start = performance.now();
     while (town.viewer.islandRendering.fps === null && performance.now() - start < 5000) await new Promise(requestAnimationFrame);
     return town.viewer.islandRendering;
-  })()`);
+  });
   assert.ok(fps > 0 && fps < view.renderBudget.minFps);
   assert.equal(slots.length, 2);
   assert.equal(slots[0], 0);
@@ -581,7 +593,7 @@ cityTest("render budgets keep every island reachable and promote the visited tow
 
 cityTest("a lost map context recovers without resetting the selected town or camera", async ({ evaluate, navigate }) => {
   await navigate("?islands&cityTime");
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async ({ document, town, RepoTown }) => {
     document.querySelector('.ccity-empty-island[data-island="1"]').click();
     document.querySelector('.ccity-island-form > button').click();
     const v = town.viewer, canvas = v.el.querySelector(".ccity-gl");
@@ -598,17 +610,17 @@ cityTest("a lost map context recovers without resetting the selected town or cam
       v.world.frame - frame, !gl.isContextLost(), gl.getError(), !v.el.querySelector(".ccity-nogl-msg")];
     document.querySelector('[data-island="0"]').click();
     return [...restored, town.viewer.el.contains(replacement)];
-  })()`), [true, true, 30, true, 0, true, true]);
+  }), [true, true, 30, true, 0, true, true]);
 });
 
 cityTest("world repository limits disable islands or cap occupied towns without restricting placement", async ({ evaluate, navigate }) => {
   const play = maxRepos => navigate(`?islands&config=${encodeURIComponent(JSON.stringify({ game: { maxRepos } }))}`);
   await play(1);
-  assert.equal(await evaluate(`document.querySelector(".ccity-island-nav, .ccity-island-form, [data-island]")`), null);
+  assert.equal(await evaluate(({ document }) => document.querySelector(".ccity-island-nav, .ccity-island-form, [data-island]")), null);
   await play(3);
-  assert.deepEqual(await evaluate(`(async () => {
-    const home = town.viewer, dialog = document.querySelector(".ccity-island-form");
-    const slot = i => document.querySelector('[data-island="' + i + '"]');
+  assert.deepEqual(await evaluate(async window => {
+    const home = window.town.viewer, dialog = window.document.querySelector(".ccity-island-form");
+    const slot = i => window.document.querySelector('[data-island="' + i + '"]');
     const unused = slot(1);
     slot(4).click();
     window.fetch = async url => Response.json(url.endsWith("/org/lib") ? { full_name: "org/lib" } : []);
@@ -619,20 +631,20 @@ cityTest("world repository limits disable islands or cap occupied towns without 
     dialog.querySelector(":scope > button").click();
     await new Promise(requestAnimationFrame);
     unused.click();
-    const result = { open: dialog.open, slots: [...document.querySelectorAll("[data-island]")].map(b => b.dataset.island) };
-    const key = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    const result = { open: dialog.open, slots: [...window.document.querySelectorAll("[data-island]")].map(b => b.dataset.island) };
+    const key = key => window.document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     key("q");
-    result.previous = town.viewer.model.name;
+    result.previous = window.town.viewer.model.name;
     key("e");
-    result.next = town.viewer.model.name;
+    result.next = window.town.viewer.model.name;
     slot(0).click();
-    result.home = town.viewer === home;
+    result.home = window.town.viewer === home;
     return result;
-  })()`), { open: false, slots: ["0", "4", "7"], previous: "org/lib", next: "synthetic/island-7", home: true });
+  }), { open: false, slots: ["0", "4", "7"], previous: "org/lib", next: "synthetic/island-7", home: true });
 });
 
 cityTest("an embedded game can opt into repository islands unless the host disables them", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, RepoTown, document }) => {
     town.destroy();
     const game = RepoTown.defineGame({ maxRepos: 2 });
     return [{ game }, { game, islands: false }, {}].map(options => {
@@ -641,12 +653,12 @@ cityTest("an embedded game can opt into repository islands unless the host disab
       mount.destroy();
       return enabled;
     });
-  })()`), [true, false, false]);
+  }), [true, false, false]);
 });
 
 cityTest("guided levels can search with Clover without the SDK", async ({ evaluate, navigate }) => {
   await navigate("?level=poem-generator");
-  assert.equal(await evaluate(`(async () => {
+  assert.equal(await evaluate(async ({ town, document }) => {
     await town.viewer.ui.ready;
     town.viewer.world.fileIssue({ title: "Build a poem generator" }, "You");
     town.viewer.sync();
@@ -657,12 +669,12 @@ cityTest("guided levels can search with Clover without the SDK", async ({ evalua
     document.querySelector(".clover-suggestions button").click();
     input.form.requestSubmit();
     return town.viewer.pickingVital();
-  })()`), "issues");
+  }), "issues");
 });
 
 cityTest("Clover inspects campaign designs and current attempts offline without changing progress", async ({ evaluate, navigate }) => {
   await navigate("?practice&level=agent-context&cityTime");
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ town, RepoTown, document }) => {
     await town.viewer.ui.ready;
     const read = (what, extra) => RepoTown.query("town", { what, ...extra });
     const chat = text => {
@@ -686,7 +698,7 @@ cityTest("Clover inspects campaign designs and current attempts offline without 
       criteria:current.level.reviewCriteria.length, step:review.attempt.step, count:review.progress.count,
       source:town.viewer.world.resolve(review.attempt.pull).files[0].content === review.sources.head,
       other:read("level",{ref:"agent-review"}).attempt};
-  })()`);
+  });
   assert.match(result.answers[0], /Give Copilot context and verify/);
   assert.match(result.answers[1], /paddle.*on screen/s);
   assert.match(result.answers[2], /unknown level/);
@@ -695,7 +707,7 @@ cityTest("Clover inspects campaign designs and current attempts offline without 
 });
 
 cityTest("Clover can request a filtered level list and inspect the matching design from the tab", async ({ evaluate }) => {
-  assert.match(await evaluate(`(async () => {
+  assert.match(await evaluate(async ({ document, frames2 }) => {
     document.querySelector(".clover-toggle").click();
     const input = document.querySelector(".clover-line input");
     input.value = "Review the movement lesson";
@@ -703,7 +715,7 @@ cityTest("Clover can request a filtered level list and inspect the matching desi
     const log = document.querySelector(".clover-log");
     for (let i = 0; i < 100 && !log.textContent.includes("movement:"); i++) await frames2();
     return log.textContent;
-  })()`), /movement: agent-context/);
+  }), /movement: agent-context/);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
   async send(_prompt, _town, inspect) {
     const list = await inspect({ what: "levels", match: "agent-", offset: 1, limit: 1 });
@@ -714,7 +726,7 @@ cityTest("Clover can request a filtered level list and inspect the matching desi
 }) }));
 
 cityTest("Clover completes just the first search word without submitting or loading a model", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document, Worker }) => {
     const console = document.querySelector(".clover-console");
     const input = console.querySelector("input");
     const words = () => [...console.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
@@ -747,13 +759,13 @@ cityTest("Clover completes just the first search word without submitting or load
     const forward = input.value;
     type("/clover find blo");
     return [initial, starters.includes("show"), cleared, clicked, completed, filtered, reverse, forward, input.value, words(), posts];
-  })()`), [[], true, ["", []], ["/clover find ", true, []], ["/clover ", []], ["find", "failing"],
+  }), [[], true, ["", []], ["/clover find ", true, []], ["/clover ", []], ["find", "failing"],
     "/clover failing ", "/clover find ", "/clover find blo", [], 0]);
 });
 
 cityTest("Clover suggestions wrap within narrow screens without clipping labels", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
-  assert.ok(await evaluate(`(() => {
+  assert.ok(await evaluate(({ document }) => {
     document.querySelector(".clover-toggle").click();
     const input = document.querySelector(".clover-line input");
     input.value = "p";
@@ -761,18 +773,18 @@ cityTest("Clover suggestions wrap within narrow screens without clipping labels"
     const list = document.querySelector(".clover-suggestions");
     return list.childElementCount > 1 && list.getBoundingClientRect().right <= innerWidth &&
       list.scrollWidth <= list.clientWidth && [...list.children].every(b => b.scrollWidth <= b.clientWidth);
-  })()`));
+  }));
 });
 
 cityTest("Clover console completes commands, returns to the game and recalls chat without triggering shortcuts", async ({ send, evaluate }) => {
-  assert.ok(await evaluate(`(async () => {
+  assert.ok(await evaluate(async ({ document }) => {
     const button = document.querySelector('button[aria-label="Chat with Clover"]');
     const avatar = button.querySelector("img");
     await avatar.decode();
     const box = button.getBoundingClientRect(), footer = button.closest("footer").getBoundingClientRect();
     return avatar.src.endsWith("/avatars/clover.jpg") && button.textContent === "/" &&
       box.top > footer.top + 1 && box.bottom < footer.bottom;
-  })()`));
+  }));
   const key = async (key, code, windowsVirtualKeyCode, text = "") => {
     await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, text });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
@@ -781,9 +793,9 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
     await key("/", "Slash", 191, "/");
     await send("Input.insertText", { text });
     await key("Enter", "Enter", 13, "\r");
-    return evaluate(`document.querySelector(".clover-log").lastElementChild.textContent`);
+    return evaluate(({ document }) => document.querySelector(".clover-log").lastElementChild.textContent);
   };
-  await evaluate(`{
+  await evaluate(window => {
     const request = window.fetch;
     window.cloverRequests = [];
     window.fetch = async (url, options) => {
@@ -793,13 +805,13 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
       }
       return request(url, options);
     };
-  }`);
+  });
   assert.match(await command("help   "), /<Clover> .*octo\/demo.*\n.*Tab.*Enter/);
   assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
-  assert.deepEqual(await evaluate("window.cloverRequests"), []);
+  assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("/", "Slash", 191, "/");
-  assert.equal(await evaluate("document.activeElement.value"), "/");
-  const suggestions = () => evaluate(`[...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent)`);
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "/");
+  const suggestions = () => evaluate(({ document }) => [...document.querySelectorAll(".clover-suggestions button")].map(b => b.textContent));
   assert.deepEqual(await suggestions(), []);
   await send("Input.insertText", { text: "r" });
   assert.deepEqual(await suggestions(), ["/review", "/research"]);
@@ -807,52 +819,52 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.deepEqual(await suggestions(), []);
   await send("Input.insertText", { text: "tr" });
   await key("Tab", "Tab", 9);
-  assert.equal(await evaluate("document.activeElement.value"), "/triage ");
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "/triage ");
   await key("p", "KeyP", 80, "p");
   await key("Enter", "Enter", 13, "\r");
-  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl")`));
+  assert.ok(await evaluate(({ document }) => document.activeElement.matches(".ccity-gl")));
   const controls = await command("controls");
   assert.match(controls, /Page Up\/Down: scroll/);
-  const canvas = await evaluate(`document.querySelector(".ccity-gl").getAttribute("aria-label")`);
+  const canvas = await evaluate(({ document }) => document.querySelector(".ccity-gl").getAttribute("aria-label"));
   for (const [shortcut, description] of [["[ and ]", "step through buildings"], ["O", "open the selected link"], ["N", "show or hide the minimap"]]) {
     assert.ok(controls.includes(`${shortcut}: ${description}`));
     assert.ok(canvas.includes(`${shortcut} to ${description}`));
   }
-  assert.equal(await evaluate(`document.querySelector('.ccity-minimap summary').title`), "Minimap (N)");
-  assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p"]);
-  const conversation = () => evaluate(`RepoTown.query("town", { what: "chat", match: "/triage p" })`);
+  assert.equal(await evaluate(({ document }) => document.querySelector('.ccity-minimap summary').title), "Minimap (N)");
+  assert.deepEqual(await evaluate(window => window.cloverRequests), ["/triage p"]);
+  const conversation = () => evaluate(({ RepoTown }) => RepoTown.query("town", { what: "chat", match: "/triage p" }));
   assert.partialDeepStrictEqual(await conversation(), { busy: true, total: 1, items: [{ who: "You", text: "/triage p" }] });
-  await evaluate("window.releaseClover()");
-  const answer = await evaluate(`(async () => {
+  await evaluate(window => window.releaseClover());
+  const answer = await evaluate(async ({ document, frames2 }) => {
     const log = document.querySelector(".clover-log");
     for (let i=0; i<60 && !log.textContent.includes("Reply:"); i++) await frames2();
     return [log.textContent, log.querySelector("b") === null, log.querySelector("a")?.href];
-  })()`);
+  });
   assert.match(answer[0], /Reply: <b>\/triage p<\/b> deployment/);
   const replied = await conversation();
   assert.equal(replied.busy, false);
   assert.deepEqual(replied.items.map(row => row.who), ["Clover", "You"]);
   assert.deepEqual(answer.slice(1), [true, "https://github.com/octo/demo/issues/1"]);
   await key("t", "KeyT", 84, "t");
-  assert.equal(await evaluate("document.activeElement.value"), "");
-  assert.equal(await evaluate(`document.querySelectorAll(".clover-suggestions button").length`), 0);
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "");
+  assert.equal(await evaluate(({ document }) => document.querySelectorAll(".clover-suggestions button").length), 0);
   await key("ArrowUp", "ArrowUp", 38);
-  assert.equal(await evaluate(`document.querySelector(".clover-line .ccity-cleanup").disabled`), false);
+  assert.equal(await evaluate(({ document }) => document.querySelector(".clover-line .ccity-cleanup").disabled), false);
   await key("ArrowDown", "ArrowDown", 40);
-  assert.equal(await evaluate(`document.querySelector(".clover-line .ccity-cleanup").disabled`), true);
+  assert.equal(await evaluate(({ document }) => document.querySelector(".clover-line .ccity-cleanup").disabled), true);
   await send("Input.insertText", { text: "draft" });
   await key("ArrowUp", "ArrowUp", 38);
-  assert.equal(await evaluate("document.activeElement.value"), "/controls");
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "/controls");
   await key("ArrowUp", "ArrowUp", 38);
-  assert.equal(await evaluate("document.activeElement.value"), "/triage p");
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "/triage p");
   await key("ArrowDown", "ArrowDown", 40);
   await key("ArrowDown", "ArrowDown", 40);
-  assert.equal(await evaluate("document.activeElement.value"), "draft");
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "draft");
   await key("Escape", "Escape", 27);
-  assert.ok(await evaluate(`document.activeElement.matches(".ccity-gl") && document.querySelector(".clover-console form").hidden`));
+  assert.ok(await evaluate(({ document }) => document.activeElement.matches(".ccity-gl") && document.querySelector(".clover-console form").hidden));
   await command("help with failing checks");
-  assert.deepEqual(await evaluate("window.cloverRequests"), ["/triage p", "/help with failing checks"]);
-  await evaluate("window.releaseClover()");
+  assert.deepEqual(await evaluate(window => window.cloverRequests), ["/triage p", "/help with failing checks"]);
+  await evaluate(window => window.releaseClover());
 }, async t => {
   const cwd = await mkdtemp(join(tmpdir(), "repotown-console-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
@@ -878,7 +890,7 @@ const citations = `[A game to play GitHub](${repo}) ([PR #41](${repo}/pull/41), 
   `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`;
 cityTest("Clover shortens GitHub citations without hiding item IDs or interpreting HTML", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
-  const reply = await evaluate(`(async () => {
+  const reply = await evaluate(async ({ document, frames2 }) => {
     document.querySelector(".clover-toggle").click();
     document.querySelector(".clover-line input").value = "Recent work?";
     document.querySelector(".clover-console form").requestSubmit();
@@ -894,7 +906,7 @@ cityTest("Clover shortens GitHub citations without hiding item IDs or interpreti
       visible: id.textContent.trim() === "#112" && id.getBoundingClientRect().right <= log.getBoundingClientRect().right,
       safe: !row.querySelector("b") && links.every(a => a.target === "_blank" && a.rel === "noopener noreferrer"),
     };
-  })()`);
+  });
   assert.deepEqual(reply, {
     text: `<Clover> A game to play GitHub (PR #41, #36).\n${issueTitle} #112 and <b>play</b>. ` +
       `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`,
@@ -904,7 +916,7 @@ cityTest("Clover shortens GitHub citations without hiding item IDs or interpreti
 }, cloverReply(citations));
 
 cityTest("Clover renders flat lists and named Octicons only in replies", async ({ evaluate }) => {
-  const result = await evaluate(`(async () => {
+  const result = await evaluate(async ({ document, frames2 }) => {
     document.querySelector(".clover-toggle").click();
     document.querySelector(".clover-line input").value = "- :smile: Any updates?";
     document.querySelector(".clover-console form").requestSubmit();
@@ -920,7 +932,7 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
       urls: [...reply.querySelectorAll("li a")].map(a => a.href),
       trailing: reply.lastChild.textContent,
     };
-  })()`);
+  });
   assert.deepEqual(result, {
     prompt: "<You> - :smile: Any updates?",
     bullets: ["Review #41", ":unknown: :constructor: **literal**"],
@@ -933,33 +945,33 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
 
 let extensionRoot;
 cityTest("Clover reads live UI and installs or reloads contributions only after approval", async ({ evaluate, navigate }) => {
-  const propose = text => evaluate(`(async () => {
+  const propose = text => evaluate(async ({ document, frames2 }, text) => {
     const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
     if (chat.querySelector("form").hidden) document.querySelector(".clover-toggle").click();
-    chat.querySelector("input").value = ${JSON.stringify(text)};
+    chat.querySelector("input").value = text;
     chat.querySelector("form").requestSubmit();
     for (let i=0; i<60 && card.hidden; i++) await frames2();
     card.querySelector("summary")?.click();
     return [card.querySelector("button")?.textContent, card.querySelector("details[open] code")?.textContent,
       card.querySelector(".clover-summary")?.textContent, !!card.querySelector(".clover-summary b")];
-  })()`);
-  const installed = () => evaluate(`town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading)`);
-  const decide = accept => evaluate(`(async () => {
-    const button = document.querySelector(".clover-actions button:${accept ? "first" : "last"}-child");
+  }, text);
+  const installed = () => evaluate(({ town }) => town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading));
+  const decide = accept => evaluate(async ({ document, frames2 }, accept) => {
+    const button = document.querySelector(`.clover-actions button:${accept ? "first" : "last"}-child`);
     button.click();
     for (let i=0; i<60 && button.disabled; i++) await frames2();
     await frames2();
-  })()`);
+  }, accept);
   let visit = 0;
   const reopen = async () => {
     await navigate(`?demo&cityTime&visit=${++visit}`);
-    await evaluate(`window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      (async () => {
-        await town.viewer.planetariums.ready;
-        for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await frames2();
-      })()`);
+    await evaluate(async window => {
+      window.frames2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await window.town.viewer.planetariums.ready;
+      for (let i=0; i<60 && !window.document.querySelector(".clover-toggle"); i++) await window.frames2();
+    });
   };
-  const tiles = () => evaluate(`RepoTown.query("town", { what: "entities", kind: "planetarium" }).items`);
+  const tiles = () => evaluate(({ RepoTown }) => RepoTown.query("town", { what: "entities", kind: "planetarium" }).items);
   const [action, json, summary, markup] = await propose("Triage");
   assert.equal(action, "Install extension");
   assert.equal(summary, "Adds a <b>picker</b>.");
@@ -983,7 +995,7 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
   await reopen();
   assert.deepEqual(await tiles(), first);
   assert.deepEqual(await installed(), ["Triage"]);
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, document }) => {
     const v = town.viewer, id = "clover.planetarium";
     v.inspect(id);
     const dialog = document.querySelector(".ccity-details[open]");
@@ -992,7 +1004,7 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
     const icon = edit.querySelector('svg[aria-hidden="true"] path').getAttribute("d");
     edit.click();
     return [heading, icon, document.activeElement.value];
-  })()`), ["Triage", OCTICONS.clover[0], "Update the Planetarium extension clover.planetarium: "]);
+  }), ["Triage", OCTICONS.clover[0], "Update the Planetarium extension clover.planetarium: "]);
   assert.equal((await propose("Issues to fix"))[0], "Reload extension");
   assert.deepEqual(await installed(), ["Triage"]);
   await decide(true);
@@ -1000,13 +1012,13 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
   assert.equal((await saved()).contributes[0].view.heading, "Issues to fix");
   await propose("Invalid");
   await decide(true);
-  assert.ok(await evaluate(`document.querySelector(".clover-plan [role=alert]").textContent`));
+  assert.ok(await evaluate(({ document }) => document.querySelector(".clover-plan [role=alert]").textContent));
   assert.deepEqual(await installed(), ["Issues to fix"]);
   await reopen();
   assert.deepEqual(await installed(), ["Issues to fix"]);
   assert.deepEqual(await tiles(), first);
   await navigate(`?config=${encodeURIComponent(JSON.stringify({ data: { name: "other/town" } }))}`);
-  await evaluate("town.viewer.planetariums.ready");
+  await evaluate(({ town }) => town.viewer.planetariums.ready);
   assert.deepEqual(await tiles(), []);
   assert.deepEqual(await installed(), []);
 }, async t => {
@@ -1036,71 +1048,72 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
     people: Array.from({ length: 24 }, (_, i) => ({ id: `npc-${i}`, label: `Contributor ${i}`, avatar: "mona" })),
   }, game: "build" };
   await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}&cityTime`);
-  await evaluate(`window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    (async () => { await town.viewer.planetariums.ready;
-      for (let i = 0; i < 240 && !document.querySelector(".clover-toggle"); i++) await frames2();
-    })()`);
-  const propose = prompt => evaluate(`(async () => {
+  await evaluate(async window => {
+    window.frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await window.town.viewer.planetariums.ready;
+    for (let i = 0; i < 240 && !window.document.querySelector(".clover-toggle"); i++) await window.frames2();
+  });
+  const propose = prompt => evaluate(async ({ document, frames2 }, prompt) => {
     const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
     if (chat.querySelector("form").hidden) document.querySelector(".clover-toggle").click();
-    chat.querySelector("input").value = ${JSON.stringify(prompt)};
+    chat.querySelector("input").value = prompt;
     chat.querySelector("form").requestSubmit();
     for (let i = 0; i < 240 && card.hidden; i++) await frames2();
     return card.querySelector("button")?.textContent;
-  })()`);
-  const accept = () => evaluate(`(async () => {
+  }, prompt);
+  const accept = () => evaluate(async ({ document, frames2 }) => {
     const button = document.querySelector(".clover-actions button:first-child");
     button.click();
     for (let i = 0; i < 240 && button.disabled; i++) await frames2();
     await frames2();
     return document.querySelector(".clover-plan [role=alert]")?.textContent ?? "";
-  })()`);
-  const snapshot = () => evaluate(`RepoTown.query("town", { what: "dashboardSnapshot", ref: "clover.planetarium:community" })`);
+  });
+  const snapshot = () => evaluate(({ RepoTown }) => RepoTown.query("town", { what: "dashboardSnapshot", ref: "clover.planetarium:community" }));
 
   assert.equal(await propose("Create dashboard"), "Install extension");
   assert.equal(await accept(), "");
   const before = await snapshot();
   assert.equal(before.results[0].rows[0].value, 4);
-  const opened = await evaluate(`(async () => {
+  const opened = await evaluate(async ({ document, frames2 }) => {
     const button = document.querySelector('[data-control="dashboards.open"]');
     for (let i = 0; i < 240 && button.hidden; i++) await frames2();
     button.click();
     const dialog = document.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
     return dialog.querySelector(".ccity-dashboard-stats strong").textContent;
-  })()`);
+  });
   assert.equal(opened, "4");
-  await evaluate(`document.querySelector('[data-control="dashboards.open"]').click()`);
+  await evaluate(({ document }) => document.querySelector('[data-control="dashboards.open"]').click());
   const time = before.time;
-  const bytes = await evaluate(`(async () => {
+  const bytes = await evaluate(async ({ town, RepoTown }) => {
     const v = town.viewer, state = RepoTown.toState(v.world.model);
     for (const pull of state.pulls) pull.commentMemory = "界".repeat(4000);
     v.update(state);
     const snapshot = await RepoTown.query("town", { what: "dashboardSnapshot", ref: "clover.planetarium:community" });
     return new TextEncoder().encode(JSON.stringify(snapshot)).length;
-  })()`);
+  });
   assert.ok(bytes > 2 * 1024 * 1024);
-  await evaluate(`RepoTown.advanceTime("town", { wall: 1 })`);
+  await evaluate(({ RepoTown }) => RepoTown.advanceTime("town", { wall: 1 }));
   assert.equal(await propose("Edit dashboard"), "Reload extension");
   assert.equal(await accept(), "");
   const edited = await snapshot();
   assert.equal(edited.results[0].rows[0].value, 8);
   assert.ok(edited.definitionRevision > before.definitionRevision);
   assert.ok(edited.time > time);
-  assert.equal(await evaluate(`(async () => {
+  assert.equal(await evaluate(async ({ document, frames2 }) => {
     document.querySelector('[data-control="dashboards.open"]').click();
     const dialog = document.querySelector(".ccity-dashboard");
     for (let i = 0; i < 240 && !dialog.querySelector(".ccity-dashboard-stats strong"); i++) await frames2();
     const text = dialog.querySelector(".ccity-dashboard-stats strong").textContent;
     document.querySelector('[data-control="dashboards.open"]').click();
     return text;
-  })()`), "8");
+  }), "8");
   assert.equal(await propose("Invalid dashboard"), "Reload extension");
   assert.match(await accept(), /query syntax error/i);
   const retained = await snapshot();
   assert.equal(retained.results[0].rows[0].value, 8);
   assert.equal(retained.definitionRevision, edited.definitionRevision);
-  await evaluate(`document.querySelector(".clover-actions button:last-child").click()`);
+  await evaluate(({ document }) => document.querySelector(".clover-actions button:last-child").click());
   assert.equal(await propose("Repair dashboard"), "Reload extension");
   assert.equal(await accept(), "");
   const repaired = await snapshot();
@@ -1148,7 +1161,7 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
 const plan = "Repair the station clock\n1. Reproduce <b>drift</b>.\n2. Fix it and check the result.";
 cityTest("Clover grows to the available height and scrolls only the transcript", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
-  const sizes = await evaluate(`(async () => {
+  const sizes = await evaluate(async ({ document, frames2 }) => {
     const chat = document.querySelector(".clover-console"), log = chat.querySelector("[role=log]");
     const toggle = document.querySelector(".clover-toggle"), form = chat.querySelector("form");
     toggle.click();
@@ -1165,7 +1178,7 @@ cityTest("Clover grows to the available height and scrolls only the transcript",
     const before = log.clientHeight;
     card.querySelector("button:last-child").click();
     return { compact, transient, withPlan, withoutPlan: fits() && log.clientHeight > before };
-  })()`);
+  });
   assert.deepEqual(sizes, { compact: true, transient: true, withPlan: true, withoutPlan: true });
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
   async send() { return { answer: "Station update.\n".repeat(60), plan }; }, async close() {},
@@ -1173,7 +1186,7 @@ cityTest("Clover grows to the available height and scrolls only the transcript",
 
 cityTest("Clover proposes a plan without placing a lab until the player accepts", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
-  const suggest = () => evaluate(`(async () => {
+  const suggest = () => evaluate(async ({ document, frames2, town }) => {
     document.querySelector(".clover-toggle").click();
     document.querySelector(".clover-line input").value = "Suggest a task";
     document.querySelector(".clover-console form").requestSubmit();
@@ -1181,33 +1194,33 @@ cityTest("Clover proposes a plan without placing a lab until the player accepts"
     for (let i=0; i<60 && card.hidden; i++) await frames2();
     return [card.querySelector(".clover-steps").textContent, !card.querySelector("b"),
       card.scrollWidth <= card.clientWidth, !town.viewer.model.entities.some(e => e.lab)];
-  })()`);
+  });
   assert.deepEqual(await suggest(), [plan, true, true, true]);
-  await evaluate(`document.querySelector(".clover-actions button:last-child").click()`);
+  await evaluate(({ document }) => document.querySelector(".clover-actions button:last-child").click());
   assert.deepEqual(await suggest(), [plan, true, true, true]);
-  const button = await evaluate(`(() => {
+  const button = await evaluate(({ document }) => {
     const b = document.querySelector(".clover-actions button"), r = b.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  })()`);
+  });
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...button, button: "left", clickCount: 1 });
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ town, document }) => {
     const v = town.viewer, labs = v.model.entities.filter(e => e.lab), lab = labs[0];
     return [labs.length, lab?.sessionPrompt, lab?.state, v.layout.lots.has(lab?.id), v.glowing() === lab?.id,
       document.querySelector(".clover-plan").hidden];
-  })()`), [1, plan, "pending", true, true, true]);
+  }), [1, plan, "pending", true, true, true]);
 }, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({ async send() { return { plan }; }, async close() {} }) }));
 
 cityTest("Cracktro spotlights the selected lot without advancing the paused town", async ({ evaluate, send, waitForNavigation }) => {
-  const url = await evaluate("location.origin + '/cracktro/index.html#play-loop'");
+  const url = await evaluate(({ location }) => location.origin + '/cracktro/index.html#play-loop');
   const loaded = waitForNavigation();
   await send("Page.navigate", { url });
   await loaded;
-  const colors = await evaluate(`(async () => {
+  const colors = await evaluate(async window => {
     for (let i = 0; i < 100; i++) {
-      const w = document.querySelector(".s-play-loop iframe")?.contentWindow;
+      const w = window.document.querySelector(".s-play-loop iframe")?.contentWindow;
       if (w?.town?.viewer && w.RepoTown.query("town", "navigation").selected === "i1") {
         const v = w.town.viewer, canvas = v.el.querySelector(".ccity-gl");
-        const ctx = document.createElement("canvas").getContext("2d");
+        const ctx = window.document.createElement("canvas").getContext("2d");
         window.sample = () => {
           v.snapshot();
           return ["i1", "branch"].map(id => {
@@ -1220,31 +1233,31 @@ cityTest("Cracktro spotlights the selected lot without advancing the paused town
           });
         };
         window.viewer = v;
-        const issue = sample();
+        const issue = window.sample();
         v.select("branch");
-        const hall = sample();
+        const hall = window.sample();
         v.select(null);
-        return [issue, hall, sample()];
+        return [issue, hall, window.sample()];
       }
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     throw Error("Issue stage did not load");
-  })()`);
+  });
   const [[issue, grayHall], [grayIssue, hall], full] = colors;
   assert.ok(issue > 30 && hall > 30, JSON.stringify(colors));
   assert.deepEqual([grayHall, grayIssue], [0, 0]);
   assert.ok(full[0] > 30 && full[1] > 30);
   assert.deepEqual([issue, hall], full, "Spotlight must preserve the lots' normal colors");
-  const normallySelected = await evaluate(`(() => {
+  const normallySelected = await evaluate(({ viewer, sample }) => {
     viewer.setSpotlight(false, false);
     viewer.select("i1");
     const color = sample()[0];
     viewer.select(null);
     return color;
-  })()`);
+  });
   assert.ok(normallySelected > issue, "Normal selection must still highlight the lot");
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  const [start, middle, end, elapsed] = await evaluate(`(() => {
+  const [start, middle, end, elapsed] = await evaluate(({ viewer, sample }) => {
     const clock = viewer.el.ownerDocument.defaultView.performance, frame = viewer.world.frame;
     let now = clock.now();
     clock.now = () => now;
@@ -1257,42 +1270,42 @@ cityTest("Cracktro spotlights the selected lot without advancing the paused town
     const end = sample()[1];
     delete clock.now;
     return [start, middle, end, viewer.world.frame - frame];
-  })()`);
+  });
   assert.ok(start > middle && middle > end && end === 0, JSON.stringify({ start, middle, end }));
   assert.equal(elapsed, 0);
 });
 
 cityTest("Cracktro card steps keep keyboard focus in the deck after the town was played", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#dev-cast" });
   await loaded;
-  await evaluate(`(async () => {
+  await evaluate(async ({ document }) => {
     for (let i = 0; i < 200; i++) {
       const v = document.querySelector(".s-dev-cast iframe")?.contentWindow?.town?.viewer;
       if (v && !document.querySelector(".s-dev-cast .rt-frame").inert) return v.ui.ready;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     throw Error("Cast town did not load");
-  })()`);
-  const settle = () => evaluate("new Promise(resolve => setTimeout(resolve, 700))");
-  const state = () => evaluate(`(() => {
+  });
+  const settle = () => evaluate(() => new Promise(resolve => setTimeout(resolve, 700)));
+  const state = () => evaluate(({ document }) => {
     const frame = document.querySelector(".s-dev-cast iframe");
     return [document.activeElement === document.body, document.querySelector(".s-dev-cast button.rt-card[aria-pressed=true] b")?.textContent,
       !!frame.contentDocument.querySelector("dialog[open]")];
-  })()`);
+  });
   const press = async (key, code, keyCode) => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: keyCode });
     await settle();
   };
   await settle();
-  await evaluate(`document.querySelector(".s-dev-cast .rt-primary").click()`);
+  await evaluate(({ document }) => document.querySelector(".s-dev-cast .rt-primary").click());
   await settle();
-  assert.equal(await evaluate(`document.activeElement === document.querySelector(".s-dev-cast iframe")`), true);
-  const card = await evaluate(`(() => {
+  assert.equal(await evaluate(({ document }) => document.activeElement === document.querySelector(".s-dev-cast iframe")), true);
+  const card = await evaluate(({ document }) => {
     const r = document.querySelectorAll(".s-dev-cast button.rt-card")[3].getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  })()`);
+  });
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...card, button: "left", clickCount: 1 });
   await settle();
   assert.deepEqual(await state(), [true, "Dee · triager", true]);
@@ -1304,16 +1317,16 @@ cityTest("Cracktro card steps keep keyboard focus in the deck after the town was
 
 cityTest("slide URLs focus the live HUD without disabling keyboard navigation", async ({ evaluate, send, waitForNavigation }) => {
   const camera = `.ccity-bar [aria-keyshortcuts="R"]`;
-  assert.ok(await evaluate(`document.querySelector('${camera}') && document.querySelectorAll(".ccity-stats .ccity-chip").length > 3`));
-  const base = await evaluate("location.origin");
+  assert.ok(await evaluate(({ document }, camera) => document.querySelector(camera) && document.querySelectorAll(".ccity-stats .ccity-chip").length > 3, camera));
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#world-industry" });
   await loaded;
   for (const [id, expected] of Object.entries({ "world-industry": ["builds running", "! failing", "agents active"], "eco-aic": ["AIC", "month 1"] })) {
-    assert.deepEqual(await evaluate(`(async () => {
-      location.hash = "${id}";
+    assert.deepEqual(await evaluate(async ({ location, document }, id, camera) => {
+      location.hash = id;
       for (let i = 0; i < 100; i++) {
-        const frame = document.querySelector(".s-${id} .rt-frame iframe"), w = frame?.contentWindow;
+        const frame = document.querySelector(`.s-${id} .rt-frame iframe`), w = frame?.contentWindow;
         if (w?.town?.viewer) {
           const v = w.town.viewer;
           await v.ui.ready;
@@ -1327,56 +1340,58 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
             if (v.el.querySelector(".ccity-pick").hidden) throw Error("Running builds picker stayed closed");
           }
           return [[...v.el.querySelectorAll(".ccity-stats .ccity-chip-label")].map(el => el.textContent),
-            !!v.el.querySelector('${camera}'), v.camera().yaw !== yaw,
+            !!v.el.querySelector(camera), v.camera().yaw !== yaw,
             frame.src === frame.closest(".rt-town").querySelector("a.rt-btn").href, w.errors];
         }
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       throw Error("Town did not mount");
-    })()`), [expected, false, true, true, []], id);
+    }, id, camera), [expected, false, true, true, []], id);
   }
 });
 
 cityTest("the deck's landing Play link opens the standalone game without the preview scenario", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#title" });
   await loaded;
-  assert.equal(await evaluate(`(async () => {
+  assert.equal(await evaluate(async ({ document }) => {
     for (let i = 0; i < 150; i++) {
       const viewer = document.querySelector(".s-title iframe")?.contentWindow.town?.viewer;
       if (viewer?.world.frame > 0) return viewer.timeTravel;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     throw Error("Title town did not start");
-  })()`), false);
-  const play = await evaluate(`(() => {
+  }), false);
+  const play = await evaluate(({ document }) => {
     const link = document.querySelector(".s-title-play");
     const rect = link.getBoundingClientRect();
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-  })()`);
+  });
   const opened = waitForNavigation();
   for (const type of ["mousePressed", "mouseReleased"]) {
     await send("Input.dispatchMouseEvent", { type, ...play, button: "left", clickCount: 1 });
   }
   await opened;
-  assert.deepEqual(await evaluate(`[location.href, document.querySelector("#menu").open]`), [base + "/index.html", true]);
+  assert.deepEqual(await evaluate(({ location, document }) => [location.href, document.querySelector("#menu").open]), [base + "/index.html", true]);
 });
 
 cityTest("Waypoint places an issue before a developer claims it without assignment", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#dev-planning" });
   await loaded;
-  await evaluate(`window.planningReady = async () => {
+  await evaluate(window => {
+    window.planningReady = async () => {
     for (let i = 0; i < 150; i++) {
-      const side = document.querySelector(".slide.active .rt-side");
+      const side = window.document.querySelector(".slide.active .rt-side");
       if (side?.innerText.includes("Backlog only")) return;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     throw Error("Planning town did not reset");
-  }; planningReady()`);
-  assert.deepEqual(await evaluate(`(async () => {
+  }; return window.planningReady();
+  });
+  assert.deepEqual(await evaluate(async ({ document, planningReady }) => {
     const side = document.querySelector(".slide.active .rt-side");
     const { world } = document.querySelector(".rt-frame iframe").contentWindow.town.viewer;
     const state = () => [world.plan.lots.has("search"), world.resolve("search").work.assigneeId ?? null,
@@ -1390,11 +1405,11 @@ cityTest("Waypoint places an issue before a developer claims it without assignme
     side.querySelector("button:last-of-type").click();
     await planningReady();
     return states;
-  })()`), [[false, null, null], [true, null, null], [true, null, "search"]]);
+  }), [[false, null, null], [true, null, null], [true, null, "search"]]);
 });
 
 cityTest("Cracktro lets players test Waypoint’s issue on TownByte main and the PR", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#dev-townbyte" });
   await loaded;
@@ -1403,7 +1418,7 @@ cityTest("Cracktro lets players test Waypoint’s issue on TownByte main and the
   const press = async (...args) => {
     for (const type of ["keyDown", "keyUp"]) await key(type, ...args);
   };
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async window => {
     window.wait = async check => {
       for (let i = 0; i < 200; i++) {
         if (check()) return;
@@ -1411,72 +1426,75 @@ cityTest("Cracktro lets players test Waypoint’s issue on TownByte main and the
       }
       throw Error("Timed out: " + check);
     };
-    window.lesson = document.querySelector(".slide.active");
-    await wait(() => lesson.querySelector("iframe")?.contentWindow.town?.viewer?.world.plan.lots.has("drop"));
-    window.frame = lesson.querySelector("iframe");
-    const w = frame.contentWindow;
+    window.lesson = window.document.querySelector(".slide.active");
+    await window.wait(() => window.lesson.querySelector("iframe")?.contentWindow.town?.viewer?.world.plan.lots.has("drop"));
+    window.frame = window.lesson.querySelector("iframe");
+    const w = window.frame.contentWindow;
     window.panel = () => w.document.querySelector("dialog[open] .ccity-byte");
     window.pixel = (x, y) => {
-      const gl = panel().querySelector("canvas").getContext("webgl"), rgba = new Uint8Array(4);
+      const gl = window.panel().querySelector("canvas").getContext("webgl"), rgba = new Uint8Array(4);
       gl.readPixels(x, 119-y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
       return [...rgba.slice(0, 3)].join(",");
     };
-    await wait(() => lesson.querySelector(".rt-side [role=status]").textContent.includes("Waypoint placed"));
+    await window.wait(() => window.lesson.querySelector(".rt-side [role=status]").textContent.includes("Waypoint placed"));
     return w.RepoTown.query("town", { what: "events", type: "issue:placed" }).items.map(e => [e.id, e.by]);
-  })()`), [["drop", "pm"]]);
+  }), [["drop", "pm"]]);
   await press("ArrowRight", 39);
-  await evaluate(`wait(() => frame.contentDocument.querySelector("dialog[open]")?.innerText.includes("Hold Right"))`);
+  await evaluate(({ wait, frame }) => wait(() => frame.contentDocument.querySelector("dialog[open]")?.innerText.includes("Hold Right")));
   for (const [branch, x] of [["main", 105], ["faster", 144]]) {
     await press("ArrowRight", 39);
-    await evaluate(`wait(() => panel()?.querySelector("strong").textContent === "Playing" &&
-      panel().innerText.includes("${branch} ·") && pixel(0, 108) === "120,220,82")`);
-    assert.equal(await evaluate("document.activeElement === frame"), false);
-    await evaluate(`lesson.querySelector(".rt-primary").click()`);
-    assert.equal(await evaluate(`document.activeElement === frame && frame.contentDocument.activeElement === panel().querySelector("canvas")`), true);
+    await evaluate(({ wait, panel, pixel }, branch) => wait(() => panel()?.querySelector("strong").textContent === "Playing" &&
+      panel().innerText.includes(`${branch} ·`) && pixel(0, 108) === "120,220,82"), branch);
+    assert.equal(await evaluate(({ document, frame }) => document.activeElement === frame), false);
+    await evaluate(({ lesson }) => lesson.querySelector(".rt-primary").click());
+    assert.equal(await evaluate(({ document, frame, panel }) => document.activeElement === frame && frame.contentDocument.activeElement === panel().querySelector("canvas")), true);
     await key("keyDown", "ArrowRight", 39);
-    await evaluate(`wait(() => pixel(152, 108) === "255,255,255")`);
+    await evaluate(({ wait, pixel }) => wait(() => pixel(152, 108) === "255,255,255"));
     await key("keyUp", "ArrowRight", 39);
-    assert.equal(await evaluate(`pixel(${x}, 108)`), "120,220,82");
+    assert.equal(await evaluate(({ pixel }, x) => pixel(x, 108), x), "120,220,82");
     // The second row of the score glyph is 10001 for a miss (0), 01100 for a catch (1).
-    assert.equal(await evaluate(`Array.from({length: 5}, (_, i) => Number(pixel(78 + i, 49) === "255,255,255")).join("")`),
+    assert.equal(await evaluate(({ pixel }) => Array.from({length: 5}, (_, i) => Number(pixel(78 + i, 49) === "255,255,255")).join("")),
       branch === "main" ? "10001" : "01100");
     await press("Escape", 27, 8);
-    assert.equal(await evaluate("document.activeElement === frame"), false);
+    assert.equal(await evaluate(({ document, frame }) => document.activeElement === frame), false);
   }
   await press("ArrowLeft", 37);
-  await evaluate(`wait(() => panel()?.querySelector("strong").textContent === "Playing" && panel().innerText.includes("main ·"))`);
-  assert.deepEqual(await evaluate(`[document.activeElement === frame, frame.contentWindow.errors, frame.contentWindow.town.viewer.world.errors]`),
+  await evaluate(({ wait, panel }) => wait(() => panel()?.querySelector("strong").textContent === "Playing" && panel().innerText.includes("main ·")));
+  assert.deepEqual(await evaluate(({ document, frame }) => [document.activeElement === frame, frame.contentWindow.errors, frame.contentWindow.town.viewer.world.errors]),
     [false, [], []]);
 });
 
 cityTest("Cracktro owns one audible score and mounts silent towns regardless of game preferences", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate(`localStorage.setItem("repotown-city-sound", "on");
+  const base = await evaluate(({ location }) => {
+    localStorage.setItem("repotown-city-sound", "on");
     localStorage.setItem("repotown-city-volume", '{"music":0.7,"effects":1}');
-    location.origin`);
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    return location.origin;
+  });
+  await onNewDocument(send, window => {
     window.contexts = [];
     window.AudioContext = class extends AudioContext {
       constructor(...args) {
         super(...args);
-        contexts.push(this);
+        window.contexts.push(this);
         this.meter = this.createAnalyser();
       }
     };
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function(target, ...args) {
-      if (target === this.context.destination) connect.call(this, this.context.meter);
+      if (target === this.context.destination && "meter" in this.context) connect.call(this, this.context.meter);
       return connect.call(this, target, ...args);
     };
-    window.audible = () => contexts.some(ctx => {
+    window.audible = () => window.contexts.some(ctx => {
       const samples = new Float32Array(ctx.meter.fftSize);
       ctx.meter.getFloatTimeDomainData(samples);
       return samples.some(v => Math.abs(v) > 0.0001);
     });
-  ` });
+  });
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html?slide=com-recipes&sound=1" });
   await loaded;
-  await evaluate(`window.deck = CracktroDeck.deck();
+  await evaluate(window => {
+    window.deck = window.CracktroDeck.deck();
     window.waitUntil = async check => {
       for (let i = 0; i < 150; i++) {
         if (check()) return;
@@ -1484,59 +1502,62 @@ cityTest("Cracktro owns one audible score and mounts silent towns regardless of 
       }
       throw Error("Timed out: " + check);
     };
-    window.towns = () => [...document.querySelectorAll(".rt-frame iframe")].map(f => f.contentWindow);
-    waitUntil(() => towns()[0]?.town?.viewer)`);
-  assert.deepEqual(await evaluate("[deck.soundState().on, contexts.length, towns()[0].town.viewer.sound, towns()[0].contexts.length]"), [true, 0, null, 0]);
+    window.towns = () => [...window.document.querySelectorAll(".rt-frame iframe")].map(f => f.contentWindow);
+    return window.waitUntil(() => window.towns()[0]?.town?.viewer);
+  });
+  assert.deepEqual(await evaluate(({ deck, contexts, towns }) => [deck.soundState().on, contexts.length, towns()[0].town.viewer.sound, towns()[0].contexts.length]), [true, 0, null, 0]);
   const key = async key => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: "Key" + key.toUpperCase() });
   };
   await key("a");
-  await evaluate("waitUntil(audible)");
+  await evaluate(({ waitUntil, audible }) => waitUntil(audible));
   for (const [id, count] of [["com-ab", 2], ["learn-first", 1]]) {
-    await evaluate(`deck.go("${id}"); waitUntil(() => towns().length === ${count} && towns().every(w => w.town?.viewer))`);
-    assert.ok(await evaluate("towns().every(w => w.town.viewer.sound === null && !w.contexts.length)"));
-    await evaluate("waitUntil(audible)");
-    assert.equal(await evaluate("contexts.length"), 1);
+    await evaluate(({ deck, waitUntil, towns }, id, count) => { deck.go(id); return waitUntil(() => towns().length === count && towns().every(w => w.town?.viewer)); }, id, count);
+    assert.ok(await evaluate(({ towns }) => towns().every(w => w.town.viewer.sound === null && !w.contexts.length)));
+    await evaluate(({ waitUntil, audible }) => waitUntil(audible));
+    assert.equal(await evaluate(({ contexts }) => contexts.length), 1);
   }
   await key("m");
-  await evaluate("waitUntil(() => !deck.soundState().on && !audible())");
-  const button = await evaluate(`(() => {
+  await evaluate(({ waitUntil, deck, audible }) => waitUntil(() => !deck.soundState().on && !audible()));
+  const button = await evaluate(({ document }) => {
     const r = document.querySelector('[aria-label="Toggle sound (M)"]').getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  })()`);
+  });
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...button, button: "left", clickCount: 1 });
-  await evaluate("waitUntil(audible)");
-  assert.deepEqual(await evaluate(`[contexts.length, localStorage.getItem("repotown-city-sound"),
-    localStorage.getItem("repotown-city-volume")]`), [1, "on", '{"music":0.7,"effects":1}']);
+  await evaluate(({ waitUntil, audible }) => waitUntil(audible));
+  assert.deepEqual(await evaluate(({ contexts }) => [contexts.length, localStorage.getItem("repotown-city-sound"),
+    localStorage.getItem("repotown-city-volume")]), [1, "on", '{"music":0.7,"effects":1}']);
   const opened = waitForNavigation();
-  await send("Page.navigate", { url: await evaluate("towns()[0].location.href") });
+  await send("Page.navigate", { url: await evaluate(({ towns }) => towns()[0].location.href) });
   await opened;
-  assert.deepEqual(await evaluate("[town.viewer.sound.muted, town.viewer.sound.volume.music]"), [false, 0.7]);
+  assert.deepEqual(await evaluate(({ town }) => [town.viewer.sound.muted, town.viewer.sound.volume.music]), [false, 0.7]);
 });
 
 cityTest("Play GitHub card steps follow clicks and focus the matching town item", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#play-github" });
   await loaded;
   const arrow = async key => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key });
   };
-  await evaluate(`window.cards = [...document.querySelectorAll(".s-play-github button.rt-card")];
-    window.selection = () => document.querySelector(".rt-frame iframe")?.contentWindow.RepoTown?.query("town", "navigation")?.selected`);
+  await evaluate(window => {
+    window.cards = [...window.document.querySelectorAll(".s-play-github button.rt-card")];
+    window.selection = () => window.document.querySelector(".rt-frame iframe")?.contentWindow.RepoTown?.query("town", "navigation")?.selected;
+  });
   await arrow("ArrowRight");
-  assert.ok(await evaluate(`(async () => {
+  assert.ok(await evaluate(async ({ selection }) => {
     for (let i = 0; i < 150; i++) {
       if (selection() === "branch") return true;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     return false;
-  })()`));
-  const state = () => evaluate(`[cards.map(b => b.ariaPressed).indexOf("true"), selection()]`);
+  }));
+  const state = () => evaluate(({ cards, selection }) => [cards.map(b => b.ariaPressed).indexOf("true"), selection()]);
   assert.deepEqual(await state(), [0, "branch"]);
   await arrow("ArrowLeft");
   assert.deepEqual(await state(), [-1, null]);
-  await evaluate("cards[2].click()");
+  await evaluate(({ cards }) => cards[2].click());
   assert.deepEqual(await state(), [2, "p1"]);
   await arrow("ArrowLeft");
   assert.deepEqual(await state(), [1, "i1"]);
@@ -1544,20 +1565,21 @@ cityTest("Play GitHub card steps follow clicks and focus the matching town item"
   await arrow("ArrowRight");
   assert.deepEqual(await state(), [3, "dev01"]);
   await arrow("ArrowRight");
-  assert.equal(await evaluate("location.hash"), "#play-residents");
+  assert.equal(await evaluate(({ location }) => location.hash), "#play-residents");
   await arrow("ArrowLeft");
-  assert.equal(await evaluate("cards[3].ariaPressed"), "true");
+  assert.equal(await evaluate(({ cards }) => cards[3].ariaPressed), "true");
 });
 
 cityTest("field guide tabs isolate districts while keeping their examples selectable", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#world-guide" });
   await loaded;
-  await evaluate(`window.district = async (tab, target) => {
-    document.getElementById(tab).click();
+  await evaluate(window => {
+    window.district = async (tab, target) => {
+    window.document.getElementById(tab).click();
     for (let i = 0; i < 120; i++) {
-      const w = document.querySelector(".slide.active iframe")?.contentWindow, v = w?.town?.viewer;
+      const w = window.document.querySelector(".slide.active iframe")?.contentWindow, v = w?.town?.viewer;
       if (v?.model.byId.has(target)) {
         await v.ui.ready;
         return [...new Set(v.model.entities.map(e => e.kind))].sort();
@@ -1565,121 +1587,134 @@ cityTest("field guide tabs isolate districts while keeping their examples select
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     throw Error("Missing example " + target);
-  }`);
-  assert.deepEqual(await evaluate(`district("s-wg-tab-0", "cs-open")`), ["hall", "issue", "scan"]);
-  assert.deepEqual(await evaluate(`district("s-wg-tab-2", "q-inbox")`), ["agent", "hall", "memory", "queue", "run"]);
-  assert.deepEqual(await evaluate(`district("s-wg-tab-3", "dep-alert")`), ["dependency", "deployment", "hall", "release"]);
-  assert.deepEqual(await evaluate(`district("s-wg-tab-4", "playbook:town.review")`), ["hall", "meeting", "playbook"]);
-  await evaluate(`CracktroDeck.deck().go("world-work")`);
-  assert.deepEqual(await evaluate(`district("s-ww-tab-0", "i-open")`), ["hall", "issue"]);
-  assert.deepEqual(await evaluate(`district("s-ww-tab-2", "f-plan")`), ["feature", "hall", "pull"]);
-  assert.deepEqual(await evaluate(`district("s-ww-tab-3", "cs-high")`), ["hall", "scan"]);
+  };
+  });
+  assert.deepEqual(await evaluate(({ district }) => district("s-wg-tab-0", "cs-open")), ["hall", "issue", "scan"]);
+  assert.deepEqual(await evaluate(({ district }) => district("s-wg-tab-2", "q-inbox")), ["agent", "hall", "memory", "queue", "run"]);
+  assert.deepEqual(await evaluate(({ district }) => district("s-wg-tab-3", "dep-alert")), ["dependency", "deployment", "hall", "release"]);
+  assert.deepEqual(await evaluate(({ district }) => district("s-wg-tab-4", "playbook:town.review")), ["hall", "meeting", "playbook"]);
+  await evaluate(({ CracktroDeck }) => CracktroDeck.deck().go("world-work"));
+  assert.deepEqual(await evaluate(({ district }) => district("s-ww-tab-0", "i-open")), ["hall", "issue"]);
+  assert.deepEqual(await evaluate(({ district }) => district("s-ww-tab-2", "f-plan")), ["feature", "hall", "pull"]);
+  assert.deepEqual(await evaluate(({ district }) => district("s-ww-tab-3", "cs-high")), ["hall", "scan"]);
 });
 
 cityTest("card steps reveal the matching tab, town variant and trailing cast sections", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#world-guide" });
   await loaded;
-  await evaluate(`window.deck = CracktroDeck.deck();
-    window.activeCards = () => [...document.querySelectorAll(".slide.active button.rt-card")];
+  await evaluate(window => {
+    window.deck = window.CracktroDeck.deck();
+    window.activeCards = () => [...window.document.querySelectorAll(".slide.active button.rt-card")];
     window.selectedCard = async id => {
       for (let i = 0; i < 150; i++) {
-        const w = document.querySelector(".slide.active .rt-frame iframe")?.contentWindow;
+        const w = window.document.querySelector(".slide.active .rt-frame iframe")?.contentWindow;
         if (w?.town?.viewer && w.RepoTown.query("town", "navigation").selected === id)
-          return activeCards().filter(b => b.ariaPressed === "true" && b.getClientRects().length).map(b => b.querySelector("b").textContent);
+          return window.activeCards().filter(b => b.ariaPressed === "true" && b.getClientRects().length).map(b => b.querySelector("b").textContent);
         await new Promise(resolve => setTimeout(resolve, 50));
       }
       throw Error("Expected selected town item " + id);
-    }`);
-  assert.deepEqual(await evaluate(`activeCards()[5].click(); deck.step(1); selectedCard("p-draft")`), ["Wireframe"]);
-  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("cs-dismissed")`), ["Dismissed hazard"]);
-  assert.deepEqual(await evaluate(`deck.go("world-links"); activeCards()[3].click(); deck.step(1); selectedCard("dev01")`), ["Walker on a route"]);
-  assert.deepEqual(await evaluate(`deck.step(-1); selectedCard("p-c3")`), ["Stacked floor"]);
-  assert.deepEqual(await evaluate(`deck.go("dev-cast"); activeCards().at(-1).click(); deck.step(1); deck.step(1);
-    [location.hash, document.querySelector("#s-dc-attrs").hidden]`), ["#dev-cast", false]);
-  assert.deepEqual(await evaluate(`deck.step(-1); deck.step(-1); selectedCard("dev07")`), ["Gus · scripted"]);
+    };
+  });
+  assert.deepEqual(await evaluate(({ activeCards, deck, selectedCard }) => { activeCards()[5].click(); deck.step(1); return selectedCard("p-draft"); }), ["Wireframe"]);
+  assert.deepEqual(await evaluate(({ deck, selectedCard }) => { deck.step(-1); return selectedCard("cs-dismissed"); }), ["Dismissed hazard"]);
+  assert.deepEqual(await evaluate(({ deck, activeCards, selectedCard }) => { deck.go("world-links"); activeCards()[3].click(); deck.step(1); return selectedCard("dev01"); }), ["Walker on a route"]);
+  assert.deepEqual(await evaluate(({ deck, selectedCard }) => { deck.step(-1); return selectedCard("p-c3"); }), ["Stacked floor"]);
+  assert.deepEqual(await evaluate(({ deck, activeCards, location, document }) => {
+    deck.go("dev-cast"); activeCards().at(-1).click(); deck.step(1); deck.step(1);
+    return [location.hash, document.querySelector("#s-dc-attrs").hidden];
+  }), ["#dev-cast", false]);
+  assert.deepEqual(await evaluate(({ deck, selectedCard }) => { deck.step(-1); deck.step(-1); return selectedCard("dev07"); }), ["Gus · scripted"]);
 });
 
 cityTest("presentation dialogs leave text focus and navigation with the deck until the player enters the town", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#play-oversight" });
   await loaded;
-  await evaluate(`(async () => {
-    window.deck = CracktroDeck.deck();
+  await evaluate(async window => {
+    window.deck = window.CracktroDeck.deck();
     window.frame = null;
     for (let i = 0; i < 150; i++) {
-      frame = document.querySelector(".s-play-oversight iframe");
-      if (frame?.contentWindow.town?.viewer && !frame.parentElement.inert) break;
+      window.frame = window.document.querySelector(".s-play-oversight iframe");
+      if (window.frame?.contentWindow.town?.viewer && !window.frame.parentElement.inert) break;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
-    if (!frame?.contentWindow.town?.viewer) throw Error("Town did not mount");
-    window.child = frame.contentWindow;
+    if (!window.frame?.contentWindow.town?.viewer) throw Error("Town did not mount");
+    window.child = window.frame.contentWindow;
     window.textFocus = [];
-    child.document.addEventListener("focusin", event => {
-      if (event.target.matches("input, textarea, [contenteditable]")) textFocus.push(event.target.localName);
+    window.child.document.addEventListener("focusin", event => {
+      if (event.target.matches("input, textarea, [contenteditable]")) window.textFocus.push(event.target.localName);
     });
-    window.card = document.querySelector(".s-play-oversight .rt-card");
-    document.activeElement.blur(); card.click();
+    window.card = window.document.querySelector(".s-play-oversight .rt-card");
+    window.document.activeElement.blur(); window.card.click();
     await new Promise(resolve => setTimeout(resolve, 100));
-  })()`);
-  assert.deepEqual(await evaluate(`[
+  });
+  assert.deepEqual(await evaluate(({ document, child, textFocus }) => [
     document.activeElement === document.body,
     child.document.querySelector(".ccity-chat").open,
     child.document.activeElement.matches("input, textarea, [contenteditable]"),
     textFocus
-  ]`), [true, true, false, []]);
+  ]), [true, true, false, []]);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
-  assert.equal(await evaluate(`document.querySelectorAll('.s-play-oversight .rt-card')[1].getAttribute("aria-pressed")`), "true");
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.equal(await evaluate(({ document }) => document.querySelectorAll('.s-play-oversight .rt-card')[1].getAttribute("aria-pressed")), "true");
+  assert.deepEqual(await evaluate(async ({ card, document, textFocus }) => {
     card.focus(); card.click(); await new Promise(resolve => setTimeout(resolve, 100));
     return [document.activeElement === card, textFocus];
-  })()`), [true, []]);
-  await evaluate(`(() => {
+  }), [true, []]);
+  await evaluate(({ frame, child }) => {
     frame.closest(".rt-town").querySelector(".rt-primary").click();
     child.document.querySelector(".ccity-chat textarea").focus();
-  })()`);
-  assert.deepEqual(await evaluate(`[
+  });
+  assert.deepEqual(await evaluate(({ document, frame, child }) => [
     document.activeElement === frame,
     child.document.activeElement.matches(".ccity-chat textarea")
-  ]`), [true, true]);
+  ]), [true, true]);
   await send("Input.insertText", { text: " Keep edits intentional." });
-  assert.ok(await evaluate(`child.document.querySelector(".ccity-chat textarea").value.endsWith(" Keep edits intentional.")`));
+  assert.ok(await evaluate(({ child }) => child.document.querySelector(".ccity-chat textarea").value.endsWith(" Keep edits intentional.")));
 });
 
 cityTest("Cracktro steps follow town variants, nested inspectors and live offer rows", async ({ evaluate, send, waitForNavigation }) => {
-  const url = await evaluate("location.origin + '/cracktro/index.html#world-portal'");
+  const url = await evaluate(({ location }) => location.origin + '/cracktro/index.html#world-portal');
   const loaded = waitForNavigation();
   await send("Page.navigate", { url });
   await loaded;
-  await evaluate(`window.deck = CracktroDeck.deck();
-    window.active = selector => document.querySelector(".slide.active " + selector);
+  await evaluate(window => {
+    window.deck = window.CracktroDeck.deck();
+    window.active = selector => window.document.querySelector(".slide.active " + selector);
     window.until = async check => {
       for (let i = 0; i < 160; i++) {
-        const frame = active("iframe");
+        const frame = window.active("iframe");
         if (frame && !frame.parentElement.inert && frame.contentWindow.town?.viewer && check(frame.contentWindow))
-          return deck.state().steps;
+          return window.deck.state().steps;
         await new Promise(resolve => setTimeout(resolve, 50));
       }
       throw Error("Missing state: " + check);
-    }`);
-  assert.deepEqual(await evaluate(`active(".rt-bar .rt-seg button:last-child").click();
-    deck.step(1); until(() => active(".wp-check").textContent.includes("dev-1 · synthetic-42/"))`), [4, 5]);
-  assert.deepEqual(await evaluate(`deck.step(1); until(() => active(".wp-check").textContent.includes("dev-7 · synthetic-42/"))`), [5, 5]);
-  assert.deepEqual(await evaluate(`deck.step(-1); until(() => active(".wp-check").textContent.includes("dev-1 · synthetic-42/"))`), [4, 5]);
-  await evaluate(`deck.go("dev-priorities"); until(() => active(".s-dp-rank button"))`);
-  assert.deepEqual(await evaluate(`active(".s-dp-rank li:nth-child(2) button").click();
+    };
+  });
+  assert.deepEqual(await evaluate(({ active, deck, until }) => {
+    active(".rt-bar .rt-seg button:last-child").click();
+    deck.step(1); return until(() => active(".wp-check").textContent.includes("dev-1 · synthetic-42/"));
+  }), [4, 5]);
+  assert.deepEqual(await evaluate(({ deck, until, active }) => { deck.step(1); return until(() => active(".wp-check").textContent.includes("dev-7 · synthetic-42/")); }), [5, 5]);
+  assert.deepEqual(await evaluate(({ deck, until, active }) => { deck.step(-1); return until(() => active(".wp-check").textContent.includes("dev-1 · synthetic-42/")); }), [4, 5]);
+  await evaluate(({ deck, until, active }) => { deck.go("dev-priorities"); return until(() => active(".s-dp-rank button")); });
+  assert.deepEqual(await evaluate(({ active, document, deck }) => {
+    active(".s-dp-rank li:nth-child(2) button").click();
     const total = document.querySelectorAll(".slide.active .s-dp-rank button").length;
     const picked = deck.state().steps[0];
     deck.step(-1);
-    [picked, deck.state().steps[0], deck.state().steps[1] === total, active(".s-dp-rank button").ariaPressed]`), [2, 1, true, "true"]);
-  assert.deepEqual(await evaluate(`deck.go("auto-mixed"); until(() => active(".rt-side .rt-primary:not(:disabled)"))`), [0, 1]);
-  assert.deepEqual(await evaluate(`deck.step(1); until(w => w.RepoTown.query("town", "navigation").inspected === "patch")`), [1, 1]);
-  assert.equal(await evaluate(`active(".rt-side .rt-primary").textContent`), "File issue");
-  await evaluate(`deck.go("ext-hud"); active('[aria-label="Show the settings.controls contribution"]').click();
-    until(() => true)`);
-  assert.equal(await evaluate(`(async () => {
+    return [picked, deck.state().steps[0], deck.state().steps[1] === total, active(".s-dp-rank button").ariaPressed];
+  }), [2, 1, true, "true"]);
+  assert.deepEqual(await evaluate(({ deck, until, active }) => { deck.go("auto-mixed"); return until(() => active(".rt-side .rt-primary:not(:disabled)")); }), [0, 1]);
+  assert.deepEqual(await evaluate(({ deck, until }) => { deck.step(1); return until(w => w.RepoTown.query("town", "navigation").inspected === "patch"); }), [1, 1]);
+  assert.equal(await evaluate(({ active }) => active(".rt-side .rt-primary").textContent), "File issue");
+  await evaluate(({ deck, active, until }) => {
+    deck.go("ext-hud"); active('[aria-label="Show the settings.controls contribution"]').click();
+    return until(() => true);
+  });
+  assert.equal(await evaluate(async ({ deck, until, active }) => {
     deck.step(1);
     deck.step(1);
     deck.step(1);
@@ -1688,15 +1723,15 @@ cityTest("Cracktro steps follow town variants, nested inspectors and live offer 
     await until(() => true);
     await new Promise(resolve => setTimeout(resolve, 200));
     return active(".s-eh-tabs [aria-pressed=true]").textContent;
-  })()`), "notifications.filters");
+  }), "notifications.filters");
 });
 
 cityTest("Cracktro playbook examples select real editor states without saving a playbook", async ({ evaluate, send, waitForNavigation }) => {
-  const url = await evaluate("location.origin + '/cracktro/index.html#dev-editing'");
+  const url = await evaluate(({ location }) => location.origin + '/cracktro/index.html#dev-editing');
   const loaded = waitForNavigation();
   await send("Page.navigate", { url });
   await loaded;
-  const states = await evaluate(`(async () => {
+  const states = await evaluate(async ({ CracktroDeck, document }) => {
     const deck = CracktroDeck.deck();
     const feedback = () => document.querySelector(".s-de-live p").textContent;
     for (let i = 0; i < 150 && !feedback().includes("my.triage"); i++)
@@ -1709,7 +1744,7 @@ cityTest("Cracktro playbook examples select real editor states without saving a 
       states.push(feedback());
     }
     return [states, viewer.world.playbooks.entries().length];
-  })()`);
+  });
   assert.equal(states[1], 0);
   assert.match(states[0][0], /Choose a template/);
   assert.match(states[0][2], /Metrics/);
@@ -1719,227 +1754,241 @@ cityTest("Cracktro playbook examples select real editor states without saving a 
 });
 
 cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#play-big" });
   await loaded;
-  await evaluate(`window.deck = CracktroDeck.deck();
-    window.framesOnSlide = () => [...document.querySelectorAll(".rt-frame iframe")];
+  await evaluate(window => {
+    window.deck = window.CracktroDeck.deck();
+    window.framesOnSlide = () => [...window.document.querySelectorAll(".rt-frame iframe")];
     window.readyTowns = async count => {
       for (let i = 0; i < 150; i++) {
-        const frames = framesOnSlide();
+        const frames = window.framesOnSlide();
         if (frames.length === count && frames.every(f => !f.parentElement.inert && f.contentWindow.town?.viewer)) return;
         await new Promise(resolve => setTimeout(resolve, 50));
       }
       throw Error("Expected " + count + " ready towns");
     };
-    readyTowns(1)`);
+    return window.readyTowns(1);
+  });
   // Two size choices, then Cracktro nudges once before crossing the band.
   for (const hash of ["#play-big", "#play-big", "#play-big", "#band-world", "#world-guide"]) {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
-    assert.equal(await evaluate("location.hash"), hash);
+    assert.equal(await evaluate(({ location }) => location.hash), hash);
   }
-  await evaluate("readyTowns(1)");
-  assert.ok(await evaluate("document.activeElement !== framesOnSlide()[0]"));
-  await evaluate(`deck.go("world-people"); readyTowns(1)`);
-  assert.deepEqual(await evaluate(`window.first = framesOnSlide()[0];
-    window.viewer = first.contentWindow.town.viewer;
-    window.more = first.closest(".rt-town").querySelector(".rt-tools > button");
-    window.play = first.closest(".rt-town").querySelector(".rt-primary");
-    [first === document.activeElement, new URL(first.src).searchParams.has("practice"), first.contentWindow.errors]`), [false, true, []]);
-  await evaluate(`more.click(); play.click()`);
-  assert.ok(await evaluate(`document.activeElement === first && first.contentDocument.activeElement.matches(".ccity-gl")`));
+  await evaluate(({ readyTowns }) => readyTowns(1));
+  assert.ok(await evaluate(({ document, framesOnSlide }) => document.activeElement !== framesOnSlide()[0]));
+  await evaluate(({ deck, readyTowns }) => { deck.go("world-people"); return readyTowns(1); });
+  assert.deepEqual(await evaluate(window => {
+    window.first = window.framesOnSlide()[0];
+    window.viewer = window.first.contentWindow.town.viewer;
+    window.more = window.first.closest(".rt-town").querySelector(".rt-tools > button");
+    window.play = window.first.closest(".rt-town").querySelector(".rt-primary");
+    return [window.first === window.document.activeElement, new URL(window.first.src).searchParams.has("practice"), window.first.contentWindow.errors];
+  }), [false, true, []]);
+  await evaluate(({ more, play }) => { more.click(); play.click(); });
+  assert.ok(await evaluate(({ document, first }) => document.activeElement === first && first.contentDocument.activeElement.matches(".ccity-gl")));
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-  assert.ok(await evaluate(`document.activeElement === more && first.inert`));
-  const paused = await evaluate(`deck.setView("reading"); viewer.world.frame`);
-  await evaluate(`new Promise(resolve => setTimeout(resolve, 300))`);
-  assert.equal(await evaluate(`viewer.world.frame`), paused);
-  assert.ok(await evaluate(`(async () => {
+  assert.ok(await evaluate(({ document, more, first }) => document.activeElement === more && first.inert));
+  const paused = await evaluate(({ deck, viewer }) => { deck.setView("reading"); return viewer.world.frame; });
+  await evaluate(() => new Promise(resolve => setTimeout(resolve, 300)));
+  assert.equal(await evaluate(({ viewer }) => viewer.world.frame), paused);
+  assert.ok(await evaluate(async ({ deck, viewer, first }, paused) => {
     deck.setView("stage");
-    for (let i = 0; i < 60 && viewer.world.frame === ${paused}; i++) await new Promise(requestAnimationFrame);
-    return first.contentWindow.town.viewer === viewer && viewer.world.frame > ${paused} && first.inert;
-  })()`));
-  await evaluate(`deck.go("com-ab"); readyTowns(2)`);
-  assert.deepEqual(await evaluate(`window.pair = framesOnSlide();
-    window.originals = pair.map(f => f.contentWindow.town);
-    [first.isConnected, viewer.el.isConnected, ...pair.map(f => f.contentWindow.errors)]`), [false, false, [], []]);
-  assert.deepEqual(await evaluate(`pair.map(f => {
+    for (let i = 0; i < 60 && viewer.world.frame === paused; i++) await new Promise(requestAnimationFrame);
+    return first.contentWindow.town.viewer === viewer && viewer.world.frame > paused && first.inert;
+  }, paused));
+  await evaluate(({ deck, readyTowns }) => { deck.go("com-ab"); return readyTowns(2); });
+  assert.deepEqual(await evaluate(window => {
+    window.pair = window.framesOnSlide();
+    window.originals = window.pair.map(f => f.contentWindow.town);
+    return [window.first.isConnected, window.viewer.el.isConnected, ...window.pair.map(f => f.contentWindow.errors)];
+  }), [false, false, [], []]);
+  assert.deepEqual(await evaluate(({ pair }) => pair.map(f => {
     const panel = f.closest(".rt-town"), name = panel.querySelector(".rt-name");
     return [name.offsetHeight > 0 && name.textContent, panel.querySelector(".rt-bar").offsetHeight];
-  })`), [["A · 1 required review", 0], ["B · 2 required reviews", 0]]);
-  await evaluate(`pair[0].closest(".rt-town").querySelector(".rt-tools > button").click();
-    pair[0].closest(".rt-town").querySelector('[aria-label^="Reset"]').click(); readyTowns(2)`);
-  assert.ok(await evaluate(`!pair[0].isConnected && !originals[0].el.isConnected &&
-    pair[1].contentWindow.town === originals[1] && framesOnSlide()[0].src === pair[0].src`));
-  await evaluate(`deck.go("play-loop"); deck.setView("reading"); new Promise(resolve => setTimeout(resolve, 500))`);
-  assert.equal(await evaluate(`framesOnSlide().length`), 0);
-  await evaluate(`deck.setView("stage"); readyTowns(1)`);
-  assert.ok(await evaluate(`window.oldFrame = framesOnSlide()[0];
-    window.panel = oldFrame.closest(".rt-town");
-    window.toggle = panel.querySelector(".rt-tools > button");
-    toggle.focus();
-    !panel.querySelector(".rt-bar").offsetHeight && oldFrame.offsetHeight === panel.clientHeight`));
+  })), [["A · 1 required review", 0], ["B · 2 required reviews", 0]]);
+  await evaluate(({ pair, readyTowns }) => {
+    pair[0].closest(".rt-town").querySelector(".rt-tools > button").click();
+    pair[0].closest(".rt-town").querySelector('[aria-label^="Reset"]').click(); return readyTowns(2);
+  });
+  assert.ok(await evaluate(({ pair, originals, framesOnSlide }) => !pair[0].isConnected && !originals[0].el.isConnected &&
+    pair[1].contentWindow.town === originals[1] && framesOnSlide()[0].src === pair[0].src));
+  await evaluate(({ deck }) => { deck.go("play-loop"); deck.setView("reading"); return new Promise(resolve => setTimeout(resolve, 500)); });
+  assert.equal(await evaluate(({ framesOnSlide }) => framesOnSlide().length), 0);
+  await evaluate(({ deck, readyTowns }) => { deck.setView("stage"); return readyTowns(1); });
+  assert.ok(await evaluate(window => {
+    window.oldFrame = window.framesOnSlide()[0];
+    window.panel = window.oldFrame.closest(".rt-town");
+    window.toggle = window.panel.querySelector(".rt-tools > button");
+    window.toggle.focus();
+    return !window.panel.querySelector(".rt-bar").offsetHeight && window.oldFrame.offsetHeight === window.panel.clientHeight;
+  }));
   const expand = async () => {
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    assert.ok(await evaluate(`panel.querySelector(".rt-bar").offsetHeight > 0`));
+    assert.ok(await evaluate(({ panel }) => panel.querySelector(".rt-bar").offsetHeight > 0));
   };
   await expand();
-  await evaluate(`panel.querySelector(".rt-primary").click()`);
-  assert.ok(await evaluate(`document.activeElement === oldFrame && !oldFrame.inert`));
+  await evaluate(({ panel }) => panel.querySelector(".rt-primary").click());
+  assert.ok(await evaluate(({ document, oldFrame }) => document.activeElement === oldFrame && !oldFrame.inert));
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-  assert.ok(await evaluate(`document.activeElement === toggle && oldFrame.inert`));
+  assert.ok(await evaluate(({ document, toggle, oldFrame }) => document.activeElement === toggle && oldFrame.inert));
   await expand();
-  await evaluate(`panel.querySelector('.rt-seg [aria-pressed="false"]').click(); readyTowns(1)`);
-  assert.ok(await evaluate(`!oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
-    framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href`));
-  await evaluate(`deck.go("ext-hud"); readyTowns(1)`);
-  assert.ok(await evaluate(`framesOnSlide()[0].contentDocument.querySelector('.ccity-bar [title="Show or hide the Map"]')?.offsetHeight > 0`));
-  await evaluate(`deck.go("auto-factory"); readyTowns(1)`);
-  assert.ok(await evaluate(`(() => {
+  await evaluate(({ panel, readyTowns }) => { panel.querySelector('.rt-seg [aria-pressed="false"]').click(); return readyTowns(1); });
+  assert.ok(await evaluate(({ oldFrame, framesOnSlide }) => !oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
+    framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href));
+  await evaluate(({ deck, readyTowns }) => { deck.go("ext-hud"); return readyTowns(1); });
+  assert.ok(await evaluate(({ framesOnSlide }) => framesOnSlide()[0].contentDocument.querySelector('.ccity-bar [title="Show or hide the Map"]')?.offsetHeight > 0));
+  await evaluate(({ deck, readyTowns }) => { deck.go("auto-factory"); return readyTowns(1); });
+  assert.ok(await evaluate(({ framesOnSlide }) => {
     const v = framesOnSlide()[0].contentWindow.town.viewer;
     const before = v.camera();
     const { camera } = v.fitEntities(["checks", "review", "search"]);
     return ["x", "z", "zoom"].every(key => Math.abs(camera[key] - before[key]) < 1e-6);
-  })()`), "The two factories and their shared pull request should already be framed");
+  }), "The two factories and their shared pull request should already be framed");
 });
 
 cityTest("interactive towns on the recipes slide use slide controls outside the frame", async ({ evaluate, send, waitForNavigation }) => {
-  const base = await evaluate("location.origin");
+  const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#com-recipes" });
   await loaded;
-  await evaluate(`window.slide = document.querySelector(".s-com-recipes");
-    window.controls = slide.querySelector(".rt-town-stage > .rt-slide-controls");
-    window.frame = () => slide.querySelector(".rt-frame iframe");
+  await evaluate(window => {
+    window.slide = window.document.querySelector(".s-com-recipes");
+    window.controls = window.slide.querySelector(".rt-town-stage > .rt-slide-controls");
+    window.frame = () => window.slide.querySelector(".rt-frame iframe");
     window.ready = async () => {
       for (let i = 0; i < 150; i++) {
-        const f = frame();
+        const f = window.frame();
         if (f?.contentWindow.town?.viewer && !f.parentElement.inert) return;
         await new Promise(resolve => setTimeout(resolve, 50));
       }
       throw Error("Recipes town did not mount");
     };
-    ready()`);
-  assert.ok(await evaluate(`!frame().closest(".rt-town").querySelector(".rt-bar, .rt-tools, .rt-hint") &&
+    return window.ready();
+  });
+  assert.ok(await evaluate(({ frame, controls, slide }) => !frame().closest(".rt-town").querySelector(".rt-bar, .rt-tools, .rt-hint") &&
     frame().offsetHeight === frame().closest(".rt-town").clientHeight &&
     controls.getBoundingClientRect().bottom < frame().getBoundingClientRect().top &&
-    slide.querySelector(".rt-side").scrollHeight <= slide.querySelector(".rt-side").clientHeight`));
-  assert.deepEqual(await evaluate(`[...controls.querySelectorAll("button, a")].map(b => b.textContent.trim())`),
+    slide.querySelector(".rt-side").scrollHeight <= slide.querySelector(".rt-side").clientHeight));
+  assert.deepEqual(await evaluate(({ controls }) => [...controls.querySelectorAll("button, a")].map(b => b.textContent.trim())),
     ["Repos 1–8", "Repos 9–16", "Repos 17–20", "Review rush"]);
-  assert.ok(await evaluate(`window.original = frame();
-    window.rush = [...controls.querySelectorAll("button")].find(b => b.textContent === "Review rush");
-    rush.click();
-    ready().then(() => !original.isConnected && frame().src !== original.src && rush.ariaPressed === "true")`));
+  assert.ok(await evaluate(window => {
+    window.original = window.frame();
+    window.rush = [...window.controls.querySelectorAll("button")].find(b => b.textContent === "Review rush");
+    window.rush.click();
+    return window.ready().then(() => !window.original.isConnected && window.frame().src !== window.original.src && window.rush.ariaPressed === "true");
+  }));
   const tabIntoTown = async () => {
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab" });
-    assert.ok(await evaluate(`document.activeElement === frame()`));
+    assert.ok(await evaluate(({ document, frame }) => document.activeElement === frame()));
   };
-  await evaluate("rush.focus()");
+  await evaluate(({ rush }) => rush.focus());
   await tabIntoTown();
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-  assert.ok(await evaluate(`document.activeElement === rush`));
+  assert.ok(await evaluate(({ document, rush }) => document.activeElement === rush));
   await tabIntoTown();
 });
 
 cityTest("practice links start a fresh lesson independently of saved campaign progress", async ({ evaluate, navigate }) => {
   await navigate("?practice&level=poem-workflow");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document }) => {
     const levels = document.querySelector("#levels");
     return [document.querySelector("main").inert, levels.querySelectorAll(".complete").length,
       levels.querySelector("[aria-current]").textContent, levels.querySelector("a").hash,
       document.querySelector("#creative").search, localStorage.getItem("repotown-level:pages-action")];
-  })()`), [false, 2, "3. Add an Agentic Workflow0/1", "#level=poem-generator&theme=night", "?creative&practice", null]);
-  await evaluate(`localStorage.setItem("repotown-level:poem-generator", "1")`);
+  }), [false, 2, "3. Add an Agentic Workflow0/1", "#level=poem-generator&theme=night", "?creative&practice", null]);
+  await evaluate(() => localStorage.setItem("repotown-level:poem-generator", "1"));
   await navigate("?practice&level=poem-generator");
-  assert.equal(await evaluate(`document.querySelectorAll("#levels [aria-disabled]").length`), 7);
+  assert.equal(await evaluate(({ document }) => document.querySelectorAll("#levels [aria-disabled]").length), 7);
 });
 
 cityTest("campaign navigation changes towns without reloading and supports browser history", async ({ evaluate, navigate, send, waitForNavigation }) => {
   await navigate("?practice&level=poem-generator&cityTime&theme=daylight");
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async window => {
     window.pageMarker = {};
-    window.firstTown = town;
-    RepoTown.advanceTime("town", { wall: 4.2 });
-    document.querySelector(".ccity-goal button").click();
-    document.querySelector("#mission [type=submit]").click();
-    RepoTown.advanceTime("town", { game: 30 });
-    document.querySelector(".ccity-goal button").click();
-    document.querySelector("#mission [type=submit]").click();
-    RepoTown.advanceTime("town", { game: 20 });
-    document.querySelector(".ccity-goal button").click();
-    for (let i = 0; i < 100 && !document.querySelector(".ccity-goal a"); i++) {
-      RepoTown.advanceTime("town", { game: 0.1 });
+    window.firstTown = window.town;
+    window.RepoTown.advanceTime("town", { wall: 4.2 });
+    window.document.querySelector(".ccity-goal button").click();
+    window.document.querySelector("#mission [type=submit]").click();
+    window.RepoTown.advanceTime("town", { game: 30 });
+    window.document.querySelector(".ccity-goal button").click();
+    window.document.querySelector("#mission [type=submit]").click();
+    window.RepoTown.advanceTime("town", { game: 20 });
+    window.document.querySelector(".ccity-goal button").click();
+    for (let i = 0; i < 100 && !window.document.querySelector(".ccity-goal a"); i++) {
+      window.RepoTown.advanceTime("town", { game: 0.1 });
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
-    town.viewer.closeInspector();
+    window.town.viewer.closeInspector();
     const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
-    document.querySelector(".ccity-goal a").click();
+    window.document.querySelector(".ccity-goal a").click();
     await changed;
-    return [!!window.pageMarker, firstTown !== town, firstTown.el.isConnected,
-      location.hash, town.viewer.world.model.name, document.querySelector("#levels [aria-current]").textContent,
-      document.documentElement.dataset.scheme, localStorage.getItem("repotown-level:poem-generator")];
-  })()`), [true, true, false, "#level=pages-action&theme=daylight", "octo/three-in-a-row", "2. Add an Action for Pages0/1", "light", null]);
-  assert.deepEqual(await evaluate(`(async () => {
+    return [!!window.pageMarker, window.firstTown !== window.town, window.firstTown.el.isConnected,
+      window.location.hash, window.town.viewer.world.model.name, window.document.querySelector("#levels [aria-current]").textContent,
+      window.document.documentElement.dataset.scheme, localStorage.getItem("repotown-level:poem-generator")];
+  }), [true, true, false, "#level=pages-action&theme=daylight", "octo/three-in-a-row", "2. Add an Action for Pages0/1", "light", null]);
+  assert.deepEqual(await evaluate(async window => {
     const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
-    history.back();
+    window.history.back();
     await changed;
-    return [!!window.pageMarker, location.hash, document.querySelector("#levels [aria-current]").textContent];
-  })()`), [true, "", "1. Draw a paddleComplete · 1/1"]);
-  assert.deepEqual(await evaluate(`(async () => {
+    return [!!window.pageMarker, window.location.hash, window.document.querySelector("#levels [aria-current]").textContent];
+  }), [true, "", "1. Draw a paddleComplete · 1/1"]);
+  assert.deepEqual(await evaluate(async window => {
     const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
-    history.forward();
+    window.history.forward();
     await changed;
-    return [!!window.pageMarker, location.hash, document.querySelector("#levels [aria-current]").textContent];
-  })()`), [true, "#level=pages-action&theme=daylight", "2. Add an Action for Pages0/1"]);
+    return [!!window.pageMarker, window.location.hash, window.document.querySelector("#levels [aria-current]").textContent];
+  }), [true, "#level=pages-action&theme=daylight", "2. Add an Action for Pages0/1"]);
   const loaded = waitForNavigation();
   await send("Page.reload");
   await loaded;
-  assert.deepEqual(await evaluate(`[
+  assert.deepEqual(await evaluate(({ document }) => [
     document.querySelector("#levels [aria-current]").textContent,
     document.documentElement.dataset.scheme, localStorage.getItem("repotown-level:poem-generator")
-  ]`), ["2. Add an Action for Pages0/1", "light", null]);
+  ]), ["2. Add an Action for Pages0/1", "light", null]);
 });
 
 cityTest("the level picker enters a lesson and returns to the picker without reloading", async ({ evaluate, navigate }) => {
   await navigate();
-  assert.deepEqual(await evaluate(`(async () => {
+  assert.deepEqual(await evaluate(async window => {
     window.pageMarker = {};
     const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
-    document.querySelector("#levels a").click();
+    window.document.querySelector("#levels a").click();
     await changed;
-    return [!!window.pageMarker, location.hash, document.querySelector("#menu").open,
-      document.querySelector("main").inert, document.querySelector("#levels [aria-current]").textContent];
-  })()`), [true, "#level=poem-generator&theme=night", false, false, "1. Draw a paddle0/1"]);
-  assert.deepEqual(await evaluate(`(async () => {
+    return [!!window.pageMarker, window.location.hash, window.document.querySelector("#menu").open,
+      window.document.querySelector("main").inert, window.document.querySelector("#levels [aria-current]").textContent];
+  }), [true, "#level=poem-generator&theme=night", false, false, "1. Draw a paddle0/1"]);
+  assert.deepEqual(await evaluate(async window => {
     const changed = new Promise(resolve => addEventListener("hashchange", resolve, { once: true }));
-    history.back();
+    window.history.back();
     await changed;
-    return [!!window.pageMarker, location.hash, document.querySelector("#menu").open, document.querySelector("main").inert];
-  })()`), [true, "", true, true]);
+    return [!!window.pageMarker, window.location.hash, window.document.querySelector("#menu").open, window.document.querySelector("main").inert];
+  }), [true, "", true, true]);
 });
 
 cityTest("the campaign teaches review and Mona merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document }) => {
     const menu = document.querySelector("#menu");
     return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
       menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  })()`), [true, true, 8, 7, null, false, true]);
+  }), [true, true, 8, 7, null, false, true]);
   for (let n = 1; n <= 3; n++) {
     if (n === 3) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);
-    assert.deepEqual(await evaluate(`(() => {
+    assert.deepEqual(await evaluate(({ town, document }) => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
         v.world.model.entities.map(e => e.kind), v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
-    })()`), ["light", n === 1 ? 9 : 12, n === 3 ? ["hall", "run", "deployment"] : ["hall"], false, null, false, false]);
-    assert.deepEqual(await evaluate(`(() => {
+    }), ["light", n === 1 ? 9 : 12, n === 3 ? ["hall", "run", "deployment"] : ["hall"], false, null, false, false]);
+    assert.deepEqual(await evaluate(({ town, RepoTown, document }) => {
       const v = town.viewer, card = v.el.querySelector(".ccity-goal");
       const before = [card.checkVisibility(), card.querySelector("p").innerText, !!card.querySelector("button"), v.buildMenu()];
       RepoTown.advanceTime("town", { wall: 2.1 });
@@ -1947,26 +1996,26 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
       const action = card.querySelector("button");
       return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
         action.checkVisibility(), action.innerText, document.querySelector("#mission").open];
-    })()`), [true, "Mona is on her way…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
+    }), [true, "Mona is on her way…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
       `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Choose nearest tile (B)", false]);
     if (n === 1) {
-      const point = await evaluate(`(() => {
+      const point = await evaluate(({ town }) => {
         const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
         for (let y = 0; y < r.height; y += 10) for (let x = 0; x < r.width; x += 10) {
           if (v.lotAt(x, y)?.district === "issue" && !v.pick(x, y)) return { x: r.x + x, y: r.y + y };
         }
-      })()`);
+      });
       assert.ok(point, "Mona's issue tiles are in view");
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-    } else await evaluate(`document.querySelector(".ccity-goal button").click()`);
-    const result = await evaluate(`(async () => {
-      const v = town.viewer, goal = document.querySelector(".level"), d = document.querySelector("#mission"), card = v.el.querySelector(".ccity-goal");
+    } else await evaluate(({ document }) => document.querySelector(".ccity-goal button").click());
+    const result = await evaluate(async (window, n) => {
+      const v = window.town.viewer, goal = window.document.querySelector(".level"), d = window.document.querySelector("#mission"), card = v.el.querySelector(".ccity-goal");
       async function play(button, ref) {
         button.click();
         const panel = v.el.querySelector(".ccity-byte");
         for (let i = 0; i < 100 && (panel?.querySelector("strong").textContent !== "Playing" ||
             ref !== "work/" && !card.classList.contains("complete")); i++) {
-          RepoTown.advanceTime("town", { game: 0.1 });
+          window.RepoTown.advanceTime("town", { game: 0.1 });
           await new Promise(resolve => requestAnimationFrame(resolve));
         }
         if (!panel?.innerText.includes("Playing") || !panel.innerText.includes(ref) ||
@@ -1976,16 +2025,16 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
       }
       if (!d.open) throw new Error("Missing mission");
       const progress = card.querySelector("small"), action = card.querySelector("button");
-      if (!progress.innerText.includes("Step 2 of ${n < 3 ? 4 : 3} · Assign work to Copilot")) throw new Error("Tile selection did not advance the challenge");
+      if (!progress.innerText.includes(`Step 2 of ${n < 3 ? 4 : 3} · Assign work to Copilot`)) throw new Error("Tile selection did not advance the challenge");
       d.close();
       action.click();
       if (!d.open) throw new Error("Goal did not reopen the canceled task");
       const submit = d.querySelector("[type=submit]"), start = submit.textContent, frame = v.world.frame;
       submit.click();
       if (!goal.disabled || v.world.frame !== frame) throw new Error("Reduced motion skipped the agent's work");
-      if (!progress.innerText.includes("Step 3 of ${n < 3 ? 4 : 3} ·") || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
-      RepoTown.advanceTime("town", { game: 30 });
-      if (${n === 1}) {
+      if (!progress.innerText.includes(`Step 3 of ${n < 3 ? 4 : 3} ·`) || card.querySelector("button") || !card.innerText.includes("Copilot is working")) throw new Error("Missing agent progress");
+      window.RepoTown.advanceTime("town", { game: 30 });
+      if (n === 1) {
         if (!card.querySelector("button")?.innerText.includes("Review pull request")) throw new Error("Player review was not offered");
         card.querySelector("button").click();
         const criteria = d.querySelector("#review-criteria");
@@ -1994,14 +2043,14 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
         card.querySelector("button").click();
         if (submit.textContent !== "Approve") throw Error("The player should only approve");
         submit.click();
-        RepoTown.advanceTime("town", { game: 20 });
+        window.RepoTown.advanceTime("town", { game: 20 });
       }
-      if (${n < 3}) {
+      if (n < 3) {
         if (card.classList.contains("complete")) throw Error("Unlocked before checking the game");
-        await play(card.querySelector("button"), ${n === 1 ? '"main"' : '"GitHub Pages"'});
+        await play(card.querySelector("button"), n === 1 ? "main" : "GitHub Pages");
       }
       const items = v.model.entities;
-      const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
+      const celebration = !!window.document.querySelector(".confetti")?.getAnimations().length;
       if (!progress.innerText.includes("Complete") || card.querySelector("button")) throw new Error("Goal did not finish");
       goal.click();
       return [start, goal.textContent, card.classList.contains("complete"), celebration, card.querySelector("a").hash,
@@ -2009,25 +2058,25 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
         items.some(e => e.kind === "run" && e.workflow.jobs.some(j => j.steps.includes("deploy-pages"))),
         items.some(e => e.kind === "agent" && e.workflow.outputs.includes("create-pull-request")),
         v.editWorkflow("poet"), v.editActions("pages"), v.buildMenu(), v.world.errors, window.errors];
-    })()`);
+    }, n);
     const next = ["#level=pages-action", "#level=poem-workflow", "#level=agent-scope"][n - 1];
     assert.deepEqual(result, ["Assign to Copilot", `Level ${n} complete · 1/1`, true, n === 3, `${next}&theme=daylight`, 1, n >= 2, n === 3, false, false, false, [], []]);
   }
   await navigate();
-  assert.equal(await evaluate(`document.querySelectorAll("#levels .complete").length`), 3);
-  await navigate(await evaluate(`document.querySelector("#creative").search`));
-  assert.deepEqual(await evaluate(`(() => {
+  assert.equal(await evaluate(({ document }) => document.querySelectorAll("#levels .complete").length), 3);
+  await navigate(await evaluate(({ document }) => document.querySelector("#creative").search));
+  assert.deepEqual(await evaluate(({ town, document }) => {
     const v = town.viewer;
     v.buildMenu();
     return [!!document.querySelector(".level, .ccity-goal"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
-  })()`), [false, true, true, ["issue", "agent", "task"]]);
+  }), [false, true, true, ["issue", "agent", "task"]]);
 });
 
 cityTest("agent lessons present their briefs and require player review", async ({ evaluate, navigate }) => {
   for (const [index, id] of ["agent-scope", "agent-context", "agent-review", "agent-manual-triage", "agent-scheduled-audit"].entries()) {
     await navigate(`?practice&level=${id}&cityTime&theme=${index % 2 ? "daylight" : "night"}`);
-    const result = await evaluate(`(async () => {
+    const result = await evaluate(async ({ RepoTown, document, town }) => {
       RepoTown.advanceTime("town", { wall: 4.2 });
       document.querySelector(".ccity-goal button").click();
       const dialog = document.querySelector("#mission");
@@ -2053,7 +2102,7 @@ cityTest("agent lessons present their briefs and require player review", async (
       dialog.querySelector("[type=submit]").click();
       RepoTown.advanceTime("town", { game: 20 });
       return [brief, criteria.length, before, document.querySelector(".ccity-goal").classList.contains("complete"), town.viewer.world.errors];
-    })()`);
+    });
     assert.ok(result[0].length > 0);
     assert.equal(result[1], 2);
     assert.deepEqual(result.slice(2), ["open", true, []]);
@@ -2061,25 +2110,25 @@ cityTest("agent lessons present their briefs and require player review", async (
 });
 
 cityTest("menu theme icons switch palettes and carry the choice to levels and Creative", async ({ evaluate, send }) => {
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document }) => {
     document.querySelector(".version").click();
     const menu = document.querySelector("#menu");
     const choices = [...menu.querySelectorAll("#theme input[type=radio]")];
     choices.find(input => input.checked).focus();
     return [!!menu.querySelector("select, #open-settings"), choices.map(input => input.getAttribute("aria-label")),
       menu.querySelectorAll("#theme svg").length, document.activeElement.value];
-  })()`), [false, ["Night shift", "Daylight", "Dark dimmed", "High contrast"], 4, "night"]);
+  }), [false, ["Night shift", "Daylight", "Dark dimmed", "High contrast"], 4, "night"]);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
-  const selection = `(() => [document.querySelector("#theme :checked").value, document.documentElement.dataset.scheme,
-    document.querySelector("#levels a").search, document.querySelector("#creative").search])()`;
+  const selection = ({ document }) => [document.querySelector("#theme :checked").value, document.documentElement.dataset.scheme,
+    document.querySelector("#levels a").search, document.querySelector("#creative").search];
   assert.deepEqual(await evaluate(selection), ["daylight", "light", "?level=poem-generator&theme=daylight", "?creative&theme=daylight"]);
-  await evaluate(`document.querySelector('#theme input[value="night"]').click()`);
+  await evaluate(({ document }) => document.querySelector('#theme input[value="night"]').click());
   assert.deepEqual(await evaluate(selection), ["night", "dark", "?level=poem-generator", "?creative"]);
 });
 
 cityTest("Settings tabs filter by category and search returns one list across tabs", async ({ evaluate, navigate }) => {
   await navigate("?creative");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document }) => {
     document.querySelector("button.settings").click();
     const d = document.querySelector("#settings"), search = d.querySelector("input[type=search]");
     const tabs = d.querySelector("[role=tablist]");
@@ -2097,12 +2146,12 @@ cityTest("Settings tabs filter by category and search returns one list across ta
     const empty = [visible(), d.querySelector("[role=status]").innerText];
     find("");
     return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
-  })()`), [["language", "lighting"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+  }), [["language", "lighting"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
     [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
 });
 
 cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
-  const samples = await evaluate(`(() => {
+  const samples = await evaluate(({ document, town, RepoTown }) => {
     document.querySelector("button.settings").click();
     const lighting = document.querySelector("#lighting"), v = town.viewer;
     const ctx = document.createElement("canvas").getContext("2d");
@@ -2123,7 +2172,7 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
       samples.push([solar, label(), brightness("night"), label(), brightness("day"), label()]);
     }
     return samples;
-  })()`);
+  });
   for (const [i, [solar, period, night, fixedNight, day, fixedDay]] of samples.entries()) {
     assert.deepEqual([period, fixedNight, fixedDay], [["Night", "Day", "Day", "Night", "Night"][i], "Night", "Day"]);
     assert.ok(night < day && night > day * 0.96);
@@ -2131,12 +2180,12 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
     else assert.equal(solar, i === 2 ? day : night);
   }
   await navigate("?demo&cityTime");
-  assert.equal(await evaluate(`document.querySelector("#lighting :checked").value`), "day");
+  assert.equal(await evaluate(({ document }) => document.querySelector("#lighting :checked").value), "day");
 });
 
 cityTest("open sea dims with the town clock and fixed night lighting", async ({ evaluate, navigate }) => {
   await navigate("?islands&cityTime");
-  const [midnight, noon, night] = await evaluate(`(() => {
+  const [midnight, noon, night] = await evaluate(({ town, document, RepoTown }) => {
     const v = town.viewer, canvas = v.el.querySelector(".ccity-gl");
     const ctx = document.createElement("canvas").getContext("2d");
     function sea() {
@@ -2149,14 +2198,14 @@ cityTest("open sea dims with the town clock and fixed night lighting", async ({ 
     const noon = sea();
     v.setLighting("night");
     return [midnight, noon, sea()];
-  })()`);
+  });
   assert.deepEqual(midnight, night);
   assert.ok(night.every((value, i) => value < noon[i] * 0.75 && value > noon[i] * 0.65));
 });
 
 cityTest("Settings bind live controls and languages without losing focus or Creative drafts", async ({ evaluate, navigate }) => {
   await navigate("?creative");
-  const state = await evaluate(`(async () => {
+  const state = await evaluate(async ({ town, document }) => {
     const v = town.viewer, d = document.querySelector("#settings");
     document.querySelector("button.settings").click();
     const language = d.querySelector("#language"), music = d.querySelector("[name=music]");
@@ -2186,41 +2235,43 @@ cityTest("Settings bind live controls and languages without losing focus or Crea
       d.querySelector('[data-feature="npcEditor"]').getAttribute("aria-label"),
       d.querySelector("h2").textContent, d.querySelector('[data-feature="releases"]').getAttribute("aria-pressed"),
       d.querySelector("#town-hall").value, v.sound.volume.music, d.open, [...language.options].map(o => o.value)] };
-  })()`);
+  });
   assert.deepEqual(state, {
     before: ["music", "<b>Level</b>", "Muted", ["", "en", "fr", "es"]],
     after: ["language", "40%", true], custom: "Ajustes",
     restored: ["Musique", "fr", "fr", "Modifier le comportement des PNJ", "Paramètres", "false", "city", 0.4, true, ["", "en", "fr"]],
   });
   await navigate("?demo");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document, town, navigator }) => {
     document.querySelector("button.settings").click();
     const language = document.querySelector("#language"), stored = language.value;
     language.value = ""; language.dispatchEvent(new Event("change"));
     return [stored, town.viewer.ui.locale === new Intl.Locale(navigator.language).baseName, localStorage.getItem("repotown-language")];
-  })()`), ["fr", true, null]);
+  }), ["fr", true, null]);
 });
 
 cityTest("Settings set separate music and sound levels and stay in sync with the town's sound button", async ({ evaluate, navigate }) => {
-  const state = `(() => {
+  const state = ({ document, town }) => {
     const d = document.querySelector("#settings"), s = town.viewer.sound;
     return { open: d.open, toggle: d.querySelector("#sound-toggle").getAttribute("aria-pressed"),
       music: d.querySelector("[name=music]").closest("label").querySelector("output").textContent,
       effects: d.querySelector("[name=effects]").closest("label").querySelector("output").textContent,
       lit: d.querySelector("[name=music]").closest("label").querySelectorAll(".on").length,
       button: document.querySelector("[aria-label^='Sound']").getAttribute("aria-pressed"), muted: s.muted, volume: s.volume };
-  })()`;
-  await evaluate(`town.viewer.setSound(false); document.querySelector('.ccity-bar button[aria-label="Settings"]').click()`);
-  assert.equal(await evaluate(`document.querySelector("#menu").open`), false, "toolbar opens settings directly");
+  };
+  await evaluate(({ town, document }) => { town.viewer.setSound(false); document.querySelector('.ccity-bar button[aria-label="Settings"]').click(); });
+  assert.equal(await evaluate(({ document }) => document.querySelector("#menu").open), false, "toolbar opens settings directly");
   assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "100%", effects: "100%", lit: 10, button: "false", muted: true, volume: { music: 1, effects: 1 } });
-  await evaluate(`(() => { const i = document.querySelector("[name=music]"); i.value = 30; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await evaluate(({ document }) => { const i = document.querySelector("[name=music]"); i.value = 30; i.dispatchEvent(new Event("input", { bubbles: true })); });
   assert.deepEqual(await evaluate(state), { open: true, toggle: "true", music: "30%", effects: "100%", lit: 3, button: "true", muted: false, volume: { music: 0.3, effects: 1 } }, "raising a level turns sound on");
-  await evaluate(`(() => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); })()`);
+  await evaluate(({ document }) => { const i = document.querySelector("[name=effects]"); i.value = 0; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#sound-toggle").click(); });
   assert.deepEqual(await evaluate(state), { open: true, toggle: "false", music: "30%", effects: "Off", lit: 3, button: "false", muted: true, volume: { music: 0.3, effects: 0 } }, "the toggle mutes the whole town");
   await navigate("?creative");
-  await evaluate(`document.querySelector('button.settings').click()`);
+  await evaluate(({ document }) => document.querySelector('button.settings').click());
   assert.deepEqual((await evaluate(state)).volume, { music: 0.3, effects: 0 }, "levels survive a reload");
-  assert.equal(await evaluate(`document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open`), false);
+  assert.equal(await evaluate(({ document }) => {
+    return document.querySelector("#settings button.mc[type=submit], #settings form button").click(), document.querySelector("#settings").open;
+  }), false);
 });
 
 cityTest("vital signs collapse to icons and counts in a narrow city without losing their names", async ({ send, evaluate }) => {
@@ -2231,9 +2282,9 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
     assert.equal(issue.role.value, "button");
     return issue.name.value;
   };
-  const sample = width => evaluate(`(async () => {
+  const sample = width => evaluate(async ({ document, frames2, town }, width) => {
     const main = document.querySelector("main");
-    main.style.width = "${width}px";
+    main.style.width = `${width}px`;
     await frames2();
     const stats = main.querySelector(".ccity-stats");
     const chip = stats.querySelector('[data-pick="issues"]');
@@ -2246,7 +2297,7 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
       visibleLabels: labels.filter(label => label.getBoundingClientRect().width > 1).length,
       hasIcon: chip.querySelector("svg").getBoundingClientRect().width > 1, count: chip.querySelector("b").innerText,
       hint: tooltip.checkVisibility() ? tooltip.innerText : "" };
-  })()`);
+  }, width);
   const wide = await sample(901);
   assert.equal(wide.cityWidth, 901);
   assert.ok(wide.visibleLabels > 0);
@@ -2264,17 +2315,17 @@ cityTest("vital signs collapse to icons and counts in a narrow city without losi
   assert.equal(compact.count, wide.count);
   assert.match(compact.hint, /open issues/i);
   assert.equal(await issueName(), name);
-  assert.equal(await evaluate(`(() => {
+  assert.equal(await evaluate(({ document, town }) => {
     document.querySelector('.ccity-stats [data-pick="issues"]').click();
     return !town.viewer.el.querySelector(".ccity-pick").hidden;
-  })()`), true);
+  }), true);
   assert.equal((await sample(901)).visibleLabels, wide.visibleLabels);
 });
 
 cityTest("HUD chips stay readable and reachable across screen sizes", async ({ send, evaluate }) => {
   for (const [width, height] of [[320, 844], [390, 844], [800, 844], [1200, 500], [1200, 800]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-    const layout = await evaluate(`(async () => {
+    const layout = await evaluate(async ({ frames2, document }) => {
       await frames2();
       const stats = document.querySelector(".ccity-stats");
       const chips = [...stats.querySelectorAll(".ccity-chip")];
@@ -2291,7 +2342,7 @@ cityTest("HUD chips stay readable and reachable across screen sizes", async ({ s
       return { clipped, overlapping, hidden, scrolls: stats.scrollWidth > stats.clientWidth + 1,
         contained: row.left >= 0 && row.right <= innerWidth,
         buttons: chips.filter(el => el.tagName === "BUTTON").length };
-    })()`);
+    });
     assert.deepEqual(layout.clipped, [], `${width}x${height}: labels fit their chips`);
     assert.equal(layout.overlapping, false, `${width}x${height}: chips do not overlap`);
     assert.deepEqual(layout.hidden, [], `${width}x${height}: chips wrap inside the stats row`);
@@ -2316,30 +2367,28 @@ test("the full-screen story advances from filing to merge and resets on a narrow
   const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
   await send("Page.navigate", { url: `${url}?story` });
   await loaded;
-  const { result, exceptionDetails } = await send("Runtime.evaluate", {
-    returnByValue: true, expression: `(() => {
-      const buttons = [...document.querySelectorAll(".ccity-bar button")];
-      const next = buttons.find(b => b.textContent === "Next step");
-      const { width, height } = document.querySelector(".ccity-gl").getBoundingClientRect();
-      const compact = document.querySelector(".ccity-hud").getBoundingClientRect().bottom < height / 4;
-      const version = document.elementFromPoint(width - 20, height - 16);
-      const states = Array.from({ length: 5 }, () => {
-        next.click();
-        const entities = town.viewer.model.byId;
-        return [entities.get("issue-34")?.state, entities.get("pull-35")?.state];
-      });
-      version.click();
-      const menu = document.querySelector("#menu");
-      const source = menu.querySelector("#source");
-      const open = menu.open;
-      menu.querySelector("button").click();
-      return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, closed: !menu.open };
-    })()`,
+  const evaluate = pageEvaluator(send);
+  const result = await evaluate(({ document, town }) => {
+    const buttons = [...document.querySelectorAll(".ccity-bar button")];
+    const next = buttons.find(b => b.textContent === "Next step");
+    const { width, height } = document.querySelector(".ccity-gl").getBoundingClientRect();
+    const compact = document.querySelector(".ccity-hud").getBoundingClientRect().bottom < height / 4;
+    const version = document.elementFromPoint(width - 20, height - 16);
+    const states = Array.from({ length: 5 }, () => {
+      next.click();
+      const entities = town.viewer.model.byId;
+      return [entities.get("issue-34")?.state, entities.get("pull-35")?.state];
+    });
+    version.click();
+    const menu = document.querySelector("#menu");
+    const source = menu.querySelector("#source");
+    const open = menu.open;
+    menu.querySelector("button").click();
+    return { width, height, compact, version: version.textContent, source: [source.href, source.target], states, open, closed: !menu.open };
   });
-  assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
   const root = new URL("../", import.meta.url);
   const sha = existsSync(new URL(".git", root)) ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : null;
-  assert.deepEqual(result.value, { width: 390, height: 844, compact: true, open: true, closed: true,
+  assert.deepEqual(result, { width: 390, height: 844, compact: true, open: true, closed: true,
     version: sha ? `RepoTown ${sha.slice(0, 7)}` : "RepoTown",
     source: [`https://github.com/githubnext/repotown${sha ? `/commit/${sha}` : ""}`, "_blank"],
     states: [["open", null], ["open", "draft"], ["open", "open"], ["closed", "merged"], [null, null]] });
@@ -2414,24 +2463,24 @@ cityTest("missing levels offer accessible themed recovery and capture startup tr
   for (const theme of ["night", "daylight"]) {
     await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 700, deviceScaleFactor: 1, mobile: false });
     await navigate(`?level=${encodeURIComponent(missing)}&theme=${theme}`);
-    const result = await evaluate(`(() => {
-      const failure = document.querySelector("#startup-error");
-      document.querySelector("#trace button").click();
-      const first = document.querySelector("#trace pre").textContent;
-      document.querySelector("#trace button").click();
+    const result = await evaluate(window => {
+      const failure = window.document.querySelector("#startup-error");
+      window.document.querySelector("#trace button").click();
+      const first = window.document.querySelector("#trace pre").textContent;
+      window.document.querySelector("#trace button").click();
       return {
-        title: document.title,
-        heading: document.activeElement.id,
-        scheme: document.documentElement.dataset.scheme,
-        mounted: !!window.town || !!document.querySelector("canvas"),
+        title: window.document.title,
+        heading: window.document.activeElement.id,
+        scheme: window.document.documentElement.dataset.scheme,
+        mounted: !!window.town || !!window.document.querySelector("canvas"),
         safe: !window.injected && !failure.querySelector("pre img"),
         details: failure.querySelector("pre").textContent,
         links: [...failure.querySelectorAll("a")].map(a => a.search),
-        overflow: document.documentElement.scrollWidth > innerWidth || failure.scrollWidth > failure.clientWidth,
+        overflow: window.document.documentElement.scrollWidth > innerWidth || failure.scrollWidth > failure.clientWidth,
         trace: JSON.parse(first),
-        repeat: first === document.querySelector("#trace pre").textContent,
+        repeat: first === window.document.querySelector("#trace pre").textContent,
       };
-    })()`);
+    });
     assert.deepEqual(result, {
       title: "Level not found · RepoTown", heading: "error-title", scheme: theme === "night" ? "dark" : "light",
       mounted: false, safe: true, details: `Unknown level: ${missing}`,
@@ -2445,16 +2494,16 @@ cityTest("missing levels offer accessible themed recovery and capture startup tr
       repeat: true,
     });
   }
-  await navigate(await evaluate(`document.querySelector("#startup-error a").search`));
-  assert.ok(await evaluate(`!!document.querySelector("#menu.admission[open]")`));
+  await navigate(await evaluate(({ document }) => document.querySelector("#startup-error a").search));
+  assert.ok(await evaluate(({ document }) => !!document.querySelector("#menu.admission[open]")));
   await navigate("?level=create-issue&theme=daylight");
-  await navigate(await evaluate(`document.querySelector("#startup-error a:nth-child(2)").search`));
-  assert.ok(await evaluate(`!!window.town?.viewer && document.documentElement.dataset.scheme === "light"`));
+  await navigate(await evaluate(({ document }) => document.querySelector("#startup-error a:nth-child(2)").search));
+  assert.ok(await evaluate(window => !!window.town?.viewer && window.document.documentElement.dataset.scheme === "light"));
 });
 
 cityTest("invalid config JSON still offers recovery and a working startup trace", async ({ evaluate, navigate }) => {
   await navigate("?config=not-json&theme=daylight");
-  assert.deepEqual(await evaluate(`(() => {
+  assert.deepEqual(await evaluate(({ document }) => {
     document.querySelector("#trace button").click();
     const trace = JSON.parse(document.querySelector("#trace pre").textContent);
     return [
@@ -2464,7 +2513,7 @@ cityTest("invalid config JSON still offers recovery and a working startup trace"
       trace.state, trace.errors.items[0].phase,
       trace.errors.items[0].message === document.querySelector("#startup-error pre").textContent,
     ];
-  })()`), ["This town couldn't open.", "!", "light", null, "startup", true]);
+  }), ["This town couldn't open.", "!", "light", null, "startup", true]);
 });
 
 test("standalone City traces the configured game and reports invalid games", {
@@ -2525,40 +2574,36 @@ test("two browsers play one shared city without a room", {
     const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
     await send("Page.navigate", { url });
     await loaded;
-    return async expression => {
-      const { result, exceptionDetails } = await send("Runtime.evaluate", { returnByValue: true, awaitPromise: true, expression });
-      assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description);
-      return result.value;
-    };
+    return pageEvaluator(send);
   }
-  const ready = `new Promise((done, fail) => {
+  const ready = window => new Promise((done, fail) => {
     const end = Date.now() + 10000;
     (function poll() {
-      const roster = [...document.querySelectorAll(".ccity-bar button")].find(b => / players?$/.test(b.textContent));
-      if (window.town?.viewer && roster?.textContent === "2 players") return done({ hash: location.hash, stored: !!sessionStorage.getItem("repotown-join"),
-        nav: document.querySelector("#menu nav").hidden, name: town.viewer.model.name });
-      if (Date.now() > end) return fail(new Error("not joined: " + document.querySelector("footer pre").textContent));
+      const roster = [...window.document.querySelectorAll(".ccity-bar button")].find(b => / players?$/.test(b.textContent));
+      if (window.town?.viewer && roster?.textContent === "2 players") return done({ hash: window.location.hash, stored: !!sessionStorage.getItem("repotown-join"),
+        nav: window.document.querySelector("#menu nav").hidden, name: window.town.viewer.model.name });
+      if (Date.now() > end) return fail(new Error("not joined: " + window.document.querySelector("footer pre").textContent));
       setTimeout(poll, 50);
     })();
-  })`;
+  });
   const a = await open(play), b = await open(multiplayer.join);
   const joined = { hash: "", stored: true, nav: true, name: "repotown/shared" };
   assert.deepEqual(await a(ready), joined);
   assert.deepEqual(await b(ready), joined);
-  assert.ok(await a(`(async () => {
+  assert.ok(await a(async ({ document }) => {
     for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await new Promise(r => setTimeout(r, 25));
     return !!document.querySelector(".clover-toggle") && !!sessionStorage.getItem("repotown-clover");
-  })()`));
+  }));
   // Joined players get only Clover's on-device skills, never the host's Copilot SDK key.
-  assert.ok(await b(`!sessionStorage.getItem("repotown-clover")`));
-  await a(`(() => {
+  assert.ok(await b(() => !sessionStorage.getItem("repotown-clover")));
+  await a(({ town }) => {
     town.viewer.world.setPlanetarium({ id: "local.sky", contributes: [
       { id: "sky", point: "picker.views", view: { heading: "Local issues", filter: { kind: "issue" } } }
     ] });
     const data = town.viewer.world.data();
     town.viewer.update({ ...data, issues: [...data.issues, { id: "from-a", title: "Filed in browser A" }] });
-  })()`);
-  assert.equal(await b(`new Promise((done, fail) => {
+  });
+  assert.equal(await b(({ town }) => new Promise((done, fail) => {
     const end = Date.now() + 5000;
     (function poll() {
       const issue = town.viewer.model.byId.get("from-a");
@@ -2566,7 +2611,7 @@ test("two browsers play one shared city without a room", {
       if (Date.now() > end) return fail(new Error("B never saw A's issue"));
       setTimeout(poll, 50);
     })();
-  })`), "Filed in browser A");
-  assert.equal(await a(`town.viewer.model.byId.has("local.sky")`), true);
-  assert.equal(await b(`town.viewer.model.byId.has("local.sky")`), false);
+  })), "Filed in browser A");
+  assert.equal(await a(({ town }) => town.viewer.model.byId.has("local.sky")), true);
+  assert.equal(await b(({ town }) => town.viewer.model.byId.has("local.sky")), false);
 });
