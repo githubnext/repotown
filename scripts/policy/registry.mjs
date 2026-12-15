@@ -10,8 +10,10 @@ import { canonical, digest } from "./data.mjs";
 import { challengeDesign, phases, validateDesign } from "./design.mjs";
 import { currentCatalogDigest } from "./catalog.mjs";
 import { compatible, context, currentChallenge, deployment, sameSource, withdrawal } from "./governance.mjs";
-import { selectionScore } from "./selection.mjs";
+import { poolFits, selectionScore } from "./selection.mjs";
 import { attainment } from "./evolution.mjs";
+import { optimize } from "./campaign.mjs";
+import { configuration } from "./train.mjs";
 import { stressors } from "./simulator.mjs";
 import { scoreTrajectories } from "./studies.mjs";
 
@@ -93,14 +95,34 @@ function checkPass(op, value, design, model, last, load, timing) {
       best.score === selectionScore(best.metrics, design.training.objective) && !best.checkpoint.alerts.includes("divergence") &&
       value.attempts.some(a => a.checkpoint && digest(a.checkpoint.model) === model));
     validateModel(best.checkpoint.model);
-    if (design.training.evolution) {
-      const reference = value.evolution?.reference, generations = value.evolution?.generations;
+    if (design.training.evolution || design.training.search === "spsa") {
+      const reference = (design.training.evolution ? value.evolution : value.campaign)?.reference;
       const cells = design.workloads.flatMap(f => design.populations.flatMap(p => seeds.evolution.map(s => [f, p, s])));
-      require(reference && digest(reference.map(r => [r.family, r.population, r.seed])) === digest(cells) &&
-        generations?.at(-1)?.leader === value.winner.i && digest(generations.at(-1).fitness) === digest(value.winner.fitness));
+      require(reference && digest(reference.map(r => [r.family, r.population, r.seed])) === digest(cells));
+      if (design.training.evolution) {
+        const final = value.evolution.generations?.at(-1);
+        require(final?.leader === value.winner.i && digest(final.fitness) === digest(value.winner.fitness) &&
+          value.attempts.filter(a => a.i === value.winner.i).every(a =>
+            digest(a.checkpoint.model.preferences) === digest(value.winner.config.preferences)));
+      } else {
+        // Replay the optimizer from sealed measurements, without running any towns or opening holdouts.
+        let offset = 0;
+        const replay = optimize(design, (config, i, step) => {
+          const rows = value.attempts.slice(offset, offset + seeds.training.length);
+          offset += seeds.training.length;
+          require(digest(rows.map(a => a.seed)) === digest(seeds.training) &&
+            rows.every(a => a.i === i && a.round === step && digest(a.params) === digest(configuration(config))));
+          if (rows.some(a => a.error)) return null;
+          require(rows.every(a => a.fitness && digest(a.fitness) === digest(attainment(design, reference, a.runs)) &&
+            a.score === selectionScore(a.metrics, design.training.objective)));
+          return poolFits(design, reference, { i, config, parent: null, mutation: null }, rows);
+        });
+        require(offset === value.attempts.length && digest(replay.history) === digest(value.campaign.history) &&
+          digest(replay.winner) === digest(value.winner));
+      }
       const trials = value.attempts.filter(a => a.i === value.winner.i);
       require(digest(trials.map(a => a.seed)) === digest(seeds.training) && trials.some(a => digest(a) === digest(best)) &&
-        trials.every(a => !a.error && a.fitness && digest(a.checkpoint.model.preferences) === digest(value.winner.config.preferences) &&
+        trials.every(a => !a.error && a.fitness &&
           digest(a.fitness) === digest(attainment(design, reference, a.runs))));
       const pooled = attainment(design, trials.flatMap(() => reference), trials.flatMap(a => a.runs));
       require(pooled && !pooled.missed && !best.fitness.missed && digest(pooled) === digest(value.winner.fitness));

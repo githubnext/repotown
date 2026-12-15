@@ -11,6 +11,7 @@ import { validate } from "../src/engine/ui/manifest.js";
 import { policyDashboards } from "../src/engine/ui/policy.js";
 import { currentCatalogDigest, policyCatalog } from "../scripts/policy/catalog.mjs";
 import { challengeDesign, template, validateDesign } from "../scripts/policy/design.mjs";
+import { spsa } from "../scripts/policy/campaign.mjs";
 import { attainment, byAttainment } from "../scripts/policy/evolution.mjs";
 import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
 import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
@@ -346,6 +347,94 @@ test("evolution registers distinct validation towns, bounded NPC genes and the f
   assert.throws(() => validateDesign({ ...d, simulation: { ...d.simulation, budget: 300 } }), /exceed budget/);
   d.training.evolution.preferences.review.push(5);
   assert.throws(() => validateDesign(d), /configuration/);
+});
+
+test("SPSA estimates a nonlinear descent direction and Adam stays bounded after missing probes", () => {
+  const fit = () => {
+    const steps = [], points = [];
+    spsa([.5, .5], 40, "nonlinear", ([x, y], i) => {
+      assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1);
+      points.push([x, y]);
+      return i === 1 ? null : (x - .23) ** 2 + (y - .7) ** 4;
+    }, row => steps.push(row));
+    assert.equal(steps[1].skipped, true);
+    assert.equal(points.length, 120);
+    assert.ok(points[3].every((x, j) => Math.abs(x + points[4][j] - 1) < 1e-12));
+    assert.ok(steps.at(-1).center < steps[0].center / 10);
+    return steps;
+  };
+  assert.deepEqual(fit(), fit());
+});
+
+test("campaign registration reserves every probe and rejects leaky or invalid search ranges", async () => {
+  const d = await cli(["experiment", "template", "bounds", "--campaign"]);
+  const withGrid = grid => validateDesign({ ...d, training: { ...d.training, grid } });
+  assert.throws(() => withGrid({ epochs: [1, 2] }), /SPSA/);
+  assert.throws(() => withGrid({ decay: [0, .1] }), /SPSA/);
+  assert.throws(() => withGrid({ maximum: [1, 9] }), /configuration/);
+  assert.throws(() => validateDesign({ ...d, seeds: { ...d.seeds, evolution: d.seeds.simulation } }), /seed reuse/);
+  assert.throws(() => validateDesign({ ...d, simulation: { ...d.simulation, budget: 350 } }), /exceed budget/);
+  assert.throws(() => validateDesign({ ...d, training: { ...d.training, configurations: 6 } }), /SPSA/);
+});
+
+test("campaign tracks matched development probes, freezes one winner and resumes through qualification", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-campaign-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const input = await cli(["experiment", "template", "review-campaign", "--campaign"]);
+  input.workloads = ["standard"];
+  input.populations = [6];
+  input.training.configurations = 7;
+  input.training.epochs = 3;
+  const store = registry(root), study = store.create(input), d = study.design;
+  const publish = studyProgress(root, study.id, d.primary);
+  const live = [];
+  const tuning = await run(store, study, "tune", { progress: step => {
+    publish(step);
+    if (step.type === "campaign" && step.current?.i === 4) live.push(snapshot(store, study.id, root).campaign);
+  } });
+  assert.equal(live[0].sealed, false);
+  assert.equal(live[0].history.at(-1).step, 1);
+  assert.equal(study.last("evaluate"), undefined);
+  const { campaign, attempts, cost, winner } = tuning;
+  assert.equal(tuning.passed, true);
+  assert.equal(cost.fits, d.training.configurations * d.seeds.training.length);
+  assert.equal(cost.towns, (cost.fits + 1) * d.seeds.evolution.length);
+  for (const a of attempts) {
+    assert.deepEqual(a.runs.map(r => r.seed), d.seeds.evolution);
+    for (const [key, [lo, hi]] of Object.entries(d.training.grid)) assert.ok(a.params[key] >= lo && a.params[key] <= hi);
+  }
+  assert.equal(campaign.history.at(-1).leader.i, winner.i);
+  assert.equal(campaign.history.at(-1).leader.eligible, true);
+  assert.deepEqual(snapshot(store, study.id, root).campaign.history, campaign.history);
+  assert.equal((await reproduce(store, study)).matched.at(-1).artifact, study.last("tune").artifact);
+  const command = () => cli(["campaign", study.id, "--registry", root]);
+  const result = await command(), sealed = store.open(study.id);
+  assert.equal(result.passed, false);
+  assert.ok(result.qualification.failures.includes("Exploratory results cannot qualify a model"));
+  assert.equal(sealed.load("evaluate").selection, result.selection);
+  assert.equal(sealed.load("qualify").model, digest(winner.best.checkpoint.model));
+  assert.deepEqual(await command(), result);
+  assert.equal(store.open(study.id).entries.length, sealed.entries.length);
+  assert.equal(store.routing().serving, null);
+});
+
+test("campaign with missing development outcomes stops before independent testing", async t => {
+  const root = mkdtempSync(join(tmpdir(), "policy-campaign-stop-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const input = await cli(["experiment", "template", "campaign-preview", "--campaign"]);
+  input.workloads = ["standard"];
+  input.populations = [6];
+  input.training.configurations = 4;
+  input.simulation.horizons = [6, 24];
+  const file = join(root, "campaign.json");
+  writeFileSync(file, JSON.stringify(input));
+  const result = await cli(["campaign", file, "--registry", root]);
+  assert.equal(result.passed, false);
+  assert.equal(result.qualification, null);
+  assert.equal(result.history.at(-1).skipped, true);
+  const store = registry(root), study = store.open(result.experiment);
+  assert.equal(study.last("evaluate"), undefined);
+  assert.equal(snapshot(store, study.id, root).campaign.sealed, true);
 });
 
 test("goal attainment respects direction, family scope, missing evidence and guardrail margins", () => {

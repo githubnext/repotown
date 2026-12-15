@@ -449,6 +449,32 @@ function preferences(profile) {
   return Object.entries(profile ?? {}).map(([k, v]) => `${k} ${v || 0}`).join(" · ");
 }
 
+function campaign(result, design) {
+  const { history, iterations, current, towns, sealed } = result;
+  const goal = design.primary[0];
+  $("evolution").hidden = false;
+  write("evolution-title", "Optimization campaign · SPSA + Adam");
+  setTip($("evolution-title"), "Simultaneous perturbation", "Two opposite probes on the same development towns estimate the gradient. Adam uses past gradients to scale each update. The best eligible fit is kept, not necessarily the last.");
+  setTip($("rollouts"), "Development runs", "Completed development simulations, including the shared Utility reference. Independent towns are counted separately below.");
+  const stage = current ? ["testing update", "positive probe", "negative probe"][current.i % 3] : "waiting";
+  const label = sealed ? (history.at(-1)?.leader?.eligible ? "Selection frozen" : "Selection failed") :
+    current?.i === 0 ? "Testing midpoint" : current ? `Step ${current.step} · ${stage}` : history.length ? "Selecting" : "Waiting for training";
+  write("rollouts", `${label} · ${history.at(-1)?.step ?? 0}/${iterations} steps · ${towns} development runs`);
+  write("search-note", "Each step shows the best settings so far against Utility on development towns. Lower probe loss guides the next step. Only independent evidence can qualify the winner.");
+  $("generations").replaceChildren(...history.slice(-8).map(({ step, leader, plus, minus, skipped }) => {
+    const card = html("div", {}, html("b", {}, `${step ? `Step ${step}` : "Start"} · ${leader ? `Trial ${leader.i + 1}` : "No valid fit"}`));
+    if (step) card.append(html("span", {}, skipped ? "Skipped: incomplete probe pair" : `Probe loss + ${fmt(plus, 3)} / − ${fmt(minus, 3)}`));
+    if (leader) {
+      const { values, fitness, eligible } = leader;
+      card.append(html("span", {}, Object.entries(values).map(([key, value]) => `${key} ${value.toPrecision(3)}`).join(" · ")),
+        html("span", {}, `${metricName(goal.metric)}: ${signed(fitness.primary[0] * scale(goal.metric))} ${unit(goal.metric)} toward goal`),
+        html("span", {}, `${fitness.met}/${design.primary.length} goals met · ${fitness.missed} guardrail misses`),
+        html("span", {}, eligible ? "Eligible for selection" : "Not eligible for selection"));
+    }
+    return card;
+  }));
+}
+
 function evolution(result, design) {
   if (!result) return;
   $("evolution").hidden = false;
@@ -520,7 +546,17 @@ function renderSummary(s, { simDone, runsDone, qualifiedDone, simulating, comple
     items.push(box);
   };
 
-  if (!runsDone) {
+  const stopped = s.campaign && !qualifiedDone && s.phases.find(p => !p.passed && ["validate", "baselines", "train", "tune"].includes(p.operation));
+  if (stopped) {
+    card.className = "card summary-card tone-warn";
+    badge.className = "pill warn";
+    write("summary-badge", "Campaign stopped");
+    write("summary-title", "No eligible selection. The independent test remains sealed.");
+    item("Development gate", stopped.operation, "warn", "Campaign stopped", "A failed development gate cannot be bypassed.", stopped.reasons.join("; "));
+    write("cta-title", "Review the development evidence");
+    write("cta-body", "Use a fresh experiment and seeds for a revised design.");
+    actions.push(copyBtn("Copy study ID", s.id, "Experiment ID", "Copies the registered experiment identifier."));
+  } else if (!runsDone) {
     card.className = "card summary-card tone-info";
     badge.className = "pill live";
     write("summary-badge", simulating ? `Simulating ${completedRuns}/${totalRuns}` : `Running · ${nextStep}`);
@@ -528,15 +564,18 @@ function renderSummary(s, { simDone, runsDone, qualifiedDone, simulating, comple
     write("summary-title", simulating ?
       `Simulation in progress: running town ${Math.min(completedRuns + 1, totalRuns)} of ${totalRuns}.` :
       `Experiment in progress: currently on step "${nextStep}".`);
+    const search = s.campaign;
     item("1 · Run status", "In progress", "info", "Active background run", "Wait for all 13 pipeline steps to finish before interpreting final pass/fail gates.",
       simulating ? `${completedRuns} of ${totalRuns} matched town runs have finished. The city viewer below updates live as simulated hours advance.` :
+      search && !search.sealed ? `SPSA + Adam: ${search.history.at(-1)?.step ?? 0} of ${search.iterations} steps complete. ${search.towns} development runs so far. The independent test remains sealed.` :
       "Offline preparation and model fitting run before the paired town simulations start.");
     item("2 · Study type", `${s.kind}`, "", "Exploratory vs confirmatory", "Exploratory studies search cheaply on few seeds; confirmatory studies verify one frozen candidate on full-power unseen seeds.",
       s.kind === "exploratory" ? `This ${d.seeds}-seed exploratory pilot (~${powerPct}% statistical power) searches ideas fast; qualifying a model always requires a later ${reqSeeds}-seed confirmatory study.` :
       `This confirmatory study tests one frozen hypothesis across ${d.seeds} seeds.`);
     write("cta-title", "No action needed while runs complete");
     write("cta-body", "Keep this tab open to watch training, evolution, and paired town simulations finish, or resume via CLI if no runner is active.");
-    actions.push(copyBtn("Copy qualify command", `node scripts/policy.mjs qualify ${s.id}`, "Run remaining steps", "Executes any remaining pipeline steps up to qualification."));
+    const command = s.campaign ? "campaign" : "qualify";
+    actions.push(copyBtn(`Copy ${command} command`, `node scripts/policy.mjs ${command} ${s.id}`, "Run remaining steps", "Executes any remaining pipeline steps up to qualification."));
   } else if (s.state === "Qualified" || s.qualification?.passed) {
     card.className = "card summary-card tone-ok";
     badge.className = "pill accent";
@@ -622,6 +661,7 @@ function renderSummary(s, { simDone, runsDone, qualifiedDone, simulating, comple
       "To pass Paired Towns, the entire 95% confidence interval must beat Utility and simpler baselines while keeping bug escapes, task diversity, and workload balance within safety margins.",
       perfParts.join(" "));
 
+    const templateFlag = s.campaign ? "--campaign" : "--evolve";
     if (pilotBlocked && !s.outcome?.passed) {
       const fixHint = guardFails.length ?
         `tighten safety preferences so ${metricName(guardFails[0].metric).toLowerCase()} stays within ${fmt(guardFails[0].margin, 2)}` :
@@ -629,20 +669,20 @@ function renderSummary(s, { simDone, runsDone, qualifiedDone, simulating, comple
       write("cta-title", `Recommended next step: refine the pilot before running a ${reqSeeds}-seed confirmatory study`);
       write("cta-body", `Adjust NPC preferences or training epochs (for example, ${fixHint}) in a new exploratory pilot. Once a pilot clears speed and safety, register a "confirmatory" manifest citing prior "${s.id.slice(0, 12)}…" with ${reqSeeds} fresh seeds.`);
       actions.push(
-        copyBtn("Copy new pilot command", "node scripts/policy.mjs experiment template next-pilot --evolve", "Create next exploratory pilot", "Generates a fresh preregistered exploratory manifest with evolutionary NPC preference search enabled.", true),
+        copyBtn("Copy new pilot command", `node scripts/policy.mjs experiment template next-pilot ${templateFlag}`, "Create next exploratory pilot", "Generates an exploratory template. Use a fresh seed prefix and review the design before registration.", true),
         copyBtn("Copy prior study ID", s.id, "Copy this pilot's ID", "Use this ID in the \"prior\" field when registering a follow-up confirmatory manifest."));
     } else if (pilotBlocked && s.outcome?.passed) {
       write("cta-title", `Recommended next step: promote this design to a ${reqSeeds}-seed confirmatory study`);
       write("cta-body", `Create a new manifest with "kind": "confirmatory", "prior": "${s.id.slice(0, 12)}…", and ${reqSeeds} fresh simulation seeds, then run and qualify it.`);
       actions.push(
-        copyBtn("Copy confirmatory template command", "node scripts/policy.mjs experiment template confirm-npc --evolve", "Create confirmatory manifest", "Generates a template manifest to switch to kind='confirmatory' with 45 fresh simulation seeds.", true),
+        copyBtn("Copy confirmatory template command", `node scripts/policy.mjs experiment template confirm-npc ${templateFlag}`, "Create confirmatory manifest", "Set kind to confirmatory, cite the prior study and budget the required independent simulation seeds before registration.", true),
         copyBtn("Copy prior study ID", s.id, "Copy pilot ID for \"prior\"", "Confirmatory manifests cite their exploratory pilot ID in the \"prior\" field."));
     } else {
       write("cta-title", "Recommended next step: retire exposed confirmatory seeds and iterate in a fresh pilot");
       write("cta-body", "Confirmatory test seeds cannot be reused once inspected. Retire this study and explore model changes in a new exploratory pilot.");
       actions.push(
         copyBtn("Copy retire command", `node scripts/policy.mjs retire ${s.id} --reason "Did not pass qualification"`, "Retire exposed study", "Marks exposed confirmatory seeds retired so future studies use fresh seeds.", true),
-        copyBtn("Copy new pilot command", "node scripts/policy.mjs experiment template next-pilot --evolve", "Start fresh pilot", "Creates a new exploratory pilot template for iteration."));
+        copyBtn("Copy new pilot command", `node scripts/policy.mjs experiment template next-pilot ${templateFlag}`, "Start fresh pilot", "Creates a new exploratory pilot template for iteration."));
     }
   }
   $("summary-items").replaceChildren(...items);
@@ -706,7 +746,7 @@ async function poll() {
     const s = JSON.parse(raw), d = s.design;
     const phaseMap = new Map(s.phases.map(p => [p.operation, p]));
     const fatalStop = ["validate", "baselines", "train"].some(op => phaseMap.get(op)?.passed === false) ||
-      (s.kind === "confirmatory" && phaseMap.get("tune")?.passed === false);
+      ((s.kind === "confirmatory" || s.campaign) && phaseMap.get("tune")?.passed === false);
     const simDone = Boolean(s.outcome);
     const qualifiedDone = Boolean(s.qualification) || ["Qualified", "Retired", "Quarantined"].includes(s.state);
     const runsDone = qualifiedDone || phaseMap.has("benchmark") || fatalStop;
@@ -720,11 +760,11 @@ async function poll() {
       const objective = s.live?.objectives?.[0] ?? { ...d.primary[0], pairs: [] };
       const sealedPrimary = s.outcome?.comparisons.find(r => r.kind === "primary" && r.baseline === "utility");
 
-      $("connection").className = `pill ${runsDone ? "done accent" : "live"}`;
-      $("connection").lastElementChild.textContent = qualifiedDone ? "✓ Simulation complete" : runsDone ? "✓ Runs complete" :
+      $("connection").className = `pill ${fatalStop ? "warn" : runsDone ? "done accent" : "live"}`;
+      $("connection").lastElementChild.textContent = fatalStop ? "Stopped" : qualifiedDone ? "✓ Simulation complete" : runsDone ? "✓ Runs complete" :
         simulating ? `Simulating · ${completedRuns}/${totalRuns}` : `Running · ${nextStep}`;
-      setTip($("connection"), runsDone ? "All runs finished" : "Active study runner",
-        runsDone ? `Every scheduled simulation and check has finished (${completedRuns}/${totalRuns} town runs). Nothing is running in the background.` :
+      setTip($("connection"), fatalStop ? "Stopped" : runsDone ? "All runs finished" : "Active study runner",
+        fatalStop ? "An earlier gate blocked the independent evaluation." : runsDone ? `Every scheduled simulation and check has finished (${completedRuns}/${totalRuns} town runs). Nothing is running in the background.` :
         `Study is actively running (${simulating ? `${completedRuns} of ${totalRuns} town runs finished` : `step: ${nextStep}`}). Page refreshes every second.`);
 
       $("kind").className = `pill ${s.kind === "confirmatory" ? "info" : ""}`;
@@ -762,7 +802,8 @@ async function poll() {
       renderSummary(s, { simDone, runsDone, qualifiedDone, simulating, completedRuns, totalRuns, nextStep, sealedPrimary });
       arms(s.live, d, simDone);
       fitting(s.fit);
-      evolution(s.evolution, d);
+      if (s.campaign) campaign(s.campaign, d);
+      else evolution(s.evolution, d);
 
       write("metric-name", `${metricName(objective.metric)} · candidate − utility`);
       setTip($("metric-name"), metricName(objective.metric), METRIC_TIPS[objective.metric] ?? "Primary preregistered outcome metric.");

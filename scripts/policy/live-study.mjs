@@ -9,6 +9,7 @@ import { samplePlan } from "./design.mjs";
 const live = (root, id) => join(root, `live-${id}.json`);
 const fitting = (root, id) => join(root, `live-${id}-fit.json`);
 const evolving = (root, id) => join(root, `live-${id}-evolution.json`);
+const campaign = (root, id) => join(root, `live-${id}-campaign.json`);
 const town = (root, id) => join(root, `live-${id}-town.json`);
 const key = row => JSON.stringify([row.seed, row.family, row.population]);
 const TOWN_INTERVAL_MS = 900;
@@ -37,6 +38,10 @@ export function studyProgress(root, id, objectives, now = () => performance.now(
   const pending = new Map();
   let lastTown = -Infinity, lastFit = -Infinity;
   return step => {
+    if (step.type === "campaign") {
+      publish(campaign(root, id), { history: step.history, towns: step.towns, current: step.current });
+      return;
+    }
     if (step.type === "generation") {
       publish(evolving(root, id), { generations: step.generations, towns: step.towns });
       return;
@@ -128,6 +133,11 @@ export function snapshot(store, id, root) {
       alpha: d.thresholds.alpha, power: d.thresholds.power, plan: samplePlan(d) },
     live: progress && { ...progress, objectives: sealed ? sealedPairs(simulation, d.primary) : progress.objectives },
     fit: studyFit(study, root),
+    campaign: d.training.search !== "spsa" ? null : {
+      iterations: (d.training.configurations - 1) / 3, sealed: !!tuning,
+      ...(tuning ? { history: tuning.campaign?.history ?? [], towns: tuning.cost?.towns ?? 0, current: null } :
+        readOptional(campaign(root, id)) ?? { history: [], towns: 0, current: null }),
+    },
     evolution: !d.training.evolution ? null : tuning ? { generations: tuning.evolution?.generations ?? [], towns: tuning.cost?.towns ?? 0 } :
       readOptional(evolving(root, id)) ?? { generations: [], towns: 0 },
     prediction: evaluation && { passed: evaluation.passed, score: evaluation.metrics?.alternatives?.top1 ?? null, n: evaluation.metrics?.alternatives?.n ?? null,
