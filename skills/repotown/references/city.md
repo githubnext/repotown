@@ -484,32 +484,8 @@ Clover can use bulleted and numbered lists and inline GitHub Octicons such
 as `:smile:`, `:issue-opened:` and `:git-pull-request:`. Other markup and
 unknown icon names stay as plain text.
 
-Type `/help` for examples, `/controls` for keyboard shortcuts or `/skills`
-to list enabled Copilot SDK commands and additional local skills. Without
-arguments these commands reply in the browser, even while Clover is
-thinking. They send nothing to Copilot and use no credits. Adding text,
-such as `/help with failing checks`, asks Clover
-through Fusion instead.
-
-`/list` shows the residents in town. Like Minecraft, commands have a minimum
-permission level. NPCs are regular players (level 0): assigned chat templates
-can run `/list`, `/help`, `/controls` and `/skills` locally. Commands that
-change the world require operator level 2 or higher. Only the local player
-has operator privileges (level 4). In a local production simulation, use
-`/weather clear`, `/weather rain` or `/weather storm` to override the weather
-and `/weather auto` to return control to the simulation. NPC commands never
-reach Copilot, local model downloads or checkout skills.
-
-Use `/levels` or `/levels agent-` to browse campaign goals and prerequisites.
-Use `/level` for your current attempt or `/level agent-context` to see a
-specific brief, TownByte revision names, review criteria and practice path.
-These commands run locally without a model and never start or complete work.
-
-`/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)
-enabled by default. Add `--copilot-sdk-research` alongside `--copilot-sdk`
-to enable the SDK's built-in `/research` command.
-Clover handles them with her existing read-only tools, without web browsing,
-subagents or file writes. Other SDK commands and aliases are unavailable.
+For local slash command usage, permission levels and enabled Copilot SDK
+commands, see the [Clover chat command reference](chat-command.md).
 
 - `/review PR #42` looks for regressions and missing tests in a PR or commit.
 - `/plan Fix the empty config crash` proposes a plan for your approval.

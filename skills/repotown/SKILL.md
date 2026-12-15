@@ -12,6 +12,8 @@ Use Node.js 24+. Choose the path that matches the work:
   Use the deck's runtime, not the downloader below.
 - **Run or embed a released game:** use the [runtime guide](references/runtime.md)
   and the downloader below.
+- **Use Clover chat commands:** see the
+  [chat command reference](references/chat-command.md) for local commands and permissions.
 - **Design a level or campaign:** follow the [level design recipe](references/design.md#design-a-campaign-level).
   Author `campaign.levels` in `src/engine/levels.contributes.json`, not JavaScript.
   Use [TownByte](references/townbyte-spec.md) to let players try an agent's
