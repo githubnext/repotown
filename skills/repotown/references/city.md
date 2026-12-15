@@ -1293,7 +1293,13 @@ and one additional batched GraphQL read per poll for parent issues and up to
 doesn't expose these fields, the other links remain available. Description
 scanning stops at 100 distinct references per item.
 
-Choose **Layers** in the camera toolbar to trace these connections along
+The normal town view shows faint, stationary arrows from a parent issue
+to its sub-issues, an issue to its closing PRs, and a work item to its
+runs or agents. An issue filed about a building also gets an arrow from
+that building. Each arrow connects two distinct tiles directly; follow
+successive arrows to trace a longer chain. No selection is needed.
+
+Choose **Layers** in the camera toolbar to replace these hints with routes along
 town streets. Turn on any combination of closing PRs, blockers, parent
 issues, mentions, and runs and agents. Buildings and terrain turn grey
 and floating status icons use muted colours while any connection layer

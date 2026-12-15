@@ -1882,6 +1882,26 @@ cityTest("work dialogs show state, branch direction and safe descriptions across
   })()`), ["Draft", true, "Mona", "run", "<img src=x>", true, true, "Closed as not planned", true, "Original"]);
 });
 
+cityTest("parent links appear without interaction, yield to explicit layers and follow updates", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(`(async () => {
+    const v = town.viewer;
+    const show = async linked => {
+      v.update({ name: "demo/repo", issues: [{ id: "parent" },
+        { id: "child", related: linked ? [{ relation: "parent", ref: "parent" }] : [] }] });
+      await frames2();
+      return v.snapshot();
+    };
+    const plain = await show(false), linked = await show(true);
+    const layer = v.el.querySelector('[data-layer="repotown.hud:layers.closes"]');
+    const automatic = !v.selected && !layer.checked && linked !== plain;
+    layer.click(); await frames2();
+    const manual = v.snapshot(), hidden = manual === await show(false);
+    await show(true);
+    layer.click(); await frames2();
+    return [automatic, hidden, v.snapshot() === linked, await show(false) === plain];
+  })()`), [true, true, true, true]);
+});
+
 cityTest("city layers draw independent street circuits and track extensions and town updates", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(`(async () => {
     const v = town.viewer, panel = v.el.querySelector(".ccity-layers"), canvas = v.el.querySelector(".ccity-labels");

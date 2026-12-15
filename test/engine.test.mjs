@@ -11,7 +11,7 @@ import * as Q from "../src/engine/query.js";
 import { execute } from "../src/engine/ghql.js";
 import { createCityDatabase, TABLES } from "../src/engine/minimap.js";
 import { STRUCTURES } from "../src/engine/render/buildings.js";
-import { buildLayer, drawSignals } from "../src/engine/render/layers.js";
+import { buildLayer, descendantLinks, drawSignals } from "../src/engine/render/layers.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 
 const state = (extra = {}) => ({
@@ -1510,6 +1510,25 @@ test("players build on free lots in any district: lotAt finds them, and new issu
   assert.deepEqual([world.plan.lots.get(there).bx, world.plan.lots.get(there).bz, world.plan.lots.get(there).slot], [beside.bx, beside.bz, beside.slot], "so is a lot in another district");
   assert.deepEqual([world.plan.lots.get(factory).bx, world.plan.lots.get(factory).bz, world.plan.lots.get(factory).slot], [pulls.bx, pulls.bz, pullSlot]);
   assert.equal(world.plan.blocks.get(L.keyOf(pulls.bx, pulls.bz)).kind, "pull");
+});
+
+test("ambient links follow direct work descendants once, not mentions, blockers or missing lots", () => {
+  const model = C.normalize({
+    issues: [
+      { id: "epic", number: 1, related: [{ relation: "subIssue", ref: "#2" }] },
+      { id: "task", number: 2, related: [{ relation: "parent", ref: "epic" }, { relation: "subIssue", ref: "#99" }] },
+      { id: "other", body: "See #1", related: [{ relation: "blocks", ref: "task" }] },
+    ],
+    pulls: [{ id: "fix", closes: "task" }],
+    runs: [{ id: "ci", for: "fix" }],
+    agents: [{ id: "agent", engine: "copilot", for: "task" }],
+    flows: [{ from: "epic", to: "branch", label: "about" }, { from: "other", to: "branch" }],
+  });
+  const plan = L.layout(model);
+  const pairs = () => descendantLinks(model, plan).map(({ from, to }) => `${from}>${to}`).sort();
+  assert.deepEqual(pairs(), ["branch>epic", "epic>task", "fix>ci", "task>agent", "task>fix"]);
+  plan.lots.delete("task");
+  assert.deepEqual(pairs(), ["branch>epic", "fix>ci"]);
 });
 
 test("circuit dots use the line colour at half opacity in the blended pass", () => {
