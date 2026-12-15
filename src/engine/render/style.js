@@ -60,6 +60,36 @@ const CSS = `
 .ccity-dashboard :is(button,select,input):focus-visible{outline:2px solid var(--_cc-accent);outline-offset:2px}
 .ccity-dashboard>[role=status]{order:9;margin:0;padding:4px 2px 0;color:var(--_cc-muted);font:10px var(--mono,monospace)}
 .ccity-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ccity-project{--_cc-inset:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));background:var(--_cc-bg);padding:6px 8px 8px;overflow:hidden}
+.ccity-project:not([data-collapsed]){width:min(760px,calc(100% - 20px));max-height:min(404px,calc(100% - var(--_cc-dock-top,10px) - var(--_cc-dock-bottom,10px)))}
+.ccity-project:has(.ccity-project-columns>section:only-child){max-width:260px}
+.ccity-project:has(.ccity-project-columns>section:nth-child(2):last-child){max-width:510px}
+.ccity-project .ccity-dashboard-toggle{font:700 15px/1.4 var(--display,var(--sans,system-ui));color:var(--_cc-fg);letter-spacing:normal;text-transform:none}
+.ccity-project-tools{display:flex;gap:4px}
+.ccity-project-tools:empty,.ccity-project[data-collapsed] .ccity-project-tools,.ccity-project>[role=status]:empty{display:none}
+.ccity .ccity-project-tools button:not([hidden]){display:grid;place-items:center;padding:4px;min-width:26px;min-height:26px;border-radius:6px}
+.ccity .ccity-project-tools button:disabled{color:var(--_cc-muted);cursor:default;box-shadow:none;background:none}
+.ccity-project-tools button:first-child svg{transform:rotate(180deg)}
+.ccity-project .ccity-project-columns{display:flex;flex:0 1 auto;min-height:0;overflow:auto;gap:8px;scrollbar-width:thin;scroll-snap-type:x proximity;overscroll-behavior:contain}
+.ccity-project-columns section{display:flex;flex:1 0 min(242px,100%);flex-direction:column;min-width:0;background:var(--_cc-inset);border:1px solid var(--_cc-line);border-radius:8px;scroll-snap-align:start}
+.ccity-project-columns section[data-drop]{outline:2px solid var(--_cc-accent);outline-offset:-2px;background:color-mix(in srgb,var(--_cc-accent) 12%,var(--_cc-bg))}
+.ccity-project-columns h3{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere;padding:6px 8px 0;font-size:12px;font-weight:600}
+.ccity-project-columns svg{flex:none;width:14px;height:14px}
+.ccity-project-columns h3 svg{color:var(--_cc-muted)}
+.ccity-project-count{padding:0 6px;border-radius:2em;font:600 11px/16px var(--sans,system-ui);background:color-mix(in srgb,var(--_cc-fg) 10%,var(--_cc-bg))}
+.ccity-project-columns ul{list-style:none;overflow:auto;scrollbar-width:thin;margin:0;padding:5px}
+.ccity-project-columns ul:empty::before{content:"No items";display:block;color:var(--_cc-muted);text-align:center;padding:5px 0;border:1px dashed var(--_cc-line);border-radius:6px}
+.ccity-project-columns li{display:flex;align-items:center;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px;padding:1px 2px}
+.ccity-project-columns li+li{margin-top:3px}
+.ccity-project-columns li[draggable=true]{cursor:grab}
+.ccity-project-columns li:hover,.ccity-project-columns li:focus-within{border-color:var(--_cc-accent)}
+.ccity-project-columns li button{display:flex;align-items:center;gap:5px;flex:1;min-width:0;min-height:24px;padding:0 4px;border:0;border-radius:4px;white-space:nowrap;font:600 12px/1.4 var(--sans,system-ui);background:none}
+.ccity-project-columns li :is(small,span){overflow:hidden;text-overflow:ellipsis}
+.ccity-project-columns small{flex:none;max-width:30%;color:var(--_cc-muted);font:11px var(--mono,monospace)}
+.ccity-project-columns select{appearance:none;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:none;color:var(--_cc-muted);font:700 16px/1 system-ui;text-align:center;cursor:pointer}
+.ccity-project-columns select:hover{color:var(--_cc-fg);background:var(--_cc-inset)}
+.ccity-project-columns option{font:12px var(--sans,system-ui);color:var(--_cc-fg);background:var(--_cc-bg)}
+.ccity-project-columns li button:hover{background:none;box-shadow:none;text-decoration:underline}
 .ccity-dashboard-card{grid-column:span 2;min-width:0;overflow:auto;padding:8px 10px;background:color-mix(in srgb,var(--_cc-bg) 72%,transparent);border:1px solid var(--_cc-line);border-radius:8px}
 .ccity-dashboard-card[data-kind=stat]{grid-column:span 1}
 .ccity-dashboard-card>h3{font:600 12px/1.35 var(--sans,system-ui,sans-serif)}

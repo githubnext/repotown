@@ -528,7 +528,11 @@ grant additional tools or permissions.
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
-In the bundled Creative town, choose **Dashboards** to open **Town pulse**
+In the bundled Creative town, choose **Project** to open the
+[issue board](contributes.md#project-boards). Drag a row from **Needs triage**
+to a default label such as **Bug**, or use its **⋯** menu. Open the issue
+to see its labels. Closing it moves the row to **Closed**.
+Choose **Pulse** next to **Project** to open the dashboard
 beside the map. It tracks open issues and pull requests (including drafts)
 over simulation time and shows checks and reviews for the five newest open
 pull requests. Try closing an issue and watch the count and trend change.

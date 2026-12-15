@@ -329,13 +329,14 @@ function view(container, input, options = {}, surface = {}) {
       announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the issues district.`);
       if (issue) options.onIssue?.(issue);
     },
-    onEdit: (id, issue, changed) => {
-      sync(); sound?.ui("issue", { id });
-      announceText(`Saved ${issue?.ref || issue?.label || id}${live ? " on GitHub" : ""}.`);
-      if (issue) options.onIssueEdit?.(issue, changed);
-    },
+    onEdit: issueEdited,
     onClose: id => { navigate("closeIssue", id); schedule(); },
   }) : null;
+  function issueEdited(id, issue, changed) {
+    sync(); sound?.ui("issue", { id });
+    announceText(`Saved ${issue?.ref || issue?.label || id}${live ? " on GitHub" : ""}.`);
+    if (issue) options.onIssueEdit?.(issue, changed);
+  }
   // ----- for real: writes change the real repository, so the first one in a tab asks for confirmation -----
   const realHead = h("h2", { id: `repotown-city-real-${tooltipId}` }, "It's for real!");
   const realText = h("p", {});
@@ -405,7 +406,7 @@ function view(container, input, options = {}, surface = {}) {
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
   const daylight = h("span", { class: "ccity-chip ccity-daylight" });
   const foot = h("div", { class: "ccity-foot" }, daylight);
-  const dashboardDock = h("div", { class: "ccity-dashboard-dock", role: "group", "aria-label": "Dashboards" });
+  const dashboardDock = h("div", { class: "ccity-dashboard-dock", role: "group", "aria-label": "Dashboards and projects" });
   foot.append(dashboardDock);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
@@ -3271,6 +3272,8 @@ function view(container, input, options = {}, surface = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
+    projectsChanged: projects => dashboardView.setProjects(projects),
+    projectStatus: id => dashboardView.projectStatus(id),
     tooltipsChanged(widgets) {
       tooltipWidgets = widgets;
       if (tooltipTarget) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
@@ -3292,6 +3295,15 @@ function view(container, input, options = {}, surface = {}) {
     tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
+    projectHost: {
+      model: () => model, database: () => database(hud.attentionRules), sync, icon: pickIcon, octicon,
+      inspect: id => openDialog(select(id, true)),
+      canEdit: () => editingIssues && localActions(),
+      editLabels(id, labels) {
+        const changed = world.editIssue(id, { labels }, "You");
+        if (changed.length) issueEdited(id, world.model.byId.get(id), changed);
+      },
+    },
     dialogId: `repotown-city-dashboard-${tooltipId}`, request: hud.analytics, beforeSnapshot: feedAnalytics });
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
@@ -3419,7 +3431,7 @@ function view(container, input, options = {}, surface = {}) {
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
     if (menuLot && !lotAt(plan, menuLot.x, menuLot.z)) closeBuild(false);
-    rebuildDistricts(); staticDirty = true; refreshHud(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); chat?.refresh(); schedule();
+    rebuildDistricts(); staticDirty = true; refreshHud(); dashboardView.refreshProject(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); chat?.refresh(); schedule();
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));

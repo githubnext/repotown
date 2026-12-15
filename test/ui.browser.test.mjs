@@ -3,6 +3,69 @@ import { readFile } from "node:fs/promises";
 import { commandCandidates } from "../src/engine/commands.js";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("project queries follow issues and PRs, guard moves and survive failed reloads", async ({ evaluate }) => {
+  const result = await evaluate(({ town, RepoTown, document }) => {
+    const v = town.viewer;
+    const data = { name: "sample/test", issues: [
+      { id: "clock", title: "Fix the clock", labels: ["area", "Ready", "waiting"] },
+      { id: "bell", title: "Ring the bell", assignee: "mona" },
+    ], pulls: [{ id: "patch", title: "Repair", state: "draft" }] };
+    v.update(data);
+    const manifest = { version: 1, id: "demo", contributes: [{ id: "work", point: "projects", view: {
+      title: "Work", dock: "left", columns: [
+        { id: "todo", title: "To do", label: null },
+        { id: "ready", title: "Ready", label: "ready" },
+        { id: "waiting", title: "Waiting", label: "waiting", accept: "SELECT id FROM issues WHERE assignee = 'mona'" },
+        { id: "review", title: "Review", query: "SELECT id FROM pulls WHERE state = 'open'" },
+        { id: "done", title: "Done", query: "SELECT id FROM issues WHERE state = 'closed' UNION SELECT id FROM pulls WHERE state = 'merged'" },
+      ],
+    } }] };
+    const handle = v.ui.install(manifest);
+    const button = () => v.el.querySelector('[data-project="demo:work"]');
+    button().click();
+    const board = v.el.querySelector(".ccity-project");
+    const card = id => board.querySelector(`[data-card="${id}"]`);
+    const locationOf = id => card(id)?.closest("section").dataset.column ?? null;
+    const choices = id => [...card(id).querySelectorAll("option")].map(option => option.value).filter(Boolean);
+    const move = (id, target) => {
+      const select = card(id).querySelector("select");
+      select.value = target;
+      select.dispatchEvent(new Event("change"));
+    };
+    const initial = [board.dataset.side, locationOf("clock"), locationOf("patch"), choices("clock"), choices("bell")];
+    move("clock", "todo");
+    move("bell", "waiting");
+    const labels = ["clock", "bell"].map(id => v.model.byId.get(id).labels);
+    v.world.editIssue("bell", { state: "closed" });
+    v.sync();
+    const closed = [locationOf("bell"), choices("bell"), v.model.byId.get("bell").labels];
+    v.update({ ...data, pulls: [{ ...data.pulls[0], state: "open" }] });
+    const review = [locationOf("patch"), choices("patch")];
+    const invalid = structuredClone(manifest);
+    invalid.contributes[0].view.columns[3].query = "DELETE FROM pulls";
+    let rejected = false;
+    try { handle.reload(invalid); } catch (error) { rejected = error.message.includes(".query:"); }
+    const retained = rejected && board.open && locationOf("patch") === "review";
+    manifest.contributes[0].view.title = "Revised";
+    handle.reload(manifest);
+    const revised = board.querySelector("h2").textContent;
+    handle.dispose();
+    const removed = !button() && !board.open && !new URL(location.href).searchParams.has("project");
+    const box = document.body.appendChild(document.createElement("div"));
+    const read = RepoTown.view(box, data, { renderer: "none", issues: false, extensions: [manifest] });
+    try {
+      box.querySelector("[data-project]").click();
+      const passive = !!box.querySelector("[data-card]") && !box.querySelector(".ccity-project select,[data-card][draggable=true]");
+      return { initial, labels, closed, review, retained, revised, removed, passive };
+    } finally { read.destroy(); box.remove(); }
+  });
+  assert.deepEqual(result, {
+    initial: ["left", "ready", null, ["todo"], ["ready", "waiting"]],
+    labels: [["area"], ["waiting"]], closed: ["done", [], ["waiting"]], review: ["review", []],
+    retained: true, revised: "Revised", removed: true, passive: true,
+  });
+});
+
 cityTest("UI worker evaluates analytics requests off the main thread", async ({ evaluate }) => {
   const result = await evaluate(async ({ Worker }) => {
     const worker = new Worker("/engine/modules/ui/worker.js", { type: "module" });

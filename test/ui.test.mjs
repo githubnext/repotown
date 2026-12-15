@@ -13,6 +13,24 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("projects reject ambiguous columns and queries that cannot identify cards", () => {
+  const check = (...columns) => validate(manifest({ id: "board", point: "projects", view: { title: "Work", columns } }), new Set());
+  const inbox = { id: "inbox", title: "Inbox", label: null };
+  const work = { id: "work", title: "In progress", label: "working" };
+  const done = { id: "done", title: "Done", query: "SELECT id FROM issues WHERE state = 'closed'" };
+  check(inbox, { ...work, accept: "SELECT id FROM issues WHERE assignee = 'mona'" }, done);
+  assert.throws(() => check(inbox, { ...work, id: "inbox" }), /duplicate column/);
+  assert.throws(() => check(work, { ...inbox, label: "Working" }), /duplicate project label/);
+  assert.throws(() => check(inbox, { ...work, label: null }), /duplicate project label/);
+  assert.throws(() => check({ ...done, label: "done" }), /exactly one/);
+  assert.throws(() => check({ ...done, accept: done.query }), /requires label/);
+  assert.throws(() => check({ ...work, accept: "SELECT id FROM pulls" }), /\.accept:.*unknown table/);
+  for (const query of ["DELETE FROM issues", "SELECT id FROM people", "SELECT COUNT(*) AS id FROM issues",
+    "SELECT id FROM issues UNION SELECT closes AS id FROM pulls"]) {
+    assert.throws(() => check({ ...done, query }), /columns\[0\]\.query:/);
+  }
+});
+
 test("city.tiles rejects malformed or unbounded WebGL batches before activation", () => {
   const vertices = [0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0, 0.5, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0];
   const draw = { mode: "LINES", vertices };

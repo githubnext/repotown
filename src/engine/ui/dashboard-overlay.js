@@ -1,26 +1,31 @@
+import { projectBoard } from "./project.js";
+
 const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"]];
 
-// Presentation only: query results, formatting and chart coordinates come from the worker.
-// Dashboards dock beside the town as a compact non-modal column, like the minimap, so the town stays interactive.
-export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot }) {
+// Dashboards and projects share one non-modal dock. Dashboard snapshots come
+// from the worker; project cards track the viewer's editable model.
+export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null }) {
   const win = doc.defaultView;
   const buttons = new Map();
+  let projects = new Map(), board = null;
   // The title is the collapse toggle, with the same disclosure marker as the minimap's summary.
   const title = h("span", { id: `${dialogId}-title` });
   const filters = h("div", { class: "ccity-dashboard-filters" });
   const status = h("p", { role: "status", "aria-live": "polite" });
   const panels = h("div", { class: "ccity-dashboard-grid" });
+  const tools = h("div", { class: "ccity-project-tools" });
   const toggle = h("button", { type: "button", class: "ccity-dashboard-toggle", "data-control": "dashboards.toggle", "aria-expanded": "true", title: "Collapse dashboard" },
     h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), title);
   const dialog = h("dialog", { id: dialogId, class: "ccity-dashboard", "aria-labelledby": title.id, "data-side": "right" },
-    h("header", {}, h("h2", {}, toggle)),
+    h("header", {}, h("h2", {}, toggle), tools),
     filters, status, panels);
   map.append(dialog);
   let selected = "", definition = null, renderedKey = "", serial = 0, listSerial = 0, running = false, dirty = false, destroyed = false;
   let previousFocus = null, restorePending = true, refreshController = null;
   let collapsed = false, side = "right", lastSnapshot = null;
   const url = new URL(win.location.href);
-  const initialDashboard = url.searchParams.get("dashboard");
+  const initialKind = url.searchParams.has("project") ? "project" : "dashboard";
+  const initialId = url.searchParams.get(initialKind);
   const initialRange = Number(url.searchParams.get("dashboardRange"));
   const initialCollapsed = url.searchParams.has("dashboardCollapsed");
   const resized = typeof win.ResizeObserver === "function" ? new win.ResizeObserver(() => place()) : null;
@@ -37,6 +42,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     for (const rect of overlapping(":scope > .ccity-foot")) bottom = Math.min(bottom, rect.top - 8);
     dialog.style.setProperty("--_cc-dock-top", `${Math.round(top - box.top)}px`);
     dialog.style.setProperty("--_cc-dock-bottom", `${Math.round(Math.max(box.bottom - bottom, 10))}px`);
+    board?.layout();
   }
   function observe() {
     if (!resized) return;
@@ -56,7 +62,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     collapsed = next;
     dialog.toggleAttribute("data-collapsed", collapsed);
     toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.title = collapsed ? "Expand dashboard" : "Collapse dashboard";
+    toggle.title = `${collapsed ? "Expand" : "Collapse"} ${projects.has(selected) ? "project" : "dashboard"}`;
     if (!collapsed) refresh();
     place();
     writeURL(lastSnapshot);
@@ -74,8 +80,10 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     current.searchParams.delete("dashboardRange");
     for (const key of [...current.searchParams.keys()]) if (key.startsWith("dashboardVar.")) current.searchParams.delete(key);
     current.searchParams.delete("dashboardCollapsed");
+    current.searchParams.delete("project");
     if (dialog.open && selected) {
-      current.searchParams.set("dashboard", selected);
+      const kind = projects.has(selected) ? "project" : "dashboard";
+      current.searchParams.set(kind, selected);
       if (collapsed) current.searchParams.set("dashboardCollapsed", "1");
       if (snapshot) {
         if (!snapshot.policy) current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
@@ -217,9 +225,25 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     definition = null;
     renderedKey = "";
     lastSnapshot = null;
-    status.textContent = "Loading dashboard…";
+    board = null;
+    tools.replaceChildren();
     filters.replaceChildren();
     panels.replaceChildren();
+    panels.scrollLeft = 0;
+    const project = projects.get(id);
+    dialog.classList.toggle("ccity-project", !!project);
+    toggle.dataset.control = project ? "projects.toggle" : "dashboards.toggle";
+    panels.className = project ? "ccity-project-columns" : "ccity-dashboard-grid";
+    if (project) {
+      title.textContent = project.title;
+      status.textContent = "";
+      board = projectBoard({ h, panels, tools, status, close: closeDock, ...projectHost }, project);
+      board.refresh();
+      place();
+      return;
+    }
+    place();
+    status.textContent = "Loading dashboard…";
     try {
       let dashboard = await request({ op: "getDashboard", dashboard: id });
       if (!current()) return;
@@ -290,7 +314,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       if (token === serial && dialog.open) status.textContent = error.message;
     }
   }
-  function openDashboard(id, restore = false) {
+  function openDock(id, restore = false) {
     restorePending = false;
     buttons.get(selected)?.setAttribute("aria-pressed", "false");
     selected = id;
@@ -300,8 +324,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     title.textContent = button.lastElementChild.textContent;
     lastSnapshot = null;
     definition = null;
+    board = null;
     dockTo(button.dataset.side);
-    collapse(restore && initialCollapsed);
+    collapse(restore && initialKind === "dashboard" && initialCollapsed);
     present();
     return configure(restore);
   }
@@ -312,60 +337,87 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     resized?.disconnect();
     buttons.get(selected)?.setAttribute("aria-pressed", "false");
     selected = "";
+    if (board) {
+      board = null;
+      panels.replaceChildren();
+      tools.replaceChildren();
+    }
     writeURL();
     previousFocus?.focus({ preventScroll: true });
   }
-  function closeDashboard() {
+  function closeDock() {
     dialog.close();
     dismissed();
+  }
+  function updateButtons(kind, items) {
+    const ids = new Set(items.map(item => item.id));
+    for (const [id, button] of buttons) {
+      if (!button.dataset[kind] || ids.has(id)) continue;
+      button.remove();
+      buttons.delete(id);
+      if (selected === id) closeDock();
+    }
+    for (const { id, name, title, dock } of items) {
+      const nextSide = dock === "left" ? "left" : "right";
+      let button = buttons.get(id);
+      if (!button) {
+        button = h("button", { type: "button", class: "ccity-dashboard-button",
+          "aria-controls": dialog.id, "aria-pressed": "false" },
+        h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), h("span", {}));
+        button.addEventListener("click", () => {
+          if (dialog.open && selected === id) closeDock();
+          else openDock(id);
+        });
+        buttons.set(id, button);
+      }
+      if (!button.dataset[kind] && selected === id) closeDock();
+      delete button.dataset[kind === "project" ? "dashboard" : "project"];
+      button.dataset[kind] = id;
+      button.lastElementChild.textContent = name ?? title;
+      button.dataset.side = nextSide;
+      if (button.parentNode !== buttonDock) {
+        buttonDock.insertBefore(button, kind === "dashboard" ? buttonDock.querySelector("[data-project]") : null);
+      }
+    }
+    buttonDock.parentNode?.insertBefore(buttonDock, buttonDock.parentNode.querySelector(".ccity-minimap"));
+    if (restorePending && kind === initialKind && ids.has(initialId)) openDock(initialId, true);
   }
   async function changed(listToken, token) {
     const { dashboards } = await request({ op: "listDashboards" });
     if (destroyed || listToken !== listSerial) return;
-    const ids = new Set(dashboards.map(item => item.id));
-    for (const [id, button] of buttons) {
-      if (ids.has(id)) continue;
-      button.remove();
-      buttons.delete(id);
-    }
-    for (const { id, name, dock } of dashboards) {
-      const nextSide = dock === "left" ? "left" : "right";
-      let button = buttons.get(id);
-      if (!button) {
-        button = h("button", { type: "button", class: "ccity-dashboard-button", "data-dashboard": id,
-          "aria-controls": dialog.id, "aria-pressed": "false" },
-        h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), h("span", {}));
-        button.addEventListener("click", () => {
-          if (dialog.open && selected === id) closeDashboard();
-          else openDashboard(id);
-        });
-        buttons.set(id, button);
-      }
-      button.lastElementChild.textContent = name;
-      button.dataset.side = nextSide;
-      if (button.parentNode !== buttonDock) buttonDock.append(button);
-    }
-    buttonDock.parentNode?.insertBefore(buttonDock, buttonDock.parentNode.querySelector(".ccity-minimap"));
-    if (restorePending && buttons.has(initialDashboard)) return openDashboard(initialDashboard, true);
-    if (selected && dialog.open) {
+    updateButtons("dashboard", dashboards);
+    if (selected && dialog.open && !board) {
       const button = buttons.get(selected);
-      if (!button) { closeDashboard(); return; }
       dockTo(button.dataset.side);
       if (token === serial) await configure();
     }
   }
-  toggle.addEventListener("click", () => collapse(!collapsed));
+  toggle.addEventListener("click", () => board ? closeDock() : collapse(!collapsed));
+  panels.addEventListener("scroll", () => board?.layout());
   // Non-modal dialogs do not cancel on Escape, so the column closes itself.
   dialog.addEventListener("keydown", event => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
-    closeDashboard();
+    closeDock();
   });
   dialog.addEventListener("close", dismissed);
   return {
     get open() { return dialog.open; },
     contains(node) { return dialog.open && dialog.contains(node); },
+    setProjects(items) {
+      const previous = projects.get(selected);
+      projects = new Map(items.map(project => [project.id, project]));
+      updateButtons("project", items);
+      if (previous && projects.has(selected) && previous !== projects.get(selected)) openDock(selected);
+    },
+    projectStatus(id) {
+      const mounted = projects.has(id);
+      return { mounted, visible: mounted, open: selected === id, enabled: mounted };
+    },
+    refreshProject() {
+      if (board && dialog.open) board.refresh();
+    },
     changed() {
       const listToken = ++listSerial, token = ++serial;
       refreshController?.abort();
@@ -376,7 +428,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     },
     refresh,
     destroy() {
-      if (dialog.open) closeDashboard();
+      if (dialog.open) closeDock();
       destroyed = true;
       serial++;
       refreshController?.abort();

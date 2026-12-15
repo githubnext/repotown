@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { OCTICONS } from "../src/engine/octicons.js";
+import { LABELS } from "../src/engine/issues.js";
 import { safeSlug } from "../src/engine/safe-names.js";
 import { cityTest, onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
@@ -228,7 +229,47 @@ cityTest("the town keeps running after P and while the menu is open", async ({ e
   }
 });
 
-cityTest("Creative's Town pulse shows live work and recent pull requests", async ({ evaluate, navigate }) => {
+cityTest("Creative's Project docks compact single-line issues and moves them with the default labels", async ({ evaluate, navigate }) => {
+  await navigate("?creative&cityTime&project=creative%3Aproject");
+  const result = await evaluate(async ({ town, document }) => {
+    const { viewer: v } = town;
+    const find = selector => v.el.querySelector(selector);
+    for (let i = 0; i < 120 && !find(".ccity-project[open] [data-card]"); i++) await new Promise(requestAnimationFrame);
+    const board = find(".ccity-project");
+    const title = "Long issue title ".repeat(8).trim();
+    const id = v.world.fileIssue({ title, labels: ["area"] });
+    v.sync();
+    const row = () => find(`[data-card="${id}"]`);
+    const text = row().querySelector("button span");
+    const compact = row().offsetHeight <= 32 && text.scrollWidth > text.clientWidth &&
+      text.offsetHeight <= 20 && row().querySelector("button").title.includes(title);
+    const targets = [...row().querySelectorAll("option")].slice(1).map(option => option.textContent.toLowerCase());
+    const dataTransfer = new DataTransfer();
+    row().dispatchEvent(new DragEvent("dragstart", { dataTransfer }));
+    find('[data-column="bug"]').dispatchEvent(new DragEvent("drop", { dataTransfer }));
+    const moved = [row().closest("section").dataset.column, v.model.byId.get(id).labels, document.activeElement === row().querySelector("button")];
+    row().querySelector("button").click();
+    const editing = v.editingIssue();
+    v.closeIssue();
+    const toggle = find('[data-control="projects.toggle"]');
+    toggle.click();
+    v.world.editIssue(id, { state: "closed" });
+    v.sync();
+    const collapsed = !board.open && !new URL(location.href).searchParams.has("project");
+    find("[data-project]").click();
+    const closed = row().closest("section").dataset.column;
+    for (let i = 0; i < 120 && !find("[data-dashboard]"); i++) await new Promise(requestAnimationFrame);
+    find("[data-dashboard]").click();
+    const switched = board.open && !find(".ccity-project") && !new URL(location.href).searchParams.has("project");
+    find("[data-project]").click();
+    board.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return { compact, targets, moved, edited: editing === id, collapsed, closed, switched, dismissed: !board.open };
+  });
+  assert.deepEqual(result, { compact: true, targets: Object.keys(LABELS), moved: ["bug", ["area", "bug"], true],
+    edited: true, collapsed: true, closed: "closed", switched: true, dismissed: true });
+});
+
+cityTest("Creative's Pulse sits beside Project and shows live work and recent pull requests", async ({ evaluate, navigate }) => {
   await navigate("?creative&cityTime");
   const result = await evaluate(async ({ town, RepoTown }) => {
     const { el, world } = town.viewer;
@@ -236,6 +277,8 @@ cityTest("Creative's Town pulse shows live work and recent pull requests", async
     const dialog = el.querySelector(".ccity-dashboard");
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     for (let i = 0; i < 120 && !button(); i++) await frame();
+    const project = button().nextElementSibling;
+    const adjacent = project?.dataset.project === "creative:project" && project.offsetTop === button().offsetTop;
     button().click();
     const snapshot = () => RepoTown.query("town", { what: "dashboardSnapshot", ref: "creative:pulse" });
     RepoTown.advanceTime("town", { game: 3 });
@@ -249,7 +292,7 @@ cityTest("Creative's Town pulse shows live work and recent pull requests", async
     const trend = results.find(r => r.panel === "trend").rows;
     const pulls = world.model.entities.filter(e => e.kind === "pull" && ["open", "draft"].includes(e.state));
     return {
-      opened: dialog.open && dialog.querySelector("h2").textContent,
+      adjacent, opened: dialog.open && dialog.querySelector("h2").textContent,
       updated: count() === String(issues.length - 1),
       history: trend.filter(row => row.series === "Issues").map(row => row.value),
       initial: issues.length,
@@ -258,7 +301,8 @@ cityTest("Creative's Town pulse shows live work and recent pull requests", async
       expected: pulls.sort((a, b) => b.number - a.number).slice(0, 5).map(p => [p.ref, p.checks, p.review]),
     };
   });
-  assert.equal(result.opened, "Town pulse");
+  assert.ok(result.adjacent);
+  assert.equal(result.opened, "Pulse");
   assert.ok(result.updated);
   assert.deepEqual(result.history.slice(-2), [result.initial, result.initial - 1]);
   assert.equal(result.series, 2);

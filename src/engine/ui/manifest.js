@@ -200,7 +200,7 @@ function validateManifest(input, picks) {
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], cityLayers = [], tiles = [], locales = new Map(), settings = new Map();
-  const dashboards = [], metrics = [];
+  const dashboards = [], metrics = [], projects = [];
   let attention, queueCards, projection;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -377,6 +377,27 @@ function validateManifest(input, picks) {
     if (point === "dashboards" || point === "metrics" || point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
         point === "navigation.groups" || point === "lots.actions" || point === "issue.templates") continue;
     const path = `extension.contributes[${index}]`;
+    if (point === "projects") {
+      check(projects.length < 16, `${path}: at most 16 projects per extension`);
+      const keys = new Set(), labels = new Set();
+      const columns = view.columns.map((column, i) => {
+        const at = `${path}.view.columns[${i}]`;
+        check(!keys.has(column.id), `${at}.id: duplicate column ${column.id}`);
+        keys.add(column.id);
+        if ("label" in column) {
+          const label = column.label?.toLowerCase() ?? null;
+          check(!labels.has(label), `${at}.label: duplicate project label`);
+          labels.add(label);
+        }
+        const field = column.query ? "query" : "accept";
+        if (!column[field]) return column;
+        const tables = field === "accept" ? ["issues"] : ["issues", "pulls", "entities"];
+        try { return { ...column, compiled: compile(column[field], { tables, idsOnly: true }) }; }
+        catch (error) { throw new TypeError(`${at}.${field}: ${error.message}`); }
+      });
+      projects.push({ ...view, id: `${manifest.id}:${id}`, columns, labels });
+      continue;
+    }
     if (point === "city.tiles") {
       check(!tiles.some(t => t.kind === view.kind && t.state === view.state && t.ref === view.ref), `${path}.view: duplicate tile selector`);
       tiles.push({ ...compileTile(view, `${path}.view`), extension: manifest.id, id });
@@ -523,5 +544,5 @@ function validateManifest(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics };
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects };
 }

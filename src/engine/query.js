@@ -66,9 +66,9 @@ function literal(v) {
  * Returns { ghql (the ghql document),
  * selects: [{ alias (its root field), table, columns }] }; throws a syntax error naming the offending position.
  * @param {string} source
- * @param {{ tables?: string[], parameters?: Record<string, string | number | boolean | null> }} [options]
+ * @param {{ tables?: string[], parameters?: Record<string, string | number | boolean | null>, idsOnly?: boolean }} [options]
  */
-function compile(source, { tables, parameters = {} } = {}) {
+function compile(source, { tables, parameters = {}, idsOnly = false } = {}) {
   const tokens = tokenize(source);
   const usedParameters = new Set();
   let p = 0;
@@ -198,6 +198,10 @@ function compile(source, { tables, parameters = {} } = {}) {
       if (columns.some(c => c.as === as)) throw syntax(`column ${as} is selected twice`, tok.at);
       columns.push(expr.kind === "field" ? { name: expr.name, as } : { name: as, as, expression: expr });
     } while (skip(","));
+    if (idsOnly && (columns.length !== 1 || columns[0].name !== "id" || columns[0].as !== "id" ||
+        columns[0].aggregate || columns[0].expression || columns[0].bucket !== undefined)) {
+      throw syntax("select id without aliases or aggregates", tokens[p].at);
+    }
     take("FROM");
     const tableTok = tokens[p], table = ident("a table");
     if (tables && !tables.includes(table)) throw syntax(`unknown table ${table}; expected one of ${tables.join(", ")}`, tableTok.at);

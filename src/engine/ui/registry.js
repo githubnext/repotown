@@ -380,6 +380,7 @@ export function createUI(host) {
     if (changeLocale || previous?.groups.size || next?.groups.size) host.navigationChanged(ordered(groups));
     if (previous?.lotActions.size || next?.lotActions.size) host.lotActionsChanged(ordered(lotActions));
     if (previous?.templates.length || next?.templates.length) host.templatesChanged(templates);
+    if (previous?.projects.length || next?.projects.length) host.projectsChanged([...extensions.values()].flatMap(ext => ext.projects));
     if (attention) minimap?.setAttention(attention);
     host.notifications?.setRecipes(filters);
     host.agentTable?.setTabs(tabs);
@@ -474,6 +475,7 @@ export function createUI(host) {
       let layers = checked.layers.size;
       let cityLayers = checked.cityLayers.length;
       let barCount = checked.bars.length;
+      let projectCount = checked.projects.length;
       let views = checked.views.size;
       let actionCount = checked.actions.length;
       for (const ext of extensions.values()) if (ext !== current) {
@@ -492,11 +494,13 @@ export function createUI(host) {
         layers += ext.layers.size;
         cityLayers += ext.cityLayers.length;
         barCount += ext.bars.length;
+        projectCount += ext.projects.length;
         subscriptions += ext.subscriptions;
       }
       if (layers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} minimap layers`);
       if (cityLayers > MAX_LAYERS) throw new RangeError(`UI exceeds ${MAX_LAYERS} city layers`);
       if (barCount > 32) throw new RangeError("UI exceeds 32 city bars");
+      if (projectCount > 16) throw new RangeError("UI exceeds 16 projects");
       if (views > 45) throw new RangeError("UI exceeds 45 picker views");
       if (actionCount > 16) throw new RangeError("UI exceeds 16 contextual actions");
       if (count > 2048 || subscriptions > 4096 || (!current && extensions.size >= 66)) throw new RangeError("UI capacity exceeded");
@@ -600,6 +604,10 @@ export function createUI(host) {
         if (dialog) {
           current.snapshots.set(id, () => host.dialogs[dialog.target]?.status(dialog) ??
             { mounted: false, visible: false, open: null, enabled: null });
+          continue;
+        }
+        if (point === "projects") {
+          current.snapshots.set(id, () => host.projectStatus(`${manifest.id}:${id}`));
           continue;
         }
         if (point === "city.layers") {
