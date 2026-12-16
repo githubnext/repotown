@@ -2,25 +2,59 @@ window.CracktroDeck.slide({
   id: "review-quality",
   scope: true,
   css: `
-    .rt-body { grid-template-columns: 500px 1fr; gap: 24px; }
-    .rt-side { gap: 12px; }
+    .rt-body { grid-template-columns: 440px 1fr; gap: 28px; }
+    .rt-side { gap: 14px; }
     .s-rq-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .rt-btn { font-size: 18px; padding: 6px 12px; }
-    .s-rq-same, .s-rq-note { margin: 0; color: var(--rt-muted); font: 400 18px/1.35 var(--sans); }
-    .s-rq-diff { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font: 400 18px/1.35 var(--sans); }
-    .s-rq-diff dt { color: var(--rt-fg); font-weight: 700; }
-    .s-rq-diff dd { margin: 0; color: var(--rt-fg); }
+    .s-rq-flow { display: grid; gap: 10px; margin: 0; }
+    .s-rq-flow > div { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: start; }
+    .s-rq-flow dt { color: var(--rt-fg); font: 700 22px/32px var(--mono); }
+    .s-rq-flow dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+    .s-rq-chip { padding: 3px 9px; border: 2px solid var(--rt-line); border-radius: 999px; color: var(--rt-fg); font: 600 17px/1.2 var(--sans); white-space: nowrap; }
+    .s-rq-chip.wf { border-color: var(--rt-purple); color: var(--rt-purple); }
+    .s-rq-chip.human { border-color: var(--rt-green); }
+    .s-rq-arrow { color: var(--rt-muted); font: 400 18px/1 var(--sans); }
+    .s-rq-same { margin: 0; color: var(--rt-muted); font: 400 18px/1.35 var(--sans); }
     .s-rq-say { margin: 0; min-height: 2.7em; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); }
-    .s-rq-assume { margin: 0; padding: 8px 12px; border-left: 4px solid var(--rt-line); color: var(--rt-fg); font: 400 18px/1.35 var(--sans); }
-    .s-rq-stage { display: grid; grid-template-rows: 1fr auto; gap: 12px; min-height: 0; min-width: 0; }
+    .s-rq-assume { margin: 0; padding: 6px 12px; border-left: 4px solid var(--rt-line); color: var(--rt-fg); font: 400 17px/1.35 var(--sans); }
+    .s-rq-more { color: var(--rt-muted); font: 400 16px/1.35 var(--sans); }
+    .s-rq-more summary { cursor: pointer; color: var(--rt-fg); font-weight: 600; }
+    .s-rq-more summary:focus-visible { outline: 4px solid var(--rt-blue); outline-offset: 2px; }
+    .s-rq-more table { margin-top: 6px; border-collapse: collapse; font: 400 16px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+    .s-rq-more th, .s-rq-more td { padding: 2px 8px; text-align: right; border-bottom: 1px solid var(--rt-line); }
+    .s-rq-more tbody th { text-align: left; font-family: var(--sans); font-weight: 400; }
+    .s-rq-more p { margin: 6px 0 0; }
+    .s-rq-stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; min-height: 0; min-width: 0; }
     .s-rq-towns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; min-height: 0; }
-    .s-rq-metrics { width: 100%; border-collapse: collapse; font: 400 20px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
-    .s-rq-metrics caption { text-align: left; color: var(--rt-muted); font: 600 18px/1.3 var(--sans); padding-bottom: 4px; }
-    .s-rq-metrics th, .s-rq-metrics td { padding: 4px 10px; border-bottom: 1px solid var(--rt-line); text-align: right; }
-    .s-rq-metrics thead th { color: var(--rt-muted); font: 600 18px/1.3 var(--sans); }
-    .s-rq-metrics tbody th { text-align: left; color: var(--rt-fg); font: 600 18px/1.3 var(--sans); }
-    .s-rq-metrics td.lead { color: var(--rt-fg); font-weight: 700; }
-    .s-rq-metrics td.err { color: var(--rt-fg); font-weight: 700; }
+    .s-rq-town { position: relative; display: grid; min-height: 0; min-width: 0; }
+    .s-rq-town .rt-town { grid-template-rows: 1fr; }
+    .s-rq-town .rt-bar, .s-rq-town .rt-hint { display: none; }
+    .s-rq-tag { position: absolute; z-index: 2; top: 10px; left: 10px; padding: 3px 10px; border-radius: 999px; background: var(--rt-panel); border: 2px solid var(--rt-line); color: var(--rt-fg); font: 700 17px/1.2 var(--sans); pointer-events: none; }
+    .s-rq-tag.b { border-color: var(--rt-purple); color: var(--rt-purple); }
+    .s-rq-chart { display: grid; gap: 6px; padding: 12px 16px 14px; border: 2px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel); }
+    .s-rq-cap { display: flex; justify-content: space-between; gap: 12px; color: var(--rt-muted); font: 600 17px/1.3 var(--sans); }
+    .s-rq-grid { display: grid; grid-template-columns: 250px 1fr 180px; column-gap: 16px; align-items: end; }
+    .s-rq-who { align-self: center; color: var(--rt-fg); font: 700 20px/1.25 var(--sans); }
+    .s-rq-who small { display: block; color: var(--rt-muted); font: 400 16px/1.3 var(--sans); }
+    .s-rq-track { position: relative; height: 84px; border-bottom: 2px solid var(--rt-line); }
+    .s-rq-ref { position: absolute; top: -6px; bottom: -2px; border-left: 2px dashed var(--rt-orange); }
+    .s-rq-dot { position: absolute; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--rt-muted); opacity: .85; }
+    .s-rq-dot.weak { background: transparent; box-shadow: inset 0 0 0 2px var(--rt-orange); opacity: 1; }
+    .s-rq-mean { position: absolute; top: 0; bottom: -2px; width: 0; border-left: 4px solid var(--rt-fg); transition: left .4s ease; }
+    .s-rq-b .s-rq-mean { border-color: var(--rt-purple); }
+    .s-rq-mean b { position: absolute; top: -4px; left: 6px; padding: 0 4px; background: var(--rt-panel); color: var(--rt-fg); font: 700 22px/1 var(--mono); white-space: nowrap; }
+    .s-rq-b .s-rq-mean b { color: var(--rt-purple); }
+    .s-rq-count { align-self: center; color: var(--rt-fg); font: 400 16px/1.3 var(--sans); }
+    .s-rq-count b { display: block; color: var(--rt-orange); font: 700 30px/1.05 var(--mono); font-variant-numeric: tabular-nums; }
+    .s-rq-axis { position: relative; height: 20px; color: var(--rt-muted); font: 400 15px/20px var(--mono); }
+    .s-rq-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+    .s-rq-axis span.end { transform: translateX(-100%); }
+    .s-rq-axis span.ref { color: var(--rt-orange); font-weight: 700; }
+    .s-rq-verdict { margin: 4px 0 0; min-height: 1.35em; color: var(--rt-fg); font: 600 22px/1.35 var(--sans); }
+    .s-rq-verdict.done { color: var(--rt-fg); }
+    .s-rq-verdict small { color: var(--rt-muted); font: 400 17px/1.3 var(--sans); }
+    @media (prefers-reduced-motion: reduce) { .s-rq-mean { transition: none; } }
+    .still .s-rq-mean, .motion-off .s-rq-mean { transition: none; }
   `,
   build: (k) => {
     const { h, town, slide, tags, button } = k;
@@ -55,15 +89,15 @@ window.CracktroDeck.slide({
       view: { sound: false, minimap: false },
     });
     const T = {
-      a: town({ title: "A · Human review only", config: config(false), flags: ["cityTime"], hint: `${N} residents · paused clock · shared seed` }),
-      b: town({ title: "B · + 2 review workflows", config: config(true), flags: ["cityTime"], hint: `${N} residents · paused clock · shared seed` }),
+      a: town({ title: "A · Human review only", config: config(false), flags: ["cityTime"], zen: true }),
+      b: town({ title: "B · + 2 review workflows", config: config(true), flags: ["cityTime"], zen: true }),
     };
 
     // ----- Shared schedule in game seconds; both towns advance by the same step and run the same script -----
     const FILE_EVERY = 5, DRAFT_AT = 1, REVIEW_AT = 22, STEP = 0.25, RATE = 3.5;
     const END = (N - 1) * FILE_EVERY + REVIEW_AT;
     const blank = () => ({ items: [], filed: 0, merged: [], drafts: [], comments: 0, repairs: 0, waits: 0, failed: 0, reruns: [], errors: [] });
-    let st = { a: blank(), b: blank() }, live = null, sim = 0, gen = 0, last = null, done = false;
+    let st = { a: blank(), b: blank() }, live = null, sim = 0, gen = 0, last = null, done = false, paused = false;
 
     function file(side, v) {
       const m = st[side], n = m.filed, w = WORK[n];
@@ -124,39 +158,79 @@ window.CracktroDeck.slide({
       }
     }
 
-    // ----- Metrics: computed only from each town's own world -----
+    // ----- Metrics: computed only from each town's own world, drawn on one shared quality axis -----
     const avg = list => list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
     const fmt = x => x == null ? "–" : x.toFixed(1);
-    const ROWS = [
-      { label: "Average merged quality", get: m => avg(m.merged), show: fmt, better: "high" },
-      { label: `Merged below ${THRESHOLD}`, get: m => m.merged.filter(x => x < THRESHOLD).length, show: String, better: "low" },
+    const weak = m => m.merged.filter(x => x < THRESHOLD).length;
+    const LO = 40, HI = 100, pos = x => `${(Math.min(HI, Math.max(LO, x)) - LO) / (HI - LO) * 100}%`;
+    const row = (side, who, path) => {
+      const track = h("div", { class: "s-rq-track", "aria-hidden": "true" }, h("div", { class: "s-rq-ref", style: `left:${pos(THRESHOLD)}` }));
+      const mean = h("div", { class: "s-rq-mean", hidden: "" }, h("b", {}));
+      track.append(mean);
+      const num = h("b", {}, "–"), merged = h("span", {}, `0/${N} merged`);
+      const el = h("div", { class: `s-rq-grid s-rq-${side}`, role: "group" },
+        h("div", { class: "s-rq-who" }, who, h("small", {}, path)), track,
+        h("div", { class: "s-rq-count" }, num, `below ${THRESHOLD} · `, merged));
+      return { el, track, mean, num, merged, dots: [], who };
+    };
+    const R = { a: row("a", "A · human only", "author → human"), b: row("b", "B · + 2 workflows", "author → 2 comments → human") };
+    const axis = h("div", { class: "s-rq-axis", "aria-hidden": "true" },
+      [40, 60, 80, 100].map(x => h("span", { class: x === HI ? "end" : "", style: `left:${pos(x)}` }, String(x))),
+      h("span", { class: "ref", style: `left:${pos(THRESHOLD)}` }, String(THRESHOLD)));
+    const verdict = h("p", { class: "s-rq-verdict", "aria-live": "polite" }, "");
+    const chart = h("div", { class: "s-rq-chart" },
+      h("div", { class: "s-rq-cap" }, h("span", {}, "Merged PR quality (0–100) · dot = one PR · bar = average"),
+        h("span", {}, "ILLUSTRATIVE · simulated")),
+      R.a.el, R.b.el,
+      h("div", { class: "s-rq-grid" }, h("span", {}), axis, h("span", { class: "s-rq-count" }, `dashed line: ${THRESHOLD}`)),
+      verdict);
+    // Secondary disclosure: details that explain the run but are not the comparison.
+    const DETAILS = [
       { label: "Issues filed", get: m => m.filed, show: String },
-      { label: "PRs merged", get: m => m.merged.length, show: String },
       { label: "First-draft quality", get: m => avg(m.drafts), show: fmt },
-      { label: "Workflow review comments", get: m => m.comments, show: String, onlyB: true },
-      { label: "Failed workflow runs, re-run", get: m => m.failed, show: String, onlyB: true },
+      { label: "Workflow comments", get: m => m.comments, show: String, onlyB: true },
+      { label: "Failed runs re-run", get: m => m.failed, show: String, onlyB: true },
     ];
-    const cells = ROWS.map(() => ({ a: h("td"), b: h("td") }));
-    const metrics = h("table", { class: "s-rq-metrics" },
-      h("caption", {}, "Live metrics (simulated, ILLUSTRATIVE)"),
-      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Metric"), h("th", { scope: "col" }, "A · humans"), h("th", { scope: "col" }, "B · + 2 workflows"))),
-      h("tbody", {}, ROWS.map((r, i) => h("tr", {}, h("th", { scope: "row" }, r.label), cells[i].a, cells[i].b))));
+    const cells = DETAILS.map(() => ({ a: h("td"), b: h("td") }));
+    const more = h("details", { class: "s-rq-more" }, h("summary", {}, "Run details"),
+      h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", { scope: "col" }, "A"), h("th", { scope: "col" }, "B"))),
+        h("tbody", {}, DETAILS.map((r, i) => h("tr", {}, h("th", { scope: "row" }, r.label), cells[i].a, cells[i].b)))),
+      h("p", {}, "Repairs shift later random draws, so first drafts differ. One seed, not a measured effect."));
     const say = h("p", { class: "s-rq-say", "aria-live": "polite" }, "Loading both towns…");
+    function drawRow(side) {
+      const r = R[side], m = st[side], mu = avg(m.merged);
+      if (m.merged.length < r.dots.length) { r.dots.forEach(d => d.el.remove()); r.dots = []; }
+      // Stack merged PRs with the same rounded health so every one stays countable.
+      for (let i = r.dots.length; i < m.merged.length; i++) {
+        const x = Math.round(m.merged[i]), k = r.dots.filter(d => d.x === x).length;
+        const el = h("div", { class: `s-rq-dot${x < THRESHOLD ? " weak" : ""}`, style: `left:${pos(x)};bottom:${3 + k * 10}px` });
+        r.dots.push({ x, el });
+        r.track.append(el);
+      }
+      r.mean.hidden = mu == null;
+      if (mu != null) { r.mean.style.left = pos(mu); r.mean.firstChild.textContent = fmt(mu); }
+      r.num.textContent = m.merged.length ? String(weak(m)) : "–";
+      r.merged.textContent = `${m.merged.length}/${N} merged`;
+      r.el.setAttribute("aria-label", `${r.who}: ${m.merged.length} of ${N} merged, average quality ${fmt(mu)}, ${weak(m)} below ${THRESHOLD}`);
+    }
     function render() {
       const end = done && st.a.merged.length === N && st.b.merged.length === N;
-      ROWS.forEach((r, i) => {
-        const a = r.onlyB ? null : r.get(st.a), b = r.get(st.b);
-        for (const side of ["a", "b"]) {
-          const c = cells[i][side], val = side === "a" ? a : b, other = side === "a" ? b : a;
-          const lead = end && r.better && val != null && other != null && (r.better === "high" ? val > other : val < other);
-          c.textContent = val == null ? "–" : `${r.show(val)}${lead ? " ✓ better" : ""}`;
-          c.className = lead ? "lead" : "";
-        }
+      drawRow("a"); drawRow("b");
+      DETAILS.forEach((r, i) => {
+        cells[i].a.textContent = r.onlyB ? "–" : r.show(r.get(st.a));
+        cells[i].b.textContent = r.show(r.get(st.b));
       });
       const errs = [...st.a.errors, ...st.b.errors];
+      control();
+      verdict.classList.toggle("done", end);
+      if (end) {
+        const a = avg(st.a.merged), b = avg(st.b.merged);
+        verdict.replaceChildren(`This run: B averages ${fmt(b)} vs A ${fmt(a)}; ${weak(st.b)} vs ${weak(st.a)} merged below ${THRESHOLD}. `,
+          h("small", {}, "One simulated seed, not real teams."));
+      } else verdict.textContent = "";
       if (errs.length) say.textContent = `Simulation error: ${errs[0]}`;
       else if (!live) return;
-      else if (end) say.textContent = `Done at ${Math.round(sim)} game s: average merged quality A ${fmt(avg(st.a.merged))} vs B ${fmt(avg(st.b.merged))}. Simulated.`;
+      else if (end) say.textContent = `Done at ${Math.round(sim)} game s.`;
       else say.textContent = `${Math.round(sim)} of ${Math.round(END)} game s · filed ${st.a.filed} · merged A ${st.a.merged.length}, B ${st.b.merged.length}`;
     }
 
@@ -164,7 +238,7 @@ window.CracktroDeck.slide({
     const handle = side => T[side].run((v, w) => ({ v, w }));
     function start() {
       const g = ++gen;
-      st = { a: blank(), b: blank() }; live = null; sim = 0; last = null; done = false;
+      st = { a: blank(), b: blank() }; live = null; sim = 0; last = null; done = false; paused = false;
       say.textContent = "Loading both towns…";
       render();
       Promise.all([handle("a"), handle("b")]).then(([A, B]) => {
@@ -205,7 +279,7 @@ window.CracktroDeck.slide({
       if (stale()) { restart(); return; }
       const dt = last == null ? 0 : Math.min(250, Math.max(0, t - last));
       last = t;
-      if (done) return;
+      if (done || paused) return;
       acc += dt / 1000 * RATE;
       const steps = Math.min(16, Math.floor(acc / STEP));
       acc -= steps * STEP;
@@ -217,31 +291,48 @@ window.CracktroDeck.slide({
       T.a.reset(); T.b.reset();
       start();
     }
-    const restartB = button("Restart both", "reset", { class: "rt-btn rt-primary", "aria-label": "Restart both: reload both towns from the shared seed and replay the same schedule", onclick: restart });
+    // One shared control: Pause and Play while both towns run, Restart once the matched run ends.
+    const ctl = h("button", { type: "button", class: "rt-btn rt-primary", onclick: () => {
+      if (done) restart();
+      else { paused = !paused; render(); }
+    } });
+    let shown = "";
+    function control() {
+      const mode = done ? "reset" : paused ? "play" : "pause";
+      if (mode === shown) return;
+      shown = mode;
+      const [label, help] = { reset: ["Restart", "reload both towns from the shared seed and replay the same schedule"],
+        play: ["Play", "resume both towns on the shared clock"], pause: ["Pause", "pause both towns on the shared clock"] }[mode];
+      ctl.replaceChildren(...button(label, mode).childNodes);
+      ctl.setAttribute("aria-description", `${label}: ${help}`);
+    }
+    control();
 
-    const stage = h("div", { class: "s-rq-stage" }, h("div", { class: "s-rq-towns" }, T.a.el, T.b.el), metrics);
+    const chip = (text, cls = "") => h("span", { class: `s-rq-chip ${cls}` }, text);
+    const arrow = () => h("span", { class: "s-rq-arrow", "aria-hidden": "true" }, "→");
+    const stage = h("div", { class: "s-rq-stage" }, h("div", { class: "s-rq-towns" }, h("div", { class: "s-rq-town" }, h("span", { class: "s-rq-tag" }, "A · human only"), T.a.el),
+      h("div", { class: "s-rq-town" }, h("span", { class: "s-rq-tag b" }, "B · + 2 workflows"), T.b.el)), chart);
     return slide({
       group: "automation",
       kicker: "Programming automation · Review workflows",
-      title: "Two review workflows before human approval: same team, better merged quality",
-      lede: "Matched synthetic towns file the same issues on the same clock; only Town B adds workflow review comments.",
+      title: "Same town, plus two workflow comments before human approval",
+      lede: "Matched synthetic towns run the same 32 issues on one clock.",
       side: [
-        h("dl", { class: "s-rq-diff", "aria-label": "The one difference between the towns" },
-          h("dt", {}, "A"), h("dd", {}, "An author drafts; a teammate reviews and merges."),
-          h("dt", {}, "B"), h("dd", {}, "Same, after a Code review and a Tests review comment. Failed runs are re-run.")),
-        h("p", { class: "s-rq-same" }, `Identical: seed, ${TEAMS} teams of ${SIZE} Mona and Ducky residents, ${N} issues and schedule. Below ${THRESHOLD}, the human asks for one repair.`),
-        h("p", { class: "s-rq-assume" }, h("b", {}, "Modeling assumption, not measured evidence: "),
-          `a workflow comment on a PR below ${THRESHOLD} prompts one author repair. The comment never approves or repairs.`),
-        h("div", { class: "s-rq-row" }, restartB),
+        h("dl", { class: "s-rq-flow", "aria-label": "The one difference between the towns" },
+          h("div", {}, h("dt", {}, "A"), h("dd", {}, chip("Author"), arrow(), chip("Human approval", "human"))),
+          h("div", {}, h("dt", {}, "B"), h("dd", {}, chip("Author"), arrow(), chip("Code review", "wf"), arrow(), chip("Tests review", "wf"), arrow(), chip("Human approval", "human")))),
+        h("p", { class: "s-rq-same" }, `Same seed, ${N} Mona and Ducky residents and ${N} issues. Below ${THRESHOLD}, the human asks for one repair; failed runs are re-run.`),
+        h("p", { class: "s-rq-assume" }, h("b", {}, "Assumption: "),
+          `a comment on a PR below ${THRESHOLD} prompts one author repair. Comments never approve.`),
+        h("div", { class: "s-rq-row" }, ctl, tags("implemented", "simulated")),
         say,
-        h("div", { class: "s-rq-row" }, tags("implemented", "simulated")),
-        h("p", { class: "s-rq-note" }, "ILLUSTRATIVE: simulated quality, not real teams. Repairs shift later draws, so first drafts are shown too."),
+        more,
       ],
       towns: [T.a, T.b],
       stage,
       enter: () => { acc = 0; start(); },
       leave: () => { gen++; live?.off?.(); live = null; },
-      notes: "What: Two matched synthetic towns, 32 Mona and Ducky residents in eight teams, file and merge the same 32 issues on one shared clock; Town B adds Code review and Tests review workflows.\nWhy: Each B pull request gets two real workflow review comments before its human approval; a failed run posts nothing until the reviewer re-runs it. The table compares merged quality, PRs below 85, issues and merges live.\nWhen: Say it is illustrative: author repairs after a comment are a modeling assumption, and a workflow comment is never an approval.",
+      notes: "What: Two matched synthetic towns, 32 Mona and Ducky residents in eight teams, file and merge the same 32 issues on one shared clock; Town B adds Code review and Tests review workflows.\nWhy: Each B pull request gets two real workflow review comments before its human approval; a failed run posts nothing until the reviewer re-runs it. The chart puts every merged PR on one quality axis with the 85 line and each town's average.\nWhen: Say it is illustrative: author repairs after a comment are a modeling assumption, a workflow comment is never an approval, and first drafts differ because repairs shift later random draws: one seed, not a measured effect.",
       extra: { tick },
     });
   },

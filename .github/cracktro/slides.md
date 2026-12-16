@@ -3763,7 +3763,7 @@ ranked: 2026-12-15
 why: Filing, waiting and assigning Sam tell a clear story; the capture stops before the merge.
 fix: “Give Sam the playbook to unlock the merge” — progressively reveal the stalled approval, Sam’s vote and the linked issue closing.
 
-### Two review workflows before human approval: same team, better merged quality {#review-quality}
+### Same town, plus two workflow comments before human approval {#review-quality}
 
 #### Notes
 
@@ -3800,10 +3800,10 @@ agentic workflow, pull_request trigger, safe outputs, review comment, human revi
 slide-type: data
 analytical-intent: comparison
 narrative-pattern: contrast, accumulation
-techniques: map, table, small-multiples
+techniques: strip-plot, dot-plot, map, flow-diagram
 composition: juxtaposed
 animation: playhead
-devices: highlight, annotation
+devices: highlight, annotation, reference-line
 continuity: follows the second-reviewer quorum in #auto-mixed with workflow reviewers before the human one
 
 #### Evidence
