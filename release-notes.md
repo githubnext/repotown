@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.1.0
+
 **Clover authoring.** Clover now injects schema-derived skills for every UI
 contribution point and explains its MCP-confined chat sandbox. The source
 checkout's `npm run eval:clover --` command adds binary trajectory evals,
