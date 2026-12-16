@@ -53,7 +53,7 @@ means a head without `main.tb`, including a proposed deletion.
 - [Language](#language) and [console](#console)
 - [Two complete games](#two-complete-games) and [Ducky's six issues](#six-issues-for-ducky)
 - [Deterministic edits](#deterministic-edits) and [merging text](#merging-text)
-- [Simulator](#simulator), [worker execution](#worker-execution) and [WebGL presentation](#webgl-presentation)
+- [PromptByte crafting table](#promptbyte-crafting-table), [Simulator](#simulator), [worker execution](#worker-execution) and [WebGL presentation](#webgl-presentation)
 
 ## Language
 
@@ -684,6 +684,36 @@ at the first error; never replace an invalid program with a previous one.
 | `x = missing + 1` | Runtime, `UNSET`, 1:5, “Set missing before reading it.” |
 | `clear(16)` | Runtime, `COLOR`, 1:7, “Use a palette index from 0 to 15.” |
 | A loop exhausts the no-flip limit | Runtime, `NO_FLIP`, “Game did not reach flip().” |
+
+## PromptByte crafting table
+
+In a simulated town, choose **PromptByte crafting table** under the Simulator to
+remix the selected revision. Without a game, start from Town Hall's **Code**
+tab or a deployment airport to try the paddle example. **New game** starts with
+an empty black screen. **Open .tb** loads a local game.
+
+**On start** runs once. The **Game loop** reads its blocks left to right,
+top to bottom, shows the picture, then repeats. Try changing the paddle:
+
+1. Choose a rule to load it into the 3×3 grid, or **+** to make a new one.
+2. Pick up **Hold Right** from the inventory and place it in the grid.
+   Place **Change** beside it. You can also drag or Shift-click a block.
+3. Lift **By**, pick `2` from the value blocks, and take the green check
+   in the result slot. The crafted rule moves `x` by two each frame while
+   you hold Right. **Press** moves it just once per press.
+4. Use the ordering arrows to run the rule before drawing the paddle.
+   Focus the preview for keyboard controls or use its on-screen pad.
+
+Lift a value or **Test** to build an expression from blocks or type it.
+Escape puts the held block back. The result slot is what changes the game.
+
+The editor accepts one `while 1:` loop ending in a single `flip()`. It
+retains nested `if` / `else` groups. A rejected edit leaves the previous
+draft intact. Accepted edits restart a private preview at 15 ticks per
+second, independent of the town clock. They never change the repository,
+the published site, a shared game or lesson progress. **Original game** reloads
+the inspected source. The viewer remembers drafts while the same source
+is open; **Download main.tb** to keep a copy across page loads.
 
 ## Simulator
 

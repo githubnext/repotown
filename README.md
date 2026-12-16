@@ -21,6 +21,11 @@ request and approve it. Professor Tusk merges it. Open Town Hall to play `main`
 before adding a GitHub Pages workflow. Later levels add falling drops,
 paddle controls and scoring. This browser remembers completed levels.
 
+Open the [PromptByte crafting table](skills/repotown/references/townbyte-spec.md#promptbyte-crafting-table)
+below the Simulator. Place **When** and **Do** blocks in the grid, then
+take the result to add a rule to the game loop. Play your local draft and
+download `main.tb` without changing the PR.
+
 Drag to explore, scroll to zoom, and select a building to see what's happening
 inside. Choose **Creative mode** for the full town with all tools and no
 level goals. Pick an empty lot to build. The starting town is a simulation.

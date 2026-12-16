@@ -50,12 +50,34 @@ export function subscribeGame(world, item, receive, unavailable) {
     service = { worker, count: 0, off: world.onStep(() => worker.postMessage("tick")) };
     workers.set(world, service);
   }
-  const { worker } = service, { port1, port2 } = new MessageChannel();
-  const source = gameSource(item), revision = item.sourceRevision;
-  let generation = 0, seq = 0, closed = false;
   service.count++;
+  const request = { id: item.id, repo: world.model.name, source: gameSource(item), revision: item.sourceRevision };
+  return connect(service.worker, request, receive, unavailable, fail => {
+    const off = world.on("disconnected", fail);
+    return () => {
+      off();
+      if (!--service.count && service.off) {
+        service.off();
+        service.worker.terminate();
+        workers.delete(world);
+      }
+    };
+  });
+}
+
+// Drafts have their own clock and worker. Never send draft source or input to a shared town.
+export function subscribePreview(worker, source, receive, unavailable) {
+  return connect(worker, { source, revision: "preview" }, receive, unavailable, () => {
+    const clock = setInterval(() => worker.postMessage("tick"), 1000 / 15);
+    return () => clearInterval(clock);
+  });
+}
+
+function connect(worker, request, receive, unavailable, subscribe) {
+  const { port1, port2 } = new MessageChannel();
+  let generation = 0, seq = 0, closed = false;
   const fail = () => { close(); unavailable("TownByte worker disconnected."); };
-  const off = world.on("disconnected", fail);
+  const off = subscribe(fail);
   worker.addEventListener("error", fail);
   port1.onmessageerror = fail;
   port1.onmessage = ({ data }) => {
@@ -65,19 +87,14 @@ export function subscribeGame(world, item, receive, unavailable) {
     receive(data);
     port1.postMessage({ type: "ack", seq: data.seq });
   };
-  worker.postMessage({ townbyte: true, id: item.id, repo: world.model.name, source, revision }, [port2]);
+  worker.postMessage({ townbyte: true, ...request }, [port2]);
   function close() {
     if (closed) return;
     closed = true;
-    off();
     worker.removeEventListener("error", fail);
     port1.postMessage({ type: "close" });
     port1.close();
-    if (!--service.count && service.off) {
-      service.off();
-      worker.terminate();
-      workers.delete(world);
-    }
+    off();
   }
   return { close, send(type, mask = 0) { if (!closed) port1.postMessage({ type, generation, mask, seq: ++seq }); } };
 }
