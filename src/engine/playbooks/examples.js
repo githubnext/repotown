@@ -1,3 +1,5 @@
+import { focusPlan } from "./manifest.js";
+
 // Gallery fixtures only. Neither the board nor the town catalog registers these.
 const query = (id, filters) => ({ id, point: "simulation.queries", query: filters });
 const ratio = (id, a, b) => ({ id, point: "simulation.metrics", metric: { ratioOfCounts: [a, b] } });
@@ -11,6 +13,10 @@ const failures = () => [open("pull"), query("red", { from: "open", checks: "fail
 const above = abovePercent => ({ when: { metric: "risk", abovePercent } });
 
 export const EXAMPLES = [
+  ...["immediate", "batched"].map(mode => book(mode, mode === "immediate" ? "Immediate reviews" : "Batched reviews",
+    open("pull"), offer("review", "review", "open", 12, { action: { id: "review", targets: "open",
+      focus: focusPlan(mode === "immediate" ? [{ when: "always", do: "suspend" }] :
+        [{ when: "urgent", do: "accept" }, { when: "reviewWindow", do: "suspend" }, { when: "always", do: "defer" }]) } }))),
   book("security", "Security-first rapid implementation",
     query("urgent", { kind: "issue", state: "open", priority: "security" }),
     offer("expedite", "code", "urgent", 40, strategy("urgent", "rapid"))),

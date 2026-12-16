@@ -574,6 +574,11 @@
       "name": "Activity", "hint": "Running builds, busy agents and people",
       "query": "SELECT title, url, tone AS status FROM entities WHERE busy UNION SELECT title, tone AS status FROM people", "empty": "Nothing running"
     }},
+    { "id": "developer-flow", "point": "minimap.layers", "layer": {
+      "name": "Flow", "hint": "Developer focus from 0 to 1. Open Data for each resident's level.",
+      "query": "SELECT title, flowLevel AS value FROM people WHERE flowLevel IS NOT NULL",
+      "palette": { "name": "cividis", "min": 0, "max": 1 }, "empty": "No active developer playbooks"
+    }},
     { "id": "health-map", "point": "minimap.layers", "layer": {
       "name": "Health", "hint": "Health from 0 to 100. Open Data for exact values.",
       "query": "SELECT title, health AS value FROM entities WHERE health IS NOT NULL",

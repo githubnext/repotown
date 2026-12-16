@@ -516,7 +516,7 @@ test("evolution mutates earlier leaders and freezes a goal winner rather than th
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const input = await cli(["experiment", "template", "hybrid", "--evolve"]);
   // Fixed seeds where a more accurate imitation misses a goal the winner meets.
-  input.seeds.evolution = ["tradeoff-0", "tradeoff-1"];
+  input.seeds.evolution = ["focus-tradeoff-2", "focus-tradeoff-3"];
   const store = registry(root), study = store.create(input), d = study.design;
   const result = await run(store, study, "tune", { progress: studyProgress(root, study.id, d.primary) });
   const { attempts, evolution, winner, cost } = result;
@@ -629,7 +629,7 @@ test("an unusable first loss is recorded, not substituted for a successful fit o
 });
 
 test("shadow, event-sourced counterfactual forks, authority bounds and applied-adjustment replay use actual offers", () => {
-  const input = scenario("branch", "standard", 6, 0), horizons = [2, 6];
+  const input = scenario("branch-0", "standard", 6, 0), horizons = [2, 6];
   const model = train(training, validation, { epochs: 2 }, "model").model;
   const ordinary = simulate(input, { horizons }), shadow = simulate(input, { horizons, policy: model, shadow: true });
   assert.equal(ordinary.state, shadow.state);

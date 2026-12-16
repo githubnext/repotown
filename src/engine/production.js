@@ -38,6 +38,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     fail("Production needs eligible developers");
   const stream = name => random(`${seed}:production:${name}`);
   const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
+  const responderDraw = stream("responder");
   const measure = observeTraffic(c, stream("traces"));
   const engineers = roster.map(id => ({ id, activity: "developing", fatigue: 0, restHours: 0,
     interrupted: null, switchLeft: 0, nightPages: 0, sleepInterruptions: 0, contextSwitches: 0,
@@ -159,6 +160,10 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       alert.severity = alert.page ? severity : "minor";
     }
     if (symptoms.length && !incident) {
+      if (c.randomResponder) {
+        owner = order[Math.floor(responderDraw() * order.length)];
+        append(rotations, { at, owner, incident: serial + 1 });
+      }
       incident = append(incidents, { id: ++serial, owner, version: seen.version, detected: at, stage: "detected",
         acknowledged: null, mitigating: null, resolved: null, suspect: "unknown", actions: [], severities: [],
         failed: 0, engineeringHours: 0, freeze: null });
@@ -217,7 +222,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   }
   function step() {
     at += dt;
-    if (at % week === 0) {
+    if (at % week === 0 && !c.randomResponder) {
       owner = order[at / week % order.length];
       append(rotations, { at, owner, incident: incident?.id ?? null });
       if (incident) incident.owner = owner;

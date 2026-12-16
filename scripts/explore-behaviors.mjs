@@ -6,8 +6,8 @@ import { pairedSeeds, policies, workloads } from "./explore-delegation.mjs";
 import { contrast, scorecard } from "./playbook-study.mjs";
 
 const behaviors = {
-  focus75: { focusPercent: 75 },
-  recovery0: { recoveryMinutes: 0 },
+  coding75: { codingThreshold: 75 },
+  checkpoint0: { checkpointPercent: 0 },
   bonus4: { bonusAfterHours: 4 },
   code3: { codeCoins: 3 },
   repair8: { repairCoins: 8 },

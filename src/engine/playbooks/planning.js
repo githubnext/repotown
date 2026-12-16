@@ -5,18 +5,21 @@ import { HALL } from "../catalog.js";
 export const isEpic = entity => entity.labels?.includes("epic") || entity.related?.some(link => link.relation === "subIssue");
 export const destination = job => job.action === "place" || job.action === "closeEpic" ? HALL : job.target;
 
-export function assigneeFor(ctx, issue) {
+export function assigneeFor(ctx, issue, assignment = "load") {
   const load = new Map();
   for (const entity of ctx.model.entities) if (entity.kind === "issue" && entity.state === "open" && entity.work?.assigneeId) {
     const id = entity.work.assigneeId;
     load.set(id, (load.get(id) ?? 0) + 1);
   }
+  const busy = id => Number(assignment === "available" && (!ctx.capacity(id) || !!ctx.minds.get(id)?.task ||
+    ctx.minds.get(id)?.until > ctx.now || ctx.meeting?.people.includes(id)));
   return ctx.roster().map(id => developer(ctx.config, id)).filter(person =>
+    (load.get(person.id) ?? 0) < ctx.config.wipLimit &&
     person.role === "developer" && competency(person, issue.domain) != null &&
     [...ctx.books.values()].some(book => book.enabled && book.developers.some(d => d.id === person.id) &&
       book.rules.some(rule => ["code", "delegate"].includes(rule.action.id) && rule.targets.has(issue.id) &&
         (rule.action.id !== "delegate" || ctx.canDelegate && person.sessionLimit > 0))))
-    .sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || compare(a.id, b.id))[0]?.id;
+    .sort((a, b) => busy(a.id) - busy(b.id) || (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || compare(a.id, b.id))[0]?.id;
 }
 
 export function planningBlocker(ctx, person, item, action) {

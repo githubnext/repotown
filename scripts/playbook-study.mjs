@@ -242,7 +242,7 @@ const cases = {
   baseline: {}, higherPay: { reviewCoins: 5 }, higherPriority: { reviewPriority: 12 },
   largerBudget: { weeklyCoins: 350 }, bothHigher: { weeklyCoins: 350, reviewCoins: 5 },
   twoReviewers: { requiredReviewers: 2 }, strongerTests: { coverage },
-  noDelegation: { agents: false }, noSharing: { sharingPercent: 0 }, noFlowBonus: { flowPercent: 100 },
+  noDelegation: { agents: false }, noSharing: { sharingPercent: 0 }, fasterFocus: { focusMinutes: 6 },
   fixedScope: { fixed: true }, fixedNoAgentBriefing: { fixed: true, briefPercent: 0 },
   noBudget: { weeklyCoins: 0 }, delayedReviewers: { delayedReviewers: true },
   waypointPreplaced: { placement: "preplaced" }, waypointBacklog: { placement: "backlog" },

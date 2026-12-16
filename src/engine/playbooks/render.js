@@ -71,6 +71,9 @@ export function renderPlaybook(h, input, expanded = false) {
       if (when) card.append(lane(h, "When", tile("metric", `@${when.metric}`), tile("abovePercent", `${when.abovePercent}%`)));
       card.append(lane(h, action.meeting ? "Schedule" : "Offer", tile(action.id), "on", inline.has(action.targets) ? queryTiles(byId.get(action.targets).row.query) : ref(action.targets)),
         action.id === "chat" ? h("p", {}, CHAT_TEMPLATES[action.template]) : null,
+        action.focus?.length ? h("details", { open: expanded }, h("summary", {}, "Focus policy"),
+          action.focus.map(row => lane(h, "If", tile("focusTest", row.when), tile("focusAction", row.do)))) : null,
+        action.assignment ? lane(h, "Assign by", action.assignment) : null,
         action.meeting ? null : lane(h, tile("score", priority), tile("cooldownMinutes", `${cooldownMinutes} min`), action.strategy ? tile(action.strategy) : null),
         action.meeting ? h("p", {}, `Weekdays at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
           `${action.meeting.mandatory !== false ? "Mandatory" : "Optional"}; knowledge sharing ${action.meeting.sharingPercent ?? 80}%`,
