@@ -64,6 +64,10 @@ export function launch(chrome, extra, timeoutMs = 60000) {
   const args = [
     "--headless=new",
     "--remote-debugging-pipe",
+    "--no-sandbox",
+    "--enable-unsafe-swiftshader",
+    "--use-gl=swiftshader",
+    "--ignore-gpu-blocklist",
     `--user-data-dir=${profile}`,
     "--no-first-run",
     "--no-default-browser-check",
