@@ -174,6 +174,25 @@ test("levels unlock only after their prerequisites and restore partial progress 
   assert.equal(c.count, 0);
 });
 
+test("keyboard hints appear in tutorial instructions only while the mode is on", () => {
+  const [first] = createLevels([{ ...levels[0], events: ["tile", "task", "mona-merge"] }],
+    { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(first.config.data, first.config.game);
+  let keys = true;
+  const mission = playLevel(first, world, () => {}, { keyboardHints: () => keys });
+  for (let i = 0; i < 63; i++) world.step();
+  assert.match(mission.action().hint, /press B/);
+  keys = false;
+  assert.doesNotMatch(mission.action().hint, /\bpress\b/i);
+  mission.choose({ x: 2.5, z: -0.5 });
+  const id = world.fileIssue({ title: first.goal }, "You", { lot: lotAt(world.plan, 2.5, -0.5) });
+  world.step();
+  assert.equal(mission.snapshot().issue, id);
+  assert.equal(mission.action().hint, "Open the issue plot.");
+  keys = true;
+  assert.match(mission.action().hint, /^Select the issue plot and press /);
+});
+
 test("Mona briefs the player, then merges only the Copilot task on the chosen tile", () => {
   const saved = new Map();
   const [first, second] = createLevels([
@@ -193,6 +212,7 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   assert.equal(mission.choose(hall), false);
   assert.equal(mission.choose({ x: -2.5, z: 0.5 }), false);
   assert.match(mission.action().hint, /outlined tile/);
+  assert.doesNotMatch(`${mona.speech.text} ${mission.action().hint}`, /\bpress\b/i);
   const draft = mission.choose(tile);
   assert.ok(draft);
   assert.equal(mission.snapshot().issue, null);

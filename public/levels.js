@@ -1,7 +1,7 @@
 import RepoTown from "./engine/city.js";
+import { keyLabel } from "./engine/modules/dom.js";
 import { lotAt } from "./engine/modules/layout.js";
 import { deploysPages } from "./engine/modules/actions.js";
-import { keyLabel } from "./engine/modules/dom.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
@@ -63,10 +63,13 @@ export function updateTutorialCopy(campaign, next) {
 
 /** Run one attempt independently of the saved completion count, including on replays.
  * @param {ReturnType<typeof createLevels>[number]} level
+ * @param {{ keyboardHints?: () => boolean }} [options] Mention keyboard shortcuts in hints when this returns true.
  */
-export function playLevel(level, world, refresh) {
+export function playLevel(level, world, refresh, options = {}) {
+  const { keyboardHints = () => false } = options;
   let index = -1, lot, issue, agentId, pull, reviewing = false;
   const enter = keyLabel("Enter");
+  const press = (pointer, keys) => keyboardHints() ? keys : pointer;
   const step = () => level.events[index];
   const pages = level.pages;
   const canBuild = tile => !issue && (step() === "tile" || step() === "task") && tile?.district === "issue";
@@ -77,7 +80,7 @@ export function playLevel(level, world, refresh) {
   });
   world.emit("level:start", {
     goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?`,
-    hint: "Choose an outlined tile or press B to draft an issue.",
+    hint: press("Choose an outlined tile to draft an issue.", "Choose an outlined tile or press B to draft an issue."),
   });
   world.on("issue:filed", ({ id, by }) => {
     if (step() !== "task" || issue || !lot || by !== "You") return;
@@ -159,8 +162,8 @@ export function playLevel(level, world, refresh) {
     if (!step()) return null;
     if (step() === "tile" || step() === "task") {
       const item = world.model.byId.get(issue);
-      const draft = "Choose an outlined tile or press B to open the issue draft.";
-      const edit = `Select the issue plot and press ${enter}.`;
+      const draft = press("Choose an outlined tile to open the issue draft.", "Choose an outlined tile or press B to open the issue draft.");
+      const edit = press("Open the issue plot.", `Select the issue plot and press ${enter}.`);
       if (item?.state === "closed") return {
         label: "Reopen the issue", title: item.label, text: level.brief, hint: edit,
         directions: "Choose Reopen issue. If Copilot is still assigned, reopening starts the task again.",
@@ -183,14 +186,15 @@ export function playLevel(level, world, refresh) {
       const run = world.model.byId.get(pages.id);
       if (run.state === "failure") return {
         label: "Retry Pages deployment", title: run.label, text: "The Pages workflow failed.",
-        hint: `Select the Actions factory and press ${enter}.`, directions: "Choose Run workflow to try publishing again.",
+        hint: press("Open the Actions factory.", `Select the Actions factory and press ${enter}.`), directions: "Choose Run workflow to try publishing again.",
       };
       if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) {
         return { label: "Deploying to GitHub Pages…", mona: { say: "The Pages workflow is deploying the game…" } };
       }
       return {
         label: "Play on GitHub Pages", title: run.label, text: "The Pages workflow published the game.",
-        hint: "Open the Actions factory to play on GitHub Pages.", directions: "Check the published game in the Simulator tab.",
+        hint: `Open the GitHub Pages airport, or select the Actions factory, press ${enter} and choose its deployment.`,
+        directions: "Check the published game in the Simulator tab.",
       };
     }
     if (reviewing) return { label: "Mona is merging…", mona: { say: "Thanks for reviewing! I'm merging it now…" } };
@@ -200,7 +204,8 @@ export function playLevel(level, world, refresh) {
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
       criteria: level.reviewCriteria,
-      hint: `Open the PR building beside the issue plot, or choose it from PRs and press ${enter} if needed.`,
+      hint: press("Open the PR building beside the issue plot.",
+        `Open the PR building beside the issue plot, or choose it from PRs and press ${enter} if needed.`),
       directions: `${level.townbyte ? "Try Simulator and inspect Files. " : ""}Choose Review changes. If the change meets the goal, select Approve, then Submit review. Mona will merge it.`,
       mona: { at: "bottom-left" },
     };

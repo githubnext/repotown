@@ -66,6 +66,10 @@ Turn off **Preferences → Show issue labels** to hide the Labels section when
 filing or editing issues. The browser remembers this choice. Hiding the picker
 doesn't change assigned labels or template defaults. Embeds can call
 `viewer.setIssueLabelsVisible(false)` to hide it or pass `true` to show it.
+Tutorial instructions name what to choose or open, not keys. Turn on
+**Preferences → Show keyboard hints** in a lesson to add shortcuts such as B
+and Enter. It's off by default and the browser remembers it. Pages that call
+`createSettings` with a `keyboardHints` callback offer the switch.
 Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
@@ -199,6 +203,45 @@ With `?config` (JSON value required) or `?debug`, click **Capture City trace**
 before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
+
+### Zen mode
+
+Open `?zen` (or `?zen=<seed>` for another seeded random town) to watch a town
+with no HUD, editor, minimap or player. Combine `?zen` with any `config` to
+watch that town instead; its playbooks still start. Zen towns are never saved.
+Only **F** (full screen) and **Escape** respond.
+In `RepoTown.view` or `config.view`, pass `zen: true`.
+
+A story director reads world events only and never acts. Each issue, its
+pull requests and their reviews form one story. The camera follows that
+story's beats from person to person: the developer who files the issue, the
+triager, whoever assigns Copilot, Copilot's pull request, reviewers, and the
+merge. A lower-third caption names the story and the current beat. Each shot
+is held for at least 4.5 seconds. The director moves to the next beat of the
+current story when one arrives and switches stories only after 9 seconds or
+once the story ends. Interest favours recent, weighty events and stories not
+shown recently. A quiet town returns to the overview.
+
+The camera rig uses established cinematography guides:
+
+- A dead zone (6% of the frame, 15% zoom) ignores small movements.
+- Tracking uses a critically damped spring with feed-forward on the subject's
+  velocity. The correction pan is limited to the ASC 7-second rule (an object
+  crosses the frame in at least 7 seconds).
+- Walking subjects are framed with their destination so they cross a steady
+  frame.
+- Jumps between shots use van Wijk–Nuij zoom-and-pan flights (2003), timed
+  with minimum-jerk easing (Flash & Hogan 1985). Each flight lasts 1.4–4.5
+  seconds and yaw turns at no more than 20°/s.
+- Subjects stay within the 90% action-safe area.
+- With reduced motion, the camera cuts instead of flying.
+
+`viewer.director.state()` returns `{ shot, stories }`.
+`viewer.director.metrics(seconds)` measures recent footage: background flow
+and tracking flow in frame widths per second against the 1/7 limit, subject
+drift on screen, jerk, yaw rate, shot count, average and shortest shot length,
+the safe-area fraction and the mean distance from the frame centre. The debug
+`summary()` includes the current `zen` shot.
 
 ### Scan a town recipe
 
@@ -653,8 +696,9 @@ Nothing is sent to GitHub.
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
    check the merged paddle on `main` before unlocking Level 2.
 2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
-   Mona's merge triggers the workflow. Open the Actions factory to play
-   the published game, or choose **Run workflow** there if it fails.
+   Mona's merge triggers the workflow. Open the Pages airport, or the
+   Actions factory's **GitHub Pages** deployment link, to play the published
+   game. Choose **Run workflow** in the Actions factory if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that suggests game improvements.
 4. **Give Copilot a focused task** (`?level=agent-scope`). Add a falling
@@ -1151,9 +1195,12 @@ or `https://owner.github.io/` for the owner's `owner.github.io` repository.
 Without a known site, a linked repository opens its Deployments page instead.
 
 In simulated TownByte repositories, a merge triggers configured `push`
-workflows with a `deploy-pages` step. The Actions factory and Pages airport
-open the Simulator for the last successfully published game, even while a
-replacement builds or after a failed deployment. The deployment's `run`
+workflows with a `deploy-pages` step. The Actions factory shows the latest
+run's status, each job and a log written from its steps, plus a link to the
+Pages deployment. The Pages airport opens the Simulator for the last
+successfully published game, even while a replacement builds or after a
+failed deployment. A live run shows its status but no log, since its steps run
+on GitHub. The deployment's `run`
 identifies its Actions factory and `sourceRevision` pins the published
 `branch.townbyte` revision. For a seeded successful Pages deployment without
 a revision, the initial snapshot is main. Omit `run` only if a single

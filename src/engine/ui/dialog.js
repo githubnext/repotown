@@ -137,11 +137,29 @@ export const phoneLayout = node => media(node, PHONE);
 // Focusing a text field on a touch screen raises the keyboard and zooms the page.
 export const touchScreen = node => phoneLayout(node) || media(node, "(pointer: coarse)");
 
-// Phones show dialogs full screen with a back button at the top, like GitHub Mobile.
+// Phones show dialogs full screen with a round back button at the top, like GitHub Mobile.
 export function backBar(h, octicon, onBack, label = "Back") {
-  const button = h("button", { type: "button", class: "ccity-back", "aria-label": label }, octicon("chevron-left", "currentColor"), "Back");
+  const button = h("button", { type: "button", class: "ccity-back", "aria-label": label, title: label }, octicon("chevron-left", "currentColor"));
   button.addEventListener("click", onBack);
   return { el: h("div", { class: "ccity-back-bar" }, button), button };
+}
+
+// Phone dialogs slide in from the right and slide back out to the right before closing.
+export function slideClose(node, close) {
+  if (!node.isConnected || !phoneLayout(node) || media(node, "(prefers-reduced-motion: reduce)")) return close();
+  if (node.classList.contains("ccity-leaving")) return;
+  node.classList.add("ccity-leaving");
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    node.removeEventListener("animationend", end);
+    node.classList.remove("ccity-leaving");
+    close();
+  };
+  const end = e => { if (e.target === node) finish(); };
+  node.addEventListener("animationend", end);
+  node.ownerDocument.defaultView.setTimeout(finish, 400);
 }
 
 export function dialogForm({ h, octicon, tableHeader }, id, prefix, onCancel, onSubmit) {
@@ -154,7 +172,7 @@ export function dialogForm({ h, octicon, tableHeader }, id, prefix, onCancel, on
   const submit = h("button", { type: "submit", "data-control": `${prefix}.submit`, class: "ccity-is-file" });
   const footer = h("div", { class: "ccity-is-actions" }, cancel, submit);
   const form = h("form", { class: "ccity-is-form", noValidate: true }, status, footer);
-  const back = backBar(h, octicon, onCancel);
+  const back = backBar(h, octicon, () => slideClose(el, onCancel));
   const el = h("div", { class: "ccity-wf ccity-is", role: "dialog", "aria-modal": "true", "aria-labelledby": header.id, hidden: true }, back.el, header.el, form);
   close.addEventListener("click", onCancel);
   cancel.addEventListener("click", onCancel);
@@ -255,7 +273,7 @@ export function pullReview(h, octicon, prefix, submit, merge = null) {
   const cancel = h("button", { type: "button" });
   const send = h("button", { type: "submit", "data-control": "pull.submit" });
   const editor = h("form", { noValidate: true }, input, help, footer, draft, status, h("div", { class: "ccity-review-actions" }, cancel, send));
-  const back = backBar(h, octicon, () => dialog.close());
+  const back = backBar(h, octicon, () => slideClose(dialog, () => dialog.close()));
   const dialog = h("dialog", { "aria-labelledby": heading.id, closedby: "any" }, back.el, heading, editor);
   const timeline = createTimeline(h);
   timeline.el.hidden = false;

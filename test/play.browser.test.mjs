@@ -54,6 +54,24 @@ cityTest("Minimal practice HUD is scoped to embeds and preserves selected counte
   assert.deepEqual(embedded, [true, false, false, false, false]);
 });
 
+cityTest("Zen mode hides the HUD and films stories with a caption", async ({ evaluate, navigate }) => {
+  await navigate("?zen=3");
+  const zen = await evaluate(async ({ town, document }) => {
+    const v = town.viewer, shown = selector => !!document.querySelector(selector)?.getClientRects().length;
+    for (let i = 0; i < 600 && !v.director.state().shot; i++) {
+      v.world.step();
+      await new Promise(requestAnimationFrame);
+    }
+    const caption = document.querySelector(".ccity-zen-caption");
+    return { hud: shown(".ccity-hud"), shot: !!v.director.state().shot, caption: caption?.textContent ?? "" };
+  });
+  assert.equal(zen.hud, false);
+  assert.ok(zen.shot, "the director picks a story");
+  assert.ok(zen.caption.length > 0, "the caption names the story");
+  await navigate("?zen&config=%7B%7D");
+  assert.equal(await evaluate(({ town, document }) => !!town.viewer.director && !document.querySelector(".ccity-hud")?.getClientRects().length), true);
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));
@@ -769,6 +787,7 @@ cityTest("guided levels show Mac key names and accept Option+K even when it prod
   assert.equal(result.title, "Actions and saved searches (Option+K)");
   assert.equal(result.browsing, true);
   await navigate("?practice&level=poem-generator&cityTime");
+  await evaluate(toggleKeyboardHints);
   await evaluate(installLessonControls);
   assert.match(await evaluate(async ({ town, RepoTown, lessonControls: { fileTask, click, said } }) => {
     await town.viewer.ui.ready;
@@ -1021,7 +1040,10 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   const mac = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || ""));
   assert.match(await command("help   "), new RegExp(`<Clover> .*octo/demo.*\\n.*Tab.*${mac ? "Return" : "Enter"}`));
   assert.deepEqual(await composer(), { focused: true, value: "" });
-  assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
+  const skills = (await command("skills")).split("\n");
+  assert.ok(skills.includes("Built-in Copilot SDK commands: /review /plan"));
+  const localSkills = skills.find(line => line.startsWith("Additional local skills: "))?.split(" ") ?? [];
+  assert.ok(localSkills.includes("/research") && localSkills.includes("/triage"));
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("Escape", "Escape", 27);
   await key("/", "Slash", 191, "/");
@@ -2431,6 +2453,11 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
         if (!expanded() || !said().includes("Simulator") || mona.classList.contains("complete")) throw Error("Missing play directions");
         more().click();
         openBuilding(n === 1 ? "branch" : "pages");
+        if (n === 2) {
+          const inspector = document.querySelector(".ccity-details[open]");
+          if (inspector.querySelector(".ccity-byte") || !inspector.querySelector(".ccity-run-logs pre")?.textContent.includes("deploy-pages")) throw Error("Actions run is missing its build log");
+          click('[data-control="run.deployment"]', inspector);
+        }
         await play(n === 1 ? "main" : "GitHub Pages");
       }
       const items = v.model.entities;
@@ -2610,6 +2637,29 @@ cityTest("hiding issue labels persists across lessons without clearing labels on
   await evaluate(({ town }) => town.viewer.editIssue("i"));
   assert.deepEqual(await evaluate(visibility), [true, true, true]);
   assert.equal(await evaluate(({ document }) => document.querySelector('.ccity-is [aria-label="Labels"] [aria-pressed=true]').textContent), "bug");
+});
+
+function toggleKeyboardHints({ document }) {
+  document.querySelector("button.settings").click();
+  document.querySelector('#settings [data-setting="keyboardHints"] button').click();
+  document.querySelector("#settings .close").click();
+}
+
+cityTest("keyboard hints mode is off by default, persists and rewrites tutorial instructions", async ({ evaluate, navigate }) => {
+  const hint = ({ town, RepoTown, document }) => {
+    RepoTown.advanceTime("town", { wall: 2.1 });
+    return [town.viewer.el.querySelector(".ccity-goal p").innerText,
+      document.querySelector('#settings [data-setting="keyboardHints"] button')?.getAttribute("aria-pressed")];
+  };
+  await navigate("?practice&level=poem-generator&cityTime");
+  assert.deepEqual(await evaluate(hint), ["Choose an outlined tile to open the issue draft.", "false"]);
+  await evaluate(toggleKeyboardHints);
+  assert.deepEqual(await evaluate(hint), ["Choose an outlined tile or press B to open the issue draft.", "true"]);
+  await navigate("?practice&level=poem-generator&cityTime");
+  assert.deepEqual(await evaluate(hint), ["Choose an outlined tile or press B to open the issue draft.", "true"]);
+  await evaluate(toggleKeyboardHints);
+  await navigate("?creative");
+  assert.equal(await evaluate(({ document }) => document.querySelector('#settings [data-setting="keyboardHints"]')), null);
 });
 
 cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
