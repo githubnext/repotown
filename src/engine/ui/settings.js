@@ -66,7 +66,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   );
 
   const language = h("select", { id: "language" });
-  const lighting = h("div", { id: "lighting", role: "radiogroup" });
+  const lighting = h("div", { id: "lighting", role: "radiogroup", "aria-labelledby": "lighting-label" });
   const icons = { day: OCTICONS.sun, solar: OCTICONS.sync, night: OCTICONS.moon };
   let lightingMode = "solar";
   try {
@@ -79,7 +79,9 @@ export function createSettings(dialog, game, apply, options = {}) {
     const mode = h("input", { type: "radio", name: "lighting", value, checked: value === lightingMode });
     const text = h("span");
     modeLabels.set(value, text);
-    lighting.append(h("label", {}, mode, octiconSvg(dialog.ownerDocument, icon, "currentColor"), text));
+    const iconBox = h("span", { class: "lighting-icon-box", "aria-hidden": "true" },
+      octiconSvg(dialog.ownerDocument, icon, "currentColor"));
+    lighting.append(h("label", {}, mode, iconBox, text));
   }
   const toggle = () => h("button", { type: "button", class: "switch" }, h("span"), h("i"));
   const issueLabelsToggle = toggle();
@@ -106,6 +108,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   const general = category("general", OCTICONS.gear);
   row(general, "language", language);
   row(general, "lighting", lighting);
+  rows.get("lighting").label.id = "lighting-label";
   row(general, "issueLabels", issueLabelsToggle);
   if (keyboardHints) row(general, "keyboardHints", keyboardHintsToggle);
   const audio = category("audio", OCTICONS.unmute);

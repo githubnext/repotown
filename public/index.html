@@ -369,14 +369,22 @@
   #settings .setting:not(.volume,[data-setting=lighting]) { flex-wrap:nowrap }
   #settings .setting > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere }
   #settings select { max-width:60% }
-  #lighting { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; width:100% }
-  #lighting label { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 4px;
-    border:1px solid var(--ui-line); border-radius:8px; cursor:pointer; font:600 13px var(--sans); text-align:center; overflow-wrap:anywhere }
-  #lighting svg { width:22px; height:22px }
-  #lighting input { position:absolute; top:6px; left:6px; margin:0; accent-color:var(--ui-accent); cursor:pointer }
-  #lighting label:hover { border-color:var(--ui-accent) }
-  #lighting label:has(:checked) { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-bg)) }
-  #lighting label:has(:focus-visible) { outline:2px solid currentColor; outline-offset:1px }
+  #lighting { --lighting-focus:var(--city-info,light-dark(#0969da,#2f81f7));
+    display:grid; grid-template-columns:repeat(3,minmax(0,64px)); gap:8px; width:100% }
+  #lighting label { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px;
+    cursor:pointer; font:600 12px var(--sans); text-align:center; overflow-wrap:anywhere }
+  #lighting .lighting-icon-box { position:relative; display:grid; place-items:center; box-sizing:border-box; width:40px; height:40px;
+    border:1px solid var(--ui-line); border-radius:6px; background:color-mix(in srgb,var(--ui-hi) 7%,var(--ui-bg)) }
+  #lighting svg { width:20px; height:20px }
+  #lighting input { position:absolute; width:1px; height:1px; margin:0; opacity:0 }
+  #lighting label:hover .lighting-icon-box { border-color:var(--lighting-focus) }
+  #lighting input:checked + .lighting-icon-box { border-color:var(--lighting-focus); background:color-mix(in srgb,var(--lighting-focus) 14%,var(--ui-bg)) }
+  #lighting input:checked + .lighting-icon-box { color:var(--ui-hi); box-shadow:inset 0 0 0 1px var(--lighting-focus),0 0 12px color-mix(in srgb,var(--lighting-focus) 45%,transparent) }
+  #lighting input:checked + .lighting-icon-box::after { content:""; position:absolute; top:3px; right:3px; width:7px; height:7px;
+    box-sizing:border-box; border:1px solid var(--ui-hi); border-radius:50%; background:var(--lighting-focus);
+    box-shadow:0 0 7px color-mix(in srgb,var(--lighting-focus) 85%,transparent) }
+  #lighting input:checked + .lighting-icon-box svg { filter:drop-shadow(0 0 4px var(--lighting-focus)) }
+  #lighting input:focus-visible + .lighting-icon-box { outline:2px solid currentColor; outline-offset:2px }
   #settings small[hidden] { display:none }
   #settings > form.actions { margin:0 20px 20px }
   #settings .switch { flex:none }

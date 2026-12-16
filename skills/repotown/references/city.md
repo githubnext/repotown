@@ -74,7 +74,8 @@ Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
 airport terminals, runway edges and boat lights gradually light up.
-The **Day** and **Night** tiles hold the lighting steady.
+The **Day** and **Night** slots hold the lighting steady. A corner dot marks
+the selected slot.
 The lower-left HUD shows **Day** with a sun or **Night** with a moon.
 It follows the selected lighting, switching at 06:00 and 18:00 town time
 in Solar cycles.

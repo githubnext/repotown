@@ -2830,13 +2830,14 @@ cityTest("keyboard hints mode is off by default, persists and rewrites tutorial 
   assert.equal(await evaluate(({ document }) => document.querySelector('#settings [data-setting="keyboardHints"]')), null);
 });
 
-cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
+cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate, send }) => {
   const result = await evaluate(({ document, town, RepoTown }) => {
     document.querySelector("button.settings").click();
     const lighting = document.querySelector("#lighting"), v = town.viewer;
     const ctx = document.createElement("canvas").getContext("2d");
     function brightness(mode) {
-      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]').closest("label").click();
+      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]')
+        .closest("label").querySelector(".lighting-icon-box").click();
       v.snapshot();
       ctx.drawImage(v.el.querySelector(".ccity-gl"), 0, 0, 300, 150);
       const pixels = ctx.getImageData(0, 0, 300, 150).data;
@@ -2870,6 +2871,12 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
   }
   await navigate("?demo&cityTime");
   assert.equal(await evaluate(({ document }) => document.querySelector("#lighting :checked").value), "day");
+  await evaluate(({ document }) => {
+    document.querySelector("button.settings").click();
+    document.querySelector("#lighting :checked").focus();
+  });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  assert.equal(await evaluate(({ document }) => document.querySelector("#lighting :checked:focus").value), "solar");
 });
 
 cityTest("open sea dims with the town clock and fixed night lighting", async ({ evaluate, navigate }) => {
