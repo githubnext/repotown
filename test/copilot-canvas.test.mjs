@@ -123,16 +123,20 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
       landing = value;
     } });
   });
-  const loaded = waitForNavigation();
-  await send("Page.navigate", { url: url.href });
-  await loaded;
+  const navigateCanvas = async (method, params = {}) => {
+    // Rendering and the diagnostics stream start independently on each navigation.
+    const start = logs.length;
+    const loaded = waitForNavigation();
+    await send(method, params);
+    await loaded;
+    const connected = () => logs.includes("browser: diagnostics bridge connected", start);
+    for (let attempt = 0; !connected() && attempt < 30; attempt++) await delay(100);
+    assert.ok(connected(), JSON.stringify(logs.slice(start)));
+  };
+  await navigateCanvas("Page.navigate", { url: url.href });
   assert.equal(await evaluate(window => window.landingShown), false);
   await evaluate(async window => { await window.town.viewer.ui.ready; });
-  let initial = await state();
-  for (let attempt = 0; initial.isError && attempt < 30; attempt++) {
-    await delay(100);
-    initial = await state();
-  }
+  const initial = await state();
   assert.ok(!initial.isError, JSON.stringify(initial.content));
   assert.partialDeepStrictEqual(initial.structuredContent, {
     cities: [{ id: "town", live: false, frame: 0 }],
@@ -147,7 +151,6 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   const elapsed = await Promise.all(stages.map(stage => waitForStage(stage)));
   assert.deepEqual(elapsed, elapsed.toSorted((a, b) => a - b));
   await waitForStage("page-loaded");
-  assert.ok(logs.includes("browser: diagnostics bridge connected"), JSON.stringify(logs));
   assert.equal((await redeem(url)).status, 401);
   assert.equal(await evaluate(window => window.location.href), url.href);
   assert.ok(!logs.some(line => line.includes("history.")));
@@ -170,9 +173,7 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   const updated = await client.callTool({ name: "repotown_city_query", arguments: { what: "state", city: "town" } });
   assert.partialDeepStrictEqual(updated.structuredContent, { time: 2 });
 
-  const reloaded = waitForNavigation();
-  await send("Page.reload");
-  await reloaded;
+  await navigateCanvas("Page.reload");
   await evaluate(async window => { await window.town.viewer.ui.ready; });
   assert.partialDeepStrictEqual((await state()).structuredContent, { cities: [{ id: "town", time: 0 }] });
   assert.equal(logs.filter(line => line === "launch [test-view]: 200").length, 1);
@@ -180,9 +181,7 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   const wrapper = new URL("/_repotown/test.html", url);
   assert.doesNotMatch(await (await fetch(wrapper)).text(), /<script|<iframe/i);
   wrapper.search = launch("iframe-view").search;
-  const wrapped = waitForNavigation();
-  await send("Page.navigate", { url: wrapper.href });
-  await wrapped;
+  await navigateCanvas("Page.navigate", { url: wrapper.href });
   await waitForStage("first-frame", "iframe-view");
   assert.equal(await evaluate(window => window.document.querySelector("iframe")?.contentWindow.town.viewer != null), true);
   assert.partialDeepStrictEqual((await state()).structuredContent, { cities: [{ id: "town", time: 0 }] });
