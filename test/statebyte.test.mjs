@@ -19,7 +19,7 @@ test("checked-in specs require a green review path and all three developer check
   assert.equal(status, 0, stderr || stdout);
   const reports = JSON.parse(stdout);
   const merge = reports.find(r => r.name === "ReviewGate").witnesses.find(w => w.goal.state === "merged");
-  assert.deepEqual(merge.trace.map(step => step.event), [null, "pass", "approve", "merge"]);
+  assert.deepEqual(merge.trace.map(step => step.event), [null, "open", "pass", "approve", "merge"]);
   const developer = reports.find(r => r.name === "DeveloperCoding");
   for (const [profile, checks] of Object.entries({ test: ["test"], use: ["use"], both: ["test", "use"] })) {
     const { trace } = developer.witnesses.find(w => w.goal.localChecks === profile && !w.goal.retry);
@@ -51,6 +51,7 @@ test("the agent contract rejects completing on the first failed test even after 
 
 test("playbook events reject missing or competing guards before mutating the job", () => {
   const run = machine(gate), job = { phase: run.start, ...run.initial };
+  run.step(job, "open");
   run.step(job, "pass");
   const approve = gate.transitions.find(t => t.on === "approve");
   const ambiguous = machine({ ...gate, transitions: [...gate.transitions, approve] });
@@ -65,6 +66,18 @@ test("playbook events reject missing or competing guards before mutating the job
   assert.equal(run.step(job, "merge"), "merged");
 });
 
+test("ready_for_review preserves a draft's check result without granting approval", () => {
+  for (const [event, state] of [["pass", "green"], ["fail", "red"]]) {
+    const run = machine(gate), job = { phase: run.start, ...run.initial };
+    run.step(job, "draft");
+    run.step(job, event);
+    assert.throws(() => run.step(job, "approve"), /missing.*approve/);
+    run.step(job, "ready_for_review");
+    assert.deepEqual(job, { phase: state, approved: false });
+    assert.throws(() => run.step(job, "merge"), /missing.*merge/);
+  }
+});
+
 test("an omitted approval reset has a shortest counterexample with source pointers", () => {
   const stale = structuredClone(gate);
   delete stale.transitions.find(t => t.from === "green" && t.on === "push").set;
@@ -72,7 +85,7 @@ test("an omitted approval reset has a shortest counterexample with source pointe
   assert.equal(result.status, 1);
   const [failure] = JSON.parse(result.stdout);
   assert.equal(failure.pointer, "/never/0");
-  assert.deepEqual(failure.trace.map(s => s.event), [null, "pass", "approve", "push"]);
+  assert.deepEqual(failure.trace.map(s => s.event), [null, "open", "pass", "approve", "push"]);
   assert.deepEqual(failure.trace.at(-1), { pointer: "/transitions/4", event: "push", config: { state: "pending", approved: true } });
 });
 

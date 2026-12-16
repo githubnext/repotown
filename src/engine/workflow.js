@@ -105,6 +105,7 @@ function defineWorkflow(input, where = "workflow") {
 
 const TRIGGER_YAML = {
   issues: ["issues:", "  types: [opened]"], pull_request: ["pull_request:", "  types: [opened]"],
+  ready_for_review: ["pull_request:", "  types: [ready_for_review]"],
   issue_comment: ["issue_comment:", "  types: [created]"], schedule: ["schedule: daily"],
   workflow_dispatch: ["workflow_dispatch:"], push: ["push:", "  branches: [{branch}]"],
   pull_request_review: ["pull_request_review:", "  types: [submitted]"], workflow_run: ["workflow_run:", "  workflows: [CI]", "  types: [completed]"],
@@ -310,6 +311,15 @@ function createRunner(host) {
     }
   });
   let pagesPush = false;
+  const readyRuns = new Map();
+  // Capture subscriptions at the state transition. Dispatching Actions edits the town, so drain on tick.
+  function readyForReview(target) {
+    fire("ready_for_review", target, { source: createdBy.get(target)?.runId });
+    for (const run of host.model.entities) if (run.kind === "run" && run.workflow.on.includes("ready_for_review")) {
+      if (!readyRuns.has(run.id)) readyRuns.set(run.id, []);
+      readyRuns.get(run.id).push(target);
+    }
+  }
   host.on("entity:changed", e => {
     const now = host.model.byId.get(e.id);
     if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
@@ -678,6 +688,16 @@ function createRunner(host) {
   let clockOnly = null;
   function tick(now, model) {
     if (live) return;
+    for (const [id, targets] of readyRuns) {
+      const run = host.model.byId.get(id);
+      if (run?.kind !== "run" || !run.workflow.on.includes("ready_for_review")) {
+        readyRuns.delete(id);
+        continue;
+      }
+      const target = targets[0];
+      if (host.model.byId.get(target)?.kind !== "pull" || actions.dispatch(id, "ready_for_review", target)) targets.shift();
+      if (!targets.length) readyRuns.delete(id);
+    }
     // A merge can install the Pages workflow itself. Read it after merge listeners finish.
     if (pagesPush) {
       pagesPush = false;
@@ -1122,7 +1142,7 @@ function createRunner(host) {
       // Coding agents (see summon) announce their pull request on the issue, as Copilot does on GitHub.
       if (row && by === `${ENGINE_NAMES[producer]} coding agent`) recordActivity(row, `${ENGINE_NAMES[producer]} linked a pull request that will close this issue`);
       if (!feature) host.want?.(id, freeLot(issue.id));
-      say(state, `${by ? `${by} ` : ""}opened a ${submission ? "" : "draft "}pull request for ${issue.label}`);
+      say(state, `${by ? `${by} ` : ""}opened a ${!submission || submission.state === "draft" ? "draft " : ""}pull request for ${issue.label}`);
     });
     if (id) host.emit("pull:built", { id, feature: feature?.id ?? "", issue: issue.id, producer, by });
     return id;
@@ -1290,7 +1310,7 @@ function createRunner(host) {
     return { tick, ...(host.replay && { perform }), set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
-  return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
+  return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, readyForReview, publish, saveWork, resumeWork, canPlan, createPlan,
     forgetIssues(ids) {
       for (const id of ids) { owned.delete(id); createdBy.delete(id); }
     },

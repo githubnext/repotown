@@ -8,6 +8,12 @@ export function deploysPages(workflow) {
   return workflow.jobs.some(job => job.steps.includes("deploy-pages"));
 }
 
+export function becameReady(before, model, pull) {
+  if (pull.kind !== "pull" || pull.state !== "open" || before?.name !== model.name || before.host !== model.host) return false;
+  const old = before.byId.get(pull.id);
+  return old?.kind === "pull" && old.state === "draft" && old.repo === pull.repo;
+}
+
 // Automatic checks are independent of manual dispatch and local developer checks.
 export function workflowCI(model, trigger) {
   const steps = new Set();
@@ -31,6 +37,7 @@ export function failedStep(ci, files) {
 // Every catalog entry is a block [name, octicon, tone], like the agentic workflow catalogs.
 const ACTION_TRIGGERS = {
   push: ["Push", "repo-push", "done"], pull_request: ["Pull request", "git-pull-request", "open"],
+  ready_for_review: ["Ready for review", "git-pull-request", "open"],
   workflow_dispatch: ["Manual dispatch", "play", "agent"], schedule: ["Schedule", "clock", "run"],
   merge_group: ["Merge queue", "git-merge", "done"], release: ["Release published", "rocket", "done"],
   workflow_call: ["Reusable call", "workflow", "info"], workflow_run: ["After a workflow", "sync", "run"],
@@ -171,16 +178,28 @@ function defineActions(input, where = "workflow") {
 
 const TRIGGER_YAML = {
   push: ["push:", "  branches: [{branch}]"], pull_request: ["pull_request:", "  branches: [{branch}]"], workflow_dispatch: ["workflow_dispatch:"],
+  ready_for_review: ["pull_request:", "  branches: [{branch}]", "  types: [ready_for_review]"],
   schedule: ["schedule:", "  - cron: \"{cron}\""], merge_group: ["merge_group:"], release: ["release:", "  types: [published]"],
   workflow_call: ["workflow_call:"], workflow_run: ["workflow_run:", "  workflows: [CI]", "  types: [completed]"], issues: ["issues:", "  types: [opened]"],
 };
+
+// Both blocks belong to one GitHub event. Explicit types replace GitHub's defaults.
+export function actionTriggers(on) {
+  return on.includes("ready_for_review") ? on.filter(t => t !== "pull_request") : on;
+}
+export function actionTriggerYaml(trigger, on) {
+  if (trigger === "ready_for_review" && on.includes("pull_request"))
+    return [...TRIGGER_YAML.pull_request, "  types: [opened, synchronize, reopened, ready_for_review]"];
+  return TRIGGER_YAML[trigger];
+}
 
 /** Exports an Actions run { label | name, workflow } as a GitHub Actions workflow YAML file. */
 function toYaml(run, branch = "main") {
   if (!isObject(run)) fail("toYaml: expects an Actions run");
   const spec = defineActions(run.workflow);
   const name = String(run.label ?? run.name ?? "CI").replace(/\s+/g, " ").trim() || "CI";
-  const lines = [`name: ${JSON.stringify(name)}`, "on:", ...spec.on.flatMap(t => TRIGGER_YAML[t].map(l => `  ${l.replace("{branch}", branch).replace("{cron}", spec.cron || DEFAULT_CRON)}`))];
+  const lines = [`name: ${JSON.stringify(name)}`, "on:", ...actionTriggers(spec.on).flatMap(t => actionTriggerYaml(t, spec.on)
+    .map(l => `  ${l.replace("{branch}", branch).replace("{cron}", spec.cron || DEFAULT_CRON)}`))];
   if (spec.permissions.length) lines.push("permissions:", ...spec.permissions.map(p => `  ${p.replace(":", ": ")}`));
   if (spec.concurrency) lines.push("concurrency:", `  group: ${JSON.stringify(spec.concurrency)}`, `  cancel-in-progress: ${spec.cancelInProgress}`);
   lines.push("jobs:");
@@ -278,7 +297,7 @@ function createActions(host) {
         return { id: j.id, state, ...(steps != null && { steps }) };
       }) : e.workflow.jobs.map(j => ({ id: j.id, state: "" })) };
   }
-  function dispatch(id, trigger = "workflow_dispatch") {
+  function dispatch(id, trigger = "workflow_dispatch", target = "") {
     const run = runOf(id, "dispatch");
     if (!run.workflow.on.includes(trigger) || ["queued", "running"].includes(run.state)) return false;
     const plan = schedule(run.workflow), failed = rng() < FAIL ? plan[Math.floor(rng() * plan.length)].id : null, skip = skipped(plan, failed);
@@ -291,10 +310,13 @@ function createActions(host) {
     runs.set(run.id, r);
     host.edit(state => {
       const o = state.runs.find(x => x.id === run.id);
-      if (o) o.status = "queued";
+      if (o) {
+        o.status = "queued";
+        if (target) o.for = target;
+      }
       state.events.push({ time: "", text: `${run.label}: dispatched (${trigger})`.slice(0, 140) });
     });
-    host.emit("actions:dispatched", { id: run.id, jobs: plan.map(j => j.id) });
+    host.emit("actions:dispatched", { id: run.id, jobs: plan.map(j => j.id), ...(target && { trigger, target }) });
     return true;
   }
   function tick() {

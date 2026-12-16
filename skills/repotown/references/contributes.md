@@ -7,7 +7,8 @@ For NPC behavior, author a separate [playbook](playbooks.md). Its
 `simulation.queries`, `simulation.metrics` and `simulation.rules` use
 the same `contributes` shape but belong on individual playbook tiles, not
 in `extensions` or `viewer.ui.install`. The empty **+** table offers a
-blank design and five templates. Select a resident to assign playbooks.
+blank design and starter templates, including separate open and draft PR
+playbooks. Select a resident to assign playbooks.
 `craft.recipes` offers workflow presets; it does not assign work to residents.
 Clover's [project prompt guidance](#extend-clovers-chat-prompt) also uses
 `contributes`, but is loaded only by the local preview server.

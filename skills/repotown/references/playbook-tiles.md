@@ -12,10 +12,10 @@ Entity     ::= Issue (issue) | PullRequest (pull) | TownHall (hall)
 Query<T>   ::= (kind:T | from:Ref<Query<T>>) Filter<T>*
 Filter<T>  ::= state:open | domain:Domain | priority:WorkPriority
              | minDebt:Minutes | minForecast:Minutes
-Filter<PullRequest> also admits checks:Check
+Filter<PullRequest> also admits state:draft and checks:Check
 Metric<T>  ::= ratioOfCounts:[Ref<Query<T>>, Ref<Query<T>>]
 Condition  ::= metric:Ref<Metric<T>> abovePercent:Percent
-Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy? meeting:Meeting?
+Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy? draft:Boolean? meeting:Meeting?
                policy:RepairPolicy? focus:[FocusDecision{0..12}]?
 RepairPolicy ::= adaptive | immediate | deferred | batched | senior | agent | rewrite
 FocusDecision ::= when:FocusTest do:FocusAction
@@ -61,9 +61,11 @@ unify `T` by equality, never by coercing an issue to a pull request.
   gives `above(m,p) : Condition` (strict, not inclusive; zero denominator
   cannot fire). The predicate erases T: it can guard an offer of another
   dimension.
-* `q : Query<PullRequest>` admits investigate, review, repair; `q : Query<Issue>`
+* `q : Query<PullRequest>` admits investigate, review, repair and `ready`.
+  Only draft PRs can be marked ready. `q : Query<Issue>`
   admits code and delegate. Only the latter admit `Strategy` (`standard`,
-  `rapid`, `refactor`). Omission inherits the issue/town policy.
+  `rapid`, `refactor`) and `draft`. Omitted strategy inherits the issue/town
+  policy. Omitted or false `draft` publishes an open PR.
   `Query<TownHall>` also admits `meeting` and `standup`, requiring a
   `meeting` schedule. Only these actions accept that field. Starts range
   from minute 540 through 1019; durations must end by minute 1020.

@@ -2,7 +2,7 @@
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
-import { checksAllowMerge, defineActions, deploysPages, failedStep, workflowCI } from "./actions.js";
+import { becameReady, checksAllowMerge, defineActions, deploysPages, failedStep, workflowCI } from "./actions.js";
 import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -440,13 +440,16 @@ function normalize(input, previous = null) {
 
 // Imported simulated heads may not have a board. Apply the active workflows
 // after editor overrides and feature filtering. Pending runs own their timers.
-export function withPullCI(model) {
+export function withPullCI(model, before = null) {
   const ci = workflowCI(model, "pull_request");
-  if (!ci) return model;
+  const ready = before && workflowCI(model, "ready_for_review");
+  if (!ci && !ready) return model;
   const updates = new Map();
   for (const e of model.entities) {
-    if (e.kind !== "pull" || e.state !== "open" || !e.work?.files || e.checks && e.checks !== "success") continue;
-    const checks = failedStep(ci, e.work.files) ? "failure" : "success";
+    if (e.kind !== "pull" || !["open", "draft"].includes(e.state) || !e.work?.files || e.checks && e.checks !== "success") continue;
+    const extra = ready && becameReady(before, model, e) ? ready : null;
+    if (!ci && !extra) continue;
+    const checks = failedStep(ci, e.work.files) || failedStep(extra, e.work.files) ? "failure" : "success";
     if (checks === e.checks) continue;
     const pull = { ...e, checks };
     pull.stack = { ...e.stack, ...pullStatus(pull, e.stack.conflict) };

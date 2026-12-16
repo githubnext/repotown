@@ -154,6 +154,7 @@ export function assignment(ctx, offer) {
   const steering = STEERING[person.proficiency];
   const job = {
     owner, target, action, rule, key, strategy: offer.strategy, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
+    ...(offer.draft && { draft: true }),
     ...(offer.broadcast && { broadcast: offer.broadcast }),
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: task.start, ready: ctx.now, productiveSeconds: 0,
@@ -234,7 +235,7 @@ function charge(ctx, elapsed, job) {
   if (warm) ctx.stats.hits++;
 }
 function agentPhase(ctx, job) {
-  let event = "done";
+  let event = job.phase === "verify" && job.draft ? "draft" : "done";
   if (job.phase === "brief") {
     if (job.assisted) startCoding(ctx, job, ctx.items.get(job.target));
     else plan(ctx, job);
@@ -312,7 +313,7 @@ export function transition(ctx, job, host) {
     }
   }
   if (inCoding(job) && advanceCoding(job, checkOverhead(ctx)) !== "complete") return;
-  return advanceTask(job, "done");
+  return advanceTask(job, job.draft ? "draft" : job.action === "ready" ? "ready" : "done");
 }
 
 const workRate = (ctx, job) => Math.max(1, Math.round((job.speed ?? 100) * (job.assisted ? 1 : ctx.capacity(job.owner))));

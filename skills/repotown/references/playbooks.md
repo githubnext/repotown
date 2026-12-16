@@ -138,9 +138,9 @@ points. The nudge cannot make a closed issue eligible for `town.code`.
 
 When the matching offer wins, the NPC performs a local operation: file or
 assign an issue, delegate it, open a linked draft, review, repair or comment.
-Replay also offers `town.closeIssue`, `town.reopenIssue`, `town.ready`
-and `town.merge` for the corresponding transitions. These playbooks are
-not assignable in normal simulations. A close uses the recorded reason
+Replay uses `town.ready` when a draft becomes open. Only `town.closeIssue`,
+`town.reopenIssue` and `town.merge` are replay-only transitions.
+A close uses the recorded reason
 when available; if GitHub doesn't identify the actor, only the log applies
 the change. `replay:choice` reports the action and playbook
 (`null` without a matching rule); `replay:attempt` reports whether it applied.
@@ -249,8 +249,8 @@ Closing an edit restores the original definition.
 - `simulation.queries` maintains a **set of IDs**. Use `kind` (`pull`,
   `issue` or `hall`) or `from` another query, not both. Town hall queries
   have one target and accept no work filters; they allow planning in an empty town. Optional work filters are
-  `state: "open"`, `domain`, `priority`, `minDebt`, `minForecast` and, for pulls, `checks` (`success`, `failure`,
-  `pending` or `running`). Use open targets for actionable work.
+  `state: "open"`, `domain`, `priority`, `minDebt`, `minForecast` and, for pulls,
+  `state: "draft"` or `checks` (`success`, `failure`, `pending` or `running`).
 - `simulation.metrics` accepts `ratioOfCounts: [numerator, denominator]`
   for two queries of the same kind. For a percentage, derive the numerator
   from the denominator so it is a subset. An empty denominator never fires.
@@ -277,14 +277,34 @@ Closing an edit restores the original definition.
 | `town.triage` | `investigate` a failing PR | One claim per unresolved failure episode across all books |
 | `town.review` | `review` a green PR | One review or repair at a time on a PR |
 | `town.repair` | Run the [coding loop](#developer-coding-loop) on a PR with a finding, requested change, red required check or blocking conflict | Same PR seat; a submitted `repair` creates a new head |
-| `town.code` | `code` an open issue on a branch off main | One personal or delegated implementation per issue |
-| `town.delegate` | `delegate` an open issue | Same issue seat plus a supervisor's session slot; Copilot supplies a brief Markdown PR description |
+| `town.code` | `code` an open issue and submit an open PR | One personal or delegated implementation per issue |
+| `town.delegate` | `delegate` an open issue and submit an open PR | Same issue seat plus a supervisor's session slot; Copilot supplies a brief Markdown PR description |
+| `town.codeDraft` | `code` an issue and submit a draft PR | Same issue seat as `town.code` |
+| `town.delegateDraft` | `delegate` an issue and submit a draft PR | Same issue seat and session slot as `town.delegate` |
+| `town.ready` | Mark a draft PR ready for review | Same PR seat as review and repair |
 | `town.createIssue` | `createIssue` at the town hall | One planning claim at the hall |
 | `town.createEpic` | `createEpic` at the town hall | Same hall seat; creates an epic and two child issues together |
 | `town.place` | `place` a backlog issue from the town hall | Same issue seat as implementation; adds its lot without assigning it |
 | `town.assign` | `assign` a placed open issue | Same issue seat as implementation; assigns an exact resident ID |
 | `town.closeEpic` | `closeEpic` from the town hall once no sub-issue is open | Same issue seat; closes the parent as completed |
 | `town.chat` | `chat` at the town hall | One chat claim at a time, separate from planning |
+
+### Choose open or draft PRs
+
+Assign `town.code` or `town.delegate` for direct submission. To let a
+developer or team publish drafts instead, assign the corresponding **draft PR**
+starter in place of the direct one. The choice belongs to that rule, not the
+town. In **Rules**, select **Draft PR** or set
+`"action": { "id": "code", "targets": "open", "draft": true }`.
+Omitting `draft` or setting it to `false` keeps the direct path.
+
+A draft keeps its issue linked but cannot be reviewed or merged by playbooks.
+To hand it off, mark it **Ready for review** yourself or separately assign
+`town.ready`. This starter offers `ready` on `{ "kind": "pull", "state": "draft" }`;
+add `"checks": "success"` to restrict it to green drafts. Publishing a draft
+does not schedule this action. Marking it ready keeps the same PR and head,
+does not grant approval and does not turn failed checks green. Generated towns
+do not assign the draft or ready starters by default.
 
 ### Post to chat
 
@@ -938,8 +958,11 @@ not additional principal: running CI never makes the next run slower.
 The local task ends when it hands off its files. The repository, not the
 developer's `localChecks` preference, determines what happens next.
 For example, `runs: [{ id: "ci", status: "success" }]` supplies the default
-Actions workflow with build and test steps. Only `pull_request` workflows
-contribute to the simulated PR check. A `build` step catches `build: false`;
+Actions workflow with build and test steps. `pull_request` checks run on
+submission, including drafts. A `ready_for_review` workflow adds a check
+only when a draft becomes open. On managed heads the board waits for any
+opening check to pass before running the extra check. An existing failure
+still needs an explicit remedy. A `build` step catches `build: false`;
 `test`, `pytest`, `go-test` and `playwright` catch `test: false`. No step
 checks `use`. A push-only workflow does not start a PR check or hold the
 developer's coding slot. A lint-only workflow cannot detect a build break.

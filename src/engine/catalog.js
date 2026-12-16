@@ -63,7 +63,7 @@ const ZONES = { issue: [-1, -1], pull: [1, -1], run: [1, 1], agent: [-1, 1], dep
 const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request", feature: "Feature", run: "Actions run", deployment: "Deployment", release: "Release", agent: "Agentic workflow", dependency: "Dependency", scan: "Code scanning alert", advisory: "Security advisory", memory: "Repo memory", queue: "Work queue", person: "Person", planetarium: "UI extension", playbook: "Playbook", meeting: "Meeting room", portal: "Portal" };
 const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", advisory: "quarantine plot", memory: "data center", queue: "crate stack", person: "walker", planetarium: "planetarium", playbook: "crafting table", meeting: "meeting room" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
-export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", repair: "tools", code: "code", delegate: "agent",
+export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", ready: "git-pull-request-draft", repair: "tools", code: "code", delegate: "agent",
   createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", closeEpic: "issue-closed", meeting: "calendar", standup: "comment-discussion", chat: "comment" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
@@ -97,6 +97,7 @@ const SIGNS = {
 // Triggers and outputs the city has no building for still export to gh-aw; they run from the crafting table.
 const TRIGGERS = {
   issues: ["Issue opened", "issue-opened", "open"], pull_request: ["Pull request opened", "git-pull-request", "open"],
+  ready_for_review: ["Ready for review", "git-pull-request", "open"],
   issue_comment: ["Comment added", "comment", "info"], schedule: ["Daily schedule", "clock", "run"],
   workflow_dispatch: ["Manual run", "play", "agent"], push: ["Push to branch", "repo-push", "done"],
   pull_request_review: ["Review submitted", "eye", "open"], workflow_run: ["CI run completed", "workflow", "run"],

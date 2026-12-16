@@ -5,7 +5,53 @@ import { createDrafts, liveProfile } from "../src/engine/live-table.js";
 import { AGENT } from "../src/engine/editor.js";
 import { ACTIONS } from "../src/engine/actions-table.js";
 import { toMarkdown } from "../src/engine/workflow.js";
+import { toYaml } from "../src/engine/actions.js";
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS } from "../src/engine/catalog.js";
+
+test("ready for review is a pull_request activity in Actions and agentic sources", () => {
+  const trigger = "ready_for_review";
+  for (const on of [[trigger], ["pull_request", trigger]]) {
+    const text = toYaml({ workflow: { on, jobs: ["test"] } });
+    assert.equal(text.match(/^ {2}pull_request:/gm).length, 1);
+    assert.match(text, on.length === 1 ? /types: \[ready_for_review\]/ : /types: \[opened, synchronize, reopened, ready_for_review\]/);
+    assert.deepEqual(parseSource(text, "run").spec.on, on);
+  }
+  const md = toMarkdown({ name: "Review", engine: "copilot", workflow: { on: trigger, outputs: ["noop"] } });
+  assert.match(md, /on:\n {2}pull_request:\n {4}types: \[ready_for_review\]/);
+  const parsed = parseSource(md, "agent");
+  assert.equal(parsed.spec.on, trigger);
+  assert.equal(renderSource(parsed, parsed.spec), md);
+  const opened = renderSource(parsed, { ...parsed.spec, on: "pull_request" });
+  assert.match(opened, /types: \[opened\]/);
+  assert.equal(renderSource(parseSource(opened, "agent"), parsed.spec), md);
+});
+
+test("promoting a combined agentic PR trigger to ready-only keeps its filters", () => {
+  const text = "---\non:\n  pull_request:\n    branches: [dev]\n    types: [opened, ready_for_review]\n---\nReview\n";
+  const ready = text.replace("opened, ", "");
+  assert.ok(parseSource(text, "agent").kept.includes("on: pull_request: ready_for_review"));
+  edit(text, { on: "ready_for_review" }, ready);
+  edit(text.replace("on:\n", "on:\n  issues:\n"), { on: "ready_for_review" }, ready);
+  edit(text, { reaction: "eyes" }, text.replace("\n---\n", '\n  reaction: "eyes"\n---\n'));
+  const inline = "---\non:\n  pull_request: { branches: [dev], types: [ready_for_review] } # review\n---\n";
+  edit(inline, { on: "pull_request" }, inline.replace("ready_for_review", "opened"));
+});
+
+test("editing ready activity preserves existing PR filters and unrelated workflow sections", () => {
+  const text = "on:\n  pull_request:\n    branches: [dev]\n    types: [opened, labeled]\n  custom_event:\njobs: {}\n";
+  const original = parseSource(text, "run");
+  const both = renderSource(original, { ...original.spec, on: ["pull_request", "ready_for_review"] });
+  assert.equal(both, text.replace("labeled]", "labeled, ready_for_review]"));
+  const parsed = parseSource(both, "run");
+  assert.equal(renderSource(parsed, original.spec), text);
+  const only = renderSource(parsed, { ...parsed.spec, on: ["ready_for_review"] });
+  assert.equal(only, text.replace("opened, labeled", "ready_for_review"));
+  const inline = parseSource("on: [push, pull_request]\njobs: {}\n", "run");
+  const expanded = renderSource(inline, { ...inline.spec, on: [...inline.spec.on, "ready_for_review"] });
+  assert.equal(expanded.match(/^ {2}pull_request:/gm).length, 1);
+  assert.doesNotMatch(expanded, /branches:/);
+  assert.deepEqual(parseSource(expanded, "run").spec.on, ["push", "pull_request", "ready_for_review"]);
+});
 
 test("dispatch roles use frontmatter only and require nonempty manual inputs for inferred workers", () => {
   const read = yaml => readDispatch(`---\n${yaml}\n---\nsafe-outputs:\n  dispatch-workflow:\n`);

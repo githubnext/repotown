@@ -175,6 +175,122 @@ function short(book, minutes = 5) {
   return copy;
 }
 
+test("personal and delegated submissions opt into drafts per playbook, including across saves", () => {
+  for (const starter of ["town.code", "town.delegate", "town.codeDraft", "town.delegateDraft"]) {
+    const draft = starter.endsWith("Draft"), options = game({}, "drafts");
+    const w = C.createWorld(data({ issues: [{ id: "x" }] }), options);
+    w.playbooks.enable(short(C.playbooks.find(b => b.id === starter), 1), ["ducky"]);
+    w.step();
+    const resumed = restore(json(saveOf(w)), options);
+    ticks(resumed, 250);
+    const pulls = resumed.model.entities.filter(e => e.kind === "pull");
+    assert.equal(pulls.length, 1);
+    const [pull] = pulls;
+    assert.equal(pull.state, draft ? "draft" : "open", starter);
+    assert.equal(pull.closes, "x");
+    if (!draft) continue;
+    resumed.playbooks.enable(short(review), ["mona"]);
+    ticks(resumed, 100);
+    assert.equal(resumed.resolve(pull.id).state, "draft");
+    assert.equal(resumed.approve(pull.id), false);
+    assert.equal(resumed.merge(pull.id), false);
+    assert.equal(resumed.playbooks.snapshot().stats.reviews, 0);
+    resumed.playbooks.enable(C.playbooks.find(b => b.id === "town.ready"), ["ducky"]);
+    resumed.step();
+    const ready = restore(json(saveOf(resumed)), options);
+    const events = [];
+    ready.on("pull:ready", e => events.push([e.id, e.by]));
+    ticks(ready, 90);
+    assert.deepEqual(events, [[pull.id, "ducky"]]);
+    assert.equal(ready.resolve(pull.id).state, "open");
+    assert.notEqual(ready.resolve(pull.id).review, "approved");
+    ticks(ready, 120);
+    assert.equal(ready.resolve(pull.id).state, "merged");
+    assert.equal(ready.playbooks.snapshot().stats.reviews, 1);
+    assert.deepEqual(ready.errors, []);
+  }
+});
+
+test("draft filters and submission options are limited to their target types", () => {
+  const issue = json(code), pull = json(review);
+  issue.contributes[0].query.state = "draft";
+  assert.throws(() => C.definePlaybook(issue), /state/);
+  pull.contributes.at(-1).rule.action.draft = true;
+  assert.throws(() => C.definePlaybook(pull), /draft/);
+  const invalid = json(delegate);
+  invalid.contributes.at(-1).rule.action.draft = "true";
+  assert.throws(() => C.definePlaybook(invalid), /draft/);
+});
+
+test("opening and ready checks queue on the same head, even across a save mid-build", () => {
+  const options = game({ buildMinutes: 10 }, "drafts");
+  const w = C.createWorld(data({ issues: [{ id: "x" }], runs: [
+    { id: "ci", status: "success", workflow: { on: ["pull_request", "ready_for_review"], jobs: ["test"] } },
+  ] }), options);
+  w.playbooks.enable(short(C.playbooks.find(b => b.id === "town.codeDraft"), 1), ["ducky"]);
+  for (let i = 0; i < 150 && !w.playbooks.status("ducky").awaitingCI; i++) w.step();
+  const id = w.playbooks.status("ducky").awaitingCI;
+  assert.equal(w.resolve(id).state, "draft");
+  assert.equal(w.resolve(id).checks, "pending");
+  assert.ok(w.markReady(id));
+  const resumed = restore(json(saveOf(w)), options);
+  ticks(resumed, 12);
+  assert.equal(resumed.playbooks.snapshot().stats.prTests, 1);
+  assert.equal(resumed.resolve(id).checks, "pending");
+  const finished = restore(json(saveOf(resumed)), options);
+  ticks(finished, 15);
+  assert.equal(finished.playbooks.snapshot().stats.prTests, 2);
+  assert.equal(finished.resolve(id).checks, "success");
+  assert.equal(finished.resolve(id).state, "open");
+  assert.deepEqual(finished.errors, []);
+});
+
+test("a readiness playbook can trigger checks without taking over manual review", () => {
+  const options = game();
+  const w = C.createWorld(data({ pulls: [{ ...green("p"), state: "draft" }],
+    runs: [{ id: "ci", status: "success", workflow: { on: "ready_for_review", jobs: ["test"] } }] }), options);
+  w.playbooks.enable(C.playbooks.find(b => b.id === "town.ready"), ["ducky"]);
+  for (let i = 0; i < 100 && w.resolve("p").state === "draft"; i++) w.step();
+  assert.equal(w.resolve("p").checks, "pending");
+  const resumed = restore(json(saveOf(w)), options);
+  ticks(resumed, 10);
+  assert.equal(resumed.resolve("p").checks, "success");
+  assert.equal(resumed.playbooks.inspect("p").managed, false);
+  assert.ok(resumed.approve("p"));
+});
+
+test("a manual merge cannot skip the queued ready check before the next board tick", () => {
+  const w = C.createWorld(data({ pulls: [{ ...green("p"), state: "draft" }],
+    runs: [{ id: "ci", status: "success", workflow: { on: "ready_for_review", jobs: ["test"] } }] }), game());
+  w.playbooks.enable(code, ["ducky"]);
+  assert.ok(w.markReady("p"));
+  assert.ok(w.approve("p"));
+  assert.equal(w.merge("p"), false);
+  ticks(w, 10);
+  assert.ok(w.merge("p"));
+});
+
+test("ready-only checks can fail a green draft but cannot clear an existing failure", () => {
+  const w = C.createWorld(data({ pulls: [
+    { id: "broken", state: "draft", checks: "success", work: { regions: ["form"],
+      files: [{ path: "ui:form", build: true, test: false, use: true }] } },
+    { id: "red", state: "draft", checks: "failure" },
+  ], runs: [{ id: "ci", status: "success", workflow: { on: "ready_for_review", jobs: ["test"] } }] }), game());
+  w.playbooks.enable(review, ["mona"]);
+  ticks(w, 10);
+  assert.equal(w.playbooks.snapshot().stats.prTests, 0);
+  assert.ok(w.markReady("broken"));
+  assert.ok(w.markReady("red"));
+  w.step();
+  assert.equal(w.resolve("broken").checks, "pending");
+  assert.equal(w.resolve("red").checks, "failure");
+  ticks(w, 10);
+  assert.equal(w.resolve("broken").checks, "failure");
+  assert.equal(w.playbooks.inspect("broken").failedCheck, "test");
+  assert.equal(w.resolve("red").checks, "failure");
+  assert.equal(w.playbooks.snapshot().stats.reviews, 0);
+});
+
 const manager = { id: "a-pm", avatar: "waypoint", script: "idle", label: "Program manager" };
 const pmGame = (simulation = {}) => game({ ...simulation,
   developers: { "a-pm": { role: "pm" }, ...simulation.developers } });

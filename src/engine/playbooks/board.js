@@ -8,7 +8,7 @@ import { checksAllowMerge } from "../actions.js";
 import { observeDecision, compareUtility, QUANTUM } from "./decision.js";
 import { requestFor, response, sufficient, taskKey } from "./flow.js";
 
-export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
+export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" : ["review", "repair", "ready"].includes(action) ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
 export const suspended = job => !!agentJob(job) && (job.phase === "ci" || inCoding(job));
 export const sessions = (ctx, id) => [...ctx.jobs.values()].filter(j => j.owner === id && agentJob(j));
@@ -120,12 +120,17 @@ function repairPlan(ctx, p, facts, policy = "adaptive", interruptible) {
 
 export function eligible(ctx, d, p, action) {
   const e = ctx.model.byId.get(p.id);
-  if (!e || e.kind !== "hall" && e.state !== "open") return "No longer open";
+  if (!e || e.kind !== "hall" && e.state !== "open" && e.state !== "draft") return "No longer open";
   if (action === "chat") return ctx.canChat ? null : "Clover chat disabled";
   const planning = planningBlocker(ctx, d, p, action);
   if (planning || PM_ACTIONS.includes(action)) return planning;
   // Generated skills always qualify; draw the actual skill only when its value matters.
   if (d.skills && d.skills[p.domain] == null) return `Not qualified for ${p.domain}`;
+  if (action === "ready") {
+    if (e.state !== "draft") return "Not a draft";
+    return ctx.editing(p.id) ? "Draft still being edited" : null;
+  }
+  if (e.state === "draft" && action !== "investigate") return "Draft not ready for review";
   if (action === "investigate") {
     if (e.checks !== "failure" || !p.alert) return "Checks not failing";
     return p.alert.outcome ? `${p.alert.outcome} - checks still failing` : null;
@@ -195,6 +200,7 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
     ...plan,
     focus: rule.action.focus, assignment: rule.action.assignment, request: null,
+    ...(rule.action.draft && { draft: true }),
     ...(action === "chat" && { template: rule.action.template }),
     when: rule.when && { ...rule.when, counts: rule.counts.map(set => set.size) },
     score: numerator / expectedMinutes100, opened: triage ? p.alert.since : p.opened, key, model, size };
@@ -204,9 +210,9 @@ function order(a, b) {
   return compareUtility(a, b, a.adjustment, b.adjustment) ||
     a.opened - b.opened || compare(a.seat, b.seat) || compare(a.rule, b.rule);
 }
-export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when,
+export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when, draft,
   policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes }) {
-  return { action, target, rule, owner, pay, ...(when && { when }),
+  return { action, target, rule, owner, pay, ...(when && { when }), ...(draft && { draft }),
     ...(policy && { policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes }),
     parts: { ...parts, rewardRate: 60000 * pay / expectedMinutes100 },
     score, expectedMinutes: expectedMinutes100 / 100 };
@@ -222,7 +228,7 @@ function prepareBroadcast(ctx, person, pick) {
   const item = ctx.model.byId.get(pick.target);
   // A nonempty item.repo identifies work belonging to another repository.
   if (!ctx.canChat || item.repo || item.kind === "hall") return;
-  pick.announcement = `I'll ${claimText[pick.action]} ${chatRef(item)}.`;
+  pick.announcement = pick.action === "ready" ? `I'll mark PR ${chatRef(item)} ready for review.` : `I'll ${claimText[pick.action]} ${chatRef(item)}.`;
   const from = ctx.actor(person.id);
   const chance = Math.min(99, person.communicationPercent);
   const to = ctx.roster().filter(id => {

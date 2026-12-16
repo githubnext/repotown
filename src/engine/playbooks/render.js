@@ -51,7 +51,7 @@ export function renderPlaybook(h, input, expanded = false) {
   const queryTiles = query => [
     query.from ? ref(query.from) : tile(query.kind),
     ...Object.keys(query).filter(key => key !== "from" && key !== "kind").map(key =>
-      key === "state" ? tile(key) : tile(key, `${query[key]} ${specs.get(key).parameters.unit ?? ""}`.trim())),
+      tile(key, `${query[key]} ${specs.get(key).parameters.unit ?? ""}`.trim())),
   ];
   const inline = new Set();
   if (!expanded) for (const { row: { rule } } of nodes) {
@@ -81,6 +81,7 @@ export function renderPlaybook(h, input, expanded = false) {
         action.focus?.length ? h("details", { open: expanded }, h("summary", {}, "Focus policy"),
           action.focus.map(row => lane(h, "If", tile("focusTest", row.when), tile("focusAction", row.do)))) : null,
         action.assignment ? lane(h, "Assign by", action.assignment) : null,
+        action.draft ? lane(h, "Publish as", tile("draft", "Draft PR")) : null,
         action.meeting ? null : lane(h, tile("score", priority), tile("cooldownMinutes", `${cooldownMinutes} min`), action.strategy ? tile(action.strategy) : null),
         action.meeting ? h("p", {}, `Weekdays at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
           `${action.meeting.mandatory !== false ? "Mandatory" : "Optional"}; knowledge sharing ${action.meeting.sharingPercent ?? 80}%`,

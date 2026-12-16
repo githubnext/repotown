@@ -1,16 +1,23 @@
 --------------------------- MODULE CityReview ---------------------------
 EXTENDS Naturals, FiniteSets, Sequences
 CONSTANTS Humans, Quorum, Budget, Slots
-VARIABLES head, seat, paid, votes, changes, fixer, cash, duty, phase, coding
-vars == <<head, seat, paid, votes, changes, fixer, cash, duty, phase, coding>>
+VARIABLES head, seat, paid, votes, changes, fixer, cash, duty, phase, coding, draft
+work == <<head, seat, paid, votes, changes, fixer, cash, duty, phase, coding>>
+vars == <<work, draft>>
 None == [who |-> 0, rev |-> 0]
 Init ==
+    /\ draft \in BOOLEAN
     /\ head = 1 /\ seat = None /\ votes = {} /\ paid = <<>> /\ cash = Budget
     /\ changes = FALSE /\ fixer = 0
     /\ duty = TRUE /\ coding = {}
     /\ phase = [s \in Slots |-> "empty"]
 
+\* A separate, optional action. No fairness assumption makes a draft ready.
+ReadyForReview ==
+    /\ draft /\ draft' = FALSE
+    /\ UNCHANGED work
 Claim(h) ==
+    /\ ~draft
     /\ duty /\ cash > 0 /\ seat = None /\ h \notin coding
     /\ ~changes /\ Cardinality(votes) < Quorum /\ h \notin votes /\ h # fixer
     /\ seat' = [who |-> h, rev |-> head] /\ cash' = cash - 1
@@ -51,13 +58,15 @@ Session(s) ==
           [] @ = "running" -> "ready" [] @ = "ready" -> "empty"]
     /\ UNCHANGED <<head, seat, paid, votes, changes, fixer, cash, duty, coding>>
 Shift == duty' = ~duty /\ UNCHANGED <<head, seat, paid, votes, changes, fixer, cash, phase, coding>>
-Next == Cancel \/ Replace \/ Shift
+WorkStep == Cancel \/ Replace \/ Shift
         \/ (\E ok \in BOOLEAN : Settle(ok) \/ (\E h \in Humans : Repair(h, ok)))
         \/ (\E h \in Humans : Claim(h) \/ Code(h))
         \/ (\E s \in Slots : Session(s))
+Next == ReadyForReview \/ (WorkStep /\ UNCHANGED draft)
 Spec == Init /\ [][Next]_vars
 Ledger == cash \in 0..Budget /\ cash + Len(paid) + (IF seat = None THEN 0 ELSE 1) = Budget
 Policy ==
+    /\ (draft => (seat = None /\ votes = {} /\ ~changes /\ paid = <<>>))
     /\ Cardinality({<<paid[i].who, paid[i].rev, paid[i].repair>> : i \in DOMAIN paid}) = Len(paid)
     /\ votes = {paid[i].who : i \in {j \in DOMAIN paid : paid[j].rev = head /\ paid[j].yes}}
     /\ fixer \notin votes /\ seat.who \notin coding

@@ -71,6 +71,7 @@ let editors = 0;
 
 // "safe-outputs: create-issue"; the prompt is the markdown body rather than a frontmatter key.
 function yaml(key) {
+  if (key === "on:ready_for_review") return "pull_request: { types: [ready_for_review] }";
   const [prefix, id] = key.split(/:(.*)/s);
   return prefix === "in" ? "markdown body" : prefix === "net" ? `network: allowed: ${id}` : prefix === "perm" ? `permissions: ${id}: read` : `${GROUPS[prefix][0]}: ${id}`;
 }

@@ -3,7 +3,7 @@
   "name": "AgentSession",
   "start": "brief",
   "end": ["complete"],
-  "vars": { "clarify": [false, true], "ranCI": [false, true], "verified": [false, true] },
+  "vars": { "clarify": [false, true], "ranCI": [false, true], "verified": [false, true], "draft": [false, true] },
   "transitions": [
     { "from": "brief", "on": "ready", "to": "coding" },
     { "from": "brief", "on": "question", "to": "coding", "set": { "clarify": true } },
@@ -12,6 +12,7 @@
     { "from": "coding", "on": "runCI", "to": "ci", "when": { "clarify": false } },
     { "from": "coding", "on": "skipCI", "to": "verify", "when": { "clarify": false } },
     { "from": "ci", "on": "done", "to": "verify", "set": { "ranCI": true } },
+    { "from": "verify", "on": "draft", "to": "complete", "set": { "verified": true, "draft": true } },
     { "from": "verify", "on": "done", "to": "complete", "set": { "verified": true } }
   ],
   "never": [
@@ -21,6 +22,7 @@
   ],
   "reach": [
     { "state": "ask" },
+    { "state": "complete", "draft": true },
     { "state": "complete", "ranCI": true },
     { "state": "complete", "ranCI": false }
   ]

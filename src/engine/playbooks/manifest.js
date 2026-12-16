@@ -29,6 +29,7 @@ export const ACTIONS = Object.freeze({
   place: "Place backlog issues in town", closeEpic: "Close epics whose child issues are done",
   meeting: "Attend a meeting", standup: "Attend team standup",
   chat: "Post a message in chat",
+  ready: "Mark draft PRs ready for review",
 });
 export const CHAT_DEFAULT = "greeting";
 export const CHAT_TEMPLATES = Object.freeze({
@@ -58,9 +59,9 @@ export const REPAIR_CONDITIONS = freeze(Object.fromEntries([
     [op + fact[0].toUpperCase() + fact.slice(1), { fact, op, min: 0, max, unit }])),
 ]));
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
-export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
+export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", ready: "pull", code: "issue", delegate: "issue",
   createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall" };
-// Only recorded goals can offer these actions. They are not assignable in a simulation.
+// Recorded goals also include transitions not offered in a simulation.
 const transitions = {
   closeIssue: { kind: "issue", from: "open", to: "closed" },
   reopenIssue: { kind: "issue", from: "closed", to: "open" },
@@ -152,7 +153,7 @@ function profile(action, input, at) {
   const investigating = action === "investigate", agent = action === "delegate", planning = PM_ACTIONS.includes(action);
   if (input === undefined) input = {
     version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
-    ...(action === "chat" ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
+    ...(action === "chat" || action === "ready" ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
       agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" || action === "closeEpic" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
       { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
     ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
@@ -191,7 +192,7 @@ function graph(rows, replay = false) {
       kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue", "hall"], `${id}.kind`);
       if (kind === "hall" && Object.keys(query).some(key => key !== "kind" && key !== "from"))
         fail(`${id}: town hall queries do not support work filters`);
-      if ("state" in query) oneOf(query.state, replay ? ["open", "closed", "draft"] : ["open"], `${id}.state`);
+      if ("state" in query) oneOf(query.state, kind === "pull" ? ["open", "draft"] : replay ? ["open", "closed"] : ["open"], `${id}.state`);
       if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
       if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
       if ("priority" in query) oneOf(query.priority, ["security", "maintenance", "ux"], `${id}.priority`);
@@ -204,8 +205,10 @@ function graph(rows, replay = false) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair"], id);
-      fields(rule.action, ["id", "targets", "strategy", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "draft", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
+      if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
+        fail(`${id}.action.draft requires a boolean on code or delegate`);
       if ("focus" in rule.action) {
         if (!FOCUS_WORK.includes(action)) fail(`${id}: focus requires developer work`);
         validateFocus(rule.action.focus, `${id}.action.focus`);
@@ -286,26 +289,28 @@ export function bindings(input) {
   }).sort((a, b) => compare(a.id, b.id));
 }
 
-export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
+function starter(action, draft = false) {
   const triage = action === "investigate", planning = ACTION_TARGETS[action] === "hall";
-  return definePlaybook({ version: 1, id: triage ? "town.triage" : `town.${action}`, contributes: [
-    { id: "open", point: "simulation.queries", query: { kind: ACTION_TARGETS[action], ...(!planning && { state: "open" }) } },
+  const state = action === "ready" ? "draft" : "open";
+  return definePlaybook({ version: 1, id: triage ? "town.triage" : `town.${action}${draft ? "Draft" : ""}`, contributes: [
+    { id: state, point: "simulation.queries", query: { kind: ACTION_TARGETS[action], ...(!planning && { state }) } },
     ...(triage ? [
       { id: "red", point: "simulation.queries", query: { from: "open", checks: "failure" } },
       { id: "risk", point: "simulation.metrics", metric: { ratioOfCounts: ["red", "open"] } },
     ] : []),
     { id: action, point: "simulation.rules", rule: {
       ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
-      action: { id: action, targets: triage ? "red" : "open", ...(isMeeting(action) && { meeting: meetingDefaults(action) }),
+      action: { id: action, targets: triage ? "red" : state, ...(draft && { draft }), ...(isMeeting(action) && { meeting: meetingDefaults(action) }),
         ...(FOCUS_WORK.includes(action) && { focus: focusPlan() }), ...(action === "assign" && { assignment: "available" }),
         ...(action === "chat" && { template: CHAT_DEFAULT }) },
       priority: action === "place" ? 20 : triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
       cooldownMinutes: triage ? 100 : planning ? 1440 : 0,
     } },
   ] });
-}));
+}
+export const STARTERS = Object.freeze([...Object.keys(ACTIONS).map(action => starter(action)), starter("code", true), starter("delegate", true)]);
 
-const transitionBooks = Object.entries(transitions).map(([action, { kind, from }]) =>
+const transitionBooks = Object.entries(transitions).filter(([action]) => !Object.hasOwn(ACTIONS, action)).map(([action, { kind, from }]) =>
   compilePlaybook({ version: 1, id: `town.${action}`, contributes: [
     { id: "eligible", point: "simulation.queries", query: { kind, state: from } },
     { id: action, point: "simulation.rules", rule: { action: { id: action, targets: "eligible" }, priority: 7, cooldownMinutes: 0 } },
