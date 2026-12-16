@@ -66,7 +66,7 @@ function literal(v) {
  * Returns { ghql (the ghql document),
  * selects: [{ alias (its root field), table, columns }] }; throws a syntax error naming the offending position.
  * @param {string} source
- * @param {{ tables?: string[], parameters?: Record<string, string | number | boolean | null>, idsOnly?: boolean }} [options]
+ * @param {{ tables?: readonly string[], parameters?: Record<string, string | number | boolean | null>, idsOnly?: boolean }} [options]
  */
 function compile(source, { tables, parameters = {}, idsOnly = false } = {}) {
   const tokens = tokenize(source);

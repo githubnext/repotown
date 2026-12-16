@@ -376,12 +376,12 @@ test("UI queries discover custom owners and page each filtered list without know
   assert.deepEqual(custom.diagnostics.items.map(d => d.reason), ["duplicate"]);
   assert.doesNotMatch(JSON.stringify(custom), /Private/);
   assert.deepEqual(custom.contributions.items.map(c => c.id), ["custom-list", "one", "two", "three"]);
-  const tail = await js(({ RepoTown }, offset) => RepoTown.query("town", { what: "ui", offset: offset }), first.contributions.total - 4);
-  assert.deepEqual(tail.contributions, { total: first.contributions.total, items: custom.contributions.items });
+  const tail = await js(({ RepoTown }) => RepoTown.query("town", { what: "ui", customOnly: true, offset: 2, limit: 2 }));
+  assert.deepEqual(tail.contributions, { total: custom.contributions.total, items: custom.contributions.items.slice(2) });
   const filtered = await js(({ query }) => query.execute({ what: "ui", customOnly: true, match: "HUD.WIDGETS", offset: 1, limit: 1 }));
   assert.deepEqual(filtered.contributions, { total: 3, more: 1, items: custom.contributions.items.slice(2, 3) });
   assert.deepEqual(filtered.minimap, custom.minimap);
-  assert.deepEqual(tail.extensions, { total: first.extensions.total, items: [] });
+  assert.deepEqual(tail.extensions, { total: custom.extensions.total, items: [] });
   await assert.rejects(js(({ query }) => query.execute({ what: "ui", customOnly: "false" })), /customOnly/);
   await assert.rejects(js(({ query }) => query.execute({ what: "ui", offset: -1 })), /offset/);
   await assert.rejects(js(({ RepoTown }) => RepoTown.query("town", { what: "ui", offset: 0.5 })), /offset/);

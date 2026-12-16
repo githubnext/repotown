@@ -126,6 +126,7 @@ function createWorld(state, gameInput, options = {}) {
   const rng = random(game.seed ?? model.name);
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
+  let workflowRuns = Object.freeze([]), workflowRunId = 0;
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
   let playbooks, production, starting = true;
 
@@ -746,6 +747,7 @@ function createWorld(state, gameInput, options = {}) {
     setActions: (id, spec) => workflows.setActions(id, spec),
     dispatchRun: id => workflows.dispatchRun(id),
     runStatus: id => workflows.runStatus(id),
+    get workflowRuns() { return workflowRuns; },
     economy: () => workflows.economy(),
     approve: (id, by, body) => workflows.review(id, "approved", by, body),
     requestChanges: (id, by, body) => workflows.review(id, "changes", by, body),
@@ -769,6 +771,9 @@ function createWorld(state, gameInput, options = {}) {
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, random(`${game.seed ?? model.name}:aic`));
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
     get frame() { return frame; }, step: dt, update, emit, on, economy,
+    recordWorkflowRun(run) {
+      workflowRuns = Object.freeze([...workflowRuns.slice(-511), Object.freeze({ ...run, id: ++workflowRunId, time })]);
+    },
     capture: () => production?.build(model),
     deploy: (success, artifact) => production?.submit(model, success, artifact),
     permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
