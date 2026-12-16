@@ -147,6 +147,7 @@ export function assignment(ctx, offer) {
   const steering = STEERING[person.proficiency];
   const job = {
     owner, target, action, rule, key, strategy: offer.strategy, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
+    ...(offer.broadcast && { broadcast: offer.broadcast }),
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: task.start, ready: ctx.now,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),

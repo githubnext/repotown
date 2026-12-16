@@ -614,6 +614,40 @@ is no source text, commit graph, three-way merge or real build.
 
 ### Communication and overlapping PRs
 
+#### Local claim broadcasts
+
+When a resident takes a local issue or PR job, a speech bubble above them
+briefly announces the claim, e.g. `I'll investigate PR #7.` The bubble
+appears even if every other NPC misses the message. Unlike scheduled
+`town.chat` posts, claims never enter Clover's chat log. Town Hall work
+and items from another repository don't broadcast. Disabling Clover also
+disables claim broadcasts.
+
+Before the sender starts walking, other residents within
+`game.simulation.claimRadius` (1-100 map cells, default 3, straight-line
+distance including the boundary) each have a separate chance to hear it.
+Set `game.simulation.developers.ducky.communicationPercent` (integer
+0-100, default 80) to tune Ducky's delivery chance. At `0` nobody hears
+the announcement; the chance tops out at 99% even at `100`. The draw is seeded
+per claim and listener. Moving closer later does not replay the announcement.
+
+Every playbook skips a remembered target, even for a different action
+or a later resident choosing in the same round. For example, a repairer
+who hears about an investigation waits or chooses another PR. A missed
+message lets the repairer start independently, but never lets two people
+take the same seat. `Claimed by ducky` identifies a known owner; `Work
+slot occupied` means the board rejected a conflicting claim without
+revealing the other resident's identity. Neither changes GitHub assignees.
+
+`world.playbooks.status(id).rememberedClaims` lists `{ owner, target,
+action, expires }` for that listener. Each memory expires after
+`game.simulation.claimTtlMinutes` (1-10080 simulated minutes, default 120)
+or when the claim ends, whichever comes first. `expires` is an absolute
+board time in seconds. A save retains the original recipients and deadline.
+Previews predict delivery without sending anything.
+
+#### Footprint reports
+
 `work.regions` names 1-8 distinct areas within a domain. Without it the
 engine samples a footprint from twelve regions. An issue can offer up to
 four equal-size `alternatives`, e.g. `regions: ["form"], alternatives:

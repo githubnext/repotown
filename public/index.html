@@ -125,7 +125,7 @@
   .clover-who { display:inline-grid; place-items:center; width:20px; height:20px; margin-inline-end:6px; vertical-align:-5px; border-radius:50%; overflow:hidden; background:var(--_cc-line); color:var(--_cc-fg) }
   .clover-who img { width:100%; height:100%; object-fit:cover }
   .clover-log .clover-who .ccity-oct { width:14px; height:14px }
-  main:has(.clover-console form:not([hidden])) :is(footer,.ccity-foot), body:has(.clover-console form:not([hidden])) #trace { visibility:hidden }
+  .ccity:has(.clover-console form:not([hidden])) :is(footer,.ccity-foot), body:has(.ccity:not([hidden]) .clover-console form:not([hidden])) #trace { visibility:hidden }
   .clover-log { max-height:30dvh; width:min(100%,78ch); border:1px solid var(--_cc-line); border-radius:8px; background:var(--_cc-bg); overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap }
   .clover-console:has(form:not([hidden])) .clover-log { max-height:none; overflow:auto; pointer-events:auto; overscroll-behavior:contain }
   .clover-log>div,.clover-suggestions:not(:empty) { background:var(--_cc-bg); padding:3px 9px }
