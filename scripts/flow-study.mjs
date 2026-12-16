@@ -28,6 +28,8 @@ export function runFlow(seed, { experiment, population = 10, complexity = "mixed
     name: "sample/focus", host: false, issues, pulls, people: [...crew, { id: "pm", avatar: "waypoint", script: "idle" }],
     runs: [{ id: "ci", status: "success" }], deployments: [{ id: "site" }],
   }, { step: .25, seed, production: { order: ids, randomResponder },
+    // The paired workload predates local claim broadcasts and their expiry deadlines.
+    features: { clover: false },
     simulation: { developers: { ...profiles, pm: { role: "pm" } }, weeklyCoins: 400, ...settings } });
   checkApprovals(world);
   const board = world.playbooks;

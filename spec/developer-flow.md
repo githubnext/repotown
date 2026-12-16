@@ -123,7 +123,8 @@ one PM, 400 weekly coins, distributed review, delegation, checkpointing,
 availability-aware assignment and a WIP cap of nine. It uses the standard
 four-minute base CI duration plus overhead. The common workload retains
 steering proficiency but uses generated domain skills rather than a fixed
-specialist roster. Each run lasts five simulated days except the two
+specialist roster. The study disables Clover claim broadcasts to reproduce
+the original workload, which predates them. Each run lasts five simulated days except the two
 incident arms (12 days to cross a rotation). Compare only like horizons.
 
 Within each seed an independent arrival stream offers urgent five-minute

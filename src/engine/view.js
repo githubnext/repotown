@@ -1190,6 +1190,7 @@ function view(container, input, options = {}, surface = {}) {
     for (const buf of [dynSolid, dynAlpha, sprites]) ranges.get(buf).length = 0;
     dynSolid.reset(); dynAlpha.reset(); spriteCount = 0;
     boatMarkers.length = 0;
+    mapSpeakers.length = 0;
     npcAt.clear();
     const T = theme, ALWAYS = -1000, b = basis();
     const c = packColor;
@@ -1296,7 +1297,7 @@ function view(container, input, options = {}, surface = {}) {
       flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
     }
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
-    drawResidents(fx, world, model, !islands?.overview);
+    drawResidents(fx, world, model, true);
     if (islands?.overview) { beacon = null; return; }
     const glow = beaconState();
     if (glow && !buildingRanges.has(glow.id)) {
@@ -1305,8 +1306,10 @@ function view(container, input, options = {}, surface = {}) {
     }
     return glow;
   }
-  function drawResidents(fx, world, model, interactive) {
+  const mapSpeakers = [];
+  function drawResidents(fx, world, model, local) {
     if (world.plan.features?.people === false) return;
+    const interactive = local && !islands?.overview;
     const { still, time, basis: b, T, c, solid: dynSolid, alpha: dynAlpha, sprite, arrival: progress } = fx;
     const ALWAYS = -1000, t = still ? 1 : world.alpha, walkers = world.npcs;
     const radius = islands?.overview ? Math.min(7, camera.k * 0.52) : 11;
@@ -1353,6 +1356,7 @@ function view(container, input, options = {}, surface = {}) {
         sprite(ATLAS_SLOTS.indexOf(badge), x, h + Math.max(0.29, 12 / camera.k), z, Math.max(0.22, 10 / camera.k), ALWAYS);
       }
       if (interactive) npcAt.set(n.id, { x, y, z });
+      else if (local && n.speech) mapSpeakers.push({ n, x, z });
     }
   }
   // Finished work reads from its lit windows or tidy plot; at street level, or when singled out, it shows its sign again.
@@ -1574,7 +1578,7 @@ function view(container, input, options = {}, surface = {}) {
       canvas.classList.toggle("ccity-island-hit", !!tile);
       drawSlots(ctx, (x, z) => project(b, x, 0, z), theme, islands.tiles, islands.focused() || tile);
     }
-    if (islands?.overview || !localVisible) return;
+    if (!localVisible || islands?.overview && !mapSpeakers.length) return;
     const T = theme, fg = hex(T.fg), bg = hex(T.bg);
     const radius = Math.max(11, camera.k * 0.26), obstacles = [];
     for (const at of npcAt.values()) {
@@ -1584,7 +1588,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = `600 ${clamp(camera.k * 0.2, 9, 12)}px ${T.mono}`;
-    if (camera.k >= 20 && camera.k < 100) for (const d of districts) {
+    if (!islands?.overview && camera.k >= 20 && camera.k < 100) for (const d of districts) {
       const p = project(b, d.x, 0, d.z);
       const name = d.kind === "playbook" ? "Playbooks" : plan.map.districts[d.kind];
       const text = name.toUpperCase().split("").join("\u2009");
@@ -1599,13 +1603,34 @@ function view(container, input, options = {}, surface = {}) {
       for (const d of OCTICONS[icon]) ctx.fill(new root.Path2D(d));
       ctx.restore();
     };
-    const tag = (text, x, y, color, strong, icon) => {
+    const drawCell = (slot, x, y, size) => {
+      const cell = ATLAS_SLOTS.indexOf(slot);
+      ctx.drawImage(atlas, cell % ATLAS_COLS * ATLAS_CELL, Math.floor(cell / ATLAS_COLS) * ATLAS_CELL,
+        ATLAS_CELL, ATLAS_CELL, x - size / 2, y - size / 2, size, size);
+    };
+    const bubbles = [];
+    const tag = (text, x, y, color, strong, icon, avatar) => {
       ctx.font = `${strong ? 700 : 600} ${strong ? 13 : 11}px ${strong ? T.sans : T.mono}`;
-      const g = icon ? 18 : 0, w = ctx.measureText(text).width + 14 + g;
+      const g = icon || avatar ? 18 : 0, w = ctx.measureText(text).width + 14 + g;
+      if (avatar) {
+        // Residents often announce together at the same door.
+        while (bubbles.some(b => Math.abs(x - b.x) < (w + b.w) / 2 && Math.abs(y - b.y) < 25)) y -= 26;
+        bubbles.push({ x, y, w });
+      }
       ctx.fillStyle = bg; roundRect(ctx, x - w / 2, y - 11, w, 22, 11); ctx.fill();
       ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = strong ? fg : color; ctx.fillText(text, x + g / 2, y + 0.5);
       if (icon) drawIcon(icon, x - w / 2 + 7, y - 7, 14, color);
+      if (avatar) drawCell(avatar, x - w / 2 + 14, y, 16);
     };
+    function speech(n, at, line, hasBar = false) {
+      const p = project(b, at.x, 0.5, at.z);
+      const avatar = n !== greeting?.npc && AVATARS.includes(n.person.avatar) && n.person.avatar;
+      tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg, false, null, avatar);
+    }
+    if (islands?.overview) {
+      for (const at of mapSpeakers) speech(at.n, at, at.n.speech.text);
+      return;
+    }
     const signSize = clamp(camera.k * 0.2, 9, 16);
     const values = hud.cityBars(model);
     if (values !== describedBars) describeBars(values);
@@ -1623,11 +1648,7 @@ function view(container, input, options = {}, surface = {}) {
       filter(e.id);
       ctx.save(); ctx.globalAlpha = alpha;
       portrait(ctx, img, p, hex(stateColor(e)), r);
-      if (e.state !== "healthy") {
-        const cell = ATLAS_SLOTS.indexOf(signOf(e)), size = Math.max(16, r * 1.2);
-        ctx.drawImage(atlas, cell % ATLAS_COLS * ATLAS_CELL, Math.floor(cell / ATLAS_COLS) * ATLAS_CELL,
-          ATLAS_CELL, ATLAS_CELL, p.x + r * 0.8 - size / 2, p.y + r * 0.65 - size / 2, size, size);
-      }
+      if (e.state !== "healthy") drawCell(signOf(e), p.x + r * 0.8, p.y + r * 0.65, Math.max(16, r * 1.2));
       ctx.restore();
     }
     for (const e of model.entities) {
@@ -1684,7 +1705,7 @@ function view(container, input, options = {}, surface = {}) {
       if (arrival?.id === n.id) continue;
       let line = n.speech?.text;
       if (n === greeting?.npc) line = n.person.avatar === "ducky" ? "Quack! What's up?" : n.person.avatar === "tusk" ? "Harrumph! What's up?" : "Hi! What's up?";
-      if (line) { const p = project(b, at.x, 0.5, at.z); tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
+      if (line) speech(n, at, line, hasBar);
       else if (stationary && work && !n.error && (hovered === n.id || selected === n.id)) {
         const target = model.byId.get(work.target);
         const verb = WORK_PHASE[work.phase] ?? WORK_ACTION[work.action];

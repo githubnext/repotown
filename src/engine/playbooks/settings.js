@@ -19,6 +19,7 @@ const bounds = {
   focusMinutes: [12, 1, 240], contextHalfLife: [90, 1, 1440], checkpointPercent: [60, 0, 100],
   reviewStart: [780, 540, 1019], reviewMinutes: [90, 1, 480], wipLimit: [9, 1, 1000],
   retentionHours: [48, 1, 168], sharingPercent: [80, 0, 100], briefPercent: [75, 0, 100],
+  claimRadius: [3, 1, 100], claimTtlMinutes: [120, 1, 10080],
   planningLimit: [32, 0, 1000],
   burstStrengthPercent: [50, 0, 100],
 };
@@ -78,7 +79,7 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks"], where);
+    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent"], where);
     if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
     if ("localChecks" in person) {
       oneOf(person.localChecks, checkProfiles, `${where}.localChecks`);
@@ -95,6 +96,7 @@ export function settings(input = {}) {
     if ("minimumScore" in person) whole(person.minimumScore, -100, 100, `${where}.minimumScore`);
     if ("riskAversion" in person) whole(person.riskAversion, 0, 10, `${where}.riskAversion`);
     if ("switchCost" in person) whole(person.switchCost, 0, 100, `${where}.switchCost`);
+    if ("communicationPercent" in person) whole(person.communicationPercent, 0, 100, `${where}.communicationPercent`);
   }
   if (!Array.isArray(meetings) || meetings.length > 12) fail(`${at}.meetings needs up to 12 daily briefings`);
   let end = 540;
@@ -111,7 +113,7 @@ export function settings(input = {}) {
 export function developer(config, id) {
   const profile = Object.hasOwn(config.developers, id) ? config.developers[id] : {};
   return { id, role: "developer", team: "", buddies: [], riskAversion: 1, minimumScore: 0, affinity: {}, switchCost: 0,
-    sessionLimit: 2, proficiency: "practiced", ...profile };
+    sessionLimit: 2, proficiency: "practiced", communicationPercent: 80, ...profile };
 }
 export const localChecks = (config, person) => person.localChecks ??
   (config.manualMinutes ? checkProfiles[draw(checkProfiles.length, "localChecks", person.id)] : "test");

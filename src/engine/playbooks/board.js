@@ -134,9 +134,41 @@ export function describe({ action, target, rule, owner, pay, parts, score, expec
     score, expectedMinutes: expectedMinutes100 / 100 };
 }
 
+export const chatRef = e => e.ref || (e.id.startsWith("#") ? e.id : `#${e.id}`);
+const claimText = {
+  investigate: "investigate PR", review: "review PR", repair: "repair PR",
+  code: "work on issue", delegate: "delegate issue", assign: "assign issue", place: "place issue", closeEpic: "close epic",
+};
+
+function prepareBroadcast(ctx, person, pick) {
+  const item = ctx.model.byId.get(pick.target);
+  // A nonempty item.repo identifies work belonging to another repository.
+  if (!ctx.canChat || item.repo || item.kind === "hall") return;
+  pick.announcement = `I'll ${claimText[pick.action]} ${chatRef(item)}.`;
+  const from = ctx.actor(person.id);
+  const chance = Math.min(99, person.communicationPercent);
+  const to = ctx.roster().filter(id => {
+    if (id === person.id) return false;
+    const { x, z } = ctx.actor(id);
+    return Math.hypot(x - from.x, z - from.z) <= ctx.config.claimRadius &&
+      draw(100, ...pick.key, "claim", ctx.now, id) < chance;
+  });
+  if (to.length) pick.broadcast = { to, expires: ctx.now + 60 * ctx.config.claimTtlMinutes };
+}
+
+// A delivery belongs to the accepted job, so release also invalidates every copy.
+export function rememberedClaims(ctx, id, jobs = ctx.jobs) {
+  const claims = [];
+  for (const { owner, target, action, broadcast } of jobs.values()) {
+    if (broadcast?.expires > ctx.now && broadcast.to.includes(id))
+      claims.push({ owner, target, action, expires: broadcast.expires });
+  }
+  return claims;
+}
+
 // No reservation or sampling side effects. Preview and commit arbitrate over the same cut of the board.
 export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null, claimsOnly = false, study = null } = {}) {
-  const occupied = new Map([...ctx.jobs].map(([key, j]) => [key, j.owner]));
+  const occupied = new Map(ctx.jobs);
   const targets = new Map();
   let available = ctx.payroll.available;
   return ids.map(id => {
@@ -149,6 +181,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const deferred = new Map();
     const ci = awaitingCI(ctx, id);
     const load = count + Number(!!busy) + Number(!!ci) + Number([...ctx.jobs.values()].some(j => j.owner === id && j.parked));
+    const heard = new Map(rememberedClaims(ctx, id, occupied).map(c => [c.target, c.owner]));
     const preference = localChecks(ctx.config, person);
     let wait = { priority: -1, reason: "No matching work" };
     function reject(rule, reason, target = null, priority = 0) {
@@ -174,8 +207,10 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
         for (const target of targets.get(rule)) {
           const p = ctx.items.get(target);
           if (!p) continue;
-          const owner = occupied.get(seat(action, target));
-          let reason = owner ? `Claimed by ${owner}` : eligible(ctx, person, p, action);
+          // Neighbors avoid the entire target. Even a missed broadcast cannot double-book a seat.
+          const owner = occupied.get(seat(action, target))?.owner;
+          const claimant = heard.get(target) ?? (owner === id || p.kind === "hall" ? owner : null);
+          let reason = claimant ? `Claimed by ${claimant}` : owner ? "Work slot occupied" : eligible(ctx, person, p, action);
           if (!reason && ci && (action === "code" || action === "repair")) {
             reject(rule, `Waiting for CI on ${ci}`, target, 1);
             continue;
@@ -237,7 +272,11 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     }
     const todo = [...unique.values()].sort(order);
     const pick = forced ?? (!blocked && todo.find(o => !busy || o.action === "delegate" || o.request));
-    if (pick) { occupied.set(pick.seat, id); available -= pick.pay; }
+    if (pick) {
+      prepareBroadcast(ctx, person, pick);
+      occupied.set(pick.seat, pick);
+      available -= pick.pay;
+    }
     const requests = !blocked && (!busy || canSwitch) ? [...deferred.values()].sort((a, b) => a.created - b.created) : null;
     return { id, todo, pick, reasons, deferred: requests, reason: pick ? null : blocked || (busy && todo.length ? "Busy" : wait.reason) };
   });

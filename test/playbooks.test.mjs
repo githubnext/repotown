@@ -204,6 +204,7 @@ test("chat preserves the claimed template across a save and counts open items at
   copy.on("playbook:completed", e => posts.push([e.action, e.owner, e.result]));
   ticks(copy, 120);
   assert.deepEqual(posts, [["chat", manager.id, "Open issues: 2 (#42, #local)."]]);
+  assert.equal(copy.npc(manager.id).speech.text, posts[0][2]);
 });
 
 test("chat omits empty references and limits long lists without changing the count", () => {
@@ -638,6 +639,99 @@ test("swapping identities exposes simultaneous ID bias without overriding person
     w.update(data({ people, issues }));
     assert.equal(choices()[0].pick.target, "one");
   }
+});
+
+test("a nearby PR claim blocks other playbooks in the same round until its simulated deadline, even after reload", () => {
+  const options = game({ claimTtlMinutes: 5, developers: { ducky: { communicationPercent: 100 } } });
+  const w = C.createWorld(data({ pulls: [{ id: "red", checks: "failure" }] }), options), b = w.playbooks;
+  b.enable(triage, ["ducky"]);
+  const before = b.save();
+  const preview = b.preview(repair, ["mona"]).choices.find(c => c.id === "mona");
+  assert.equal(preview.pick, null);
+  assert.equal(preview.reason, "Claimed by ducky");
+  assert.deepEqual(b.save(), before);
+  b.enable(repair, ["mona"]);
+  w.step();
+  const expires = 9 * HOUR + 5 * 60;
+  assert.deepEqual(b.inspect("red").owners, ["ducky"]);
+  assert.deepEqual(b.status("mona").rememberedClaims, [{ owner: "ducky", action: "investigate", target: "red", expires }]);
+  const save = json(saveOf(w)), copy = restore(save, options);
+  save.playbooks.jobs[0][1].broadcast.to.push("ducky");
+  assert.throws(() => restore(save, options), /Invalid saved claim broadcast/);
+  for (const city of [w, copy]) {
+    const board = city.playbooks;
+    ticks(city, 3);
+    assert.equal(board.status("mona").reason, "Claimed by ducky");
+    city.step();
+    assert.equal(board.snapshot().now, expires);
+    assert.deepEqual(board.status("mona").rememberedClaims, []);
+    assert.equal(board.status("mona").todo[0].target, "red");
+    city.step();
+    assert.equal(claims(board)[1].time, expires);
+    assert.deepEqual(board.inspect("red").owners, ["ducky", "mona"]);
+    conserved(board);
+  }
+  assert.deepEqual(json(copy.playbooks.save()), json(b.save()));
+});
+
+test("only neighbors in range at broadcast time hear a claim, and replacing the head clears it", () => {
+  const input = data({ pulls: [{ id: "red", checks: "failure", work: { head: "h1" } }] });
+  for (const [distance, communicationPercent, heard] of [[3, 100, true], [3.1, 100, false], [0, 0, false]]) {
+    const w = C.createWorld(input, game({ claimRadius: 3, developers: { ducky: { communicationPercent } } }));
+    const b = w.playbooks;
+    w.npc("mona").z = w.npc("ducky").z + distance;
+    b.enable(triage, ["ducky"]);
+    b.enable(repair, ["mona"]);
+    w.step();
+    assert.equal(b.status("mona").rememberedClaims.length, Number(heard));
+    assert.equal(b.inspect("red").owners.length, heard ? 1 : 2);
+    w.npc("mona").z = w.npc("ducky").z + (heard ? 10 : 0);
+    assert.equal(b.preview(repair, ["mona"]).choices[1].reason, heard ? "Claimed by ducky" : "Claimed by mona");
+    w.update(data({ pulls: [{ id: "red", checks: "failure", work: { head: "h2" } }] }));
+    assert.deepEqual(b.status("mona").rememberedClaims, []);
+    assert.equal(b.status("mona").todo[0].action, "repair");
+    conserved(b);
+  }
+});
+
+test("a perfect communicator can still be missed; disabled Clover and foreign targets never broadcast", () => {
+  for (const { clover = true, repo, seed } of [{ seed: "57" }, { clover: false }, { repo: "other/repo" }]) {
+    const input = data({ pulls: [{ id: "red", number: 3, checks: "failure", repo }] });
+    const options = game({ developers: { ducky: { communicationPercent: 100 } } }, seed);
+    const w = C.createWorld(input, { ...options, features: { clover } }), b = w.playbooks;
+    b.enable(triage, ["ducky"]);
+    b.enable(repair, ["mona"]);
+    w.step();
+    assert.deepEqual(b.inspect("red").owners, ["ducky", "mona"]);
+    assert.deepEqual(b.status("mona").rememberedClaims, []);
+    assert.deepEqual(["ducky", "mona"].map(id => w.npc(id).speech?.text), clover && !repo ?
+      ["I'll investigate PR #3.", "I'll repair PR #3."] : [undefined, undefined]);
+  }
+});
+
+test("issue broadcasts use seeded per-listener delivery without giving away or duplicating a missed seat", () => {
+  const people = ["a", "b", "c", "d"].map(id => ({ id, script: "idle", avatar: "mona" }));
+  const input = data({ people, issues: [{ id: "issue" }] });
+  for (const order of [people, people.toReversed()]) {
+    const w = C.createWorld({ ...input, people: order }, { ...game({ developers: { a: { communicationPercent: 40 } } }), seed: 1 });
+    const b = w.playbooks;
+    b.enable(code, order.map(p => p.id));
+    w.step();
+    assert.deepEqual(b.inspect("issue").owners, ["a"]);
+    assert.deepEqual(b.status("a").rememberedClaims, []);
+    assert.deepEqual(b.status("b").rememberedClaims, []);
+    assert.equal(b.status("b").reason, "Work slot occupied");
+    for (const id of ["c", "d"]) {
+      assert.equal(b.status(id).reason, "Claimed by a");
+      assert.equal(b.status(id).rememberedClaims[0].target, "issue");
+    }
+    w.updateTeam(["c"], []);
+    const copy = restore(json(saveOf(w)), game());
+    assert.equal(copy.playbooks.status("d").reason, "Claimed by a");
+    conserved(b);
+  }
+  for (const simulation of [{ claimRadius: -1 }, { claimTtlMinutes: 0 }, { developers: { a: { communicationPercent: 101 } } }])
+    assert.throws(() => C.createWorld(input, game(simulation)), /must be an integer/);
 });
 
 test("a portal cannot move a developer away from an active playbook claim", () => {

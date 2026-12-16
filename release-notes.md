@@ -15,6 +15,13 @@ context; old random bonus counters reset. Replace `focusPercent`, `flowPercent`
 and `recoveryMinutes` with the [new focus settings and policies](skills/repotown/references/playbooks.md#protect-developer-flow).
 Previous study results remain evidence for their recorded revisions only.
 
+**NPC claim broadcasts.** Residents announce issue and PR claims in
+speech bubbles without filling Clover's chat log. Nearby residents can
+miss or forget a claim. Generated towns have local Clover chat on each island.
+Running playbook saves retain deliveries and expiry times. See
+[local claim broadcasts](skills/repotown/references/playbooks.md#local-claim-broadcasts)
+for range, communication and memory settings.
+
 ## v0.1.0
 
 **Clover authoring.** Clover now injects schema-derived skills for every UI

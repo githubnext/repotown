@@ -6,7 +6,7 @@ import { DAY as GAME_DAY, VALUE } from "../economy.js";
 import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, validateChat, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
-import { assigned, attention, awaitingCI, cooldownKey, decide, describe, eligible, needsRepair, overflow, seat, sessions, threshold } from "./board.js";
+import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, rememberedClaims, seat, sessions, threshold } from "./board.js";
 import { assignment, buildBand, calendar, ciSeconds, finishAttempt, humanPhase, idle, interval, meeting, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites } from "./quality.js";
 import { coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
@@ -63,7 +63,7 @@ function fresh(host, step) {
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
-    roster: host.roster, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
+    roster: host.roster, actor: host.actor, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
     minds: new Map(), waiting: new Set(),
     canDelegate: game.features.agents && game.features.sessions, canChat: game.features.clover, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
@@ -175,6 +175,10 @@ function clockWake(ctx) {
   }
   ctx.reports = ctx.reports.filter(r => r.expires > ctx.now);
   for (const r of ctx.reports) ctx.wake = Math.min(ctx.wake, r.expires);
+  for (const job of ctx.jobs.values()) if (job.broadcast) {
+    if (job.broadcast.expires <= ctx.now) delete job.broadcast;
+    else ctx.wake = Math.min(ctx.wake, job.broadcast.expires);
+  }
   for (const p of ctx.items.values()) {
     if (p.ci) ctx.wake = Math.min(ctx.wake, p.ci.due);
     const due = p.opened + ctx.config.bonusAfterHours * HOUR;
@@ -314,6 +318,14 @@ function restore(host, step, input) {
         travelLeft(job) && onSite(ctx, job.owner) === job && actors.get(job.owner).walk?.target !== destination(job) && !trip(job.owner) ||
         job.response?.phase === "answering" && !ctx.meeting?.room?.seats[job.owner] && actors.get(job.owner).lot !== job.target)
       fail("Invalid saved playbook claim");
+    if (job.broadcast !== undefined) {
+      fields(job.broadcast, ["to", "expires"], "saved claim broadcast");
+      const { to, expires } = job.broadcast;
+      if (!isWork(p) || ctx.model.byId.get(p.id).repo || !Array.isArray(to) || !to.length || to.length >= MAX_PEOPLE || new Set(to).size !== to.length ||
+          to.some(id => id === job.owner || !people.has(id)) || !Number.isSafeInteger(expires) ||
+          expires < ctx.now || expires > ctx.now + 60 * ctx.config.claimTtlMinutes) fail("Invalid saved claim broadcast");
+      if (!ctx.canChat) delete job.broadcast;
+    }
     if (coding(job.action) || job.action === "delegate") {
       const checks = job.action === "delegate" ? "test" : localChecks(ctx.config, developer(ctx.config, job.owner));
       if (job.localChecks !== checks || job.after !== (checks === "test" ? 0 : ctx.config.manualMinutes * 60))
@@ -415,6 +427,7 @@ export function createPlaybooks(host, saved) {
     const last = { owner, action, rule, target, result, time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0) };
     ctx.last.set(owner, last);
     record(valid ? "completed" : "cancelled", last);
+    if (valid && action === "chat") host.say(owner, result);
     ctx.dirty = true;
   }
   function cancel(id, reason) {
@@ -504,6 +517,10 @@ export function createPlaybooks(host, saved) {
     }
     ctx.linked = linked(model);
     for (const job of ctx.jobs.values()) {
+      if (job.broadcast) {
+        job.broadcast.to = job.broadcast.to.filter(id => people.has(id) && before.byId.get(id)?.script === model.byId.get(id)?.script);
+        if (!job.broadcast.to.length) delete job.broadcast;
+      }
       const p = ctx.items.get(job.target);
       if (p.head !== job.head) { release(job, "Target replaced", false); continue; }
       if (job.action === "investigate" || job.submitting) continue;
@@ -536,7 +553,7 @@ export function createPlaybooks(host, saved) {
       const kind = job.template === "issues" ? "issue" : "pull";
       const matches = ctx.model.entities.filter(e => e.kind === kind && e.state === "open" &&
         (job.template !== "failing" || e.checks === "failure"));
-      const refs = matches.slice(0, 3).map(e => e.ref || (e.id.startsWith("#") ? e.id : `#${e.id}`));
+      const refs = matches.slice(0, 3).map(chatRef);
       if (matches.length > refs.length) refs.push(`+${matches.length - refs.length} more`);
       const text = template.replace("{count}", String(matches.length))
         .replace(" ({items})", () => refs.length ? ` (${refs.join(", ")})` : "");
@@ -722,8 +739,10 @@ export function createPlaybooks(host, saved) {
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;
       ctx.jobs.set(job.seat, job);
+      if (job.broadcast) ctx.wake = Math.min(ctx.wake, job.broadcast.expires);
       record("claimed", { ...describe(pick), head: job.head, episode: job.key[3],
         alternatives: todo.filter(o => o !== pick).slice(0, 3).map(describe), rejected: reasons.slice(0, 3) });
+      if (pick.announcement) host.say(job.owner, pick.announcement);
       if (job.action !== "delegate" && ctx.canDelegate) {
         // A personal commitment can free a different issue for supervision. Never re-enter selection at this instant.
         ctx.nextChoice = ctx.now + 1;
@@ -914,7 +933,9 @@ export function createPlaybooks(host, saved) {
     return job ? activity(job) : null;
   }
   function status(id) {
-    if (!ctx || !host.roster().includes(id) || !ctx.last.has(id) && !ctx.held.has(id) && !activeIds(ctx).includes(id)) return null;
+    if (!ctx || !host.roster().includes(id)) return null;
+    const claims = rememberedClaims(ctx, id);
+    if (!claims.length && !ctx.last.has(id) && !ctx.held.has(id) && !activeIds(ctx).includes(id)) return null;
     const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready));
     const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
     const details = job => ({ rule: job.rule, ...activity(job),
@@ -927,7 +948,7 @@ export function createPlaybooks(host, saved) {
       doing: !preempted && doing ? details(doing) : null,
       interrupted: preempted && doing ? details(doing) : personal && personal !== doing ? details(personal) : parked ? details(parked) : null,
       awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(job => ({ ...details(job), phase: job.phase })),
-      paused: paused(id),
+      paused: paused(id), rememberedClaims: claims,
       reason: result.reason, todo: result.todo.map(describe), rejected: result.reasons, last: ctx.last.get(id),
     });
   }
