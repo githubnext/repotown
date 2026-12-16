@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { backBar, phoneLayout, pullReview, replayDetails, workDetails } from "./ui/dialog.js";
+import { backBar, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -2274,7 +2274,7 @@ function view(container, input, options = {}, surface = {}) {
   let detailsReturn = null;
   const detailsBack = backBar(h, octicon, () => {
     if (detailsReturn?.isConnected && !detailsReturn.hidden) detailsReturn.click();
-    else details.close();
+    else slideClose(details, () => details.close());
   });
   function showDetails(e, origin = null) {
     hideTooltip();
