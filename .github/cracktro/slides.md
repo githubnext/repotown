@@ -3813,6 +3813,16 @@ code: src/engine/workflow.js
 code: src/engine/quality.js
 code: src/engine/world.js
 
+#### Rank
+
+total: 80.3
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: 6e2d0f53869a
+rubric: 1
+ranked: 2026-12-16
+why: The live chart reveals a clearly qualified finding at completion; the town views and right-hand readouts still divide attention.
+fix: Use contrast on one shared axis and direct-label the final difference: author repairs after workflow feedback led to six fewer weak merges in this run.
+
 ### Learning to play {#band-learn}
 
 #### Summary
