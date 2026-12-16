@@ -121,9 +121,9 @@ function* developer(npc, api) {
       const pr = api.build(e.id);
       if (pr) {
         api.say("New floor");
+        npc.memory.editing = pr;
         yield api.concentrate(pr, "code");
         npc.memory.phase = "edit";
-        npc.memory.editing = pr;
         yield 1;
         if (api.get(pr)?.state === "draft") api.edit(pr);
         delete npc.memory.editing;

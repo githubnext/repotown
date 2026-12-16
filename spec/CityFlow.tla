@@ -37,9 +37,13 @@ Acquire ==
     /\ state \in {"concentrating", "recovering"} /\ level' = level + 1
     /\ state' = IF level' >= Threshold(task) THEN "inFlow" ELSE state
     /\ event' = "focus" /\ UNCHANGED <<task, saved, request, done>>
-\* Any playbook may propose either action. Only the executor commits.
+Eligible(t) == task = t /\ state = "inFlow" /\ level >= Threshold(t)
+\* Even an adversarial playbook can propose unrelated or premature work.
+Reject(t) ==
+    /\ ~Eligible(t) /\ event' = "blocked"
+    /\ UNCHANGED <<task, state, level, saved, request, done>>
 Execute(t) ==
-    /\ task = t /\ state = "inFlow" /\ level >= Threshold(t)
+    /\ Eligible(t)
     /\ done' = done \cup {t} /\ state' = "available" /\ task' = "none"
     /\ level' = 0 /\ event' = t /\ UNCHANGED <<saved, request>>
 Schedule ==
@@ -47,6 +51,7 @@ Schedule ==
     ELSE Accept \/ Resume \/ Acquire \/ (\E t \in Tasks : Execute(t))
 Finished == done = Tasks \/ (done = {"code"} /\ request = "none")
 Next == Schedule \/ (request # "urgent" /\ (Notify \/ Related \/ Pause \/ Decay))
+        \/ (~Finished /\ request # "urgent" /\ \E t \in Tasks : Reject(t))
         \/ (Finished /\ UNCHANGED vars)
 Safety == Init /\ [][Next]_vars
 Fair == Safety /\ WF_vars(Schedule)
@@ -54,15 +59,18 @@ Bounds ==
     /\ level \in 0..3 /\ saved \in 0..3 /\ done \subseteq Tasks
     /\ (state = "available") = (task = "none")
     /\ task \notin done /\ (state = "inFlow" => level >= Threshold(task))
+    /\ (~Finished => ENABLED Schedule)
     /\ (request = "urgent" => ENABLED (Pause \/ Accept))
 Guarded ==
     /\ \A t \in Tasks : t \in (done' \ done) =>
         (task = t /\ level >= Threshold(t) /\ state = "inFlow" /\ done' = done \cup {t})
     /\ (event' = "related" => UNCHANGED <<task, level, state>>)
+    /\ (event' = "blocked" => UNCHANGED <<task, state, level, saved, request, done>>)
     /\ (request = "urgent" => event' \in {"accept", "suspend"})
 ActionSafety == [][Guarded]_vars
 Progress ==
-    /\ (state \in {"concentrating", "recovering"} ~> state = "inFlow")
+    /\ \A t \in Tasks : (task = t /\ state \in {"concentrating", "recovering"})
+                         ~> (task = t /\ state = "inFlow")
     /\ (state = "interrupted" ~> state = "recovering")
     /\ (request # "none" ~> "review" \in done)
     /\ <>Finished

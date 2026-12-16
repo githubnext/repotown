@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { OCTICONS } from "../src/engine/octicons.js";
 import { TILES } from "../src/engine/playbooks/language.js";
+import creative from "../src/engine/ui/creative-dashboard.json" with { type: "json" };
 import { cityTest } from "./city-browser.mjs";
 import { deflateRawSync } from "node:zlib";
 
@@ -325,6 +326,35 @@ cityTest("resident Octicons persist through hover and idle while PR details appe
     } finally { proto.fillText = original; window.Path2D = Path; }
   }, OCTICONS["git-pull-request"][0], OCTICONS.clock[0]);
   assert.deepEqual(labels, [true, [[], false, true], [[], false, true], [["In flow: Reviewing PR #42"], true, true], [[], false, true]]);
+});
+
+cityTest("Creative flow dashboard and NPC diagnostics distinguish concentration from progress", async browser => {
+  await fixture(browser, { ...rows, pulls: [], issues: [{ id: "clock" }] }, { setupMinutes: 0, focusMinutes: 20 });
+  const result = await browser.evaluate(async ({ v, board, RepoTown }, manifest) => {
+    await v.ui.install(manifest).ready;
+    const book = structuredClone(RepoTown.playbooks.find(book => book.id === "town.code"));
+    const model = book.contributes.at(-1).rule.model;
+    delete model.startDelayHours;
+    model.startDelayMinutes = [[0, 50], [1, 50]];
+    board.enable(book, ["ducky"]);
+    const snapshot = () => RepoTown.query("town", { what: "dashboardSnapshot", ref: "creative:flow" });
+    const advance = state => {
+      for (let i = 0; i < 240 && board.flow("ducky")?.cognitiveState !== state; i++) v.world.step();
+    };
+    advance("concentrating");
+    const { results } = await snapshot();
+    const person = results.find(r => r.panel === "people").rows[0];
+    const diagnostic = RepoTown.query("town", { what: "npc", ref: "ducky" }).playbook.cognition;
+    advance("inFlow");
+    const active = (await snapshot()).results.find(r => r.panel === "focus").rows[0].value;
+    return { person, diagnostic, active, delivery: results.find(r => r.panel === "delivery").rows[0] };
+  }, creative);
+  assert.partialDeepStrictEqual(result.person, { state: "concentrating", task: "clock" });
+  assert.ok(result.person.level < result.person.threshold);
+  assert.equal(result.diagnostic.cognitiveState, result.person.state);
+  assert.equal(result.diagnostic.flowSeconds, 0);
+  assert.equal(result.active, 1);
+  assert.equal(result.delivery.teamValue, 0);
 });
 
 for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge follow local retries in ${theme}`, async browser => {

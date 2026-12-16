@@ -3218,9 +3218,9 @@ analytics worker, not in minimap or city-bar queries.
 | Table | Rows |
 | --- | --- |
 | `entities` | Every building |
-| `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind |
+| `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind. With an active board, `halls` includes `cleanMerges`, `teamValue`, `features` and `meanIssueLead` (seconds). |
 | `playbooks` | One row per local playbook tile, including the empty table (`playbookId` is `null`) |
-| `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone` |
+| `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone`. Active developers also expose [task-specific flow and coordination metrics](playbooks.md#protect-developer-flow). |
 | `engineers` | Production developers: `people` rows with `onCall`, `activity`, `fatigue`, `restHours`, `efficiency`, `nightPages`, `contextSwitches` and time spent on operations, recovery and features |
 | `production` | Town service at the first deployment: `health`, `weather`, `version`, `quality`, `debt`, `owner`, `remainingHours`, `budget`, `frozen`, ordinary `pending` count and active `incident`, `severity`, `stage` |
 | `telemetry` | Current traffic at the same lot, including `requests`, `failed`, `throughput`, `availability`, `latency` and `backlog` |

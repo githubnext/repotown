@@ -514,11 +514,8 @@ an impossible one.
   `practiced`, `experienced`) changes those durations and the chance of
   clarification, not coding skill. Verification submits a PR, not a vote.
 - `setupMinutes` and `manualMinutes` default to 15 each for human coding,
-  repair and review. Every uninterrupted 30 minutes of cognitive work is a
-  chance to enter flow (`focusPercent` 45, adjusted for fit and difficulty;
-  0 disables entry). `flowPercent` 150 means 1.5 times normal progress.
-  Meetings and steering interrupt focus; `recoveryMinutes` defaults to 10.
-  Never speed up travel, meetings, validation, CI or autonomous work with flow.
+  repair and review. After travel, developers must [acquire task-specific
+  flow](#protect-developer-flow). It enables progress, never a speed bonus.
   `snapshot().stats.travelSeconds` sums active job travel across residents.
   It excludes pauses and walks to and from meetings, which count as meeting time.
 - Fast builds take **under 5 minutes**, standard 5-10 inclusive, slow over
@@ -701,6 +698,102 @@ domain. For `k` shared regions and `p = conflictPercent / 100` (default
 reconciliation per revision pair: 4, 8 or 16 hours with weights 50/35/15.
 It can interrupt a review or block an already approved head. This is separate
 from a feature stack's dependency order. Meetings never directly discount `p`.
+
+## Protect developer flow
+
+Select a developer to see **Focus**, their task, level, required threshold,
+recent interruptions and any paused work. An hourglass means concentrating,
+a lightning bolt accompanies productive flow, a clock indicates an interruption
+and a sync arrow indicates recovery. In Creative, compare **Developer flow**
+with **Pulse**; select the **Flow** minimap layer and open Data for numbers.
+More time in flow need not mean more delivered work.
+
+Use **+ Focus decision** on a coding, repair, review or delegation rule.
+`rule.action.focus` is an ordered list of up to 12 `{when, do}` pairs. The
+starter protects focus; a review offer uses the review rule and a timed
+message uses the current job's rule. For example, accept urgent reviews
+even outside the daily batch, otherwise suspend only in the review window:
+
+```json
+{
+  "id": "review", "targets": "open",
+  "focus": [
+    { "when": "suspended", "do": "resume" },
+    { "when": "always", "do": "concentrate" },
+    { "when": "inFlow", "do": "checkpoint" },
+    { "when": "urgent", "do": "accept" },
+    { "when": "reviewWindow", "do": "suspend" },
+    { "when": "always", "do": "defer" }
+  ]
+}
+```
+
+- `concentrate` and `resume` are independent permission lists: any matching
+  row for that operation permits it; omitting that operation permits it too.
+  A guard that can never become true can stall your book. `checkpoint`
+  is evaluated on the outgoing job before a non-emergency suspension.
+- First matching `accept`, `suspend` or `defer` wins. `suspend` forces a
+  break even for related work. A substantive review always requires its own
+  context. No match accepts messages but protects an active task against
+  reviews. Deferred messages are serviced at boundaries. `emergency`
+  overrides protection; `urgent` also matches emergency. Board review
+  offers use security priority for urgency and favor requested avatars.
+  The request is an avatar preference, not an identity: two residents
+  sharing an avatar can both qualify, but only one can claim the seat.
+- `always`, `concentrating`, `inFlow`, `recovering`, `suspended` (any
+  suspended task), `interruptible` (neither in flow nor recovering),
+  `boundary` (no task or interrupted), `urgent`, `related`, `reviewWindow`,
+  `retained` and `sufficient` are the tests. The latter two use the implicit
+  task and activity of the action; there is no instruction to set a level.
+- Choose immediate or batched review examples. Assign review only to designated
+  residents to specialize. Use `assignment: "available"` on `assign` to
+  prefer interruptible developers, `"load"` for least-assigned. Limit
+  unfinished assignments and concurrent claims with `wipLimit`. Agent
+  execution is autonomous; briefing, questions and verification can interrupt.
+  `game.production.randomResponder` chooses a seeded owner per incident
+  instead of the default weekly rotation.
+
+All `game.simulation` settings below are integers. Times are simulation
+minutes; the window is measured from midnight and must end by 17:00.
+
+| Setting | Default | Range |
+| --- | ---: | --- |
+| `codingThreshold` / `reviewThreshold` (%) | 70 / 55 | 1-99 |
+| `focusMinutes` (rate time scale, not a fixed delay) | 12 | 1-240 |
+| `contextHalfLife` | 90 | 1-1440 |
+| `checkpointPercent` (decay reduction) | 60 | 0-100 |
+| `reviewStart` / `reviewMinutes` | 780 / 90 | 540-1019 / 1-480 |
+| `wipLimit` | 9 | 1-1000 |
+
+In an editable synthetic world, send an active developer a timed request:
+`world.playbooks.request("ducky", {source:"question", activity:"debug", target:"i", urgency:"routine", seconds:300})`.
+Player comments containing `?` and workflow comments notify the assigned
+implementer or the PR author/sponsor when present. This models a minute
+of attention, not an automatic reply. Other sources: `review`, `assignment`, `ci`, `agent`, `meeting`, `incident`,
+`voluntary`, `shift`. This queues attention, not a review vote or a repository
+edit. Subscribe to `playbook:interruption` and `playbook:focus` for full
+streams. Query `npc` → `playbook.cognition` for retained context, history,
+sources and urgency; `state` → `playbooks` includes `flow`, `stats` and
+`delivery`. `SELECT cleanMerges, teamValue, features, meanIssueLead FROM halls`
+returns team outcomes. `teamValue` credits each clean managed merge at the
+game's PR value. It is a proxy for delivery, not a financial estimate.
+Keep `economy.value` for adopted automation outputs separate to avoid
+double-counting.
+
+```sql
+SELECT title, cognitiveState, cognitiveTask, flowLevel, flowThreshold,
+       flowPct, concentratingPct, recoverySeconds, meanInterval, meanAcquisition,
+       related, unrelated, voluntary, external, flowLost, pendingRequests,
+       oldestDeferred, blockedSeconds, coded, reviews, meanReviewLatency
+FROM people WHERE cognitiveState IS NOT NULL
+```
+
+Percentages use on-duty board time, including pauses. Durations are seconds;
+blocked time includes interruptions, unavailable capacity, meetings and
+identified waits for CI, reviews, payroll or policy. Source and urgency counts
+include `agentInterruptions`, `incidentInterruptions`, `urgentInterruptions`
+and `emergencies`. The research, equations and experiments live in
+`spec/developer-flow.md` in a source checkout.
 
 ## Manage technical debt
 
