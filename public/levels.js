@@ -193,7 +193,8 @@ export function playLevel(level, world, refresh) {
       if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) return { label: "Deploying to GitHub Pages…" };
       return {
         label: "Play on GitHub Pages", title: run.label, text: "The Pages workflow published the game.",
-        hint: "Open the Actions factory to play on GitHub Pages.", directions: "Check the published game in the Simulator tab.",
+        hint: `Open the GitHub Pages airport, or select the Actions factory, press ${enter} and choose its deployment.`,
+        directions: "Check the published game in the Simulator tab.",
       };
     }
     if (reviewing) return { label: "Mona is merging…" };

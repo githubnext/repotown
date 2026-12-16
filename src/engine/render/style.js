@@ -567,6 +567,9 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-related strong{flex:0 0 135px;font-size:13px}
 .ccity-related li :is(button,a,span){flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .ccity-details .ccity-related a{color:var(--_cc-fg);text-decoration:underline;text-underline-offset:3px}
+.ccity-run li>svg{flex:none;align-self:center}.ccity-run [data-state=success]>svg{color:var(--_cc-ok)}.ccity-run [data-state=failure]>svg{color:var(--_cc-fail)}
+.ccity-run>ul+ul{margin-top:0;border-top:1px solid var(--_cc-line)}.ccity-run-logs{border-top:1px solid var(--_cc-line)}.ccity-run-logs>summary{padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer}
+.ccity-run-logs pre{margin:0;padding:10px 16px;max-height:240px;overflow:auto;background:var(--_cc-bg);font:12px/1.5 var(--mono,ui-monospace,monospace);white-space:pre-wrap}
 .ccity-work dl{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:14px 20px;padding:0;border:0}
 .ccity-work dl:empty{display:none}.ccity-work dl>div{display:block;min-width:0}.ccity-work dt{font-size:12px;margin-bottom:2px}
 .ccity-work dd button.ccity-relation{color:var(--_work-info);min-height:0}

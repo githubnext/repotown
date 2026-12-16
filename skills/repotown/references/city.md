@@ -644,8 +644,9 @@ Nothing is sent to GitHub.
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
    check the merged paddle on `main` before unlocking Level 2.
 2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
-   Mona's merge triggers the workflow. Open the Actions factory to play
-   the published game, or choose **Run workflow** there if it fails.
+   Mona's merge triggers the workflow. Open the Pages airport, or the
+   Actions factory's **GitHub Pages** deployment link, to play the published
+   game. Choose **Run workflow** in the Actions factory if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that suggests game improvements.
 4. **Give Copilot a focused task** (`?level=agent-scope`). Add a falling
@@ -1135,9 +1136,12 @@ or `https://owner.github.io/` for the owner's `owner.github.io` repository.
 Without a known site, a linked repository opens its Deployments page instead.
 
 In simulated TownByte repositories, a merge triggers configured `push`
-workflows with a `deploy-pages` step. The Actions factory and Pages airport
-open the Simulator for the last successfully published game, even while a
-replacement builds or after a failed deployment. The deployment's `run`
+workflows with a `deploy-pages` step. The Actions factory shows the latest
+run's status, each job and a log written from its steps, plus a link to the
+Pages deployment. The Pages airport opens the Simulator for the last
+successfully published game, even while a replacement builds or after a
+failed deployment. A live run shows its status but no log, since its steps run
+on GitHub. The deployment's `run`
 identifies its Actions factory and `sourceRevision` pins the published
 `branch.townbyte` revision. For a seeded successful Pages deployment without
 a revision, the initial snapshot is main. Omit `run` only if a single

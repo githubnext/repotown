@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
-cityTest("a Pages Actions run opens the published TownByte snapshot, not main", async ({ evaluate, send }) => {
+cityTest("a Pages Actions run shows its latest build and links to the published TownByte snapshot", async ({ evaluate, send }) => {
   const point = await evaluate(({ town, RepoTown }) => {
     const v = town.viewer;
     const files = content => [{path:"main.tb", content}];
@@ -21,6 +21,11 @@ cityTest("a Pages Actions run opens the published TownByte snapshot, not main", 
   }
   const result = await evaluate(async ({ town, frames2 }) => {
     const v = town.viewer;
+    const dialog = v.el.querySelector(".ccity-details[open]"), run = dialog.querySelector(".ccity-run");
+    const build = [!!dialog.querySelector(".ccity-byte"), run.querySelector("header").textContent,
+      [...run.querySelectorAll("[data-job]")].map(job => job.dataset.job + ":" + job.dataset.state),
+      run.querySelector(".ccity-run-logs pre").textContent];
+    run.querySelector('[data-control="run.deployment"]').click();
     v.world.step();
     const panel = v.el.querySelector(".ccity-byte");
     for (let i=0; i<100 && panel?.querySelector("strong").textContent !== "Finished"; i++) await frames2();
@@ -31,12 +36,12 @@ cityTest("a Pages Actions run opens the published TownByte snapshot, not main", 
     };
     const published = [panel?.querySelector("strong").textContent, file(),
       v.el.querySelector('.ccity-details [role=tablist]').getAttribute("aria-label")];
-    v.inspect("site");
-    const airport = file();
     v.inspect("test");
-    return [published, airport, !!v.el.querySelector(".ccity-byte")];
+    return [build, published, !!v.el.querySelector(".ccity-byte"), !!v.el.querySelector(".ccity-run ul:not([hidden]) [data-control='run.deployment']")];
   });
-  assert.deepEqual(result, [["Finished", "clear(7)\nflip()", "Actions run"], "clear(7)\nflip()", false]);
+  assert.deepEqual(result, [[false, "Latest run · Success", ["deploy:success"],
+    "▸ deploy\n  Set up job on ubuntu-latest\n  ✓ Run actions/deploy-pages@v4\n  Complete job"],
+    ["Finished", "clear(7)\nflip()", "Deployment"], false, false]);
 });
 
 cityTest("Town Hall highlights incomplete .tb source without interpreting markup or changing text", async ({ evaluate }) => {
