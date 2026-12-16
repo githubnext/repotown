@@ -417,7 +417,7 @@ test("fixture scripts resolve GitHub references, wait for events and react to ch
 });
 
 test("workflows validate their trigger, tools and safe outputs and export gh-aw markdown", () => {
-  assert.deepEqual({ ...C.defineWorkflow() }, { on: "workflow_dispatch", tools: [], outputs: ["add-comment"], prompt: "", maxAic: null, maxDailyAic: null,
+  assert.deepEqual({ ...C.defineWorkflow() }, { on: "workflow_dispatch", schedule: null, tools: [], outputs: ["add-comment"], prompt: "", maxAic: null, maxDailyAic: null,
     engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "" });
   const wf = C.defineWorkflow({ on: "issues", tools: ["github", "github"], outputs: ["add-labels", "add-comment"], prompt: "  Triage it.  " });
   assert.deepEqual(wf.tools, ["github"]);
@@ -1230,6 +1230,20 @@ test("workflow edits survive data updates, and new workflows can be added and di
   world.update(state({ agents: [{ id: "a", name: "A", engine: "copilot" }] }));
   assert.ok(world.model.byId.has(id), "factories added in the editor survive data updates");
   assert.ok(world.model.entities.some(e => e.kind === "issue" && e.labels.includes("agentic-workflow")), "workflow-created issues survive data updates");
+});
+
+test("scheduled workflows recur at the chosen cadence in game time", () => {
+  for (const [schedule, interval] of /** @type {const} */ ([["1h", 20 / 24], ["12h", 10], [undefined, 20], ["1w", 140]])) {
+    const world = C.createWorld(state({ agents: [
+      { id: "a", name: "Scheduled", engine: "copilot", workflow: { on: "schedule", schedule, outputs: [] } },
+    ] }), { economy: false });
+    const times = [];
+    world.on("workflow:triggered", event => { if (event.id === "a") times.push(world.time); });
+    run(world, 2.2 * interval);
+    assert.ok(times.length >= 2, `expected recurring ${schedule ?? "default"} triggers`);
+    assert.ok(Math.abs(times[1] - times[0] - interval) < 0.04, `${schedule ?? "default"}: ${times}`);
+  }
+  assert.throws(() => C.defineWorkflow({ on: "schedule", schedule: "2h" }), /workflow\.schedule/);
 });
 
 test("people file issues: a zoned plot about a building, kept across updates, that triggers on: issues factories", () => {

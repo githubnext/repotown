@@ -8,12 +8,17 @@
 // The table itself is generic: a profile names its stations, blocks, recipes, settings and export, so Actions runs get
 // their own table (see actions-table.js), and playbooks use the same stations, controls and keyboard navigation.
 import { TRIGGERS, TOOLS, OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS } from "./catalog.js";
-import { toMarkdown, validModel } from "./workflow.js";
+import { DEFAULT_SCHEDULE, SCHEDULES, toMarkdown, validModel } from "./workflow.js";
 import { craftItem, craftSlot, craftTooltip } from "./ui/craft.js";
 
 const GRID = 9;
 // Ingredients that shape the agent's body rather than its tools; richer ones (RAG, skills...) join here later.
 const INGREDIENTS = { prompt: ["Prompt", "book", "done"] };
+const scheduleBlock = id => id === DEFAULT_SCHEDULE ? "schedule" : `schedule-${id}`;
+const SCHEDULE_BLOCKS = Object.fromEntries(Object.entries(SCHEDULES).map(([id, { label }]) => [scheduleBlock(id), [`Every ${label}`, "clock", "run"]]));
+const INTERVALS = Object.fromEntries(Object.keys(SCHEDULES).map(id => [scheduleBlock(id), id]));
+const CUSTOM_SCHEDULE = "custom-schedule";
+const triggerText = wf => wf.on === "schedule" ? `on: schedule: ${SCHEDULES[wf.schedule]?.yaml ?? "custom"}` : `on: ${wf.on}`;
 const ENGINE_TONES = { copilot: "agent", claude: "warn", codex: "ok", pi: "info", agy: "open" };
 const ENGINE_BLOCKS = Object.fromEntries(ENGINES.map(e => [e, [ENGINE_NAMES[e], e, ENGINE_TONES[e] || "info",
   Object.hasOwn(DECLARATIVE_ENGINES, e) ? "Declarative engine" : "Built-in engine"]]));
@@ -38,7 +43,7 @@ function modelBlock(id) {
 // Each block prefix is [gh-aw section, description, blocks, octicon]: the section is the frontmatter key (the prompt is
 // the markdown body below the frontmatter) and block ids are the keys or values inside it.
 const GROUPS = {
-  on: ["on", "trigger", TRIGGERS, "zap"],
+  on: ["on", "trigger", { ...TRIGGERS, ...SCHEDULE_BLOCKS, [CUSTOM_SCHEDULE]: ["Custom schedule", "clock", "run"] }, "zap"],
   in: ["body", "markdown body", INGREDIENTS, "stack"],
   do: ["tools", "agent tools", TOOLS, "tools"],
   out: ["safe-outputs", "write actions", OUTPUTS, "check-circle"],
@@ -52,8 +57,12 @@ const ids = (prefix, list) => list.filter(k => k.startsWith(`${prefix}:`)).map(k
 // Grid stations read their blocks from the workflow and write them back, in the grid's reading order.
 const STATIONS = [
   { id: "craft", size: GRID, cols: 3, groups: ["on", "in", "do", "out"], one: ["on", "in"], need: ["on", "in"],
-    read: wf => [`on:${wf.on}`, "in:prompt", ...keys("do", wf.tools), ...keys("out", wf.outputs)],
-    write: (list, wf) => ({ on: ids("on", list)[0] || wf.on, tools: ids("do", list), outputs: ids("out", list) }) },
+    available: (key, wf) => key !== `on:${CUSTOM_SCHEDULE}` || (wf.on === "schedule" && wf.schedule == null),
+    read: wf => [`on:${wf.on === "schedule" ? (wf.schedule ? scheduleBlock(wf.schedule) : CUSTOM_SCHEDULE) : wf.on}`, "in:prompt", ...keys("do", wf.tools), ...keys("out", wf.outputs)],
+    write: list => {
+      const trigger = ids("on", list)[0], schedule = INTERVALS[trigger] ?? null;
+      return { on: schedule || trigger === CUSTOM_SCHEDULE ? "schedule" : trigger, schedule, tools: ids("do", list), outputs: ids("out", list) };
+    } },
   { id: "engine", size: 2, cols: 2, groups: ["engine", "model"], slots: ["engine", "model"], one: ["engine", "model"],
     read: wf => [...(wf.engine ? [`engine:${wf.engine}`] : []), ...(wf.model ? [`model:${wf.model}`] : [])],
     write: list => ({ engine: ids("engine", list)[0] || null, model: ids("model", list)[0] || "" }) },
@@ -73,6 +82,8 @@ let editors = 0;
 function yaml(key) {
   if (key === "on:ready_for_review") return "pull_request: { types: [ready_for_review] }";
   const [prefix, id] = key.split(/:(.*)/s);
+  if (prefix === "on" && (Object.hasOwn(INTERVALS, id) || id === CUSTOM_SCHEDULE))
+    return triggerText({ on: "schedule", schedule: INTERVALS[id] });
   return prefix === "in" ? "markdown body" : prefix === "net" ? `network: allowed: ${id}` : prefix === "perm" ? `permissions: ${id}: read` : `${GROUPS[prefix][0]}: ${id}`;
 }
 const cleanError = err => String(err?.message || err).replace(/^.*?\bworkflow\.?\s*/, "").trim();
@@ -94,7 +105,7 @@ const AGENT = {
     if (st.id === "engine") return [keyed(`engine: ${wf.engine || a.engine}`), wf.engine ? "" : " \u00B7 the agent's default", ...(wf.model ? [" \u00B7 ", keyed(`model: ${wf.model}`)] : [])];
     if (st.id === "network") return [keyed(`network: allowed: ${wf.network.join(", ") || "none"}`), wf.network.length ? "" : " \u00B7 the firewall blocks egress"];
     if (st.id === "permissions") return [keyed(`permissions: ${wf.permissions.map(p => `${p}: read`).join(", ") || "none"}`)];
-    const parts = [`on: ${wf.on}`];
+    const parts = [triggerText(wf)];
     if (wf.tools.length) parts.push(`tools: ${wf.tools.join(", ")}`);
     parts.push(`safe-outputs: ${wf.outputs.join(", ") || "none"}`);
     if (wf.prompt) parts.push("markdown body");
@@ -113,13 +124,13 @@ const AGENT = {
   },
   recipe: {
     patch: (spec, wf) => ({ ...spec, maxAic: wf.maxAic, maxDailyAic: wf.maxDailyAic }),
-    tag: spec => `on: ${spec.on}`,
+    tag: triggerText,
     ingredients: spec => [...keys("do", spec.tools), ...keys("out", spec.outputs)],
-    aria: (name, spec) => `${name} recipe: on: ${spec.on}, tools: ${spec.tools.join(", ") || "none"}, safe-outputs: ${spec.outputs.join(", ") || "none"}`,
+    aria: (name, spec) => `${name} recipe: ${triggerText(spec)}, tools: ${spec.tools.join(", ") || "none"}, safe-outputs: ${spec.outputs.join(", ") || "none"}`,
     review: spec => [
       ["Permissions", spec.permissions.map(p => `${p}: read`).join(", ") || "none specified"],
       ["Tools", spec.tools.join(", ") || "none"], ["Network", spec.network.join(", ") || "none specified"],
-      ["Engine", spec.engine], ["Model", spec.model], ["Reaction", spec.reaction], ["Stop after", spec.stopAfter],
+      ["Schedule", SCHEDULES[spec.schedule]?.label], ["Engine", spec.engine], ["Model", spec.model], ["Reaction", spec.reaction], ["Stop after", spec.stopAfter],
       ["Safe outputs", spec.outputs.join(", ") || "none"], ["Prompt", spec.prompt || "none"],
     ],
   },
@@ -493,9 +504,9 @@ function createEditor(env, profile = AGENT) {
     if (!readOnly) invs[st.id].replaceChildren(...st.groups.flatMap(prefix => {
       const [section, about, blocks, oct] = GROUPS[prefix];
       const choices = Object.keys(blocks).map(b => `${prefix}:${b}`).filter(key => offered(st, key, spec));
-      const row = (items, routers = false) => h("div", { class: `ccity-wf-row${routers ? " ccity-wf-router-row" : st.labels ? " ccity-wf-named" : ""}` }, ...items.map(key =>
+      const row = (items, routers = false, named = st.labels) => h("div", { class: `ccity-wf-row${routers ? " ccity-wf-router-row" : named ? " ccity-wf-named" : ""}` }, ...items.map(key =>
         slotButton(key, { "data-inv": key, "data-block": key, "data-key": `inv:${key}`, "aria-pressed": String(crafted.includes(key)), "aria-label": label(key) },
-          routers ? MODEL_ROUTERS[blockOf(key).id] : st.labels ? blockOf(key).block[0] : "")));
+          routers ? MODEL_ROUTERS[blockOf(key).id] : named ? blockOf(key).block[0] : "")));
       if (st.labels || env.embedded) return [row(choices)];
       if (prefix === "model") {
         const routers = [], pinned = [];
@@ -504,6 +515,15 @@ function createEditor(env, profile = AGENT) {
           h("h4", { class: "ccity-wf-router-heading" }, octicon(oct, "currentColor"), "Model routers ", h("span", { class: "ccity-wf-badge" }, "Recommended")),
           row(routers, true),
           ...(pinned.length ? [h("h4", {}, octicon("cpu", "currentColor"), "Pinned models"), row(pinned)] : []),
+        ];
+      }
+      if (prefix === "on" && profile.kind === "agent") {
+        const scheduled = key => Object.hasOwn(INTERVALS, blockOf(key).id) || key === `on:${CUSTOM_SCHEDULE}`;
+        return [
+          h("h4", {}, octicon(oct, "currentColor"), keyed(`${section}:`), ` \u00B7 ${about}`),
+          row(choices.filter(key => !scheduled(key))),
+          h("h4", {}, octicon("clock", "currentColor"), "Schedule"),
+          row(choices.filter(scheduled), false, true),
         ];
       }
       return [

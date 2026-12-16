@@ -98,7 +98,7 @@ const SIGNS = {
 const TRIGGERS = {
   issues: ["Issue opened", "issue-opened", "open"], pull_request: ["Pull request opened", "git-pull-request", "open"],
   ready_for_review: ["Ready for review", "git-pull-request", "open"],
-  issue_comment: ["Comment added", "comment", "info"], schedule: ["Daily schedule", "clock", "run"],
+  issue_comment: ["Comment added", "comment", "info"], schedule: ["Schedule", "clock", "run"],
   workflow_dispatch: ["Manual run", "play", "agent"], push: ["Push to branch", "repo-push", "done"],
   pull_request_review: ["Review submitted", "eye", "open"], workflow_run: ["CI run completed", "workflow", "run"],
   slash_command: ["Slash command", "command-palette", "agent"], discussion: ["Discussion created", "comment-discussion", "info"],

@@ -112,7 +112,7 @@ test("parseSource reads the repo-memory branch-name and keeps it as written", ()
 
 test("parseSource reads gh-aw blocks and lists what stays as written; an unchanged spec gives the file back", () => {
   const p = parseSource(AGENTIC, "agent");
-  assert.deepEqual({ ...p.spec, prompt: undefined }, { on: "issues", reaction: "eyes", stopAfter: null, engine: "copilot", model: "gpt-5", network: ["defaults"], permissions: ["contents", "issues"],
+  assert.deepEqual({ ...p.spec, prompt: undefined }, { on: "issues", schedule: null, reaction: "eyes", stopAfter: null, engine: "copilot", model: "gpt-5", network: ["defaults"], permissions: ["contents", "issues"],
     tools: ["github"], outputs: ["add-labels", "add-comment"], memoryBranch: "", timeoutMinutes: 15, imports: [], maxAic: null, maxDailyAic: null, prompt: undefined });
   assert.equal(p.spec.prompt, "\n# Issue triage\n\nLabel the issue.\n");
   assert.deepEqual(p.kept, ["mcp-servers:", "on: workflow_dispatch", "on: roles", "network: allowed: *.example.com", "network: firewall",
@@ -120,6 +120,24 @@ test("parseSource reads gh-aw blocks and lists what stays as written; an unchang
   assert.equal(renderSource(p, p.spec), AGENTIC);
   const crlf = AGENTIC.replace(/\n/g, "\r\n");
   assert.equal(renderSource(parseSource(crlf, "agent"), parseSource(crlf, "agent").spec), crlf);
+});
+
+test("gh-aw schedule presets round-trip and edit only the schedule value", () => {
+  const text = "---\non:\n  schedule: 'daily' # run regularly\n  workflow_dispatch:\n---\n\nRun checks.\n";
+  const p = parseSource(text, "agent");
+  assert.equal(p.spec.schedule, "1d");
+  for (const [schedule, yaml] of [["1h", "hourly"], ["12h", "every 12 hours"], ["1d", "daily"], ["1w", "weekly"]]) {
+    const edited = renderSource(p, { ...p.spec, schedule });
+    assert.equal(edited, text.replace("'daily'", `'${yaml}'`));
+    const exported = toMarkdown({ workflow: { on: "schedule", schedule } });
+    assert.ok(exported.includes(`\n  schedule: ${yaml}\n`));
+    assert.equal(parseSource(exported, "agent").spec.schedule, schedule);
+  }
+  const custom = text.replace(" 'daily'", "\n    - cron: '30 5 * * 1'");
+  const c = parseSource(custom, "agent");
+  assert.equal(c.spec.schedule, null);
+  assert.throws(() => renderSource(c, { ...c.spec, schedule: "1h" }), /custom schedule/);
+  assert.equal(renderSource(c, { ...c.spec, prompt: "\nAnother prompt.\n" }), custom.replace("Run checks.", "Another prompt."));
 });
 
 test("renderSource rewrites only the changed blocks and keeps every other line, setting and section", () => {
@@ -379,7 +397,7 @@ test("declarative engines export their definition without replacing local import
 
 test("selecting a third trigger promotes its original configuration without losing other triggers", () => {
   const text = "---\non:\n  issues:\n  push:\n    branches: [release]\n  schedule: weekly\n  future: true\n---";
-  edit(text, { on: "schedule" }, text.replace("  schedule: weekly\n", "").replace("  issues:", "  schedule: weekly"));
+  edit(text, { on: "schedule", schedule: "1w" }, text.replace("  schedule: weekly\n", "").replace("  issues:", "  schedule: weekly"));
   const flow = `---\non: [issues, "future: event"]  # events\n---`;
   edit(flow, { reaction: "eyes" }, `---\non:  # events\n  issues:\n  "future: event":\n  reaction: "eyes"\n---`);
 });

@@ -1683,6 +1683,7 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 | Field | Values |
 | --- | --- |
 | `on` (one trigger) | `issues`, `pull_request`, `ready_for_review`, `issue_comment`, `schedule`, `workflow_dispatch`, `push`, `pull_request_review`, `workflow_run`, `slash_command`, `discussion`, `discussion_comment`, `release` |
+| `schedule` (when `on` is `schedule`) | `1h`, `12h`, `1d` (default), `1w`; exported as `hourly`, `every 12 hours`, `daily`, or `weekly` |
 | `tools` | `github`, `edit`, `bash`, `web-fetch`, `web-search`, `cache-memory`, `comment-memory`, `repo-memory`, `playwright`, `agentic-workflows` |
 | `outputs` (safe outputs) | `create-issue`, `add-comment`, `create-pull-request`, `add-labels`, `close-issue`, `update-issue`, `remove-labels`, `assign-to-agent`, `add-reviewer`, `create-pull-request-review-comment`, `push-to-pull-request-branch`, `close-pull-request`, `create-discussion`, `create-code-scanning-alert`, `upload-asset`, `missing-tool`, `noop`, `enqueue` ([City only](#work-queues)) |
 | `prompt` | The markdown body, up to 2,000 characters |
@@ -1707,8 +1708,8 @@ machine to the loading docks. A status mast between the tiles carries the
 state light and the status Octicon. R&D labs stay 1x1.
 
 A **factory** has a steel and glass lab with tools on a rooftop rack, and a
-cargo X-ray gantry with a control booth. City draws a **farm**, a daily
-improver, when `on: "schedule"` (daily) has `create-issue` or
+cargo X-ray gantry with a control booth. City draws a **farm**, a scheduled
+improver, when `on: "schedule"` has `create-issue` or
 `create-pull-request` among its safe outputs. A farm has a gabled glasshouse
 with crop beds and a barn-red produce X-ray tunnel. Editing the trigger or
 outputs changes the building automatically without changing how the agent
@@ -1808,7 +1809,7 @@ The world simulates the workflows; the semantics are kept simple for now:
   pull request fires `push`, a comment from another workflow fires
   `issue_comment` (at most three hops), a reviewed pull request fires
   `pull_request_review`, a finished CI run fires `workflow_run`, and
-  `schedule` fires about every 20 seconds of world time. `slash_command`,
+  `schedule` fires at its configured interval in game time. `slash_command`,
   `discussion`, `discussion_comment` and `release` only run when dispatched.
 - A run takes a few seconds, longer with more tools. It then ships its safe
   outputs: on arrival it opens issues or pull requests, enqueues work,
@@ -1899,8 +1900,8 @@ Every operation costs AI Credits (AIC; 1 AIC = $0.01), the unit gh-aw meters
 agentic workflow runs in. The goal is to earn the most Value without running
 out of budget.
 
-- **Calendar.** A game day lasts 20 seconds of world time (one `schedule`
-  tick) and a month lasts 30 days. The city has one monthly budget (default
+- **Calendar.** A game day lasts 20 seconds of world time and a month lasts
+  30 days. The city has one monthly budget (default
   2,000 AIC) that refills when a month starts.
 - **Run cost.** Each run samples its cost from a model fitted to real gh-aw
   runs (github/gh-aw, Oct-Nov 2026: median 3.8 AIC, p90 13.7, p99 58, mean
@@ -1995,6 +1996,10 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 | Recipe book | Seven ready-made workflows that fill every tab at once | |
 | Search | Every block, filtered by name, key or description | |
 | gh-aw | The exported markdown and a copy button | |
+
+In **Craft**, choose a **Schedule** block for every **1 hour**, **12 hours**,
+**1 day**, or **1 week**. It replaces the existing trigger. In real workflow
+files, custom schedules such as cron lists stay as written.
 
 In **Engine**, drag an engine block into the first slot and a model block into
 the second, then use the result slot to run the crafted workflow. Empty slots
