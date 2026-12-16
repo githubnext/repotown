@@ -9,6 +9,7 @@ import * as L from "../src/engine/layout.js";
 import * as P from "../src/engine/picker.js";
 import * as Q from "../src/engine/query.js";
 import { execute } from "../src/engine/ghql.js";
+import { runLogText } from "../src/engine/run-log.js";
 import { createCityDatabase, TABLES } from "../src/engine/minimap.js";
 import { STRUCTURES } from "../src/engine/render/buildings.js";
 import { buildLayer, descendantPaths, drawSignals, layerPaths } from "../src/engine/render/layers.js";
@@ -540,6 +541,25 @@ test("a simulated deploy-pages job updates one airport, but a skipped job does n
   run(skipped, 7);
   assert.equal(skipped.runStatus("docs").jobs[1].state, "skipped");
   assert.equal(C.summarize(skipped.model).deployments, 0);
+});
+
+test("an Actions run log follows its running steps, failed job and skipped dependents", () => {
+  const data = { name: "octo/city", runs: [{ id: "docs", status: "success", workflow: {
+    on: ["workflow_dispatch"], jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
+  } }] };
+  const world = C.createWorld(data, { seed: 1 });
+  const log = () => runLogText(world.model.byId.get("docs").workflow, world.model.byId.get("docs"), world.runStatus("docs").jobs);
+  world.dispatchRun("docs");
+  assert.match(log(), /▸ docs\n {2}Waiting for a runner/);
+  run(world, 2.5);
+  assert.match(log(), /Set up job on ubuntu-latest\n {2}✓ Run actions\/checkout@v4\n {2}… Run actions\/setup-node@v4\n\n▸ deploy\n {2}Waiting/);
+  const failed = C.createWorld(data, { seed: 13 });
+  failed.dispatchRun("docs");
+  run(failed, 7);
+  const text = runLogText(failed.model.byId.get("docs").workflow, failed.model.byId.get("docs"), failed.runStatus("docs").jobs);
+  assert.match(text, /✗ Run actions\/upload-pages-artifact@v3\n {4}Error: Process completed with exit code 1\.\n\n▸ deploy\n {2}Skipped: docs did not succeed$/);
+  // A run loaded as failed, with no recorded jobs, blames its last job.
+  assert.match(runLogText(world.model.byId.get("docs").workflow, { state: "failure" }), /▸ docs[^▸]+Complete job\n\n▸ deploy\n[^✓]+✗ Run actions\/deploy-pages@v4/);
 });
 
 test("Pages retains the TownByte revision captured at dispatch until another successful deployment", () => {

@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { backBar, phoneLayout, pullReview, replayDetails, workDetails } from "./ui/dialog.js";
+import { backBar, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -46,6 +46,7 @@ import { createSimulator } from "./townbyte/simulator.js";
 import { fileContents } from "./townbyte/highlight.js";
 import { isPages } from "./deployments.js";
 import { deploysPages } from "./actions.js";
+import { runDetails } from "./run-log.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
 import { createDrafts, liveProfile } from "./live-table.js";
@@ -2214,12 +2215,16 @@ function view(container, input, options = {}, surface = {}) {
     if (observed) return null;
     if ((e?.kind === "hall" || e?.kind === "pull") && model.branch.townbyte) return e;
     if (e?.kind === "deployment" && isPages(e.environment) && e.files && e.sourceRevision) return e;
-    if (e?.kind === "run" && deploysPages(e.workflow)) {
-      return model.entities.find(item => item.kind === "deployment" && isPages(item.environment) &&
-        item.run === e.id && item.files && item.sourceRevision) ?? null;
-    }
     return null;
   }
+  // The Pages site an Actions run published, or the repository's Pages site when the run deploys Pages.
+  function pagesDeployment(run) {
+    const sites = model.entities.filter(item => item.kind === "deployment" && isPages(item.environment));
+    return sites.find(item => item.run === run.id) ?? (deploysPages(run.workflow) && sites[0] || null);
+  }
+  // A run that published a Pages site opens its details, where its build and deployment are, instead of its editor.
+  const publishedPages = e => e?.kind === "run" && !observed && model.entities.some(item => item.kind === "deployment" &&
+    isPages(item.environment) && item.run === e.id && item.files && item.sourceRevision);
   // A maintainer's repository security advisory transitions. Draft advisories are private, so a shared (room or
   // multiplayer) or live city never offers them.
   /** @type {[string, string, string, (a: any) => boolean][]} */
@@ -2269,7 +2274,7 @@ function view(container, input, options = {}, surface = {}) {
   let detailsReturn = null;
   const detailsBack = backBar(h, octicon, () => {
     if (detailsReturn?.isConnected && !detailsReturn.hidden) detailsReturn.click();
-    else details.close();
+    else slideClose(details, () => details.close());
   });
   function showDetails(e, origin = null) {
     hideTooltip();
@@ -2357,9 +2362,17 @@ function view(container, input, options = {}, surface = {}) {
       });
     }
     const extension = e.kind === "planetarium" && { summary: h("p"), json: h("pre") };
+    const latestRun = e.kind === "run" && runDetails(h, octicon, { links, openDeployment(site) {
+      const item = model.byId.get(site.id);
+      if (details.open && item?.kind === "deployment") showDetails(item);
+    } });
     const hasPlaybook = board && ["person", "issue", "pull", "meeting"].includes(e.kind);
     const activity = (hasPlaybook || e.kind === "deployment" || e.kind === "person") && h("dl", { class: "ccity-pb-activity" });
-    refreshWork = !activity ? null : () => {
+    const renderRun = latestRun ? () => {
+      const item = model.byId.get(e.id);
+      if (item?.kind === "run") latestRun.render(item, world.runStatus?.(item.id), pagesDeployment(item));
+    } : null;
+    refreshWork = !activity ? renderRun : () => {
       const item = e.kind === "meeting" ? e : world.model.byId.get(e.id);
       const rows = item && hasPlaybook ? playbookDetails(world, item) : [];
       if (item && (item.kind === "person" || item.kind === "deployment")) rows.push(...productionDetails(item));
@@ -2394,6 +2407,7 @@ function view(container, input, options = {}, surface = {}) {
         bar.prepend(icon);
       }
       if (promptByte) promptByte.render(item);
+      renderRun?.();
       const focused = doc.activeElement;
       if (back) back.hidden = !source();
       detailsBack.button.setAttribute("aria-label", back && !back.hidden ? back.textContent : "Close");
@@ -2422,7 +2436,7 @@ function view(container, input, options = {}, surface = {}) {
       details.replaceChildren(h("div", { class: "ccity-work-head" }, title.heading, bar));
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
-    content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), sections);
+    content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
     if (world.replay && options.resolveReplayItem && (work || e.kind === "release" || e.kind === "feature"))
       content.append(replayDetails(h, details, () => options.resolveReplayItem(e.id)));
     if (e.kind === "memory") details.append(fileList(e));
@@ -2615,7 +2629,7 @@ function view(container, input, options = {}, surface = {}) {
     const centered = p && Math.hypot(p.x - spot.x, p.y - spot.y) <= tolerance;
     select(item.id);
     hideTooltip();
-    if ((centered || item.kind === "portal" || canEditPlaybooks(item) || simulatorTarget(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
+    if ((centered || item.kind === "portal" || canEditPlaybooks(item) || simulatorTarget(item) || publishedPages(item)) && hud.interactions.itemClick === "centerThenOpen") openDialog(item);
     else editor?.close();
     focus(item.id);
   }
@@ -3022,7 +3036,7 @@ function view(container, input, options = {}, surface = {}) {
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
     if (canEditPlaybooks(e)) return editPlaybooks(e.id);
-    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e) || simulatorTarget(e)) { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e) || simulatorTarget(e) || publishedPages(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);

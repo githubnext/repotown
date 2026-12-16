@@ -2511,6 +2511,29 @@ cityTest("Related work follows blockers to closing PRs and restores focus across
   }), true);
 });
 
+cityTest("phone dialogs slide in from the right and slide out through a round back button", async ({ evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  assert.deepEqual(await evaluate(async ({ town, getComputedStyle }) => {
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    v.update({ name: "octo/town", issues: [{ id: "bug", number: 1, title: "Fix navigation" }] });
+    v.inspect("bug");
+    const back = dialog.querySelector(".ccity-back"), r = back.getBoundingClientRect();
+    const entry = getComputedStyle(dialog).animationName;
+    back.click();
+    const leaving = [dialog.open, getComputedStyle(dialog).animationName];
+    await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+    return [entry, r.width === r.height, getComputedStyle(back).borderRadius, back.textContent, back.getAttribute("aria-label"), ...leaving, dialog.classList.contains("ccity-leaving")];
+  }), ["ccity-push", true, "50%", "", "Close", true, "ccity-pop", false]);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  assert.equal(await evaluate(({ town }) => {
+    const v = town.viewer, dialog = v.el.querySelector(".ccity-details");
+    v.inspect("bug");
+    dialog.querySelector(".ccity-back").click();
+    return dialog.open;
+  }), false);
+});
+
 cityTest("inspector Closes follows model IDs and restores focus without changing selection", async ({ evaluate, send }) => {
   const enter = async () => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });

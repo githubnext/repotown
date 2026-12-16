@@ -2416,6 +2416,11 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
         if (!d.open || !d.innerText.includes("Simulator") || card.classList.contains("complete")) throw Error("Missing play directions");
         click("button", d);
         openBuilding(n === 1 ? "branch" : "pages");
+        if (n === 2) {
+          const inspector = document.querySelector(".ccity-details[open]");
+          if (inspector.querySelector(".ccity-byte") || !inspector.querySelector(".ccity-run-logs pre")?.textContent.includes("deploy-pages")) throw Error("Actions run is missing its build log");
+          click('[data-control="run.deployment"]', inspector);
+        }
         await play(n === 1 ? "main" : "GitHub Pages");
       }
       const items = v.model.entities;

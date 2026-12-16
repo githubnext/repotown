@@ -271,7 +271,12 @@ function createActions(host) {
     const reason = !e.workflow.on.includes("workflow_dispatch") ? "trigger" : busy ? "busy" : "";
     return { state: e.state, running: e.state === "running", queued: e.state === "queued", dispatchable: !reason, reason,
       until: r && !r.done ? r.until : null, failed: r?.done || (r && t >= r.until) ? r.failed : null,
-      jobs: r ? r.plan.map(j => ({ id: j.id, state: jobState(r, j, Math.min(t, r.until)) })) : e.workflow.jobs.map(j => ({ id: j.id, state: "" })) };
+      jobs: r ? r.plan.map(j => {
+        const state = jobState(r, j, Math.min(t, r.until));
+        // Steps finished so far in a running job, for the run's log.
+        const steps = state === "running" ? Math.max(0, Math.floor((t - r.start - QUEUED - j.start - SETUP) / STEP)) : undefined;
+        return { id: j.id, state, ...(steps != null && { steps }) };
+      }) : e.workflow.jobs.map(j => ({ id: j.id, state: "" })) };
   }
   function dispatch(id, trigger = "workflow_dispatch") {
     const run = runOf(id, "dispatch");
