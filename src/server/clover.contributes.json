@@ -15,7 +15,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "shared",
-        "text": "Answer conversationally and concisely in plain text."
+        "text": "Write warm, direct game chat in plain text. Lead with the answer. For simple requests, use one sentence of 20 words or fewer. Add detail only when needed; use a short list for several items. Keep essential caveats and links. Skip greetings, catchphrases, filler and recaps."
       }
     },
     {
@@ -119,7 +119,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "For a requested change to the RepoTown UI, use {{extensionTool}} instead of a session plan. Propose only declarative RepoTown JSON, never scripts. For example {\"id\":\"issues\",\"point\":\"hud.widgets\",\"widget\":{\"type\":\"text\",\"value\":{\"template\":\"Open issues: {openIssues}\"}}}."
+        "text": "For a requested RepoTown UI change, use {{extensionTool}} instead of a session plan. Propose only declarative RepoTown JSON, never scripts. Identify all requested UI surfaces and their dependencies before authoring; don't substitute a similar-looking surface. Keep requested labels, order and conditions where supported. If an essential requirement is unsupported, explain the limit instead of presenting a substitute as complete."
       }
     },
     {
@@ -128,6 +128,14 @@
       "prompt": {
         "target": "standalone",
         "text": "Before authoring any contribution point, load its matching extension- skill if available and not already loaded: replace dots with hyphens, e.g. dashboards -> extension-dashboards, metrics -> extension-metrics, lots (terrain) -> extension-lots, dialog.labels -> extension-dialog-labels, minimap.layers -> extension-minimap-layers, city.tiles -> extension-city-tiles. Load each relevant skill for a combined request. The extension skill is the general entry point; specialized skills include self-contained schemas and recipes and require no file reads."
+      }
+    },
+    {
+      "id": "extension-bindings",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "standalone",
+        "text": "For live data, use a documented binding, query or linked picker that actually supplies the value, not a static sample or disconnected placeholder. When multiple views show the same items, reuse the picker when supported or use matching filters."
       }
     },
     {
@@ -151,7 +159,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "Only the player can install or reload it. The Planetarium stores the approved manifest across visits. Read it with {{uiTool}} before proposing revisions and preserve unrelated contributions. Do not claim a proposal was applied."
+        "text": "Only the player can install or reload it. The Planetarium stores the approved manifest across visits. Read the approved manifest with {{uiTool}} before proposing revisions. Keep unrelated entries from that manifest exactly as returned, including their IDs and nested fields. If you cannot read the manifest, say so and do not propose a replacement. Never claim a proposal was applied."
       }
     },
     {
