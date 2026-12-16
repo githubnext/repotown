@@ -11,6 +11,7 @@ import { canonicalLocale, messages } from "./locales.js";
 import { MAX_BODY } from "../issues.js";
 import { contrast, rgbHex } from "../render/palette.js";
 import { buildingStates, compileTile } from "../render/tiles.js";
+import { expectedKeys } from "./expected-keys.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -46,7 +47,7 @@ function error(rule, value, path) {
       if (issue) return issue;
     }
   }
-  for (const key of rule.required ?? []) if (!Object.hasOwn(value, key)) return `${path}: missing ${key}`;
+  for (const key of rule.required ?? []) if (!Object.hasOwn(value, key)) return `${path}: missing ${key}${expectedKeys(rule)}`;
   for (const [key, required] of Object.entries(rule.dependencies ?? {})) {
     if (!Object.hasOwn(value, key)) continue;
     if (Array.isArray(required)) {
@@ -59,7 +60,7 @@ function error(rule, value, path) {
   if (rule.properties || rule.additionalProperties) for (const key of Object.keys(value)) {
     const known = Object.hasOwn(rule.properties ?? {}, key);
     const property = known ? rule.properties[key] : rule.additionalProperties;
-    if (!known && property === false) return `${path}: unknown property${/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key) ? ` ${key}` : ""}`;
+    if (!known && property === false) return `${path}: unknown property${/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key) ? ` ${key}` : ""}${expectedKeys(rule)}`;
     if (property !== undefined) {
       const issue = error(property, value[key], `${path}.${key}`);
       if (issue) return issue;

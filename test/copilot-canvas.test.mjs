@@ -85,7 +85,7 @@ test("Canvas Clover validates proposed extensions and summarizes them independen
   const installed = { id: "old", point: "hud.widgets", widget: { type: "text", value: { template: "Old" } } };
   const proposed = [installed, { id: "inbox", point: "hud.widgets", widget: { type: "text", value: { template: "Inbox: {openIssues}" } } }];
   const block = contributes => `Check the HUD.\n\`\`\`repotown-extension\n${JSON.stringify({ contributes })}\n\`\`\``;
-  const replies = [block([{ id: "bad", point: "nope" }]), block(proposed), "Adds an Inbox counter."];
+  const replies = [block([{ id: "bad", point: "hud.widgets" }]), block(proposed), "Adds an Inbox counter."];
   const calls = [];
   const session = { rpc: { mcp: { async executeSampling(call) {
     calls.push(call);
@@ -111,7 +111,9 @@ test("Canvas Clover validates proposed extensions and summarizes them independen
   assert.equal(reply.summary, "Adds an Inbox counter.");
   assert.ok(reply.proposal);
   assert.equal(calls.length, 3);
-  assert.match(calls[1].request.messages.at(-1).content.text, /failed validation/);
+  const repair = calls[1].request.messages.at(-1).content.text;
+  assert.match(repair, /failed validation: .*missing widget \(required: widget/);
+  assert.match(repair, /Contribution point: hud\.widgets/);
   assert.match(calls[2].request.systemPrompt, /untrusted data.*\n.*contribution IDs/s);
   assert.deepEqual(JSON.parse(calls[2].request.messages[0].content.text), { installed: [installed], proposed });
 });
