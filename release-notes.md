@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Clover authoring.** Clover now injects schema-derived skills for every UI
+contribution point and explains its MCP-confined chat sandbox. The source
+checkout's `npm run eval:clover --` command adds binary trajectory evals,
+predefined and agent-generated scenarios, and resumable evolutionary prompt
+search with a frozen holdout. See the [eval guide](skills/repotown/references/contributes.md#evaluate-and-evolve-clovers-system-prompt).
+Built-in `extension-` skill names are reserved; project declarations cannot
+replace them. Prompt finalists remain review artifacts, not automatic updates.
+
 **Clover search.** Removed free-form `/clover` search and its on-device
 model. Type part of a saved search and select a suggestion, or choose **+**
 to browse all searches. Copilot chat and optional dictation cleanup are

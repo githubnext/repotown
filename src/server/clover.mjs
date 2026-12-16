@@ -11,6 +11,7 @@ import { loadCloverPromptContributions, standaloneCloverSystemMessage } from "./
 import { directLoopback, localAccessError } from "./local-access.mjs";
 import { readBody } from "./real.mjs";
 import { loadTiles, saveTile } from "./extension-files.mjs";
+import { cloverExtensionSkills } from "./clover-extension-skills.mjs";
 
 export const CLOVER_PATH = "/.repotown/clover";
 // Native prompts assume a writable checkout and subagents. Keep the command intent in Clover's read-only session.
@@ -39,7 +40,7 @@ const exec = promisify(execFile);
 // Snapshot only declarations. Never mount the checkout, follow links or copy scripts into the SDK workspace.
 export async function cloverSkills(cwd) {
   const root = resolve(cwd, ".repotown", "skills");
-  const skills = new Map();
+  const skills = cloverExtensionSkills();
   for (const path of [resolve(cwd, ".repotown"), root]) {
     try {
       if (!(await lstat(path)).isDirectory()) throw new Error(`${path} must be a directory, not a link`);
@@ -50,6 +51,7 @@ export async function cloverSkills(cwd) {
   }
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(entry.name)) continue;
+    if (skills.has(entry.name)) throw new Error(`Clover skill ${entry.name} is built in and cannot be replaced`);
     const path = join(root, entry.name, "SKILL.md");
     let stat;
     try { stat = await lstat(path); } catch (error) { if (error.code === "ENOENT") continue; throw error; }
