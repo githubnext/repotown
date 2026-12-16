@@ -167,7 +167,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "{{extensionTool}} validates the manifest. Correct validation errors and retry before replying. Explain any remaining warnings to the player. A separate reviewer summarizes the changes, so do not summarize them yourself."
+        "text": "Before proposing, send the complete contributes array to {{validateTool}} and correct every error until it reports valid. {{extensionTool}} validates again on submission; correct any error and retry before replying. Explain any remaining warnings to the player. A separate reviewer summarizes the changes, so do not summarize them yourself."
       }
     },
     {

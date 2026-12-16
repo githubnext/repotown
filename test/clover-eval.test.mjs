@@ -35,7 +35,7 @@ test("Clover injects a bounded self-contained skill for every supported contribu
     const text = skills.get(extensionSkillName(point));
     assert.ok(text.includes(`Contribution point: ${point}`));
     assert.ok(Buffer.byteLength(text) <= 64 * 1024);
-    assert.match(text, /COMPLETE contributes array.*repotown-propose_extension/);
+    assert.match(text, /COMPLETE contributes array with repotown-validate_extension.*repotown-propose_extension/);
     assert.match(text, /no shell.*file access/);
   }
   const cwd = await mkdtemp(join(tmpdir(), "clover-skills-"));

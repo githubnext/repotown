@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { diagnosticTools } from "../../../src/engine/debug.js";
+import { validateExtensionResult, validateExtensionTool } from "../../../src/server/clover-proposal.mjs";
 import { directLoopback, localAccessError } from "../../../src/server/local-access.mjs";
 import { readBody } from "../../../src/server/real.mjs";
 
@@ -12,7 +13,9 @@ const historyEvents = new Set(["history.replaceState", "history.pushState", "his
 const fragmentFields = new Set(["clover", "models", "playbooks", "replay", "copilot-canvas", "join", "level", "other"]);
 const validFields = fields => Array.isArray(fields) && fields.length <= fragmentFields.size && fields.every(name => fragmentFields.has(name));
 const viewId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const tools = diagnosticTools().map(({ execute: _execute, ...tool }) => tool);
+// Validation runs here, so it works without an open canvas tab.
+const validator = validateExtensionTool("repotown_validate_extension");
+const tools = [...diagnosticTools().map(({ execute: _execute, ...tool }) => tool), validator];
 const text = value => ({ type: "text", text: value });
 // Keep the canvas dependency-free with the stateless MCP subset the app uses:
 // JSON responses over Streamable HTTP for tools only.
@@ -84,6 +87,7 @@ export function createCanvasBridge({ log = () => {} } = {}) {
         if (method === "tools/list") return { jsonrpc: "2.0", id, result: { tools } };
         if (method !== "tools/call") return rpcError(id, -32601, `Method not found: ${method}`);
         try {
+            if (params?.name === validator.name) return { jsonrpc: "2.0", id, result: await validateExtensionResult(params.arguments) };
             if (!tools.some(tool => tool.name === params?.name)) throw new Error(`Unknown diagnostic: ${params?.name}`);
             const value = await call(params.name, params.arguments, signal);
             return { jsonrpc: "2.0", id, result: Array.isArray(value?.content)

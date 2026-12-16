@@ -301,14 +301,14 @@ test("dashboard contributions use extension identifiers and worker validation", 
 });
 
 test("Clover proposal reports the dashboard field in the original contributes array before player review", () => {
-  const request = definition => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-    params: { name: "propose_extension", arguments: { contributes: [
+  const request = (definition, name) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name, arguments: { contributes: [
       { id: "first", point: "dashboards", view: dashboard() },
       { id: "notice", point: "hud.widgets", widget: { type: "text", value: "Town analytics" } },
       { id: "community", point: "dashboards", view: definition },
     ] } } }) + "\n";
-  const run = definition => JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], {
-    input: request(definition), encoding: "utf8",
+  const run = (definition, name = "propose_extension") => JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], {
+    input: request(definition, name), encoding: "utf8",
   })).result;
   assert.match(run(dashboard()).content[0].text, /proposed for player review/);
 
@@ -325,7 +325,11 @@ test("Clover proposal reports the dashboard field in the original contributes ar
     assert.match(failure.content[0].text, error);
   };
   reject(undefined, /extension\.contributes\[2\]\.view: missing required property/);
-  reject(invalid, /extension\.contributes\[2\]\.view\.panels\[1\]\.options\.columns\[1\]\.label: missing required property/);
+  const missingLabel = /extension\.contributes\[2\]\.view\.panels\[1\]\.options\.columns\[1\]\.label: missing required property \(required: name, label; optional: unit, decimals\)/;
+  reject(invalid, missingLabel);
+  const validation = run(invalid, "validate_extension").structuredContent;
+  assert.equal(validation.valid, false);
+  assert.match(validation.error, missingLabel);
   panel.options.columns[1].label = "State";
   panel.targets[0].rawSql = "SELECT title, state FROM pulls".padEnd(513);
   reject(invalid, /extension\.contributes\[2\]\.view\.panels\[1\]\.targets\[0\]\.rawSql: string exceeds 512 characters/);

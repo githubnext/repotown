@@ -217,6 +217,12 @@ and proposed arrays. Only the currently installed `clover.projections`
 style can select the reviewer's fixed instructions. The summary is plain
 text for the player, never input to the authoring session.
 
+Both reply kinds MAY carry `reasoning`, an array of strings holding the
+`assistant.reasoning` content the SDK emitted since the previous reply. The
+server forwards only the main agent's reasoning, never subagent reasoning.
+The client renders it as collapsed reasoning before the answer and never sends
+it back to the model.
+
 The operator's client posts `{extensions:"load", scope}` on town load.
 **Install extension** or **Reload extension** posts `{extensions:"approve",
 scope, chat, proposal, id, name, lot}`. This consumes a single-use proposal

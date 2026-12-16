@@ -2,6 +2,7 @@ import schema from "./dashboard.schema.json" with { type: "json" };
 import { compile } from "../query.js";
 import { TABLES } from "../minimap.js";
 import { jsonPropertyPath } from "../util.js";
+import { expectedKeys } from "./expected-keys.js";
 
 export const DASHBOARD_LANGUAGE = schema.title;
 export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
@@ -28,12 +29,12 @@ function check(rule, value, path) {
   if (type === "object") {
     if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError(`${path}: expected a JSON object`);
     for (const key of rule.required ?? []) {
-      if (!Object.hasOwn(value, key)) throw new TypeError(`${jsonPropertyPath(path, key)}: missing required property`);
+      if (!Object.hasOwn(value, key)) throw new TypeError(`${jsonPropertyPath(path, key)}: missing required property${expectedKeys(rule)}`);
     }
     for (const key of Object.keys(value)) {
       const at = jsonPropertyPath(path, key);
       const property = Object.hasOwn(rule.properties ?? {}, key) ? rule.properties[key] : rule.additionalProperties;
-      if (property === false || property === undefined) throw new TypeError(`${at}: unknown property`);
+      if (property === false || property === undefined) throw new TypeError(`${at}: unknown property${expectedKeys(rule)}`);
       check(property, value[key], at);
     }
   }

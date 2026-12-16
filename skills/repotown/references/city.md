@@ -490,6 +490,10 @@ Clover in the Copilot app canvas also proposes them. It has no tools, so the
 canvas reads the approved Planetarium from the tab, validates the reply's
 `repotown-extension` JSON block (asking Clover to correct errors up to twice)
 and asks a separate, history-free sampling call for the review summary.
+The canvas's `repotown` MCP server also exposes `repotown_validate_extension`.
+It takes `{"contributes":[...]}` and returns `{valid, error, warnings}`,
+using the same checks as Clover, even before the canvas tab connects.
+It never proposes or installs anything.
 To append project guidance without changing those capabilities, use
 [`clover.prompts`](contributes.md#extend-clovers-chat-prompt) in the local
 preview checkout.
@@ -536,6 +540,11 @@ repository is known.
 Clover can use **bold** text, bulleted and numbered lists and inline GitHub Octicons such
 as `:smile:`, `:issue-opened:` and `:git-pull-request:`. Other markup and
 unknown icon names stay as plain text. Player and NPC messages keep `**` literal.
+With the Copilot SDK backend, Clover requests concise reasoning summaries and
+shows each top-level block as a collapsed, muted **Reasoning** row before the
+reply, titled by a leading `**summary**` line. Select it to expand the
+reasoning. Collapsed chat hides reasoning, and diagnostics list it as
+`{who:"Clover", kind:"reasoning", text}`.
 
 For local slash command usage, permission levels and enabled Copilot SDK
 commands, see the [Clover chat command reference](chat-command.md).
@@ -589,9 +598,12 @@ repository: the live city's repository, otherwise `REPO`, `GH_REPO`,
 `GITHUB_REPOSITORY`, the checkout's origin, or `githubnext/repotown`.
 Changing the simulated town does not change that scope.
 
-Try “Build a picker for open issues.” Before showing a proposal, Clover's
-MCP tool runs the viewer's manifest validator. It returns errors to Clover
-for correction and warns about ambiguous picker headings or aliases.
+Try “Build a picker for open issues.” Clover first checks the complete
+contributes array with `repotown-validate_extension`, which reports
+`{valid, error, warnings}` without proposing anything. Before showing a
+proposal, `repotown-propose_extension` runs the same manifest validator again.
+Both return errors to Clover for correction and warn about ambiguous picker
+headings or aliases.
 A separate Copilot session compares the installed and proposed contributions
 without Clover's chat history, tools, skills or memory. This extra request uses
 credits. The [review style](contributes.md#configure-clovers-extension-summary)

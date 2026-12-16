@@ -12,6 +12,7 @@ import { MAX_BODY } from "../issues.js";
 import { contrast, rgbHex } from "../render/palette.js";
 import { buildingStates, compileTile } from "../render/tiles.js";
 import { jsonPropertyPath } from "../util.js";
+import { expectedKeys } from "./expected-keys.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -48,7 +49,7 @@ function error(rule, value, path) {
     }
   }
   for (const key of rule.required ?? []) {
-    if (!Object.hasOwn(value, key)) return `${jsonPropertyPath(path, key)}: missing required property`;
+    if (!Object.hasOwn(value, key)) return `${jsonPropertyPath(path, key)}: missing required property${expectedKeys(rule)}`;
   }
   for (const [key, required] of Object.entries(rule.dependencies ?? {})) {
     if (!Object.hasOwn(value, key)) continue;
@@ -63,7 +64,7 @@ function error(rule, value, path) {
     const known = Object.hasOwn(rule.properties ?? {}, key);
     const property = known ? rule.properties[key] : rule.additionalProperties;
     const at = jsonPropertyPath(path, key);
-    if (!known && property === false) return `${at}: unknown property`;
+    if (!known && property === false) return `${at}: unknown property${expectedKeys(rule)}`;
     if (property !== undefined) {
       const issue = error(property, value[key], at);
       if (issue) return issue;
