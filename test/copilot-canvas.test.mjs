@@ -112,7 +112,7 @@ test("Canvas Clover validates proposed extensions and summarizes them independen
   assert.ok(reply.proposal);
   assert.equal(calls.length, 3);
   const repair = calls[1].request.messages.at(-1).content.text;
-  assert.match(repair, /failed validation: .*missing widget \(required: widget/);
+  assert.match(repair, /failed validation: .*extension\.contributes\[0\]\.widget: missing required property \(required: widget/);
   assert.match(repair, /Contribution point: hud\.widgets/);
   assert.match(calls[2].request.systemPrompt, /untrusted data.*\n.*contribution IDs/s);
   assert.deepEqual(JSON.parse(calls[2].request.messages[0].content.text), { installed: [installed], proposed });

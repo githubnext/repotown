@@ -1484,7 +1484,7 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
     return text;
   }), "8");
   assert.equal(await propose("Invalid dashboard"), "Reload extension");
-  assert.match(await accept(), /query syntax error/i);
+  assert.match(await accept(), /extension\.contributes\[0\]\.view\.panels\[0\]\.targets\[0\]\.rawSql: query syntax error/i);
   const retained = await snapshot();
   assert.equal(retained.results[0].rows[0].value, 8);
   assert.equal(retained.definitionRevision, edited.definitionRevision);

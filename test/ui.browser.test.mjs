@@ -371,7 +371,7 @@ cityTest("dashboard contributions activate atomically after worker validation", 
     } finally { await handle.dispose(); }
   });
   assert.equal(result.before, true);
-  assert.match(result.error, /dashboard dashboard.demo:community:.*query syntax error/);
+  assert.match(result.error, /dashboard dashboard\.demo:community: extension\.contributes\[0\]\.view\.panels\[0\]\.targets\[0\]\.rawSql: query syntax error/);
   assert.equal(result.retained, true);
   assert.equal(result.repaired, true);
   assert.equal(result.removed, true);

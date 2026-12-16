@@ -11,6 +11,7 @@ import { canonicalLocale, messages } from "./locales.js";
 import { MAX_BODY } from "../issues.js";
 import { contrast, rgbHex } from "../render/palette.js";
 import { buildingStates, compileTile } from "../render/tiles.js";
+import { jsonPropertyPath } from "../util.js";
 import { expectedKeys } from "./expected-keys.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
@@ -47,7 +48,9 @@ function error(rule, value, path) {
       if (issue) return issue;
     }
   }
-  for (const key of rule.required ?? []) if (!Object.hasOwn(value, key)) return `${path}: missing ${key}${expectedKeys(rule)}`;
+  for (const key of rule.required ?? []) {
+    if (!Object.hasOwn(value, key)) return `${jsonPropertyPath(path, key)}: missing required property${expectedKeys(rule)}`;
+  }
   for (const [key, required] of Object.entries(rule.dependencies ?? {})) {
     if (!Object.hasOwn(value, key)) continue;
     if (Array.isArray(required)) {
@@ -60,9 +63,10 @@ function error(rule, value, path) {
   if (rule.properties || rule.additionalProperties) for (const key of Object.keys(value)) {
     const known = Object.hasOwn(rule.properties ?? {}, key);
     const property = known ? rule.properties[key] : rule.additionalProperties;
-    if (!known && property === false) return `${path}: unknown property${/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key) ? ` ${key}` : ""}${expectedKeys(rule)}`;
+    const at = jsonPropertyPath(path, key);
+    if (!known && property === false) return `${at}: unknown property${expectedKeys(rule)}`;
     if (property !== undefined) {
-      const issue = error(property, value[key], `${path}.${key}`);
+      const issue = error(property, value[key], at);
       if (issue) return issue;
     }
   }
@@ -173,25 +177,27 @@ export function validate(input, picks) {
 
 function validateManifest(input, picks) {
   let size = 0, nodes = 0, subscriptions = 0, legend = false;
-  function bound(value, depth, svgPath = false, issueBody = false) {
-    check(depth <= 16 && ++size <= 24000, "manifest too large or deeply nested");
+  function bound(value, path, depth, svgPath = false, issueBody = false) {
+    check(depth <= 16 && ++size <= 24000, `${path}: manifest too large or deeply nested`);
     if (typeof value === "string") {
       const max = svgPath ? schema.definitions.brandPath.maxLength : issueBody ? MAX_BODY : 512;
-      check(value.length <= max, `string exceeds ${max} characters`);
+      check(value.length <= max, `${path}: string exceeds ${max} characters`);
     } else if (value && typeof value === "object") {
-      check(Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype, "expected JSON objects");
-      if (Array.isArray(value)) check(value.length <= 1024, "array exceeds 1024 items");
+      const array = Array.isArray(value);
+      check(array || Object.getPrototypeOf(value) === Object.prototype, `${path}: expected JSON objects`);
+      if (array) check(value.length <= 1024, `${path}: array exceeds 1024 items`);
       for (const key of Object.keys(value)) {
-        check(key.length <= 64, "property name too long");
+        check(key.length <= 64, `${path}: property name too long`);
+        const at = array && /^(0|[1-9]\d*)$/.test(key) ? `${path}[${key}]` : jsonPropertyPath(path, key);
         const inBrandPath = depth === 2 ? key === "brand" && value.point === "brands" :
-          svgPath && (depth === 3 ? key === "paths" : depth === 4 && Array.isArray(value));
+          svgPath && (depth === 3 ? key === "paths" : depth === 4 && array);
         const inIssueBody = depth === 2 ? key === "view" && value.point === "issue.templates" :
           issueBody && depth === 3 && key === "body";
-        bound(value[key], depth + 1, inBrandPath, inIssueBody);
+        bound(value[key], at, depth + 1, inBrandPath, inIssueBody);
       }
-    } else check(value === null || Number.isFinite(value) || typeof value === "boolean", "expected JSON data");
+    } else check(value === null || Number.isFinite(value) || typeof value === "boolean", `${path}: expected JSON data`);
   }
-  bound(input, 0);
+  bound(input, "extension", 0);
   const manifest = structuredClone(input);
   const issue = error(schema, manifest, "extension");
   if (issue) throw new TypeError(issue);
@@ -212,7 +218,7 @@ function validateManifest(input, picks) {
       check(/^[a-z][a-z0-9.-]{0,63}$/.test(manifest.id), `${path}: analytics extension id must be lowercase`);
       const entries = point === "dashboards" ? dashboards : metrics;
       check(entries.length < 16, `${path}: at most 16 ${point} per extension`);
-      if (point === "dashboards") dashboards.push({ id, definition: view });
+      if (point === "dashboards") dashboards.push({ id, definition: view, path: `${path}.view` });
       else metrics.push({ id, sql: view.query, interval: view.interval, capacity: view.capacity });
       continue;
     }
