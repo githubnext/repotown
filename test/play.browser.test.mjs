@@ -2836,7 +2836,8 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
     const lighting = document.querySelector("#lighting"), v = town.viewer;
     const ctx = document.createElement("canvas").getContext("2d");
     function brightness(mode) {
-      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]').closest("label").click();
+      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]')
+        .closest("label").querySelector(".lighting-icon-box").click();
       v.snapshot();
       ctx.drawImage(v.el.querySelector(".ccity-gl"), 0, 0, 300, 150);
       const pixels = ctx.getImageData(0, 0, 300, 150).data;

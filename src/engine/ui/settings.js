@@ -79,7 +79,9 @@ export function createSettings(dialog, game, apply, options = {}) {
     const mode = h("input", { type: "radio", name: "lighting", value, checked: value === lightingMode });
     const text = h("span");
     modeLabels.set(value, text);
-    lighting.append(h("label", {}, mode, octiconSvg(dialog.ownerDocument, icon, "currentColor"), text));
+    const iconBox = h("span", { class: "lighting-icon-box", "aria-hidden": "true" },
+      octiconSvg(dialog.ownerDocument, icon, "currentColor"));
+    lighting.append(h("label", {}, mode, iconBox, text));
   }
   const toggle = () => h("button", { type: "button", class: "switch" }, h("span"), h("i"));
   const issueLabelsToggle = toggle();

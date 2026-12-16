@@ -370,8 +370,10 @@
   #settings .setting > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere }
   #settings select { max-width:60% }
   #lighting { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; width:100% }
-  #lighting label { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; padding:10px 4px;
+  #lighting label { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; padding:20px 4px 10px;
     border:1px solid var(--ui-line); border-radius:8px; cursor:pointer; font:600 13px var(--sans); text-align:center; overflow-wrap:anywhere }
+  #lighting .lighting-icon-box { display:grid; place-items:center; box-sizing:border-box; width:38px; height:38px;
+    border:1px solid var(--ui-line); border-radius:8px; background:color-mix(in srgb,var(--ui-hi) 6%,var(--ui-bg)) }
   #lighting svg { width:22px; height:22px }
   #lighting input { position:absolute; top:6px; left:6px; margin:0; accent-color:var(--ui-accent); cursor:pointer }
   #lighting label:hover { border-color:var(--ui-accent) }
