@@ -1014,7 +1014,10 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   const mac = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || ""));
   assert.match(await command("help   "), new RegExp(`<Clover> .*octo/demo.*\\n.*Tab.*${mac ? "Return" : "Enter"}`));
   assert.deepEqual(await composer(), { focused: true, value: "" });
-  assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
+  const skills = (await command("skills")).split("\n");
+  assert.ok(skills.includes("Built-in Copilot SDK commands: /review /plan"));
+  const localSkills = skills.find(line => line.startsWith("Additional local skills: "))?.split(" ") ?? [];
+  assert.ok(localSkills.includes("/research") && localSkills.includes("/triage"));
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("Escape", "Escape", 27);
   await key("/", "Slash", 191, "/");

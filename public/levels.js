@@ -72,7 +72,8 @@ export function updateTutorialCopy(campaign, next) {
  * @param {ReturnType<typeof createLevels>[number]} level
  * @param {{ keyboardHints?: () => boolean }} [options] Mention keyboard shortcuts in hints when this returns true.
  */
-export function playLevel(level, world, refresh, { keyboardHints = () => false } = {}) {
+export function playLevel(level, world, refresh, options = {}) {
+  const { keyboardHints = () => false } = options;
   let index = -1, lot, issue, agentId, pull, reviewing = false;
   const enter = keyLabel("Enter");
   const press = (pointer, keys) => keyboardHints() ? keys : pointer;

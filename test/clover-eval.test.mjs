@@ -231,7 +231,11 @@ test("an interrupted holdout is never rerun adaptively", async t => {
   assert.equal(holdouts, 1);
 });
 
-test("live SDK trajectory loads generated skills and records a rejected then repaired composite proposal", async t => {
+test("live SDK trajectory loads generated skills and records a rejected then repaired composite proposal", { timeout: 30000 }, async t => {
+  try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
+    if (error.code === "ERR_MODULE_NOT_FOUND") return t.skip("Run npm ci to test the optional Copilot SDK");
+    throw error;
+  }
   const { CopilotClient } = await import("@github/copilot-sdk");
   const directory = await mkdtemp(join(tmpdir(), "clover-eval-sdk-"));
   const root = join(directory, "skills");
