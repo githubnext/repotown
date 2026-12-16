@@ -36,9 +36,16 @@ function defineSessionHistory(value) {
     status: oneOf(turn.status, [...STATES.agent, "pending"], "session status"),
   }));
 }
-const MAX_PROMPT = 2000, MAX_QUEUE = 3, MAX_CREATED = 200, MAX_DEPTH = 3, SCHEDULE_EVERY = 20, MAX_IMPORTS = 8, MAX_TIMEOUT = 360, MAX_FLOORS = 12;
+const MAX_PROMPT = 2000, MAX_QUEUE = 3, MAX_CREATED = 200, MAX_DEPTH = 3, MAX_IMPORTS = 8, MAX_TIMEOUT = 360, MAX_FLOORS = 12;
+const DEFAULT_SCHEDULE = "1d";
+const SCHEDULES = Object.freeze({
+  "1h": { label: "1 hour", yaml: "hourly", seconds: DAY / 24 },
+  "12h": { label: "12 hours", yaml: "every 12 hours", seconds: DAY / 2 },
+  "1d": { label: "1 day", yaml: "daily", seconds: DAY },
+  "1w": { label: "1 week", yaml: "weekly", seconds: 7 * DAY },
+});
 const NONE = Object.freeze([]);
-const DEFAULT = Object.freeze({ on: "workflow_dispatch", tools: NONE, outputs: Object.freeze(["add-comment"]), prompt: "", maxAic: null, maxDailyAic: null,
+const DEFAULT = Object.freeze({ on: "workflow_dispatch", schedule: null, tools: NONE, outputs: Object.freeze(["add-comment"]), prompt: "", maxAic: null, maxDailyAic: null,
   engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: NONE, permissions: NONE, imports: NONE, memoryBranch: "" });
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._/+?=&:-]{0,199}$/;
 const validModel = value => typeof value === "string" && (!value || MODEL_ID.test(value) &&
@@ -60,7 +67,7 @@ const blocks = (value, catalog, where) => {
 };
 
 /**
- * Validates a workflow spec and returns it frozen: { on, tools, outputs, prompt, maxAic, maxDailyAic, engine,
+ * Validates a workflow spec and returns it frozen: { on, schedule, tools, outputs, prompt, maxAic, maxDailyAic, engine,
  * reaction, stopAfter, timeoutMinutes, network, permissions, imports }. on is one trigger; tools, outputs, network
  * (allowed ecosystems) and permissions (read scopes) are lists of catalog ids (duplicates dropped) and prompt is the
  * markdown body. maxAic (gh-aw max-ai-credits) caps one run and maxDailyAic (max-daily-ai-credits) one game day of
@@ -75,6 +82,9 @@ function defineWorkflow(input, where = "workflow") {
   if (!isObject(input)) fail(`${where} must be an object`);
   const on = input.on ?? DEFAULT.on;
   if (!Object.hasOwn(TRIGGERS, on)) fail(`${where}.on is ${JSON.stringify(on)}; expected one of ${Object.keys(TRIGGERS).join(", ")}`);
+  const schedule = on === "schedule" ? input.schedule ?? DEFAULT_SCHEDULE : null;
+  if (schedule != null && (typeof schedule !== "string" || !Object.hasOwn(SCHEDULES, schedule)))
+    fail(`${where}.schedule must be one of ${Object.keys(SCHEDULES).join(", ")}`);
   if (input.prompt != null && typeof input.prompt !== "string") fail(`${where}.prompt must be text`);
   const engine = input.engine ?? null, reaction = input.reaction ?? null, stopAfter = input.stopAfter ?? "", timeout = input.timeoutMinutes ?? null;
   const model = input.model ?? "";
@@ -89,7 +99,7 @@ function defineWorkflow(input, where = "workflow") {
   if (typeof memoryBranch !== "string" || (memoryBranch && !MEMORY_BRANCH_NAME.test(memoryBranch))) fail(`${where}.memoryBranch must be a namespaced branch such as memory/triage`);
   for (const path of imports) if (typeof path !== "string" || !IMPORT.test(path)) fail(`${where}.imports has ${JSON.stringify(path)}; expected a workflow path such as shared/mcp/tavily.md`);
   return Object.freeze({
-    on,
+    on, schedule,
     tools: Object.freeze(blocks(input.tools, TOOLS, `${where}.tools`)),
     outputs: Object.freeze(blocks(input.outputs ?? DEFAULT.outputs, OUTPUTS, `${where}.outputs`)),
     prompt: (input.prompt ?? "").replace(/\r\n?/g, "\n").trim().slice(0, MAX_PROMPT),
@@ -105,12 +115,16 @@ function defineWorkflow(input, where = "workflow") {
 
 const TRIGGER_YAML = {
   issues: ["issues:", "  types: [opened]"], pull_request: ["pull_request:", "  types: [opened]"],
-  issue_comment: ["issue_comment:", "  types: [created]"], schedule: ["schedule: daily"],
+  issue_comment: ["issue_comment:", "  types: [created]"],
   workflow_dispatch: ["workflow_dispatch:"], push: ["push:", "  branches: [{branch}]"],
   pull_request_review: ["pull_request_review:", "  types: [submitted]"], workflow_run: ["workflow_run:", "  workflows: [CI]", "  types: [completed]"],
   slash_command: ["slash_command:", "  name: {command}"], discussion: ["discussion:", "  types: [created]"],
   discussion_comment: ["discussion_comment:", "  types: [created]"], release: ["release:", "  types: [published]"],
 };
+function triggerYaml(on, { schedule, branch, name }) {
+  if (on === "schedule") return [`schedule: ${SCHEDULES[schedule ?? DEFAULT_SCHEDULE].yaml}`];
+  return TRIGGER_YAML[on].map(l => l.replace("{branch}", branch).replace("{command}", command(name)));
+}
 // The slash command a workflow answers to: its name as a lowercase slug, such as /issue-triage.
 const command = name => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).replace(/-+$/, "") || "agent";
 
@@ -131,7 +145,7 @@ function toMarkdown(agent, branch = "main") {
   const spec = defineWorkflow(agent.workflow);
   const name = String(agent.label ?? agent.name ?? "Agentic workflow").replace(/\s+/g, " ").trim() || "Agentic workflow";
   const engine = spec.engine ?? (ENGINES.includes(agent.engine) ? agent.engine : "copilot");
-  const lines = ["---", "on:", ...TRIGGER_YAML[spec.on].map(l => `  ${l.replace("{branch}", branch).replace("{command}", command(name))}`)];
+  const lines = ["---", "on:", ...triggerYaml(spec.on, { schedule: spec.schedule, branch, name }).map(l => `  ${l}`)];
   if (spec.reaction) lines.push(`  reaction: ${JSON.stringify(spec.reaction)}`);
   if (spec.stopAfter) lines.push(`  stop-after: "${spec.stopAfter}"`);
   if (spec.permissions.length) lines.push("permissions:", ...spec.permissions.map(p => `  ${p}: read`));
@@ -147,7 +161,9 @@ function toMarkdown(agent, branch = "main") {
   const outputs = spec.outputs.filter(o => o !== "enqueue");
   if (outputs.length) lines.push("safe-outputs:", ...outputs.map(o => `  ${o}:`));
   if (spec.outputs.includes("enqueue")) lines.push("# City only: enqueue work");
-  lines.push("---", "", `# ${name}`, "", spec.prompt || `When ${TRIGGERS[spec.on][0].toLowerCase()}, ${spec.outputs.map(o => OUTPUTS[o][0].toLowerCase()).join(", ") || "report back"}.`, "");
+  const task = spec.outputs.map(o => OUTPUTS[o][0].toLowerCase()).join(", ") || "report back";
+  const trigger = spec.schedule ? `Every ${SCHEDULES[spec.schedule].label}` : `When ${TRIGGERS[spec.on][0].toLowerCase()}`;
+  lines.push("---", "", `# ${name}`, "", spec.prompt || `${trigger}, ${task}.`, "");
   return lines.join("\n");
 }
 
@@ -279,7 +295,7 @@ function createRunner(host) {
     return agentLists;
   }
   const buildingCount = state => 1 + host.reserved.size + Object.values(LISTS).reduce((n, key) => n + (key === "people" ? 0 : state[key].length), 0);
-  const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null }); return runs.get(id); };
+  const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null, schedule: null }); return runs.get(id); };
 
   function trigger(agent, target, depth = 0, manual = false, source = null) {
     const s = slot(agent.id);
@@ -702,10 +718,13 @@ function createRunner(host) {
         !model.entities.some(e => e.kind === "run" || e.cveState === "requested")) clockOnly = model;
     for (const a of factories) {
       const s = slot(a.id);
-      if (a.workflow.on === "schedule") {
-        if (s.next == null) s.next = now + SCHEDULE_EVERY * (0.25 + hash(a.id) * 0.75);
-        if (now >= s.next) { s.next = now + SCHEDULE_EVERY; trigger(a, a.for); }
-      } else s.next = null;
+      const { schedule } = a.workflow;
+      if (s.schedule !== schedule) { s.schedule = schedule; s.next = null; }
+      if (schedule) {
+        const every = SCHEDULES[schedule].seconds;
+        if (s.next == null) s.next = now + every * (0.25 + hash(a.id) * 0.75);
+        if (now >= s.next) { s.next = now + every; trigger(a, a.for); }
+      }
       if (s.run && now >= s.run.until) {
         const run = s.run; s.run = null;
         const { aic, failed } = economy.charge(a, run.cost);
@@ -780,7 +799,6 @@ function createRunner(host) {
     const agent = factory(id, "setWorkflow");
     const workflow = defineWorkflow(spec, `agent ${agent.id} workflow`);
     overrides.set(agent.id, workflow);
-    runs.get(agent.id) && (runs.get(agent.id).next = null);
     edit(() => {});
     host.emit("workflow:changed", { id: agent.id });
     return workflow;
@@ -1303,4 +1321,4 @@ function isFarm(workflow, lab) {
   return lab !== true && workflow.on === "schedule" && workflow.outputs.some(out => out === "create-issue" || out === "create-pull-request");
 }
 
-export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel, defineSessionPrompt, defineSessionHistory, SESSION_PROMPT_LIMIT };
+export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, triggerYaml, SCHEDULES, DEFAULT_SCHEDULE, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel, defineSessionPrompt, defineSessionHistory, SESSION_PROMPT_LIMIT };
