@@ -6,6 +6,10 @@ arguments, these commands reply in the browser, even while Clover is
 thinking. They send nothing to Copilot and use no credits. Adding text,
 such as `/help with failing checks`, asks Clover through Fusion instead.
 
+Typing `/` at the start of a message lists every available command and skill
+with its description and kind. Skill descriptions come from the `description`
+field in each `SKILL.md` frontmatter.
+
 ## Local commands
 
 | Command | Permission | Purpose |

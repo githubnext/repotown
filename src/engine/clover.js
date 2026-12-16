@@ -13,6 +13,7 @@ import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
 const GUIDE = "/clover", GUIDE_DESCRIPTION = "Choose a saved search or use + to browse all saved searches and actions.";
 const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
+let menus = 0;
 const levelCommand = /^\/(levels|level)(?:\s+(.+))?$/;
 const blockerQuestion = /^(?:why is (?:this(?: pr)?|it|(?:pr )?(#\d+)) blocked|what(?: is|['’]s) blocking (?:this(?: pr)?|it|(?:pr )?(#\d+)))\??$/i;
 
@@ -152,24 +153,42 @@ export async function cloverConsole(viewer, key, footer) {
     return `Production weather: ${value}.`;
   } });
   const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level"])];
+  const commandDescriptions = {
+    "/help": "Show chat help and examples.",
+    "/controls": "Show keyboard shortcuts.",
+    "/skills": "List enabled commands and skills.",
+    "/list": "Show the residents in town.",
+    "/clear": "Clear the conversation.",
+    "/weather": `Override production weather (operator): ${[...weatherTypes, "auto"].join(", ")}.`,
+    [GUIDE]: GUIDE_DESCRIPTION,
+    "/levels": "List campaign lessons, optionally matching a search.",
+    "/level": "Show a lesson’s brief and review criteria.",
+  };
+  const entries = commands.map(word => ({ word, kind: sdk.includes(word) || !skills.includes(word) ? "Command" : "Skill",
+    description: commandDescriptions[word] ?? catalog.descriptions?.[word.slice(1)] ?? "" }))
+    .sort((a, b) => a.word.localeCompare(b.word));
   const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: `${shortcutHint("chat", "Chat with Clover")} or ${shortcutHint("commands", "use a skill")}`, "aria-keyshortcuts": `${shortcuts.chat.key} ${shortcuts.commands.key}` },
     h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
   const proposal = h("section", { class: "clover-plan", hidden: true, "aria-label": "Create Agent Session", "aria-live": "polite" });
   const placeholder = key ? "Ask Clover or type / for skills…" : "Find a saved search or type / for commands…";
-  const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover", placeholder });
+  const menuId = `clover-commands-${++menus}`;
+  const menu = h("div", { class: "clover-commands", id: menuId, role: "listbox", "aria-label": "Commands and skills", hidden: true });
+  const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover", placeholder,
+    role: "combobox", "aria-autocomplete": "list", "aria-controls": menuId, "aria-expanded": "false" });
   const icon = name => octiconSvg(host.ownerDocument, OCTICONS[name], "currentColor");
   const send = h("button", { type: "submit", "aria-label": "Send", title: `Send (${enter})` }, icon("arrow-right"));
   const close = h("button", { type: "button", "aria-label": "Close chat", title: "Close chat (Esc)", "aria-keyshortcuts": "Escape" }, icon("x"));
   const suggestions = h("div", { class: "clover-suggestions" });
   const browse = h("button", { type: "button", "aria-label": "Browse actions and saved searches", title: shortcutHint("browse", "", win), "aria-keyshortcuts": shortcuts.browse.key,
     onclick() { viewer.browseActions(hide); } }, icon("plus"));
-  const form = h("form", { hidden: true }, suggestions,
+  const form = h("form", { hidden: true }, suggestions, menu,
     h("div", { class: "clover-line" }, browse, input, close, send));
   const chat = h("section", { class: "clover-console", "aria-label": "Clover chat" }, log, proposal, form);
   host.append(chat);
   const history = [];
   let chatId, cursor, draft, matches = [], completion = -1, busy = false;
+  let menuItems = [], active = 0, menuDismissed = false;
   let selectedSearch;
   const messages = new WeakMap();
 
@@ -269,7 +288,36 @@ export async function cloverConsole(viewer, key, footer) {
     // Notify the field controls without restarting the current Tab completion cycle.
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  function closeMenu() {
+    menuItems = [];
+    menu.hidden = true;
+    menu.replaceChildren();
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+  function highlight(index) {
+    active = index;
+    for (const [i, row] of [...menu.children].entries()) row.setAttribute("aria-selected", String(i === index));
+    menu.children[index].scrollIntoView?.({ block: "nearest" });
+    input.setAttribute("aria-activedescendant", `${menuId}-${index}`);
+  }
+  // Like the Copilot app, list matching commands and skills while the player types the leading slash token.
+  function showMenu(prefix) {
+    const name = prefix.slice(1);
+    const starts = entries.filter(entry => entry.word.toLowerCase().startsWith(prefix));
+    const contains = name ? entries.filter(entry => !starts.includes(entry) && entry.word.slice(1).toLowerCase().includes(name)) : [];
+    menuItems = [...starts, ...contains];
+    if (!menuItems.length) return closeMenu();
+    menu.replaceChildren(...menuItems.map((entry, i) => h("div", { role: "option", id: `${menuId}-${i}`, title: entry.description,
+      onpointerdown: event => event.preventDefault(), onpointermove: () => i === active || highlight(i),
+      onclick: () => choose({ word: entry.word, value: entry.word, search: null }) },
+    h("strong", {}, entry.word), h("span", {}, entry.description), h("small", {}, entry.kind))));
+    menu.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    highlight(0);
+  }
   function choose({ word, value, search }, cycling = false) {
+    closeMenu();
     replaceDraft(`${value} `);
     selectedSearch = search && { search, draft: input.value };
     updateSend();
@@ -287,13 +335,15 @@ export async function cloverConsole(viewer, key, footer) {
     const explicit = input.value.startsWith(`${GUIDE} `);
     const slash = !explicit && input.value.startsWith("/");
     const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
-    if (!/\p{L}/u.test(prefix)) {
+    if (slash && !/\s/.test(input.value) && !menuDismissed) showMenu(prefix);
+    else closeMenu();
+    if (slash || !/\p{L}/u.test(prefix)) {
       matches = [];
       suggestions.replaceChildren();
       return;
     }
     const searches = !slash && (explicit || !key) ? viewer.ui.searches : [];
-    const choices = slash ? commands.map(word => ({ word, search: null })) : [];
+    const choices = [];
     for (const search of searches) {
       const heading = search.heading.toLowerCase();
       const duplicate = searches.some(s => s !== search && s.heading.toLowerCase() === heading);
@@ -309,6 +359,7 @@ export async function cloverConsole(viewer, key, footer) {
     log.inert = false;
     cursor = history.length;
     input.value = prefix;
+    menuDismissed = false;
     if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot uses credits.`
       : "Hi!");
     suggest();
@@ -319,6 +370,7 @@ export async function cloverConsole(viewer, key, footer) {
     form.hidden = true;
     log.inert = true;
     input.value = "";
+    closeMenu();
     canvas()?.focus({ preventScroll: true });
     log.scrollTop = log.scrollHeight;
   }
@@ -445,15 +497,27 @@ export async function cloverConsole(viewer, key, footer) {
     event.stopImmediatePropagation();
     if (!event.repeat) open(event.key === "/" ? "/" : "");
   }, true);
-  input.oninput = suggest;
+  input.oninput = () => {
+    menuDismissed = false;
+    suggest();
+  };
   chat.onkeydown = event => {
     event.stopPropagation();
     if (event.isComposing) return;
     if (proposal.contains(event.target) && event.key !== "Escape") return;
     // Option can produce a symbol or a dead key rather than the letter K.
     const optionK = event.code === "KeyK" && !event.ctrlKey && !event.metaKey && !event.shiftKey && appleKeyboard(win);
+    const picking = !menu.hidden && event.target === input;
     if (event.altKey && (event.key.toLowerCase() === "k" || optionK)) browse.click();
-    else if (event.key === "Escape") hide();
+    else if (picking && event.key === "Escape") {
+      menuDismissed = true;
+      closeMenu();
+    } else if (event.key === "Escape") hide();
+    else if (picking && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      highlight((active + (event.key === "ArrowUp" ? -1 : 1) + menuItems.length) % menuItems.length);
+    } else if (picking && (event.key === "Tab" || (event.key === "Enter" && input.value.trim() !== menuItems[active].word))) {
+      choose({ word: menuItems[active].word, value: menuItems[active].word, search: null });
+    }
     else if (event.key === "Tab" && matches.length && event.target === input) {
       if (event.shiftKey && completion < 0) completion = 0;
       completion = (completion + (event.shiftKey ? -1 : 1) + matches.length) % matches.length;
@@ -462,6 +526,7 @@ export async function cloverConsole(viewer, key, footer) {
       if (cursor === history.length) draft = input.value;
       cursor = Math.max(0, Math.min(history.length, cursor + (event.key === "ArrowUp" ? -1 : 1)));
       replaceDraft(history[cursor] ?? draft);
+      menuDismissed = true;
       suggest();
     } else if (event.key === "PageUp" || event.key === "PageDown") {
       log.scrollTop += (event.key === "PageUp" ? -1 : 1) * log.clientHeight;
