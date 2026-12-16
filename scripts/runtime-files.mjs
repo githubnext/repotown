@@ -19,7 +19,7 @@ export const RUNTIME_FILES = [
     .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
   `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`,
   ...["fetch-runtime.mjs", "statebyte.mjs", "statebyte.schema.json"].map(name => `${SKILL}/scripts/${name}`),
-  ...["aw", "dev", "research"].map(name => `.repotown/skills/${name}/SKILL.md`),
+  ...["aw", "dev", "playbook", "research"].map(name => `.repotown/skills/${name}/SKILL.md`),
   "package.json",
   "LICENSE", "README.md", "spec/city.proto", "release-notes.md",
 ].sort().map(file => [file, join(ROOT, file)]);

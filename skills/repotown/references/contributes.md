@@ -105,6 +105,11 @@ The predefined scenario suite tests composed player goals:
   without automatically repairing or rerunning builds.
 - **Triage workspace:** one saved issue search shared by a clickable HUD
   counter and Map layer.
+- **NPC playbook:** turn a behavior intent into a complete, unassigned
+  [playbook](playbooks.md#author-a-portable-playbook). The `playbook` skill
+  must load and the answer must be plain JSON, not a UI proposal. The
+  grader compiles the book and runs its TownByte trigger against changing
+  PRs, checking the strict failure threshold, targets, priorities and cooldown.
 
 ```sh
 # Inspect triples without using inference.
@@ -113,7 +118,10 @@ node scripts/eval-clover.mjs cases --suite scenarios
 # Test the complete logjam task, not just whether JSON parses.
 node scripts/eval-clover.mjs eval --case pr-review-logjam --output /tmp/clover-logjam
 
-# Generate and check ten extensions: seven individual points and three composite requests.
+# Check NPC behavior without installing or assigning the draft.
+node scripts/eval-clover.mjs eval --case npc-playbook --output /tmp/clover-playbook
+
+# Check seven individual points and all predefined scenarios.
 node scripts/eval-clover.mjs eval --output /tmp/clover-authoring \
   --case hud.widgets --case minimap.layers --case picker.views --case dialog.labels \
   --case dashboards --case projects --case metrics --case scenario:
@@ -132,7 +140,7 @@ node scripts/eval-clover.mjs eval --prompt /tmp/clover-study/finalist.json \
 is a repeatable ID-substring filter. Every turn gets a fresh production
 `cloverConfig` session, synthetic town, existing reminder and actual
 proposal-validation MCP server. The harness never approves a proposal.
-Authoring cases require an actual successful proposal, not JSON in chat.
+UI authoring cases require an actual successful proposal, not JSON in chat.
 Clover must inspect the UI, load the relevant skills and finish validating
 the **same complete array** before submitting it. An existing contribution
 cannot stand in for a requested new one. Unrelated entries must survive

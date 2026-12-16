@@ -193,6 +193,17 @@ host option `playbooks: false` for a lock: it removes the simulation itself.
 
 ## Author a portable playbook
 
+With the local Copilot SDK and `/playbook` listed in Clover's `/skills`,
+describe the behavior you want. For example:
+
+> /playbook Review green open PRs of at most 80 lines. Give security work priority 20 and other reviews priority 5.
+
+Clover drafts one complete JSON object in chat. PromptByte is the crafting
+interface; per-candidate decisions use [TownByte triggers](#write-a-townbyte-trigger)
+in `rule.townbyte`. This is not a Planetarium proposal. Review the draft,
+save it yourself under `.repotown/playbooks/` and restart the local server.
+Check the preview before assigning it to anyone.
+
 This is the investigation starter with a new ID. Save it as
 `.repotown/playbooks/triage.json` in the Git checkout where you launch the
 server. The local server discovers it at startup; static sites provide the

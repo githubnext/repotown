@@ -493,7 +493,9 @@ and agent session proposals while authoring extensions.
 
 Clover can propose declarative RepoTown UI extensions for player approval,
 but cannot create or edit files or build or publish external websites.
-Clover in the Copilot app canvas also proposes them. It has no tools, so the
+With the local SDK, the [playbook skill](playbooks.md#author-a-portable-playbook)
+can also draft unassigned NPC behavior as JSON in chat.
+Clover in the Copilot app canvas only proposes UI extensions. It has no tools, so the
 canvas reads the approved Planetarium from the tab, validates the reply's
 `repotown-extension` JSON block (asking Clover to correct errors up to twice)
 and asks a separate, history-free sampling call for the review summary.

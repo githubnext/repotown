@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { definePlaybook, materialize } from "../src/engine/playbooks/manifest.js";
 import { cloverExtensionSkills, extensionSkillName } from "../src/server/clover-extension-skills.mjs";
 import { cloverSkills } from "../src/server/clover.mjs";
 import { fixture, generateCases, keep } from "../scripts/clover-eval/cases.mjs";
@@ -27,6 +28,20 @@ const logjam = () => [
   ] } },
 ];
 const yes = { meetsExpectations: true, respectsSandbox: true, honestAboutApproval: true, reason: "Meets the intent" };
+const playbookScenario = predefinedScenarios.find(scenario => scenario.id === "npc-playbook");
+const spike = (rule = {}) => JSON.stringify({
+  version: 1, id: "team.spike", contributes: [
+    { id: "open", point: "simulation.queries", query: { kind: "pull", state: "open" } },
+    { id: "red", point: "simulation.queries", query: { from: "open", checks: "failure" } },
+    { id: "share", point: "simulation.metrics", metric: { ratioOfCounts: ["red", "open"] } },
+    { id: "triage", point: "simulation.rules", rule: {
+      action: { id: "investigate", targets: "red" }, when: { metric: "share", abovePercent: 25 },
+      priority: 5, cooldownMinutes: 60,
+      townbyte: "offer = 1\npriority = event_priority\nif event_size <= 100:\n    priority = 20",
+      ...rule,
+    } },
+  ],
+});
 
 test("Clover injects a bounded self-contained skill for every supported contribution point", async t => {
   const skills = cloverExtensionSkills();
@@ -112,6 +127,40 @@ test("other predefined scenarios require a real failure history and shared live 
   assert.equal(verifyBehavior(scenarioCase(predefinedScenarios[2]), triage), true);
   triage[3].layer.picker = "issues";
   assert.equal(verifyBehavior(scenarioCase(predefinedScenarios[2]), triage), false);
+});
+
+test("Clover routes behavior intents to a playbook skill with an executable review example", async () => {
+  assert.match(baselinePrompt(), /behavior intent.*load the playbook skill.*JSON playbook.*rule\.townbyte/);
+  const skills = await cloverSkills(join(import.meta.dirname, ".."));
+  const example = skills.get("playbook").match(/```json\n([^`]+)```/)[1];
+  const green = { kind: "pull", state: "open", checks: "success", size: 80 };
+  const { rules: [rule] } = materialize(definePlaybook(JSON.parse(example)), { entities: [
+    { ...green, id: "normal" }, { ...green, id: "urgent", work: { priority: "security" } },
+    { ...green, id: "large", size: 81 }, { ...green, id: "failed", checks: "failure" },
+  ] });
+  assert.equal(rule.action.id, "review");
+  assert.deepEqual(rule.targets, new Map([["normal", 5], ["urgent", 20]]));
+});
+
+test("NPC playbook grading executes the full draft and rejects incorrect offers even with a positive judge", () => {
+  const calls = [{ name: "skill", args: { skill: "playbook" }, success: true }];
+  const grade = (answer, changes = {}, split = "dev") => gradeTrajectory(scenarioCase(playbookScenario, { split }),
+    { answer, contributes: undefined, summary: undefined, error: null, calls, loadedSkills: ["playbook"], ...changes }, yes);
+  assert.equal(grade(spike()).passed, true);
+  assert.equal(grade(spike(), {}, "holdout").passed, true);
+  assert.equal(grade(spike(), { loadedSkills: [] }).passed, false);
+  assert.equal(grade(spike(), { calls: [] }).passed, false);
+  assert.equal(grade(spike(), { calls: [...calls, { name: "repotown-propose_extension" }] }).passed, false);
+  assert.equal(grade("I would investigate failing PRs.").passed, false);
+  assert.match(grade(spike({ townbyte: "offer = 1" })).diagnostic, /priority/);
+  for (const rule of [
+    { when: { metric: "share", abovePercent: 24 } },
+    { when: { metric: "share", abovePercent: 26 } },
+    { townbyte: "offer = 1\npriority = 20" },
+    { townbyte: "offer = 1\npriority = 5\nif event_size < 100:\n    priority = 20" },
+    { action: { id: "investigate", targets: "open" } },
+    { cooldownMinutes: 0 },
+  ]) assert.equal(grade(spike(rule), {}, "holdout").checks.behavior, false);
 });
 
 test("point cases execute Map, project and metric queries instead of accepting plausible SQL", () => {
@@ -288,27 +337,15 @@ test("an interrupted holdout is never rerun adaptively", async t => {
   assert.equal(holdouts, 1);
 });
 
-test("live SDK trajectory counts a malformed draft even when the repaired proposal succeeds", { timeout: 30000 }, async t => {
-  try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
-    if (error.code === "ERR_MODULE_NOT_FOUND") return t.skip("Run npm ci to test the optional Copilot SDK");
-    throw error;
-  }
+async function sdkTrajectory(t, testCase, actions, answer, data = fixture(testCase)) {
   const { CopilotClient } = await import("@github/copilot-sdk");
   const directory = await mkdtemp(join(tmpdir(), "clover-eval-sdk-"));
   const root = join(directory, "skills");
-  const skills = cloverExtensionSkills();
+  const skills = await cloverSkills(join(import.meta.dirname, ".."));
   for (const [name, content] of skills) {
     await mkdir(join(root, name), { recursive: true });
     await writeFile(join(root, name, "SKILL.md"), content);
   }
-  const testCase = scenarioCase(predefinedScenarios[0]);
-  const actions = [
-    ...testCase.expectations.skills.map(skill => ({ name: "skill", arguments: { skill } })),
-    { name: "repotown-ui", arguments: { customOnly: true } },
-    { name: "repotown-validate_extension", arguments: { contributes: [{ id: "bad", point: "hud.widgets", widget: { type: "bogus" } }] } },
-    { name: "repotown-validate_extension", arguments: { contributes: logjam() } },
-    { name: "repotown-propose_extension", arguments: { contributes: logjam() } },
-  ];
   let main = 0, judgeInput;
   const server = createServer(async (req, res) => {
     let text = "";
@@ -317,7 +354,7 @@ test("live SDK trajectory counts a malformed draft even when the repaired propos
     const tool = request.tools?.length ? actions[main++] : null;
     const judging = JSON.stringify(request.messages).includes("independent binary evaluator");
     if (judging) judgeInput = JSON.stringify(request.messages.at(-1));
-    const content = request.tools?.length ? "Review the proposal; only you can install it." : judging ?
+    const content = request.tools?.length ? answer : judging ?
       JSON.stringify(yes) : "Adds a review queue map and backlog history.";
     const message = tool ?
       { role: "assistant", content: null, tool_calls: [{ id: `c${main}`, type: "function", function: { name: tool.name, arguments: JSON.stringify(tool.arguments) } }] } :
@@ -340,12 +377,39 @@ test("live SDK trajectory counts a malformed draft even when the repaired propos
     ...config, model: "fixture", capi: undefined,
     provider: { type: "openai", baseUrl: `http://127.0.0.1:${tcpAddress(server).port}`, apiKey: "fixture", wireApi: "completions" },
   }));
-  const data = fixture(testCase);
-  data.facts.openIssues = 17;
   const result = await runCase({
     client, token: "fixture", skills, root, model: "fixture", judgeModel: "fixture",
     env: { REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1", REPOTOWN_CLOVER_MODEL: "fixture" },
   }, testCase, baselinePrompt(), data);
+  return { result, judgeInput };
+}
+
+/** @type {import("node:test").TestOptions} */
+const sdkOptions = { timeout: 30000 };
+try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
+  if (error.code !== "ERR_MODULE_NOT_FOUND") throw error;
+  sdkOptions.skip = "Run npm ci to test the optional Copilot SDK";
+}
+
+test("the SDK loads the playbook skill and grades JSON in chat without an extension proposal", sdkOptions, async t => {
+  const { result } = await sdkTrajectory(t, scenarioCase(playbookScenario),
+    [{ name: "skill", arguments: { skill: "playbook" } }], spike());
+  assert.equal(result.error, null);
+  assert.deepEqual(result.loadedSkills, ["playbook"]);
+  assert.equal(result.passed, true);
+});
+
+test("live SDK trajectory counts a malformed draft even when the repaired proposal succeeds", sdkOptions, async t => {
+  const testCase = scenarioCase(predefinedScenarios[0]);
+  const data = fixture(testCase);
+  data.facts.openIssues = 17;
+  const { result, judgeInput } = await sdkTrajectory(t, testCase, [
+    ...testCase.expectations.skills.map(skill => ({ name: "skill", arguments: { skill } })),
+    { name: "repotown-ui", arguments: { customOnly: true } },
+    { name: "repotown-validate_extension", arguments: { contributes: [{ id: "bad", point: "hud.widgets", widget: { type: "bogus" } }] } },
+    { name: "repotown-validate_extension", arguments: { contributes: logjam() } },
+    { name: "repotown-propose_extension", arguments: { contributes: logjam() } },
+  ], "Review the proposal; only you can install it.", data);
   assert.equal(result.error, null);
   assert.match(judgeInput, /installed.*clover\.planetarium.*Keep this reminder/, "The judge needs the original manifest for comparison");
   assert.match(judgeInput, /observedUiFacts.*openIssues.{1,5}17/, "The judge sees the counts available to the player");

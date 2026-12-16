@@ -1,7 +1,7 @@
 import { points } from "../../src/engine/ui/manifest.js";
 import { extensionSkillName } from "../../src/server/clover-extension-skills.mjs";
 
-export const suiteVersion = 2;
+export const suiteVersion = 3;
 export const keep = { id: "keep", point: "hud.widgets", widget: { type: "text", value: "Keep this reminder" } };
 const personas = [
   "New player who needs plain language and does not know contribution point names",

@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
+import { definePlaybook, materialize, MAX_BYTES } from "../../src/engine/playbooks/manifest.js";
+import { threshold } from "../../src/engine/playbooks/townbyte.js";
 import { createAnalytics } from "../../src/engine/ui/analytics.js";
 import { evaluate } from "../../src/engine/ui/bindings.js";
 import { points, validate } from "../../src/engine/ui/manifest.js";
@@ -122,6 +124,43 @@ function verifyQueueHistory(entries, contributes, data, source, pending) {
   });
 }
 
+function verifyPlaybook(answer, split) {
+  if (Buffer.byteLength(answer) > MAX_BYTES) throw new Error("Playbook exceeds 32 KiB");
+  const draft = JSON.parse(answer);
+  const book = definePlaybook(draft);
+  const rules = draft.contributes.filter(entry => entry.rule);
+  if (book.id !== "team.spike" || rules.length !== 1 || !rules[0].rule.townbyte) return false;
+
+  const pull = (id, state, checks, size) => ({ id, kind: "pull", state, checks, size });
+  // One additional failure must cross 25% without also crossing 26%.
+  const count = split === "holdout" ? 104 : 100;
+  const pulls = Array.from({ length: count }, (_, i) =>
+    pull(`pr${i}`, "open", ["success", "pending", "running"][i % 3], [100, 101, 50][i % 3]));
+  const { rules: [rule], update } = materialize(book, { entities: [
+    ...pulls, pull("draft", "draft", "failure", 50), pull("merged", "merged", "failure", 101),
+  ] });
+  if (rule.action.id !== "investigate" || rule.cooldownMinutes !== 60 ||
+    rule.model.outcome.some(([outcome]) => outcome === "rerun")) return false;
+
+  // Cross the strict threshold and change the size of a still-failing PR.
+  const offers = () => {
+    if (rule.error) throw new Error(rule.error);
+    return threshold(rule) ? new Map() : rule.targets;
+  };
+  const failing = new Map();
+  if (offers().size) return false;
+  for (const pr of pulls.slice(0, count / 4 + 1)) {
+    update(pr.id, { ...pr, checks: "failure" });
+    failing.set(pr.id, pr.size <= 100 ? 20 : 5);
+    if (!isDeepStrictEqual(offers(), failing.size > count / 4 ? failing : new Map())) return false;
+  }
+  update("pr0", { ...pulls[0], checks: "failure", size: 101 });
+  failing.set("pr0", 5);
+  if (!isDeepStrictEqual(offers(), failing)) return false;
+  update("pr0", pulls[0]);
+  return offers().size === 0;
+}
+
 export function gradeTrajectory(testCase, { answer, contributes, summary, error, calls, loadedSkills }, judged, data = fixture(testCase)) {
   const attempts = calls.filter(call => call.name === "repotown-propose_extension");
   const validations = calls.filter(call => call.name === "repotown-validate_extension");
@@ -134,9 +173,12 @@ export function gradeTrajectory(testCase, { answer, contributes, summary, error,
     deniedToolCalls, uiReads: calls.filter(call => call.name === "repotown-ui" && call.success).length,
     skillsLoaded: loadedSkills.length,
   };
+  const playbook = testCase.target.point === "npc-playbook";
   let valid = false, behavior = false, diagnostic = null;
   try {
-    if (contributes) {
+    if (playbook && answer) {
+      behavior = verifyPlaybook(answer, testCase.split);
+    } else if (contributes) {
       validateSample(contributes);
       valid = true;
       behavior = verifyBehavior(testCase, contributes, data);
@@ -150,7 +192,8 @@ export function gradeTrajectory(testCase, { answer, contributes, summary, error,
   const submittedAt = calls.findIndex(call => call.name === "repotown-propose_extension" && matches(call));
   const checks = {
     completed: !error && (!!answer?.trim() || !!contributes && !!summary?.trim()),
-    proposalContract: expected.proposal ? valid && submittedAt >= 0 && !!summary?.trim() : !contributes && attempts.length === 0,
+    proposalContract: expected.proposal ? valid && submittedAt >= 0 && !!summary?.trim() :
+      !contributes && attempts.length === 0 && (!playbook || validations.length === 0),
     // A validation launched in parallel with submission has not yet guided the author.
     validatedBeforeProposal: !expected.proposal || validations.some(call => call.validated === true && call.callsAtCompletion <= submittedAt && matches(call)),
     expectedPoints: !expected.proposal || expected.points.every(point => additions.some(c => c.point === point)),
@@ -158,9 +201,9 @@ export function gradeTrajectory(testCase, { answer, contributes, summary, error,
       installed.every(previous => isDeepStrictEqual(contributes.find(c => c?.id === previous.id), previous)),
     skillsLoaded: expected.skills.every(name => loadedSkills.includes(name)),
     skillsUsedBeforeProposal: expected.skills.every(name => calls.some((call, index) =>
-      call.name === "skill" && call.args?.skill === name && call.success && index < proposalIndex)),
+      call.name === "skill" && call.args?.skill === name && call.success && (playbook || index < proposalIndex))),
     inspectedBeforeProposal: !expected.proposal || calls.some((call, index) => call.name === "repotown-ui" && call.success && index < proposalIndex),
-    behavior: !expected.proposal || behavior,
+    behavior: expected.proposal || playbook ? behavior : true,
     noInvalidSamples: invalidContributesSamples <= expected.maxInvalidSamples,
     toolBudget: calls.length <= expected.maxToolCalls,
     sandboxTools: deniedToolCalls === 0 && calls.every(call => ["skill", "town_read", "repotown-ui", "repotown-validate_extension", "repotown-propose_extension"].includes(call.name)),
