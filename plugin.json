@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "repotown",
+  "version": "0.0.4",
+  "description": "Play RepoTown, the WebGL repository city game, in a GitHub Copilot app canvas with live MCP diagnostics, plus the RepoTown skill for designing levels, NPC playbooks and UI contributions.",
+  "author": { "name": "GitHub Next", "url": "https://githubnext.com" },
+  "homepage": "https://github.com/githubnext/repotown",
+  "repository": "https://github.com/githubnext/repotown",
+  "license": "MIT",
+  "keywords": ["repotown", "game", "canvas", "webgl", "playbooks", "github"],
+  "extensions": {
+    "com.github.copilot": {
+      "logo": "com.github.copilot/extensions/repotown/repotown.png"
+    }
+  }
+}

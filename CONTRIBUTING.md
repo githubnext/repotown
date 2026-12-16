@@ -15,7 +15,13 @@ GitHub account to run the simulation.
 - **Source checkout:** `npm start` builds the engine and starts the server.
   To build separately, run `npm run build` once and after each engine change,
   then `npm run serve`.
-- **GitHub Copilot app:** Run `npm ci` in the RepoTown checkout, then ask Copilot
+- **GitHub Copilot app:** The checkout is the `repotown` plugin
+  ([`plugin.json`](plugin.json)). [`.github/copilot/settings.json`](.github/copilot/settings.json)
+  enables it for sessions in a trusted checkout, loaded live from this directory
+  with no `npm install`; edits apply after reloading extensions or in a new
+  session. Elsewhere, [install the plugin](README.md#play-in-the-github-copilot-app).
+  The canvas extension lives in [`com.github.copilot/extensions/repotown/`](com.github.copilot/extensions/repotown/)
+  and uses only Node built-ins. Ask Copilot
   to open the **RepoTown** canvas. It starts its own loopback server and mounts
   the `repotown` MCP tools for the game in that canvas. The game fills the
   canvas; use the app's expand control for an app-wide view. Clover uses the

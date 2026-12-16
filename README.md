@@ -105,6 +105,25 @@ Prefer to draw the map yourself? Start with the [level design guide](skills/repo
 For offline play, see the [runtime guide](skills/repotown/references/runtime.md#start-a-local-game).
 To host a multiplayer town or change the game, see the [contributor guide](CONTRIBUTING.md).
 
+## Play in the GitHub Copilot app
+
+Install the RepoTown plugin to play in a Copilot app canvas and get the
+RepoTown skill in every project. Add its marketplace once:
+
+```sh
+copilot plugin marketplace add githubnext/repotown
+copilot plugin install repotown@repotown
+```
+
+Or open **Customize › Plugins** in the app, add the `githubnext/repotown`
+marketplace and install **repotown**. Reload extensions or start a new
+session, then ask Copilot to open the **RepoTown** canvas. It needs
+Node.js 24+ and no `npm install`. Copilot can inspect the game you are
+playing through the plugin's `repotown` MCP tools, and Clover answers
+questions with your app's Copilot connection.
+Sessions in a RepoTown checkout enable the plugin automatically and load it
+live from that checkout.
+
 ## Credits
 
 RepoTown started from the MIT-licensed City engine in
