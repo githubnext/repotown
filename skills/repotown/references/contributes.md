@@ -465,8 +465,8 @@ control. For example, move Music to the top and explain why it is silent:
 }
 ```
 
-Preferences contains `language`, `lighting` and `issueLabels` (the label picker
-in new and existing issues). Audio contains `sound`, `music` and
+Preferences contains `language`, `lighting`, `issueLabels` (the label picker
+in new and existing issues) and, in lessons, `keyboardHints`. Audio contains `sound`, `music` and
 `effects`. In Creative, `townHall` appears in Town and `features` controls
 the shared label, hint and order of the switches across Town, Work, Delivery
 and Agents. Search matches tab names, labels and hints

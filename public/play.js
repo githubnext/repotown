@@ -315,6 +315,7 @@ window.citySim = citySim;
     });
     if (campaign.length) options.campaign = campaignState;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
+    let keyboardHints = false;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
       const query = new URLSearchParams(location.search);
@@ -322,7 +323,12 @@ window.citySim = citySim;
       query.delete("configz");
       query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
       location.search = query.toString();
-    });
+    }, active || hashLevels ? { keyboardHints: shown => {
+      keyboardHints = shown;
+      if (!mission) return;
+      showLevels();
+      if (dialog.open) openMission();
+    } } : {});
     const themeIcons = {
       night: OCTICONS.moon, daylight: OCTICONS.sun, dimmed: OCTICONS.cloud,
       contrast: ["M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 1.5a9.5 9.5 0 0 1 0 19Z"],
@@ -510,7 +516,7 @@ window.citySim = citySim;
       if (active) {
         document.querySelector("main").classList.add("campaign");
         menu.querySelector("p").textContent = active.brief;
-        mission = playLevel(active, viewer.world, showLevels);
+        mission = playLevel(active, viewer.world, showLevels, { keyboardHints: () => keyboardHints });
         levelViewer = viewer;
         tutorial = connectTutorial();
         viewer.world.on("level:briefed", () => viewer.fit());
