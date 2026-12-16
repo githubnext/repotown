@@ -133,6 +133,16 @@ test("Clover handles indented markers, tabs, zero-based numbering and inline con
   ]);
 });
 
+test("Clover renders bold text around nested references, icons and links", () => {
+  assert.deepEqual(parts(`**Ready:** **#41 :smile:** and **[PR](${pull})**.`), [
+    { bold: ["Ready:"] }, " ", { bold: [{ ref: "#41" }, " ", smile] }, " and ",
+    { bold: [{ href: pull, label: "PR", title: "PR", id: "#41" }] }, ".",
+  ]);
+  assert.deepEqual(parts("**a*b** `**code**` 2**3**4 is **"), [{ bold: ["a*b"] }, " `**code**` 2", { bold: ["3"] }, "4 is **"]);
+  for (const text of ["** spaced**", "**spaced **", "****", "**open", "*emphasis*"])
+    assert.deepEqual(parts(text), [text], text);
+});
+
 test("Clover does not treat ordinary punctuation, empty items or other markup as lists", () => {
   for (const line of [
     "Use - for bullets", "-1", "*emphasis*", "+42", "v1. release", "3.14", "1.No space", "1.  ",
@@ -140,9 +150,9 @@ test("Clover does not treat ordinary punctuation, empty items or other markup as
   ]) assert.deepEqual(parseCloverMessage(line), [{ parts: [line] }], line);
 });
 
-test("Player messages keep list markers, icon codes and Markdown labels literal but preserve bare links", () => {
-  assert.deepEqual(parseCloverMessage(`- :smile: [PR](${pull})\n1. See ${repo}`, false), [
-    { parts: ["- :smile: [PR](", { href: pull }, ")"] },
+test("Player messages keep list markers, icon codes, bold and Markdown labels literal but preserve bare links", () => {
+  assert.deepEqual(parseCloverMessage(`- :smile: **[PR](${pull})**\n1. See ${repo}`, false), [
+    { parts: ["- :smile: **[PR](", { href: pull }, ")**"] },
     { parts: ["1. See ", { href: repo }] },
   ]);
 });
