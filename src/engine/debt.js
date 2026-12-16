@@ -76,9 +76,14 @@ export function readDebt(saved) {
       entries.length > MAX_ENTITIES || new Set(entries.map(e => e?.id)).size !== entries.length) fail("Invalid saved debt");
   const orders = new Set();
   for (const entry of entries) {
-    fields(entry, ["id", "building", "plan", "order"], "debt entry");
+    fields(entry, ["id", "building", "plan", "order", "escapes"], "debt entry");
     if (![entry.id, entry.building].every(id => typeof id === "string" && id.length && id.length <= 120)) fail("Invalid debt attribution");
     readQuote(entry.plan);
+    if (entry.escapes != null) {
+      if (!entry.order || !Array.isArray(entry.escapes) || entry.escapes.length !== entry.plan.regions.length)
+        fail("Invalid escaped debt");
+      for (const minutes of entry.escapes) whole(minutes, 0, 64 * 10080, "escaped debt");
+    }
     if (entry.order) orders.add(entry.order);
     whole(entry.order, 0, entries.length, "debt merge order");
   }
@@ -86,7 +91,7 @@ export function readDebt(saved) {
   return { seed, config, entries: structuredClone(entries) };
 }
 
-export function withDebt(model, game, previous = null) {
+export function withDebt(model, game, previous = null, consequences = null) {
   const saved = previous?.name === model.name && previous.host === model.host ? previous.debt : model.savedDebt ?? model.debt;
   const config = saved?.config ?? game.debt, seed = saved?.seed ?? game.seed ?? model.name;
   const entries = new Map((saved?.entries ?? []).map(row => [row.id, row]));
@@ -116,13 +121,7 @@ export function withDebt(model, game, previous = null) {
     let delta = 0;
     plan.regions.forEach((key, i) => {
       const r = region(`${plan.domain}:${key}`), change = plan.changes[i];
-      if (change > 0) {
-        r.balances.set(owner, (r.balances.get(owner) ?? 0) + change);
-        building(owner).debt += change;
-        debt.borrowed += change;
-        r.principal += change;
-        delta += change;
-      } else {
+      if (change < 0) {
         // Repay only this region, oldest outstanding building first.
         let left = -change;
         for (const [source, balance] of r.balances) {
@@ -136,6 +135,15 @@ export function withDebt(model, game, previous = null) {
           delta -= paid;
           left -= paid;
         }
+      }
+      // A refactor can repay old balances but never its own new debt.
+      const borrowed = Math.max(0, change) + (entry.escapes?.[i] ?? 0);
+      if (borrowed) {
+        r.balances.set(owner, (r.balances.get(owner) ?? 0) + borrowed);
+        building(owner).debt += borrowed;
+        debt.borrowed += borrowed;
+        r.principal += borrowed;
+        delta += borrowed;
       }
     });
     deltas.set(id, delta);
@@ -151,7 +159,16 @@ export function withDebt(model, game, previous = null) {
       entries.set(e.id, row);
       deliver(row);
     }
-    if (!row.order && e.state === "merged") merge(row);
+    if (!row.order && e.state === "merged") {
+      const outcome = consequences?.(e.id);
+      if (outcome) {
+        const { plan } = row;
+        // Replace the previous health proxy on standard work with actual escaped findings.
+        const changes = plan.changes.map(n => n > 0 && n < 30 ? 0 : n);
+        row = { ...row, plan: { ...plan, changes }, escapes: outcome.charges };
+      }
+      merge(row);
+    }
   }
   debt.entries = [...entries.values()];
   debt.principal = debt.borrowed - debt.repaid;

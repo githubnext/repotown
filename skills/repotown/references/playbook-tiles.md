@@ -16,9 +16,13 @@ Filter<PullRequest> also admits checks:Check
 Metric<T>  ::= ratioOfCounts:[Ref<Query<T>>, Ref<Query<T>>]
 Condition  ::= metric:Ref<Metric<T>> abovePercent:Percent
 Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy? meeting:Meeting?
+               policy:RepairPolicy? focus:[FocusDecision{0..12}]?
+RepairPolicy ::= adaptive | immediate | deferred | batched | senior | agent | rewrite
+FocusDecision ::= when:FocusTest do:FocusAction
+RepairConditions ::= { (Flag:Boolean | Bound:Integer)+ }
 Meeting    ::= start:MinuteOfDay minutes:Duration mandatory:Boolean? sharingPercent:Percent?
 Rule       ::= when:Condition? action:Action<T> priority:Priority
-               cooldownMinutes:Duration model:Model?
+               cooldownMinutes:Duration model:Model? repair:RepairConditions?
 Model      ::= version:1 preferenceOffset:Distribution<Priority>
                (startDelayHours | startDelayMinutes):Distribution<Delay>
                (workHours | workMinutes):Distribution<Work>
@@ -31,7 +35,7 @@ distinct row names, at least one rule and at most 32 KiB normalized UTF-8.
 Objects are closed; a filter key can occur only once per query. Domains are
 `ui api db ops ci test a11y release`, work priorities `security maintenance ux`,
 checks `success failure running pending`. Outcomes are `investigated`,
-`inconclusive` or `blocked`. All numbers are integers, ranges inclusive:
+`inconclusive`, `blocked` or `rerun`. All numbers are integers, ranges inclusive:
 
 | Dimension | Range |
 | --- | --- |
@@ -66,6 +70,16 @@ unify `T` by equality, never by coercing an issue to a pull request.
   Standup requires mandatory attendance and at least 30 minutes.
   Mandatory attendance defaults to true; omitted sharing inherits the town.
   Standup divides sharing by the reporter's full team size, rounding down.
+* Only `repair` accepts `action.policy` (default `adaptive`). Both `repair`
+  and `review` accept `rule.repair`, a nonempty conjunction of
+  [flags and inclusive bounds](playbooks.md#schedule-repairs-and-re-review).
+  For example, `minFindings: 2` counts known unresolved findings, not
+  comments or latent defects. Bounds cannot be inverted. The board evaluates
+  these conditions per resident and PR, not as filters on a shared query.
+* `code`, `repair`, `review` and `delegate` accept ordered
+  [focus decisions](playbooks.md#protect-developer-flow) on `action.focus`.
+  Changing a repair to a review clears the policy but keeps compatible
+  conditions and focus decisions. No tile can grant flow or mark work done.
 * A matching action, optional condition, priority, cooldown and compatible
   model form a `Rule`. An omitted model denotes the validator's default for
   that action. Distribution order matters: weights occupy consecutive ticket
@@ -143,9 +157,9 @@ shows every row and opens each model. The **+** table's gallery uses the
 same renderer. The [annotated bibliography](playbook-research.md) separates
 research and implementation precedents from RepoTown-specific choices.
 
-After building, run `node --test test/playbooks.test.mjs test/playbooks.browser.test.mjs`
+After building, run `node --test test/playbooks.test.mjs test/playbooks.browser.test.mjs test/repair-policies.test.mjs`
 with Chrome installed. The visual baseline is a single PNG contact sheet of
-the catalog and all fifteen expanded programs. Inspect changes before using
+the catalog and all expanded programs. Inspect changes before using
 `UPDATE_TILE_SNAPSHOTS=1` to regenerate it on Linux with DejaVu fonts.
 
 **Bounded verification.** The generator enumerates the 24 ordered forests

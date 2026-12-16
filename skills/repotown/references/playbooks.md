@@ -20,6 +20,8 @@ Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see
 [scenario settings](#build-the-surrounding-town), [revision quality](#follow-quality-through-a-revision),
 [formalization](#formalize-a-change) and [validation](#validate-in-layers).
+To compare rework policies, [schedule repairs and re-review](#schedule-repairs-and-re-review)
+and [read the Repairs dashboard](contributes.md#inspect-simulated-pr-repairs).
 
 Use a **local synthetic town**. No playbook starts a real agent, writes to
 GitHub, runs user code, downloads a model or needs inference. Stories,
@@ -532,12 +534,13 @@ an impossible one.
 The [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md#executable-task-machines)
 links the four [JSON state machines](statebyte.md#playbook-machines) the engine runs.
 `DeveloperTask` handles personal work and calls `DeveloperCoding` for
-`code` or `repair`. `AgentSession` calls `AgentCoding` after briefing or
-an answer. Finishing the local loop hands files back to the task, not a
+`code` or personal `repair`. `AgentSession` calls `AgentCoding` for delegated
+issues and agent-assisted repairs. Only delegated issues can ask for clarification.
+Finishing the local loop hands files back to the task, not a
 passing check or an approval. The playbook still chooses **what** to offer;
 no machine definitions belong in a player's playbook.
 
-`code` and `repair` each reserve one developer for the whole loop, not
+`code` and personal `repair` each reserve one developer for the whole loop, not
 one claim per phase. Hover the resident or focus them in the list to see
 **Developer state** update in the tooltip. Their badge changes from speech
 bubbles (Thinking) to a pencil (edit), tools (build), a check circle (automated tests), a browser (manual
@@ -555,7 +558,7 @@ untouched, even on retry.
 | Phase | Work | Next |
 | --- | --- | --- |
 | `think` | Plan the next edit for one minute | `edit` |
-| `edit` | Spend the rule's sampled work on the planned files, or one minute on a retry | `build` |
+| `edit` | Spend the selected findings' [remaining work](#follow-quality-through-a-revision), or the rule's sampled work when there are no findings. A local retry takes one minute. | `build` |
 | `build` | One minute plus [check overhead](#slow-ci) | On success, `use` for manual-only developers, otherwise `test` |
 | `test` | One minute plus [check overhead](#slow-ci) | On success, `use` for `both`, otherwise submit |
 | `use` | Try the change manually for `manualMinutes` | On success, submit |
@@ -587,7 +590,8 @@ paths. Unseen files start with all three flags true. The first edit draws
 one seeded ticket per file: 5% each to break build, automated test or manual
 use, otherwise leave its flags alone. An edit adds 40 simulated changed lines
 for one region, 180 for two or three, or 650 for four or more. A repair
-starts from the PR's files and adds one line per region. A local retry edits
+starts from the PR's files and adds one line per affected component per
+targeted finding (one per region for a file fix without findings). A local retry edits
 one line. These changes affect the PR building only when the branch is submitted.
 To supply an existing PR with a passing build but failing tests, set its
 `work` to:
@@ -832,7 +836,7 @@ and `emergencies`. The research, equations and experiments live in
 ## Manage technical debt
 
 Debt is **simulated remediation work in minutes**, not a measurement of a
-repository. It is independent of defects, checks and floor health. A sound
+repository. It combines deliberate borrowing with escaped maintenance work. A sound
 shortcut can ship sooner and still make a later change more expensive.
 See Ward Cunningham, *The WyCash Portfolio Management System* (1992),
 and Martin Fowler on [technical debt](https://martinfowler.com/bliki/TechnicalDebt.html)
@@ -874,9 +878,17 @@ and `interestPercent: 20` (0–100). All rates are integers.
 
 | Strategy | Immediate effort | Principal per touched region on merge |
 | --- | --- | --- |
-| `standard` | Base work plus interest | Twice the size multiplier, plus one each for reported health below 60 and competency below 70 |
+| `standard` | Base work plus interest | Managed PRs: escaped maintenance work only. Otherwise twice the size multiplier, plus one each for reported health below 60 and competency below 70 |
 | `rapid` | Save the configured percentage of up to 60 base minutes per region, rounded down | Borrow 30 minutes even at perfect health |
 | `refactor` | Add one minute per minute of planned repayment | Repay up to 30 minutes of existing principal |
+
+For every strategy, a managed merge also books each unresolved maintainability
+finding's initial minutes, rounded up, once against its first component.
+This replaces the standard quality proxy, not deliberate rapid borrowing.
+Pre-merge repairs prevent borrowing; they never repay old principal.
+Functional escapes instead reduce that PR's production reliability from 100
+by eight points per severity unit, floored at zero. This input replaces
+floor health in the production candidate average; it does not force an outage.
 
 The actual footprint after routing locks in the quote. Each indebted region
 costs `ceil(principal × interestPercent / 100)` minutes, capped at 30.
@@ -997,6 +1009,73 @@ timed runs red from one or more behavioral findings. Behavioral findings in
 `ledger[type].test` count defects, not failed attempts. They can come from
 an already elapsed check. Neither a retry nor a red push creates a defect.
 
+## Schedule repairs and re-review
+
+Open **Tile catalog and examples**, choose a repair policy or **Prioritize
+re-review**, then **Use template**. In **Rules**, change the policy, add
+repair conditions, and tune priority or cooldown. Saving a new template
+does not assign anyone. The preview counts repository matches first; the
+board checks the conditions separately for each resident and target when
+choosing work. A preview cannot claim, interrupt or revise work.
+
+For a query named `open` of kind `pull`, this rule offers a blocking repair
+at a task boundary after at least 15 minutes:
+
+```json
+{
+  "point": "simulation.rules",
+  "id": "followUp",
+  "rule": {
+    "action": { "id": "repair", "targets": "open", "policy": "deferred" },
+    "repair": { "blocking": true, "boundary": true, "minAgeMinutes": 15 },
+    "priority": 12,
+    "cooldownMinutes": 0
+  }
+}
+```
+
+Only `repair` accepts `action.policy`. These are offers, not commands:
+the PR seat, qualifications, calendar, personal CI wait, payroll and
+willingness still apply.
+
+| Policy | Scheduling and strategy |
+| --- | --- |
+| `adaptive` (default) | Interrupt coding or review only for urgent or related feedback. Otherwise wait. |
+| `immediate` | May interrupt coding or review even for unrelated blocking feedback. Neither policy interrupts travel, steering, another repair or a second task while one is parked. |
+| `deferred` | Finish the current personal task first. |
+| `batched` | At a boundary, accept all outstanding findings together, including nonblocking or advisory feedback. Other policies defer a PR with only nonblocking findings. |
+| `senior` | When spent plus estimated minutes reach the effort budget, or the iteration budget is reached, require domain competency of at least 80 and include coordination time. Otherwise repair normally. |
+| `agent` | A covered finding needs enabled agents and sessions, a free session slot and positive remaining work. The resident briefs and verifies; coding and CI use the session without parking personal work. Coverage is stable for the same finding and seed. |
+| `rewrite` | Close the PR for replacement only if it links to an open issue and the remaining estimate exceeds the original implementation time (or, if unknown, 60 minutes times the PR size multiplier). Otherwise repair normally. Reimplementing the issue requires a separate offer. |
+
+Both `repair` and `review` accept an optional, nonempty `rule.repair`
+object. All conditions must match, in addition to any `when` ratio. These
+are decision-time observations, not static query filters or ratio operands.
+
+- Boolean conditions: `pending` (a blocker or unresolved finding),
+  `blocking`, `assigned` (pending for the author or sponsor), `codingFlow`
+  and `reviewFlow` (focused on related work), `currentCodingFlow` and
+  `currentReviewFlow` (focused on any such task, even if unrelated),
+  `boundary` (no foreground task), `related` (same PR, linked issue or
+  shared component in the same repository), `urgent` (blocking security or high-severity feedback),
+  `budgetExceeded` (active minutes), `iterationExceeded` (submitted
+  revisions), `escalationEligible`, `agentEligible` and `readyForReview`
+  (a revised head clear of blockers that still needs approval). Use `false`
+  to require the opposite.
+- Use inclusive integer `min` or `max` bounds, e.g. `minFindings: 2` or
+  `maxObservedQuality: 70`. Suffixes are `Workload` (observed remaining
+  minutes), `Findings` (unresolved count), `Size` (PR lines), `Iterations`,
+  `AgeMinutes` (since the request or head opening), `EstimateMinutes`
+  (remaining workload plus conflict effort, rounded up), `ObservedQuality`
+  and `Familiarity`. The last two range from 0 to 100; the others accept
+  0 to 1,000,000. Unknown quality never matches a numeric bound. Familiarity
+  starts at the resident's setting, rises to at least 75 with a current
+  briefing and is 100 for the author or sponsor.
+
+Re-review uses the latest patch's changed lines for the size multiplier
+and risk penalty, not the growing total PR size. Use a `review` rule with
+`"repair": { "readyForReview": true }` to prioritize these passes.
+
 ## Follow quality through a revision
 
 Bind both review and repair if the town should be able to respond to
@@ -1007,35 +1086,35 @@ supplied green run has already elapsed but can reveal a modeled finding
 only if a `pull_request` workflow includes an automated test step.
 External red checks alone are not a diagnosed defect.
 
-1. **Produce.** Human quality `Q` is domain competency plus -12, 0 or +12
-   with weights 20/60/20, clamped to 0-100. Delegation starts from the
-   rounded mean of sponsor competency and engine health. External human
-   authors get a separate seeded ability. `Q` is not the floor's `health`.
-2. **Introduce.** Each new behavior (initially one per region) independently
-   starts at probability `(100 - Q) / 200`. After seven simulated days
-   on an active board, repeated merges to the same repository, domain and
-   region can increase those odds. The PR inspector shows counts at opening
-   for regions with at least two merges in the preceding day. Compare with
-   the daily average over the previous six days. Steady traffic adds no risk.
-   `game.simulation.burstStrengthPercent` (integer 0-100, default 50) sets
-   the maximum odds multiplier to `2^(percent/100)`; zero disables the effect.
-   The history stays fixed through review. Each repair uses the average
-   burst score across the original regions for its one new edit.
-   Only after a fault draw **one** type
-   from the domain mixture in `src/engine/playbooks/defects.json`. At Q=80,
-   four quiet regions give `1 - 0.9^4 = 34.39%` risk of at least one defect, not
-   five chances per region. A UX improvement can introduce a security defect.
+1. **Produce.** `work.initialQuality` then `health` supply initial quality
+   on a 0–100 scale. Otherwise use domain competency (external human: seeded
+   60–95), engine health or the mean of sponsor competency and engine health,
+   plus -12, 0 or +12 with weights 20/60/20, clamped to 0–100.
+2. **Introduce.** Draw a count once from changed lines and contribution
+   quality, then one type per finding from the domain mixture. After seven
+   simulated days, repeated merges into the same repository, domain and
+   region can raise the rate. The inspector compares the previous day to the
+   daily average over the preceding six days. Steady traffic adds no risk.
+   `game.simulation.burstStrengthPercent` (0–100, default 50) sets the
+   maximum multiplier to `2^(percent/100)`; zero disables it. Average the
+   original regions' burst scores and hold this history fixed through review.
 3. **Observe.** Test detection needs both behavioral reach and an effective
    assertion. Override either percentage under `coverage[type]`. Review
-   detection and removal probabilities are the relevant competency times
-   the category factor, rounded to a whole percent. Unchanged defects retain
-   their ID, category, test tickets and each reviewer's blind spots.
-4. **Repair.** Review findings and non-advisory test findings block approval.
+   uses productive minutes and reviewer capability once per completed pass.
+   Unchanged findings retain their ID, category and test tickets. A new
+   revision permits a fresh review sample.
+4. **Repair.** Blocking review and required test findings prevent approval.
    A surviving review-only finding does not turn a passing test red.
-   A paid fix can fail. Independently,
-   with probability `competency / 100`, it increases Q by 3/7/12 points with
-   weights 50/35/15, capped at 100. One edited behavior risks a regression
-   at the new Q. Improving Q does not erase a surviving defect.
+   A finding's remaining work replaces the rule's sampled edit duration.
+   The latter still applies to requests without a finding, such as file
+   failures. Agent-assisted repairs use the existing autonomous coding
+   loop, supervised session slot and verification, without a clarification
+   exchange or a separate factory output. Only completed, verified
+   attempts can settle. If a repairer leaves, the replacement inherits
+   completed work but must still acquire context and verify the patch.
+   A paid fix can fail;
+   failed attempts restore that finding's workload. A revision samples
+   regressions from patch lines and fixer ability, never derived PR quality.
 5. **Recheck.** A new head invalidates outstanding claims and votes and
    reruns configured CI. Exclude the author, the sponsor and the most recent fixer
    from independent review, like GitHub's most-recent-push rule. Earlier fixers may approve.
@@ -1054,6 +1133,46 @@ External red checks alone are not a diagnosed defect.
 Only **observed findings** may affect a decision or appear in the PR
 inspector. Use the aggregate ledger for experiments. Never feed hidden
 quality or unobserved defects back into a developer's score.
+
+### Repair parameters
+
+These are **uncalibrated assumptions**, not industry benchmarks. See the
+[evidence review](https://github.com/githubnext/repotown/blob/main/spec/repair-research.md),
+[bounded model](https://github.com/githubnext/repotown/blob/main/spec/CityRepair.md)
+and [paired experiments](https://github.com/githubnext/repotown/blob/main/spec/repair-study.md). Configure
+`game.simulation.repair`; percentages below use 100 for unity.
+
+| Setting (default) | Meaning |
+| --- | --- |
+| `defectDensity` 4, `sizeExponent` 0.85, `qualityExponent` 1 | Poisson mean before burst adjustment: `density * (lines/100)^sizeExponent * (1-Q/100)^qualityExponent`. Zero lines or perfect quality gives zero. |
+| `dispersion` 0 | Positive integer selects negative binomial via a gamma rate mixture with this shape and unchanged mean. The lifetime cap of 64 IDs per PR, including resolved IDs, censors both tails at high rates. |
+| `categories`, `sigma` 1 | Up to 16 unique `{kind, category, weight, meanMinutes}` rows; positive integer weights total 100. `category` is `maintainability` or `functional`. For arithmetic mean `m`, draw `m * exp(sigma*Z - sigma²/2)` with standard normal `Z`. |
+| `componentFactor` 0.15, `couplingFactor` 0.1, `debtFactor` 1, `scopeFactor` 0.1 | Add to multiplier 1 the factors times extra components, `work.coupling/100` (default zero), affected principal divided by 600 min (cap 1), and lines divided by 500 (cap 3), respectively. Round to hundredths of a productive second, min one unit, max 10,080 minutes per attempt. |
+| `blockingPercent` 80 | Independent of workload and severity. Severity 1/2/3 has weights 60/30/10. |
+| `thoroughness` 100, `toolingPercent` 0 | Multiply review detection by thoroughness and `1 + toolingPercent/100`. Detection before these multipliers is skill fraction times `(0.75 + familiarity/200)`, notice fraction, 0.9 for functional or 1 otherwise, and `1-exp(-productiveMinutes/(12+lines/15))`. Cap final probability at 99%. |
+| `repairQuality` unset | Override human contribution quality; normally domain competency. Successful removal probability is contribution quality fraction times repair factor fraction. `developers[id].familiarity` defaults to 50/100. Human speed percent is `40 + 0.6*skill + 0.3*familiarity` before flow and on-call capacity. |
+| `budgetMinutes` 120, `iterationBudget` 3, `transferMinutes` 10 | Active repair minutes and revision thresholds, and additional preparation minutes per senior handoff. No automatic timeout, reassignment or abandonment. |
+| `agentCoverage` 100, `agentSpeed` 100, `agentCost` 100, `agentQuality` 75 | Percent of findings eligible, percent of baseline edit rate, percent of normal token cost, and quality out of 100. Session briefing, checks, verification, payroll and independent re-review still apply. |
+
+Default weights/mean minutes: maintainability includes style 25/5,
+documentation 15/10, maintainability 20/25 and refactoring 15/45;
+functional includes logic 15/60, integration 7/120 and architecture 3/240.
+Override the rows to introduce other kinds such as testing or security.
+The separate domain type above selects coverage, not cost. A finding spans
+a uniformly sampled number of regions starting at a seeded region, wrapping
+around the PR footprint. Comments do not mint findings or extra work.
+
+Harm is severity, doubled for functional findings. Actual quality is
+`clamp(Q + (100-Q)*resolvedOriginalHarm/(1+originalHarm) - 4*unresolvedRegressionHarm, 0, 100)`.
+Observed quality is `max(0,100-4*knownUnresolvedHarm)`, initially 100
+because nothing has been reported. Review changes only the observation.
+Setup and verification run once per claim. A failed attempt counts as
+completed work and a new allocation, not a newly generated defect.
+Progress survives interruptions, but waits for recovery and task-specific
+focus. No fair-service assumption can overcome permanently inadequate
+staffing, zero repair ability or a missing rule. Use explicit escalation,
+replacement or human intervention. There is no in-place PR split operation;
+plan smaller issues before coding rather than erasing an existing head.
 
 ## Formalize a change
 
@@ -1100,7 +1219,8 @@ resident, seat, episode, head (except for alerts) and repository. Delay, work
 and investigation outcome also include the winning rule ID and variable
 name. Freeze those samples at acceptance. Give independent attempts separate
 keys, but keep the identity of an unchanged defect. Renaming a rule can
-therefore change sampled effort; keep IDs fixed in a pay comparison.
+change sampled delay or rule-based effort, not a finding's intrinsic work.
+Keep IDs fixed in a pay comparison.
 
 Check these invariants after transitions, not just at the end:
 
@@ -1113,15 +1233,20 @@ Check these invariants after transitions, not just at the end:
 - Per category for simulated outcomes:
   `initial + regressions = removed + escaped + pending` and
   `test + review = removed + knownPending + knownEscaped`. `knownEscaped`
-  counts detected defects merged despite advisory checks. External withdrawal or
-  replacement is not repair. `withdrawn` and `knownWithdrawn` are subsets,
-  not additional totals. Open-head defects equal `pending - withdrawn`.
+  counts detected defects that escaped because they were nonblocking or
+  found by advisory checks. Withdrawal or replacement is not repair.
+  `withdrawn` and `knownWithdrawn` are subsets, not additional totals.
+  Open-head defects equal `pending - withdrawn`.
 
 In a source checkout, use `spec/CityPlaybooks.tla` for two residents, two
 alerts, competing rules, tickets, cooldown, recovery and cancellation
 (`Ownership`, `ClaimOnce`). `spec/CityReview.tla` abstracts two humans, two
 session slots, two possible heads, two required votes and three coins
-(`Ledger`, `Policy`, `Payment`, `OffDuty`). `spec/CityCoding.tla` interleaves
+(`Ledger`, `Policy`, `Payment`, `OffDuty`). `spec/CityFlow.tla` checks
+task-specific focus and recovery. [CityRepair](https://github.com/githubnext/repotown/blob/main/spec/CityRepair.md)
+checks discovery, work conservation, revision continuity, merge charges and
+conditional progress under fair service and bounded arrivals.
+`spec/CityCoding.tla` interleaves
 two developers on shared or separate files. Coding ends at submission,
 independently of CI, review and merge. TLC checks phase order, progress to
 submission, isolation of optional external merges and the `RequiredCI` gate

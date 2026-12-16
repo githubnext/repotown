@@ -15,7 +15,7 @@ import { signOf } from "./render/atlas.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", advisories: "advisory", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
-const TABLES = ["entities", "people", "production", "engineers", "telemetry", "incidents", "alerts", ...Object.keys(KIND_TABLES)];
+const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
   success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
@@ -134,6 +134,7 @@ export function createCityDatabase(host) {
     const site = airport && { id: airport.id, title: airport.title };
     const root = {
       entities: args => table(entities, args), people: args => table(people, args),
+      repairs: args => table(repairRows(host.repairs?.() ?? []), args),
       engineers: args => table(people.filter(p => engineers.has(p.id)), args),
       production: args => table(site ? [{ ...site, health: production.health, weather: production.weather,
         version: production.version.id, quality: production.version.quality, debt: production.version.debt,
@@ -151,6 +152,25 @@ export function createCityDatabase(host) {
     for (const [name, kind] of Object.entries(KIND_TABLES)) root[name] = args => table(entities.filter(e => e.kind === kind), args);
     return root;
   };
+}
+
+// One denominator for the town, not a separate capacity budget per PR.
+export function repairRows(input) {
+  const capacity = input.reduce((max, row) => Math.max(max, row.capacityMinutes), 0);
+  return input.map(({ defects: _hidden, ...row }) => {
+    const { initialSize: size, initialQuality: quality, activeMinutes: effort, reviews, debtMinutes: debt } = row;
+    return {
+      ...row,
+      sizeBand: size < 100 ? "<100" : size < 500 ? "100–499" : "500+",
+      qualityBand: quality < 50 ? "<50" : quality < 75 ? "50–74" : quality < 90 ? "75–89" : "90–100",
+      effortBand: !effort ? "0" : effort < 15 ? ">0–<15" : effort < 60 ? "15–<60" : effort < 240 ? "60–<240" : "240+",
+      reviewBand: reviews < 4 ? String(reviews) : "4+",
+      repairSource: row.agentMinutes ? row.humanMinutes ? "Both" : "Agent" : row.humanMinutes ? "Human" : "None",
+      debtBand: !debt ? "None" : debt < 60 ? "<60" : "60+",
+      humanCapacityPercent: capacity ? 100 * row.humanMinutes / capacity : null,
+      mergesPerShift: capacity ? (row.state === "merged" ? 480 / capacity : 0) : null,
+    };
+  });
 }
 
 export function cityRows(model, npcs, attentionRules, reasons = null, production = null) {

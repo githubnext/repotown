@@ -11,6 +11,9 @@ import * as Q from "../src/engine/query.js";
 import { execute } from "../src/engine/ghql.js";
 import { runLogText } from "../src/engine/run-log.js";
 import { createCityDatabase, TABLES } from "../src/engine/minimap.js";
+import { workDetails } from "../src/engine/playbooks/table.js";
+import { validate } from "../src/engine/ui/manifest.js";
+import repairDiagnostics from "../src/engine/ui/repair-diagnostics.json" with { type: "json" };
 import { STRUCTURES } from "../src/engine/render/buildings.js";
 import { buildLayer, descendantPaths, drawSignals, layerPaths } from "../src/engine/render/layers.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
@@ -2119,6 +2122,42 @@ test("debug queries read a tracked world's game state as plain data and never ch
     D.untrack(id);
   }
   assert.throws(() => D.query(null, "state"), /no city is live/);
+});
+
+test("repair diagnostics opt into hidden findings separately from the inspector, GHQL and map", () => {
+  const world = C.createWorld({ ...C.emptyCity("sample/playbooks"), pulls: [
+    { id: "p1", number: 12, size: 300, checks: "success", work: { initialQuality: 10 } },
+  ] }, { seed: "ui-repair", step: 1 / 72, simulation: { setupMinutes: 0, manualMinutes: 0, meetings: [], focusMinutes: 1, flakePercent: 0 } });
+  const board = world.playbooks;
+  board.enable(C.playbooks.find(book => book.id === "town.review"), ["mona"]);
+  board.enable(C.playbooks.find(book => book.id === "town.repair"), ["ducky"]);
+  world.step();
+  const id = D.track({ world });
+  try {
+    const before = board.save(), details = () => workDetails(world, world.model.byId.get("p1")).flat().join(" ");
+    const query = options => D.query(id, { what: "repairs", ...options });
+    const [row] = query({ ref: "#12" }).items;
+    assert.ok(row.generated > 0 && !row.detected && !("defects" in row));
+    assert.deepEqual(query({ hidden: true, offset: 1 }).items, []);
+    const [truth] = query({ hidden: true, state: "open" }).items;
+    assert.equal(truth.defects.length, row.generated);
+    assert.ok(truth.defects.every(d => !d.found));
+    const db = createCityDatabase({ model: () => world.model, people: () => world.npcs, repairs: board.repairs })();
+    assert.deepEqual(execute("{ repairs(where: {state: {_eq: open}}) { id remainingMinutes defects { id } } }", db),
+      { repairs: [{ id: "p1", remainingMinutes: 0, defects: null }] });
+    const layer = validate(repairDiagnostics, new Set()).layers.get("hidden-defects");
+    assert.deepEqual(Q.rows(layer.compiled, db), [{ id: "p1", title: "p1", value: row.generated }]);
+    assert.match(details(), /100% now/);
+    assert.doesNotMatch(details() + JSON.stringify(D.query(id, { what: "entity", ref: "#12" })), /Severity|generated|defects/);
+    assert.throws(() => query({ hidden: "true" }), /boolean/);
+    assert.throws(() => D.query(id, { what: "entity", ref: "#12", hidden: true }), /requires a repairs query/);
+    assert.deepEqual(board.save(), before);
+    for (let i = 0; i < 720 && !board.inspect("p1")?.findings.length; i++) world.step();
+    const seen = board.inspect("p1").findings;
+    assert.ok(seen.length);
+    assert.equal(details().match(/Severity/g).length, seen.length);
+    assert.match(details(), /Blocking · .* min remaining/);
+  } finally { D.untrack(id); }
 });
 
 test("production telemetry and on-call work are queryable by lot without exposing the fault journal", () => {

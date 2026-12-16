@@ -382,6 +382,8 @@ test("campaign tracks matched development probes, freezes one winner and resumes
   const root = mkdtempSync(join(tmpdir(), "policy-campaign-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const input = await cli(["experiment", "template", "review-campaign", "--campaign"]);
+  // Give the matched towns time to merge after repair and re-review.
+  input.simulation.horizons = [6, 24, 120];
   input.workloads = ["standard"];
   input.populations = [6];
   input.training.configurations = 7;
@@ -444,13 +446,14 @@ test("climb compares frozen trials on one development panel without opening any 
   const store = registry(root);
   function recipe(prefix) {
     const d = template(prefix, false, true);
+    d.simulation.horizons = [6, 24, 120];
     d.populations = [6];
     d.workloads = ["standard"];
     d.training.configurations = 4;
     d.training.epochs = 3;
     return d;
   }
-  const panel = store.create(recipe("panel")), first = store.create(recipe("review-campaign"));
+  const panel = store.create(recipe("review-panel")), first = store.create(recipe("review-campaign"));
   const next = recipe("new-prior");
   next.training.base.preferences = { review: 1 };
   const second = store.create(next);
@@ -515,8 +518,9 @@ test("evolution mutates earlier leaders and freezes a goal winner rather than th
   const root = mkdtempSync(join(tmpdir(), "policy-evolution-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const input = await cli(["experiment", "template", "hybrid", "--evolve"]);
+  input.simulation.horizons = [6, 24, 120];
   // Fixed seeds where a more accurate imitation misses a goal the winner meets.
-  input.seeds.evolution = ["focus-tradeoff-2", "focus-tradeoff-3"];
+  input.seeds.evolution = ["repair-tradeoff-0", "repair-tradeoff-1"];
   const store = registry(root), study = store.create(input), d = study.design;
   const result = await run(store, study, "tune", { progress: studyProgress(root, study.id, d.primary) });
   const { attempts, evolution, winner, cost } = result;
@@ -567,7 +571,7 @@ test("nested forward folds exclude future mining groups and cannot resuscitate e
   const d = pilot();
   d.split.method = "chronological";
   // Fixed initializations where the inner folds disagree on the finalist.
-  d.seeds.training = ["nested-0", "nested-1"];
+  d.seeds.training = ["nested-2", "nested-3"];
   Object.assign(d.training, { search: "halving", configurations: 4, epochs: 2, grid: { learningRate: [.01, .4] } });
   const runs = data.runs.map(r => ({ ...r, ordinal: 2 * r.ordinal }));
   for (const ordinal of [5, 11]) {
@@ -752,7 +756,7 @@ test("a mining fork scopes the proposal without altering the recorded logging po
   d.workloads = ["mixed"];
   d.cohort.repositories = ["home"];
   // A mining seed whose first candidate change comes from the cohort scope.
-  d.seeds.mining = ["fork-7"];
+  d.seeds.mining = ["fork-16"];
   d.simulation.miningPairs = 1;
   const checkpoint = search(training, validation, design).winner.best.checkpoint;
   const { targeted, fork } = mine(validateDesign(d), sets.training, sets.validation, checkpoint, { utility: "utility" });

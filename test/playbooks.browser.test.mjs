@@ -654,7 +654,7 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   });
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:26, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:34, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 

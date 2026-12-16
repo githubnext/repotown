@@ -1,7 +1,7 @@
 import { clamp, fail, oneOf } from "../util.js";
 import { fields, validateFocus, whole } from "./manifest.js";
 import { competency, DAY, developer, HOUR } from "./settings.js";
-import { inCoding } from "./coding.js";
+import { agentJob, inCoding } from "./coding.js";
 
 const sources = ["review", "assignment", "question", "ci", "agent", "meeting", "incident", "voluntary", "shift"];
 const urgencies = ["routine", "urgent", "emergency"];
@@ -25,7 +25,7 @@ export function resident(ctx, id) {
 }
 
 export const cognitive = job => job.action === "review" ? ["working", "validating"].includes(job.phase) :
-  job.action !== "delegate" && inCoding(job);
+  !agentJob(job) && inCoding(job);
 export const taskKey = (p, action) => JSON.stringify([p.key, p.head, action]);
 const threshold = (ctx, action) => (action === "review" ? ctx.config.reviewThreshold : ctx.config.codingThreshold) / 100;
 export const sufficient = (ctx, job) => {
@@ -306,7 +306,7 @@ export function restoreFlow(ctx, people, saved) {
 
 export function restoreTask(ctx, job, legacy) {
   if (job.focus) validateFocus(job.focus, "saved focus");
-  if (!["code", "repair", "review"].includes(job.action)) return;
+  if (agentJob(job) || !["code", "repair", "review"].includes(job.action)) return;
   const key = taskKey(ctx.items.get(job.target), job.action);
   if (!legacy && job.task !== key) fail("Invalid saved cognitive task");
   job.task = key;

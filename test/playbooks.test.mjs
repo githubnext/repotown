@@ -7,8 +7,8 @@ import { createPlaybookTiles } from "../src/engine/playbooks/tiles.js";
 import { EXAMPLES } from "../src/engine/playbooks/examples.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
-import { DAY, HOUR, WEEK } from "../src/engine/playbooks/settings.js";
-import { burst, changeHistory, defectLedger, faultTickets, revise, suites } from "../src/engine/playbooks/quality.js";
+import { DAY, HOUR, WEEK, settings } from "../src/engine/playbooks/settings.js";
+import { burst, changeHistory, defectLedger, intensity, revise, suites } from "../src/engine/playbooks/quality.js";
 import { workDetails } from "../src/engine/playbooks/table.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
@@ -485,7 +485,7 @@ test("debt queries follow merges, rank forecast savings and allow borrowing on u
 test("same-seed rapid delivery wins the first deadline, continuous refactoring wins sustained work", () => {
   function run(policy, reload = false) {
     const input = data({ pulls: [{ id: "old", state: "merged", work: { strategy: "rapid", regions: ["r"] } }], issues: [] });
-    const options = { ...game({ developers: { mona: { skills: { ui: 100 } } } }), seed: 42 };
+    const options = { ...game({ repair: { defectDensity: 0 }, developers: { mona: { skills: { ui: 100 } } } }), seed: 42 };
     let w = C.createWorld(input, options);
     for (const book of [code, review, repair]) w.playbooks.enable(short(book, book === code ? 60 : 2), [book === review ? "ducky" : "mona"]);
     const times = [];
@@ -604,7 +604,7 @@ test("materialized sets follow equal-count swaps, successful recovery and remova
 });
 
 test("simultaneous test findings use the same threshold snapshot in preview and play; withdrawn heads are not fixes", () => {
-  const input = data({ runs, pulls: ["a", "b"].map(id => ({ ...green(id), health: 0, work: { head: "start", regions: ["x", "y", "z"] } })) });
+  const input = data({ runs, pulls: ["a", "b"].map(id => ({ ...green(id), size: 180, health: 0, work: { head: "start", regions: ["x", "y", "z"] } })) });
   const w = C.createWorld(input, game({ coverage: coverage(100) }, "ratio")), b = w.playbooks;
   const book = json(triage);
   book.contributes[1].query.checks = "success";
@@ -1506,7 +1506,7 @@ test("a manual-only repair cannot retry a broken automated test as a flake", () 
 });
 
 test("an unresolved review finding blocks approval without turning passing tests red", () => {
-  const w = C.createWorld(data({ runs, pulls: [{ ...green("p"), health: 5, work: { regions: ["a", "b", "c", "d"] } }] }),
+  const w = C.createWorld(data({ runs, pulls: [{ ...green("p"), size: 100, health: 5, work: { regions: ["a", "b", "c", "d"] } }] }),
     { ...game({ coverage: coverage(0), manualMinutes: 15, developers: {
       ducky: { skills: { ui: 0 } }, mona: { skills: { ui: 100 } },
     } }), seed: 0, step: 0.25 });
@@ -1604,12 +1604,13 @@ test("an assigned repairer pushes a new head to a PR left red by an unexplained 
 });
 
 test("only the most recent fixer, the author and the sponsor are excluded from review", () => {
-  const ctx = { seed: 1, ledger: defectLedger(), suites: suites({ coverage: {} }), config: { burstStrengthPercent: 50 } };
-  const p = { key: "k", revision: 0, bugs: [], history: [], quality: 80, domain: "ui", author: "mona", sponsor: "cat",
+  const ctx = { seed: 1, ledger: defectLedger(), suites: suites({ coverage: {} }), config: settings(), model: { byId: new Map() } };
+  const job = { findings: [], changedLines: 0 };
+  const p = { key: "k", revision: 0, bugs: [], resolved: [], repair: { initialQuality: 80 }, history: [], quality: 80, domain: "ui", author: "mona", sponsor: "cat",
     contributors: ["mona", "cat"], votes: ["eve"], reviewers: ["eve"] };
-  revise(ctx, p, { id: "ducky", skills: { ui: 90 } });
+  revise(ctx, p, { id: "ducky", skills: { ui: 90 } }, job);
   assert.deepEqual(p.contributors, ["mona", "cat", "ducky"]);
-  revise(ctx, p, { id: "eve", skills: { ui: 90 } });
+  revise(ctx, p, { id: "eve", skills: { ui: 90 } }, job);
   assert.deepEqual(p.contributors, ["mona", "cat", "eve"]);
   assert.deepEqual([p.votes, p.reviewers], [[], []]);
 });
@@ -2017,7 +2018,7 @@ test("overlap adds one reconciliation per revision pair, not one per region or r
 test("a supplied green status needs an Actions test step on pull requests to detect defects", () => {
   for (const workflows of [[], [{ id: "lint", workflow: { on: "pull_request", jobs: ["lint"] } }],
     [{ id: "push", workflow: { on: "push", jobs: ["test"] } }], runs]) {
-    const w = C.createWorld(data({ runs: workflows, pulls: [{ ...green("p"), health: 5,
+    const w = C.createWorld(data({ runs: workflows, pulls: [{ ...green("p"), size: 40, health: 5,
       work: { regions: ["a", "b", "c", "d", "e", "f", "g", "h"] } }] }), game({ coverage: coverage(100) }, "fault"));
     w.playbooks.enable(review, both);
     w.step();
@@ -2030,8 +2031,8 @@ test("a supplied green status needs an Actions test step on pull requests to det
 test("test reach requires an assertion; reviewer findings pay the same as approvals, require a new head and exclude fixers", () => {
   function run(reach, assertion, requireCI) {
     const work = { regions: ["a", "b", "c", "d", "e", "f", "g", "h"], ...(requireCI != null && { requireCI }) };
-    const input = data({ runs, pulls: [{ ...green("p"), health: 5, work }] });
-    const w = C.createWorld(input, game({ coverage: coverage(reach, assertion),
+    const input = data({ runs, pulls: [{ ...green("p"), size: 40, health: 5, work }] });
+    const w = C.createWorld(input, game({ coverage: coverage(reach, assertion), repair: { thoroughness: 300, toolingPercent: 100 },
       developers: { ducky: { skills: { ui: 100 } }, mona: { skills: { ui: 100 } } } }, "fault"));
     const b = w.playbooks;
     b.enable(short(review, 2), both); b.enable(short(repair, 2), ["ducky"]);
@@ -2086,17 +2087,18 @@ test("burst windows exclude simultaneous, unrelated and expired merges; steady t
   assert.equal(burst({ recent: 2, prior: 12 }), 0);
   assert.equal(burst({ recent: 1, prior: 0 }), 0);
   assert.equal(burst({ recent: 2, prior: 0 }), 1);
+  const hot = [{ recent: 2, prior: 0 }];
+  const neutral = settings({ burstStrengthPercent: 0 }), strong = settings({ burstStrengthPercent: 100 });
   for (let q = 0; q <= 100; q++) {
-    assert.equal(faultTickets(q, 1, 0), 100 - q);
-    assert.equal(faultTickets(q, 0, 100), 100 - q);
+    const base = intensity(strong, 100, q, []);
+    assert.equal(intensity(neutral, 100, q, hot), base);
+    assert.equal(intensity(strong, 100, q, hot), 2 * base);
   }
-  assert.equal(faultTickets(80, 1, 100), 36);
-  assert.equal(faultTickets(80, 0.5, 100), 27);
 });
 
 test("merge bursts freeze before enrollment, survive reload and expire for replacement heads", () => {
   const options = { ...game({ coverage: coverage(0) }), seed: 5, step: 0.25 };
-  const pull = id => ({ ...green(id), health: 80, state: "open", work: { regions: ["shared"], head: "first" } });
+  const pull = id => ({ ...green(id), size: 200, health: 80, state: "open", work: { regions: ["shared"], head: "first" } });
   const input = data({ pulls: [pull("a"), pull("b")] });
   const w = C.createWorld(input, options);
   w.playbooks.enable(triage, both);
@@ -2116,7 +2118,7 @@ test("merge bursts freeze before enrollment, survive reload and expire for repla
   }
   const saved = json(saveOf(copy));
   const reloaded = restore(saved, options);
-  // Seed 5 draws 22: above the quiet threshold of 20, below the burst threshold of 27.
+  // The first seeded arrival falls between quiet and burst intensities.
   const control = json(saved);
   control.playbooks.config.burstStrengthPercent = 0;
   for (const [world, expected] of /** @type {const} */ ([[copy, 1], [restore(saved, options), 1], [restore(control, options), 0]])) {
@@ -2133,19 +2135,200 @@ test("merge bursts freeze before enrollment, survive reload and expire for repla
   assert.equal(reloaded.playbooks.snapshot().stats.managedMerges, 0);
 });
 
-test("category mixtures partition a single fault at every quality; detection outcomes are exhaustive", () => {
-  for (const mix of Object.values(defects.mix)) {
-    assert.deepEqual(Object.keys(mix).sort(), ["config", "correctness", "perf", "security", "ux"]);
-    for (let q = 0; q <= 100; q++) {
-      const typed = Object.values(mix).reduce((n, share) => n + (100 - q) * share, 0);
-      assert.equal((100 + q) * 100 + typed, 20000);
-    }
+const reworkPull = { ...green("p"), size: 200, health: 20, work: { regions: ["x"] } };
+const repairConfig = (category = "maintainability") => ({
+  sigma: 0, scopeFactor: 0, blockingPercent: 100, categories: [{ category, kind: "testing", weight: 100, meanMinutes: 180 }],
+});
+
+test("a finding pauses in a meeting, recovers focus, and settles just once without dropping other work", () => {
+  const options = game({ repair: repairConfig(), coverage: coverage(100), focusMinutes: 30,
+    meetings: [{ start: 660, minutes: 10 }], developers: { ducky: { skills: { ui: 100 } } } }, "replay");
+  const w = C.createWorld(data({ runs, pulls: [reworkPull] }), options);
+  w.playbooks.enable(repair, ["ducky"]);
+  const row = world => world.playbooks.repairs(true)[0];
+  ticks(w, 85);
+  assert.equal(w.playbooks.currentWork("ducky").phase, "concentrating");
+  assert.equal(row(w).completedMinutes, 0);
+  ticks(w, 36);
+  const paused = row(w);
+  assert.ok(paused.completedMinutes > 0 && paused.completedMinutes < paused.assignedMinutes);
+  assert.equal(w.playbooks.inspect("p").repair.paused, "In a meeting");
+  const saved = json(saveOf(w));
+  const copy = restore(saved, options);
+  for (const world of [w, copy]) {
+    ticks(world, 12);
+    assert.equal(row(world).completedMinutes, paused.completedMinutes);
+    assert.ok(row(world).flowMinutes > paused.flowMinutes);
+    for (let i = 0; i < 300 && !row(world).revisions; i++) world.step();
+    const revised = row(world);
+    assert.equal(revised.completedMinutes, 180);
+    assert.equal(revised.repaired, 1);
+    assert.equal(revised.generated, paused.generated);
+    assert.ok(revised.quality > paused.quality && revised.quality < 100);
+    assert.deepEqual(revised.defects.filter(b => !b.resolved), paused.defects.slice(1));
+    assert.equal(revised.defects.find(b => b.resolved).resolvingRevision, 1);
   }
-  for (const { reach, assertion, notice, repair } of Object.values(defects.profiles)) for (let c = 0; c <= 100; c++) {
-    const test = reach * assertion, r = Math.round(c * notice / 100), f = Math.round(c * repair / 100);
-    const found = test * 100 + (10000 - test) * r, missed = (10000 - test) * (100 - r);
-    assert.equal(found * f + found * (100 - f) + missed * 100, 100000000);
+  assert.deepEqual(row(w), row(copy));
+  const p = saved.playbooks.items.find(([id]) => id === "p")[1];
+  p.bugs[0].units = -1;
+  assert.throws(() => restore(saved, options), /repair finding/);
+});
+
+test("a replacement repairer verifies a completed edit without charging the finding twice", () => {
+  const options = game({ repair: { ...repairConfig(), repairQuality: 100 }, coverage: coverage(100) }, "replay");
+  const w = C.createWorld(data({ runs, pulls: [reworkPull] }), options);
+  const b = w.playbooks;
+  b.enable(repair, ["ducky"]);
+  for (let i = 0; i < 400 && b.currentWork("ducky")?.phase !== "build"; i++) w.step();
+  const [before] = b.repairs();
+  assert.equal(before.completedMinutes, 180);
+  assert.equal(before.revisions, 0);
+  const input = C.toState(w.model);
+  input.people = input.people.filter(person => person.id !== "ducky");
+  w.update(input);
+  b.enable(short(repair), ["mona"]);
+  for (let i = 0; i < 150 && !b.repairs()[0].revisions; i++) w.step();
+  const [after] = b.repairs();
+  assert.equal(after.revisions, 1);
+  assert.equal(after.completedMinutes, before.completedMinutes);
+  assert.equal(after.activeMinutes, before.activeMinutes);
+  assert.ok(after.verificationMinutes > before.verificationMinutes);
+});
+
+test("an immediate repair checkpoints coding, then restores the same unfinished issue across a save", () => {
+  const options = game({ focusMinutes: 12 });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], pulls: [{ ...green("p"), review: "changes" }] }), options);
+  const fix = short(repair);
+  fix.contributes.at(-1).rule.action.policy = "immediate";
+  w.playbooks.enable(short(code, 200), ["ducky"]);
+  ticks(w, 100);
+  const before = w.playbooks.save().jobs[0][1].units;
+  w.playbooks.enable(fix, ["ducky"]);
+  ticks(w, 65);
+  const { cognition, interrupted } = w.playbooks.status("ducky");
+  assert.equal(interrupted.target, "i");
+  assert.equal(cognition.retained[0].checkpoint, true);
+  assert.equal(cognition.cognitiveTask, "p");
+  assert.equal(cognition.cognitiveState, "concentrating");
+  const copy = restore(json(saveOf(w)), options);
+  for (const world of [w, copy]) {
+    ticks(world, 100);
+    assert.equal(world.playbooks.snapshot().stats.repairs, 1);
+    assert.equal(world.playbooks.flow("ducky").cognitiveTask, "i");
+    assert.ok(world.playbooks.flow("ducky").recoverySeconds > 0);
+    assert.ok(world.playbooks.save().jobs[0][1].units < before);
   }
+  assert.deepEqual(json(copy.playbooks.save()), json(w.playbooks.save()));
+});
+
+test("review discovery waits for a focused, completed pass and never edits the patch", () => {
+  const w = C.createWorld(data({ pulls: [reworkPull] }), game({
+    focusMinutes: 30, repair: { ...repairConfig(), thoroughness: 300, toolingPercent: 100 },
+    developers: { ducky: { skills: { ui: 100 } } },
+  }, "replay"));
+  const board = w.playbooks;
+  board.enable(short(review, 60), ["ducky"]);
+  ticks(w, 80);
+  assert.equal(board.currentWork("ducky").phase, "concentrating");
+  assert.equal(board.repairs()[0].reviewMinutes, 0);
+  ticks(w, 30);
+  assert.ok(board.repairs()[0].reviewMinutes > 0);
+  assert.deepEqual(board.inspect("p").findings, []);
+  for (let i = 0; i < 150 && !board.repairs()[0].reviews; i++) w.step();
+  const [row] = board.repairs();
+  assert.ok(row.detected > 0 && row.reviews === 1);
+  assert.equal(row.initialQuality, row.quality);
+  assert.ok(row.observedQuality < row.initialObservedQuality);
+  assert.equal(w.merge("p"), false);
+});
+
+test("assisted repairs replay through CI and verification; failed attempts consume their full allocation", () => {
+  const config = repairConfig("functional");
+  config.categories[0].meanMinutes = 20;
+  const options = { ...game({ coverage: coverage(100), repair: { ...config, agentQuality: 0 } }, "replay"),
+    features: { agents: true, sessions: true } };
+  const w = C.createWorld(data({ runs, pulls: [reworkPull] }), options);
+  const book = short(repair, 1);
+  book.contributes.at(-1).rule.action.policy = "agent";
+  w.playbooks.enable(book, ["ducky"]);
+  for (let i = 0; i < 90 && !w.playbooks.repairs()[0]?.ciMinutes; i++) w.step();
+  const [pending] = w.playbooks.repairs();
+  assert.ok(pending.ciMinutes > 0 && pending.ciMinutes < 4);
+  assert.equal(pending.completedMinutes, 20);
+  assert.equal(pending.revisions, 0);
+  assert.equal(pending.repaired, 0);
+  const copy = restore(json(saveOf(w)), options);
+  for (const world of [w, copy]) {
+    world.playbooks.disable(book.id);
+    ticks(world, 20);
+    const [row] = world.playbooks.repairs(true);
+    assert.equal(row.revisions, 1);
+    assert.equal(row.humanMinutes, 0);
+    assert.equal(row.agentMinutes, 20);
+    assert.equal(row.ciMinutes, 4);
+    assert.ok(row.verificationMinutes > 0 && world.playbooks.snapshot().stats.tokenCost > 0);
+    assert.equal(row.assignedMinutes, row.completedMinutes);
+    assert.equal(row.repaired, 0);
+    assert.equal(row.defects[0].attempts, 1);
+    assert.equal(row.defects[0].remainingMinutes, 20);
+  }
+  assert.deepEqual(copy.playbooks.repairs(true), w.playbooks.repairs(true));
+});
+
+for (const version of [4, 5]) test(`v${version} claims retain their known findings and acquire bounded work, never hidden targets`, () => {
+  const options = game({ coverage: coverage(100), repair: repairConfig() }, "replay");
+  const w = C.createWorld(data({ runs, pulls: [reworkPull] }), options);
+  w.playbooks.enable(repair, ["ducky"]);
+  ticks(w, 70);
+  const saved = json(saveOf(w)), state = saved.playbooks;
+  state.version = version;
+  delete state.config.repair;
+  const p = state.items.find(([id]) => id === "p")[1];
+  delete p.repair;
+  delete p.resolved;
+  p.bugs = p.bugs.map(({ type, found }, i) => ({ id: `region:${i}`, type, found }));
+  const migrated = restore(saved, options);
+  assert.deepEqual(migrated.playbooks.inspect("p").findings.map(b => b.id), p.bugs.map(b => b.id));
+  assert.ok(migrated.playbooks.repairs()[0].assignedMinutes > 0);
+  const upgraded = json(saveOf(migrated));
+  assert.equal(upgraded.playbooks.version, 6);
+  const copy = restore(upgraded, options);
+  ticks(copy, 10);
+  assert.ok(copy.playbooks.repairs()[0].activeMinutes > 0);
+  const hidden = upgraded.playbooks.items.find(([id]) => id === "p")[1].bugs[0];
+  hidden.found = null;
+  hidden.assigned = false;
+  assert.throws(() => restore(upgraded, options), /repair assignment/);
+});
+
+test("blind review lets latent defects escape, charging maintenance once or reducing production reliability", () => {
+  for (const category of ["maintainability", "functional"]) {
+    const options = game({ repair: { ...repairConfig(category), thoroughness: 0 } }, "replay");
+    const w = C.createWorld(data({ pulls: [reworkPull] }), options);
+    w.playbooks.enable(short(review), ["ducky"]);
+    ticks(w, 150);
+    const [row] = w.playbooks.repairs();
+    assert.equal(row.state, "merged");
+    assert.ok(row.escaped > 0 && row.escaped === row.generated);
+    assert.equal(row.detected + row.assignedMinutes + row.completedMinutes, 0);
+    assert.equal(row.debtMinutes, category === "functional" ? 0 : row.generated * 180);
+    assert.equal(row.reliability < 100, category === "functional");
+    assert.equal(w.model.debt.principal, row.debtMinutes);
+    assert.equal(restore(json(saveOf(w)), options).model.debt.principal, row.debtMinutes);
+  }
+});
+
+test("zero exposure never creates work; overdispersed contributions respect the lifetime cap", () => {
+  const options = game({ repair: { dispersion: 3, defectDensity: 100 } });
+  const pulls = [{ ...reworkPull, size: 10000 }, { ...reworkPull, id: "ideal", health: 100 }, { ...reworkPull, id: "empty", size: 0 }];
+  const w = C.createWorld(data({ pulls }), options);
+  w.playbooks.enable(review, both);
+  ticks(w, 5);
+  const counts = () => Object.fromEntries(w.playbooks.repairs().map(p => [p.id, p.generated]));
+  assert.deepEqual(counts(), { p: 64, ideal: 0, empty: 0 });
+  ticks(w, 40);
+  assert.deepEqual(counts(), { p: 64, ideal: 0, empty: 0 });
+  assert.throws(() => settings({ repair: { sigma: -1 } }), /sigma/);
 });
 
 test("frame size and a reload after incremental reordering do not change the decision trace", () => {

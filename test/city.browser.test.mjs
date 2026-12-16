@@ -1058,7 +1058,7 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
   const panel = await evaluate(({ town }) => { const m = town.viewer.el.querySelector(".ccity-minimap"); const c = m.querySelector("canvas"); const r = c.getBoundingClientRect();
     return { open: m.open, layers: [...m.querySelectorAll("[data-layer]")].map(b => b.dataset.layer), width: c.width, rect: { x: r.left, y: r.top, w: r.width, h: r.height } }; });
   assert.equal(panel.open, true);
-  assert.deepEqual(panel.layers, ["status", "activity", "health-map", "attention", "debt", "interest", "delivery", "adoption"]);
+  assert.deepEqual(panel.layers, ["status", "activity", "developer-flow", "health-map", "attention", "debt", "interest", "delivery", "adoption"]);
   assert.ok(panel.width > 0 && panel.rect.w > 0, "the minimap canvas is drawn");
 
   const layer = await evaluate(({ town }) => { const out = town.viewer.minimapLayer("attention"); const pressed = town.viewer.el.querySelector(".ccity-minimap [aria-pressed=true]").dataset.layer; return { out, pressed }; });

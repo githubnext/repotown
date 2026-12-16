@@ -736,6 +736,76 @@ and standalone pulls only, so floors are not counted twice. `pulls` has
 }
 ```
 
+## Inspect simulated PR repairs
+
+Open **Repairs** in Creative (`?creative&dashboard=creative:repairs`).
+For another simulated town, pass the [Creative manifest](https://github.com/githubnext/repotown/blob/main/src/engine/ui/creative-dashboard.json)
+in `extensions`. Enable review and repair playbooks and assign residents.
+The PR inspector shows only observed quality, known findings and their
+remaining work, completed work, active time, waits, assignment and review
+history. No findings yet does not mean the PR is defect-free.
+
+The `repairs` SQL/GHQL table is a **simulation diagnostic**, not an NPC
+input or an estimate for real GitHub repositories. It includes retired PRs;
+filter to `state = 'open'` to locate buildings on the current map. For example:
+
+```sql
+SELECT id, observedQuality, remainingMinutes, queueAgeMinutes
+FROM repairs WHERE queued ORDER BY queueAgeMinutes DESC LIMIT 10
+```
+
+Use `RepoTown.query("town", { what: "repairs", ref: "#12" })` or the
+`repotown_city_query` WebMCP tool for a detached snapshot. Omit `ref` for
+all PRs; `state`, `match`, `offset` and `limit` filter or page the results.
+Use the original ID for a retired PR that no longer resolves by number.
+Rows include initial size and quality, current and observed quality (0–100),
+`generated`, `detected`, `repaired`, `escaped`, `regressions`, `reviews`,
+`revisions`, `abandoned`, `escalations` and separate minute counters for
+implementation, intrinsic repair work, active labor, elapsed time, CI,
+review, waits and debt. On merged rows, `debtMinutes` counts new principal
+from maintainability escapes when debt is enabled. `reliability` (0–100,
+otherwise `null`) reflects functional escapes, not the reviewer's estimate.
+It feeds [deployment quality](playbooks.md#manage-technical-debt), not the
+visible `pulls.health` score. The `repairs` table is empty without a local
+simulation board.
+
+[TownSignal](#dashboards-and-metrics) computes the dashboard in the worker:
+
+- **Capacity on repairs** is `SUM(humanCapacityPercent)`: human repair
+  minutes divided by the town's scheduled developer minutes, as a percentage.
+  Use `MAX(capacityMinutes)`, **not** a sum, for the shared denominator.
+  **Merges/8h** sums `mergesPerShift` by initial quality; each group contributes
+  to the town's merges per eight scheduled developer hours. Both measures
+  show **No data** before any capacity has accrued.
+- `sizeBand` and `qualityBand` group PRs by size and quality **at opening**.
+  Known workload is `completedMinutes + remainingMinutes`, distinct from
+  `activeMinutes` (human and agent labor). `effortBand` includes zero work;
+  `reviewBand` counts review passes, not repair submissions. `debtBand`
+  compares effort on merged PRs by debt from unresolved maintainability findings.
+- `repairSource` groups outcomes by productive repair time: `Human`, `Agent`,
+  `Both` or `None`. A regression that survives merge also counts as an escape.
+- The current repair queue uses `queued` and `queueAgeMinutes`. Only the
+  `creative:repair-queue` trend uses the selected time range; other panels
+  use current or cumulative PR records, including work still in progress.
+
+**Hidden defects — diagnostic opt-in only.** To inspect individual defect
+records, pass `hidden: true` to `what: "repairs"` (`hidden=true` in the
+diagnose CLI). Only open PRs include `defects`. Neither the SQL table nor the
+inspector includes those records. To visualize counts instead, explicitly
+install the separate [diagnostic map layer](https://github.com/githubnext/repotown/blob/main/src/engine/ui/repair-diagnostics.json)
+in a local game. It shows generated minus detected defects, with exact
+counts under **View list** even above the color scale. It is not part of Creative.
+
+```js
+const viewer = window.town.viewer;
+const manifest = await (await fetch("./engine/modules/ui/repair-diagnostics.json")).json();
+const handle = viewer.ui.install(manifest);
+await handle.ready;
+viewer.minimap(true);
+viewer.minimapLayer("hidden-defects");
+// Call handle.dispose() when done.
+```
+
 ## Suggest a notification filter
 
 Install this manifest with `viewer.ui.install` or pass it in the `extensions`

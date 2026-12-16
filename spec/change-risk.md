@@ -21,17 +21,13 @@ merges prevents bugs. A burst can also be a response to an earlier bug.
 The proposed mapping from component history to **new latent defects** is
 a gameplay hypothesis. No reported classifier accuracy is a defect rate.
 
-## One change to the existing model
+## How burst history changes defect counts
 
-Use the playbook simulation only. Keep `produce` in
-`src/engine/playbooks/quality.js` responsible for quality `Q` (including
-domain skill, sponsorship, engine health and craft variation). Keep one
-opportunity per initial region. `regionsOf` already uses PR size when
-explicit scope is absent; don't multiply by size or file count again.
-
-At creation of a pull episode in `playbooks/simulation.js`, freeze a
-burst score for each `(repository, domain, region)` **before** review
-enrollment. For the first experiment:
+The [playbook simulation](../src/engine/playbooks/simulation.js) freezes
+history for each `(repository, domain, region)` when a PR opens, **before**
+review enrollment. The [quality model](../src/engine/playbooks/quality.js)
+uses the average burst score across those regions, not an independent
+defect draw per region. Changed lines already measure exposure.
 
 1. Record one touch per distinct path when a pull merges, whether managed
    or not, at the existing `mergeFiles` transition. Use simulated time.
@@ -50,41 +46,43 @@ enrollment. For the first experiment:
 
    Two touches after six quiet days score 1. Two after twelve earlier
    touches score 0. Steady activity is not a burst.
-3. In `introduce`, change only the threshold for a new behavior:
+3. For `S` changed lines and contribution quality `Q` on a 0–100 scale,
+   scale the mean count before sampling:
 
    ```text
-   base = (100 - Q) / 200
-   multiplier = 2 ^ (strength * burst)
-   p = base * multiplier / (1 - base + base * multiplier)
-   tickets = round(200 * p)
-   fault = draw(200, seed, pull.key, behaviorId, "fault") < tickets
+   base = defectDensity * (S / 100)^sizeExponent * (1 - Q / 100)^qualityExponent
+   lambda = base * 2^(strength * meanBurst)
    ```
 
    `strength = game.simulation.burstStrengthPercent / 100`. Use `0` as
    control, `0.5` (default) and `1` as sensitivity arms.
    These settings, windows and smoothing are illustrative, not fitted.
-   The strongest arm at most doubles the odds. Zero burst restores the
-   original ticket threshold exactly, including zero risk at Q=100.
-   Keep the category draw and domain mix unchanged.
-4. Keep `revise` at one new opportunity per edit using improved Q. Use
-   the mean frozen burst across the PR because the edit has no specific
-   region. Never resample surviving defects. An external replacement
-   retires the old episode and takes a new snapshot. Persist the observation
+   The strongest arm at most doubles the mean, not the probability.
+   Zero lines or perfect quality still gives zero defects.
+4. Sample once for the initial PR and once per submitted repair using
+   only the patch's changed lines and the fixer's contribution quality,
+   never the PR's updated quality. Reuse the frozen history and preserve
+   surviving defects. An external replacement retires the old episode and
+   takes a new snapshot. Persist the observation
    start, rolling seven-day touch history and frozen scores with the board;
    prune expired touches, not snapshots. Restore without replaying merges.
 
-Given Q and history, the chance of at least one initial defect is
-`1 - product(1 - tickets_i / 200)`. At Q=80, four quiet regions give
-34.39%. With one maximally busy region at strength 1, its chance rises
-from 10% to 18% after rounding, and the PR reaches **40.22%**. Four
-such regions give **54.79%**. These are not escape probabilities.
+The chance of at least one initial defect is `1 - exp(-lambda)` for
+Poisson, or `1 - (1 + lambda/k)^(-k)` for positive dispersion `k`.
+The 64-ID lifetime cap truncates counts, not the initial chance of zero.
+With [default repair parameters](../skills/repotown/references/playbooks.md#repair-parameters),
+100 lines and Q=80, four quiet regions give a mean of 0.8 before truncation
+and a **55.07%** chance of at least one defect. At strength 1, one region
+with burst 1 and three quiet regions give **61.38%**; four regions with
+burst 1 give **79.81%**. These are not escape probabilities.
 
-Leave `findDefects`, repair success, approval policy and `retire` alone.
 A green check may miss a defect; a flaky red check need not indicate one.
-Keep file build/test/use flags, debt, floor health and production incidents
-separate. A player can see "2 merges here in the last day; none in the
-previous 6" and choose another region or request review. Never expose Q,
-hidden bugs or their random draws to a rule or player.
+At merge, surviving maintainability defects can add debt and functional
+escapes can lower [deployment quality](production-model.md). Neither forces
+an incident. A player can see "2 merges here in the last day; none in the
+previous 6" and choose another region or request review. Ground truth is
+for [simulation diagnostics](../skills/repotown/references/contributes.md#inspect-simulated-pr-repairs),
+not playbook decisions.
 
 ## Measure and challenge the model
 
@@ -103,12 +101,14 @@ merges per domain twelve hours before measurement, no carryover PRs.
 `scheduled` externally merges 20 PRs after one tick, regardless of checks,
 to isolate introduction. `live` starts with the same PRs and 24 issues
 and lets the normal workflow decide when to merge. Each distributed PR
-or issue uses disjoint region names. Names key the random draws, so
-compare each layout with its own zero-strength control. Stronger tests
+or issue uses disjoint region names. Compare each layout with its own
+zero-strength control to isolate the history effect. Stronger tests
 are compared with full strength at ordinary coverage.
 
-Across 16 synthetic seeds, half strength raised the initially defective
-share on the fixed schedule by 5.63 percentage points (95% paired bootstrap
+**Historical results (per-region model, `c2f4900`).** These results predate
+the contribution-level count model above. Across 16 synthetic seeds, half
+strength raised the initially defective share on the fixed schedule by
+5.63 percentage points (95% paired bootstrap
 interval 3.44 to 8.13); full strength raised it by 10.63 points. Distributed
 scope showed no change against its control. With live scheduling, half
 strength added 1.79 escaped defects per 100 modeled merges on average,

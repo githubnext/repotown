@@ -21,6 +21,101 @@
     { "id": "pulls", "point": "metrics", "view": {
       "query": "SELECT COUNT(*) AS value FROM pulls WHERE state IN ('open', 'draft')", "interval": 2, "capacity": 360
     } },
+    { "id": "repair-queue", "point": "metrics", "view": {
+      "query": "SELECT COUNT(*) AS value FROM repairs WHERE queued", "interval": 2, "capacity": 360
+    } },
+    { "id": "repairs", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2",
+      "title": "Repairs",
+      "duration": "5m",
+      "panels": [
+        {
+          "id": "capacity", "title": "Capacity on repairs", "type": "stat",
+          "description": "Human repair minutes as a share of all scheduled developer minutes. Excludes agent time.",
+          "options": { "unit": "%", "decimals": 1 },
+          "targets": [{ "refId": "Human", "rawSql": "SELECT SUM(humanCapacityPercent) AS value FROM repairs" }]
+        },
+        {
+          "id": "workload", "title": "Known work left", "type": "stat",
+          "options": { "unit": "min", "decimals": 1 },
+          "targets": [{ "refId": "Open", "rawSql": "SELECT SUM(remainingMinutes) AS value FROM repairs WHERE state = 'open'" }]
+        },
+        {
+          "id": "queue", "title": "Repair queue", "type": "stat",
+          "options": { "unit": "PRs" },
+          "targets": [{ "refId": "Queued", "rawSql": "SELECT COUNT(*) AS value FROM repairs WHERE queued" }]
+        },
+        {
+          "id": "age", "title": "Oldest in queue", "type": "stat",
+          "options": { "unit": "min", "decimals": 1 },
+          "targets": [{ "refId": "Waiting", "rawSql": "SELECT MAX(queueAgeMinutes) AS value FROM repairs WHERE queued" }]
+        },
+        {
+          "id": "pressure", "title": "Repair queue over time", "type": "timeseries",
+          "options": { "unit": "PRs" },
+          "targets": [{ "refId": "Queued", "rawSql": "SELECT time, value FROM observations WHERE metric = 'creative:repair-queue' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+        },
+        {
+          "id": "labor", "title": "Human and agent minutes", "type": "table",
+          "description": "Total repair effort across open, merged and closed PRs. Waiting time is separate.",
+          "options": { "decimals": 1, "columns": [
+            { "name": "human", "label": "Human" }, { "name": "agent", "label": "Agent" }, { "name": "flow", "label": "Recovery" }
+          ] },
+          "targets": [{ "refId": "Minutes", "rawSql": "SELECT SUM(humanMinutes) AS human, SUM(agentMinutes) AS agent, SUM(flowMinutes) AS flow FROM repairs" }]
+        },
+        {
+          "id": "outcomes", "title": "Merged PRs by repair contributor", "type": "table",
+          "description": "Group by who spent productive time repairing each PR. Regressions are introduced during repair; escapes survived merge. Both counts can include the same finding.",
+          "options": { "columns": [
+            { "name": "repairSource", "label": "Contributor" }, { "name": "n", "label": "Merged" },
+            { "name": "regressions", "label": "Regressions" }, { "name": "escaped", "label": "Escapes" }
+          ] },
+          "targets": [{ "refId": "Outcomes", "rawSql": "SELECT repairSource, COUNT(*) AS n, SUM(regressions) AS regressions, SUM(escaped) AS escaped FROM repairs WHERE state = 'merged' GROUP BY repairSource" }]
+        },
+        {
+          "id": "size", "title": "Minutes by initial PR size", "type": "table",
+          "description": "Average known workload (completed plus remaining) and active repair minutes per PR, grouped by initial changed lines.",
+          "options": { "columns": [
+            { "name": "sizeBand", "label": "Lines" }, { "name": "n", "label": "PRs" },
+            { "name": "work", "label": "Work", "decimals": 1 }, { "name": "active", "label": "Active", "decimals": 1 }
+          ] },
+          "targets": [{ "refId": "Minutes", "rawSql": "SELECT sizeBand, MIN(initialSize) AS first, COUNT(*) AS n, AVG(completedMinutes + remainingMinutes) AS work, AVG(activeMinutes) AS active FROM repairs GROUP BY sizeBand ORDER BY first" }]
+        },
+        {
+          "id": "quality", "title": "Quality and throughput", "type": "table",
+          "description": "By initial simulated quality: average known workload (completed plus remaining) and merges per eight scheduled developer hours across town.",
+          "options": { "columns": [
+            { "name": "qualityBand", "label": "Initial %" }, { "name": "n", "label": "PRs" },
+            { "name": "work", "label": "Min/PR", "decimals": 1 }, { "name": "rate", "label": "Merges/8h", "decimals": 2 }
+          ] },
+          "targets": [{ "refId": "Quality", "rawSql": "SELECT qualityBand, MIN(initialQuality) AS first, COUNT(*) AS n, AVG(completedMinutes + remainingMinutes) AS work, SUM(mergesPerShift) AS rate FROM repairs GROUP BY qualityBand ORDER BY first" }]
+        },
+        {
+          "id": "effort", "title": "Active repair time per PR", "type": "table",
+          "description": "Includes PRs with zero repair effort and work still in progress.",
+          "options": { "columns": [
+            { "name": "effortBand", "label": "Minutes" }, { "name": "n", "label": "PRs" }
+          ] },
+          "targets": [{ "refId": "Distribution", "rawSql": "SELECT effortBand, MIN(activeMinutes) AS first, COUNT(*) AS n FROM repairs GROUP BY effortBand ORDER BY first" }]
+        },
+        {
+          "id": "iterations", "title": "Review iterations per PR", "type": "table",
+          "description": "Review count and the average number of repair revisions for PRs with that many reviews.",
+          "options": { "columns": [
+            { "name": "reviewBand", "label": "Reviews" }, { "name": "n", "label": "PRs" }, { "name": "revisions", "label": "Avg revisions", "decimals": 1 }
+          ] },
+          "targets": [{ "refId": "Distribution", "rawSql": "SELECT reviewBand, COUNT(*) AS n, AVG(revisions) AS revisions FROM repairs GROUP BY reviewBand" }]
+        },
+        {
+          "id": "debt", "title": "Debt and repair minutes at merge", "type": "table",
+          "description": "Average active repair minutes per merged PR, grouped by minutes of debt added from unresolved maintainability findings.",
+          "options": { "columns": [
+            { "name": "debtBand", "label": "Debt" }, { "name": "n", "label": "PRs" }, { "name": "active", "label": "Repair/PR", "decimals": 1 }
+          ] },
+          "targets": [{ "refId": "Minutes", "rawSql": "SELECT debtBand, MIN(debtMinutes) AS first, COUNT(*) AS n, AVG(activeMinutes) AS active FROM repairs WHERE state = 'merged' GROUP BY debtBand ORDER BY first" }]
+        }
+      ]
+    } },
     { "id": "flow", "point": "dashboards", "view": {
       "apiVersion": "repotown.dev/v1alpha2", "title": "Developer flow", "duration": "5m",
       "panels": [

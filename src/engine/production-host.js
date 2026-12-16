@@ -8,9 +8,9 @@ const merged = model => model.entities.filter(e => e.kind === "pull" && e.state 
 
 // Repository adapter: a request contains only the delta since the previous
 // submission, but quality and debt describe the entire candidate.
-function capture(model, id, size) {
-  const pulls = merged(model).filter(p => p.health !== null);
-  const quality = pulls.length ? pulls.reduce((sum, p) => sum + p.health, 0) / pulls.length / 100 : .9;
+function capture(model, id, size, reliability) {
+  const scores = merged(model).map(p => reliability(p.id) ?? p.health).filter(q => q != null);
+  const quality = scores.length ? scores.reduce((sum, q) => sum + q, 0) / scores.length / 100 : .9;
   return { id, quality, debt: Math.min(1, (model.debt?.principal ?? 0) / 600), size };
 }
 
@@ -49,7 +49,7 @@ export function productionHost(host, game, browser) {
       if (game.production.order.some(id => !roster.includes(id))) fail("Ineligible on-call developer");
       airport = site.id;
       const init = { seed: game.seed ?? model.name, config: game.production, roster, startHours: host.time * 24 / DAY,
-        initial: capture(model, "initial", 0) };
+        initial: capture(model, "initial", 0, host.reliability) };
       if (browser) {
         worker = new Worker(new URL("./production-worker.js", import.meta.url), { type: "module", name: "RepoTown production" });
         worker.onmessage = event => {
@@ -78,7 +78,7 @@ export function productionHost(host, game, browser) {
     }
   }
   function build(model) {
-    return capture(model, `build-${++serial}`, size);
+    return capture(model, `build-${++serial}`, size, host.reliability);
   }
   function submit(model, success, candidate = build(model)) {
     if (!airport) return;

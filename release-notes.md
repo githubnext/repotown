@@ -8,8 +8,16 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**PR rework.** Managed PRs now use seeded, size- and quality-dependent
+findings and productive repair minutes. Review and repair require focus.
+Playbook saves upgrade from versions 4 and 5 to 6 on load. Existing findings keep
+their IDs and detection state; in-flight repairs of those findings acquire
+the new workload because the old clock did not track per-finding progress.
+Historical effort is not inferred. Re-run studies before comparing policies
+with the new model; keep old observations as historical baselines.
+
 **Developer flow.** Human coding, repair and substantive review now require
-task-specific concentration. Playbook saves advance to version 5. Version 4
+task-specific concentration. Version 5 added persisted cognition. Version 4
 loads with claims and remaining effort intact, starting without acquired
 context; old random bonus counters reset. Replace `focusPercent`, `flowPercent`
 and `recoveryMinutes` with the [new focus settings and policies](skills/repotown/references/playbooks.md#protect-developer-flow).

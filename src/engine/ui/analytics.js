@@ -1,6 +1,6 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
-import { TABLES as CITY_TABLES, KIND_TABLES, cityRows } from "../minimap.js";
+import { TABLES as CITY_TABLES, KIND_TABLES, cityRows, repairRows } from "../minimap.js";
 import { compileDashboard, DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 import { validatePolicyReport } from "./policy.js";
@@ -116,7 +116,7 @@ function setProp(target, key, value) {
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
- *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], attentionRules?: object[], sample?: boolean, frame?: number, worldVersion?: number } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], repairs?: object[], attentionRules?: object[], sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "loadPolicyReport", report: { version: number, experiment: string, state: string, model: string | null, artifacts: object, rows: object[] } } |
  *   { op: "policyReport", ref?: string } |
@@ -297,12 +297,16 @@ export function createAnalytics() {
           tables[name] = message.tables[name];
         }
       }
-      if (!Object.hasOwn(tables, "people") || (!sameRefArray(tables.people, message.tables.people) && !sameState(tables.people, message.tables.people))) {
-        changed.push("people");
-        tables.people = message.tables.people;
+      for (const name of ["people", "repairs"]) {
+        const next = message.tables[name];
+        if (!Object.hasOwn(tables, name) || (!sameRefArray(tables[name], next) && !sameState(tables[name], next))) {
+          changed.push(name);
+          tables[name] = next;
+        }
       }
     } else {
-      for (const [name, value] of changes) {
+      for (const [name, input] of changes) {
+        const value = name === "repairs" ? repairRows(input) : input;
         if (!Object.hasOwn(tables, name) || !sameState(tables[name], value)) {
           changed.push(name);
           tables[name] = structuredClone(value);
@@ -362,10 +366,11 @@ export function createAnalytics() {
         return structuredClone({ ...metadata, available: Object.keys(artifacts), artifact: message.ref ? artifacts[message.ref] : null });
       }
       case "worldState": {
-        for (const [name, value] of [["entities", message.entities], ["people", message.people], ["npcs", message.npcs]]) {
+        const { repairs = [] } = message;
+        for (const [name, value] of [["entities", message.entities], ["people", message.people], ["npcs", message.npcs], ["repairs", repairs]]) {
           if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
         }
-        let nodes = 4, text = 0;
+        let nodes = 5, text = 0;
         const scanScalars = (source, prev, skipIn) => {
           const keys = Object.keys(source);
           let count = 0, same = !!prev;
@@ -409,7 +414,15 @@ export function createAnalytics() {
         }
         const projected = cityRows({ entities: message.entities, people: message.people, byId }, npcRows, message.attentionRules);
         const entities = new Array(projected.entities.length);
-        const nextTables = { entities, people: new Array(projected.people.length) };
+        const repairData = repairs.map(source => {
+          if (!source || typeof source !== "object" || Array.isArray(source)) throw new TypeError("repairs rows must be objects");
+          if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
+          scanScalars(source, null, null);
+          const row = {};
+          copyValidatedScalars(row, source, null);
+          return row;
+        });
+        const nextTables = { entities, people: new Array(projected.people.length), repairs: repairRows(repairData) };
         for (const [name] of KIND_TABLE_ENTRIES) nextTables[name] = [];
         const prevEntities = tables.entities;
         let prevEntityById = null;

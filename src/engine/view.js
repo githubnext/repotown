@@ -465,6 +465,7 @@ function view(container, input, options = {}, surface = {}) {
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
+    repairs: () => board?.repairs() ?? [],
     flow: id => {
       const focus = world.npc(id)?.memory?.focus;
       return focus ? { cognitiveState: focus.state, cognitiveTask: focus.target, flowLevel: focus.level, flowThreshold: focus.threshold } :
@@ -3472,7 +3473,7 @@ function view(container, input, options = {}, surface = {}) {
       frame: world.frame, worldVersion: version,
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
-      attentionRules: hud.attentionRules, sample: !force };
+      repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force };
     const reset = previousTime >= 0 && time < previousTime;
     const captured = reset ? structuredClone(state) : state;
     analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))

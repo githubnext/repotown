@@ -7,7 +7,7 @@ import { DAY } from "../src/engine/economy.js";
 import { HOUR } from "../src/engine/playbooks/settings.js";
 import { seat } from "../src/engine/playbooks/board.js";
 import { random } from "../src/engine/util.js";
-import { burst, faultTickets } from "../src/engine/playbooks/quality.js";
+import { burst, intensity } from "../src/engine/playbooks/quality.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 import { summarize } from "./production-study.mjs";
 import { checkApprovals } from "./check-approvals.mjs";
@@ -149,7 +149,9 @@ export function run(seed, options = {}, trace = null) {
       if (p.quality == null || episodes.has(p.key)) continue;
       assert.equal(p.revision, 0);
       const scores = p.history.length ? p.history.map(burst) : p.regions.map(() => 0);
-      const clean = scores.reduce((v, score) => v * (1 - faultTickets(p.quality, score, board.settings.burstStrengthPercent) / 200), 1);
+      const lambda = intensity(board.settings, p.repair.initialSize, p.quality, p.history);
+      const k = board.settings.repair.dispersion;
+      const clean = k ? (1 + lambda / k) ** -k : Math.exp(-lambda);
       episodes.set(p.key, { key: p.key, quality: p.quality, breadth: p.regions.length, scores, predicted: 1 - clean, defects: p.bugs.length });
     }
   }
