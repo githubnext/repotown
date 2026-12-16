@@ -37,7 +37,6 @@ window.CracktroDeck.slide({
         if (action !== "/") {
           type(input, action);
           form.requestSubmit();
-          toggle.click();
         }
         type(input, "/");
       });
@@ -63,8 +62,8 @@ window.CracktroDeck.slide({
         tryIt("/help", "See what Clover can do and how to send a command."),
         tryIt("/controls", "Find the key that opens the minimap."),
         tryIt("Browse", "Filter saved searches by “open”. How many issues match?"),
-        h("p", { class: "rt-note" }, "These three actions use no AI. A free-form search with ",
-          h("b", {}, "/clover"), " uses an optional on-device model."),
+        h("p", { class: "rt-note" }, "These three actions use no AI. Type ",
+          h("b", {}, "/clover open"), " to see matching saved searches in chat."),
       ],
       towns: [t],
       restoreOverview: () => consoleAction(),

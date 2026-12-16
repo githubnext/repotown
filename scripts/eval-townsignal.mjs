@@ -109,7 +109,7 @@ try {
         return { error: `No ${what} data in this fixture` };
       },
     };
-    const config = cloverConfig("sample/townsignal", token, root, skills, turn, env);
+    const config = cloverConfig("sample/townsignal", token, root, skills, turn, { env });
     const session = await client.createSession(config).catch(() => {
       throw new Error("Could not start Clover. Check SDK setup and access to the configured Copilot model.");
     });

@@ -253,7 +253,7 @@ window.CracktroDeck.slide({
         "aria-label": "Reload the town from the same URL and seed, replay the same hours and compare every decision", onclick: () => reload(seed) }),
       seedBtn, status);
     const gap = h("p", { class: "s-dx-gap" }, tag("gap"),
-      " In game: current choice, last outcome and a book's 3 latest events. Full history and passed-over offers are trace-only; /clover can't answer why.");
+      " In game: current choice, last outcome and a book's 3 latest events. Full history and passed-over offers are trace-only.");
 
     renderList();
     const sl = slide({

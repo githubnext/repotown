@@ -1,0 +1,8 @@
+{
+  "extraKnownMarketplaces": {
+    "repotown": { "source": { "source": "directory", "path": "." } }
+  },
+  "enabledPlugins": {
+    "repotown@repotown": true
+  }
+}

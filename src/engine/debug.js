@@ -356,6 +356,23 @@ function checkInput(input, { properties, required }) {
  * @param {AbortSignal} signal
  */
 async function registerTools(context, viewers, signal) {
+  const ready = Promise.all(diagnosticTools(viewers).map(async tool => {
+    try {
+      await context.registerTool({
+        ...tool,
+        execute(input, request) {
+          signal.throwIfAborted();
+          return tool.execute(input, request);
+        },
+      }, { signal });
+    } catch (error) {
+      if (!signal.aborted) console.warn(`RepoTown: could not register WebMCP tool "${tool.name}"`, error);
+    }
+  }));
+  context.waitForToolsUntil?.(ready);
+}
+
+export function diagnosticTools(viewers = cities) {
   const cityId = { type: "string", description: "Viewer id from repotown_city_state. Omit when only one game is listed." };
   const schema = (properties = {}, required = []) => ({ type: "object", properties, required, additionalProperties: false });
   const tools = [
@@ -424,22 +441,14 @@ async function registerTools(context, viewers, signal) {
       },
     },
   ];
-  const ready = Promise.all(tools.map(async ({ run, ...tool }) => {
-    try {
-      await context.registerTool({
-        ...tool, annotations: { readOnlyHint: ["repotown_city_state", "repotown_city_query"].includes(tool.name), untrustedContentHint: true },
-        async execute(input = {}, request) {
-          signal.throwIfAborted();
-          request?.signal?.throwIfAborted();
-          checkInput(input, tool.inputSchema);
-          return run(input);
-        },
-      }, { signal });
-    } catch (error) {
-      if (!signal.aborted) console.warn(`RepoTown: could not register WebMCP tool "${tool.name}"`, error);
-    }
+  return tools.map(({ run, ...tool }) => ({
+    ...tool, annotations: { readOnlyHint: ["repotown_city_state", "repotown_city_query"].includes(tool.name), untrustedContentHint: true },
+    async execute(input = {}, request) {
+      request?.signal?.throwIfAborted();
+      checkInput(input, tool.inputSchema);
+      return run(input);
+    },
   }));
-  context.waitForToolsUntil?.(ready);
 }
 
 export { track, untrack, query, diagnostics, advanceTime, fitEntities, QUERIES };

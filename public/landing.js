@@ -6,7 +6,9 @@
   const html = document.documentElement;
   const off = { boot() {}, ready() {}, dismiss() {} };
   const params = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
-  if (!root || window !== window.parent || params.has("practice") || globalThis.RepoTownRoom || globalThis.CracktroRoom) {
+  // The Copilot app canvas opens straight into the town.
+  if (!root || window !== window.parent || params.has("practice") || hash.has("copilot-canvas") ||
+    globalThis.RepoTownRoom || globalThis.CracktroRoom) {
     root?.remove();
     window.RepoTownLanding = off;
     return;

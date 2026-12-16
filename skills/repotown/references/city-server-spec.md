@@ -199,6 +199,14 @@ chat returns 409. Up to four chats are retained; a new chat may evict the
 least recently used idle chat, or fails with 429 if all are busy. Idle
 chats expire after 15 minutes.
 
+At startup the preview reads optional `clover.prompts` contributions
+from `.repotown/clover.json` in its working directory. Matching `shared`
+and mode-specific entries are appended, in manifest order, after the fixed
+built-in prompt from the packaged `src/server/clover.contributes.json`.
+The server MUST NOT source prompt contributions from request bodies, town
+state, Planetarium extensions or model output. Additions do not change tools,
+approvals or the independent reviewer's instructions.
+
 A turn can return `{chat, queryId, ui}` to request the current viewer's
 read-only WebMCP `ui` query. The client fixes the viewer and query kind,
 and posts `{chat, queryId, result}` with the same local authorization to

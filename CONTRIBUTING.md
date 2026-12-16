@@ -9,11 +9,28 @@ the opt-in [Clover console](skills/repotown/references/city.md#clover-console).
 
 For a quick game, [play on GitHub Pages](https://githubnext.github.io/repotown/).
 To play offline or use server features, choose one of these local setups.
-Neither needs `npm install` or a GitHub account to run the simulation.
+The standalone source and release setups need neither `npm install` nor a
+GitHub account to run the simulation.
 
 - **Source checkout:** `npm start` builds the engine and starts the server.
   To build separately, run `npm run build` once and after each engine change,
   then `npm run serve`.
+- **GitHub Copilot app:** The checkout is the `repotown` plugin
+  ([`plugin.json`](plugin.json)). [`.github/copilot/settings.json`](.github/copilot/settings.json)
+  enables it for sessions in a trusted checkout, loaded live from this directory
+  with no `npm install`; edits apply after reloading extensions or in a new
+  session. Elsewhere, [install the plugin](README.md#play-in-the-github-copilot-app).
+  The canvas extension lives in [`com.github.copilot/extensions/repotown/`](com.github.copilot/extensions/repotown/)
+  and uses only Node built-ins. Ask Copilot
+  to open the **RepoTown** canvas. It starts its own loopback server and mounts
+  the `repotown` MCP tools for the game in that canvas. The game fills the
+  canvas; use the app's expand control for an app-wide view. Clover uses the
+  app's Copilot connection to answer questions about the simulated town without
+  starting another Copilot process or reading real GitHub data.
+  If the canvas goes blank after an extension reload, close its tab and reopen
+  RepoTown. Copilot can use the `close_view` canvas action before reopening it.
+  Open with `{"diagnostics":true}` to log page requests, viewer startup and
+  visibility changes to the RepoTown extension log.
 - **[Runtime release](https://github.com/githubnext/repotown/releases/latest):**
   download `repotown-runtime-<tag>.tar.gz` and `SHA256SUMS`, not the source
   archive. Verify the checksum, extract into an empty directory, and run
@@ -164,7 +181,15 @@ minimal, anonymized repro for [RepoTown Issues](https://github.com/githubnext/re
 - `src/server/real.mjs`, `src/server/tasks.mjs` and `src/server/history.mjs`:
   optional GitHub operations and playlist miner.
 - `src/server/clover.mjs` and `src/engine/clover.js`: loopback-only Copilot SDK
-  assistant and in-game chat. Test with loopback MCP and model fixtures, not a live account.
+  assistant and in-game chat. Clover's built-in prompt text lives in
+  `src/server/clover.contributes.json`: one `clover.identity` entry and
+  ordered `clover.prompts` entries targeting `shared`, `canvas` or
+  `standalone`. Standalone entries may use `when` (`authoring`, `!authoring`,
+  `hasMcpSources`) and the variables `{{repo}}`, `{{uiTool}}`,
+  `{{extensionTool}}` and `{{planTool}}`. Edit, review or ablate one rule per
+  entry there; `src/server/clover-prompts.mjs` validates the file at import and
+  owns composition, tools and the checkout guidance boundary.
+  Test with loopback MCP and model fixtures, not a live account.
 - `src/hosted.mjs`: optional GitHub App OAuth, admission policy and sessions.
   Keep hosted tests synthetic; see the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
 - `public/engine/room.js`, `src/room/` and `src/engine/net/`: host, phone page,

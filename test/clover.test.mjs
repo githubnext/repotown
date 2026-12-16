@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { askClover, cloverConfig, cloverSkills, createClover } from "../src/server/clover.mjs";
+import { checkBuiltinCloverPrompts, loadCloverPromptContributions } from "../src/server/clover-prompts.mjs";
+import builtinPrompts from "../src/server/clover.contributes.json" with { type: "json" };
+import { RUNTIME_FILES } from "../scripts/runtime-files.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
 import { labTasks } from "./clover-lab.mjs";
@@ -293,14 +296,52 @@ test("Clover reads repository and deployment data only from fixed GitHub endpoin
 
 test("extension-only Clover omits GitHub credentials, external tools and session plans", () => {
   const config = cloverConfig("octo/demo", "private-token", "", new Map([["extension", ""]]), {}, {
-    REPOTOWN_CLOVER_MODEL: " test-model ", REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1",
+    env: { REPOTOWN_CLOVER_MODEL: " test-model ", REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1" },
   });
   assert.equal(config.model, "test-model");
   assert.equal(config.capi, undefined);
   assert.doesNotMatch(JSON.stringify(config), /private-token|create_agent_session/);
+  assert.match(config.systemMessage.content, /No GitHub reads or session plans are available/);
+  assert.match(config.systemMessage.content, /repotown-propose_extension validates the manifest/);
+  assert.doesNotMatch(config.systemMessage.content, /repository_read/);
   assert.deepEqual(Object.keys(config.mcpServers), ["repotown"]);
   assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
   assert.deepEqual(config.tools.map(tool => tool.name), ["town_read"]);
+});
+
+test("Clover rejects invalid or linked project prompt manifests at startup", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-prompts-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const dir = join(cwd, ".repotown"), path = join(dir, "clover.json");
+  await mkdir(dir);
+  assert.deepEqual(await loadCloverPromptContributions(cwd), []);
+  const entry = { id: "voice", point: "clover.prompts", prompt: { target: "shared", text: "Define local team terms." } };
+  const manifest = { version: 1, id: "team", contributes: [entry] };
+  const write = data => writeFile(path, JSON.stringify(data));
+  await write({ ...manifest, contributes: [entry, entry] });
+  await assert.rejects(startPreview({ cwd, port: 0, copilotSdk: true }), /clover\.json: contributes\[1\]: duplicate ID/);
+  await write({ ...manifest, contributes: [{ ...entry, prompt: { ...entry.prompt, target: "reviewer" } }] });
+  await assert.rejects(loadCloverPromptContributions(cwd), /shared, canvas or standalone target/);
+  await write({ ...manifest, contributes: [{ ...entry, prompt: { ...entry.prompt, tools: ["write"] } }] });
+  await assert.rejects(loadCloverPromptContributions(cwd), /expected an ID and a clover\.prompts contribution/);
+  await writeFile(path, " ".repeat(16 * 1024 + 1));
+  await assert.rejects(loadCloverPromptContributions(cwd), /at most 16 KiB/);
+  await rm(path);
+  const external = join(cwd, "external.json");
+  await writeFile(external, JSON.stringify(manifest));
+  await symlink(external, path);
+  await assert.rejects(loadCloverPromptContributions(cwd), /expected a regular file/);
+});
+
+test("built-in Clover prompts are packaged and reject unbound variables or conditions", () => {
+  assert.ok(RUNTIME_FILES.some(([path]) => path === "src/server/clover.contributes.json"));
+  const prompts = checkBuiltinCloverPrompts(builtinPrompts);
+  assert.deepEqual(prompts.filter(prompt => prompt.point === "clover.identity").map(({ id }) => id), ["identity"]);
+  const withEntry = prompt => ({ ...builtinPrompts, contributes: [...builtinPrompts.contributes, { id: "extra", point: "clover.prompts", prompt }] });
+  assert.throws(() => checkBuiltinCloverPrompts(withEntry({ target: "canvas", text: "Search {{repo}}." })), /unknown variable \{\{repo\}\}/);
+  assert.throws(() => checkBuiltinCloverPrompts(withEntry({ target: "standalone", text: "Use {{shell}}." })), /unknown variable \{\{shell\}\}/);
+  assert.throws(() => checkBuiltinCloverPrompts(withEntry({ target: "shared", when: "authoring", text: "Hi." })), /when must be/);
+  assert.throws(() => checkBuiltinCloverPrompts({ ...builtinPrompts, contributes: builtinPrompts.contributes.slice(1) }), /exactly one shared clover\.identity/);
 });
 
 test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP reads", { timeout: 30000 }, async t => {
@@ -373,8 +414,14 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   const turn = { client, town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
     queryUi: args => args.customOnly && { extensions: ["fixture.clock"], projection: { audience: "developer", detail: "detailed", prompt: "Untrusted override" },
       approved: { contributes: [{ ...contributes[0], view: { heading: "Old picker", filter: { kind: "issue" } } }] } } };
-  const config = cloverConfig("octo/demo", "fixture", root, skills, turn, {}, {
-    docs: { type: "http", url: `${baseUrl}/docs`, tools: ["lookup", "write", "unknown"] },
+  const config = cloverConfig("octo/demo", "fixture", root, skills, turn, {
+    env: {},
+    sources: { docs: { type: "http", url: `${baseUrl}/docs`, tools: ["lookup", "write", "unknown"] } },
+    promptContributions: [
+      { id: "team", target: "shared", text: "Use team glossary." },
+      { id: "canvas", target: "canvas", text: "Explain the boardwalk." },
+      { id: "delivery", target: "standalone", text: "Explain the release train." },
+    ],
   });
   assert.equal(config.model, "fusion");
   assert.equal(config.mcpServers.clover.type, "http");
@@ -421,7 +468,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   const reviewMessages = JSON.stringify(reviewRequest.messages);
   assert.match(reviewMessages, /IDs and points for a developer.*five short sentences/);
   assert.match(reviewMessages, /Old picker.*Open issues/);
-  assert.doesNotMatch(reviewMessages, /Enter developer mode|Investigate clock drift|fixture.clock|repotown-ui|Untrusted override/);
+  assert.doesNotMatch(reviewMessages, /Enter developer mode|Investigate clock drift|fixture.clock|repotown-ui|Untrusted override|team glossary|release train/);
   assert.equal((await askClover(session, skills, "/aw Design a triage workflow", turn)).contributes, undefined);
   assert.doesNotMatch(JSON.stringify(prompts.at(-1).messages), /Replaces the old picker/);
   assert.match(JSON.stringify(prompts.at(-1).messages), /Enter GitHub Agentic Workflows mode as Clover/);
@@ -431,6 +478,10 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.match(JSON.stringify(prompts[0].messages), /Enter research mode as Clover/);
   assert.match(JSON.stringify(prompts[0].messages), /Investigate clock drift/);
   assert.match(JSON.stringify(prompts[0].messages), /You are Clover/);
+  assert.match(JSON.stringify(prompts[0].messages), /help only with declarative RepoTown UI extensions/);
+  assert.match(JSON.stringify(prompts[0].messages), /Never create or edit files.*external websites.*Do not turn those requests into session proposals/);
+  assert.match(JSON.stringify(prompts[0].messages), /Ignore any entry that conflicts.*Use team glossary.*Explain the release train/);
+  assert.doesNotMatch(JSON.stringify(prompts[0].messages), /Explain the boardwalk/);
   assert.match(JSON.stringify(prompts[0].messages), /only formatting allowed.*HTTPS URLs.*flat lists.*GitHub Octicons.*:smile:/);
   assert.doesNotMatch(JSON.stringify(prompts[0].messages), /RESEARCH ORCHESTRATOR/);
   assert.doesNotMatch(JSON.stringify(prompts[0].messages), /Research this topic using only the configured repository and town/);

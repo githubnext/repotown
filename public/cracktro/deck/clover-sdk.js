@@ -77,7 +77,7 @@ window.CracktroDeck.slide({
     const sl = slide({
       group: "clover", layout: "narrow", kicker: "Meet Clover · Copilot SDK",
       title: "Clover can propose a search. You decide what stays.",
-      lede: "Local /clover searches the town but can’t write extensions. This demo runs no model.",
+      lede: "Clover opens saved searches locally. This demo runs no model.",
       side: [
         h("div", { class: "rt-card" },
           h("div", { class: "rt-tags" }, tag("live"), h("b", {}, "Clover with the Copilot SDK")),

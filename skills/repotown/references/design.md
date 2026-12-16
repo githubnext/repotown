@@ -335,15 +335,6 @@ Include the player task, the behavior that changed, and the smallest way to
 verify it. If you have feedback rather than a patch, use
 [reflection](reflection.md) to prepare a GitHub issue instead.
 
-### Evaluate local Clover searches
-
-Run `node scripts/eval-clover.mjs --download --compare` in a source checkout
-with Chrome or Chromium. `--download` authorizes the shared model dialog in
-a temporary browser profile. Each run downloads about 800 MB. The evaluator
-then takes the page offline and runs synthetic typed and spoken-style searches
-through the same Qwen worker as [`/clover`](city.md#clover-console), without
-the Copilot SDK, microphone or GitHub access.
-
 ### Evaluate TownSignal authoring
 
 After `npm ci`, run `node scripts/eval-townsignal.mjs` with a Copilot-enabled
@@ -355,11 +346,3 @@ must pass on one proposal attempt, with one or two UI reads and at most
 four authoring tool calls.
 The output reports tool calls, available authoring output tokens, and wall
 time including the independent review.
-
-Compare the production prompt against the generated variants and the first
-ranked result. Review the missed queries, adjust the rules in the evaluator,
-and repeat on the development set. Malformed replies count as errors, not
-successful rejections. Counts include requests filtered before inference.
-After choosing a prompt in `src/engine/commands.js`, run
-`node scripts/eval-clover.mjs --download --holdout` on the separate examples.
-Neither command edits the production prompt or performs a town action.

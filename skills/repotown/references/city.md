@@ -397,15 +397,9 @@ Clover is the calf who helps you explore GitHub activity from town.
 She is available by default, including in guided levels. Set
 `game.features.clover` to `false` to disable her. Press **T** or click her
 avatar. The rounded composer outlines the prompt when it has keyboard focus.
-Type `/clover` and a request, for example
-`/clover show me the PR with failing checks`. This on-device skill searches
-GitHub activity in this town: failing checks, open PRs, workflows, and more.
-A local model picks one search, item or island from the town's current list,
-or reports no match. It cannot change the town or GitHub, and an
-unmatched request does nothing. Requests to change something, such as
-`merge PR 12` or `rerun the failing checks`, never reach the model:
-Clover replies that she can only find things. Follow-up messages stay in `/clover` until
-you type another command. Typing `/clover` alone prepares the model.
+Type `/clover open` and choose a saved search such as **Open issues**.
+Saved searches run locally without a model or Copilot connection. They
+open a list of matching items; they do not change the town or GitHub.
 
 Select a pull request and ask **Why is this blocked?**, or ask **What is
 blocking #2?** with or without `/clover`. Clover reads the current town's
@@ -414,28 +408,25 @@ The reply stays open. Choose **Inspect PR** or, for a local closing issue,
 **Show related issue** and **Back to PR**. These controls do not edit or
 merge work. Ask again for updated evidence.
 
-After `/clover ` or at the start of a follow-up, type a letter to see matching
-starters such as `find`, `list` or `failing` and nonempty saved searches such
-as `Open issues`. Suggestions wrap within the chat and scroll vertically.
+After `/clover `, type a letter to see matching nonempty saved searches.
+Without Copilot, you can type the search text directly to see suggestions.
+Suggestions wrap within the chat and scroll vertically.
 Type a heading prefix, or two or more characters at the start of a word or
 alias, to narrow the suggestions. Cycle with
 **Tab** and **Shift+Tab**. Duplicate headings show their picker ids.
-Submit a selected search unchanged to open that exact list without loading
-the model. If the search was replaced, removed or emptied, Clover tells you
-instead. Editing the completion or typing a heading yourself uses normal routing.
-Without the Copilot SDK, choosing a suggestion in a
-fresh chat inserts `/clover` for you. Press **Enter** to submit or **Escape** to close chat.
+Submit a selected search unchanged to open that exact list. If the search
+was replaced, removed or emptied, Clover tells you instead. A free-form
+`/clover` request shows help; it does not open a list.
+Press **Enter** to send and keep typing, or **Escape** to close chat.
+Opening a selected saved search hands keyboard focus to its results.
 
 Choose **+** (Browse, Alt+K in chat, Option+K on macOS) to filter saved searches, including
 disabled zero-match rows, and actions on the selected town item. Use arrows
 to move, Enter on a button to choose and Escape to return to your draft.
 Browsing is local and never asks a model to pick or execute an action.
 
-`/clover` uses Qwen2.5-0.5B Instruct (q4) in a browser worker, through the
-same storage check and **Download** dialog as
-[dictation cleanup](#push-to-talk-dictation). Nothing downloads until you
-confirm. Requests and town data stay on your device. Hold the dictation
-shortcut in Clover's input to speak a request.
+Hold the [dictation shortcut](#push-to-talk-dictation) in Clover's input to
+speak a message.
 
 To chat about GitHub with Copilot, run `npm ci` in a source checkout, then
 `npm start -- --copilot-sdk`. In an unpacked runtime, install the optional
@@ -449,6 +440,14 @@ before starting the server. Both authoring and independent review use it;
 only the default `fusion` uses the standard Fusion tier. Set
 `REPOTOWN_CLOVER_EXTENSIONS_ONLY=1` to omit GitHub reads, workflow tools
 and agent session proposals while authoring extensions.
+
+Clover can propose declarative RepoTown UI extensions for player approval,
+but cannot create or edit files or build or publish external websites.
+Clover in the Copilot app canvas can discuss extension ideas, but does not
+author or install them.
+To append project guidance without changing those capabilities, use
+[`clover.prompts`](contributes.md#extend-clovers-chat-prompt) in the local
+preview checkout.
 
 Signing in to the Copilot app does not necessarily sign in the terminal
 running the preview. If Clover asks for a GitHub sign-in, run
@@ -611,7 +610,8 @@ script with no imports, so it paints before the engine modules load and
 shows their progress. **Tutorial** resumes at the first unfinished unlocked
 level. **Creative** opens Creative mode, **All levels** opens the in-game
 menu and **Random town** generates a new town. Deep links, embeds and live rooms
-show only the loading bar, which closes once the town is ready.
+show only the loading bar, which closes once the town is ready. The Copilot
+app canvas skips the title screen and loading bar entirely.
 
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
@@ -754,10 +754,9 @@ It works without microphone support and never starts the microphone.
 Each tool checks IndexedDB and asks before downloading its model from Hugging
 Face, with one shared worker and dialog. Dictation uses Whisper Base (about
 80 to 210 MB); optional cleanup uses Qwen2.5-0.5B Instruct (about 490 to
-800 MB). [Clover's `/clover`](#clover-console) uses the q4 Qwen weights,
-which cleanup shares on devices without 16-bit WebGPU shaders. Qwen downloads only after you
-use cleanup or `/clover` and confirm **Download**. **Cancel** leaves the text
-unchanged. Hold again after speech setup and allow microphone access.
+800 MB). Qwen downloads only after you use cleanup and confirm **Download**.
+**Cancel** leaves the text unchanged. Hold again after speech setup and
+allow microphone access.
 Clearing site data removes the cached models.
 The optional inference runtime (Transformers.js and ONNX Runtime) loads
 from jsDelivr. Audio and text are processed in a browser worker using
@@ -2337,8 +2336,8 @@ call `attach(world)` and then `active(true)`.
     `"conflicts"`, `"agentsRunning"`, `"agentsFailing"`, `"outdated"` and
     `"closedIssues"`, plus installed `picker.views` ids. `closeVital()` closes it and `pickingVital()` returns the
     open key or `null`.
-  - `guideActions()` lists the searches and places that
-    [`/clover`](#clover-console) can choose now, as `{ id, label, keywords? }`.
+  - `guideActions()` lists the searches and places available for navigation,
+    as `{ id, label, keywords? }`.
     `guide(id)` performs one (opens a search, selects and centres an item,
     visits an island or toggles the repository map) and returns it, or `null`
     for an id that is not currently listed.
@@ -2636,8 +2635,8 @@ even without a counter. Escape returns focus to Clover or, if unavailable,
 the town canvas. `viewer.ui.searchHeadings` lists the current unique
 headings; `viewer.ui.searches` lists nonempty searches (`id`, `heading` and
 optional `aliases`). Set `view.aliases` to 1–8 distinct nonblank strings of
-up to 64 characters. Both autocomplete and `/clover` Town Guide ranking
-use these aliases without changing the displayed heading.
+up to 64 characters. Clover's saved-search suggestions and Browse use these
+aliases without changing the displayed heading.
 `viewer.ui.savedSearches` includes empty searches as
 `{ search, count }` entries. Open a search by id with
 `viewer.pickVital("failed-prs")`. A HUD counter or minimap layer may reference any built-in

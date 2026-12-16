@@ -9,6 +9,8 @@ the same `contributes` shape but belong on individual playbook tiles, not
 in `extensions` or `viewer.ui.install`. The empty **+** table offers a
 blank design and five templates. Select a resident to assign playbooks.
 `craft.recipes` offers workflow presets; it does not assign work to residents.
+Clover's [project prompt guidance](#extend-clovers-chat-prompt) also uses
+`contributes`, but is loaded only by the local preview server.
 
 ### On-call coverage
 
@@ -359,6 +361,39 @@ projection per extension. The last installed projection wins. A proposal
 cannot configure its own review: changes take effect only after approval,
 for subsequent proposals. Extensions cannot provide reviewer prompts,
 tools or an approval decision.
+
+## Extend Clover's chat prompt
+
+Put `.repotown/clover.json` in the checkout from which the preview runs,
+then restart the standalone preview or reload the Copilot canvas extension.
+Only add guidance you trust the model to see, such as project vocabulary
+or how to explain a town convention:
+
+```json
+{
+  "version": 1,
+  "id": "team.clover",
+  "contributes": [{
+    "id": "glossary",
+    "point": "clover.prompts",
+    "prompt": {
+      "target": "shared",
+      "text": "When explaining the release train, call it the Friday shipment."
+    }
+  }]
+}
+```
+
+Use `shared` for both chat modes, `canvas` for Copilot app chat only, or
+`standalone` for Copilot SDK chat only. Matching entries are appended in
+file order. Use at most eight unique contribution IDs and up to 1,024
+characters of nonblank plain text per entry in a file of at most 16 KiB.
+Missing configuration leaves the built-in prompts unchanged.
+
+This is server-owned configuration, not a town UI extension. Planetarium
+proposals, town data and chat requests cannot install prompt contributions.
+Guidance does not replace built-in rules or change tool access, player
+approval or the independent reviewer's prompt. Do not include credentials.
 
 ## Localize the UX
 
@@ -1156,8 +1191,8 @@ and no suggestion. Check `viewer.ui.searches` for nonempty searches by ID.
   row stays disabled while there are no matches.
 - **Make the search findable:** put `"aliases":["inbox","needs review"]`
   alongside `heading`. Use **Clover → Browse** to find an installed search
-  even when it has zero matches. Aliases help both autocomplete and `/clover`
-  Town Guide ranking; they do not create slash commands.
+  even when it has zero matches. Aliases help Browse and `/clover` autocomplete;
+  they do not create slash commands.
 - **Find town residents:** reuse `people` for selectable people or `agents`
   for running agents first. The latter reads **Agentic workflows** until
   the town has a lab, then **Agents**. Both work with counters and map layers.

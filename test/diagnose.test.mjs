@@ -164,7 +164,7 @@ test("WebMCP and diagnostics read Clover's conversation, not the draft", browser
   await key("t");
   await send("Input.insertText", { text: "/help" });
   await key("Enter");
-  await key("t");
+  assert.equal(await js(({ document }) => document.activeElement.matches(".clover-line input")), true);
   await send("Input.insertText", { text: "unsent draft" });
   assert.match(await js(({ document }) => document.querySelector('[role="log"][aria-label="Clover conversation"]').textContent), /Tab to complete/);
   assert.ok(state.queries.includes("chat"));
@@ -204,6 +204,7 @@ test("Clover explains local merge evidence and shares inspection with WebMCP", b
     ["browse", "closeBrowse", "picker", "closePicker", "select"]);
   const reply = await ask("Why is this blocked?");
   assert.equal(reply.open, true);
+  assert.equal(await js(({ document }) => document.activeElement.matches(".clover-line input")), true);
   assert.match(reply.items[0].text, /#2.*ready to merge.*success.*approved/i);
   await js(({ v }) => v.el.querySelector('.clover-log [data-control="relatedIssue"]').click());
   assert.partialDeepStrictEqual(await js(({ RepoTown }) => RepoTown.query("town","navigation")), { inspected: "bug", selected: "fix", editingIssue: null });

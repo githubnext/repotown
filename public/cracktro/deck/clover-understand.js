@@ -25,7 +25,7 @@ window.CracktroDeck.slide({
       hint: "T opens Clover. Type “checks” to find the saved search again. Shift+Esc returns to the slide.",
     });
 
-    // Leave the suggestion for the player to choose. Typing its full name would request inference.
+    // Leave the suggestion for the player to choose.
     function discover(skills = false) {
       return t.run((viewer, w) => {
         viewer.closeInspector();
@@ -37,7 +37,6 @@ window.CracktroDeck.slide({
         if (skills) {
           input.value = "/skills";
           form.requestSubmit();
-          toggle.click();
         }
         input.value = "checks";
         input.dispatchEvent(new w.Event("input", { bubbles: true }));
@@ -54,7 +53,7 @@ window.CracktroDeck.slide({
       side: [
         tags("implemented", "simulated"),
         h("div", { class: "rt-card" },
-          h("b", {}, "Discover the local skill"),
+          h("b", {}, "Discover saved searches"),
           h("p", {}, "See what Clover can find, then try the suggested search for “checks”."),
           h("div", { class: "rt-seg" },
             button("Run /skills", null, { "data-town-step": "", onclick: () => discover(true) }),
@@ -65,13 +64,12 @@ window.CracktroDeck.slide({
         h("div", { class: "rt-card" },
           h("b", {}, "Follow the fix"),
           h("p", {}, "Press Enter to select the result and Enter again to inspect it. Follow the issue under Related work, then choose Back to PR.")),
-        h("p", { class: "rt-note" }, "Free-form ", h("b", {}, "/clover"),
-          " requests use an optional on-device model. You confirm the download first. It can find things, not rerun checks or merge fixes."),
+        h("p", { class: "rt-note" }, "Saved searches open matching lists. They don't rerun checks or merge fixes."),
       ],
       towns: [t],
       restoreOverview: () => discover(),
       enter: () => discover(),
-      notes: "In this synthetic box office, both pull requests have approval. Run /skills, then Play, Tab and Enter to open Clover’s saved search unchanged. Only #12 fails checks. Press Enter twice to inspect it. Related work links to issue #7, a double booking. Back to PR preserves the selection. The time zone fix for #8 passes checks. No model is needed. Do not type the full search name or submit a free-form request.",
+      notes: "In this synthetic box office, both pull requests have approval. Run /skills, then Play, Tab and Enter to open Clover’s saved search unchanged. Only #12 fails checks. Press Enter twice to inspect it. Related work links to issue #7, a double booking. Back to PR preserves the selection. The time zone fix for #8 passes checks. No model is needed.",
     });
     sl.el.classList.add("s-clover-understand");
     return sl;

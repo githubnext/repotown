@@ -2655,8 +2655,7 @@ decision explanation, why, resident inspector, Doing, To do, Last outcome, item 
     ["Resident inspector","Doing, Playbook rule with pay and score, To do or the waiting reason, Last outcome","implemented"],
     ["Item inspector","Playbook reason (e.g. Not enough qualified reviewers), human approvals, findings","implemented"],
     ["Playbook crafting table","3 latest trace events for the book, Preview of each assignee's choice, More: score terms","implemented"],
-    ["Full per-resident history, passed-over offers","only in board.snapshot().trace (last 100 events)","gap"],
-    ["/clover why questions","Clover only finds things; why requests are not answered","gap"]
+    ["Full per-resident history, passed-over offers","only in board.snapshot().trace (last 100 events)","gap"]
   ]},
   {"type":"table","caption":"Determinism","columns":["Run","Seed","Decisions","Fingerprint","Result"],"rows":[
     ["1","dev-explain","16","c64a5469","baseline"],
@@ -2672,7 +2671,6 @@ code: src/engine/playbooks/simulation.js
 code: src/engine/playbooks/board.js
 code: src/engine/playbooks/table.js
 code: src/engine/view.js
-code: src/engine/commands.js
 docs: skills/repotown/references/playbooks.md
 docs: skills/repotown/references/city.md
 
@@ -4022,7 +4020,7 @@ Clover’s built-in commands and Browse help players learn the controls and find
 
 #### Keywords
 
-console, slash commands, /help, /controls, keyboard shortcuts, minimap, saved searches, open issues, local, on-device AI
+console, slash commands, /help, /controls, keyboard shortcuts, minimap, saved searches, open issues, local
 
 #### Captions
 
@@ -4035,7 +4033,7 @@ console, slash commands, /help, /controls, keyboard shortcuts, minimap, saved se
 
 [
   {"type":"text","text":"In the synthetic Night Train town, choose Play. T opens chat and / opens the command menu. Send /help by itself for examples, then /controls for shortcuts. Press Enter to send each command. N toggles the minimap while playing."},
-  {"type":"text","text":"Press Alt+K in chat to browse saved searches. Filter by “open” to see two open issues and one open pull request. Browsing and these exact commands work without AI, unlike free-form /clover searches that use an optional on-device model. Shift+Esc returns to the slides."}
+  {"type":"text","text":"Press Alt+K in chat to browse saved searches. Filter by “open” to see two open issues and one open pull request. Or type /clover open and select a saved search in chat. Both work without AI. Shift+Esc returns to the slides."}
 ]
 
 #### Evidence
@@ -4083,9 +4081,9 @@ Clover’s saved searches let you find a failing pull request and follow its lin
 
 
 [
-  {"type":"text","text":"Run /skills to discover the local skill. In Clover, type checks, then use Tab to select Pull requests with failing checks. Press Enter without editing the suggestion to open that saved search without a model."},
+  {"type":"text","text":"Run /skills to discover saved searches. In Clover, type checks, then use Tab to select Pull requests with failing checks. Press Enter without editing the suggestion to open that saved search without a model."},
   {"type":"text","text":"In this synthetic town, both fixes passed review. Only PR #12, Lock seats at checkout, fails checks. PR #13, the time zone fix for issue #8, passes. Press Enter to select the result, then Enter to inspect it. Follow Related work to issue #7: two buyers can reserve the same seat. Back to PR retraces the link."},
-  {"type":"text","text":"Free-form /clover requests use an optional on-device model that downloads only after confirmation. It can choose a search, item or island, but cannot rerun checks or merge a pull request."}
+  {"type":"text","text":"Saved searches open matching lists. They do not rerun checks or merge pull requests."}
 ]
 
 #### Evidence
@@ -4181,7 +4179,7 @@ review inbox, picker.views, extension, JSON, validation, preview, approval, undo
 #### Reading
 
 [
-  {"type":"text","text":"Local /clover can search the current town, not author extensions. With the Copilot SDK, Clover can answer questions about town items and read issues, pull requests, checks and reviews in one real GitHub repository. GitHub access is read-only. /review examines changes, /plan proposes work for approval and the bundled /research skill traces repository evidence. The SDK’s built-in research command is opt-in."},
+  {"type":"text","text":"Saved searches work without Copilot. With the Copilot SDK, Clover can answer questions about town items and read issues, pull requests, checks and reviews in one real GitHub repository. GitHub access is read-only. /review examines changes, /plan proposes work for approval and the bundled /research skill traces repository evidence. The SDK’s built-in research command is opt-in."},
   {"type":"text","text":"With the SDK, Clover can inspect UI diagnostics and the approved manifest, then propose a validated extension. Compare the summary with Review JSON before installing locally or dismissing it. The demo below uses hand-written JSON and runs no model."},
   {"type":"code","text":"{\n  \"version\": 1, \"id\": \"demo.review\",\n  \"contributes\": [{\n    \"id\": \"inbox\", \"point\": \"picker.views\",\n    \"view\": { \"heading\": \"Review inbox\",\n      \"filter\": { \"kind\": \"pull\", \"state\": \"open\",\n                  \"checks\": \"success\", \"review\": \"pending\" }\n    }\n  }]\n}"},
   {"type":"text","text":"Validate and preview temporarily installs the search in a synthetic town. Only Show express routes matches. Add weekend departures has failing checks and Label station exits is already approved. Approve search adds this extension to the demo’s Open link and Reset configuration. Undo restores the original town."}

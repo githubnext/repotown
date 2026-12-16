@@ -8,6 +8,11 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Clover search.** Removed free-form `/clover` search and its on-device
+model. Type part of a saved search and select a suggestion, or choose **+**
+to browse all searches. Copilot chat and optional dictation cleanup are
+unchanged.
+
 ## v0.0.4
 
 **Simulation creation limit.** The 200-item limit on simulation-created

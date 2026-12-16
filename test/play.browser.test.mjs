@@ -758,7 +758,6 @@ cityTest("guided levels show Mac key names and accept Option+K even when it prod
     input.value = "/controls";
     input.form.requestSubmit();
     const controls = document.querySelector(".clover-log").lastElementChild.textContent;
-    toggle.click();
     const title = document.querySelector('.clover-line [aria-keyshortcuts="Alt+K"]').title;
     const key = new KeyboardEvent("keydown", { key: "Dead", code: "KeyK", altKey: true, bubbles: true, cancelable: true });
     input.dispatchEvent(key);
@@ -852,8 +851,8 @@ cityTest("Clover inspects campaign designs and current attempts offline without 
     await town.viewer.ui.ready;
     const read = (what, extra) => RepoTown.query("town", { what, ...extra });
     const chat = text => {
-      document.querySelector(".clover-toggle").click();
       const input = document.querySelector(".clover-line input");
+      if (input.form.hidden) document.querySelector(".clover-toggle").click();
       input.value = text;
       input.form.requestSubmit();
       return document.querySelector(".clover-log").lastElementChild.textContent;
@@ -898,41 +897,43 @@ cityTest("Clover can request a filtered level list and inspect the matching desi
   async close() {},
 }) }));
 
-cityTest("Clover completes just the first search word without submitting or loading a model", async ({ evaluate }) => {
-  assert.deepEqual(await evaluate(({ document, Worker }) => {
+cityTest("Clover offers saved searches and never starts a model for /clover", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, Worker, town, frames2 }) => {
     const console = document.querySelector(".clover-console");
     const input = console.querySelector("input");
     const words = () => [...console.querySelectorAll(".clover-suggestions button")].map(b => b.textContent);
     const type = text => { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); };
-    const tab = shiftKey => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true }));
+    const toggle = () => document.querySelector(".clover-toggle").click();
+    const tab = () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    const submit = async () => {
+      input.form.requestSubmit();
+      await frames2();
+      return { picker: town.viewer.pickingVital(), reply: console.querySelector(".clover-log").lastElementChild.textContent };
+    };
     let posts = 0;
     Worker.prototype.postMessage = () => { posts++; };
-    document.querySelector(".clover-toggle").click();
-    const initial = words();
-    type("s");
-    const starters = words();
-    type("");
-    tab(false);
-    const cleared = [input.value, words()];
-    type("f");
-    tab(false);
-    if (input.value !== "/clover find ") throw Error("Expected the first matching search");
-    type("Fi");
-    console.querySelector(".clover-suggestions button").click();
-    const clicked = [input.value, document.activeElement === input, words()];
+    toggle();
     type("/clo");
-    tab(false);
-    const completed = [input.value, words()];
-    type("/clover f");
-    const filtered = words();
-    tab(true);
-    const reverse = input.value;
-    tab(false);
-    const forward = input.value;
-    type("/clover find blo");
-    return [initial, starters.includes("show"), cleared, clicked, completed, filtered, reverse, forward, input.value, words(), posts];
-  }), [[], true, ["", []], ["/clover find ", true, []], ["/clover ", []], ["find", "failing"],
-    "/clover failing ", "/clover find ", "/clover find blo", [], 0]);
+    tab();
+    const completion = input.value, help = await submit();
+    type("/clover show me the PR with failing checks");
+    const starters = words(), freeform = await submit();
+    type("open iss");
+    const searches = words();
+    tab();
+    const selected = await submit();
+    return { completion, help, starters, freeform, searches, selected, posts, dialog: !!document.querySelector(".ccity-download[open]") };
+  });
+  assert.equal(result.completion, "/clover ");
+  assert.deepEqual(result.starters, []);
+  for (const { picker, reply } of [result.help, result.freeform]) {
+    assert.equal(picker, null);
+    assert.match(reply, /Choose a saved search/);
+  }
+  assert.deepEqual(result.searches, ["Open issues"]);
+  assert.equal(result.selected.picker, "issues");
+  assert.equal(result.posts, 0);
+  assert.equal(result.dialog, false);
 });
 
 cityTest("Clover keeps composer actions and suggestions visible on narrow screens", async ({ send, evaluate }) => {
@@ -975,7 +976,7 @@ cityTest("Clover keeps a rounded keyboard composer without Browse, Send or Esc b
   assert.equal((await outline()).visible, false);
 });
 
-cityTest("Clover console completes commands, returns to the game and recalls chat without triggering shortcuts", async ({ send, evaluate }) => {
+cityTest("Clover keeps focus after Enter and recalls chat without triggering game shortcuts", async ({ send, evaluate }) => {
   assert.ok(await evaluate(async ({ document }) => {
     const button = document.querySelector('button[aria-label="Chat with Clover"]');
     const avatar = button.querySelector("img");
@@ -988,9 +989,14 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
     await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, text });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
   };
+  const composer = () => evaluate(({ document }) => {
+    const input = document.querySelector(".clover-line input");
+    return { focused: document.activeElement === input, value: input.value };
+  });
   const command = async text => {
-    await key("/", "Slash", 191, "/");
-    await send("Input.insertText", { text });
+    const { focused } = await composer();
+    if (!focused) await key("/", "Slash", 191, "/");
+    await send("Input.insertText", { text: focused ? `/${text}` : text });
     await key("Enter", "Enter", 13, "\r");
     return evaluate(({ document }) => document.querySelector(".clover-log").lastElementChild.textContent);
   };
@@ -1007,8 +1013,10 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   });
   const mac = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || ""));
   assert.match(await command("help   "), new RegExp(`<Clover> .*octo/demo.*\\n.*Tab.*${mac ? "Return" : "Enter"}`));
+  assert.deepEqual(await composer(), { focused: true, value: "" });
   assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
+  await key("Escape", "Escape", 27);
   await key("/", "Slash", 191, "/");
   assert.equal(await evaluate(({ document }) => document.activeElement.value), "/");
   await key("Enter", "Enter", 13, "\r");
@@ -1024,7 +1032,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.equal(await evaluate(({ document }) => document.activeElement.value), "/triage ");
   await key("p", "KeyP", 80, "p");
   await key("Enter", "Enter", 13, "\r");
-  assert.ok(await evaluate(({ document }) => document.activeElement.matches(".ccity-gl")));
+  assert.deepEqual(await composer(), { focused: true, value: "" });
   const controls = await command("controls");
   assert.ok(controls.includes(mac ? "Fn+↑/Fn+↓: scroll" : "Page Up/Down: scroll"));
   const canvas = await evaluate(({ document }) => document.querySelector(".ccity-gl").getAttribute("aria-label"));
@@ -1036,6 +1044,7 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.deepEqual(await evaluate(window => window.cloverRequests), ["/triage p"]);
   const conversation = () => evaluate(({ RepoTown }) => RepoTown.query("town", { what: "chat", match: "/triage p" }));
   assert.partialDeepStrictEqual(await conversation(), { busy: true, total: 1, items: [{ who: "You", text: "/triage p" }] });
+  await send("Input.insertText", { text: "draft" });
   await evaluate(window => window.releaseClover());
   const answer = await evaluate(async ({ document, frames2 }) => {
     const log = document.querySelector(".clover-log");
@@ -1047,14 +1056,12 @@ cityTest("Clover console completes commands, returns to the game and recalls cha
   assert.equal(replied.busy, false);
   assert.deepEqual(replied.items.map(row => row.who), ["Clover", "You"]);
   assert.deepEqual(answer.slice(1), [true, "https://github.com/octo/demo/issues/1"]);
-  await key("t", "KeyT", 84, "t");
-  assert.equal(await evaluate(({ document }) => document.activeElement.value), "");
+  assert.deepEqual(await composer(), { focused: true, value: "draft" });
   assert.equal(await evaluate(({ document }) => document.querySelectorAll(".clover-suggestions button").length), 0);
   await key("ArrowUp", "ArrowUp", 38);
   assert.equal(await evaluate(({ document }) => document.activeElement.value), "/controls");
   await key("ArrowDown", "ArrowDown", 40);
-  assert.equal(await evaluate(({ document }) => document.activeElement.value), "");
-  await send("Input.insertText", { text: "draft" });
+  assert.equal(await evaluate(({ document }) => document.activeElement.value), "draft");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: ">", code: "Period", modifiers: 10, windowsVirtualKeyCode: 190 });
   assert.ok(await evaluate(({ document }) => document.activeElement.matches('.ccity-mic [aria-keyshortcuts="Control+Shift+."]')));
   await key("Escape", "Escape", 27);
@@ -1102,7 +1109,6 @@ cityTest("Clover shortens GitHub citations without hiding item IDs or interpreti
     document.querySelector(".clover-console form").requestSubmit();
     const log = document.querySelector(".clover-log");
     for (let i=0; i<60 && !log.querySelector("a"); i++) await frames2();
-    document.querySelector(".clover-toggle").click();
     const row = log.lastElementChild;
     const links = [...row.querySelectorAll("a")];
     const title = links[3].querySelector("span"), id = links[3].querySelector("strong");
@@ -1407,6 +1413,7 @@ cityTest("Clover grows to the available height and scrolls only the transcript",
     form.requestSubmit();
     const card = chat.querySelector(".clover-plan");
     for (let i=0; i<60 && card.hidden; i++) await frames2();
+    toggle.click();
     const transient = log.clientHeight <= innerHeight * 0.3;
     toggle.click();
     const fits = () => log.getBoundingClientRect().top === 8 && form.getBoundingClientRect().bottom === innerHeight - 8 &&
@@ -1424,9 +1431,10 @@ cityTest("Clover grows to the available height and scrolls only the transcript",
 cityTest("Clover proposes a plan without placing a lab until the player accepts", async ({ send, evaluate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
   const suggest = () => evaluate(async ({ document, frames2, town }) => {
-    document.querySelector(".clover-toggle").click();
-    document.querySelector(".clover-line input").value = "Suggest a task";
-    document.querySelector(".clover-console form").requestSubmit();
+    const input = document.querySelector(".clover-line input");
+    if (input.form.hidden) document.querySelector(".clover-toggle").click();
+    input.value = "Suggest a task";
+    input.form.requestSubmit();
     const card = document.querySelector(".clover-plan");
     for (let i=0; i<60 && card.hidden; i++) await frames2();
     return [card.querySelector(".clover-steps").textContent, !card.querySelector("b"),
@@ -3098,7 +3106,7 @@ test("two browsers play one shared city without a room", {
     for (let i=0; i<60 && !document.querySelector(".clover-toggle"); i++) await new Promise(r => setTimeout(r, 25));
     return !!document.querySelector(".clover-toggle") && !!sessionStorage.getItem("repotown-clover");
   }));
-  // Joined players get only Clover's on-device skills, never the host's Copilot SDK key.
+  // Joined players get only Clover's local commands, never the host's Copilot SDK key.
   assert.ok(await b(() => !sessionStorage.getItem("repotown-clover")));
   await a(({ town }) => {
     town.viewer.world.setPlanetarium({ id: "local.sky", contributes: [
