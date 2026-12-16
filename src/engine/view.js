@@ -21,6 +21,8 @@ import { flightAt } from "./production.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { traceControls } from "./trace-view.js";
+import { createDirector } from "./director.js";
+import { GUIDES, createRig, measure } from "./cinematography.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
@@ -106,6 +108,9 @@ function badgePosition(p, radius, obstacles, width, height) {
 let tooltipId = 0;
 function view(container, input, options = {}, surface = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
+  // Zen mode: a read-only town without controls, filmed by the story director.
+  const zen = !!options.zen;
+  if (zen) options = { ...options, issues: false, editor: false, sessions: false, minimap: false, links: false, players: false, navigationButtons: false, lotAction: null };
   const locale = canonicalLocale(options.locale ?? win.navigator?.language ?? "en");
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
   // macOS reserves Control-click for the context menu.
@@ -422,9 +427,13 @@ function view(container, input, options = {}, surface = {}) {
   const foot = h("div", { class: "ccity-foot" }, daylight);
   const dashboardDock = h("div", { class: "ccity-dashboard-dock", role: "group", "aria-label": "Dashboards and projects" });
   foot.append(dashboardDock);
+  const zenCaption = zen ? (() => {
+    const title = h("span", { class: "ccity-zen-title" }), line = h("span", { class: "ccity-zen-line" });
+    return { el: h("div", { class: "ccity-zen-caption", role: "status", "aria-live": "polite", hidden: true }, title, line), title, line };
+  })() : null;
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
     h("div", { class: "ccity-hud" }, head, bar),
-    foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null);
+    foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null, zenCaption?.el);
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
@@ -434,7 +443,7 @@ function view(container, input, options = {}, surface = {}) {
   }, resolveFacts) : null;
   function sessionStarted(id) { sync(); select(id, true); sound?.ui("build", { id }); }
   const simChat = simulateTasks ? simulatedTaskDialog({ h, octicon, world, sync, selected: sessionStarted, resolveFacts, economyMetrics }) : null;
-  const host = h("div", { class: "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
+  const host = h("div", { class: zen ? "ccity ccity-zen" : "ccity", role: "region", "aria-label": label }, map, info, details, ...[chat, simChat].filter(Boolean).map(dialog => dialog.el));
   // Keep inherited theme tokens available after moving to full screen.
   const themeProbe = h("span", { class: "ccity", "aria-hidden": "true", style: "display:none" });
   container.append(host, themeProbe);
@@ -747,7 +756,7 @@ function view(container, input, options = {}, surface = {}) {
   let lastFit;
   const sameView = (a, b) => ["x", "z", "k", "yaw"].every(key => Math.abs(a[key] - b[key]) < 1e-6);
   function refitTown(duration = 420) {
-    if (following) return;
+    if (following || zen) return;
     // Follow the available space and a growing town only while the player is still looking at the fitted town.
     const target = motion?.to ?? camera;
     if (!lastFit || !sameView(target, lastFit)) return;
@@ -872,6 +881,57 @@ function view(container, input, options = {}, surface = {}) {
     }
     const zoom = Math.log(target.k / camera.k);
     if (still || Math.abs(zoom) > 0.015) camera.k *= Math.exp(zoom * (still ? 1 : 1 - Math.exp(-dt * (zoom < 0 ? 12 : 5))));
+  }
+  // ----- zen mode: the director picks a beat, the rig films it (see director.js and cinematography.js) -----
+  const director = zen ? createDirector(world) : null, rig = createRig(), footage = [];
+  let take = null, filmedAt = 0, baseYaw = null, overview = null, solo = false;
+  function filmStory(now) {
+    const dt = filmedAt ? Math.min(0.1, now - filmedAt) : 0;
+    filmedAt = now;
+    baseYaw ??= camera.yaw;
+    const shot = director.update(now), cut = (shot?.id ?? 0) !== (take?.id ?? 0);
+    take = shot;
+    motion = null;
+    if (cut || !overview) {
+      zenCaption.el.hidden = !shot;
+      zenCaption.title.textContent = shot?.title ?? "";
+      zenCaption.line.textContent = shot?.line ?? "";
+      overview = null;
+      solo = false;
+    }
+    const targets = new Map(), walkers = [];
+    for (const id of shot?.subjects ?? []) {
+      const e = model.byId.get(id), at = e && focusPosition(e);
+      if (!at) continue;
+      targets.set(id, { e, at });
+      // Walks take the same time however far they go. Frame where a walker is heading so they cross a steady shot.
+      const n = e.kind === "person" && world.npc(id), to = n?.walking && n.target && lotOf(n.target);
+      if (to) { targets.set(`${id}:to`, { e, at: to }); walkers.push(`${id}:to`); }
+    }
+    // Each story keeps its own angle within a bounded arc of the town's heading, so cuts between stories read as new shots.
+    const yaw = baseYaw + GUIDES.maxYaw * (shot?.angle ?? 0), saved = { ...camera };
+    camera.yaw = yaw;
+    let frame = targets.size ? groupFrame(targets, basis(), Math.min(115, height / 4)) : null;
+    overview = overview?.width === width && overview.height === height ? overview : { ...fitCamera(yaw), width, height };
+    // When the actor and the item are too far apart for one shot, stay with the actor for the rest of the shot.
+    const actor = [...targets].filter(([id]) => id === shot?.actor || id === `${shot?.actor}:to`);
+    if (frame && actor.length && actor.length < targets.size && (solo ||= frame.k < overview.k * 1.6)) {
+      frame = groupFrame(new Map(actor), basis(), Math.min(115, height / 4));
+    }
+    Object.assign(camera, saved);
+    frame ??= overview;
+    const goal = { x: frame.x, z: frame.z, w: width / frame.k, yaw };
+    const view = { x: camera.x, z: camera.z, w: width / camera.k, yaw: camera.yaw };
+    rig.step(view, goal, dt, { cut, still: reduceCameraMotion() });
+    Object.assign(camera, { x: view.x, z: view.z, k: width / view.w, yaw: view.yaw });
+    const b = basis(), subjects = [];
+    for (const [id, { at }] of targets) {
+      if (walkers.includes(id)) continue;
+      const p = project(b, at.x, 0.3, at.z);
+      subjects.push({ x: p.x / width, y: p.y / height });
+    }
+    footage.push({ t: now, ...view, shot: shot?.id ?? 0, flying: rig.flying, subjects });
+    if (footage.length > 3600) footage.splice(0, footage.length - 3600);
   }
   function rotate(steps = 1) {
     yawStep = ((yawStep + steps) % 4 + 4) % 4;
@@ -1416,7 +1476,8 @@ function view(container, input, options = {}, surface = {}) {
     }
     if (staticDirty) { buildStatic(); if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false; }
     const glow = buildDynamic(simTime, still);
-    if (following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
+    if (director && !islands?.overview && width > 1 && height > 1) filmStory(now);
+    else if (following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
     const night = updateLighting();
     const b = basis();
     if (gl && !gl.isContextLost()) {
@@ -3146,6 +3207,12 @@ function view(container, input, options = {}, surface = {}) {
       else if (!realBox.contains(e.target)) e.preventDefault();
       return;
     }
+    // Zen mode is read only: only full screen remains.
+    if (zen) {
+      if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fullscreen(!isFullscreen()); }
+      else if (e.key === "Escape" && isFullscreen()) { e.preventDefault(); fullscreen(false); }
+      return;
+    }
     // Dismiss the top layer even when focus has moved back to the table or map.
     if (e.key === "Escape" && notifications?.escape()) { e.preventDefault(); return; }
     if (e.key === "Escape" && (!pickMenu.hidden || !buildMenu.hidden || permit?.isOpen || editor?.id)) {
@@ -3645,6 +3712,11 @@ function view(container, input, options = {}, surface = {}) {
     },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
+    /** Zen mode's story director and camera: the current shot and stories, and cinematography metrics of the footage. */
+    director: director && {
+      state: () => ({ shot: take, stories: director.stories() }),
+      metrics: (seconds = Infinity) => measure(footage.filter(s => s.t >= (footage.at(-1)?.t ?? 0) - seconds)),
+    },
     update, sync, select: id => select(id), focus, rotate, zoom: f => zoom(f), fit, fitEntities, follow, stopFollowing, fullscreen, pick: (x, y) => pick(x, y),
     isFullscreen,
     get timeTravel() { return manual && !inRoom(); },
@@ -3777,7 +3849,7 @@ function view(container, input, options = {}, surface = {}) {
       syncPlayers();
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
       simulator?.destroy();
-      editor?.close(); permit?.close(); fullscreen(false); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
+      editor?.close(); permit?.close(); fullscreen(false); director?.destroy(); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();
       if (!options.world) world.disposeProduction?.();
       disposeTrace?.();
@@ -3816,7 +3888,7 @@ function view(container, input, options = {}, surface = {}) {
   // last, so a viewer whose options throw never registers.
   const debugId = track({ id: options.id, el: host, world, live: () => !!live, webMcp: options.webMcp !== false,
     viewer: catalog ? api : null, campaign: options.campaign,
-    active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities,
+    active: () => active, selected: () => selected, editing: () => editor?.id ?? null, camera: api.camera, fitEntities, director: api.director,
     guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,

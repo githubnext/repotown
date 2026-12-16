@@ -159,7 +159,10 @@ window.citySim = citySim;
     const config = params.has("configz") ? JSON.parse(await inflate(params.get("configz"))) :
       configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
-    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) : null;
+    // ?zen watches a town read only while the camera follows its stories; ?zen=7 picks the random town's seed.
+    const zen = params.has("zen");
+    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) :
+      zen && !configured ? randomWorld({ seed: Number(params.get("zen")) || 1, repos: 1, size: 8, affinity: 50, experience: 50, workload: 2 }, 1) : null;
     for (const key of Object.keys(config)) {
       if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
@@ -263,14 +266,14 @@ window.citySim = citySim;
     let mission;
     let admission = false, seeded = false, steps, timer, unfollow;
     function scenario() {
-      if (generated) return Object.assign(generated, initialView);
+      if (generated) return Object.assign(generated, initialView, zen && { zen: true });
       if (live) return { live };
       if (shared) return null;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" },
           extensions = creative && config.data === undefined ? [creativeDashboard] : undefined } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative && !practice, islands, extensions, locale: config.locale, ...initialView };
+        return { data, game, links: creative && !practice, islands, extensions, locale: config.locale, ...initialView, ...zen && { zen: true } };
       }
       if (!practice && params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -489,7 +492,8 @@ window.citySim = citySim;
       };
       return stream;
     }
-    const worldSession = generated ? await openWorld(generated, practice) : null;
+    // Zen mode only watches, so it never saves the town.
+    const worldSession = generated ? await openWorld(generated, practice || zen) : null;
     function controls(viewer) {
       if (reportCanvasLoad) {
         reportCanvasLoad("viewer-mounted");
@@ -529,6 +533,11 @@ window.citySim = citySim;
         viewer.world.playbooks.enable(starter || manifest, developers);
       }
       seeded = true;
+      if (viewer.director) {
+        viewer.el.querySelector(".ccity-gl")?.focus({ preventScroll: true });
+        captureButton.disabled = false;
+        return;
+      }
       showLevels();
       const info = viewer.el.querySelector(".ccity-info");
       const footer = document.createElement("footer");
