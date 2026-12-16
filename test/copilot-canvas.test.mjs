@@ -76,12 +76,18 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   assert.equal((await report("arbitrary page content", url.origin)).status, 400);
   assert.deepEqual(logs, []);
   let nextId = 0;
+  const post = message => fetch(mcpUrl, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${bridge.mcpKey}`, Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", ...message }),
+  });
+  const accepted = async message => {
+    const response = await post(message);
+    assert.equal(response.status, 202);
+    assert.equal(await response.text(), "");
+  };
   const rpc = async (method, params) => {
-    const response = await fetch(mcpUrl, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${bridge.mcpKey}`, Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: ++nextId, method, params }),
-    });
+    const response = await post({ id: ++nextId, method, params });
     assert.equal(response.status, 200);
     const reply = await response.json();
     if (reply.error) throw new Error(reply.error.message);
@@ -89,6 +95,8 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   };
   const client = { callTool: params => rpc("tools/call", params) };
   assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "canvas-test", version: "1.0.0" } })).serverInfo.name, "repotown");
+  await accepted({ method: "notifications/initialized" });
+  await accepted({ id: "client-reply", result: {} });
   assert.ok((await rpc("tools/list")).tools.some(tool => tool.name === "repotown_city_state"));
   await assert.rejects(rpc("resources/list"), /Method not found/);
   const state = () => client.callTool({ name: "repotown_city_state" });

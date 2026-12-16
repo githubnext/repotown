@@ -98,7 +98,8 @@ export function createCanvasBridge({ log = () => {} } = {}) {
                 json(res, 400, rpcError(message?.id, -32600, "Invalid Request"));
                 return true;
             }
-            if (!Object.hasOwn(message, "id")) {
+            // Streamable HTTP acknowledges notifications (no id) and responses (no method) with 202.
+            if (!Object.hasOwn(message, "id") || !Object.hasOwn(message, "method")) {
                 res.writeHead(202).end();
                 return true;
             }
