@@ -33,6 +33,8 @@ cityTest("workflow dashboard buttons follow the selection and open to that workf
     await nodes("[data-panel=aic] svg[role=img] .ccity-dashboard-point");
     const dialog = await nodes("dialog.ccity-dashboard[open]");
     if (!dialog.querySelector("h2").textContent.includes("Daily docs")) throw new Error("Wrong workflow title");
+    const range = () => dialog.querySelector("input[type=range]")?.getAttribute("aria-valuetext");
+    if (range() !== "Last month") throw new Error("Agentic workflow history should default to Last month");
     v.world.dispatch("aw-docs");
     RepoTown.advanceTime("town", { game: 12 });
     const count = () => dialog.querySelector("[data-panel=aic-summary] tbody td")?.textContent;
@@ -45,6 +47,7 @@ cityTest("workflow dashboard buttons follow the selection and open to that workf
     if (dialog.hasAttribute("open") || el.querySelector(agent)) throw new Error("Agentic dashboard remained mounted for Actions");
     (await nodes("[data-dashboard][data-context=run]")).click();
     await nodes("dialog.ccity-dashboard[open] [data-panel=minutes] svg[role=img]");
+    if (range() !== "Last month") throw new Error("Actions history should default to Last month");
     v.select(null);
     if (dialog.hasAttribute("open") || el.querySelector("[data-dashboard][data-context]")) throw new Error("Context survived deselection");
   });

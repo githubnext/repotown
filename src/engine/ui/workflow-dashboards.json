@@ -9,7 +9,7 @@
         "apiVersion": "repotown.dev/v1alpha2",
         "context": "run",
         "title": "Actions history",
-        "duration": "5m",
+        "duration": "30d",
         "panels": [
           {
             "id": "success", "title": "Job success rate", "type": "timeseries",
@@ -33,7 +33,7 @@
         "apiVersion": "repotown.dev/v1alpha2",
         "context": "agent",
         "title": "Agentic workflow history",
-        "duration": "5m",
+        "duration": "30d",
         "panels": [
           {
             "id": "success", "title": "Run success rate", "type": "timeseries",

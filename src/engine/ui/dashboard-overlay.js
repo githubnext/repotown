@@ -1,6 +1,6 @@
 import { projectBoard } from "./project.js";
 
-const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"]];
+const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"], [2592000, "Last month"]];
 
 // Dashboards and projects share one non-modal dock. Dashboard snapshots come
 // from the worker; project cards track the viewer's editable model.

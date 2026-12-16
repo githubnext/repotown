@@ -348,8 +348,8 @@ as tooltips. The title is a disclosure toggle, like the minimap's, that
 collapses the dashboard to its title and expands it again. Each dashboard has a
 named HUD toggle on its `dock` side (`"left"` or `"right"`, the default).
 Select another toggle to switch dashboards, or use the active toggle or Escape
-to close it. The time-range slider steps through 5 minutes, 1 hour, 6 hours
-and 1 day of simulation time, plus the current range if it differs from those
+to close it. The time-range slider steps through 5 minutes, 1 hour, 6 hours,
+1 day and 30 days (Last month) of simulation time, plus the current range if it differs from those
 presets. Fixed-axis dashboards do not show the slider. Keep dashboards to a few stats, short
 charts and small tables.
 
@@ -364,7 +364,7 @@ panel. This parameter is bound by the worker, not an editable variable or
 a URL parameter. Other dashboards still appear regardless of selection.
 
 The built-in [workflow dashboards](../../../src/engine/ui/workflow-dashboards.json)
-use `workflow_runs`, a read-only table with the latest 512 completed
+default to the last 30 simulation days. They use `workflow_runs`, a read-only table with the latest 512 completed
 simulated runs across the current town session. Queries can read `id` (run
 sequence), `workflow` (building id), `kind` (`run` or `agent`), `time`
 (completion in simulation seconds), `conclusion`, `successRate` (percentage),
