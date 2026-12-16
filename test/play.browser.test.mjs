@@ -769,6 +769,7 @@ cityTest("guided levels show Mac key names and accept Option+K even when it prod
   assert.equal(result.title, "Actions and saved searches (Option+K)");
   assert.equal(result.browsing, true);
   await navigate("?practice&level=poem-generator&cityTime");
+  await evaluate(toggleKeyboardHints);
   await evaluate(installLessonControls);
   assert.match(await evaluate(async ({ town, RepoTown, document, lessonControls: { fileTask, click } }) => {
     await town.viewer.ui.ready;
@@ -1014,7 +1015,10 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   const mac = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || ""));
   assert.match(await command("help   "), new RegExp(`<Clover> .*octo/demo.*\\n.*Tab.*${mac ? "Return" : "Enter"}`));
   assert.deepEqual(await composer(), { focused: true, value: "" });
-  assert.match(await command("skills"), /Built-in Copilot SDK commands: \/review \/plan\nAdditional local skills: \/research \/triage/);
+  const skills = (await command("skills")).split("\n");
+  assert.ok(skills.includes("Built-in Copilot SDK commands: /review /plan"));
+  const localSkills = skills.find(line => line.startsWith("Additional local skills: "))?.split(" ") ?? [];
+  assert.ok(localSkills.includes("/research") && localSkills.includes("/triage"));
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("Escape", "Escape", 27);
   await key("/", "Slash", 191, "/");
@@ -2558,24 +2562,25 @@ cityTest("hiding issue labels persists across lessons without clearing labels on
   assert.equal(await evaluate(({ document }) => document.querySelector('.ccity-is [aria-label="Labels"] [aria-pressed=true]').textContent), "bug");
 });
 
+function toggleKeyboardHints({ document }) {
+  document.querySelector("button.settings").click();
+  document.querySelector('#settings [data-setting="keyboardHints"] button').click();
+  document.querySelector("#settings .close").click();
+}
+
 cityTest("keyboard hints mode is off by default, persists and rewrites tutorial instructions", async ({ evaluate, navigate }) => {
   const hint = ({ town, RepoTown, document }) => {
     RepoTown.advanceTime("town", { wall: 2.1 });
     return [town.viewer.el.querySelector(".ccity-goal p").innerText,
       document.querySelector('#settings [data-setting="keyboardHints"] button')?.getAttribute("aria-pressed")];
   };
-  const toggle = ({ document }) => {
-    document.querySelector("button.settings").click();
-    document.querySelector('#settings [data-setting="keyboardHints"] button').click();
-    document.querySelector("#settings .close").click();
-  };
   await navigate("?practice&level=poem-generator&cityTime");
   assert.deepEqual(await evaluate(hint), ["Choose an outlined tile to open the issue draft.", "false"]);
-  await evaluate(toggle);
+  await evaluate(toggleKeyboardHints);
   assert.deepEqual(await evaluate(hint), ["Choose an outlined tile or press B to open the issue draft.", "true"]);
   await navigate("?practice&level=poem-generator&cityTime");
   assert.deepEqual(await evaluate(hint), ["Choose an outlined tile or press B to open the issue draft.", "true"]);
-  await evaluate(toggle);
+  await evaluate(toggleKeyboardHints);
   await navigate("?creative");
   assert.equal(await evaluate(({ document }) => document.querySelector('#settings [data-setting="keyboardHints"]')), null);
 });
