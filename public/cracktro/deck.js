@@ -304,9 +304,11 @@
     const json = (value, attrs = {}) => h("pre", { class: "rt-code", tabindex: "0", ...attrs }, jsonNodes(h, value));
     const code = (text, attrs = {}) => h("pre", { class: "rt-code", tabindex: "0", ...attrs }, text);
 
-    /** The page URL for a scenario. `config` is RepoTown's ?config= object; `level` a tutorial level id; `flags` other params. */
-    function url({ config, level, flags = [], theme, navigationButtons = false } = {}) {
+    /** The page URL for a scenario. `config` is RepoTown's ?config= object; `level` a tutorial level id; `flags` other params.
+     * `zen` watches the town read only while RepoTown's story camera follows each issue to its merge. */
+    function url({ config, level, flags = [], theme, navigationButtons = false, zen = false } = {}) {
       const q = ["practice"];
+      if (zen) q.push("zen");
       const { id } = current();
       q.push(`counters=${slideCounters[id] ?? sectionCounters[id.split("-")[0]] ?? "issues,pulls"}`);
       if (!navigationButtons) q.push("navigationButtons=0");
@@ -338,7 +340,7 @@
 
     /**
      * A real, lazily loaded RepoTown in an iframe.
-     * opts: { title, config | level | flags, variants: [{ label, config|level|flags }], minimal, slideControls, hint, delay, onPlay(playing) }
+     * opts: { title, config | level | flags, zen, variants: [{ label, config|level|flags, zen }], minimal, slideControls, hint, delay, onPlay(playing) }
      * Returns { el, enter, leave, reset, resetButton, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
@@ -431,6 +433,8 @@
         setPlaying(false);
         generation++;
         clearTimeout(timer); timer = 0;
+        // A town replaced before its first page loads has nothing to dispose; detached, leave() skips the blank page.
+        if (frame?.contentWindow?.location.href === "about:blank") frame.remove();
         controller?.leave();
         controller = frame = null;
         box.inert = false;
@@ -478,6 +482,12 @@
             Promise.resolve(v.ui?.ready).then(() => {
               if (frame !== f) return;
               const id = current().id;
+              // Zen's story camera frames the town itself.
+              if (variant.zen) {
+                box.inert = false;
+                flushWaiters();
+                return;
+              }
               if (spotlightSlides.has(id)) v.setSpotlight(true, !window.CracktroDeck.reducedMotion());
               if ((quiet || id === "world-signals" || id === "world-links" && index === 0)
                 && visible() && v.el.clientWidth > 1 && v.el.clientHeight > 1) fitTown(v, id);
