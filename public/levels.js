@@ -24,13 +24,6 @@ import catalog from "./engine/modules/levels.contributes.json" with { type: "jso
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
 const mona = catalog.guide;
-export function campaignHud(goal) {
-  const hud = structuredClone(catalog.hud);
-  for (const { widget } of hud.contributes) {
-    if (widget.type === "goal") Object.assign(widget, { label: goal });
-  }
-  return hud;
-}
 
 const sources = new Map(Object.entries(catalog.sources).map(([name, lines]) => [name, lines.join("\n")]));
 function source(name) {
@@ -165,7 +158,7 @@ export function playLevel(level, world, refresh, options = {}) {
     if (step() === "play-pages" && id === pages.id) refresh();
   });
   function action() {
-    if (index < 0) return { label: "Meet Mona" };
+    if (index < 0) return { label: "Meet Mona", mona: { say: "Hi, I'm Mona! I'm on my way to Town Hall…" } };
     if (!step()) return null;
     if (step() === "tile" || step() === "task") {
       const item = world.model.byId.get(issue);
@@ -179,13 +172,15 @@ export function playLevel(level, world, refresh, options = {}) {
         label: step() === "tile" ? "Choose a tile" : "Assign work to Copilot",
         title: item?.label ?? level.goal, text: level.brief, hint: item ? edit : draft,
         directions: `Under Assignee, choose Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
+        ...(step() === "task" && !item && { mona: { say: "Great spot! Under Assignee, choose Copilot, then choose File issue." } }),
       };
     }
-    if (!pull) return { label: "Copilot is working…" };
+    if (!pull) return { label: "Copilot is working…", mona: { say: "Copilot is working on your issue. I'll tell you when its pull request is ready." } };
+    // The Buildings and PRs pickers open below the top-left counters, so Mona steps aside while the player uses them.
     if (step() === "play-main") return {
       label: "Play main in Town Hall", title: level.goal, text: "Mona merged the pull request.",
       hint: `Open ${world.plan.lots.get(RepoTown.HALL).hall.name} in the center of town.`,
-      directions: "Check the merged game on main in the Simulator tab.",
+      directions: "Check the merged game on main in the Simulator tab.", mona: { at: "bottom-left" },
     };
     if (step() === "play-pages") {
       const run = world.model.byId.get(pages.id);
@@ -193,21 +188,26 @@ export function playLevel(level, world, refresh, options = {}) {
         label: "Retry Pages deployment", title: run.label, text: "The Pages workflow failed.",
         hint: press("Open the Actions factory.", `Select the Actions factory and press ${enter}.`), directions: "Choose Run workflow to try publishing again.",
       };
-      if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) return { label: "Deploying to GitHub Pages…" };
+      if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) {
+        return { label: "Deploying to GitHub Pages…", mona: { say: "The Pages workflow is deploying the game…" } };
+      }
       return {
         label: "Play on GitHub Pages", title: run.label, text: "The Pages workflow published the game.",
         hint: `Open the GitHub Pages airport, or select the Actions factory, press ${enter} and choose its deployment.`,
         directions: "Check the published game in the Simulator tab.",
       };
     }
-    if (reviewing) return { label: "Mona is merging…" };
-    if (step() === "mona-merge" && world.model.byId.get(pull).review !== "changes") return { label: "Mona is reviewing…" };
+    if (reviewing) return { label: "Mona is merging…", mona: { say: "Thanks for reviewing! I'm merging it now…" } };
+    if (step() === "mona-merge" && world.model.byId.get(pull).review !== "changes") {
+      return { label: "Mona is reviewing…", mona: { say: "Copilot's pull request is ready. I'm reviewing it now…" } };
+    }
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
       criteria: level.reviewCriteria,
       hint: press("Open the PR building beside the issue plot.",
         `Open the PR building beside the issue plot, or choose it from PRs and press ${enter} if needed.`),
       directions: `${level.townbyte ? "Try Simulator and inspect Files. " : ""}Choose Review changes. If the change meets the goal, select Approve, then Submit review. Mona will merge it.`,
+      mona: { at: "bottom-left" },
     };
   }
   return {
