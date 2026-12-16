@@ -20,6 +20,13 @@ const sdkCommands = new Map([
   ["review", "Review the requested pull request or commit yourself using GitHub reads. Report concrete regressions and missing tests with links. Ask for a target if unclear."],
   ["plan", "If the request is within Clover's scope, propose a focused implementation plan with verification steps using repotown-create_agent_session. Leave approval to the player. Do not start work."],
 ]);
+const sdkDescriptions = {
+  research: "Investigate a GitHub question and cite the evidence.",
+  review: "Review a pull request or commit for regressions and missing tests.",
+  plan: "Propose an implementation plan for an agent session.",
+};
+// Only the frontmatter description is surfaced; the skill body stays on the server.
+export const skillDescription = text => /^---\r?\n(?:(?!---).*\r?\n)*?description:[ \t]*(.+?)[ \t]*\r?\n(?:.*\r?\n)*?---/.exec(text)?.[1].replace(/^(["'])(.*)\1$/, "$2") ?? "";
 const enabledSdkCommand = (name, research) => name === "research" && !research ? undefined : sdkCommands.get(name);
 const chatCommands = new Set(["help", "controls", "skills"]);
 const slashCommand = /^\/(\S+)\s*(.*)$/s;
@@ -410,6 +417,8 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
   const token = randomUUID();
   const commands = chatOnly ? [] : [...sdkCommands.keys()].filter(name => enabledSdkCommand(name, research));
   const skills = chatOnly ? new Map() : await cloverSkills(cwd);
+  const descriptions = Object.fromEntries([...[...skills].map(([name, text]) => [name, skillDescription(text)]),
+    ...commands.map(name => [name, sdkDescriptions[name]])].filter(([, text]) => text));
   const sources = chatOnly || multiplayer || env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1" ? {} : await cloverSources(cwd);
   const promptContributions = await loadCloverPromptContributions(cwd);
   const chats = new Map();
@@ -431,7 +440,7 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
       const reply = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
       const denied = localAccessError(req, token);
       if (denied) return reply(denied.status, { error: denied.error });
-      if (req.method === "GET") return reply(200, { repo, skills: [...skills.keys()].sort(), commands, ...(chatOnly && { chatOnly }) });
+      if (req.method === "GET") return reply(200, { repo, skills: [...skills.keys()].sort(), commands, descriptions, ...(chatOnly && { chatOnly }) });
       if (req.method !== "POST") return reply(405, { error: "GET or POST required" });
       const body = await readBody(req, 2 * 1024 * 1024);
       if (body?.extensions != null) {

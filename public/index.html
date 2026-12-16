@@ -150,6 +150,13 @@
   .clover-suggestions:not(:empty) { display:flex; flex-wrap:wrap; gap:4px; overflow:auto; width:fit-content; max-width:100%; max-height:25dvh; margin:4px 0; border-radius:8px }
   main .clover-console button { font:inherit; border-radius:6px; white-space:nowrap }
   main .clover-suggestions button { max-width:100%; white-space:normal; overflow-wrap:anywhere }
+  .clover-commands:not([hidden]) { display:flex; flex-direction:column; max-height:min(40dvh,330px); overflow:auto; overscroll-behavior:contain; margin-top:6px; padding:6px; border:1px solid var(--_cc-line); border-radius:12px; background:var(--_cc-bg); box-shadow:0 8px 24px #0006; font:13px/1.45 var(--sans,system-ui,sans-serif) }
+  .clover-commands [role=option] { display:flex; flex:none; align-items:baseline; gap:10px; padding:4px 10px; border-radius:6px; white-space:nowrap; cursor:pointer }
+  .clover-commands [aria-selected=true] { background:color-mix(in srgb,var(--_cc-fg) 9%,transparent); box-shadow:inset 3px 0 var(--_cc-accent) }
+  .clover-commands :is(strong,span) { min-width:0; overflow:hidden; text-overflow:ellipsis }
+  .clover-commands strong { flex:0 1 auto; font-weight:600 }
+  .clover-commands span { flex:1 1 0; color:var(--_cc-muted) }
+  .clover-commands small { flex:none; margin-left:auto; color:var(--_cc-muted); font-size:inherit }
   main .clover-log button.clover-ref { padding:0; border:0; background:transparent; color:inherit; text-decoration:underline; cursor:pointer }
   .clover-line { --clover-accent:color-mix(in srgb,var(--_cc-accent) 78%,var(--_cc-bg)); display:flex; align-items:center; gap:6px; margin-top:6px; padding:5px 8px; border:1px solid var(--_cc-line); border-radius:14px; background:var(--_cc-bg); box-shadow:0 2px 6px #0003; font:14px/1.5 var(--sans,system-ui,sans-serif) }
   .clover-line:focus-within { border-color:var(--clover-accent) }
