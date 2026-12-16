@@ -6,6 +6,7 @@ import { isEpic, planningBlocker } from "./planning.js";
 import { agentJob, coding, inCoding, localMinutes } from "./coding.js";
 import { checksAllowMerge } from "../actions.js";
 import { observeDecision, compareUtility, QUANTUM } from "./decision.js";
+import { requestFor, response, sufficient, taskKey } from "./flow.js";
 
 export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" : action === "review" || action === "repair" ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
@@ -67,8 +68,9 @@ export function repairFacts(ctx, d, p, busy = assigned(ctx, d.id), agents = sess
   const sameRepo = busy && (ctx.model.byId.get(busy.target)?.repo || ctx.model.name) === (e.repo || ctx.model.name);
   const related = !!busy && (p.id === busy.target || !!e.closes && e.closes === busy.target ||
     sameRepo && busy.domain === p.domain && !!regions?.some(r => p.regions.includes(r)));
-  const currentCodingFlow = !!busy?.flow && coding(busy.action);
-  const currentReviewFlow = !!busy?.flow && busy.action === "review";
+  const focused = !!busy?.task && sufficient(ctx, busy);
+  const currentCodingFlow = focused && coding(busy.action);
+  const currentReviewFlow = focused && busy.action === "review";
   const familiarity = Math.max(d.familiarity, own ? 100 : briefed(ctx, d, p) ? 75 : 0);
   const active = p.repair?.activeMinutes ?? 0;
   const budgetExceeded = active >= config.budgetMinutes, iterationExceeded = p.revision >= config.iterationBudget;
@@ -186,11 +188,13 @@ function price(ctx, d, binding, rule, p, preference, plan) {
     urgency: triage ? 0 : URGENCY[p.priority],
     risk: review ? -d.riskAversion * (size - 1 + (p.conflicts ? 2 : 0)) : 0,
     switching: plan?.preempt || agent && assigned(ctx, d.id) ? -d.switchCost : 0,
+    ...(review && e.reviewers?.includes(ctx.model.byId.get(d.id)?.avatar) && { requested: 5 }),
     ...(strategy === "refactor" && { maintenance: Math.max(-5, Math.min(10, Math.round(e.debtMetrics.benefit / 10))) }),
   };
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
     ...plan,
+    focus: rule.action.focus, assignment: rule.action.assignment, request: null,
     ...(action === "chat" && { template: rule.action.template }),
     when: rule.when && { ...rule.when, counts: rule.counts.map(set => set.size) },
     score: numerator / expectedMinutes100, opened: triage ? p.alert.since : p.opened, key, model, size };
@@ -249,13 +253,17 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const person = developer(ctx.config, id), candidates = [], reasons = [];
     const busy = assigned(ctx, id), agents = sessions(ctx, id), count = agents.length;
     const blocked = canAct(person) || (agents.some(job => !suspended(job)) ? "Steering an agent" : null);
+    const parked = [...ctx.jobs.values()].some(j => j.owner === id && j.parked);
     const interruptible = (busy?.action === "code" || busy?.action === "review") && !busy.returning &&
-      busy.phase !== "traveling" && !blocked && ![...ctx.jobs.values()].some(j => j.owner === id && j.parked);
-    const actionable = offer => !busy || agentJob(offer) || offer.preempt;
+      busy.phase !== "traveling" && !blocked && !parked;
+    const actionable = offer => !busy || agentJob(offer) || offer.request;
     // Only diagnostics need the losing offers of a resident who cannot claim anything.
-    if (claimsOnly && (blocked || busy && !interruptible && (!ctx.canDelegate || count >= person.sessionLimit)))
+    const canSwitch = busy && coding(busy.action) && inCoding(busy) && !parked && !busy.returning && ctx.minds.get(id)?.task === busy.task;
+    if (claimsOnly && (blocked || busy && !canSwitch && !interruptible && (!ctx.canDelegate || count >= person.sessionLimit)))
       return { id, todo: [], pick: null, reasons, reason: blocked || "Busy" };
+    const deferred = new Map();
     const ci = awaitingCI(ctx, id) ?? null;
+    const load = count + Number(!!busy) + Number(!!ci) + Number(parked);
     const heard = new Map(rememberedClaims(ctx, id, occupied).map(c => [c.target, c.owner]));
     const preference = localChecks(ctx.config, person);
     const observations = new Map();
@@ -270,13 +278,13 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
       if (!binding) continue;
       for (const rule of book.rules) {
         const action = rule.action.id;
-        // A busy developer can only start a session or interrupt for a repair.
+        // A busy developer can start a session or interrupt for a review or repair.
         // Don't price the entire issue backlog on every focus transition.
         if (claimsOnly && busy) {
           const session = action === "delegate" || rule.action.policy === "agent";
           const interrupt = action === "repair" && interruptible &&
             (!rule.action.policy || rule.action.policy === "adaptive" || rule.action.policy === "immediate");
-          if (!interrupt && !(session && ctx.canDelegate && count < person.sessionLimit)) continue;
+          if (!interrupt && !(canSwitch && action === "review") && !(session && ctx.canDelegate && count < person.sessionLimit)) continue;
         }
         if (isMeeting(rule.action.id)) {
           reject(rule, `Scheduled ${rule.action.meeting.mandatory !== false ? "mandatory" : "optional"} ${rule.action.id}`);
@@ -300,6 +308,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           }
           if (!reason && ctx.cooldowns.size && ctx.cooldowns.get(cooldownKey(rule.id, target)) > ctx.now) reason = "Cooling down";
           if (!reason && (action === "delegate" || rule.action.policy === "agent") && count >= person.sessionLimit) reason = "Session limit reached";
+          if (!reason && load >= ctx.config.wipLimit) reason = "Work in progress limit reached";
           let plan;
           if (!reason && (action === "repair" || rule.repair)) {
             if (!observations.has(p)) observations.set(p, repairFacts(ctx, person, p, busy, agents, ci));
@@ -314,7 +323,27 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           const offer = price(ctx, person, binding, rule, p, preference, plan);
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);
-          else candidates.push({ ...offer, cooldown: rule.cooldownMinutes });
+          else {
+            if (offer.preempt) {
+              const facts = observations.get(p);
+              offer.request = requestFor(ctx, id, "assignment", "repair", target, facts.urgent ? "urgent" : "routine",
+                Math.round(offer.expectedMinutes100 * .6));
+              if (facts.related) offer.request.relationship = "related";
+              offer.request.created = p.repair.requestedAt ?? p.opened;
+            } else if (action === "review" && (!busy || canSwitch)) {
+              const request = requestFor(ctx, id, "review", action, target, p.priority === "security" ? "urgent" : "routine",
+                Math.round(offer.expectedMinutes100 * .6));
+              request.created = p.opened;
+              const decision = response(ctx, offer.focus, request, taskKey(p, action));
+              if (decision === "defer") {
+                deferred.set(target, request);
+                reject(rule, "Review deferred by focus policy", target, 2);
+                continue;
+              }
+              offer.request = request;
+            }
+            candidates.push({ ...offer, cooldown: rule.cooldownMinutes });
+          }
         }
       }
     }
@@ -355,6 +384,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
       occupied.set(pick.seat, pick);
       available -= pick.pay;
     }
-    return { id, todo, pick, reasons, reason: pick ? null : blocked || (busy && todo.length ? "Busy" : wait.reason) };
+    const requests = !blocked && (!busy || canSwitch) ? [...deferred.values()].sort((a, b) => a.created - b.created) : null;
+    return { id, todo, pick, reasons, deferred: requests, reason: pick ? null : blocked || (busy && todo.length ? "Busy" : wait.reason) };
   });
 }

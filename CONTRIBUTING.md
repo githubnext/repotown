@@ -279,7 +279,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview CityRepair CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview CityFlow CityRepair CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

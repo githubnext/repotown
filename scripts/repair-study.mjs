@@ -33,7 +33,7 @@ const arms = {
   brief: { brief: true }, juniorReview: { reviewer: 40 }, blind: { repair: { thoroughness: 0 } },
   thorough: { repair: { thoroughness: 180 } }, tests: { ci: true },
   mixed, interrupted, oneMeeting: { ...mixed, interruptions: 1 }, deferred: { ...mixed, policy: "deferred" },
-  interruptedDeferred: { ...interrupted, policy: "deferred" }, noRecovery: { ...interrupted, recoveryMinutes: 0 },
+  interruptedDeferred: { ...interrupted, policy: "deferred" }, noCheckpoint: { ...interrupted, checkpointPercent: 0 },
   weak: { ...iteration, repair: { repairQuality: 35 } }, strong: { ...iteration, repair: { repairQuality: 95 } },
   weakLow: { ...iteration, repair: { repairQuality: 35, thoroughness: 35 } },
   strongLow: { ...iteration, repair: { repairQuality: 95, thoroughness: 35 } },
@@ -52,7 +52,7 @@ const panels = {
   F: ["mixed", "interrupted", "deferred", "interruptedDeferred"], G: ["weak", "strong", "weakLow", "strongLow"],
   H: ["clean", "debt"], I: ["mixed", "agent"], J: ["mixed", "deferred", "batched", "senior", "adaptive"],
   density: ["control", "noDefects", "dense"], sizeExponent: ["large", "flatter"], qualityExponent: ["poor", "steeper"],
-  frequency: ["oneMeeting", "interrupted"], recovery: ["interrupted", "noRecovery"], debtFactor: ["debt", "noDebtMultiplier"],
+  frequency: ["oneMeeting", "interrupted"], recovery: ["interrupted", "noCheckpoint"], debtFactor: ["debt", "noDebtMultiplier"],
   agentParameters: ["agent", "fast", "expensive", "unreliable", "partial"],
   agentFallback: ["partialLong", "fallback"],
 };
@@ -72,7 +72,7 @@ export function distribution(values) {
 
 function scenario(seed, {
   size = 100, quality = 70, skills = [65, 95], familiarity = 65, reviewer = 85, interruptions = 0,
-  repair = {}, recoveryMinutes = 10, issues = 0, history = "", ci = false, policy = "immediate", brief = false, fallback = false,
+  repair = {}, checkpointPercent = 60, issues = 0, history = "", ci = false, policy = "immediate", brief = false, fallback = false,
 }) {
   const developers = Object.fromEntries(ids.map((id, i) => [id, {
     skills: { ui: i < 2 ? skills[i] : reviewer }, familiarity: i < 2 ? familiarity : 75,
@@ -89,7 +89,7 @@ function scenario(seed, {
     runs: ci ? [{ id: "ci", status: "success" }] : [] };
   const meetings = Array.from({ length: interruptions }, (_, i) => ({ start: 600 + 105 * i, minutes: 60 / interruptions }));
   const world = RepoTown.createWorld(input, { seed, step: .25, features: { agents: true, sessions: true },
-    simulation: { developers, repair, recoveryMinutes, meetings, flakePercent: 0, weeklyCoins: 500 } });
+    simulation: { developers, repair, checkpointPercent, meetings, flakePercent: 0, weeklyCoins: 500 } });
   checkApprovals(world);
   const review = structuredClone(books.get("town.review")), fix = structuredClone(books.get("town.repair"));
   const rule = review.contributes.find(c => c.rule).rule;

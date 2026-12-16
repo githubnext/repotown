@@ -26,7 +26,7 @@ function board(...rules) {
     repair: { observedQuality: 80, activeMinutes: 0, requestedAt: 60, implementationSeconds: 3600 } };
   const ctx = {
     config: settings({ developers: { dev: { skills: { ui: 85 } } } }), model, seed: "test", now: 120, canDelegate: true,
-    jobs: new Map(), cooldowns: new Map(), items: new Map([[p.id, p]]), reports: [], payroll: { available: 20 },
+    minds: new Map(), jobs: new Map(), cooldowns: new Map(), items: new Map([[p.id, p]]), reports: [], payroll: { available: 20 },
     books: new Map([["feedback", { enabled: true, developers: [{ id: "dev" }], ...materialize(definePlaybook(book(...rules)), model) }]]),
   };
   const pick = () => decide(ctx, ["dev"], () => null, { claimsOnly: true })[0].pick;
@@ -67,7 +67,7 @@ test("one materialized rule rechecks observed facts per decision, without sampli
 
 test("adaptive preemption needs urgency or shared work; immediate can outrank a deferred same-seat rule only while busy", () => {
   const { ctx, p, pick } = board(rule());
-  const busy = { owner: "dev", target: "other", action: "code", domain: "ui", regions: ["menu"], phase: "edit", flow: true };
+  const busy = { owner: "dev", target: "other", action: "code", domain: "ui", regions: ["menu"], phase: "edit", task: "active" };
   ctx.jobs.set("issue:other", busy);
   assert.ok(!pick());
   busy.regions.push("panel");
@@ -79,6 +79,7 @@ test("adaptive preemption needs urgency or shared work; immediate can outrank a 
   assert.equal(same.pick().policy, "deferred");
   busy.action = "review";
   busy.phase = "working";
+  same.ctx.minds.set("dev", { task: busy.task, state: "inFlow", level: 1 });
   same.ctx.jobs.set("pull:other", busy);
   assert.equal(same.pick().policy, "immediate");
   busy.regions.push("panel");
@@ -97,12 +98,13 @@ test("adaptive preemption needs urgency or shared work; immediate can outrank a 
 
 test("flow predicates distinguish related coding from an unrelated current task", () => {
   const { ctx, pick } = board(rule("immediate", { codingFlow: true, currentCodingFlow: true }));
-  const busy = { owner: "dev", target: "other", action: "code", domain: "ui", regions: ["menu"], phase: "edit", flow: true };
+  const busy = { owner: "dev", target: "other", action: "code", domain: "ui", regions: ["menu"], phase: "edit", task: "active" };
+  ctx.minds.set("dev", { task: busy.task, state: "inFlow", level: 1 });
   ctx.jobs.set("issue:other", busy);
   assert.ok(!pick());
   busy.target = "source";
   assert.equal(pick().preempt, true);
-  busy.flow = false;
+  ctx.minds.get("dev").task = "unrelated";
   assert.ok(!pick());
 });
 

@@ -13,7 +13,7 @@ const defaults = {
   intervention: true, criticalFreeze: true, budgetFreeze: false, stableSteps: 4,
   rollback: true, allowFix: true, emergencyFirst: true, nightPaging: true,
   fatigueCost: .04, restRate: .08, wakeCost: .22, monitoring: .1, switchHours: .5,
-  order: [],
+  order: [], randomResponder: false,
 };
 const bounds = {
   baseline: 1, decayHours: 168, recovery: 10, mitigation: 10, burn: 1000, latency: 60000,

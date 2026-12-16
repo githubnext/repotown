@@ -345,8 +345,9 @@ function createRunner(host) {
     owned.set(id, { kind, raw: JSON.parse(JSON.stringify(state[LISTS[kind]].find(x => x.id === id))) });
   }
   // A resumed playbook must issue the same next PR id and cannot bypass a factory's pending adoption.
+  let timelineOffset = 0;
   function saveWork() {
-    return { serial, active: [...active.values()], pulls: [...owned].filter(([, o]) => o.kind === "pull").map(([id]) => id), adoptions: economy.saveAdoptions() };
+    return { serial, timeline: timelineOffset + host.frame, active: [...active.values()], pulls: [...owned].filter(([, o]) => o.kind === "pull").map(([id]) => id), adoptions: economy.saveAdoptions() };
   }
   function resumeWork(saved) {
     if (!Number.isSafeInteger(saved?.serial) || saved.serial < 0 || !Array.isArray(saved.active) || saved.active.length > MAX_CREATED ||
@@ -354,6 +355,8 @@ function createRunner(host) {
         !Array.isArray(saved.pulls) || !Array.isArray(saved.adoptions) ||
         saved.pulls.length > MAX_ENTITIES || saved.adoptions.length > MAX_CREATED) fail("Invalid saved work");
     serial = saved.serial;
+    if (saved.timeline != null && (!Number.isSafeInteger(saved.timeline) || saved.timeline < 0)) fail("Invalid saved timeline");
+    timelineOffset = saved.timeline ?? 0;
     active.clear();
     for (const o of saved.active) track(o.id, o.queue);
     const state = toState(host.model, false);
@@ -1145,7 +1148,7 @@ function createRunner(host) {
     return true;
   }
   function recordActivity(row, summary, body = "") {
-    const seconds = Math.floor(host.time);
+    const seconds = Math.floor((timelineOffset + host.frame) * host.step);
     const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     row.timeline = [...(row.timeline || []), { time, text: summary, ...(body ? { body } : {}) }].slice(-MAX_TIMELINE);
   }

@@ -16,7 +16,8 @@ import { defineQuality } from "./quality.js";
 import { defineDebt, withDebt } from "./debt.js";
 import { createPlaybooks } from "./playbooks/simulation.js";
 import { STUDY } from "./playbooks/decision.js";
-import { HOUR, settings } from "./playbooks/settings.js";
+import { domainOf, headOf, HOUR, settings, sizeOf } from "./playbooks/settings.js";
+import { concentrationRate, levelAt } from "./playbooks/flow.js";
 import { defineProduction } from "./playbooks/on-call.js";
 import { productionHost } from "./production-host.js";
 
@@ -189,6 +190,12 @@ function createWorld(state, gameInput, options = {}) {
     return signal(() => job.result !== undefined, () => job.result);
   }
   function makeApi(n, r) {
+    const developer = n.script === "developer" || n.script === "reviewer";
+    const focused = (ref, action) => {
+      if (!developer) return true;
+      const f = n.memory.focus, item = resolve(ref);
+      return item && f?.target === item.id && f.action === action && f.head === headOf(item) && f.level >= f.threshold;
+    };
     const api = {
       self: n, world,
       get time() { return time; },
@@ -240,24 +247,42 @@ function createWorld(state, gameInput, options = {}) {
         return signal(() => time >= until - 1e-9);
       },
       // A reviewer or builder can hand off only between jobs, never in the middle of a scripted action.
-      rest(seconds) { r.resting = true; return api.wait(seconds); },
+      rest(seconds) { delete n.memory.focus; r.resting = true; return api.wait(seconds); },
+      concentrate(ref, action) {
+        const item = resolve(ref);
+        if (!item) return api.wait(0);
+        const config = game.simulation, rate = concentrationRate(config, n.id, domainOf(item), item.work?.regions?.length ?? sizeOf(item));
+        const f = n.memory.focus = { target: item.id, head: headOf(item), action, level: 0, state: "concentrating",
+          threshold: (action === "review" ? config.reviewThreshold : config.codingThreshold) / 100 };
+        let exposure = 0;
+        return signal(() => {
+          if (!resolve(ref) || headOf(resolve(ref)) !== f.head) return true;
+          exposure += dt * 24 * HOUR / DAY;
+          f.level = levelAt(0, rate * exposure);
+          if (f.level < f.threshold) return false;
+          f.state = "inFlow";
+          return true;
+        });
+      },
       until(test) {
         if (typeof test !== "function") fail("until: expects a function");
         return signal(() => !!test());
       },
       // Developer actions on pull request floors (see workflow.js): the NPC's avatar is the producer of its work.
-      ...("perform" in workflows && { perform: (action, target, intent, text) => workflows.perform(n.person, action, target, intent, text) }),
-      approve: ref => workflows.review(idOf(ref), "approved", n.person.label),
-      requestChanges: ref => workflows.review(idOf(ref), "changes", n.person.label),
-      repair: ref => workflows.repair(idOf(ref), n.person.avatar, n.person.label),
-      revise: ref => workflows.revise(idOf(ref), n.person.avatar, n.person.label),
+      ...("perform" in workflows && { perform: (action, target, intent, text) =>
+        (!["code", "review", "repair"].includes(action) || focused(action === "code" ? intent?.closes : target, action)) &&
+          workflows.perform(n.person, action, target, intent, text) }),
+      approve: ref => focused(ref, "review") && workflows.review(idOf(ref), "approved", n.person.label),
+      requestChanges: ref => focused(ref, "review") && workflows.review(idOf(ref), "changes", n.person.label),
+      repair: ref => focused(ref, "repair") && workflows.repair(idOf(ref), n.person.avatar, n.person.label),
+      revise: ref => focused(ref, "repair") && workflows.revise(idOf(ref), n.person.avatar, n.person.label),
       merge: ref => workflows.merge(idOf(ref), n.person.label),
       upgrade: ref => workflows.upgrade(idOf(ref), n.person.label),
       markReady: (ref, body) => workflows.markReady(idOf(ref), n.person.label, body),
       build: ref => workflows.build(idOf(ref), n.person.avatar, n.person.label),
       // Coding agents (see the coder script): open a draft pull request that closes an issue, and leave the city.
-      code: (ref, body, baseFiles) => workflows.code(idOf(ref), n.person.avatar, n.person.label, null, body, baseFiles),
-      edit: (ref, files) => workflows.editPull(idOf(ref), files, n.person.label),
+      code: (ref, body, baseFiles) => focused(ref, "code") && workflows.code(idOf(ref), n.person.avatar, n.person.label, null, body, baseFiles),
+      edit: (ref, files) => focused(ref, "code") && workflows.editPull(idOf(ref), files, n.person.label),
       leave: () => workflows.leave(n.id),
       waitFor(type, filter) {
         if (typeof type !== "string" || !type) fail("waitFor: event type must be a non-empty string");
@@ -742,7 +767,8 @@ function createWorld(state, gameInput, options = {}) {
   };
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, random(`${game.seed ?? model.name}:aic`));
-  const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; }, update, emit, on, economy,
+  const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
+    get frame() { return frame; }, step: dt, update, emit, on, economy,
     capture: () => production?.build(model),
     deploy: (success, artifact) => production?.submit(model, success, artifact),
     permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
@@ -779,6 +805,8 @@ function createWorld(state, gameInput, options = {}) {
       game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
       roster, capacity: id => production?.capacity(id) ?? 1,
+      incident: id => production?.state?.owner === id && production.state.engineers.find(e => e.id === id)?.activity === "responding" ?
+        production.state.incident?.id : null,
       ensureMeetingRoom() {
         if (meets) return;
         meets = true;
@@ -833,6 +861,7 @@ function createWorld(state, gameInput, options = {}) {
       }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);
+    on("comment:added", playbooks.comment);
   }
   return world;
 }

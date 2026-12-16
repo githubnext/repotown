@@ -1,4 +1,5 @@
-import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, isMeeting, meetingDefaults, REPAIR_CONDITIONS, REPAIR_POLICIES, STRATEGIES } from "./manifest.js";
+import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, isMeeting, meetingDefaults,
+  REPAIR_CONDITIONS, REPAIR_POLICIES, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileButton, tileTips } from "./render.js";
 
@@ -9,6 +10,9 @@ function replaceOffer(rule, next) {
   delete rule.action.template;
   delete rule.action.policy;
   if (next !== "review" && next !== "repair") delete rule.repair;
+  if (!FOCUS_WORK.includes(next)) delete rule.action.focus;
+  if (next !== "assign") delete rule.action.assignment;
+  if (!["code", "delegate"].includes(next)) delete rule.action.strategy;
   if (next === "chat") rule.action.template = CHAT_DEFAULT;
   if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
   if (!rule.model) return;
@@ -210,6 +214,20 @@ export function authorTiles(h, graph, change, report) {
         v => { action.policy = v; }, v => specs.get(v).label))), h("p", {}, specs.get(policy).help));
     }
     if (action.id === "repair" || action.id === "review") repairConditions(card, id, rule);
+    if (action.id === "assign") card.append(line("Prefer", menu(`${id} assignment`, ["load", "available"],
+      action.assignment ?? "load", v => { action.assignment = v; }, v => v === "load" ? "Least assigned" : "Interruptible developers")));
+    if (FOCUS_WORK.includes(action.id)) {
+      const rows = action.focus ?? [];
+      card.append(h("div", { class: "ccity-program" }, h("strong", {}, "Focus policy"),
+        rows.map((row, i) => line("If",
+          tile("focusTest", menu(`${id} focus condition ${i + 1}`, FOCUS_TESTS, row.when, v => { row.when = v; })),
+          tile("focusAction", menu(`${id} focus decision ${i + 1}`, FOCUS_ACTIONS, row.do, v => { row.do = v; })),
+          button(`Remove ${id} focus decision ${i + 1}`, "Remove", () => { rows.splice(i, 1); change("focus"); }))),
+        button(`Add ${id} focus decision`, "+ Focus decision", () => {
+          action.focus = [...rows, { when: "always", do: "accept" }];
+          change(`${id} focus condition ${rows.length + 1}`);
+        }, rows.length >= 12)));
+    }
     if (action.id === "chat") card.append(line(h("label", {}, "Message template",
       menu(`${id} template`, Object.keys(CHAT_TEMPLATES), action.template, v => { action.template = v; }, v => CHAT_TEMPLATES[v]))));
     if (isMeeting(action.id)) {

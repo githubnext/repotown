@@ -42,6 +42,7 @@ const reviewer = {
       const pr = api.pick(api.find({ kind: "pull", state: "open" }));
       if (pr) {
         yield api.walkTo(pr.id);
+        yield api.concentrate(pr.id, "review");
         const now = api.get(pr.id);
         if (now?.checks === "failure" && now.requireCI !== false) api.say("Checks are red");
         else if (now?.state === "open" && (now.review === "approved" || api.approve(now.id))) api.say("LGTM");
@@ -105,10 +106,12 @@ function* developer(npc, api) {
     const e = api.get(job.pr.id);
     if (!e) continue;
     if (job.act === "review" && e.stack?.blocked && e.review !== "approved") {
+      yield api.concentrate(e.id, "review");
       if (e.health != null && e.health < SHODDY && api.requestChanges(e.id)) {
         api.say("Needs work");
         yield 1.5;
-        api.repair(e.id);
+        yield api.concentrate(e.id, "repair");
+        if (api.repair(e.id)) yield api.concentrate(e.id, "review");
       }
       const pr = api.get(e.id);
       if (pr && (pr.health == null || pr.health >= SHODDY) && api.approve(e.id)) api.say("Approved");
@@ -118,8 +121,9 @@ function* developer(npc, api) {
       const pr = api.build(e.id);
       if (pr) {
         api.say("New floor");
-        npc.memory.phase = "edit";
         npc.memory.editing = pr;
+        yield api.concentrate(pr, "code");
+        npc.memory.phase = "edit";
         yield 1;
         if (api.get(pr)?.state === "draft") api.edit(pr);
         delete npc.memory.editing;

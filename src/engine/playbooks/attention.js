@@ -1,4 +1,4 @@
-import { clamp } from "../util.js";
+import { accept, accumulate, cognitive, focusDeadline, prepare, requestFor, sufficient, taskKey } from "./flow.js";
 import { failedStep } from "../actions.js";
 import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
 import { quoteDebt } from "../debt.js";
@@ -11,11 +11,9 @@ import { machine } from "./statebyte.js";
 import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 
-const WINDOW = 30 * 60, TTL = 5 * 60;
+const TTL = 5 * 60;
 const personal = machine(developerTask), session = machine(agentSession);
 const taskOf = job => agentJob(job) ? session : personal;
-const gated = job => job.action === "repair" || job.action === "review";
-const focusWindow = (ctx, job) => gated(job) && !ctx.config.focusPercent ? 60 : WINDOW;
 export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY < 17 * HOUR;
 export const meeting = (ctx, id) => ctx.meeting?.people.includes(id);
 export const buildBand = minutes => minutes < 5 ? "fast" : minutes > 10 ? "slow" : "standard";
@@ -32,20 +30,18 @@ export function scheduledMeetings(ctx, eligibleOnly = true) {
 export function calendarDeadline(ctx) {
   const midnight = ctx.now - ctx.now % DAY;
   let next = midnight + DAY;
-  for (const offset of [9 * HOUR, 17 * HOUR, ...scheduledMeetings(ctx).map(m => 60 * m.start)]) {
+  const { reviewStart, reviewMinutes } = ctx.config;
+  for (const offset of [9 * HOUR, 17 * HOUR, reviewStart * 60, (reviewStart + reviewMinutes) * 60, ...scheduledMeetings(ctx).map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
   }
   const leave = ctx.meeting?.room?.leave;
   return Math.min(next, ctx.meeting?.end ?? Infinity, leave > ctx.now ? leave : Infinity);
 }
 
-export function interrupt(ctx, job, resume) {
-  if (!job?.units || agentJob(job) || job.action === "investigate" || (!job.streak && !job.flow)) return;
-  if (job.flow) ctx.stats.flowBreaks++;
-  job.flow = false;
-  job.streak = 0;
-  job.nextFocus = null;
-  if (resume) job.recovery = 60 * ctx.config.recoveryMinutes;
+function interrupt(ctx, id, source, activity, target, seconds = 0) {
+  const job = assigned(ctx, id);
+  if (!job?.task || job.parked || ctx.minds.get(id)?.task !== job.task) return;
+  accept(ctx, job, requestFor(ctx, id, source, activity, target, "routine", seconds));
 }
 
 export function calendar(ctx) {
@@ -69,10 +65,11 @@ export function calendar(ctx) {
     ctx.dirty = true;
   }
   if (!onDuty(now)) {
-    if (now % DAY === 17 * HOUR) for (const job of ctx.jobs.values()) interrupt(ctx, job, false);
+    if (now % DAY === 17 * HOUR) for (const id of ctx.held) interrupt(ctx, id, "shift", "off duty", "shift");
     return;
   }
-  if (now % DAY === 9 * HOUR) ctx.dirty = true;
+  if (now % DAY === 9 * HOUR || now % DAY === config.reviewStart * 60 ||
+      now % DAY === (config.reviewStart + config.reviewMinutes) * 60) ctx.dirty = true;
   const scheduled = scheduledMeetings(ctx).find(m => now % DAY >= 60 * m.start && now % DAY < 60 * (m.start + m.minutes));
   if (!scheduled || ctx.meeting) return;
   const attends = id => (!scheduled.teams || scheduled.teams.includes(developer(config, id).team)) &&
@@ -80,7 +77,7 @@ export function calendar(ctx) {
   const roster = ctx.roster();
   const people = roster.filter(id => attends(id) && ctx.capacity(id) &&
     (scheduled.mandatory !== false || !attention(ctx, id)));
-  for (const id of people) interrupt(ctx, assigned(ctx, id), true);
+  for (const id of people) interrupt(ctx, id, "meeting", scheduled.action, scheduled.id, scheduled.minutes * 60);
   const reports = [];
   for (const p of ctx.items.values()) {
     if (p.kind !== "pull" || ((p.author || p.sponsor) && !people.includes(p.author || p.sponsor))) continue;
@@ -161,12 +158,11 @@ export function assignment(ctx, offer) {
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: task.start, ready: ctx.now, productiveSeconds: 0,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
-    effort, after: cognitive && offer.localChecks !== "test" ? ctx.config.manualMinutes * 60 : 0, recovery: 0,
+    effort, after: cognitive && offer.localChecks !== "test" ? ctx.config.manualMinutes * 60 : 0,
     localChecks: offer.localChecks,
     units: (effort + (action === "review" || action === "repair" ? item.extra : 0)) * 100,
-    flow: false, streak: 0, opportunity: 0,
-    entry: !ctx.config.focusPercent ? 0 : clamp(ctx.config.focusPercent + (action === "code" || person.affinity[item.domain] > 0 ? 15 : 0)
-      - (size === 4 || item.conflicts ? 15 : 0), 0, 100),
+    ...(offer.focus && { focus: offer.focus }), ...(offer.assignment && { assignment: offer.assignment }),
+    ...(!agent && (coding(action) || action === "review") && { task: taskKey(item, action) }),
     outcome: cognitive ? null : sample(model.outcome, ...samples, "outcome"),
     ...task.initial,
   };
@@ -182,7 +178,7 @@ export function assignment(ctx, offer) {
     job.patchLines = job.findingIndexes.reduce((n, index) => n + item.bugs[index].components.length, 0);
   }
   if (agent) {
-    interrupt(ctx, assigned(ctx, owner), true);
+    interrupt(ctx, owner, "voluntary", "delegate", target, steering.brief * 60);
     job.clarify = !job.assisted && draw(100, ...samples, "clarify") < steering.clarify;
   } else if (action === "chat") job.template = offer.template;
   else if (action === "code") plan(ctx, job);
@@ -268,7 +264,8 @@ function agentPhase(ctx, job) {
     const profile = STEERING[developer(ctx.config, job.owner).proficiency];
     if (job.phase === "ask") job.response = { phase: personal.start };
     else job.left = profile[job.phase] * 60;
-    interrupt(ctx, assigned(ctx, job.owner), true);
+    interrupt(ctx, job.owner, job.phase === "ask" ? "question" : "agent", job.phase, job.target,
+      (job.phase === "ask" ? profile.answering : profile[job.phase]) * 60);
   }
   ctx.dirty = true;
 }
@@ -279,8 +276,8 @@ export const travelLeft = job => job?.returning || (job && humanPhase(job) === "
 
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
-  if (job.parked || job.returning || job.left || job.recovery || (job.phase === "ci" && job.ci.due > ctx.now)) return;
-  if (!suspended(job) && !host.capacity(job.owner)) return;
+  if (job.parked || job.returning || job.left || (job.phase === "ci" && job.ci.due > ctx.now)) return;
+  if (!suspended(job) && (!host.capacity(job.owner) || ctx.minds.get(job.owner)?.until > ctx.now)) return;
   const task = job.response ?? job;
   if (task.phase === "preparing") {
     if (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job) return;
@@ -305,21 +302,9 @@ export function transition(ctx, job, host) {
     if (job.assisted && job.phase === "edit" && job.units) return;
     return agentPhase(ctx, job);
   }
+  if (cognitive(job) && !sufficient(ctx, job)) return;
   if (job.phase === "working" || job.phase === "edit") {
-    if (job.units > 0) {
-      const window = focusWindow(ctx, job);
-      if (job.action !== "investigate" && !job.flow && job.streak >= (job.nextFocus ?? window)) {
-        job.flow = gated(job) && !ctx.config.focusPercent ||
-          draw(100, ...job.key, "flow", job.opportunity++) < (gated(job) ? Math.max(1, job.entry) : job.entry);
-        if (job.flow && ctx.observesFlow) ctx.dirty = true;
-        job.nextFocus = job.streak + window;
-      }
-      return;
-    }
-    if (job.flow && ctx.observesFlow) ctx.dirty = true;
-    job.flow = false;
-    job.streak = 0;
-    job.nextFocus = null;
+    if (job.units > 0) return;
     if (job.phase === "working") {
       advanceTask(job, "done");
       job.left = job.after;
@@ -330,40 +315,52 @@ export function transition(ctx, job, host) {
   return advanceTask(job, "done");
 }
 
-function workRate(ctx, job) {
-  if (job.assisted) return Math.max(1, Math.round(job.speed));
-  if (gated(job) && !job.flow) return 0;
-  const rate = job.flow && ctx.config.focusPercent ? ctx.config.flowPercent : 100;
-  return Math.max(1, Math.round(rate * ctx.capacity(job.owner) * (job.speed ?? 100) / 100));
+const workRate = (ctx, job) => Math.max(1, Math.round((job.speed ?? 100) * (job.assisted ? 1 : ctx.capacity(job.owner))));
+
+function accountDuty(ctx, dt) {
+  if (!onDuty(ctx.now)) return;
+  for (const id of ctx.held) {
+    const m = ctx.minds.get(id);
+    if (!m) continue;
+    m.totals.duty += dt;
+    if (m.until > ctx.now || !ctx.capacity(id) || meeting(ctx, id) || ctx.waiting.has(id)) m.totals.blocked += dt;
+  }
+}
+
+export function idle(ctx, end) {
+  accountDuty(ctx, end - ctx.now);
+  ctx.now = end;
 }
 
 export function interval(ctx, end, host) {
   const deadline = Math.min(calendarDeadline(ctx), ctx.wake);
   let dt = Math.min(end, deadline) - ctx.now;
   if (!ctx.jobs.size && !ctx.meeting && dt > 0) {
-    ctx.now += dt;
+    idle(ctx, ctx.now + dt);
     return deadline;
   }
   const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
+  const duty = onDuty(ctx.now);
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
-    if (job.parked) continue;
     if (job.phase === "ci") { dt = Math.min(dt, job.ci.due - ctx.now); continue; }
-    if (!suspended(job) && !host.capacity(job.owner)) {
-      interrupt(ctx, job, false);
-      continue;
+    if (job.parked || !suspended(job) && (!host.capacity(job.owner) || !duty || meeting(ctx, job.owner) ||
+        ctx.minds.get(job.owner)?.until > ctx.now || attention(ctx, job.owner) !== job)) continue;
+    if (!job.returning && cognitive(job)) {
+      const m = prepare(ctx, job);
+      if (!m) { ctx.waiting.add(job.owner); continue; }
+      if (!sufficient(ctx, job)) {
+        dt = Math.min(dt, focusDeadline(ctx, job, m));
+        active.push(job);
+        continue;
+      }
     }
-    if (!suspended(job) && (!onDuty(ctx.now) || meeting(ctx, job.owner) || attention(ctx, job.owner) !== job)) continue;
     active.push(job);
-    if (job.returning || job.recovery || job.left) dt = Math.min(dt, job.returning || job.recovery || job.left);
-    else {
-      const rate = workRate(ctx, job);
-      if (rate) dt = Math.min(dt, Math.ceil(job.units / rate));
-      if (!job.flow && !job.assisted && job.action !== "investigate")
-        dt = Math.min(dt, (job.nextFocus ?? focusWindow(ctx, job)) - job.streak);
-    }
+    if (job.returning || job.left) dt = Math.min(dt, job.returning || job.left);
+    else dt = Math.min(dt, Math.ceil(job.units / workRate(ctx, job)));
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
+  accountDuty(ctx, dt);
   if (ctx.meeting) ctx.stats.meetingSeconds += dt * ctx.meeting.people.length;
   // Walks to and from the meeting room take place inside the meeting, so they never delay work.
   for (const [id, left] of Object.entries(walkers)) {
@@ -379,9 +376,8 @@ export function interval(ctx, end, host) {
       host.move(job.owner, dt, travel);
       if (job.returning) job.returning -= dt;
       else job.left -= dt;
-    } else if (job.recovery) {
+    } else if (cognitive(job) && !accumulate(ctx, job, dt)) {
       if (repair) repair.flowSeconds += dt;
-      job.recovery -= dt;
     } else if (job.left) {
       if (agentJob(job) && !suspended(job)) ctx.stats.steeringSeconds += dt;
       if (repair) {
@@ -392,17 +388,13 @@ export function interval(ctx, end, host) {
       job.left -= dt;
     } else {
       const done = Math.min(job.units, dt * workRate(ctx, job));
-      if (done) {
-        job.productiveSeconds += dt;
-        if (repair) {
-          workOnFinding(job, p, done);
-          repair[job.assisted ? "agentSeconds" : "humanSeconds"] += dt;
-          repair.activeMinutes = (repair.agentSeconds + repair.humanSeconds) / 60;
-        } else if (job.action === "review") p.repair.reviewSeconds += dt;
-      } else if (repair) repair.flowSeconds += dt;
+      job.productiveSeconds += dt;
+      if (repair) {
+        workOnFinding(job, p, done);
+        repair[job.assisted ? "agentSeconds" : "humanSeconds"] += dt;
+        repair.activeMinutes = (repair.agentSeconds + repair.humanSeconds) / 60;
+      } else if (job.action === "review") p.repair.reviewSeconds += dt;
       job.units -= done;
-      job.streak += dt;
-      if (job.flow) ctx.stats.flowSeconds += dt;
     }
   }
   ctx.now += dt;

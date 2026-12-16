@@ -42,6 +42,7 @@ of competing work and up to two work units per finding.
 
 The corresponding engine boundaries are [quality and revision](../src/engine/playbooks/quality.js),
 [selection](../src/engine/playbooks/board.js), [attention](../src/engine/playbooks/attention.js),
+[task-specific flow](../src/engine/playbooks/flow.js) (abstracted separately in [CityFlow](CityFlow.tla)),
 [finding work and consequences](../src/engine/playbooks/repairs.js) and
 [settlement](../src/engine/playbooks/simulation.js).
 

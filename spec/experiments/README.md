@@ -43,6 +43,13 @@ and any trade-off, then commit the new file. Never reuse holdout seeds to
 claim independent confirmation after tuning. Do not store player data,
 credentials, or live repository events.
 
+## Developer flow and coordination
+
+[Flow policies](2026-12-16-flow-policies.json) compares 23 arms on 16
+matched seeds. See the [model, comparisons and limitations](../developer-flow.md)
+before interpreting time in flow. Use `experiment: "flow"` to run this workload.
+Earlier experiments on the random flow bonus describe a different engine.
+
 ## Quality, debt and test failures
 
 [Quality path](2026-12-14-quality-path.json) compares eight policies on 48

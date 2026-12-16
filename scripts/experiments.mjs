@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { contrast, run, scorecard } from "./playbook-study.mjs";
+import { runFlow } from "./flow-study.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -70,7 +71,7 @@ export function saveExperiment(record) {
 
 function simulate({ policies, seeds }) {
   return map(policies, options => seeds.map(seed => {
-    const { metrics } = run(seed, options);
+    const { metrics } = options.experiment === "flow" ? runFlow(seed, options) : run(seed, options);
     // Burst experiments also emit a per-run rate; derive pooled rates from counts instead.
     if ("managedMerges" in metrics) {
       assert.equal(metrics.managedMerges, metrics.merges);

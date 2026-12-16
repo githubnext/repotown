@@ -1398,6 +1398,22 @@ test("a coding agent walks out of Town Hall, works seated on its issue and walks
   assert.deepEqual(world.errors, []);
 });
 
+test("developers leave a teammate's draft alone while its author acquires flow", () => {
+  const people = ["mona", "ducky", "tusk"].map(avatar => ({ id: avatar, avatar, script: "developer" }));
+  const world = C.createWorld({ features: [{ id: "feature" }], people },
+    { seed: 1, economy: false, simulation: { focusMinutes: 240 } });
+  const ready = [], starts = [];
+  world.on("pull:ready", ({ id }) => ready.push(world.resolve(id).size));
+  world.on("pull:built", ({ id }) => {
+    const author = world.npcs.find(n => n.memory.editing === id);
+    starts.push(author?.memory.focus?.state);
+  });
+  run(world, 40);
+  assert.ok(starts.length && starts.every(state => state === "concentrating"));
+  assert.ok(ready.length && ready.every(size => size > 0));
+  assert.deepEqual(world.errors, []);
+});
+
 test("developers leave the coding agent's draft alone through build and test", () => {
   const world = C.createWorld({ people: [{ id: "dev", avatar: "mona", script: "developer" }] }, { seed: 1, economy: false });
   const ready = [];
@@ -2111,7 +2127,7 @@ test("debug queries read a tracked world's game state as plain data and never ch
 test("repair diagnostics opt into hidden findings separately from the inspector, GHQL and map", () => {
   const world = C.createWorld({ ...C.emptyCity("sample/playbooks"), pulls: [
     { id: "p1", number: 12, size: 300, checks: "success", work: { initialQuality: 10 } },
-  ] }, { seed: "ui-repair", step: 1 / 72, simulation: { setupMinutes: 0, manualMinutes: 0, meetings: [], focusPercent: 0, flakePercent: 0 } });
+  ] }, { seed: "ui-repair", step: 1 / 72, simulation: { setupMinutes: 0, manualMinutes: 0, meetings: [], focusMinutes: 1, flakePercent: 0 } });
   const board = world.playbooks;
   board.enable(C.playbooks.find(book => book.id === "town.review"), ["mona"]);
   board.enable(C.playbooks.find(book => book.id === "town.repair"), ["ducky"]);

@@ -11,8 +11,11 @@ import { craftItem } from "../ui/craft.js";
 import { authorTiles } from "./author.js";
 
 export const DEV_STATE = {
-  concentrating: { label: "Concentrating", icon: "clock" },
-  recovering: { label: "Recovering context", icon: "clock" },
+  available: { label: "Available", icon: "clock" },
+  concentrating: { label: "Concentrating", icon: "hourglass" },
+  inFlow: { label: "In flow", icon: "zap" },
+  interrupted: { label: "Interrupted", icon: "clock" },
+  recovering: { label: "Recovering context", icon: "sync" },
   ask: { label: "Waiting for an answer", icon: "comment-discussion" },
   answering: { label: "Answering Copilot", icon: "comment-discussion" },
   think: { label: "Thinking", icon: "comment-discussion" },
@@ -478,10 +481,19 @@ export function workDetails(world, item) {
   }
   if (item.kind === "person") {
     const status = board.status(item.id);
-    if (!status) return [];
-    const { doing, paused, interrupted, awaitingCI, sessions, todo, reason, last } = status;
+    if (!status) {
+      const focus = world.npc(item.id)?.memory?.focus;
+      return focus ? [["Focus", `${phaseLabel(focus.state)} · ${Math.floor(focus.level * 100)}% on ${ref(world, focus.target)}`]] : [];
+    }
+    const { doing, paused, interrupted, awaitingCI, sessions, todo, reason, last, cognition: mind } = status;
     return [
       ["Doing", [paused, doing && `${task(doing)} (${phaseLabel(doing.phase)}${doing.flow ? ", in flow" : ""})`].filter(Boolean).join(" - ") || "Idle"],
+      ...(mind ? [["Focus", `${phaseLabel(mind.cognitiveState)} · ${Math.floor(mind.flowLevel * 100)}%` +
+        (mind.cognitiveTask ? ` on ${ref(world, mind.cognitiveTask)} · needs ${Math.round(mind.flowThreshold * 100)}%` : "")],
+      ...(mind.cognitiveState === "recovering" ? [["Context recovery", `${Math.floor(mind.recoveryProgress * 100)}%`]] : []),
+      ...(mind.pending.length ? [["Waiting requests", mind.pending.map(r => `${r.activity} ${r.target} (${r.status ?? "pending"})`).join(", ")]] : []),
+      ...(mind.history.length ? [["Focus history", mind.history.slice(-5).map(r =>
+        `${clock(r.time)} ${r.source ? `${r.source} ${r.status}` : phaseLabel(r.state)}: ${r.target}`).join("; ")]] : [])] : []),
       ...(doing?.failure ? [["Local failure", `${doing.failure.check}: ${doing.failure.path}`]] : []),
       ...(doing ? [["Playbook", `${doing.rule} \u00b7 ${doing.pay} coins \u00b7 score ${+doing.score.toFixed(2)}`]] : []),
       ["To do", todo.length ? todo.slice(0, 5).map(task).join(", ") : reason || "None"],
