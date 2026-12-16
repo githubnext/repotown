@@ -16,7 +16,8 @@ const featureGroups = [
  * @param {{ keyboardHints?: (shown: boolean) => void }} [options] Pages that phrase instructions
  *   with keyboard shortcuts pass `keyboardHints` to offer the off-by-default switch.
  */
-export function createSettings(dialog, game, apply, { keyboardHints } = {}) {
+export function createSettings(dialog, game, apply, options = {}) {
+  const { keyboardHints } = options;
   const h = elements(dialog.ownerDocument);
   let preference = "";
   try { preference = localStorage.getItem(storageKey) || ""; }

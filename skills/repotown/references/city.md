@@ -204,6 +204,45 @@ before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Zen mode
+
+Open `?zen` (or `?zen=<seed>` for another seeded random town) to watch a town
+with no HUD, editor, minimap or player. Combine `?zen` with any `config` to
+watch that town instead; its playbooks still start. Zen towns are never saved.
+Only **F** (full screen) and **Escape** respond.
+In `RepoTown.view` or `config.view`, pass `zen: true`.
+
+A story director reads world events only and never acts. Each issue, its
+pull requests and their reviews form one story. The camera follows that
+story's beats from person to person: the developer who files the issue, the
+triager, whoever assigns Copilot, Copilot's pull request, reviewers, and the
+merge. A lower-third caption names the story and the current beat. Each shot
+is held for at least 4.5 seconds. The director moves to the next beat of the
+current story when one arrives and switches stories only after 9 seconds or
+once the story ends. Interest favours recent, weighty events and stories not
+shown recently. A quiet town returns to the overview.
+
+The camera rig uses established cinematography guides:
+
+- A dead zone (6% of the frame, 15% zoom) ignores small movements.
+- Tracking uses a critically damped spring with feed-forward on the subject's
+  velocity. The correction pan is limited to the ASC 7-second rule (an object
+  crosses the frame in at least 7 seconds).
+- Walking subjects are framed with their destination so they cross a steady
+  frame.
+- Jumps between shots use van Wijk–Nuij zoom-and-pan flights (2003), timed
+  with minimum-jerk easing (Flash & Hogan 1985). Each flight lasts 1.4–4.5
+  seconds and yaw turns at no more than 20°/s.
+- Subjects stay within the 90% action-safe area.
+- With reduced motion, the camera cuts instead of flying.
+
+`viewer.director.state()` returns `{ shot, stories }`.
+`viewer.director.metrics(seconds)` measures recent footage: background flow
+and tracking flow in frame widths per second against the 1/7 limit, subject
+drift on screen, jerk, yaw rate, shot count, average and shortest shot length,
+the safe-area fraction and the mean distance from the frame centre. The debug
+`summary()` includes the current `zen` shot.
+
 ### Scan a town recipe
 
 In a source checkout with authenticated `gh`, run:
@@ -632,12 +671,21 @@ Direct scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
 Professor Tusk, the campaign's bath-toy walrus guide, takes about two seconds to walk
-out of Town Hall and gives you a challenge. His [goal card](contributes.md#show-a-goal-card) shows the current
-attempt's current phase and next action, or who is working. In review lessons,
+out of Town Hall and gives you a challenge. He talks to you from a speech
+bubble beside his face (`public/mona.js`). It shows the attempt's current
+phase, and each next action or progress update is typed in as a chat
+message on the town clock. Tap the conversation to finish his sentence. The
+bubble stays above the town and inside any open dialog, such as the pull
+request inspector, so it remains usable while you navigate. Drag Professor Tusk by his
+face or the bubble header; he snaps to the nearest corner. His face toggles
+the bubble, and after a quiet spell he collapses to just his face until he
+has something new to say. He starts top left on wide screens and bottom left
+on phones, clear of the top navigation. In review lessons,
 you approve Copilot's pull request using the visible criteria; Professor Tusk then
 merges it. In the other lessons he reviews and merges it himself.
-Select **Show instructions** or the level button for directions. Close the
-dialog with **Close** or `Esc`; it never performs the task. Choose an outlined
+Select **Show instructions** or the level button and Professor Tusk explains the step
+in more detail, including any review criteria. **Show less** returns to the
+short conversation; neither performs the task. Choose an outlined
 tile or press `B` to open the issue draft. Review or edit its description,
 choose **Copilot** under **Assignee**, then **File issue**. If you
 already filed it, select its plot and press `Enter` (`Return` on Mac) to
@@ -648,8 +696,9 @@ Nothing is sent to GitHub.
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
    check the merged paddle on `main` before unlocking Level 2.
 2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
-   Professor Tusk's merge triggers the workflow. Open the Actions factory to play
-   the published game, or choose **Run workflow** there if it fails.
+   Professor Tusk's merge triggers the workflow. Open the Pages airport, or the
+   Actions factory's **GitHub Pages** deployment link, to play the published
+   game. Choose **Run workflow** in the Actions factory if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that suggests game improvements.
 4. **Give Copilot a focused task** (`?level=agent-scope`). Add a falling
@@ -667,7 +716,7 @@ Nothing is sent to GitHub.
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
 actual changes. The lessons supply authored TownByte snapshots as the base
-and simulated pull request head. Use **Show review criteria** on Professor Tusk's card,
+and simulated pull request head. Use **Show review criteria** in Professor Tusk's bubble,
 then open the PR building or select the change from **PRs** and press `Enter`
 if needed. Try **Simulator** and inspect `main.tb` under **Files**. If the
 change meets the criteria, choose **Review changes**, **Approve**, then
@@ -693,8 +742,15 @@ live repositories and shared games do not earn progress.
 The version 1 campaign manifest in `src/engine/levels.contributes.json`
 lists `campaign.levels` contributions in display order. Each has a stable
 `id`, `point` and `level` payload. This is a standalone campaign catalog,
-not a HUD extension; only its `hud` template goes to the viewer, with the
-active goal as its label. Rebuild after editing the manifest.
+not a HUD extension; the guide's bubble belongs to the play page rather than the
+viewer. Rebuild after editing the manifest.
+Each step returned by `playLevel().action()` in `public/levels.js` may add
+`mona: { say, at }`. `say` is what the guide tells the player instead of the step's
+`hint`. `at` names the corner he moves to when the step starts: `top-left`,
+`top-right`, `bottom-left` or `bottom-right`. For example, he moves to the
+bottom left during review so the centered pull request inspector stays clear.
+He stays wherever the player drags him until a later step asks for a
+different corner. Phones keep him at the bottom.
 Each `level` has a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
@@ -1139,9 +1195,12 @@ or `https://owner.github.io/` for the owner's `owner.github.io` repository.
 Without a known site, a linked repository opens its Deployments page instead.
 
 In simulated TownByte repositories, a merge triggers configured `push`
-workflows with a `deploy-pages` step. The Actions factory and Pages airport
-open the Simulator for the last successfully published game, even while a
-replacement builds or after a failed deployment. The deployment's `run`
+workflows with a `deploy-pages` step. The Actions factory shows the latest
+run's status, each job and a log written from its steps, plus a link to the
+Pages deployment. The Pages airport opens the Simulator for the last
+successfully published game, even while a replacement builds or after a
+failed deployment. A live run shows its status but no log, since its steps run
+on GitHub. The deployment's `run`
 identifies its Actions factory and `sourceRevision` pins the published
 `branch.townbyte` revision. For a seeded successful Pages deployment without
 a revision, the initial snapshot is main. Omit `run` only if a single

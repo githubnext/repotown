@@ -2,13 +2,6 @@
   "version": 1,
   "id": "repotown.campaign",
   "guide": {"id":"tusk","avatar":"tusk","label":"Professor Tusk","script":"guide"},
-  "hud": {
-    "version": 1,
-    "id": "campaign",
-    "contributes": [
-      { "id": "challenge", "point": "hud.widgets", "widget": { "type": "goal", "avatar": "tusk", "command": "goal" } }
-    ]
-  },
   "sources": {
     "blank": ["while 1:","    clear(15)","    flip()",""],
     "paddle": ["x = 76","while 1:","    clear(15)","    rect(x, 108, 8, 4, 7)","    flip()",""],

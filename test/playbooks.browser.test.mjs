@@ -90,12 +90,20 @@ cityTest("NPC slash commands run locally without operator privileges or player i
 
 cityTest("chat maintenance commands clear the local conversation", async ({ navigate, evaluate }) => {
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: rows }))}`);
-  assert.deepEqual(await evaluate(({ town }) => {
+  assert.deepEqual(await evaluate(async ({ town, requestAnimationFrame }) => {
     const v = town.viewer;
+    let toggle;
+    for (let i = 0; i < 120 && !toggle; i++) {
+      toggle = v.el.querySelector(".clover-toggle");
+      if (!toggle) await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    if (!toggle) throw new Error("Clover did not finish loading");
+    toggle.click();
     const input = v.el.querySelector(".clover-console input");
     const log = v.el.querySelector(".clover-log");
     input.value = "hello";
     input.form.requestSubmit();
+    const posted = [...log.children].some(row => row.textContent === "<You> hello");
     input.value = "/clear";
     input.form.requestSubmit();
     const cleared = log.childElementCount;
@@ -104,8 +112,8 @@ cityTest("chat maintenance commands clear the local conversation", async ({ navi
     const usage = log.lastElementChild?.textContent;
     input.value = "/clear";
     input.form.requestSubmit();
-    return [cleared, usage, log.childElementCount];
-  }), [0, "<Clover> Usage: /clear", 0]);
+    return [posted, cleared, usage, log.childElementCount];
+  }), [true, 0, "<Clover> Usage: /clear", 0]);
 });
 
 cityTest("the local operator can override production weather and restore automatic weather", async ({ navigate, evaluate }) => {
