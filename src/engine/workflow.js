@@ -466,7 +466,8 @@ function createRunner(host) {
     state.deployments.push({ id, environment: "github-pages", status, ...(status === "success" && snapshot) });
     own(id, "deployment", state);
   }
-  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture, emit: host.emit, random: host.actionsRandom });
+  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture,
+    emit: host.emit, random: host.actionsRandom, recordWorkflowRun: host.recordWorkflowRun });
 
   function issueScope(issue) {
     return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy", "requireCI"]) } : {};
@@ -727,6 +728,10 @@ function createRunner(host) {
       if (s.run && now >= s.run.until) {
         const run = s.run; s.run = null;
         const { aic, failed } = economy.charge(a, run.cost);
+        host.recordWorkflowRun?.({
+          workflow: a.id, kind: "agent", conclusion: failed ? "failure" : "success",
+          successRate: failed ? 0 : 100, minutes: run.duration / 60, aic: economy.on ? aic : null,
+        });
         let results = [];
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
@@ -756,7 +761,8 @@ function createRunner(host) {
         recent.set(id, { agent: a.id, source: job.source, trait: job.trait, episode: recent.get(job.source)?.episode ?? id });
         dirty = true;
         if (recent.size > EPISODE_RUN_LIMIT) recent.delete(recent.keys().next().value);
-        s.run = { ...job, id, debtPlan, until: now + (2 + 1.2 * a.workflow.tools.length) * factor,
+        const duration = (2 + 1.2 * a.workflow.tools.length) * factor;
+        s.run = { ...job, id, debtPlan, duration, until: now + duration,
           cost: economy.quote(a, job.manual ? "workflow_dispatch" : a.workflow.on, factor) };
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);

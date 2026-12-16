@@ -7,6 +7,7 @@ import { expectedKeys } from "./expected-keys.js";
 export const DASHBOARD_LANGUAGE = schema.title;
 export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
 export const DASHBOARD_VISUALIZATIONS = Object.freeze([...schema.definitions.panel.properties.type.enum]);
+export const DASHBOARD_TABLES = Object.freeze([...TABLES, "workflow_runs", "observations", "policy"]);
 
 function check(rule, value, path) {
   if (rule.$ref) return check(schema.definitions[rule.$ref.slice("#/definitions/".length)], value, path);
@@ -46,8 +47,9 @@ function check(rule, value, path) {
  * @param {Record<string, string>} [overrides]
  * @param {{ start: number, end: number } | ((duration: number) => { start: number, end: number })} [range]
  * @param {string} [path] JSON path of the dashboard definition in its source document.
+ * @param {string | null} [selectionId]
  */
-export function compileDashboard(input, overrides = {}, range = { start: 0, end: 0 }, path = "dashboard") {
+export function compileDashboard(input, overrides = {}, range = { start: 0, end: 0 }, path = "dashboard", selectionId = null) {
   check(schema, input, path);
   const definition = structuredClone(input), queries = [], variables = Object.create(null);
   const durationText = definition.duration ?? "1h";
@@ -58,10 +60,12 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     const { name, value, constant = false } = variable;
     if (Object.hasOwn(variables, name)) throw new TypeError(`${path}.variables[${index}].name: duplicate variable ${name}`);
     if (name === "range_start" || name === "range_end") throw new TypeError(`${path}.variables[${index}].name: ${name} is reserved for the time range`);
+    if (name === "selection_id") throw new TypeError(`${path}.variables[${index}].name: ${name} is reserved for the selected item`);
     const override = overrides[name];
     variables[name] = !constant && typeof override === "string" && override.length <= 512 ? override : value;
   }
-  const queryParameters = { ...variables, range_start: bounds.start, range_end: bounds.end };
+  const queryParameters = { ...variables, range_start: bounds.start, range_end: bounds.end,
+    ...(definition.context && { selection_id: selectionId }) };
   const panelIds = new Set();
   for (const [position, panel] of definition.panels.entries()) {
     const { id, type, options = {}, targets } = panel;
@@ -90,7 +94,7 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
       if (ids.has(refId)) throw new TypeError(`${targetPath}.refId: duplicate target ${refId}`);
       ids.add(refId);
       let compiled;
-      try { compiled = compile(rawSql, { tables: [...TABLES, "observations", "policy"], parameters: queryParameters }); }
+      try { compiled = compile(rawSql, { tables: DASHBOARD_TABLES, parameters: queryParameters }); }
       catch (error) { throw new TypeError(`${targetPath}.rawSql: ${error.message}`); }
       for (const name of required) if (compiled.selects.some(select => !select.columns.includes(name))) {
         throw new TypeError(`${targetPath}.rawSql: ${type} requires column ${name} in every SELECT; use AS ${name} or change the panel field`);

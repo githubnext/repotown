@@ -11,6 +11,10 @@
     "description": { "type": "string", "maxLength": 512 },
     "duration": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$" },
     "dock": { "enum": ["left", "right"] },
+    "context": {
+      "description": "Only mount the dashboard when an item of this kind is selected.",
+      "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "advisory", "memory", "queue", "planetarium", "playbook", "portal", "person", "session", "lab"]
+    },
     "variables": {
       "type": "array", "maxItems": 16,
       "items": { "$ref": "#/definitions/variable" }

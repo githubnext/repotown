@@ -568,7 +568,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   assert.equal(result.state, "merged");
   assert.equal(result.url, "merged");
   assert.equal(result.range, "300");
-  assert.deepEqual(result.stops, ["Last 5 minutes", "Last hour", "Last 6 hours", "Last day"]);
+  assert.deepEqual(result.stops, ["Last 5 minutes", "Last hour", "Last 6 hours", "Last day", "Last month"]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   assert.equal(await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-dashboard").open), false);

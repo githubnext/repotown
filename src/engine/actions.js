@@ -317,6 +317,15 @@ function createActions(host) {
         if (pageState !== r.pageState) { host.deployPages(state, pageState, r.artifact, r.site); r.pageState = pageState; }
         if (finished) state.events.push({ time: "", text: `${e.label}: ${next === "success" ? "passed" : `failed in ${r.failed}`}`.slice(0, 140) });
       });
+      if (finished) {
+        const jobs = r.plan.filter(job => !r.skip.has(job.id));
+        host.recordWorkflowRun?.({
+          workflow: id, kind: "run", conclusion: next,
+          successRate: 100 * (jobs.length - Number(!!r.failed)) / jobs.length,
+          minutes: jobs.reduce((seconds, job) => seconds + job.end - job.start, 0) / 60,
+          aic: null,
+        });
+      }
       if (phaseChanged) host.emit(finished ? "actions:completed" : "actions:started", { id, ...(finished ? { conclusion: next, failed: r.failed } : {}) });
     }
     for (const id of overrides.keys()) if (host.model.byId.get(id)?.kind !== "run") overrides.delete(id);

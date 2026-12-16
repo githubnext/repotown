@@ -348,10 +348,33 @@ as tooltips. The title is a disclosure toggle, like the minimap's, that
 collapses the dashboard to its title and expands it again. Each dashboard has a
 named HUD toggle on its `dock` side (`"left"` or `"right"`, the default).
 Select another toggle to switch dashboards, or use the active toggle or Escape
-to close it. The time-range slider steps through 5 minutes, 1 hour, 6 hours
-and 1 day of simulation time, plus the current range if it differs from those
+to close it. The time-range slider steps through 5 minutes, 1 hour, 6 hours,
+1 day and 30 days (Last month) of simulation time, plus the current range if it differs from those
 presets. Fixed-axis dashboards do not show the slider. Keep dashboards to a few stats, short
 charts and small tables.
+
+For a **contextual dashboard**, set `view.context` to the selected item kind
+(for example, `"issue"`, `"run"` for Actions, or `"agent"` for an agentic
+workflow; `"session"` and `"lab"` match those agent subtypes instead). Its
+toggle appears only while a matching item is selected. An open dashboard
+follows selections of the same kind and closes when the selection no longer
+matches. Use the reserved SQL parameter `:selection_id` to scope each target,
+for example `SELECT title FROM issues WHERE id = :selection_id` in a table
+panel. This parameter is bound by the worker, not an editable variable or
+a URL parameter. Other dashboards still appear regardless of selection.
+
+The built-in [workflow dashboards](../../../src/engine/ui/workflow-dashboards.json)
+default to the last 30 simulation days. They use `workflow_runs`, a read-only table with the latest 512 completed
+simulated runs across the current town session. Queries can read `id` (run
+sequence), `workflow` (building id), `kind` (`run` or `agent`), `time`
+(completion in simulation seconds), `conclusion`, `successRate` (percentage),
+`minutes`, and `aic`. Actions success and runner minutes exclude skipped jobs;
+minutes sum the time across executed jobs, including parallel jobs, and omit
+queue time. Each agentic run contributes 0 or 100 to the success rate and its
+execution minutes. Agentic dashboards graph actual charged AICs per run and
+summarize the range with count, mean, minimum and maximum. AIC is null for
+Actions or when the economy is disabled. The table is not a live GitHub
+history import and does not reconstruct runs from initial building states.
 
 For historical observations, add a separate contribution such as
 `{ "id": "open-pulls", "point": "metrics", "view": { "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", "interval": 5, "capacity": 256 } }`.
