@@ -233,29 +233,42 @@ export async function cloverConsole(viewer, key, footer) {
     const face = file ? h("img", { alt: "", src: `engine/${file}` }) : icon(who === "You" ? "person" : "agent");
     return h("span", { class: "clover-who", role: "img", "aria-label": who, title: who }, face);
   }
-  function message(who, text, transient = true, avatar) {
-    const row = h("div", {}, bubble(who, avatar));
+  function renderText(container, text, format) {
     let list;
-    for (const [i, line] of parseCloverMessage(text, who === "Clover").entries()) {
+    for (const [i, line] of parseCloverMessage(text, format).entries()) {
       const { list: tag, start, parts } = line;
       if (tag) {
         if (list?.localName !== tag) {
           list = h(tag, tag === "ol" ? { start } : {});
-          row.append(list);
+          container.append(list);
         }
         list.append(h("li", {}, parts.map(renderPart)));
       } else {
-        if (i && !list) row.append("\n");
+        if (i && !list) container.append("\n");
         list = null;
-        row.append(...parts.map(renderPart));
+        container.append(...parts.map(renderPart));
       }
     }
-    messages.set(row, { who, text });
-    log.append(row);
+    return container;
+  }
+  function append(row, entry, before = null) {
+    messages.set(row, entry);
+    log.insertBefore(row, before);
     if (log.childElementCount > 100) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
+    return row;
+  }
+  function message(who, text, transient = true, avatar) {
+    const row = append(renderText(h("div", {}, bubble(who, avatar)), text, who === "Clover"), { who, text });
     if (transient) setTimeout(() => row.classList.add("past"), 10000);
     return row;
+  }
+  // Like the Copilot app, a reasoning block stays collapsed under its summary heading.
+  function reasoning(text, before) {
+    const [, title, rest] = /^\*\*([^*\n]+)\*\*[ \t]*\r?\n?([\s\S]*)$/.exec(text) ?? [null, "", text];
+    const body = renderText(h("div", {}), rest.trim() || title, true);
+    return append(h("div", { class: "clover-reasoning" }, h("details", {},
+      h("summary", {}, h("span", {}, "Reasoning"), title ? h("span", {}, title) : null), body)), { who: "Clover", kind: "reasoning", text }, before);
   }
   function explainPull(text, ref) {
     message("You", text);
@@ -486,7 +499,7 @@ export async function cloverConsole(viewer, key, footer) {
     proposal.hidden = false;
     log.scrollTop = log.scrollHeight;
   }
-  async function ask(body) {
+  async function ask(body, onReasoning) {
     for (;;) {
       let payload = JSON.stringify(body);
       if (body.queryId && new TextEncoder().encode(payload).length > 2 * 1024 * 1024) {
@@ -498,6 +511,8 @@ export async function cloverConsole(viewer, key, footer) {
         body: payload,
       });
       const result = await response.json();
+      if (response.ok && Array.isArray(result.reasoning))
+        for (const text of result.reasoning) if (typeof text === "string" && text.trim()) onReasoning(text);
       if (!response.ok || !result.queryId) return { response, result };
       const { chat, queryId, ui: { what = "ui", ref, panel, match, customOnly, limit, offset } } = result;
       try {
@@ -610,7 +625,8 @@ export async function cloverConsole(viewer, key, footer) {
     try {
       const { name, entities, people } = viewer.model;
       const items = [...entities, ...people].map(({ id, kind, ref, label, state }) => ({ id, kind, ref, label, state }));
-      const { response, result } = await ask({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } });
+      const { response, result } = await ask({ chat: chatId, prompt: text, town: { name, live: !!viewer.world.live, items } },
+        thought => reasoning(thought, waiting));
       if (response.status === 410 || response.status === 503) chatId = undefined;
       if (!response.ok) message("Clover", result.error);
       else {

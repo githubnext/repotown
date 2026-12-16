@@ -113,7 +113,7 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
       const history = [];
       return {
         async send(prompt, _town, queryUi) {
-          if (prompt === "Inspect") return { answer: (await queryUi({ limit: 1 })).city };
+          if (prompt === "Inspect") return { answer: (await queryUi({ limit: 1 }, ["Checking the UI"])).city, reasoning: ["Found it"] };
           history.push(prompt);
           return { answer: history.join(" ") };
         },
@@ -157,13 +157,14 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.equal((await (await post({ prompt: "Second", chat })).json()).answer, "First Second");
   const separate = await (await post({ prompt: "Separate" })).json();
   assert.equal(separate.answer, "Separate");
-  const { queryId, ui } = await (await post({ chat, prompt: "Inspect" })).json();
+  const { queryId, ui, reasoning } = await (await post({ chat, prompt: "Inspect" })).json();
   assert.deepEqual(ui, { limit: 1 });
+  assert.deepEqual(reasoning, ["Checking the UI"]);
   const continuation = { chat, queryId, result: { city: "fixture" } };
   assert.equal((await post(continuation, { authorization: "" })).status, 401);
   assert.equal((await post({ ...continuation, chat: separate.chat })).status, 409);
   assert.equal((await post({ chat, prompt: "Concurrent" })).status, 409);
-  assert.equal((await (await post(continuation)).json()).answer, "fixture");
+  assert.partialDeepStrictEqual(await (await post(continuation)).json(), { answer: "fixture", reasoning: ["Found it"] });
   assert.equal((await post(continuation)).status, 409);
   assert.equal(sessions, 2);
 });
@@ -379,6 +380,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
       const reply = { id: "sample", object: "chat.completion", model: "fixture",
         choices: [{ index: 0, message: { role: "assistant", content: "Hello from Clover" }, finish_reason: "stop" }] };
       if (prompts.length === 7) reply.choices[0].message.content = "Replaces the old picker with Open issues.";
+      if (prompts.length === 3) Object.assign(reply.choices[0].message, { reasoning_text: "**Checking the plan**\nThe clock drifts.", reasoning_opaque: "r3" });
       const call = {
         1: { name: "repotown-ui", arguments: JSON.stringify({ customOnly: true }) },
         2: { name: "repotown-create_agent_session", arguments: JSON.stringify({ prompt: plan }) },
@@ -468,7 +470,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.equal((await execute("docs-lookup", {})).resultType, "success");
   for (const name of ["write", "unknown"]) assert.equal((await execute(`docs-${name}`, {})).resultType, "rejected");
   assert.deepEqual(sourceCalls, ["lookup"]);
-  assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn), { answer: "Hello from Clover", plan });
+  assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn),
+    { answer: "Hello from Clover", plan, reasoning: ["**Checking the plan**\nThe clock drifts."] });
   assert.deepEqual(researchInvocations(), []);
   assert.match(JSON.stringify(prompts[1].messages), /fixture.clock/);
   assert.match(JSON.stringify(prompts[2].messages), /No session has started/);

@@ -540,6 +540,11 @@ repository is known.
 Clover can use **bold** text, bulleted and numbered lists and inline GitHub Octicons such
 as `:smile:`, `:issue-opened:` and `:git-pull-request:`. Other markup and
 unknown icon names stay as plain text. Player and NPC messages keep `**` literal.
+With the Copilot SDK backend, Clover requests concise reasoning summaries and
+shows each top-level block as a collapsed, muted **Reasoning** row before the
+reply, titled by a leading `**summary**` line. Select it to expand the
+reasoning. Collapsed chat hides reasoning, and diagnostics list it as
+`{who:"Clover", kind:"reasoning", text}`.
 
 For local slash command usage, permission levels and enabled Copilot SDK
 commands, see the [Clover chat command reference](chat-command.md).

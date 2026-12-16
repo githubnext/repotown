@@ -204,6 +204,8 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
   /** @type {import("@github/copilot-sdk").SessionConfig} */
   const config = {
     ...cloverModel(env),
+    // Players see the model's reasoning in chat; a concise summary keeps it readable.
+    reasoningSummary: "concise",
     systemMessage: standaloneCloverSystemMessage({ repo, authoring, hasMcpSources: extra.size > 0, uiTool, extensionTool, validateTool, planTool, promptContributions }),
     enableConfigDiscovery: false, skipCustomInstructions: true, includedBuiltinAgents: [],
     enableSkills: skills.size > 0, includedBuiltinSkills: [], skillDirectories: [skillRoot],
@@ -313,12 +315,29 @@ async function summarizeExtension(client, contributes, { approved, projection, e
 }
 
 /**
+ * Collects the root agent's reasoning while the turn runs. A UI query drains
+ * it early, so `reasoning` holds only blocks the tab has not seen yet.
  * @param {import("@github/copilot-sdk").CopilotSession} session
- * @returns {Promise<{answer?: string, plan?: string, contributes?: object[], summary?: string}>}
+ * @returns {Promise<{answer?: string, plan?: string, contributes?: object[], summary?: string, reasoning?: string[]}>}
  */
 export async function askClover(session, skills, prompt, turn, research = false) {
   turn.plan = undefined;
   turn.contributes = undefined;
+  turn.reasoning = [];
+  const stop = session.on("assistant.reasoning", ({ agentId, data }) => {
+    const text = data.content?.trim();
+    if (!agentId && text) turn.reasoning.push(text);
+  });
+  try {
+    const result = await cloverTurn(session, skills, prompt, turn, research);
+    const reasoning = turn.reasoning.splice(0);
+    return reasoning.length ? { ...result, reasoning } : result;
+  } finally {
+    stop();
+  }
+}
+
+async function cloverTurn(session, skills, prompt, turn, research) {
   const [, name, input] = slashCommand.exec(prompt) ?? [];
   const instruction = enabledSdkCommand(name, research);
   if (instruction) {
@@ -392,12 +411,12 @@ async function openClover({ env, repo, skills, sources, research, promptContribu
       await mkdir(join(root, name));
       await writeFile(join(root, name, "SKILL.md"), text);
     }
-    const turn = { client, env, town: null, plan: undefined, queryUi: undefined };
+    const turn = { client, env, town: null, plan: undefined, queryUi: undefined, reasoning: [] };
     const session = await client.createSession(cloverConfig(repo, token, root, skills, turn, { env, sources, promptContributions }));
     return {
       async send(prompt, snapshot, queryUi) {
         turn.town = snapshot;
-        turn.queryUi = queryUi;
+        turn.queryUi = args => queryUi(args, turn.reasoning.splice(0));
         try { return await askClover(session, skills, prompt, turn, research); }
         finally { turn.queryUi = undefined; }
       },
@@ -493,7 +512,7 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
       chat.busy = true;
       // Each UI request hands the open response back to the tab. Its authenticated
       // continuation supplies both the result and the response for the next step.
-      const queryUi = args => new Promise(resolve => {
+      const queryUi = (args, reasoning = []) => new Promise(resolve => {
         if (chat.pending || res.writableEnded) return resolve({ error: "UI unavailable. Request one query at a time." });
         const queryId = randomUUID();
         const timer = setTimeout(() => chat.pending.finish({ error: "UI query timed out." }), 10000).unref();
@@ -503,16 +522,16 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
           if (next) res = next;
           resolve(result);
         } };
-        reply(200, { chat: id, queryId, ui: args });
+        reply(200, { chat: id, queryId, ui: args, ...(reasoning.length && { reasoning }) });
       });
       try {
-        const { answer, plan, contributes, summary } = await (await chat.session).send(prompt, town, queryUi);
+        const { answer, plan, contributes, summary, reasoning } = await (await chat.session).send(prompt, town, queryUi);
         if (chats.delete(id)) {
           chats.set(id, chat);
           chat.timer = setTimeout(() => drop(id), 15 * 60000).unref();
         }
         if (contributes) chat.proposal = summary ? { id: randomUUID(), contributes, summary } : null;
-        if (!res.writableEnded) return reply(200, { chat: id, answer, plan, contributes, summary, proposal: contributes ? chat.proposal?.id : undefined });
+        if (!res.writableEnded) return reply(200, { chat: id, reasoning, answer, plan, contributes, summary, proposal: contributes ? chat.proposal?.id : undefined });
       } catch (error) {
         await drop(id);
         if (!res.writableEnded) return reply(503, { error: error instanceof CloverSetupError ? error.message : "Clover is unavailable. Check GitHub sign-in and access to the configured Copilot model." });
