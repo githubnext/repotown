@@ -1,7 +1,7 @@
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { keyLabel } from "./dom.js";
 import { withImages } from "./ui/images.js";
-import { backBar, phoneLayout, touchScreen } from "./ui/dialog.js";
+import { backBar, phoneLayout, slideClose, touchScreen } from "./ui/dialog.js";
 
 function matchingSessionPrompts(prompts, item, intent = null) {
   const scoped = [], generic = [];
@@ -78,7 +78,7 @@ function conversation(h, octicon, cloud, resolveFacts) {
     h("div", { class: "ccity-chat-composer" }, prompt, h("div", { class: "ccity-chat-controls" }, hint, send)),
     h("small", {}, cloud ? "Messages run in GitHub Copilot cloud and may use credits. No local agent runs."
       : "This session is simulated. No real agent runs and nothing is sent to GitHub."));
-  const back = backBar(h, octicon, () => el.close(), close.getAttribute("aria-label"));
+  const back = backBar(h, octicon, () => slideClose(el, () => el.close()), close.getAttribute("aria-label"));
   const el = h("dialog", { class: "ccity-details ccity-chat", "aria-label": cloud ? "Copilot cloud task" : "Simulated Copilot session" },
     back.el, h("div", { class: "ccity-details-bar" }, octicon("copilot", "currentColor"), cloud ? "Copilot / Cloud" : "Copilot / Simulation", status, close),
     h("div", { class: "ccity-chat-title" }, heading, top), context, log, form);
