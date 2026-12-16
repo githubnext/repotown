@@ -2239,6 +2239,41 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   }), "The two factories and their shared pull request should already be framed");
 });
 
+cityTest("interactive towns on the review-quality slide merge matched work after two real workflow comments", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate(({ location }) => location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#review-quality" });
+  await loaded;
+  const result = await evaluate(async window => {
+    const until = async (check, ms = 45000) => {
+      for (const end = Date.now() + ms; !check();) {
+        if (Date.now() > end) throw Error("Timed out: " + check);
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    };
+    const worlds = () => [...window.document.querySelectorAll(".rt-frame iframe")].map(f => f.contentWindow.town?.viewer?.world);
+    await until(() => worlds().length === 2 && worlds().every(Boolean));
+    const [a, b] = worlds(), log = [];
+    b.on("workflow:delivered", e => log.push({ type: "delivered", target: e.target, agent: e.agent, output: e.output }));
+    b.on("pull:merged", e => log.push({ type: "merged", id: e.id }));
+    a.on("workflow:delivered", () => log.push({ type: "a-delivered" }));
+    const merged = world => world.model.entities.filter(e => e.kind === "pull" && e.state === "merged").length;
+    await until(() => merged(a) >= 3 && log.filter(e => e.type === "merged").length >= 3);
+    const issues = world => world.model.entities.filter(e => e.kind === "issue").map(e => e.label).slice(0, 6);
+    return {
+      matched: JSON.stringify(issues(a)) === JSON.stringify(issues(b)) && issues(a).length === 6,
+      reviewers: log.filter(e => e.type === "merged").map(m => {
+        const before = log.slice(0, log.indexOf(m)).filter(e => e.type === "delivered" && e.target === m.id);
+        return [...new Set(before.map(e => e.agent))].sort().join(",") + "/" + [...new Set(before.map(e => e.output))].join(",");
+      }),
+      a: log.filter(e => e.type === "a-delivered").length,
+    };
+  });
+  assert.ok(result.matched);
+  assert.equal(result.a, 0);
+  for (const r of result.reviewers) assert.equal(r, "code-review,tests-review/create-pull-request-review-comment");
+});
+
 cityTest("interactive towns on the recipes slide use slide controls outside the frame", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
