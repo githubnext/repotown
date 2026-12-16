@@ -135,7 +135,7 @@ try {
         assert.equal(calls.filter(tool => tool === "repotown-propose_extension").length, 1, "Expected one proposal attempt");
         const reads = calls.filter(tool => tool === "repotown-ui").length;
         assert.ok(reads >= 1 && reads <= 2, "Expected one or two authoring UI reads");
-        assert.ok(calls.length <= 4, "Exceeded four authoring tool calls");
+        assert.ok(calls.filter(tool => tool !== "repotown-validate_extension").length <= 4, "Exceeded four authoring tool calls");
       }
     } catch (failure) {
       error = failure.message;

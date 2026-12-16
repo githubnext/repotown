@@ -1,8 +1,7 @@
 import { createInterface } from "node:readline";
 import { defineSessionPrompt, SESSION_PROMPT_LIMIT } from "../engine/workflow.js";
-import { points } from "../engine/ui/manifest.js";
 import { DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION } from "../engine/ui/dashboard.js";
-import { validateProposal } from "./clover-proposal.mjs";
+import { contributesSchema, validateExtensionResult, validateExtensionTool, validateProposal } from "./clover-proposal.mjs";
 
 // Private stdio MCP server. Only the player can accept a proposal.
 const plan = {
@@ -27,12 +26,10 @@ const ui = {
 const extension = {
   name: "propose_extension", title: "Propose a RepoTown extension",
   description: `Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {"id":"triage","point":"picker.views","view":{"heading":"Triage","filter":{"kind":"issue","state":"open"}}}. For ${DASHBOARD_LANGUAGE} (point: dashboards), view needs apiVersion "${DASHBOARD_API_VERSION}", title and ordered panels with id, title, type (stat, timeseries or table), optional options and targets [{refId, rawSql}]. Use RepoTown SQL, not Grafana macros or grid positions.`,
-  inputSchema: { type: "object", required: ["contributes"], additionalProperties: false, properties: {
-    contributes: { type: "array", minItems: 1, items: { type: "object", required: ["id", "point"],
-      properties: { id: { type: "string" }, point: { type: "string", enum: points } } } },
-  } },
+  inputSchema: contributesSchema,
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
+const check = validateExtensionTool("validate_extension");
 
 async function respond({ method, params, id }) {
   if (id == null) return;
@@ -41,7 +38,7 @@ async function respond({ method, params, id }) {
     protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "repotown", version: "1.0.0" },
   } };
   if (method === "ping") return { ...reply, result: {} };
-  if (method === "tools/list") return { ...reply, result: { tools: [plan, ui, extension] } };
+  if (method === "tools/list") return { ...reply, result: { tools: [plan, ui, extension, check] } };
   if (method !== "tools/call") return { ...reply, error: { code: -32601, message: "Unknown method" } };
   const text = value => ({ ...reply, result: { content: [{ type: "text", text: value }] } });
   // The SDK post-tool hook supplies the result from the current chat's viewer.
@@ -53,6 +50,7 @@ async function respond({ method, params, id }) {
       return { ...reply, error: { code: -32602, message: "Invalid UI query filters" } };
     return text("UI unavailable.");
   }
+  if (params?.name === check.name) return { ...reply, result: await validateExtensionResult(params.arguments) };
   try {
     if (params?.name === extension.name) {
       const warnings = await validateProposal(params.arguments?.contributes);

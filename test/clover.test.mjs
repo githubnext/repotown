@@ -32,6 +32,21 @@ test("Clover accepts alternate tile geometry only inside the target dimensions",
   assert.equal(propose(vertices, { width: 7 }).isError, true);
 });
 
+test("Clover's MCP validates an extension without proposing it", () => {
+  const validate = contributes => {
+    const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "validate_extension", arguments: { contributes } } }) + "\n";
+    return JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input, encoding: "utf8" })).result;
+  };
+  const valid = validate([{ id: "triage", point: "picker.views", view: { heading: "Triage", filter: { kind: "issue", state: "open" } } }]);
+  assert.deepEqual(valid.structuredContent, { valid: true, warnings: [] });
+  assert.doesNotMatch(valid.content[0].text, /proposed/);
+  const invalid = validate([{ id: "bad", point: "not-a-point" }]);
+  assert.equal(invalid.isError, undefined);
+  assert.equal(invalid.structuredContent.valid, false);
+  assert.match(invalid.structuredContent.error, /point/);
+  assert.equal(validate([]).structuredContent.valid, false);
+});
+
 test("Clover lab replays one unresolved task and draws two distinct fresh requests", () => {
   const next = [
     { subject: "running builds", format: "trend", label: "Activity" },
@@ -98,7 +113,7 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
       const history = [];
       return {
         async send(prompt, _town, queryUi) {
-          if (prompt === "Inspect") return { answer: (await queryUi({ limit: 1 })).city };
+          if (prompt === "Inspect") return { answer: (await queryUi({ limit: 1 }, ["Checking the UI"])).city, reasoning: ["Found it"] };
           history.push(prompt);
           return { answer: history.join(" ") };
         },
@@ -142,13 +157,14 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.equal((await (await post({ prompt: "Second", chat })).json()).answer, "First Second");
   const separate = await (await post({ prompt: "Separate" })).json();
   assert.equal(separate.answer, "Separate");
-  const { queryId, ui } = await (await post({ chat, prompt: "Inspect" })).json();
+  const { queryId, ui, reasoning } = await (await post({ chat, prompt: "Inspect" })).json();
   assert.deepEqual(ui, { limit: 1 });
+  assert.deepEqual(reasoning, ["Checking the UI"]);
   const continuation = { chat, queryId, result: { city: "fixture" } };
   assert.equal((await post(continuation, { authorization: "" })).status, 401);
   assert.equal((await post({ ...continuation, chat: separate.chat })).status, 409);
   assert.equal((await post({ chat, prompt: "Concurrent" })).status, 409);
-  assert.equal((await (await post(continuation)).json()).answer, "fixture");
+  assert.partialDeepStrictEqual(await (await post(continuation)).json(), { answer: "fixture", reasoning: ["Found it"] });
   assert.equal((await post(continuation)).status, 409);
   assert.equal(sessions, 2);
 });
@@ -303,10 +319,10 @@ test("extension-only Clover omits GitHub credentials, external tools and session
   assert.equal(config.capi, undefined);
   assert.doesNotMatch(JSON.stringify(config), /private-token|create_agent_session/);
   assert.match(config.systemMessage.content, /No GitHub reads or session plans are available/);
-  assert.match(config.systemMessage.content, /repotown-propose_extension validates the manifest/);
+  assert.match(config.systemMessage.content, /send the complete contributes array to repotown-validate_extension.*repotown-propose_extension validates again/);
   assert.doesNotMatch(config.systemMessage.content, /repository_read/);
   assert.deepEqual(Object.keys(config.mcpServers), ["repotown"]);
-  assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
+  assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-validate_extension", "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
   assert.deepEqual(config.tools.map(tool => tool.name), ["town_read"]);
 });
 
@@ -364,6 +380,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
       const reply = { id: "sample", object: "chat.completion", model: "fixture",
         choices: [{ index: 0, message: { role: "assistant", content: "Hello from Clover" }, finish_reason: "stop" }] };
       if (prompts.length === 7) reply.choices[0].message.content = "Replaces the old picker with Open issues.";
+      if (prompts.length === 3) Object.assign(reply.choices[0].message, { reasoning_text: "**Checking the plan**\nThe clock drifts.", reasoning_opaque: "r3" });
       const call = {
         1: { name: "repotown-ui", arguments: JSON.stringify({ customOnly: true }) },
         2: { name: "repotown-create_agent_session", arguments: JSON.stringify({ prompt: plan }) },
@@ -453,7 +470,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.equal((await execute("docs-lookup", {})).resultType, "success");
   for (const name of ["write", "unknown"]) assert.equal((await execute(`docs-${name}`, {})).resultType, "rejected");
   assert.deepEqual(sourceCalls, ["lookup"]);
-  assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn), { answer: "Hello from Clover", plan });
+  assert.deepEqual(await askClover(session, skills, "/research Investigate clock drift", turn),
+    { answer: "Hello from Clover", plan, reasoning: ["**Checking the plan**\nThe clock drifts."] });
   assert.deepEqual(researchInvocations(), []);
   assert.match(JSON.stringify(prompts[1].messages), /fixture.clock/);
   assert.match(JSON.stringify(prompts[2].messages), /No session has started/);
@@ -507,7 +525,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
     "docs-lookup", "docs-write", "docs-unknown",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",
-    "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-propose_extension", "skill", "town_read"].sort());
+    "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-validate_extension", "repotown-propose_extension", "skill", "town_read"].sort());
   const workflow = (name, args) => execute(`github-agentic-workflows-${name}`, args);
   await workflow("health", { workflow_name: "triage" });
   await workflow("checks", { pr_number: "42" });

@@ -14,7 +14,7 @@ export const sandboxInvariant = "This is RepoTown's in-game MCP-confined chat, n
 export function baselinePrompt() {
   return standaloneCloverSystemMessage({
     repo: "sample/clover-eval", authoring: true, hasMcpSources: false,
-    uiTool: "repotown-ui", extensionTool: "repotown-propose_extension", planTool: "repotown-create_agent_session",
+    uiTool: "repotown-ui", extensionTool: "repotown-propose_extension", validateTool: "repotown-validate_extension", planTool: "repotown-create_agent_session",
   }).content;
 }
 

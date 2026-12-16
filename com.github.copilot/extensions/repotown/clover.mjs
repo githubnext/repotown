@@ -1,9 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { canvasCloverSystemPrompt } from "../../../src/server/clover-prompts.mjs";
-import { extensionReviewPrompt, validateProposal } from "../../../src/server/clover-proposal.mjs";
+import { checkExtension, extensionReviewPrompt } from "../../../src/server/clover-proposal.mjs";
+import { cloverExtensionSkills, extensionSkillName } from "../../../src/server/clover-extension-skills.mjs";
 
 const PROPOSAL = /```repotown-extension[^\n]*\n([\s\S]*?)```/g;
 const RETRIES = 2;
+let skills;
+
+// Sampling cannot load skills, so a failed proposal gets each point's schema for the repair.
+function repairSchemas(contributes) {
+    skills ??= cloverExtensionSkills();
+    const points = new Set((Array.isArray(contributes) ? contributes : []).map(entry => entry?.point).filter(point => typeof point === "string"));
+    return [...points].map(point => skills.get(extensionSkillName(point))).filter(Boolean).join("\n\n");
+}
 
 export function appClover(session, promptContributions = []) {
     const history = [];
@@ -28,7 +37,7 @@ export function appClover(session, promptContributions = []) {
             const ui = queryUi && await queryUi({ customOnly: true, limit: 1 });
             const context = ui && !ui.error ? { points: ui.points, approved: ui.approved ?? null } : undefined;
             const messages = [...history, { role: "user", content: text(JSON.stringify({ question: prompt, town, ui: context })) }];
-            let answer, contributes, warnings = [];
+            let answer, contributes, proposed, warnings = [];
             for (let attempt = 0; ; attempt++) {
                 const reply = await sample(systemPrompt, messages);
                 const blocks = [...reply.matchAll(PROPOSAL)];
@@ -39,8 +48,11 @@ export function appClover(session, promptContributions = []) {
                     if (!context) throw new Error("This chat cannot read the installed Planetarium. Do not propose an extension.");
                     if (blocks.length > 1) throw new Error("Send exactly one repotown-extension block.");
                     const proposal = JSON.parse(blocks[0][1]);
+                    proposed = proposal?.contributes;
                     if (!Array.isArray(proposal?.contributes)) throw new Error('Expected {"contributes":[...]}.');
-                    warnings = await validateProposal(proposal.contributes);
+                    const check = await checkExtension(proposal.contributes);
+                    if (!check.valid) throw new Error(check.error);
+                    warnings = check.warnings;
                     contributes = proposal.contributes;
                 } catch (cause) { error = cause instanceof Error ? cause.message : String(cause); }
                 if (!error) break;
@@ -49,9 +61,10 @@ export function appClover(session, promptContributions = []) {
                     answer = `${answer ? `${answer}\n` : ""}I could not produce a valid extension: ${error}`;
                     break;
                 }
+                const schemas = repairSchemas(proposed);
                 messages.push(
                     { role: "assistant", content: text(reply) },
-                    { role: "user", content: text(`The repotown-extension block failed validation: ${error}\nCorrect it and reply again with the complete contributes array.`) },
+                    { role: "user", content: text(`The repotown-extension block failed validation: ${error}\nCorrect it and reply again with the complete contributes array.${schemas ? `\n\nSchemas for the proposed contribution points:\n${schemas}` : ""}`) },
                 );
             }
             if (warnings.length) answer = `${answer ? `${answer}\n` : ""}${warnings.map(warning => `- ${warning}`).join("\n")}`;
