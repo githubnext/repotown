@@ -49,7 +49,8 @@ function describeLesson(city, command, argument) {
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
 const shorthand = /(?<=^|[\s([{,:<])(?:(?:[a-z0-9-]{1,39}\/(?!\.{1,2}#)[a-z0-9_.-]{1,100})?#|GH-)[1-9]\d{0,14}\b/i;
 const plainToken = new RegExp(`${githubUrl.source}|\`[^\`]*\`|(?<ref>${shorthand.source})`, "gi");
-const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|:(?<icon>[a-z][a-z0-9-]*):|${plainToken.source}`, "gi");
+const bold = String.raw`\*\*(?<bold>[^\s*](?:[^*]|\*(?!\*))*?(?<=[^\s*]))\*\*`;
+const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|:(?<icon>[a-z][a-z0-9-]*):|${bold}|${plainToken.source}`, "gi");
 
 function reference(label, href) {
   const number = /^https:\/\/github\.com\//i.test(href) ? parseRef(href).number : 0;
@@ -63,11 +64,12 @@ function inline(text, format) {
   let offset = 0;
   for (const match of text.matchAll(format ? cloverToken : plainToken)) {
     const [source, label, href] = match;
-    const { icon: code, ref } = match.groups;
+    const { icon: code, ref, bold: strong } = match.groups;
     if (source.startsWith("`")) continue;
     if (offset < match.index) parts.push(text.slice(offset, match.index));
     offset = match.index + source.length;
-    if (href) parts.push(label.trim() ? reference(label.trim(), href) : { href });
+    if (strong) parts.push({ bold: inline(strong, true) });
+    else if (href) parts.push(label.trim() ? reference(label.trim(), href) : { href });
     else if (code) {
       const icon = code === "smile" ? "smiley" : code;
       parts.push(Object.hasOwn(OCTICONS, icon) ? { icon, label: code.replaceAll("-", " ") } : source);
@@ -175,6 +177,7 @@ export async function cloverConsole(viewer, key, footer) {
 
   function renderPart(part) {
     if (typeof part === "string") return part;
+    if (part.bold) return h("strong", { class: "clover-bold" }, part.bold.map(renderPart));
     if (part.ref) {
       const ref = part.ref.replace(/^GH-(?=\d+$)/i, "#");
       const item = resolveRef(viewer.model, ref);

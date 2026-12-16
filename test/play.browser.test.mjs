@@ -1171,15 +1171,17 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
       start: reply.querySelector("ol").start,
       icons: [...reply.querySelectorAll("svg[role=img]:has(path)")].map(icon => icon.getAttribute("aria-label")),
       urls: [...reply.querySelectorAll("li a")].map(a => a.href),
+      bold: [...reply.querySelectorAll("li strong.clover-bold")].map(b => [b.textContent, getComputedStyle(b).fontWeight,
+        getComputedStyle(b).color === getComputedStyle(reply).color]),
       trailing: reply.lastChild.textContent,
     };
   });
   assert.deepEqual(result, {
     prompt: "<You> - :smile: Any updates?",
-    bullets: ["Review #41", ":unknown: :constructor: **literal**"],
+    bullets: ["Review #41", ":unknown: :constructor: literal"],
     steps: ["Check the build", `Read ${repo}/issues/2.`], start: 3,
     icons: ["smile", "git pull request", "check circle"],
-    urls: [`${repo}/pull/41`, `${repo}/issues/2`], trailing: "Done.",
+    urls: [`${repo}/pull/41`, `${repo}/issues/2`], bold: [["literal", "700", true]], trailing: "Done.",
   });
 }, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
   `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
