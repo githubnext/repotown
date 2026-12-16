@@ -381,7 +381,7 @@ test("campaign registration reserves every probe and rejects leaky or invalid se
 test("campaign tracks matched development probes, freezes one winner and resumes through qualification", async t => {
   const root = mkdtempSync(join(tmpdir(), "policy-campaign-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const input = await cli(["experiment", "template", "repair-campaign", "--campaign"]);
+  const input = await cli(["experiment", "template", "review-campaign", "--campaign"]);
   // Give the matched towns time to merge after repair and re-review.
   input.simulation.horizons = [6, 24, 120];
   input.workloads = ["standard"];
@@ -453,7 +453,7 @@ test("climb compares frozen trials on one development panel without opening any 
     d.training.epochs = 3;
     return d;
   }
-  const panel = store.create(recipe("panel")), first = store.create(recipe("repair-campaign"));
+  const panel = store.create(recipe("review-panel")), first = store.create(recipe("review-campaign"));
   const next = recipe("new-prior");
   next.training.base.preferences = { review: 1 };
   const second = store.create(next);
@@ -520,7 +520,7 @@ test("evolution mutates earlier leaders and freezes a goal winner rather than th
   const input = await cli(["experiment", "template", "hybrid", "--evolve"]);
   input.simulation.horizons = [6, 24, 120];
   // Fixed seeds where a more accurate imitation misses a goal the winner meets.
-  input.seeds.evolution = ["focus-tradeoff-2", "focus-tradeoff-3"];
+  input.seeds.evolution = ["repair-tradeoff-0", "repair-tradeoff-1"];
   const store = registry(root), study = store.create(input), d = study.design;
   const result = await run(store, study, "tune", { progress: studyProgress(root, study.id, d.primary) });
   const { attempts, evolution, winner, cost } = result;
@@ -756,7 +756,7 @@ test("a mining fork scopes the proposal without altering the recorded logging po
   d.workloads = ["mixed"];
   d.cohort.repositories = ["home"];
   // A mining seed whose first candidate change comes from the cohort scope.
-  d.seeds.mining = ["fork-7"];
+  d.seeds.mining = ["fork-16"];
   d.simulation.miningPairs = 1;
   const checkpoint = search(training, validation, design).winner.best.checkpoint;
   const { targeted, fork } = mine(validateDesign(d), sets.training, sets.validation, checkpoint, { utility: "utility" });

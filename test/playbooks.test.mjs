@@ -2174,6 +2174,27 @@ test("a finding pauses in a meeting, recovers focus, and settles just once witho
   assert.throws(() => restore(saved, options), /repair finding/);
 });
 
+test("a replacement repairer verifies a completed edit without charging the finding twice", () => {
+  const options = game({ repair: { ...repairConfig(), repairQuality: 100 }, coverage: coverage(100) }, "replay");
+  const w = C.createWorld(data({ runs, pulls: [reworkPull] }), options);
+  const b = w.playbooks;
+  b.enable(repair, ["ducky"]);
+  for (let i = 0; i < 400 && b.currentWork("ducky")?.phase !== "build"; i++) w.step();
+  const [before] = b.repairs();
+  assert.equal(before.completedMinutes, 180);
+  assert.equal(before.revisions, 0);
+  const input = C.toState(w.model);
+  input.people = input.people.filter(person => person.id !== "ducky");
+  w.update(input);
+  b.enable(short(repair), ["mona"]);
+  for (let i = 0; i < 150 && !b.repairs()[0].revisions; i++) w.step();
+  const [after] = b.repairs();
+  assert.equal(after.revisions, 1);
+  assert.equal(after.completedMinutes, before.completedMinutes);
+  assert.equal(after.activeMinutes, before.activeMinutes);
+  assert.ok(after.verificationMinutes > before.verificationMinutes);
+});
+
 test("an immediate repair checkpoints coding, then restores the same unfinished issue across a save", () => {
   const options = game({ focusMinutes: 12 });
   const w = C.createWorld(data({ issues: [{ id: "i" }], pulls: [{ ...green("p"), review: "changes" }] }), options);

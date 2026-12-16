@@ -113,6 +113,9 @@ export function advanceCoding(job, overhead) {
     } else editFiles(job);
   }
   if (result) return result;
+  // A replacement can inherit a finished edit, but must still run the checks.
+  if (job.phase === "edit" && job.action === "repair" && !job.units && !job.retry)
+    return advanceCoding(job, overhead);
   // Human edits and assisted fixes consume work units; delegated issues and retries use elapsed time.
   if (job.phase === "edit") job.left = job.units ? 0 : job.retry ? 60 : job.effort;
   else job.left = job.phase === "use" ? job.after : 60 + (job.phase === "build" || job.phase === "test" ? overhead : 0);

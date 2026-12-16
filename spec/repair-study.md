@@ -60,7 +60,8 @@ not sums of isolated single-PR simulations.
 
 Additional panels disable initial defect production, double density,
 flatten the size exponent to 0.45 at 400 lines, increase the quality exponent
-to 2 at quality 35, disable resumption delay during interruptions and remove
+to 2 at quality 35, disable the checkpoint's context-decay discount
+(`checkpointPercent: 0`, not free resumption) and remove
 the debt multiplier on intrinsic repair work. The latter does **not** remove
 implementation interest or CI overhead. Zero sigma leaves category differences
 intact. The interactions are interruption effects under deferred minus
@@ -70,10 +71,12 @@ low detection. A follow-up compares agent-only repair with an explicit
 
 ## Provisional development results
 
-[Paired primary measurements](repair-study/2026-12-16-development.json)
+[Paired primary measurements](repair-study/2026-12-16-task-flow.json)
 come from 42 arms × 32 seeds (`repair-development-0` through `-31`, Node
-26.15.0, working tree based on `75c50cd`). These are exploratory **pre-commit**
-observations, not holdout results. The JSON contains arm overrides, panels
+26.15.0, clean revision `6d34a0a`). These are exploratory observations,
+not holdout results. The [earlier run](repair-study/2026-12-16-development.json)
+predates task-specific flow and uses a different recovery ablation. Do not
+pool the two runs. The JSON contains arm overrides, panels
 and one array per retained metric in seed order. Compare against a fresh
 `repair-development.json` from the command above without replacing the record:
 
@@ -82,7 +85,7 @@ node --input-type=module <<'JS'
 import assert from "node:assert/strict";
 import { observations } from "./scripts/repair-study.mjs";
 import run from "./repair-development.json" with { type: "json" };
-import saved from "./spec/repair-study/2026-12-16-development.json" with { type: "json" };
+import saved from "./spec/repair-study/2026-12-16-task-flow.json" with { type: "json" };
 for (const key of ["seeds", "arms", "panels", "measurements"])
   assert.deepEqual(observations(run)[key], saved[key]);
 JS
@@ -93,24 +96,23 @@ Minutes below are sums across PRs in one town, not minutes per PR.
 
 | Panel | Development result |
 | --- | --- |
-| A | Initial defects per PR averaged 0.34, 1.20 and 3.96 at 20, 100 and 400 lines. Large vs control: +113.6 [65.2, 160.4] active minutes but **not** more completed reviews (−0.41 [−1.22, 0.38]); 3.81 of six PRs were still open. |
-| B | Quality 35 vs 70: +93.2 [52.2, 132.1] active minutes, +42.1 [25.7, 58.4] escapes per 100 merges and −2.09 [−2.56, −1.66] merges. Quality 95 saved 106.8 [77.9, 140.8] active minutes. |
-| C | Of 176 merged control PRs, 54.5% had zero productive repair time. P50/P90/P99 were 0/61.5/217.5 minutes; skewness 3.17. Among the 80 positive cases the costliest fifth accounted for 70.2%, below the 83% for a different unit in the NASA study. |
-| D | Novices: +81.7 [55.6, 113.9] active vs +3,303 [2,132, 4,460] elapsed minutes and +0.038 [0.019, 0.058] regressions/revision. Lower familiarity alone added 13.1 [8.5, 18.5] active minutes. |
-| E | Thorough review found 1.47 [1.06, 1.94] more defects and reduced escapes by 18.0 [12.7, 23.7] per 100 merges **while adding** 55.8 [21.4, 92.8] active minutes. Blind review eliminated repairs, not defects. |
-| F | Four interruptions vs none: +105 [7, 209] flow minutes and −3.66 [−4.28, −3.06] merges. Four vs one at equal scheduled time: −2.28 [−2.91, −1.72] merges. |
-| G | Quality 95 vs 35 on repair: −11.19 [−13.47, −9.13] revisions and +6.1 [3.7, 9.0] percentage points merged. The abandonment effect was inconclusive (−0.06 [−0.16, 0]). |
-| H | Starting with 360 vs zero principal minutes added 2,558 [2,124, 3,023] active repair minutes. Submitted implementation minutes **fell** by 854 [535, 1,231] alongside 4.69 [3.88, 5.59] fewer submissions. Removing only the repair debt multiplier gave no clear saving (+46 [−255, 338]). |
-| I | Agents replaced 159 [112, 215] human repair minutes with 280 [208, 367] agent minutes and added 304 [169, 431] review minutes. Clean merges rose 1.84 [1.22, 2.50]; escapes per 100 merges were inconclusive (+0.84 [−5.21, 5.88]). Doubling agent cost doubled measured cost without changing throughput. |
-| J | Relative to immediate repair, deferred, batched and senior policies added 1.81 [1.09, 2.59], 1.75 [1.00, 2.59] and 1.88 [1.16, 2.69] merges. Ada completed 0.81 [0.25, 1.38] fewer jobs under senior escalation; deferred repair added 5,329 [4,095, 6,537] queue minutes. |
+| A | Initial defects per PR averaged 0.34, 1.20 and 3.96 at 20, 100 and 400 lines. Large vs control: +209.7 [129.1, 289.7] active minutes but no clear difference in completed reviews (+0.16 [−0.69, 0.97]); 3.34 of six PRs were still open. |
+| B | Quality 35 vs 70: +135.0 [75.8, 194.7] active minutes, +47.9 [35.6, 60.5] escapes per 100 merges and −1.41 [−1.94, −0.91] merges. Quality 95 saved 190.5 [136.7, 246.6] active minutes. |
+| C | Of 173 merged control PRs, 54.3% had zero productive repair time. P50/P90/P99 were 0/73.4/327.2 minutes; skewness 3.36. Among the 79 positive cases the costliest fifth accounted for 69.4%, below the 83% for a different unit in the NASA study. |
+| D | Novices: +107.4 [61.8, 150.8] active vs +2,771 [1,786, 3,783] elapsed minutes and +0.030 [0.013, 0.049] regressions/revision. Lower familiarity alone added 20.3 [11.4, 30.7] active minutes. |
+| E | Thorough review found 1.28 [0.88, 1.72] more defects and reduced escapes by 15.7 [10.3, 21.9] per 100 merges **while adding** 87.2 [38.5, 139.8] active minutes. Blind review eliminated repairs, not defects. |
+| F | Four interruptions vs none: +9.4 [−5.3, 24.3] minutes acquiring or recovering repair flow and −1.22 [−1.69, −0.78] merges. Four vs one at equal scheduled time: −0.25 [−0.81, 0.25] merges. Removing checkpoint protection added 4.0 [1.1, 7.3] flow-acquisition minutes without a clear change in throughput. |
+| G | Quality 95 vs 35 on repair: −12.94 [−15.94, −9.91] revisions and +8.1 [5.3, 11.3] percentage points merged. The abandonment effect was inconclusive (−0.03 [−0.09, 0]). |
+| H | Starting with 360 vs zero principal minutes added 3,218 [2,720, 3,706] active repair minutes. Submitted implementation minutes **fell** by 1,327 [735, 1,877] alongside 4.47 [3.41, 5.59] fewer submissions. Removing only the repair debt multiplier gave no clear saving (+150 [−390, 684]). |
+| I | Agents replaced 272 [191, 369] human repair minutes with 301 [227, 375] agent minutes and added 244 [67, 413] review minutes. Clean merges rose 1.16 [0.66, 1.66]; escapes per 100 merges were inconclusive (−2.63 [−7.69, 2.46]). Doubling agent cost doubled measured cost without changing throughput. |
+| J | Relative to immediate repair, deferred, batched and senior policies added 0.78 [0.22, 1.41], 0.81 [0.28, 1.44] and 0.84 [0.34, 1.47] merges. Under deferral Ada completed 0.72 [0.06, 1.31] fewer jobs and team repair queues accumulated 6,854 [5,558, 8,341] extra waiting minutes. |
 
-All structural checks passed; no world errors. Six towns recorded **no
-merge by day five**: large and poor seeds 7 and 23, flatter seed 24 and
-dense seed 7. Replaying those same arms with `run(seed, {...arm, days: 19})`
-yielded five or six merges each. There was also a policy stall: at 40%
-coverage, agent-only towns still had 109 queued PRs in total by day 19.
-The explicit fallback cleared all those queues, adding 2.84 [2.44, 3.28]
-clean merges per town at the cost of 215 [99, 387] human repair minutes.
+All structural checks passed; no world errors. One town recorded **no
+merge by day five**: large seed 7. Replaying it with `run(seed, {...arm, days: 19})`
+yielded six merges. There was also a policy stall: at 40%
+coverage, agent-only towns still had 116 queued PRs in total by day 19.
+The explicit fallback cleared all those queues, adding 3.13 [2.53, 3.72]
+clean merges per town at the cost of 367 [181, 630] human repair minutes.
 The agent-only arms do not silently assign uncovered work to developers.
 
 ## Runtime and memory
@@ -134,9 +136,10 @@ Median server steps took about 20% longer. The P95 ranges overlap. The
 same input produced 328 vs 278 repairs and 214 vs 312 merges, so this
 measures total simulation cost, not isolated sampler overhead. Fewer merged
 buildings can also lower process RSS; this is not a per-defect memory saving.
-With `--repos 100`, one repair run (600 residents, 3,060 repairs, 2,085
-merges) took 65.9 seconds and peaked at 518 MiB. Daily server step P50/P95
-were 2.59/3.85 seconds. This is a headless capacity probe, not a WebGL
+
+With task-specific flow at `6d34a0a`, one `--repos 100` run (600 residents,
+2,441 repairs, 2,635 merges) took 43.0 seconds and peaked at 526 MiB.
+Daily server step P50/P95 were 1.66/2.38 seconds. This is a headless capacity probe, not a WebGL
 frame-rate guarantee or a comparison against a 100-repository baseline.
 
 ## Estimands and interpretation

@@ -3289,7 +3289,7 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
     other.dispose();
     return out;
   });
-  const base = ["status", "activity", "health-map", "attention", "debt", "interest", "delivery", "adoption"];
+  const base = ["status", "activity", "developer-flow", "health-map", "attention", "debt", "interest", "delivery", "adoption"];
   assert.deepEqual(result, {
     selected: [true, "reviews", "Reviews: 1 building", "true", "Layer: reviews"],
     retained: [true, "Reviews: 1 building", Array(4).fill("example.reviews")],
@@ -3415,7 +3415,7 @@ cityTest("startup layers respect host overrides, initial selection and disabled 
       return [a.minimapLayers().map(l => l.name), a.ui.state.minimapLayer, a.ui.state.minimapOpen,
         !!b.el.querySelector(".ccity-minimap"), b.minimapLayers(), b.ui.state.minimapLayer, b.ui.state.minimapOpen];
     } finally { a.destroy(); b.destroy(); box.remove(); }
-  }), [["Custom", "Health", "Attention", "Debt", "Interest", "Delivery", "Adoption", "Issues"], "issues", true, false, [], null, false]);
+  }), [["Custom", "Flow", "Health", "Attention", "Debt", "Interest", "Delivery", "Adoption", "Issues"], "issues", true, false, [], null, false]);
 });
 
 cityTest("one worker serves independent viewers and changes only affected bindings", async ({ evaluate }) => {

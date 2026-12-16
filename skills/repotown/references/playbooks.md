@@ -1107,7 +1107,9 @@ External red checks alone are not a diagnosed defect.
    failures. Agent-assisted repairs use the existing autonomous coding
    loop, supervised session slot and verification, without a clarification
    exchange or a separate factory output. Only completed, verified
-   attempts can settle. A paid fix can fail;
+   attempts can settle. If a repairer leaves, the replacement inherits
+   completed work but must still acquire context and verify the patch.
+   A paid fix can fail;
    failed attempts restore that finding's workload. A revision samples
    regressions from patch lines and fixer ability, never derived PR quality.
 5. **Recheck.** A new head invalidates outstanding claims and votes and
