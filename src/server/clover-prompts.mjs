@@ -67,7 +67,7 @@ export async function loadCloverPromptContributions(cwd) {
  * @typedef {{ id: string, point: "clover.identity" | "clover.prompts", target: "shared" | "canvas" | "standalone", when?: "authoring" | "!authoring" | "hasMcpSources", text: string }} BuiltinPrompt
  */
 const builtinPath = "src/server/clover.contributes.json";
-const variables = ["repo", "uiTool", "extensionTool", "planTool"];
+const variables = ["repo", "uiTool", "extensionTool", "validateTool", "planTool"];
 const conditions = ["authoring", "!authoring", "hasMcpSources"];
 
 /** @returns {BuiltinPrompt[]} */
@@ -131,16 +131,16 @@ ${Object.entries(recipes).map(([point, recipe]) => `${point}: ${recipe}`).join("
 }
 
 /**
- * @param {{ repo: string, authoring: boolean, hasMcpSources: boolean, uiTool: string, extensionTool: string, planTool: string, promptContributions?: readonly PromptContribution[] }} options
+ * @param {{ repo: string, authoring: boolean, hasMcpSources: boolean, uiTool: string, extensionTool: string, validateTool: string, planTool: string, promptContributions?: readonly PromptContribution[] }} options
  * @returns {NonNullable<import("@github/copilot-sdk").SessionConfig["systemMessage"]>}
  */
-export function standaloneCloverSystemMessage({ repo, authoring, hasMcpSources, uiTool, extensionTool, planTool, promptContributions = [] }) {
+export function standaloneCloverSystemMessage({ repo, authoring, hasMcpSources, uiTool, extensionTool, validateTool, planTool, promptContributions = [] }) {
   return {
     mode: "customize",
     sections: {
       identity: { action: "replace", content: identity },
       code_change_rules: { action: "remove" },
     },
-    content: appendProjectGuidance(builtinPrompt("standalone", { repo, authoring, hasMcpSources, uiTool, extensionTool, planTool }), "standalone", promptContributions),
+    content: appendProjectGuidance(builtinPrompt("standalone", { repo, authoring, hasMcpSources, uiTool, extensionTool, validateTool, planTool }), "standalone", promptContributions),
   };
 }

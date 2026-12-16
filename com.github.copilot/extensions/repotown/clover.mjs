@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { canvasCloverSystemPrompt } from "../../../src/server/clover-prompts.mjs";
-import { extensionReviewPrompt, validateProposal } from "../../../src/server/clover-proposal.mjs";
+import { checkExtension, extensionReviewPrompt } from "../../../src/server/clover-proposal.mjs";
 
 const PROPOSAL = /```repotown-extension[^\n]*\n([\s\S]*?)```/g;
 const RETRIES = 2;
@@ -40,7 +40,9 @@ export function appClover(session, promptContributions = []) {
                     if (blocks.length > 1) throw new Error("Send exactly one repotown-extension block.");
                     const proposal = JSON.parse(blocks[0][1]);
                     if (!Array.isArray(proposal?.contributes)) throw new Error('Expected {"contributes":[...]}.');
-                    warnings = await validateProposal(proposal.contributes);
+                    const check = await checkExtension(proposal.contributes);
+                    if (!check.valid) throw new Error(check.error);
+                    warnings = check.warnings;
                     contributes = proposal.contributes;
                 } catch (cause) { error = cause instanceof Error ? cause.message : String(cause); }
                 if (!error) break;

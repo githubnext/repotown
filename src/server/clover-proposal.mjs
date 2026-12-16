@@ -1,4 +1,4 @@
-import { validate } from "../engine/ui/manifest.js";
+import { points, validate } from "../engine/ui/manifest.js";
 import hud from "../engine/ui/hud.json" with { type: "json" };
 import { validateDashboards } from "./dashboard-validation.mjs";
 
@@ -25,6 +25,40 @@ export async function validateProposal(contributes) {
     if (entry.point === "picker.views") register(entry.id, entry.view, `extension.contributes[${index}].view`);
   }
   return warnings;
+}
+
+export const contributesSchema = {
+  type: "object", required: ["contributes"], additionalProperties: false, properties: {
+    contributes: { type: "array", minItems: 1, items: { type: "object", required: ["id", "point"],
+      properties: { id: { type: "string" }, point: { type: "string", enum: points } } } },
+  },
+};
+
+/** MCP tool that checks a Planetarium manifest without proposing or installing it. */
+export function validateExtensionTool(name) {
+  return {
+    name, title: "Validate a RepoTown extension",
+    description: "Check a complete Planetarium contributes array against RepoTown's extension schema, dashboard SQL and picker names. Returns {valid, error, warnings}. Nothing is proposed or installed.",
+    inputSchema: contributesSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  };
+}
+
+/** @returns {Promise<{valid: boolean, error?: string, warnings: string[]}>} */
+export async function checkExtension(contributes) {
+  if (!Array.isArray(contributes) || !contributes.length)
+    return { valid: false, error: "Expected a non-empty contributes array.", warnings: [] };
+  try {
+    return { valid: true, warnings: await validateProposal(contributes) };
+  } catch (error) {
+    return { valid: false, error: error instanceof Error ? error.message : String(error), warnings: [] };
+  }
+}
+
+/** A failed check is a successful tool call: the result reports what to correct. */
+export async function validateExtensionResult(args) {
+  const result = await checkExtension(args?.contributes);
+  return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
 }
 
 /** Instructions for the independent reviewer that summarizes a proposal for the player. */

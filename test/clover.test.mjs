@@ -32,6 +32,21 @@ test("Clover accepts alternate tile geometry only inside the target dimensions",
   assert.equal(propose(vertices, { width: 7 }).isError, true);
 });
 
+test("Clover's MCP validates an extension without proposing it", () => {
+  const validate = contributes => {
+    const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "validate_extension", arguments: { contributes } } }) + "\n";
+    return JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input, encoding: "utf8" })).result;
+  };
+  const valid = validate([{ id: "triage", point: "picker.views", view: { heading: "Triage", filter: { kind: "issue", state: "open" } } }]);
+  assert.deepEqual(valid.structuredContent, { valid: true, warnings: [] });
+  assert.doesNotMatch(valid.content[0].text, /proposed/);
+  const invalid = validate([{ id: "bad", point: "not-a-point" }]);
+  assert.equal(invalid.isError, undefined);
+  assert.equal(invalid.structuredContent.valid, false);
+  assert.match(invalid.structuredContent.error, /point/);
+  assert.equal(validate([]).structuredContent.valid, false);
+});
+
 test("Clover lab replays one unresolved task and draws two distinct fresh requests", () => {
   const next = [
     { subject: "running builds", format: "trend", label: "Activity" },
@@ -303,10 +318,10 @@ test("extension-only Clover omits GitHub credentials, external tools and session
   assert.equal(config.capi, undefined);
   assert.doesNotMatch(JSON.stringify(config), /private-token|create_agent_session/);
   assert.match(config.systemMessage.content, /No GitHub reads or session plans are available/);
-  assert.match(config.systemMessage.content, /repotown-propose_extension validates the manifest/);
+  assert.match(config.systemMessage.content, /send the complete contributes array to repotown-validate_extension.*repotown-propose_extension validates again/);
   assert.doesNotMatch(config.systemMessage.content, /repository_read/);
   assert.deepEqual(Object.keys(config.mcpServers), ["repotown"]);
-  assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
+  assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-validate_extension", "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
   assert.deepEqual(config.tools.map(tool => tool.name), ["town_read"]);
 });
 
@@ -507,7 +522,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
     "docs-lookup", "docs-write", "docs-unknown",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",
-    "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-propose_extension", "skill", "town_read"].sort());
+    "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-validate_extension", "repotown-propose_extension", "skill", "town_read"].sort());
   const workflow = (name, args) => execute(`github-agentic-workflows-${name}`, args);
   await workflow("health", { workflow_name: "triage" });
   await workflow("checks", { pr_number: "42" });

@@ -167,6 +167,10 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   await accepted({ method: "notifications/initialized" });
   await accepted({ id: "client-reply", result: {} });
   assert.ok((await rpc("tools/list")).tools.some(tool => tool.name === "repotown_city_state"));
+  const validate = async contributes => (await client.callTool({ name: "repotown_validate_extension", arguments: { contributes } })).structuredContent;
+  assert.deepEqual(await validate([{ id: "triage", point: "picker.views", view: { heading: "Triage", filter: { kind: "issue", state: "open" } } }]),
+    { valid: true, warnings: [] });
+  assert.equal((await validate([{ id: "bad", point: "not-a-point" }])).valid, false);
   await assert.rejects(rpc("resources/list"), /Method not found/);
   const state = () => client.callTool({ name: "repotown_city_state" });
   assert.match((await state()).content[0].text, /Open the RepoTown canvas/);
