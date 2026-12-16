@@ -157,9 +157,15 @@ cityTest("chat posts only after assignment and leaves Clover's draft untouched",
     draft.value = "Still typing";
     tick();
     const refs = [...log.querySelectorAll("button.clover-ref")];
+    refs[1].focus();
+    const tip = v.el.querySelector(".ccity-tip");
+    const shown = [!tip.hidden, refs[1].getAttribute("aria-describedby") === tip.id, tip.classList.contains("ccity-tip-float"),
+      tip.querySelector(".ccity-tip-gh").textContent, tip.getBoundingClientRect().bottom <= refs[1].getBoundingClientRect().top];
+    refs[1].blur();
+    shown.push(tip.hidden);
     refs[1].click();
-    return [before, log.childElementCount, log.textContent, draft.value, bookNav().selected];
-  }), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2 (#1, #2).", "Still typing", "p1"]);
+    return [before, log.childElementCount, log.textContent, draft.value, bookNav().selected, shown];
+  }), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2 (#1, #2).", "Still typing", "p1", [true, true, true, "Click to show in town", true, true]]);
 });
 
 for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {
