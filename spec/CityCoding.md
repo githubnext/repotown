@@ -174,14 +174,16 @@ failures are not test runs. Pool counts, not percentages, across seeds.
 
 Behavioral detection is a separate, once-per-head observation after
 file checks, including already elapsed supplied checks. A suite may find
-multiple defects; a review-only finding still blocks approval, but is not
-a failed test. For region `i` with fault probability `p_i` from the
-[quality model](../skills/repotown/references/playbooks.md#follow-quality-through-a-revision),
-expected initial defects are `sum(p_i)` and the chance of a defective
-head is `1 - product(1 - p_i)` conditional on quality and history.
+multiple defects. A blocking review finding prevents approval but does not
+fail a test. A blocking test finding fails the check, which gates merge
+only when required. The [quality model](../skills/repotown/references/playbooks.md#follow-quality-through-a-revision)
+samples defects once per contribution, not once per region or test run.
+See [change risk](change-risk.md) for the probability of a defective
+initial head and [CityRepair](CityRepair.md) for revision and repair rules.
 Count surviving defects and affected merges separately. These are flows
 into main, not a stock of currently live bugs or production outages.
-Debt affects execution time and flake probability, not those fault tickets.
+Debt affects execution time, repair complexity and flake probability, not
+the initial defect count at fixed size, quality and history.
 
 On an active board a merge with a `push` workflow starts a new timed run
 against the complete merged tree, superseding any previous push. Its

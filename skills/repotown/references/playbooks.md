@@ -20,6 +20,8 @@ Start with the [crafting table](#try-two-developers-and-five-prs) or
 [JSON contract](#author-a-portable-playbook). For a simulation study, see
 [scenario settings](#build-the-surrounding-town), [revision quality](#follow-quality-through-a-revision),
 [formalization](#formalize-a-change) and [validation](#validate-in-layers).
+To compare rework policies, [schedule repairs and re-review](#schedule-repairs-and-re-review)
+and [read the Repairs dashboard](contributes.md#inspect-simulated-pr-repairs).
 
 Use a **local synthetic town**. No playbook starts a real agent, writes to
 GitHub, runs user code, downloads a model or needs inference. Stories,
@@ -532,8 +534,9 @@ an impossible one.
 The [developer task specification](https://github.com/githubnext/repotown/blob/main/spec/CityCoding.md#executable-task-machines)
 links the four [JSON state machines](statebyte.md#playbook-machines) the engine runs.
 `DeveloperTask` handles personal work and calls `DeveloperCoding` for
-`code` or `repair`. `AgentSession` calls `AgentCoding` after briefing or
-an answer. Finishing the local loop hands files back to the task, not a
+`code` or personal `repair`. `AgentSession` calls `AgentCoding` for delegated
+issues and agent-assisted repairs. Only delegated issues can ask for clarification.
+Finishing the local loop hands files back to the task, not a
 passing check or an approval. The playbook still chooses **what** to offer;
 no machine definitions belong in a player's playbook.
 
@@ -555,7 +558,7 @@ untouched, even on retry.
 | Phase | Work | Next |
 | --- | --- | --- |
 | `think` | Plan the next edit for one minute | `edit` |
-| `edit` | Spend the rule's sampled work on the planned files, or one minute on a retry | `build` |
+| `edit` | Spend the selected findings' [remaining work](#follow-quality-through-a-revision), or the rule's sampled work when there are no findings. A local retry takes one minute. | `build` |
 | `build` | One minute plus [check overhead](#slow-ci) | On success, `use` for manual-only developers, otherwise `test` |
 | `test` | One minute plus [check overhead](#slow-ci) | On success, `use` for `both`, otherwise submit |
 | `use` | Try the change manually for `manualMinutes` | On success, submit |
@@ -1216,7 +1219,8 @@ resident, seat, episode, head (except for alerts) and repository. Delay, work
 and investigation outcome also include the winning rule ID and variable
 name. Freeze those samples at acceptance. Give independent attempts separate
 keys, but keep the identity of an unchanged defect. Renaming a rule can
-therefore change sampled effort; keep IDs fixed in a pay comparison.
+change sampled delay or rule-based effort, not a finding's intrinsic work.
+Keep IDs fixed in a pay comparison.
 
 Check these invariants after transitions, not just at the end:
 
@@ -1229,15 +1233,20 @@ Check these invariants after transitions, not just at the end:
 - Per category for simulated outcomes:
   `initial + regressions = removed + escaped + pending` and
   `test + review = removed + knownPending + knownEscaped`. `knownEscaped`
-  counts detected defects merged despite advisory checks. External withdrawal or
-  replacement is not repair. `withdrawn` and `knownWithdrawn` are subsets,
-  not additional totals. Open-head defects equal `pending - withdrawn`.
+  counts detected defects that escaped because they were nonblocking or
+  found by advisory checks. Withdrawal or replacement is not repair.
+  `withdrawn` and `knownWithdrawn` are subsets, not additional totals.
+  Open-head defects equal `pending - withdrawn`.
 
 In a source checkout, use `spec/CityPlaybooks.tla` for two residents, two
 alerts, competing rules, tickets, cooldown, recovery and cancellation
 (`Ownership`, `ClaimOnce`). `spec/CityReview.tla` abstracts two humans, two
 session slots, two possible heads, two required votes and three coins
-(`Ledger`, `Policy`, `Payment`, `OffDuty`). `spec/CityCoding.tla` interleaves
+(`Ledger`, `Policy`, `Payment`, `OffDuty`). `spec/CityFlow.tla` checks
+task-specific focus and recovery. [CityRepair](https://github.com/githubnext/repotown/blob/main/spec/CityRepair.md)
+checks discovery, work conservation, revision continuity, merge charges and
+conditional progress under fair service and bounded arrivals.
+`spec/CityCoding.tla` interleaves
 two developers on shared or separate files. Coding ends at submission,
 independently of CI, review and merge. TLC checks phase order, progress to
 submission, isolation of optional external merges and the `RequiredCI` gate

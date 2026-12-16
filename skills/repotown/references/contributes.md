@@ -762,7 +762,11 @@ Rows include initial size and quality, current and observed quality (0–100),
 `generated`, `detected`, `repaired`, `escaped`, `regressions`, `reviews`,
 `revisions`, `abandoned`, `escalations` and separate minute counters for
 implementation, intrinsic repair work, active labor, elapsed time, CI,
-review, waits and debt. The `repairs` table is empty without a local
+review, waits and debt. On merged rows, `debtMinutes` counts new principal
+from maintainability escapes when debt is enabled. `reliability` (0–100,
+otherwise `null`) reflects functional escapes, not the reviewer's estimate.
+It feeds [deployment quality](playbooks.md#manage-technical-debt), not the
+visible `pulls.health` score. The `repairs` table is empty without a local
 simulation board.
 
 [TownSignal](#dashboards-and-metrics) computes the dashboard in the worker:

@@ -1255,6 +1255,12 @@ Inspect a developer to see their current activity, interrupted work, fatigue,
 remaining rest, night pages and efficiency. These readings are simulated,
 not reports from the linked website.
 
+The deployed version's `quality` is the mean score of merged PRs divided
+by 100. Each PR contributes its [modeled reliability](playbooks.md#manage-technical-debt)
+when available, otherwise its floor `health`. Skip missing scores and use
+0.9 if none exist. Functional escapes can raise incident risk without
+changing visible floor health or guaranteeing an outage.
+
 Both the public picker and live mode show the newest deployment per
 environment from the last 30 deployments, up to three environments with
 priority for GitHub Pages. They use the latest status's `environment_url`,
@@ -1334,11 +1340,15 @@ PRs count toward `summarize().blocked`. A feature's state is
 `planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
 or closed), and its health is the mean health of its merged floors.
 
-PRs managed by [playbooks](#npc-playbooks) additionally need
-the required number of independent human approvals on the current head
-and no outstanding review findings or reconciliation. Conflicts from overlapping
-code regions are distinct from `stack.conflict`. The playbook's internal
-defect model does not replace the floor's visible `health`.
+PRs managed by [playbooks](#npc-playbooks) additionally need the required
+independent human approvals on the current head, no blocking review or
+required CI findings and no outstanding reconciliation. Nonblocking findings
+and undetected defects can survive approval. Conflicts from overlapping
+code regions are distinct from `stack.conflict`. A managed PR's
+[actual and observed quality](playbooks.md#follow-quality-through-a-revision)
+are separate from the floor's visible `health`. Set `work.initialQuality`
+and `work.coupling` (integers, 0 to 100) to vary initial defect risk and
+repair complexity independently at the same `size`.
 
 `health` (0 to 100) is a floor's quality. Healthy floors have clean walls and
 lit windows; below 75 the walls tint toward the failure colour and below 50
@@ -3227,6 +3237,7 @@ analytics worker, not in minimap or city-bar queries.
 | `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind. With an active board, `halls` includes `cleanMerges`, `teamValue`, `features` and `meanIssueLead` (seconds). |
 | `playbooks` | One row per local playbook tile, including the empty table (`playbookId` is `null`) |
 | `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone`. Active developers also expose [task-specific flow and coordination metrics](playbooks.md#protect-developer-flow). |
+| `repairs` | [Simulated PR diagnostics](contributes.md#inspect-simulated-pr-repairs) for open and retired PRs: quality, finding counts, effort, waiting times, revisions, escapes and debt. No individual defect records. |
 | `engineers` | Production developers: `people` rows with `onCall`, `activity`, `fatigue`, `restHours`, `efficiency`, `nightPages`, `contextSwitches` and time spent on operations, recovery and features |
 | `production` | Town service at the first deployment: `health`, `weather`, `version`, `quality`, `debt`, `owner`, `remainingHours`, `budget`, `frozen`, ordinary `pending` count and active `incident`, `severity`, `stage` |
 | `telemetry` | Current traffic at the same lot, including `requests`, `failed`, `throughput`, `availability`, `latency` and `backlog` |
@@ -3286,6 +3297,7 @@ code.
   | `events` | The last 200 world events, newest first. `type` matches exactly, or as a prefix when it ends in `:` (`npc:`). |
   | `errors` | NPC script errors with script and message. |
   | `economy` | The AI Credits ledger, when the game has one. |
+  | `repairs` | [Repair diagnostics](contributes.md#inspect-simulated-pr-repairs). Filter by `ref`, `state` or `match`; page with `offset` and `limit`. Only `hidden: true` includes individual defect records for open PRs. |
   | `production` | `{ city, production }` with a copy of the full bounded public snapshot (service health, weather, deployed version, telemetry, alerts, incidents, release decisions, on-call rotation and engineer workload), or `production: null` when off. |
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
@@ -3725,7 +3737,7 @@ is either an id or an object of data options:
 | `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
 | `production` | [Experimental production and on-call policy](contributes.md#on-call-coverage), `true` for defaults or `false` (off by default). |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
-| `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap and review requirements |
+| `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap, review requirements and [repair parameters](playbooks.md#repair-parameters) |
 | `features` | Boolean feature switches (all default to `true`); see below |
 
 `game.features` configures the whole world, including viewers and connected
@@ -3809,7 +3821,7 @@ tooltip shows the error.
 
 Use the [designer guide](playbooks.md) for the JSON contract, a runnable
 scenario, formalization and validation. `RepoTown.playbooks` contains the
-eight starters. `RepoTown.definePlaybook(input)` validates a version 1
+built-in starters. `RepoTown.definePlaybook(input)` validates a version 1
 declaration and returns a frozen copy with defaults. Neither activates it.
 
 `world.playbooks` is available in synthetic worlds with `people` and `pulls`
@@ -3874,7 +3886,11 @@ On `world.playbooks`:
   ranked offers, rejections, [remembered claims](playbooks.md#local-claim-broadcasts)
   and the last outcome. `inspect(itemId)` reports
   ownership, waiting reason, alert, head, votes, required approvals, conflicts
-  and observed findings. Use IDs, not GitHub references.
+  and observed findings. Its `repair` summary includes the repairer, phase,
+  flow, pause reason, known workload and waits. Use IDs, not GitHub references.
+- `repairs()` returns detached [diagnostic rows](contributes.md#inspect-simulated-pr-repairs),
+  not observations for NPC decisions. Use `repairs(true)` only for debugging
+  hidden defects. Use `inspect(itemId)` for the player's view instead.
 - `snapshot()` returns the simulation clock in seconds from Monday midnight,
   duty, build band, payroll, counters, category ledger and up to 100 trace
   entries. `settings` and `coverage()` expose scenario parameters. `version`
@@ -3884,6 +3900,8 @@ On `world.playbooks`:
   it saves pinned designs as `unassigned`, while `snapshot()` stays `null`.
   After activation it saves the running board. Resume with the corresponding
   data, game and `{ lots, playbookState }` in `createWorld`'s third argument.
+  Version 6 loads v4 and v5 boards, retaining existing findings and assigning
+  them work without inferring past effort. It also restores cognition from v5.
   See [Repo picker](#repo-picker) for browser persistence.
 
 ## Server and clients
@@ -4673,13 +4691,15 @@ fails when a required output is missing or stale.
 | `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
 | `playbooks/manifest.js`, `playbooks/settings.js`, `playbooks/board.js` | Playbook validation, incremental queries, scenario settings, eligibility and ranking |
 | `playbooks/*.sb.json`, `playbooks/statebyte.js`, `playbooks/attention.js`, `playbooks/coding.js` | [Task and coding machines](statebyte.md#playbook-machines), time, supervision, [developer actions and branch files](playbooks.md#developer-coding-loop) |
-| `playbooks/simulation.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, payroll, PR revisions, defects and replay |
+| `playbooks/simulation.js`, `playbooks/flow.js` | Commitments, payroll, task-specific flow, PR revisions and replay |
+| `playbooks/quality.js`, `playbooks/defects.json`, `playbooks/repairs.js` | Defect generation, detection, repair accounting and merge consequences |
 | `playbooks/tiles.js`, `playbooks/table.js` | Local playbook tiles, templates, shared rules, resident crafting grids and inspector details |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |
 | `economy.js` | AI Credits economy: the gh-aw cost model, calendar, budget, guardrails and adoption Value |
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
 | `debt.js` | Work quotes, regional debt and feature balances, merge journal and forecasts |
+| `production-host.js`, `production.js` | Deployment snapshots, merged PR reliability, incidents and on-call response |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
 | `render/` | Theme tokens, tile compiler and preview, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
 | `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |
