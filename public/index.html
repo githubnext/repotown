@@ -379,8 +379,11 @@
   #lighting input { position:absolute; width:1px; height:1px; margin:0; opacity:0 }
   #lighting label:hover .lighting-icon-box { border-color:var(--lighting-focus) }
   #lighting input:checked + .lighting-icon-box { border-color:var(--lighting-focus); background:color-mix(in srgb,var(--lighting-focus) 14%,var(--ui-bg)) }
-  #lighting input:checked + .lighting-icon-box::after { content:""; position:absolute; top:3px; right:3px;
-    border:3px solid var(--lighting-focus); border-radius:50% }
+  #lighting input:checked + .lighting-icon-box { color:var(--ui-hi); box-shadow:inset 0 0 0 1px var(--lighting-focus),0 0 12px color-mix(in srgb,var(--lighting-focus) 45%,transparent) }
+  #lighting input:checked + .lighting-icon-box::after { content:""; position:absolute; top:3px; right:3px; width:7px; height:7px;
+    box-sizing:border-box; border:1px solid var(--ui-hi); border-radius:50%; background:var(--lighting-focus);
+    box-shadow:0 0 7px color-mix(in srgb,var(--lighting-focus) 85%,transparent) }
+  #lighting input:checked + .lighting-icon-box svg { filter:drop-shadow(0 0 4px var(--lighting-focus)) }
   #lighting input:focus-visible + .lighting-icon-box { outline:2px solid currentColor; outline-offset:2px }
   #settings small[hidden] { display:none }
   #settings > form.actions { margin:0 20px 20px }
