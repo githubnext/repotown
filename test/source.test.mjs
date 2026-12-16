@@ -24,6 +24,9 @@ test("ready for review is a pull_request activity in Actions and agentic sources
   const opened = renderSource(parsed, { ...parsed.spec, on: "pull_request" });
   assert.match(opened, /types: \[opened\]/);
   assert.equal(renderSource(parseSource(opened, "agent"), parsed.spec), md);
+  const scheduled = renderSource(parsed, { ...parsed.spec, on: "schedule", schedule: "1w" });
+  assert.match(scheduled, /on:\n {2}schedule: weekly\n/);
+  assert.equal(renderSource(parseSource(scheduled, "agent"), parsed.spec), md);
 });
 
 test("promoting a combined agentic PR trigger to ready-only keeps its filters", () => {

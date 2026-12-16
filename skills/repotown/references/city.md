@@ -1997,7 +1997,12 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 | Search | Every block, filtered by name, key or description | |
 | gh-aw | The exported markdown and a copy button | |
 
-In **Craft**, choose a **Schedule** block for every **1 hour**, **12 hours**,
+In **Craft** under **on: · trigger**, choose **Ready for review** (the draft
+pull request icon) instead of **Pull request opened** to run only when a
+draft becomes ready. The **gh-aw** tab exports `pull_request` with
+`types: [ready_for_review]`.
+
+Choose a **Schedule** block for every **1 hour**, **12 hours**,
 **1 day**, or **1 week**. It replaces the existing trigger. In real workflow
 files, custom schedules such as cron lists stay as written.
 

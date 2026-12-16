@@ -18,7 +18,15 @@ const scheduleBlock = id => id === DEFAULT_SCHEDULE ? "schedule" : `schedule-${i
 const SCHEDULE_BLOCKS = Object.fromEntries(Object.entries(SCHEDULES).map(([id, { label }]) => [scheduleBlock(id), [`Every ${label}`, "clock", "run"]]));
 const INTERVALS = Object.fromEntries(Object.keys(SCHEDULES).map(id => [scheduleBlock(id), id]));
 const CUSTOM_SCHEDULE = "custom-schedule";
-const triggerText = wf => wf.on === "schedule" ? `on: schedule: ${SCHEDULES[wf.schedule]?.yaml ?? "custom"}` : `on: ${wf.on}`;
+function triggerSpec(id) {
+  const schedule = INTERVALS[id] ?? null;
+  return { on: schedule || id === CUSTOM_SCHEDULE ? "schedule" : id, schedule };
+}
+function triggerText(wf) {
+  if (wf.on === "ready_for_review") return "on: { pull_request: { types: [ready_for_review] } }";
+  if (wf.on === "schedule") return `on: schedule: ${SCHEDULES[wf.schedule]?.yaml ?? "custom"}`;
+  return `on: ${wf.on}`;
+}
 const ENGINE_TONES = { copilot: "agent", claude: "warn", codex: "ok", pi: "info", agy: "open" };
 const ENGINE_BLOCKS = Object.fromEntries(ENGINES.map(e => [e, [ENGINE_NAMES[e], e, ENGINE_TONES[e] || "info",
   Object.hasOwn(DECLARATIVE_ENGINES, e) ? "Declarative engine" : "Built-in engine"]]));
@@ -59,10 +67,7 @@ const STATIONS = [
   { id: "craft", size: GRID, cols: 3, groups: ["on", "in", "do", "out"], one: ["on", "in"], need: ["on", "in"],
     available: (key, wf) => key !== `on:${CUSTOM_SCHEDULE}` || (wf.on === "schedule" && wf.schedule == null),
     read: wf => [`on:${wf.on === "schedule" ? (wf.schedule ? scheduleBlock(wf.schedule) : CUSTOM_SCHEDULE) : wf.on}`, "in:prompt", ...keys("do", wf.tools), ...keys("out", wf.outputs)],
-    write: list => {
-      const trigger = ids("on", list)[0], schedule = INTERVALS[trigger] ?? null;
-      return { on: schedule || trigger === CUSTOM_SCHEDULE ? "schedule" : trigger, schedule, tools: ids("do", list), outputs: ids("out", list) };
-    } },
+    write: list => ({ ...triggerSpec(ids("on", list)[0]), tools: ids("do", list), outputs: ids("out", list) }) },
   { id: "engine", size: 2, cols: 2, groups: ["engine", "model"], slots: ["engine", "model"], one: ["engine", "model"],
     read: wf => [...(wf.engine ? [`engine:${wf.engine}`] : []), ...(wf.model ? [`model:${wf.model}`] : [])],
     write: list => ({ engine: ids("engine", list)[0] || null, model: ids("model", list)[0] || "" }) },
@@ -80,10 +85,8 @@ let editors = 0;
 
 // "safe-outputs: create-issue"; the prompt is the markdown body rather than a frontmatter key.
 function yaml(key) {
-  if (key === "on:ready_for_review") return "pull_request: { types: [ready_for_review] }";
   const [prefix, id] = key.split(/:(.*)/s);
-  if (prefix === "on" && (Object.hasOwn(INTERVALS, id) || id === CUSTOM_SCHEDULE))
-    return triggerText({ on: "schedule", schedule: INTERVALS[id] });
+  if (prefix === "on") return triggerText(triggerSpec(id));
   return prefix === "in" ? "markdown body" : prefix === "net" ? `network: allowed: ${id}` : prefix === "perm" ? `permissions: ${id}: read` : `${GROUPS[prefix][0]}: ${id}`;
 }
 const cleanError = err => String(err?.message || err).replace(/^.*?\bworkflow\.?\s*/, "").trim();

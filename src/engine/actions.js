@@ -37,7 +37,7 @@ export function failedStep(ci, files) {
 // Every catalog entry is a block [name, octicon, tone], like the agentic workflow catalogs.
 const ACTION_TRIGGERS = {
   push: ["Push", "repo-push", "done"], pull_request: ["Pull request", "git-pull-request", "open"],
-  ready_for_review: ["Ready for review", "git-pull-request", "open"],
+  ready_for_review: ["Ready for review", "git-pull-request-draft", "open"],
   workflow_dispatch: ["Manual dispatch", "play", "agent"], schedule: ["Schedule", "clock", "run"],
   merge_group: ["Merge queue", "git-merge", "done"], release: ["Release published", "rocket", "done"],
   workflow_call: ["Reusable call", "workflow", "info"], workflow_run: ["After a workflow", "sync", "run"],

@@ -97,7 +97,7 @@ const SIGNS = {
 // Triggers and outputs the city has no building for still export to gh-aw; they run from the crafting table.
 const TRIGGERS = {
   issues: ["Issue opened", "issue-opened", "open"], pull_request: ["Pull request opened", "git-pull-request", "open"],
-  ready_for_review: ["Ready for review", "git-pull-request", "open"],
+  ready_for_review: ["Ready for review", "git-pull-request-draft", "open"],
   issue_comment: ["Comment added", "comment", "info"], schedule: ["Schedule", "clock", "run"],
   workflow_dispatch: ["Manual run", "play", "agent"], push: ["Push to branch", "repo-push", "done"],
   pull_request_review: ["Review submitted", "eye", "open"], workflow_run: ["CI run completed", "workflow", "run"],
