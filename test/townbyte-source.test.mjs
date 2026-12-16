@@ -43,6 +43,16 @@ test("PromptByte retains nested branches and rejects games it cannot represent r
   assert.throws(() => gameTiles("while 1:\n    if held(A):\n        flip()\n    flip()"), /one flip/);
 });
 
+test("PromptByte preserves fractional Change operands and structural edits round-trip as numbers", () => {
+  const source = "x = -0.5\nwhile 1:\n    x = x - (2.5e-1)\n    flip()";
+  assert.deepEqual(gameTiles(source).frame[0].action.args, ["x", "-2.5e-1"]);
+  const start = { id: "s", source };
+  const patch = proposePatch(start, "s", rule(
+    { match: { kind: "assign", name: "x", value: -0.5 }, replace: { value: -1e-7 } },
+    { match: .25, replace: { value: 1e21 } }));
+  assert.equal(applyPatch(start, patch, "t").revision.source, source.replace("-0.5", "-1e-7").replace("2.5e-1", "1e+21"));
+});
+
 test("line merge preserves terminators and boundaries, groups intersecting changes and distinguishes absence", () => {
   const base = "a\nb\nc\nd\n";
   assert.equal(mergeText(base, "a\nX\nd\n", "a\nleft\nb\nc\nright\nd\n").join(""), "a\nleft\nX\nright\nd\n");

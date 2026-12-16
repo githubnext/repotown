@@ -62,35 +62,33 @@ function runner(program, revision, screen) {
     throw Object.assign(new RangeError(message), { revision, file: screen ? "main.tb" : "playbook.tb", phase: "runtime", code, start, end,
       line: prefix.split("\n").length, column: start - prefix.lastIndexOf("\n") });
   }
-  function integer(node, value) {
-    if (value < -2147483648 || value > 2147483647) fault(node, "OVERFLOW", "Result exceeds the signed 32-bit integer range.");
-    return value || 0;
-  }
   function evaluate(node) {
     if (node.kind === "literal") return node.value;
     if (node.kind === "read") {
       if (!screen && node.name.startsWith("event_")) {
         const n = inputs[node.name];
-        if (!Number.isInteger(n)) fault(node, "INPUT", `Expected an integer for ${node.name}.`);
-        return integer(node, n);
+        if (typeof n !== "number") fault(node, "INPUT", `Expected a number for ${node.name}.`);
+        return n;
       }
       if (!variables.has(node.name)) fault(node, "UNSET", `Set ${node.name} before reading it.`);
       return variables.get(node.name);
     }
     if (node.kind === "call") {
       const button = evaluate(node.args[0]);
-      if (button < 0 || button > 5) fault(node.args[0], "BUTTON", "Use a button from 0 to 5.");
+      if (!Number.isInteger(button) || button < 0 || button > 5) fault(node.args[0], "BUTTON", "Use a button from 0 to 5.");
       return ((node.name === "held" ? held : pressed) >> button) & 1;
     }
-    if (node.kind === "unary") return integer(node, -evaluate(node.operand));
+    if (node.kind === "unary") return -evaluate(node.operand);
     const a = evaluate(node.left);
     if (node.op === "and") return Number(!!a && !!evaluate(node.right));
     if (node.op === "or") return Number(!!a || !!evaluate(node.right));
     const b = evaluate(node.right);
     switch (node.op) {
-      case "+": return integer(node, a + b);
-      case "-": return integer(node, a - b);
-      case "*": return integer(node, a * b);
+      case "+": return a + b;
+      case "-": return a - b;
+      case "*": return a * b;
+      case "/": return a / b;
+      case "%": return a % b;
       case "==": return Number(a === b);
       case "!=": return Number(a !== b);
       case "<": return Number(a < b);
@@ -102,12 +100,18 @@ function runner(program, revision, screen) {
   }
   function draw(node) {
     const args = node.args.map(evaluate), color = args.at(-1);
-    if (color < 0 || color > 15) fault(node.args.at(-1), "COLOR", "Use a palette index from 0 to 15.");
+    if (!Number.isInteger(color) || color < 0 || color > 15) fault(node.args.at(-1), "COLOR", "Use a palette index from 0 to 15.");
+    function coordinate(i) {
+      if (!Number.isFinite(args[i])) fault(node.args[i], "COORDINATE", "Use a finite pixel coordinate.");
+      return Math.trunc(args[i]);
+    }
     if (node.name === "clear") screen.clear(color);
-    else if (node.name === "number") screen.number(args[0], args[1], args[2], color);
+    else if (node.name === "number") screen.number(args[0], coordinate(1), coordinate(2), color);
     else {
-      for (const i of [2, 3]) if (args[i] < 0) fault(node.args[i], "SIZE", "Use a nonnegative rectangle size.");
-      screen.rect(args[0], args[1], args[2], args[3], color);
+      for (const i of [2, 3]) {
+        if (!Number.isFinite(args[i]) || args[i] < 0) fault(node.args[i], "SIZE", "Use a finite, nonnegative rectangle size.");
+      }
+      screen.rect(coordinate(0), coordinate(1), Math.trunc(args[2]), Math.trunc(args[3]), color);
     }
   }
   function run(limit) {

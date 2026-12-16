@@ -27,7 +27,8 @@ export function gameTiles(text) {
       const { name, value: expr } = node;
       if (expr.kind === "binary" && expr.left.kind === "read" && expr.left.name === name &&
           (expr.op === "+" || expr.op === "-") && expr.right.kind === "literal") {
-        action = { kind: "change", args: [name, String(expr.right.value * (expr.op === "+" ? 1 : -1))] };
+        const amount = value(expr.right).replace(/[ ()]/g, "");
+        action = { kind: "change", args: [name, expr.op === "-" ? `-${amount}` : amount] };
       } else action = { kind: "set", args: [name, value(expr)] };
     } else action = { kind: node.name, args: node.args.map(value) };
     return { ...range, action: { ...action, start: node.start, end: node.end } };

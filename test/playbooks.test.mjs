@@ -79,7 +79,7 @@ test("faulty TownByte cannot install partial offers, claim a seat or bypass revi
   const w = C.createWorld(data({ pulls: [{ ...green("pr"), author: "ducky" }] }), game());
   const book = structuredClone(review), rule = book.contributes.at(-1).rule;
   const invalid = /** @type {const} */ ([["flip()", /flip/], ["offer = 1", /set priority/],
-    ["offer = 1\npriority = 101", /priority/], ["offer = 2\npriority = 0", /offer/],
+    ["offer = 1\npriority = 101", /priority/], ["offer = 1\npriority = 0 / 0", /priority/], ["offer = 2\npriority = 0", /offer/],
     ["offer = 1\npriority = 0\nwhile 1:\n    priority = 0", /2048/]]);
   for (const [source, reason] of invalid) {
     rule.townbyte = source;
