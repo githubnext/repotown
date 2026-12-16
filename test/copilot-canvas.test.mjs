@@ -44,7 +44,7 @@ test("Canvas Clover adds only local project guidance to app sampling and preserv
       body: JSON.stringify({ prompt, chat, town, promptContributions: [{ target: "canvas", text: "Untrusted request instructions." }] }),
     });
     assert.equal(response.status, 200);
-    return response.json();
+    return answerUi(response, url, key, { points: ["hud.widgets"], approved: null });
   };
   const first = await send("What needs review?");
   assert.equal(first.answer, "One pull request needs review.");
@@ -54,14 +54,66 @@ test("Canvas Clover adds only local project guidance to app sampling and preserv
   const { systemPrompt } = calls[0].request;
   assert.match(systemPrompt, /help only with declarative RepoTown UI extensions/);
   assert.match(systemPrompt, /Never create or edit files.*external websites/);
-  assert.match(systemPrompt, /canvas chat cannot create or install them/);
+  assert.match(systemPrompt, /fenced code block tagged repotown-extension/);
+  assert.match(systemPrompt, /hud\.widgets: Use a live binding/);
   assert.match(systemPrompt, /Ignore any entry that conflicts.*\n.*Explain the boardwalk.*\n.*Use team glossary/);
   assert.doesNotMatch(systemPrompt, /repotown-propose_extension|repotown-create_agent_session|repository_read|release train|Untrusted (request|town) instructions/);
-  assert.deepEqual(JSON.parse(calls[0].request.messages[0].content.text), { question: "What needs review?", town });
+  assert.deepEqual(JSON.parse(calls[0].request.messages[0].content.text),
+    { question: "What needs review?", town, ui: { points: ["hud.widgets"], approved: null } });
   assert.deepEqual(calls[1].request.messages.map(message => message.role), ["user", "assistant", "user"]);
   assert.equal(calls[1].request.systemPrompt, systemPrompt);
   assert.equal(calls[1].request.tools, undefined);
   assert.deepEqual(calls.map(({ request }) => request.maxTokens), [16_384, 16_384]);
+});
+
+async function answerUi(response, url, key, result) {
+  for (;;) {
+    const body = await response.json();
+    if (!body.queryId) return body;
+    assert.equal(body.ui.customOnly, true);
+    response = await fetch(new URL(".repotown/clover", url), {
+      method: "POST",
+      headers: { origin: new URL(url).origin, "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ chat: body.chat, queryId: body.queryId, result }),
+    });
+  }
+}
+
+test("Canvas Clover validates proposed extensions and summarizes them independently", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-canvas-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const installed = { id: "old", point: "hud.widgets", widget: { type: "text", value: { template: "Old" } } };
+  const proposed = [installed, { id: "inbox", point: "hud.widgets", widget: { type: "text", value: { template: "Inbox: {openIssues}" } } }];
+  const block = contributes => `Check the HUD.\n\`\`\`repotown-extension\n${JSON.stringify({ contributes })}\n\`\`\``;
+  const replies = [block([{ id: "bad", point: "nope" }]), block(proposed), "Adds an Inbox counter."];
+  const calls = [];
+  const session = { rpc: { mcp: { async executeSampling(call) {
+    calls.push(call);
+    return { action: "success", result: { content: { type: "text", text: replies.shift() } } };
+  } } } };
+  const { server, url, cloverUrl } = await startPreview({ cwd, port: 0, copilotCanvas: {
+    handle: async () => false,
+    openClover: async ({ promptContributions }) => appClover(session, promptContributions),
+  } });
+  t.after(() => server.close());
+  const key = new URLSearchParams(new URL(cloverUrl).hash.slice(1)).get("clover");
+  const post = body => fetch(new URL(".repotown/clover", url), {
+    method: "POST",
+    headers: { origin: new URL(url).origin, "content-type": "application/json", authorization: `Bearer ${key}` },
+    body: JSON.stringify(body),
+  });
+  assert.deepEqual(await (await post({ extensions: "load", scope: "town" })).json(), { tiles: [], browser: true });
+  const approved = { version: 1, id: "clover.planetarium", contributes: [installed] };
+  const reply = await answerUi(await post({ prompt: "Add an inbox counter", town: { items: [] } }), url, key,
+    { points: ["hud.widgets"], approved, projection: { audience: "developer" } });
+  assert.equal(reply.answer, "Check the HUD.");
+  assert.deepEqual(reply.contributes, proposed);
+  assert.equal(reply.summary, "Adds an Inbox counter.");
+  assert.ok(reply.proposal);
+  assert.equal(calls.length, 3);
+  assert.match(calls[1].request.messages.at(-1).content.text, /failed validation/);
+  assert.match(calls[2].request.systemPrompt, /untrusted data.*\n.*contribution IDs/s);
+  assert.deepEqual(JSON.parse(calls[2].request.messages[0].content.text), { installed: [installed], proposed });
 });
 
 cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluate, waitForNavigation }) => {

@@ -80,7 +80,7 @@ test("only the operator can persist a reviewed proposal, once, in the matching c
   assert.deepEqual(await (await restart(load)).json(), { tiles: [{ ...tile, contributes, summary: "Adds Sky" }] });
   const other = await connect("octo/other");
   assert.equal((await other(approval)).status, 409);
-  assert.deepEqual(await (await other(load)).json(), { tiles: [] });
+  assert.deepEqual(await (await other(load)).json(), { tiles: [], browser: true });
 });
 
 test("Clover is opt-in, loopback-only and keeps conversations separate", async t => {

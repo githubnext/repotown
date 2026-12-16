@@ -223,6 +223,8 @@ scope, chat, proposal, id, name, lot}`. This consumes a single-use proposal
 from the chat. Only the server's reviewed contributions and summary are
 written, under `.repotown/extensions/<town-key>/<id>.json` in a matching
 checkout. Neither the model nor shared players can trigger the write.
+Without a matching checkout, `load` returns `{tiles:[], browser:true}` and the
+client keeps approved Planetariums in IndexedDB, never posting `approve`.
 
 An answer, extension or plan MUST NOT mutate the City document or launch an agent
 session. Only a separate player action can accept a proposal. Cloud work

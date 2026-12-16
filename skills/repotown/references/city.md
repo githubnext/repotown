@@ -486,8 +486,10 @@ and agent session proposals while authoring extensions.
 
 Clover can propose declarative RepoTown UI extensions for player approval,
 but cannot create or edit files or build or publish external websites.
-Clover in the Copilot app canvas can discuss extension ideas, but does not
-author or install them.
+Clover in the Copilot app canvas also proposes them. It has no tools, so the
+canvas reads the approved Planetarium from the tab, validates the reply's
+`repotown-extension` JSON block (asking Clover to correct errors up to twice)
+and asks a separate, history-free sampling call for the review summary.
 To append project guidance without changing those capabilities, use
 [`clover.prompts`](contributes.md#extend-clovers-chat-prompt) in the local
 preview checkout.
@@ -594,7 +596,9 @@ manifest in place. Dismissing or failing validation leaves the installed
 version intact. For the server operator, that same approval automatically
 saves the contributions, summary and lot under `.repotown/extensions/` in
 the target repository's local checkout. Run the server in a checkout whose
-`origin` matches the target. Nothing is committed or pushed. Reopen the
+`origin` matches the target. Nothing is committed or pushed. Without a
+matching checkout, including in the Copilot app canvas, approval saves the
+Planetarium in this browser's IndexedDB for that town instead. Reopen the
 building and choose **Edit with Clover** to draft another revision.
 
 GitHub MCP runs read-only with selected tools for issues, PRs, reviews,

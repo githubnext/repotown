@@ -1325,6 +1325,37 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
   }) };
 });
 
+cityTest("Clover saves approved extensions in the browser without a checkout", async ({ evaluate, navigate }) => {
+  const approve = () => evaluate(async ({ document, frames2, town }) => {
+    await town.viewer.planetariums.ready;
+    for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
+    const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
+    document.querySelector(".clover-toggle").click();
+    chat.querySelector("input").value = "Triage";
+    chat.querySelector("form").requestSubmit();
+    for (let i = 0; i < 60 && card.hidden; i++) await frames2();
+    const hint = card.querySelector("small").textContent, button = card.querySelector("button");
+    button.click();
+    for (let i = 0; i < 60 && !card.hidden; i++) await frames2();
+    return [hint, card.hidden];
+  });
+  const installed = () => evaluate(({ town }) => town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading));
+  assert.deepEqual(await approve(), ["Saves in this browser for this town. No files are written.", true]);
+  assert.deepEqual(await installed(), ["Triage"]);
+  await navigate("?demo&cityTime&visit=browser");
+  await evaluate(({ town }) => town.viewer.planetariums.ready);
+  assert.deepEqual(await installed(), ["Triage"]);
+}, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "repotown-no-checkout-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  return { cwd, env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+    async send() {
+      return { summary: "Adds Triage.", contributes: [{ id: "cloverIssues", point: "picker.views",
+        view: { heading: "Triage", filter: { kind: "issue" } } }] };
+    }, async close() {},
+  }) };
+});
+
 cityTest("Clover authors, reloads and repairs a dashboard through player approval", async ({ evaluate, navigate }) => {
   const config = { data: { name: "octo/demo", host: false,
     pulls: Array.from({ length: 8 }, (_, i) => ({ id: `pull-${i}`, title: `Pull ${i}`, state: i < 4 ? "open" : "merged" })),
