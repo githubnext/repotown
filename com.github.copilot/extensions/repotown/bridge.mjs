@@ -5,12 +5,17 @@ import { readBody } from "../../../src/server/real.mjs";
 
 const canvasPath = "/_repotown/canvas";
 const mcpPath = "/_repotown/mcp";
-const loadEvents = new Set(["script-started", "viewer-mounted", "first-frame", "visible", "hidden",
-    "startup-error", "script-error", "unhandled-rejection", "bridge-error"]);
+const loadEvents = new Set(["bootstrap", "script-started", "mount-started", "viewer-mounted", "first-frame", "page-loaded", "pagehide",
+    "visible", "hidden", "startup-error", "script-load-error", "script-error", "unhandled-rejection", "bridge-error",
+    "popstate", "hashchange"]);
+const historyEvents = new Set(["history.replaceState", "history.pushState", "history.back", "history.forward", "history.go"]);
+const fragmentFields = new Set(["clover", "models", "playbooks", "replay", "copilot-canvas", "join", "level", "other"]);
+const validFields = fields => Array.isArray(fields) && fields.length <= fragmentFields.size && fields.every(name => fragmentFields.has(name));
+const viewId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const tools = diagnosticTools().map(({ execute: _execute, ...tool }) => tool);
 const text = value => ({ type: "text", text: value });
-// Installed plugins have no node_modules, so serve the small stateless MCP
-// subset the app uses: JSON responses over Streamable HTTP for tools only.
+// Keep the canvas dependency-free with the stateless MCP subset the app uses:
+// JSON responses over Streamable HTTP for tools only.
 const protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const rpcError = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 const json = (res, status, value) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
@@ -26,10 +31,24 @@ async function readText(req, limit = 1024 * 1024) {
     return Buffer.concat(chunks).toString("utf8");
 }
 
-/** @param {{log?: (message: string) => void}} [options] */
+/** @param {{log?: (message: string, view?: string) => void}} [options] */
 export function createCanvasBridge({ log = () => {} } = {}) {
     const canvasKey = randomUUID(), mcpKey = randomUUID();
     const tabs = new Set(), pending = new Map();
+    const launches = new Map();
+
+    // Keep reusable capabilities out of both the host's URL and HTTP request targets.
+    function launchUrl(cloverUrl, view) {
+        const url = new URL(cloverUrl);
+        const keys = Object.fromEntries(new URLSearchParams(url.hash.slice(1)));
+        const code = randomUUID();
+        launches.set(view, { code, keys: { ...keys, "copilot-canvas": canvasKey } });
+        url.hash = "";
+        url.searchParams.set("diagnose", "");
+        url.searchParams.set("canvas-view", view);
+        url.searchParams.set("canvas-launch", code);
+        return url;
+    }
 
     async function call(name, args, signal) {
         signal.throwIfAborted();
@@ -76,6 +95,35 @@ export function createCanvasBridge({ log = () => {} } = {}) {
     }
 
     async function handle(req, res) {
+        if (req.url === `${canvasPath}/launch`) {
+            const view = req.headers["x-repotown-view"];
+            const launch = launches.get(view);
+            if (launch) res.once("close", () => log(`launch [${view}]: ${res.writableFinished ? res.statusCode : "aborted"}`, view));
+            const denied = localAccessError(req, launch?.code);
+            if (denied) res.writeHead(denied.status).end(denied.error);
+            else if (req.method !== "POST") res.writeHead(405, { Allow: "POST" }).end();
+            else {
+                launches.delete(view);
+                json(res, 200, launch.keys);
+            }
+            return true;
+        }
+        if (req.method === "GET" && req.url?.split("?")[0] === "/_repotown/test.html") {
+            const framed = new URLSearchParams(req.url.split("?")[1]).has("diagnose");
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+            res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RepoTown HTML test</title></head>
+<body><h1>Hello from RepoTown</h1>${framed ? `<script>
+addEventListener("load", () => {
+    const game = document.createElement("iframe");
+    game.title = "RepoTown";
+    game.allowFullscreen = true;
+    game.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0";
+    game.src = "/" + location.search + location.hash;
+    document.body.replaceChildren(game);
+}, { once: true });
+</script>` : "<p>This is a plain HTML page. No game or scripts are running.</p>"}</body></html>`);
+            return true;
+        }
         if (req.url === mcpPath) {
             if (!directLoopback(req) || req.headers.origin !== undefined || req.headers.authorization !== `Bearer ${mcpKey}`) {
                 res.writeHead(403).end();
@@ -113,21 +161,35 @@ export function createCanvasBridge({ log = () => {} } = {}) {
         else if (eventRequest) {
             if (req.method !== "POST") res.writeHead(405, { Allow: "POST" }).end();
             else {
-                const { event } = await readBody(req, 256) ?? {};
-                if (!loadEvents.has(event)) res.writeHead(400).end("Unknown canvas load event.");
+                const { event, view, elapsed, trace } = await readBody(req, 512) ?? {};
+                if (!loadEvents.has(event) && !historyEvents.has(event)) res.writeHead(400).end("Unknown canvas load event.");
+                else if (typeof view !== "string" || !viewId.test(view) || !Number.isSafeInteger(elapsed) || elapsed < 0)
+                    res.writeHead(400).end("Invalid canvas load event metadata.");
                 else {
-                    log(`browser: ${event}`);
+                    let detail = "";
+                    if (historyEvents.has(event)) {
+                        const { id, before, after, completed, pathChanged, queryChanged } = trace ?? {};
+                        if (!Number.isSafeInteger(id) || id < 1 || !validFields(before) || !validFields(after) ||
+                            ![completed, pathChanged, queryChanged].every(flag => typeof flag === "boolean")) {
+                            res.writeHead(400).end("Invalid canvas history trace.");
+                            return true;
+                        }
+                        detail = ` #${id} ${completed ? "returned" : "threw"}; fragment [${before}] -> [${after}]` +
+                            `; path ${pathChanged ? "changed" : "unchanged"}, query ${queryChanged ? "changed" : "unchanged"}`;
+                    }
+                    log(`browser [${view} +${elapsed}ms]: ${event}${detail}`, view);
                     res.writeHead(204).end();
                 }
             }
         } else if (req.method === "GET") {
+            const view = req.headers["x-repotown-view"];
             res.writeHead(200, { "Content-Type": "application/x-ndjson" });
             res.write("\n");
             tabs.add(res);
-            log("browser: diagnostics bridge connected");
+            log("browser: diagnostics bridge connected", view);
             res.once("close", () => {
                 tabs.delete(res);
-                log("browser: diagnostics bridge disconnected");
+                log("browser: diagnostics bridge disconnected", view);
                 for (const { tab, finish } of pending.values()) {
                     if (tab === res) finish(new Error("The RepoTown canvas disconnected."));
                 }
@@ -161,5 +223,5 @@ export function createCanvasBridge({ log = () => {} } = {}) {
         return true;
     }
 
-    return { handle, mcpPath, mcpKey, canvasKey };
+    return { handle, mcpPath, mcpKey, canvasKey, launchUrl, closeView: view => launches.delete(view) };
 }

@@ -1,6 +1,7 @@
 # <img src="public/engine/assets/avatars/clover.jpg" alt="Clover" width="48" height="48" align="top"> RepoTown
 
 **[Play RepoTown now on GitHub Pages](https://githubnext.github.io/repotown/)** · No install or sign-in needed.
+You can also [play in the GitHub Copilot app](#play-in-the-github-copilot-app).
 
 What if you could see your backlog from the top of town hall?
 In RepoTown, GitHub issues get plots of land, pull requests rise into
@@ -107,22 +108,56 @@ To host a multiplayer town or change the game, see the [contributor guide](CONTR
 
 ## Play in the GitHub Copilot app
 
-Install the RepoTown plugin to play in a Copilot app canvas and get the
-RepoTown skill in every project. Add its marketplace once:
+The RepoTown plugin opens the game in a canvas beside your chat. You need
+Node.js 24+ but don't need to run `npm install` or start a server.
+
+1. **In a RepoTown checkout**, open the repository in the app and trust it to
+   enable the local plugin automatically. **In any other project**, open
+   **Customize › Plugins**, add `githubnext/repotown` as a marketplace, and
+   install **repotown**.
+2. Start a new session in the project so Copilot picks up the plugin.
+3. Send this prompt:
+
+   > Open the RepoTown canvas.
+
+Once the town appears, try asking Copilot: **Which pull requests are blocked
+in this town?** Copilot can inspect the running simulation through the
+plugin's `repotown` MCP tools. Clover also answers questions in the game
+using your app's Copilot connection. The plugin includes the
+[RepoTown skill](skills/repotown/SKILL.md) for designing levels.
+
+If you prefer the Copilot CLI, you can install the plugin for all projects
+from a terminal instead, then follow steps 2 and 3 in the app:
 
 ```sh
 copilot plugin marketplace add githubnext/repotown
 copilot plugin install repotown@repotown
 ```
 
-Or open **Customize › Plugins** in the app, add the `githubnext/repotown`
-marketplace and install **repotown**. Reload extensions or start a new
-session, then ask Copilot to open the **RepoTown** canvas. It needs
-Node.js 24+ and no `npm install`. Copilot can inspect the game you are
-playing through the plugin's `repotown` MCP tools, and Clover answers
-questions with your app's Copilot connection.
-Sessions in a RepoTown checkout enable the plugin automatically and load it
-live from that checkout.
+If the canvas stays blank after an extension reload, close its tab and ask
+Copilot to open it again. See the [contributor guide](CONTRIBUTING.md#play-github)
+for startup diagnostics.
+
+### Install a prebuilt plugin
+
+To use a specific version without a checkout, choose a [release](https://github.com/githubnext/repotown/releases)
+that includes `repotown-copilot-plugin-<tag>.tar.gz`. Download that archive
+and `SHA256SUMS` into the same directory. Verify the archive before extracting
+it. Replace `vX.Y.Z` with the release tag:
+
+```sh
+tag=vX.Y.Z
+archive="repotown-copilot-plugin-$tag.tar.gz"
+grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
+  mkdir repotown-plugin &&
+  tar -xzf "$archive" -C repotown-plugin &&
+  copilot plugin marketplace add "$PWD/repotown-plugin" &&
+  copilot plugin install repotown@repotown
+```
+
+Use this **instead of** the GitHub marketplace above. Keep the extracted
+directory in place: Copilot loads the plugin directly from it. Start a new
+session in the app and ask Copilot to open the RepoTown canvas.
 
 ## Credits
 

@@ -6,8 +6,90 @@
   const html = document.documentElement;
   const off = { boot() {}, ready() {}, dismiss() {} };
   const params = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
+  const view = params.get("canvas-view"), code = params.get("canvas-launch");
+  async function launchCanvas() {
+    const launchId = `repotown-canvas-launch:${view}`;
+    try {
+      if (sessionStorage.getItem(launchId) === code) {
+        const key = sessionStorage.getItem("repotown-copilot-canvas");
+        if (key) return { "copilot-canvas": key };
+      }
+    } catch { console.warn("RepoTown: canvas tab storage unavailable"); }
+    const response = await fetch("/_repotown/canvas/launch", {
+      method: "POST", mode: "same-origin", redirect: "error", referrerPolicy: "origin",
+      headers: { Authorization: `Bearer ${code}`, "X-RepoTown-View": view },
+    });
+    if (!response.ok) throw new Error(`Canvas launch failed (HTTP ${response.status}). Reopen RepoTown in Copilot.`);
+    const keys = await response.json();
+    try {
+      for (const [name, value] of Object.entries(keys)) sessionStorage.setItem(`repotown-${name}`, value);
+      sessionStorage.setItem(launchId, code);
+    } catch { console.warn("RepoTown: reopen the canvas after reloading; tab storage unavailable"); }
+    return keys;
+  }
+  if (!params.has("practice") && code && view && document.querySelector('meta[name="repotown-copilot-canvas"]')) {
+    const launch = window.RepoTownCanvasLaunch = launchCanvas();
+    if (params.get("canvas-diagnostics") === "1") {
+      const report = (event, trace = undefined) => {
+        const body = JSON.stringify({ event, view, elapsed: Math.round(performance.now()), trace });
+        launch.then(keys => fetch("/_repotown/canvas/log", {
+          method: "POST", mode: "same-origin", redirect: "error", keepalive: true,
+          headers: { Authorization: `Bearer ${keys["copilot-canvas"]}`, "Content-Type": "application/json" },
+          body,
+        })).then(response => {
+          if (!response.ok) throw new Error(`Load event rejected (HTTP ${response.status})`);
+        }).catch(error => console.warn("RepoTown: could not report canvas load event", error));
+      };
+      window.RepoTownCanvasLoad = report;
+      // Never send URLs, state, or arbitrary fragment names to the extension log.
+      const fragmentFields = () => {
+        const fields = new URLSearchParams(location.hash.slice(1));
+        const known = ["clover", "models", "playbooks", "replay", "copilot-canvas", "join", "level"];
+        const names = known.filter(name => fields.has(name));
+        if (fields.size > names.length) names.push("other");
+        return names;
+      };
+      let sequence = 0;
+      for (const method of /** @type {const} */ (["replaceState", "pushState", "back", "forward", "go"])) {
+        const original = history[method];
+        Object.defineProperty(history, method, {
+          configurable: true, writable: true,
+          value: new Proxy(original, {
+            apply(target, receiver, args) {
+              const id = ++sequence, before = fragmentFields();
+              const path = location.pathname, search = location.search;
+              let completed = false;
+              try {
+                const result = Reflect.apply(target, receiver, args);
+                completed = true;
+                return result;
+              } finally {
+                report(`history.${method}`, { id, before, after: fragmentFields(), completed,
+                  pathChanged: location.pathname !== path, queryChanged: location.search !== search });
+              }
+            },
+          }),
+        });
+      }
+      addEventListener("popstate", () => report("popstate"));
+      addEventListener("hashchange", () => report("hashchange"));
+      let failures = 0;
+      addEventListener("error", (/** @type {Event} */ event) => {
+        if (event instanceof ErrorEvent) {
+          if (failures++ < 3) report("script-error");
+        } else if (event.target instanceof HTMLScriptElement && failures++ < 3) report("script-load-error");
+      }, true);
+      addEventListener("unhandledrejection", () => { if (failures++ < 3) report("unhandled-rejection"); });
+      addEventListener("load", () => report("page-loaded"), { once: true });
+      addEventListener("pagehide", () => report("pagehide"));
+      const visibility = () => report(document.hidden ? "hidden" : "visible");
+      document.addEventListener("visibilitychange", visibility);
+      report("bootstrap");
+      visibility();
+    }
+  }
   // The Copilot app canvas opens straight into the town.
-  if (!root || window !== window.parent || params.has("practice") || hash.has("copilot-canvas") ||
+  if (!root || window !== window.parent || params.has("practice") || window.RepoTownCanvasLaunch ||
     globalThis.RepoTownRoom || globalThis.CracktroRoom) {
     root?.remove();
     window.RepoTownLanding = off;

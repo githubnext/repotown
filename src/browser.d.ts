@@ -6,6 +6,8 @@ declare global {
     cracktroDispose?: () => void;
     RepoTown: typeof RepoTown;
     citySim: typeof import("../public/examples/index.js").default;
+    RepoTownCanvasLoad?: (event: string) => void;
+    RepoTownCanvasLaunch?: Promise<Record<string, string>>;
     /** The title screen in public/landing.js. */
     RepoTownLanding?: {
       boot(): void;
