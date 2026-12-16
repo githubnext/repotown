@@ -4,10 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { createCanvasBridge } from "../.github/extensions/repotown/bridge.mjs";
-import { appClover } from "../.github/extensions/repotown/clover.mjs";
+import { createCanvasBridge } from "../com.github.copilot/extensions/repotown/bridge.mjs";
+import { appClover } from "../com.github.copilot/extensions/repotown/clover.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest } from "./city-browser.mjs";
 
@@ -77,37 +75,45 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   assert.equal((await report("visible", url.origin, "wrong-key")).status, 401);
   assert.equal((await report("arbitrary page content", url.origin)).status, 400);
   assert.deepEqual(logs, []);
-  const client = new Client({ name: "canvas-test", version: "1.0.0" });
-  await client.connect(new StreamableHTTPClientTransport(mcpUrl, {
-    requestInit: { headers: { Authorization: `Bearer ${bridge.mcpKey}` } },
-  }));
-  try {
-    const state = () => client.callTool({ name: "repotown_city_state" });
-    assert.match((await state()).content[0].text, /Open the RepoTown canvas/);
-    url.search = "?demo&diagnose&cityTime&canvas-diagnostics=1";
-    url.hash = `copilot-canvas=${bridge.canvasKey}`;
-    const loaded = waitForNavigation();
-    await send("Page.navigate", { url: url.href });
-    await loaded;
-    await evaluate(async window => { await window.town.viewer.ui.ready; });
-    let initial = await state();
-    for (let attempt = 0; initial.isError && attempt < 30; attempt++) {
-      await delay(100);
-      initial = await state();
-    }
-    assert.ok(!initial.isError, JSON.stringify(initial.content));
-    assert.partialDeepStrictEqual(initial.structuredContent, {
-      cities: [{ id: "town", live: false, frame: 0 }],
+  let nextId = 0;
+  const rpc = async (method, params) => {
+    const response = await fetch(mcpUrl, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${bridge.mcpKey}`, Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++nextId, method, params }),
     });
-    for (let attempt = 0; !logs.includes("browser: first-frame") && attempt < 30; attempt++) await delay(100);
-    for (const stage of ["script-started", "viewer-mounted", "first-frame", "diagnostics bridge connected"]) {
-      assert.ok(logs.includes(`browser: ${stage}`), JSON.stringify(logs));
-    }
-
-    await evaluate(window => { window.RepoTown.advanceTime("town", { game: 2 }); });
-    const updated = await client.callTool({ name: "repotown_city_query", arguments: { what: "state", city: "town" } });
-    assert.partialDeepStrictEqual(updated.structuredContent, { time: 2 });
-  } finally {
-    await client.close();
+    assert.equal(response.status, 200);
+    const reply = await response.json();
+    if (reply.error) throw new Error(reply.error.message);
+    return reply.result;
+  };
+  const client = { callTool: params => rpc("tools/call", params) };
+  assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "canvas-test", version: "1.0.0" } })).serverInfo.name, "repotown");
+  assert.ok((await rpc("tools/list")).tools.some(tool => tool.name === "repotown_city_state"));
+  await assert.rejects(rpc("resources/list"), /Method not found/);
+  const state = () => client.callTool({ name: "repotown_city_state" });
+  assert.match((await state()).content[0].text, /Open the RepoTown canvas/);
+  url.search = "?demo&diagnose&cityTime&canvas-diagnostics=1";
+  url.hash = `copilot-canvas=${bridge.canvasKey}`;
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: url.href });
+  await loaded;
+  await evaluate(async window => { await window.town.viewer.ui.ready; });
+  let initial = await state();
+  for (let attempt = 0; initial.isError && attempt < 30; attempt++) {
+    await delay(100);
+    initial = await state();
   }
+  assert.ok(!initial.isError, JSON.stringify(initial.content));
+  assert.partialDeepStrictEqual(initial.structuredContent, {
+    cities: [{ id: "town", live: false, frame: 0 }],
+  });
+  for (let attempt = 0; !logs.includes("browser: first-frame") && attempt < 30; attempt++) await delay(100);
+  for (const stage of ["script-started", "viewer-mounted", "first-frame", "diagnostics bridge connected"]) {
+    assert.ok(logs.includes(`browser: ${stage}`), JSON.stringify(logs));
+  }
+
+  await evaluate(window => { window.RepoTown.advanceTime("town", { game: 2 }); });
+  const updated = await client.callTool({ name: "repotown_city_query", arguments: { what: "state", city: "town" } });
+  assert.partialDeepStrictEqual(updated.structuredContent, { time: 2 });
 }, () => ({ copilotCanvas: bridge }));

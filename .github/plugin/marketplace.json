@@ -1,0 +1,13 @@
+{
+  "name": "repotown",
+  "owner": { "name": "GitHub Next" },
+  "metadata": { "description": "RepoTown for GitHub Copilot." },
+  "plugins": [
+    {
+      "name": "repotown",
+      "description": "Play RepoTown in a GitHub Copilot app canvas and design levels, NPC playbooks and UI contributions with the RepoTown skill.",
+      "version": "0.0.4",
+      "source": "."
+    }
+  ]
+}
