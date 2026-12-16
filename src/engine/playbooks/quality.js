@@ -1,13 +1,14 @@
 // Latent behaviors belong to the simulation, never to the selector or the PR inspector.
-import { clamp, random } from "../util.js";
+import { clamp, fail, random } from "../util.js";
 import { ENGINES } from "../catalog.js";
 import { sampleHealth } from "../quality.js";
 import { draw, sample } from "./manifest.js";
 import { DAY, WEEK, competency, developer } from "./settings.js";
 import defects from "./defects.json" with { type: "json" };
 
-const chance = (ability, factor) => Math.round(ability * factor / 100);
 export const known = p => p.bugs.filter(b => b.found);
+export const MAX_DEFECTS = 64;
+export const MINUTE = 6000; // Scheduler units: hundredths of a productive second.
 export const suites = config => Object.fromEntries(Object.entries(defects.profiles).map(([name, profile]) =>
   [name, { ...profile, ...config.coverage[name] }]));
 
@@ -37,20 +38,84 @@ export function burst({ recent, prior }) {
   return recent < 2 ? 0 : clamp((recent - expected) / (expected + 2), 0, 1);
 }
 
-export function faultTickets(quality, score, strength) {
-  const base = (100 - quality) / 200;
-  const oddsFactor = 2 ** (score * strength / 100);
-  return Math.round(200 * base * oddsFactor / (1 - base + base * oddsFactor));
+export function intensity(config, size, quality, history) {
+  const { defectDensity, sizeExponent, qualityExponent } = config.repair;
+  if (!size || quality === 100 || !defectDensity) return 0;
+  const score = history.length ? history.reduce((n, row) => n + burst(row), 0) / history.length : 0;
+  return defectDensity * (size / 100) ** sizeExponent * (1 - quality / 100) ** qualityExponent *
+    2 ** (score * config.burstStrengthPercent / 100);
 }
 
-function introduce(ctx, p, id, score) {
-  const key = [ctx.seed, p.key, id];
-  if (draw(200, ...key, "fault") >= faultTickets(p.quality, score, ctx.config.burstStrengthPercent)) return;
-  const type = sample(Object.entries(defects.mix[p.domain]), ...key, "category");
-  const totals = ctx.ledger[type];
-  totals[p.revision ? "regressions" : "initial"]++;
-  totals.pending++;
-  p.bugs.push({ id, type, found: null });
+// Exponential inter-arrivals avoid exp(-lambda) underflow. An integer gamma
+// mixture gives the optional negative binomial without an unbounded retry loop.
+export function defectCount(lambda, rng, dispersion = 0, limit = MAX_DEFECTS) {
+  if (!lambda) return 0;
+  const exponential = () => -Math.log(1 - rng());
+  if (dispersion) {
+    let sum = 0;
+    for (let i = 0; i < dispersion; i++) sum += exponential();
+    lambda *= sum / dispersion;
+  }
+  let n = 0;
+  while (n < limit && (lambda -= exponential()) > 0) n++;
+  return n;
+}
+
+function defect(ctx, p, pull, size, id, type) {
+  const c = ctx.config.repair, key = [ctx.seed, p.key, id];
+  const row = sample(c.categories.map(r => [r, r.weight]), ...key, "kind");
+  const rng = random(JSON.stringify([...key, "workload"]));
+  const z = Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+  const start = draw(p.regions.length, ...key, "start");
+  const breadth = 1 + draw(p.regions.length, ...key, "breadth");
+  const components = p.regions.concat(p.regions).slice(start, start + breadth);
+  const principal = components.reduce((n, region) =>
+    n + (ctx.model.debt?.regions.get(`${p.domain}:${region}`)?.principal ?? 0), 0);
+  const complexity = 1 + c.componentFactor * (breadth - 1) + c.couplingFactor * (pull.work?.coupling ?? 0) / 100 +
+    c.debtFactor * Math.min(1, principal / 600) + c.scopeFactor * Math.min(3, size / 500);
+  const minutes = row.meanMinutes * Math.exp(c.sigma * z - c.sigma ** 2 / 2) * complexity;
+  const units = clamp(Math.round(minutes * MINUTE), 1, 10080 * MINUTE);
+  const severity = sample([[1, 60], [2, 30], [3, 10]], ...key, "severity");
+  return { id, pr: p.id, origin: p.revision, type, kind: row.kind, category: row.category, components, severity,
+    blocking: draw(100, ...key, "blocking") < c.blockingPercent,
+    initialMinutes: units / MINUTE, remainingMinutes: units / MINUTE, units, attempts: 0,
+    found: null, detectedBy: null, assigned: false, resolved: false, resolvingRevision: null };
+}
+
+function introduce(ctx, p, pull, size, quality) {
+  const key = [ctx.seed, p.key, p.revision];
+  const count = defectCount(intensity(ctx.config, size, quality, p.history), random(JSON.stringify([...key, "count"])),
+    ctx.config.repair.dispersion, MAX_DEFECTS - p.bugs.length - p.resolved.length);
+  for (let i = 0; i < count; i++) {
+    const id = `${p.episode}:${p.revision}:${i}`;
+    const type = sample(Object.entries(defects.mix[p.domain]), ...key, i, "category");
+    ctx.ledger[type][p.revision ? "regressions" : "initial"]++;
+    ctx.ledger[type].pending++;
+    p.bugs.push(defect(ctx, p, pull, size, id, type));
+  }
+}
+
+const weight = b => b.severity * (b.category === "functional" ? 2 : 1);
+const harm = rows => rows.reduce((n, b) => n + weight(b), 0);
+function updateQuality(p) {
+  const { initialQuality } = p.repair;
+  const fixed = harm(p.resolved.filter(b => !b.origin));
+  const original = fixed + harm(p.bugs.filter(b => !b.origin));
+  const regressions = harm(p.bugs.filter(b => b.origin));
+  p.quality = clamp(initialQuality + (100 - initialQuality) * fixed / (original + 1) - 4 * regressions, 0, 100);
+  p.repair.observedQuality = Math.max(0, 100 - 4 * harm(known(p)));
+}
+
+function initialize(p, pull, quality) {
+  p.quality = quality;
+  p.resolved = [];
+  p.repair = {
+    initialSize: pull.size, initialQuality: quality, initialObservedQuality: 100, observedQuality: 100,
+    requestedAt: null, firstRequest: null, lastSubmission: null,
+    repairWaitSeconds: 0, reviewWaitSeconds: 0, ciSeconds: p.implementationCISeconds ?? 0, flowSeconds: 0, reviewSeconds: 0,
+    humanSeconds: 0, agentSeconds: 0, preparationSeconds: 0, verificationSeconds: 0,
+    activeMinutes: 0, completedUnits: 0, reviews: 0, escalations: 0, implementationSeconds: p.implementationSeconds ?? 0,
+  };
 }
 
 export function produce(ctx, p, pull) {
@@ -61,55 +126,113 @@ export function produce(ctx, p, pull) {
   const engine = ENGINES.includes(pull.author);
   const health = engine && (pull.health ?? sampleHealth(ctx.quality, pull.author, random(JSON.stringify([...key, "engine"]))));
   const base = !engine ? ability : p.sponsor ? Math.round((ability + health) / 2) : health;
-  p.quality = clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);
-  p.bugs = [];
-  for (const [i, region] of p.regions.entries())
-    introduce(ctx, p, `region:${region}`, p.history.length ? burst(p.history[i]) : 0);
+  const quality = pull.work?.initialQuality ?? pull.health ??
+    clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);
+  initialize(p, pull, quality);
+  introduce(ctx, p, pull, pull.size, quality);
 }
 
-// A rerun doesn't change a test's reach, or a reviewer's blind spot on an unchanged behavior.
-export function findDefects(ctx, p, reviewer = null) {
+// Tests keep their tickets across reruns. Each completed review is a new pass.
+export function findDefects(ctx, p, reviewer = null, seconds = 0) {
+  const c = ctx.config.repair;
+  const size = p.lastSize ?? p.repair.initialSize;
+  const effort = 1 - Math.exp(-seconds / (60 * (12 + size / 15)));
+  const ability = reviewer && competency(reviewer, p.domain) * (.75 + reviewer.familiarity / 200);
   let found = false;
   for (const b of p.bugs) {
     if (b.found) continue;
     const profile = ctx.suites[b.type], key = [ctx.seed, p.key, b.id];
+    const probability = reviewer && Math.min(.99, ability / 100 * profile.notice / 100 *
+      (b.category === "functional" ? .9 : 1) * effort * c.thoroughness / 100 * (1 + c.toolingPercent / 100));
     const detected = reviewer ?
-      draw(100, ...key, reviewer.id, "notice") < chance(competency(reviewer, p.domain), profile.notice) :
+      draw(10000, ...key, reviewer.id, p.revision, "notice") < probability * 10000 :
       draw(100, ...key, "reach") < profile.reach && draw(100, ...key, "assertion") < profile.assertion;
     if (detected) {
       b.found = reviewer ? "review" : "test";
+      b.detectedBy = reviewer?.id ?? "CI";
       ctx.ledger[b.type][b.found]++;
       ctx.ledger[b.type].knownPending++;
-      found = true;
+      found ||= b.blocking;
     }
   }
+  updateQuality(p);
   return found;
 }
 
-export function revise(ctx, p, fixer) {
-  const ability = competency(fixer, p.domain), key = [ctx.seed, p.key, ++p.revision];
+export function revise(ctx, p, fixer, job) {
+  const c = ctx.config.repair;
+  const ability = job.assisted ? c.agentQuality : c.repairQuality ?? competency(fixer, p.domain);
+  const key = [ctx.seed, p.key, ++p.revision];
+  p.lastSize = job.changedLines;
   p.bugs = p.bugs.filter(b => {
-    if (!b.found) return true;
+    if (!job.findings.includes(b.id)) return true;
+    if (!b.found || !b.assigned || b.units || b.resolved) fail("Invalid repair settlement");
     const totals = ctx.ledger[b.type];
-    if (draw(100, ...key, b.id, "repair") >= chance(ability, ctx.suites[b.type].repair)) {
+    if (draw(10000, ...key, b.id, "repair") >= ability * ctx.suites[b.type].repair) {
       totals.failed++;
+      b.attempts++;
+      b.assigned = false;
+      b.units = Math.round(b.initialMinutes * MINUTE);
+      b.remainingMinutes = b.initialMinutes;
       return true;
     }
+    b.resolved = true;
+    b.resolvingRevision = p.revision;
+    p.resolved.push(b);
     totals.removed++;
     totals.pending--;
     totals.knownPending--;
     return false;
   });
-  if (draw(100, ...key, "improve") < ability)
-    p.quality = Math.min(100, p.quality + sample([[3, 50], [7, 35], [12, 15]], ...key, "gain"));
-  const score = p.history.length ? p.history.reduce((sum, row) => sum + burst(row), 0) / p.history.length : 0;
-  introduce(ctx, p, `edit:${p.revision}`, score);
+  introduce(ctx, p, ctx.model.byId.get(p.id), job.changedLines, ability);
+  updateQuality(p);
+  p.repair.lastSubmission = ctx.now;
+  p.repair.requestedAt = null;
   // Like GitHub's most-recent-push rule: earlier fixers may approve a later head.
   p.contributors = [...new Set([p.author, p.sponsor, fixer.id].filter(Boolean))];
   p.votes = [];
   p.reviewers = [];
   p.head = `playbook:${p.episode}:${p.revision}`;
   p.opened = ctx.now;
+}
+
+export function migrateDefects(ctx, p, pull) {
+  initialize(p, pull, p.quality);
+  p.bugs = p.bugs.map(b => ({ ...defect(ctx, p, pull, pull.size, b.id, b.type),
+    origin: b.id.startsWith("edit:") ? Number(b.id.slice(5)) : 0,
+    blocking: true, found: b.found, detectedBy: b.found }));
+  updateQuality(p);
+}
+
+export function validateDefects(p) {
+  if (p.quality == null && !p.bugs.length && !p.repair) return;
+  if (!p.repair || !Array.isArray(p.resolved) || p.bugs.length + p.resolved.length > MAX_DEFECTS ||
+      !Number.isFinite(p.repair.initialSize) || p.repair.initialSize < 0 ||
+      !["repairWaitSeconds", "reviewWaitSeconds", "ciSeconds", "flowSeconds", "reviewSeconds", "humanSeconds",
+        "agentSeconds", "preparationSeconds", "verificationSeconds", "implementationSeconds", "reviews", "escalations"]
+        .every(key => Number.isSafeInteger(p.repair[key]) && p.repair[key] >= 0) ||
+      p.repair.activeMinutes !== (p.repair.humanSeconds + p.repair.agentSeconds) / 60 ||
+      ![p.quality, p.repair.initialQuality, p.repair.observedQuality].every(q => Number.isFinite(q) && q >= 0 && q <= 100))
+    fail("Invalid saved repair model");
+  const ids = new Set();
+  let completed = 0;
+  for (const b of [...p.bugs, ...p.resolved]) {
+    const initial = Math.round(b.initialMinutes * MINUTE);
+    if (typeof b.id !== "string" || ids.has(b.id) || b.pr !== p.id || !Number.isSafeInteger(initial) || initial <= 0 ||
+        initial > 10080 * MINUTE || b.initialMinutes !== initial / MINUTE || !Object.hasOwn(defects.profiles, b.type) ||
+        !Number.isSafeInteger(b.units) || b.units < 0 || b.units > initial || b.remainingMinutes !== b.units / MINUTE ||
+        !Number.isSafeInteger(b.attempts) || b.attempts < 0 || !Number.isInteger(b.origin) || b.origin < 0 || b.origin > p.revision ||
+        ![1, 2, 3].includes(b.severity) || !["maintainability", "functional"].includes(b.category) ||
+        !Array.isArray(b.components) || !b.components.length || b.components.some(id => !p.regions.includes(id)) ||
+        ![null, "test", "review"].includes(b.found) || typeof b.blocking !== "boolean" ||
+        typeof b.assigned !== "boolean" || !b.found && (b.assigned || b.attempts) ||
+        !b.assigned && b.units !== initial || b.resolved !== p.resolved.includes(b) ||
+        (b.resolved ? !b.found || b.units || !(b.resolvingRevision > b.origin && b.resolvingRevision <= p.revision) : b.resolvingRevision !== null))
+      fail("Invalid saved repair finding");
+    ids.add(b.id);
+    completed += initial * (1 + b.attempts) - b.units;
+  }
+  if (completed !== p.repair.completedUnits) fail("Invalid saved repair progress");
 }
 
 // A withdrawn or externally replaced head is unresolved, not evidence that anyone fixed its defects.

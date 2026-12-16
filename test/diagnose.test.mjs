@@ -35,6 +35,8 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.deepEqual(city("town", "ui", "customOnly=true", "offset=50", "--limit", "25").query,
     { what: "ui", customOnly: true, offset: 50, limit: 25 });
   assert.throws(() => city("town", "ui", "customOnly=yes"), /customOnly/);
+  assert.deepEqual(city("town", "repairs", "#2", "hidden=true").query, { what: "repairs", ref: "#2", hidden: true, limit: 40 });
+  assert.throws(() => city("town", "repairs", "hidden=1"), /hidden/);
   assert.deepEqual(city("town", "ui", "#4", "action=team:plan").query,
     { what: "ui", ref: "#4", action: "team:plan", limit: 40 });
   assert.throws(() => city("town", "ui", "offset="), /offset/);

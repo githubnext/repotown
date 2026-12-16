@@ -25,6 +25,19 @@ export const CHAT_TEMPLATES = Object.freeze({
 export const validateChat = template => oneOf(template, Object.keys(CHAT_TEMPLATES), "Chat template");
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
+export const REPAIR_POLICIES = Object.freeze(["adaptive", "immediate", "deferred", "batched", "senior", "agent", "rewrite"]);
+// These observations depend on the resident and clock, not just the repository ID set.
+const flags = ["pending", "blocking", "assigned", "codingFlow", "reviewFlow", "currentCodingFlow", "currentReviewFlow", "urgent", "boundary", "related",
+  "budgetExceeded", "iterationExceeded", "escalationEligible", "agentEligible", "readyForReview"];
+const ranges = {
+  workload: [1000000, "min"], findings: [1000000, ""], size: [1000000, "lines"], observedQuality: [100, "%"],
+  iterations: [1000000, ""], ageMinutes: [1000000, "min"], estimateMinutes: [1000000, "min"], familiarity: [100, "%"],
+};
+export const REPAIR_CONDITIONS = freeze(Object.fromEntries([
+  ...flags.map(fact => [fact, { fact, op: "is" }]),
+  ...Object.entries(ranges).flatMap(([fact, [max, unit]]) => ["min", "max"].map(op =>
+    [op + fact[0].toUpperCase() + fact.slice(1), { fact, op, min: 0, max, unit }])),
+]));
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
   createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall" };
@@ -102,6 +115,20 @@ function distribution(rows, at, check) {
   if (total !== 100) fail(`${at} weights must total 100`);
 }
 
+function validateRepair(input, at) {
+  fields(input, Object.keys(REPAIR_CONDITIONS), at);
+  if (!Object.keys(input).length) fail(`${at} needs a repair condition`);
+  for (const [key, value] of Object.entries(input)) {
+    const { op, min, max } = REPAIR_CONDITIONS[key];
+    if (op === "is") {
+      if (typeof value !== "boolean") fail(`${at}.${key} must be a boolean`);
+    } else {
+      whole(value, min, max, `${at}.${key}`);
+      if (op === "min" && value > input[`max${key.slice(3)}`]) fail(`${at}.${key} exceeds its maximum`);
+    }
+  }
+}
+
 function profile(action, input, at) {
   const investigating = action === "investigate", agent = action === "delegate", planning = PM_ACTIONS.includes(action);
   if (input === undefined) input = {
@@ -157,9 +184,14 @@ function graph(rows, replay = false) {
       if (!Array.isArray(pair) || pair.length !== 2) fail(`${id}.ratioOfCounts needs two queries`);
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
-      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
-      fields(rule.action, ["id", "targets", "strategy", "meeting", "template"], `${id}.action`);
+      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair"], id);
+      fields(rule.action, ["id", "targets", "strategy", "meeting", "template", "policy"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
+      if ("policy" in rule.action) oneOf(rule.action.policy, action === "repair" ? REPAIR_POLICIES : [], `${id}.action.policy`);
+      if ("repair" in rule) {
+        if (action !== "repair" && action !== "review") fail(`${id}.repair requires a repair or review action`);
+        validateRepair(rule.repair, `${id}.repair`);
+      }
       if (action === "chat") validateChat(rule.action.template);
       else if ("template" in rule.action) fail(`${id}.action.template requires a chat action`);
       if (isMeeting(action)) {

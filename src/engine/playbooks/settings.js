@@ -20,6 +20,42 @@ const bounds = {
   planningLimit: [32, 0, 1000],
   burstStrengthPercent: [50, 0, 100],
 };
+const repairBounds = {
+  defectDensity: [4, 0, 100], sizeExponent: [.85, .01, 3], qualityExponent: [1, .01, 5],
+  sigma: [1, 0, 3], dispersion: [0, 0, 100], blockingPercent: [80, 0, 100],
+  componentFactor: [.15, 0, 2], couplingFactor: [.1, 0, 2], debtFactor: [1, 0, 5], scopeFactor: [.1, 0, 2],
+  thoroughness: [100, 0, 300], toolingPercent: [0, 0, 100], budgetMinutes: [120, 1, 10080],
+  iterationBudget: [3, 1, 100], transferMinutes: [10, 0, 480], agentCoverage: [100, 0, 100],
+  agentSpeed: [100, 1, 1000], agentCost: [100, 0, 1000], agentQuality: [75, 0, 100],
+};
+const categories = [
+  ["style", 25, 5], ["documentation", 15, 10], ["maintainability", 20, 25], ["refactoring", 15, 45],
+  ["logic", 15, 60], ["integration", 7, 120], ["architecture", 3, 240],
+].map(([kind, weight, meanMinutes], i) => ({ kind, weight, meanMinutes, category: i < 4 ? "maintainability" : "functional" }));
+
+function repairSettings(input = {}) {
+  const at = "game.simulation.repair";
+  fields(input, [...Object.keys(repairBounds), "categories", "repairQuality"], at);
+  const values = Object.fromEntries(Object.entries(repairBounds).map(([key, [initial, lo, hi]]) => {
+    const n = key in input ? input[key] : initial;
+    if (!Number.isFinite(n) || n < lo || n > hi) fail(`${at}.${key} must be from ${lo} to ${hi}`);
+    if (["dispersion", "iterationBudget", "transferMinutes", "agentCoverage"].includes(key)) whole(n, lo, hi, `${at}.${key}`);
+    return [key, n];
+  }));
+  if ("repairQuality" in input) values.repairQuality = whole(input.repairQuality, 0, 100, `${at}.repairQuality`);
+  const rows = "categories" in input ? input.categories : categories;
+  if (!Array.isArray(rows) || !rows.length || rows.length > 16) return fail(`${at}.categories needs 1 to 16 kinds`);
+  for (const row of rows) {
+    fields(row, ["kind", "weight", "meanMinutes", "category"], `${at}.categories`);
+    id(row.kind, "repair kind");
+    oneOf(row.category, ["maintainability", "functional"], "repair category");
+    whole(row.weight, 1, 100, "repair weight");
+    whole(row.meanMinutes, 1, 10080, "repair meanMinutes");
+  }
+  if (new Set(rows.map(r => r.kind)).size !== rows.length || rows.reduce((n, r) => n + r.weight, 0) !== 100)
+    fail(`${at}.categories needs unique kinds with weights totaling 100`);
+  return { ...values, categories: rows };
+}
 const id = (value, at) => {
   if (typeof value !== "string" || !value.trim() || value.length > 120) fail(`${at} needs a nonempty ID of up to 120 characters`);
 };
@@ -32,7 +68,8 @@ function list(input, max, at) {
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
   fields(input, ["domain", "regions", "priority", "strategy", "requireCI",
-    ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files"] : ["alternatives", "assigneeId", "unplaced"])], at);
+    ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files", "initialQuality", "coupling"] : ["alternatives", "assigneeId", "unplaced"])], at);
+  for (const key of ["initialQuality", "coupling"]) if (key in input) whole(input[key], 0, 100, `${at}.${key}`);
   if ("assigneeId" in input) id(input.assigneeId, `${at}.assigneeId`);
   if ("unplaced" in input && input.unplaced !== true) fail(`${at}.unplaced must be true when present`);
   if ("requireCI" in input && typeof input.requireCI !== "boolean") fail(`${at}.requireCI must be a boolean`);
@@ -61,7 +98,7 @@ export function workOf(input, at, pull = false) {
 
 export function settings(input = {}) {
   const at = "game.simulation";
-  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings"], at);
+  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair"], at);
   const values = Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
     [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
   const { coverage = {}, developers = {}, meetings = [{ start: 600, minutes: 20 }] } = input;
@@ -74,7 +111,8 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks"], where);
+    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "familiarity"], where);
+    if ("familiarity" in person) whole(person.familiarity, 0, 100, `${where}.familiarity`);
     if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
     if ("localChecks" in person) {
       oneOf(person.localChecks, checkProfiles, `${where}.localChecks`);
@@ -101,13 +139,13 @@ export function settings(input = {}) {
     end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
-  return freeze(structuredClone({ ...values, coverage, developers, meetings }));
+  return freeze(structuredClone({ ...values, coverage, developers, meetings, repair: repairSettings(input.repair) }));
 }
 
 export function developer(config, id) {
   const profile = Object.hasOwn(config.developers, id) ? config.developers[id] : {};
   return { id, role: "developer", team: "", buddies: [], riskAversion: 1, minimumScore: 0, affinity: {}, switchCost: 0,
-    sessionLimit: 2, proficiency: "practiced", ...profile };
+    sessionLimit: 2, proficiency: "practiced", familiarity: 50, ...profile };
 }
 export const localChecks = (config, person) => person.localChecks ??
   (config.manualMinutes ? checkProfiles[draw(checkProfiles.length, "localChecks", person.id)] : "test");

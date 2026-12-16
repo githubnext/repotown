@@ -10,6 +10,7 @@ const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [
   chat [match=TEXT]          Read Clover chat status and recent messages
   levels [match=TEXT]        List campaign goals, prerequisites and progress
   level [ID]                 Inspect a lesson design or the active attempt
+  repairs [ref] [state=STATE]   Inspect PR repair metrics; hidden=true opts into hidden defects
   fit ID...                  Frame entities and report the camera
   screenshot fit=ID,ID       Frame entities immediately before capture
   tile [ref | kind=KIND] [state=STATE]   Render one tile as a PNG
@@ -63,7 +64,7 @@ const CITY_KEYS = ["kind", "state", "script", "type", "match", "city", "ref"];
 export function cityQuery(args, limit) {
   const [target = null, what, ...rest] = args;
   if (what == null) return { target, query: null };
-  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, production, ui, levels, level, actions, chat, navigation, fit, screenshot, tile) before ${what}.`);
+  if (what.includes("=")) throw new Error(`city: name the query (state, npcs, npc, entities, entity, events, errors, economy, production, repairs, ui, levels, level, actions, chat, navigation, fit, screenshot, tile) before ${what}.`);
   if (what === "fit") return { target, query: { what, fit: rest } };
   const query = { what, limit };
   for (const arg of rest) {
@@ -75,9 +76,9 @@ export function cityQuery(args, limit) {
     } else if (what === "ui" && key === "action") {
       if (!value) throw new Error("city: action requires an extension:action ID");
       query.action = value;
-    } else if (what === "ui" && key === "customOnly") {
-      if (value !== "true" && value !== "false") throw new Error("city: customOnly must be true or false");
-      query.customOnly = value === "true";
+    } else if ((what === "ui" && key === "customOnly") || (what === "repairs" && key === "hidden")) {
+      if (value !== "true" && value !== "false") throw new Error(`city: ${key} must be true or false`);
+      query[key] = value === "true";
     } else if (key === "offset" || key === "after") {
       if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) throw new Error(`city: ${key} must be a non-negative safe integer`);
       query[key] = Number(value);

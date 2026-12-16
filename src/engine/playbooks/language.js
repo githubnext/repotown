@@ -1,5 +1,6 @@
 import { CHECKS, PLAYBOOK_ICONS } from "../catalog.js";
-import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, freeze, INVESTIGATION_OUTCOMES, isMeeting, STARTERS, STRATEGIES } from "./manifest.js";
+import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, freeze, INVESTIGATION_OUTCOMES, isMeeting,
+  REPAIR_CONDITIONS, REPAIR_POLICIES, STARTERS, STRATEGIES } from "./manifest.js";
 
 const integer = (min, max, unit = "") => ({ min, max, unit });
 const priority = integer(-100, 100), minutes = integer(0, 10080, "min");
@@ -9,6 +10,40 @@ const entity = kind => kind === "pull" ? "PullRequest" : kind === "hall" ? "Town
 const tile = (id, label, icon, inputs, output, parameters, help) => ({ id, label, icon, inputs, output, parameters, help });
 const filter = (id, label, icon, parameters, help, type = "T") =>
   tile(id, label, icon, [`Query<${type}>`], `Filter<${type}>`, parameters, help);
+const policies = {
+  adaptive: ["Adaptive", "Pause coding or review for urgent or related repairs. Otherwise wait."],
+  immediate: ["Immediate", "Pause eligible coding or review for a blocking repair."],
+  deferred: ["Deferred", "Finish the current task before taking a blocking repair."],
+  batched: ["Batched", "At a task boundary, also accept nonblocking findings."],
+  senior: ["Senior", "For expensive repairs, require domain competency of at least 80 and pay for transfer."],
+  agent: ["Agent-assisted", "Use a session slot for known work. Brief and verify the agent."],
+  rewrite: ["Rewrite", "Replace a linked open issue’s PR only when remaining work exceeds replacement. Otherwise repair."],
+};
+const observations = {
+  pending: ["Repair pending", "There is a blocking request or an unresolved finding."],
+  blocking: ["Blocking repair", "Approval or merge requires a repair."],
+  assigned: ["Assigned to me", "The resident is responsible for this pending repair."],
+  codingFlow: ["Related coding flow", "The resident is focused on coding related to this PR."],
+  reviewFlow: ["Related review flow", "The resident is focused on a review related to this PR."],
+  currentCodingFlow: ["In coding flow", "The resident is focused on coding, even if unrelated."],
+  currentReviewFlow: ["In review flow", "The resident is focused on review, even if unrelated."],
+  urgent: ["Urgent repair", "Blocking security or high-severity feedback."],
+  boundary: ["At task boundary", "No personal task or agent needs the resident’s attention."],
+  related: ["Related work", "The current task shares the linked issue or a component."],
+  budgetExceeded: ["Effort budget reached", "Active repair minutes have reached the town budget."],
+  iterationExceeded: ["Iteration budget reached", "Repair submissions have reached the town budget."],
+  escalationEligible: ["Can escalate", "An expensive repair and a qualified senior resident."],
+  agentEligible: ["Can use agent", "Known work, agent coverage and a free session slot are available."],
+  readyForReview: ["Ready for re-review", "A revised head is clear of blockers and needs review."],
+  workload: ["known workload", "Minutes remaining across observed findings."],
+  findings: ["findings", "Number of unresolved observed findings."],
+  size: ["PR size", "Current pull request size in lines."],
+  observedQuality: ["observed quality", "Quality estimated from reported findings, not hidden defects."],
+  iterations: ["iterations", "Repair submissions so far."],
+  ageMinutes: ["age", "Minutes since the request, or since the head opened."],
+  estimateMinutes: ["estimate", "Estimated remaining repair minutes including conflict work."],
+  familiarity: ["familiarity", "The resident’s familiarity with this pull request."],
+};
 
 export const TILES = freeze([
   tile("issue", "Issue", "issue-opened", [], "Query<Issue>", {}, "Start with all issues."),
@@ -24,10 +59,18 @@ export const TILES = freeze([
   tile("ratioOfCounts", "Ratio of counts", "stack", ["Query<T>", "Query<T>"], "Metric<T>", { refs: 2 }, "Divide the first count by the second."),
   tile("metric", "Metric reference", "workflow", ["Metric<T>"], "Metric<T>", { ref: "metric" }, "Read a named ratio."),
   tile("abovePercent", "Above", "eye", ["Metric<T>", "Percent"], "Condition", integer(0, 100, "%"), "Strictly greater; an empty denominator never matches."),
+  ...Object.entries(REPAIR_CONDITIONS).map(([id, spec]) => {
+    const [label, help] = observations[spec.fact];
+    const bound = spec.op === "is" ? "" : spec.op === "min" ? "Minimum " : "Maximum ";
+    return tile(id, bound + label, "eye", ["PullRequest", "Resident"], "RepairCondition", spec, help);
+  }),
+  ...REPAIR_POLICIES.map(id => tile(id, policies[id][0], PLAYBOOK_ICONS.repair, [], "RepairPolicy", { value: id }, policies[id][1])),
   ...Object.keys(ACTIONS).map(id => {
     const type = entity(ACTION_TARGETS[id]);
     return tile(id, `${isMeeting(id) ? "Schedule" : "Offer"}: ${id}`, PLAYBOOK_ICONS[id],
-      [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []), ...(isMeeting(id) ? ["Meeting"] : []), ...(id === "chat" ? ["ChatTemplate"] : [])],
+      [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []),
+        ...(id === "repair" ? ["RepairPolicy?"] : []), ...(["repair", "review"].includes(id) ? ["RepairCondition*"] : []),
+        ...(isMeeting(id) ? ["Meeting"] : []), ...(id === "chat" ? ["ChatTemplate"] : [])],
       `Action<${type}>`, { targets: "query" }, isMeeting(id) ? `${ACTIONS[id]} on the assigned residents' calendar.` : `${ACTIONS[id]} if eligible and selected.`);
   }),
   tile("rule", "Rule", "book", ["Condition?", "Action<T>", "Priority", "Duration", "Model?"], "Rule", {}, "An independent offer, not an instruction."),

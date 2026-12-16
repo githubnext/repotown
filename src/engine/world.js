@@ -526,7 +526,7 @@ function createWorld(state, gameInput, options = {}) {
     if (simulateChanges) next = withPullCI(next);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
-    if (simulateDebt) next = withDebt(next, game, model);
+    if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
     for (const p of next.people) scriptOf(p);
     const before = model;
     if (options.live && lots) for (const [id, lot] of Object.entries(lots)) wanted.set(id, lot);
@@ -760,6 +760,7 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
+    reliability: id => playbooks?.reliability(id) ?? options.playbookState?.outcomes?.find(row => row.id === id)?.reliability,
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
     resume() {
       while (queuedSteps && !production.waiting) { queuedSteps--; step(); }

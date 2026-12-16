@@ -21,7 +21,7 @@ test("a blocked review cohort stays in the wait metric but has no measured revie
 });
 
 test("delayed reviewers join after day one; tracing preserves choices and counts first reviews only once", () => {
-  const options = { delayedReviewers: true, requiredReviewers: 2 };
+  const options = { delayedReviewers: true, requiredReviewers: 2, repair: { defectDensity: 0 } };
   const trace = [];
   const row = run("review-0", options, trace);
   assert.deepEqual(row, run(row.seed, options));

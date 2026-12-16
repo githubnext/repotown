@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
+import creative from "../src/engine/ui/creative-dashboard.json" with { type: "json" };
 import { validate } from "../src/engine/ui/manifest.js";
 import { validateDashboards } from "../src/server/dashboard-validation.mjs";
 import { normalize } from "../src/engine/model.js";
@@ -343,4 +344,41 @@ test("community example is a valid synthetic town and contribution", async () =>
   defineGame(config.game);
   const checked = validate(config.extensions[0], new Set());
   await validateDashboards(checked.manifest.id, checked.dashboards, checked.metrics);
+});
+
+test("Repairs counts retired PRs once, separates human capacity and refreshes independently of buildings", () => {
+  const { dashboards, metrics } = validate(creative, new Set());
+  const { dispatch } = createAnalytics();
+  dispatch({ op: "replaceExtension", extension: creative.id, dashboards, metrics });
+  const repairs = [
+    { id: "retired", state: "merged", initialSize: 500, initialQuality: 75, reviews: 5, revisions: 3, activeMinutes: 60, regressions: 2, escaped: 1,
+      humanMinutes: 30, agentMinutes: 30, flowMinutes: 10, debtMinutes: 90, completedMinutes: 80, remainingMinutes: 0, queued: false, queueAgeMinutes: 0, capacityMinutes: 480 },
+    { id: "current", state: "open", initialSize: 40, initialQuality: 100, reviews: 1, revisions: 0, activeMinutes: 0,
+      humanMinutes: 0, agentMinutes: 0, flowMinutes: 0, debtMinutes: 0, completedMinutes: 0, remainingMinutes: 25, queued: true, queueAgeMinutes: 12, capacityMinutes: 480 },
+  ];
+  function read(revision, rows) {
+    dispatch({ op: "worldState", simulation: "town", revision, time: revision * 2, entities: [], people: [], npcs: [], repairs: rows });
+    const snapshot = dispatch({ op: "dashboardSnapshot", dashboard: "creative:repairs" });
+    assert.ok("panels" in snapshot);
+    for (const panel of snapshot.panels) assert.equal(panel.error, null, panel.id);
+    return Object.fromEntries(snapshot.results.map(r => [r.panel, r.rows]));
+  }
+  const first = read(1, repairs);
+  assert.equal(first.capacity[0].value, 6.25);
+  assert.deepEqual(first.labor, [{ human: 30, agent: 30, flow: 10 }]);
+  assert.deepEqual(first.outcomes, [{ repairSource: "Both", n: 1, regressions: 2, escaped: 1 }]);
+  assert.deepEqual(first.quality.map(row => [row.qualityBand, row.work, row.rate]), [["75–89", 80, 1], ["90–100", 25, 0]]);
+  assert.deepEqual(first.size.map(row => [row.sizeBand, row.work, row.active]), [["<100", 25, 0], ["500+", 80, 60]]);
+  assert.deepEqual(first.debt.map(row => [row.debtBand, row.active]), [["60+", 60]]);
+  assert.deepEqual(first.effort.map(row => [row.effortBand, row.n]), [["0", 1], ["60–<240", 1]]);
+  assert.deepEqual(first.iterations.map(row => [row.reviewBand, row.revisions]), [["1", 0], ["4+", 3]]);
+  assert.equal(first.age[0].value, 12);
+  repairs[1].queued = false;
+  repairs[1].remainingMinutes = 0;
+  const next = read(2, repairs);
+  assert.deepEqual(next.pressure.map(row => row.value), [1, 0]);
+  assert.equal(next.workload[0].value, 0);
+  assert.equal(next.age[0].value, null);
+  assert.equal(read(3, repairs.map(row => ({ ...row, capacityMinutes: 0 }))).capacity[0].value, null);
+  assert.equal(read(4, []).queue[0].value, 0);
 });

@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**PR rework.** Managed PRs now use seeded, size- and quality-dependent
+findings and productive repair minutes. Review and repair require focus.
+Playbook saves upgrade from version 4 to 5 on load. Existing findings keep
+their IDs and detection state; in-flight repairs of those findings acquire
+the new workload because the old clock did not track per-finding progress.
+Historical effort is not inferred. Re-run studies before comparing policies
+with the new model; keep old observations as historical baselines.
+
 ## v0.1.0
 
 **Clover authoring.** Clover now injects schema-derived skills for every UI

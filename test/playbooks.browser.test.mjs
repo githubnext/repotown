@@ -321,10 +321,13 @@ cityTest("resident Octicons persist through hover and idle while PR details appe
       frame(2.2);
       const walking = window.v.world.npc("ducky").walking, traveling = hover();
       canvas.dispatchEvent(new PointerEvent("pointerleave"));
-      return [walking, traveling, frame(0.5), hover(), frame(120)];
+      const walkingFrame = frame(0.5), concentrating = hover();
+      canvas.dispatchEvent(new PointerEvent("pointerleave"));
+      return [walking, traveling, walkingFrame, concentrating, frame(1), hover(), frame(120)];
     } finally { proto.fillText = original; window.Path2D = Path; }
   }, OCTICONS["git-pull-request"][0], OCTICONS.clock[0]);
-  assert.deepEqual(labels, [true, [[], false, true], [[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
+  assert.deepEqual(labels, [true, [[], false, true], [[], false, true], [["Concentrating on PR #42"], false, true],
+    [[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
 });
 
 for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge follow local retries in ${theme}`, async browser => {
@@ -552,7 +555,7 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   });
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:24, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:32, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 

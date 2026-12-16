@@ -78,7 +78,7 @@ const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, 
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
   assign: "Assigning", place: "Placing", closeEpic: "Closing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
-const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
+const WORK_PHASE = { preparing: "Preparing", concentrating: "Concentrating on", recovering: "Refocusing on", validating: "Validating",
   think: "Thinking about", writeTests: "Writing tests for",
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", answering: "Answering Copilot about", verify: "Verifying" };
@@ -465,6 +465,7 @@ function view(container, input, options = {}, surface = {}) {
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
+    repairs: () => board?.repairs() ?? [],
     model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
   };
@@ -3436,7 +3437,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!force) { analyticsTime = time; analyticsVersion = version; }
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
       frame: world.frame, worldVersion: version, entities: world.model.entities, people: world.model.people, npcs: world.npcs,
-      attentionRules: hud.attentionRules, sample: !force };
+      repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force };
     const reset = previousTime >= 0 && time < previousTime;
     const captured = reset ? structuredClone(state) : state;
     analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))

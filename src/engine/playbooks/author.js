@@ -1,4 +1,4 @@
-import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, isMeeting, meetingDefaults, STRATEGIES } from "./manifest.js";
+import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, isMeeting, meetingDefaults, REPAIR_CONDITIONS, REPAIR_POLICIES, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileButton, tileTips } from "./render.js";
 
@@ -7,6 +7,8 @@ function replaceOffer(rule, next) {
   rule.action.id = next;
   delete rule.action.meeting;
   delete rule.action.template;
+  delete rule.action.policy;
+  if (next !== "review" && next !== "repair") delete rule.repair;
   if (next === "chat") rule.action.template = CHAT_DEFAULT;
   if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
   if (!rule.model) return;
@@ -52,7 +54,7 @@ export function authorTiles(h, graph, change, report) {
   function queryCard(card, node) {
     const { id, query } = node.row;
     const consumer = node.uses === 1 && nodes.find(n => n.row.rule?.action.targets === id)?.row.rule;
-    const paired = consumer && !consumer.action.strategy && !query.checks;
+    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair && !query.checks;
     const choices = sourcesFor(graph, node);
     const roots = paired && Object.keys(query).every(key => key === "kind" || key === "from") ?
       ["issue", "pull", "hall"] : paired ? ["issue", "pull"] : choices.roots;
@@ -157,6 +159,29 @@ export function authorTiles(h, graph, change, report) {
     return box;
   }
 
+  function repairConditions(card, id, rule) {
+    const conditions = rule.repair ?? {};
+    const addLabel = `${id} add repair condition`;
+    for (const [key, value] of Object.entries(conditions)) {
+      const spec = REPAIR_CONDITIONS[key], label = specs.get(key).label, title = `${id} ${label}`;
+      const field = spec.op === "is" ?
+        menu(title, ["true", "false"], String(value), v => { conditions[key] = v === "true"; }, v => v === "true" ? "Yes" : "No") :
+        number(title, value, spec, v => { conditions[key] = v; });
+      card.append(line(tile(key), label, field, spec.unit ?? "", button(`Remove ${title}`, "\u00d7", () => {
+        delete conditions[key];
+        if (!Object.keys(conditions).length) delete rule.repair;
+        change(addLabel);
+      })));
+    }
+    const choices = Object.keys(REPAIR_CONDITIONS).filter(key => !(key in conditions));
+    if (choices.length) card.append(line(menu(addLabel, ["", ...choices], "", key => {
+      const { op, min, max } = REPAIR_CONDITIONS[key];
+      conditions[key] = op === "is" ? true : op === "min" ? min : max;
+      rule.repair = conditions;
+      return `${id} ${specs.get(key).label}`;
+    }, key => key ? specs.get(key).label : "+ Repair condition")));
+  }
+
   function ruleCard(card, { row: { id, rule }, kind }) {
     const { action, when } = rule;
     if (metrics.length) {
@@ -179,6 +204,12 @@ export function authorTiles(h, graph, change, report) {
       else delete action.strategy;
     }, v => v ? specs.get(v).label : "Inherit strategy")));
     card.append(params);
+    if (action.id === "repair") {
+      const policy = action.policy ?? "adaptive";
+      card.append(line(h("strong", {}, "Repair policy"), tile(policy, menu(`${id} repair policy`, REPAIR_POLICIES, policy,
+        v => { action.policy = v; }, v => specs.get(v).label))), h("p", {}, specs.get(policy).help));
+    }
+    if (action.id === "repair" || action.id === "review") repairConditions(card, id, rule);
     if (action.id === "chat") card.append(line(h("label", {}, "Message template",
       menu(`${id} template`, Object.keys(CHAT_TEMPLATES), action.template, v => { action.template = v; }, v => CHAT_TEMPLATES[v]))));
     if (isMeeting(action.id)) {

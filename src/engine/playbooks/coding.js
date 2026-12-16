@@ -12,7 +12,8 @@ const checks = ["build", "test", "use"];
 const events = { think: "plan", edit: "edit", writeTests: "write", debug: "retry" };
 const success = phase => checks.includes(phase) ? "pass" : events[phase];
 const personal = machine(developerCoding), agent = machine(agentCoding);
-const machineOf = action => action === "delegate" ? agent : personal;
+export const agentJob = job => job.action === "delegate" || job.assisted;
+const machineOf = job => agentJob(job) ? agent : personal;
 
 // Follow passing checks, not JSON row order, for estimates, replay prerequisites and animation.
 function plan(model, preference = null) {
@@ -32,8 +33,8 @@ const plans = new Map(checkProfiles.map(profile => [profile, plan(personal, prof
 const agentPlan = plan(agent);
 export const agentLoop = agentPlan.loop;
 export const localMinutes = preference => plans.get(preference).minutes;
-const planOf = job => job.action === "delegate" ? agentPlan : plans.get(job.localChecks);
-export const inCoding = job => job.action === "delegate" ? agent.phases.has(job.phase) :
+const planOf = job => agentJob(job) ? agentPlan : plans.get(job.localChecks);
+export const inCoding = job => agentJob(job) ? agent.phases.has(job.phase) :
   coding(job.action) && job.phase !== personal.start && personal.phases.has(job.phase);
 
 export function startThinking(job) {
@@ -91,7 +92,7 @@ export const linesForRegions = count => count >= 4 ? 650 : count >= 2 ? 180 : 40
 
 function editFiles(job) {
   const count = job.files.length;
-  job.changedLines += job.action === "repair" ? count : linesForRegions(count);
+  job.changedLines += job.action === "repair" ? job.patchLines || count : linesForRegions(count);
   for (const file of job.files) {
     const roll = draw(20, ...job.key, "edit", file.path);
     if (roll < checks.length) file[checks[roll]] = false;
@@ -103,7 +104,7 @@ function editFiles(job) {
 export function advanceCoding(job, overhead) {
   const { phase, files, retry } = job;
   const index = checks.includes(phase) ? files.findIndex(file => !file[phase]) : -1;
-  const result = machineOf(job.action).step(job, index < 0 ? success(phase) : "fail");
+  const result = machineOf(job).step(job, index < 0 ? success(phase) : "fail");
   if (index >= 0) job.fault = { index, check: phase };
   if (phase === "edit") {
     if (retry) {

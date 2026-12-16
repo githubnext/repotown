@@ -11,6 +11,8 @@ import { craftItem } from "../ui/craft.js";
 import { authorTiles } from "./author.js";
 
 export const DEV_STATE = {
+  concentrating: { label: "Concentrating", icon: "clock" },
+  recovering: { label: "Recovering context", icon: "clock" },
   ask: { label: "Waiting for an answer", icon: "comment-discussion" },
   answering: { label: "Answering Copilot", icon: "comment-discussion" },
   think: { label: "Thinking", icon: "comment-discussion" },
@@ -33,7 +35,11 @@ const format = book => {
   return bytes(text) > MAX_BYTES ? JSON.stringify(book) : text;
 };
 function choiceText(world, { id, pick, reason }) {
-  if (pick) return `${pick.action} ${ref(world, pick.target)} \u00b7 ${pick.pay} coins \u00b7 score ${+pick.score.toFixed(2)}`;
+  if (pick) {
+    const policy = pick.policy ? ` \u00b7 ${specs.get(pick.policy).label}${pick.preempt ? ", pause current task" :
+      pick.abandon ? ", replace PR" : pick.escalate ? ", transfer" : ""} \u00b7 ${pick.estimateMinutes} min estimated` : "";
+    return `${pick.action} ${ref(world, pick.target)}${policy} \u00b7 ${pick.pay} coins \u00b7 score ${+pick.score.toFixed(2)}`;
+  }
   const doing = world.playbooks.status(id)?.doing;
   return doing ? `${phaseLabel(doing.phase)}: ${doing.action} ${ref(world, doing.target)}` : reason;
 }
@@ -196,6 +202,8 @@ export function playbookProfile(env, show, close) {
       const ratio = counts && counts[1] ? `${counts.join("/")} (${Math.round(1000 * counts[0] / counts[1]) / 10}%) \u00b7 ` : "";
       preview.append(h("div", {}, result.rules.length > 1 ? `${id}: ` : "", reason || `${ratio}${count} matching target${count === 1 ? "" : "s"}`));
     }
+    if (draft.book.contributes.some(c => c.rule?.repair))
+      preview.append(h("div", { class: "ccity-wf-hint" }, "Target counts are before repair conditions. Each resident checks those when choosing work."));
     for (const choice of result.choices) {
       const person = world.model.byId.get(choice.id);
       if (!person || !assigned.has(choice.id)) continue;
@@ -496,7 +504,27 @@ export function workDetails(world, item) {
   if (work.managed) {
     rows.push(["Human approvals", `${work.votes.length} of ${work.required}${work.votes.length ? `: ${work.votes.join(", ")}` : ""}`]);
     if (work.conflicts) rows.push(["Conflicts", `${work.conflicts} to reconcile`]);
-    if (work.findings.length) rows.push(["Findings", work.findings.map(f => `${f.type} (${f.source})`).join(", ")]);
+  }
+  const repair = work.repair;
+  if (repair) {
+    const minutes = n => `${n > 0 && n < 0.1 ? "<0.1" : +n.toFixed(1)} min`;
+    const owner = world.model.byId.get(repair.owner)?.label || repair.owner;
+    const activity = [owner, phaseLabel(repair.phase), repair.paused ? `Paused: ${repair.paused}` : repair.flow && "In flow"];
+    const blocking = work.findings.filter(f => f.blocking).length;
+    rows.push(
+      ["Observed quality", `${Math.round(repair.initialObservedQuality)}% at opening → ${Math.round(repair.observedQuality)}% now`],
+      ["Findings", `${work.findings.length} known · ${blocking} blocking`],
+      ["Known repair work", `${minutes(repair.remainingMinutes)} remaining · ${minutes(repair.completedMinutes)} completed`],
+      ["Active repair time", minutes(repair.activeMinutes)],
+      ...(owner || repair.remainingMinutes ? [["Repair assignment", owner ? activity.filter(Boolean).join(" · ") : "Unassigned"]] : []),
+      ["Review history", `Reviews: ${repair.reviews} · Revisions: ${repair.revisions}`],
+      ["Waiting time", `${minutes(repair.repairWaitMinutes)} for repair · ${minutes(repair.reviewWaitMinutes)} for review`],
+    );
+    for (const f of work.findings) {
+      const kind = f.category === f.kind ? f.category : `${f.category} · ${f.kind}`;
+      rows.push([`${f.type} (${f.source})`,
+        `${kind} · Severity ${f.severity} · ${f.blocking ? "Blocking" : "Non-blocking"} · ${minutes(f.remainingMinutes)} remaining`]);
+    }
   }
   return rows;
 }
