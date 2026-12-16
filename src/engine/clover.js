@@ -136,6 +136,7 @@ export async function cloverConsole(viewer, key, footer) {
     return `Residents (${names.length}): ${names.join(", ") || "none"}`;
   } });
   const clearChat = () => {
+    hideTip();
     chatId = undefined;
     history.length = 0;
     log.replaceChildren();
@@ -172,8 +173,16 @@ export async function cloverConsole(viewer, key, footer) {
   host.append(chat);
   const history = [];
   let chatId, cursor, draft, matches = [], completion = -1, busy = false;
-  let selectedSearch;
+  let selectedSearch, tipTarget;
   const messages = new WeakMap();
+  const hideTip = () => { if (tipTarget) viewer.hideTooltip(tipTarget); tipTarget = null; };
+  // In-town references reuse the building tooltip; the item's label stays the accessible description.
+  function tip(el, ref, hint) {
+    const show = () => { if (viewer.showTooltip(ref, el, hint)) tipTarget = el; };
+    for (const type of ["mouseenter", "focus"]) el.addEventListener(type, show);
+    for (const type of ["mouseleave", "blur"]) el.addEventListener(type, () => { if (tipTarget === el) hideTip(); });
+    return el;
+  }
 
   function renderPart(part) {
     if (typeof part === "string") return part;
@@ -182,8 +191,8 @@ export async function cloverConsole(viewer, key, footer) {
       const ref = part.ref.replace(/^GH-(?=\d+$)/i, "#");
       const item = resolveRef(viewer.model, ref);
       if (item?.kind === "issue" || item?.kind === "pull") {
-        return h("button", { type: "button", class: "clover-ref", title: item.label,
-          onclick: () => viewer.guide(`entity:${item.id}`) }, part.ref);
+        return tip(h("button", { type: "button", class: "clover-ref", "aria-description": item.label,
+          onclick: () => viewer.guide(`entity:${item.id}`) }, part.ref), item.id, "Click to show in town");
       }
       const { repo, number } = parseRef(ref);
       const target = repo || (viewer.model.host === "https://github.com" && viewer.model.repo);
@@ -195,9 +204,10 @@ export async function cloverConsole(viewer, key, footer) {
     if (part.icon) return octiconSvg(host.ownerDocument, OCTICONS[part.icon], "currentColor", part.label);
     const { href, label, title, id } = part;
     const attrs = { href, target: "_blank", rel: "noopener noreferrer" };
-    if (!label) return h("a", attrs, href);
-    return h("a", { ...attrs, class: "clover-ref", title: label },
+    const item = /^https:\/\/github\.com\//i.test(href) ? resolveRef(viewer.model, href) : null;
+    const link = !label ? h("a", attrs, href) : h("a", { ...attrs, class: "clover-ref", ...item ? { "aria-description": label } : { title: label } },
       title && h("span", {}, title), id && h("strong", {}, title ? ` ${id}` : id));
+    return item ? tip(link, item.id, "Click to open on GitHub \u2197") : link;
   }
   function bubble(who, avatar) {
     const file = who === "Clover" ? "assets/avatars/clover.jpg" : AVATAR_FILES[avatar];
@@ -324,6 +334,7 @@ export async function cloverConsole(viewer, key, footer) {
     input.focus();
   }
   function hide() {
+    hideTip();
     form.hidden = true;
     log.inert = true;
     input.value = "";
