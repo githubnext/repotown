@@ -3,6 +3,25 @@ import { fail, isObject, oneOf, random } from "../util.js";
 import { CHECKS, MAX_PEOPLE } from "../catalog.js";
 
 export const MAX_BOOKS = 32, MAX_BYTES = 32768;
+export const FOCUS_TESTS = Object.freeze(["always", "sufficient", "concentrating", "inFlow", "recovering",
+  "interruptible", "retained", "suspended", "boundary", "urgent", "related", "reviewWindow"]);
+export const FOCUS_ACTIONS = Object.freeze(["concentrate", "checkpoint", "suspend", "resume", "accept", "defer"]);
+export const FOCUS_WORK = Object.freeze(["code", "repair", "review", "delegate"]);
+const protect = [{ when: "urgent", do: "accept" }, { when: "related", do: "accept" },
+  { when: "boundary", do: "accept" }, { when: "always", do: "defer" }];
+export const focusPlan = (requests = protect) => [
+  { when: "suspended", do: "resume" }, { when: "always", do: "concentrate" },
+  { when: "inFlow", do: "checkpoint" }, ...requests,
+];
+
+export function validateFocus(rows, at) {
+  if (!Array.isArray(rows) || rows.length > 12) fail(`${at} needs up to 12 focus decisions`);
+  for (const row of rows) {
+    fields(row, ["when", "do"], at);
+    oneOf(row.when, FOCUS_TESTS, `${at}.when`);
+    oneOf(row.do, FOCUS_ACTIONS, `${at}.do`);
+  }
+}
 export const ACTIONS = Object.freeze({
   investigate: "Investigate failing PRs", review: "Review open PRs", repair: "Repair findings",
   code: "Code an open issue", delegate: "Delegate an issue to Copilot",
@@ -158,8 +177,13 @@ function graph(rows, replay = false) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
-      fields(rule.action, ["id", "targets", "strategy", "meeting", "template"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "meeting", "template", "focus", "assignment"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
+      if ("focus" in rule.action) {
+        if (!FOCUS_WORK.includes(action)) fail(`${id}: focus requires developer work`);
+        validateFocus(rule.action.focus, `${id}.action.focus`);
+      }
+      if ("assignment" in rule.action) oneOf(rule.action.assignment, action === "assign" ? ["available", "load"] : [], `${id}.action.assignment`);
       if (action === "chat") validateChat(rule.action.template);
       else if ("template" in rule.action) fail(`${id}.action.template requires a chat action`);
       if (isMeeting(action)) {
@@ -241,6 +265,7 @@ export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
     { id: action, point: "simulation.rules", rule: {
       ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
       action: { id: action, targets: triage ? "red" : "open", ...(isMeeting(action) && { meeting: meetingDefaults(action) }),
+        ...(FOCUS_WORK.includes(action) && { focus: focusPlan() }), ...(action === "assign" && { assignment: "available" }),
         ...(action === "chat" && { template: CHAT_DEFAULT }) },
       priority: action === "place" ? 20 : triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
       cooldownMinutes: triage ? 100 : planning ? 1440 : 0,

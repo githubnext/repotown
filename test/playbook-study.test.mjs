@@ -65,7 +65,7 @@ test("bootstrap pairs seeds, recomputes pooled rates, and subtracts the low-budg
 });
 
 test("the quality study separates test exposure, debt and surviving defects", () => {
-  const row = run("quality-control", { experiment: "quality", debt: false, flakePercent: 0 });
+  const row = run("quality-control-1", { experiment: "quality", debt: false, flakePercent: 0 });
   const m = row.metrics;
   assert.equal(m.principal + m.interest + m.retries + m.prFlakes + m.mainFlakes, 0);
   assert.ok(m.prTests > 0 && m.mainTests > 0 && m.qualityPoints > 0);

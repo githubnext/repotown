@@ -15,7 +15,9 @@ const bounds = {
   weeklyCoins: [200, 0, 100000], reviewCoins: [2, 0, 100], repairCoins: [4, 0, 100], codeCoins: [5, 0, 100],
   bonusCoins: [1, 0, 100], bonusAfterHours: [12, 0, 168], requiredReviewers: [1, 1, MAX_PEOPLE],
   buildMinutes: [4, 1, 1440], flakePercent: [25, 0, 99], setupMinutes: [15, 0, 480], manualMinutes: [15, 0, 480],
-  conflictPercent: [30, 0, 100], flowPercent: [150, 100, 300], focusPercent: [45, 0, 100], recoveryMinutes: [10, 0, 120],
+  conflictPercent: [30, 0, 100], codingThreshold: [70, 1, 99], reviewThreshold: [55, 1, 99],
+  focusMinutes: [12, 1, 240], contextHalfLife: [90, 1, 1440], checkpointPercent: [60, 0, 100],
+  reviewStart: [780, 540, 1019], reviewMinutes: [90, 1, 480], wipLimit: [9, 1, 1000],
   retentionHours: [48, 1, 168], sharingPercent: [80, 0, 100], briefPercent: [75, 0, 100],
   claimRadius: [3, 1, 100], claimTtlMinutes: [120, 1, 10080],
   planningLimit: [32, 0, 1000],
@@ -62,10 +64,12 @@ export function workOf(input, at, pull = false) {
 
 export function settings(input = {}) {
   const at = "game.simulation";
-  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings"], at);
+  // Version 4 worlds also carry the old random bonus settings in game.simulation.
+  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "flowPercent", "focusPercent", "recoveryMinutes"], at);
   const values = Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
     [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
   const { coverage = {}, developers = {}, meetings = [{ start: 600, minutes: 20 }] } = input;
+  if (values.reviewStart + values.reviewMinutes > 1020) fail("Review period must finish by 17:00");
   fields(coverage, Object.keys(defects.profiles), `${at}.coverage`);
   for (const [category, entry] of Object.entries(coverage)) {
     fields(entry, ["reach", "assertion"], `${at}.coverage.${category}`);

@@ -21,7 +21,7 @@ const five = () => data({ pulls: Array.from({ length: 5 }, (_, i) => ({ id: `p${
 const green = id => ({ id, author: "copilot", checks: "success", health: 100 });
 const coverage = (reach, assertion = 100) => Object.fromEntries(Object.keys(defects.profiles).map(k => [k, { reach, assertion }]));
 const game = (simulation = {}, seed = "playbooks") => ({ step: 1 / 72, seed, simulation: {
-  setupMinutes: 0, manualMinutes: 0, meetings: [], focusPercent: 0, flakePercent: 0, ...simulation,
+  setupMinutes: 0, manualMinutes: 0, meetings: [], focusMinutes: 1, flakePercent: 0, ...simulation,
 } });
 const ticks = (w, n) => { for (let i = 0; i < n; i++) w.step(); };
 const json = value => JSON.parse(JSON.stringify(value));
@@ -329,6 +329,23 @@ test("PM assignment selects a qualified resident, not every developer sharing th
   assert.equal(same.playbooks.preview(code, ["b-dev"]).choices[0].pick.target, "task");
 });
 
+test("availability breaks an assignment tie without needing an active meeting", () => {
+  const people = [manager, { id: "b-dev", avatar: "mona", script: "idle" }, { id: "c-dev", avatar: "ducky", script: "idle" }];
+  for (const assignment of ["available", "load"]) {
+    const w = C.createWorld(data({ people, issues: [{ id: "i" }] }), pmGame());
+    const b = w.playbooks, plan = short(assign, 1);
+    plan.contributes.at(-1).rule.action.assignment = assignment;
+    b.enable(short(code, 200), ["b-dev", "c-dev"]);
+    ticks(w, 110);
+    assert.equal(b.flow("b-dev").cognitiveState, "inFlow");
+    const next = w.fileIssue({ title: "Next task" });
+    b.enable(plan, [manager.id]);
+    ticks(w, 90);
+    assert.equal(w.resolve(next).work.assigneeId, assignment === "available" ? "c-dev" : "b-dev");
+    assert.deepEqual(w.errors, []);
+  }
+});
+
 test("PMs choose unplaced backlog issues and expose their lots for developers to claim without assignment", () => {
   const second = { ...manager, id: "b-pm" }, options = pmGame({ developers: { [second.id]: { role: "pm" } } });
   const w = C.createWorld(data({
@@ -367,7 +384,7 @@ test("PMs choose unplaced backlog issues and expose their lots for developers to
   assert.deepEqual(issue().work, { domain: "api", regions: ["search"], requireCI: false });
   assert.equal(issue().assignee, "");
   assert.deepEqual(events, [{ type: "issue:placed", id: "queued", by: manager.id }]);
-  assert.deepEqual(b.currentWork("dev"), { action: "code", target: "queued", phase: "edit" });
+  assert.deepEqual(b.currentWork("dev"), { action: "code", target: "queued", phase: "edit", cognitiveState: "inFlow" });
   ticks(w, 300);
   ticks(copy, 300);
   assert.deepEqual(C.toState(copy.model), C.toState(w.model));
@@ -1133,7 +1150,7 @@ test("personal edits debug one build break, replay the retry and carry the remai
   const w = C.createWorld(data({ issues: [{ id: "x", work: { regions: ["7", "14"] } }] }), options);
   const b = w.playbooks;
   b.enable(short(code, 2), ["ducky"]);
-  ticks(w, 66);
+  for (let i = 0; i < 90 && b.currentWork("ducky")?.phase !== "build"; i++) w.step();
   assert.equal(b.currentWork("ducky").phase, "build");
   assert.deepEqual(b.inspect("x").files.map(f => f.build), [false, false]);
   w.step();
@@ -1169,12 +1186,12 @@ test("a failed automated test returns through edit and build before manual use",
   const w = C.createWorld(data({ issues: [{ id: "x", work: { regions: [..."abcdefgh"] } }] }), game({ manualMinutes: 2 }));
   w.playbooks.enable(short(code, 2), ["ducky"]);
   const phases = [];
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 100; i++) {
     w.step();
     const phase = w.playbooks.currentWork("ducky")?.phase;
     if (phase && phase !== phases.at(-1)) phases.push(phase);
   }
-  assert.deepEqual(phases, ["preparing", "traveling", "think", "edit", "build", "test", "debug", "think", "edit", "build", "test", "use"]);
+  assert.deepEqual(phases, ["preparing", "traveling", "concentrating", "think", "edit", "build", "test", "debug", "think", "edit", "build", "test", "use"]);
 });
 
 test("a delegated agent writes and runs automated tests independently of a manual-only supervisor", () => {
@@ -1654,7 +1671,7 @@ test("personal CI releases attention but not the coding slot until its actual co
   const options = game({ buildMinutes: 14 });
   const w = C.createWorld(input, options);
   w.playbooks.enable(short(code, 2), ["ducky"]);
-  ticks(w, 68);
+  for (let i = 0; i < 90 && !w.playbooks.status("ducky").awaitingCI; i++) w.step();
   const status = w.playbooks.status("ducky");
   assert.ok(!status.doing && status.awaitingCI);
   assert.match(status.reason, /Waiting for CI/);
@@ -1727,7 +1744,7 @@ test("the five-minute prefix TTL uses elapsed time and a failed agent check does
 });
 
 test("mandatory zero-value meeting playbooks interrupt work, stay inert until enabled and replay", () => {
-  const options = game({ recoveryMinutes: 0 }), input = data({ issues: [{ id: "i" }], pulls: [{ ...green("p"), work: { authorId: "mona" } }] });
+  const options = game(), input = data({ issues: [{ id: "i" }], pulls: [{ ...green("p"), work: { authorId: "mona" } }] });
   const book = json(C.playbooks.find(b => b.id === "town.meeting"));
   book.contributes.find(c => c.rule).rule.action.meeting = { start: 615, minutes: 10, mandatory: true, sharingPercent: 0 };
   const w = C.createWorld(input, options), b = w.playbooks;
@@ -1836,9 +1853,9 @@ test("only a communicated, unexpired report changes planning; fixed-scope work c
   assert.deepEqual(run(100, [["clear"]], 100, delegate), ["clear"]);
 });
 
-test("interruption at a flow opportunity breaks focus; recovery and meetings spend time but advance no work", () => {
+test("a meeting suspends task-specific flow; acquisition spends time without a speed bonus", () => {
   const start = meetings => {
-    const w = C.createWorld(data({ issues: [{ id: "i" }] }), game({ meetings, focusPercent: 100, recoveryMinutes: 10 }));
+    const w = C.createWorld(data({ issues: [{ id: "i" }] }), game({ meetings, focusMinutes: 12 }));
     w.playbooks.enable(short(code, 180), ["ducky"]);
     ticks(w, 100);
     assert.equal(w.playbooks.status("ducky").doing.flow, true);
@@ -1850,10 +1867,133 @@ test("interruption at a flow opportunity breaks focus; recovery and meetings spe
   ticks(w, 16);
   assert.equal(b.status("ducky").doing.phase, "recovering");
   assert.equal(b.snapshot().stats.flowBreaks, 1);
-  ticks(w, 9);
   assert.equal(b.save().jobs[0][1].units, units);
+  ticks(w, 12);
+  assert.ok(b.save().jobs[0][1].units < units);
   ticks(uninterrupted, 25);
-  assert.equal(units - uninterrupted.playbooks.save().jobs[0][1].units, 25 * 60 * 150);
+  assert.equal(units - uninterrupted.playbooks.save().jobs[0][1].units, 25 * 60 * 100);
+});
+
+test("custom implementation and review rules cannot spend effort below their own thresholds", () => {
+  for (const book of [code, review]) {
+    const options = game({ focusMinutes: 30, codingThreshold: 80, reviewThreshold: 40 });
+    const input = book === code ? { issues: [{ id: "i" }] } : { pulls: [green("p")] };
+    const w = C.createWorld(data(input), options), b = w.playbooks;
+    const custom = short(book, 90);
+    delete custom.contributes.at(-1).rule.action.focus;
+    b.enable(custom, ["ducky"]);
+    ticks(w, 70);
+    const job = () => b.save().jobs[0][1];
+    const m = b.flow("ducky");
+    assert.equal(m.cognitiveState, "concentrating");
+    assert.equal(m.flowThreshold, book === code ? .8 : .4);
+    assert.equal(job().units, job().effort * 100);
+    const save = json(saveOf(w));
+    save.playbooks.minds[0][1].level = 1.01;
+    assert.throws(() => restore(save, options), /saved cognition/);
+    save.playbooks.version = 4;
+    delete save.playbooks.minds;
+    delete save.playbooks.jobs[0][1].task;
+    const old = restore(save, options);
+    old.step();
+    assert.equal(old.playbooks.flow("ducky").cognitiveState, "concentrating");
+    assert.equal(old.playbooks.save().jobs[0][1].units, job().units);
+    ticks(w, 55);
+    assert.equal(b.flow("ducky").cognitiveState, "inFlow");
+    assert.ok(job().units < job().effort * 100);
+  }
+});
+
+test("related help preserves focus, routine requests wait and incidents override protection", () => {
+  const options = game({ focusMinutes: 12 });
+  const w = C.createWorld(data({ issues: [{ id: "i" }] }), options), b = w.playbooks;
+  b.enable(short(code, 160), ["ducky"]);
+  ticks(w, 100);
+  const mind = () => b.status("ducky").cognition;
+  const level = mind().flowLevel;
+  b.request("ducky", { source: "question", activity: "debug", target: "i", seconds: 60 });
+  b.request("ducky", { source: "agent", activity: "triage", target: "other", seconds: 60 });
+  assert.equal(mind().interruptions, 0);
+  ticks(w, 3);
+  assert.equal(mind().related, 1);
+  assert.equal(mind().flowLost, 0);
+  assert.ok(mind().flowLevel >= level);
+  assert.equal(mind().pendingRequests, 1);
+  assert.equal(mind().oldestDeferred, 180);
+  const before = b.save().jobs[0][1].units;
+  b.request("ducky", { source: "incident", activity: "respond", target: "airport", urgency: "emergency", seconds: 300 });
+  w.step();
+  assert.equal(mind().cognitiveState, "interrupted");
+  assert.equal(mind().last.checkpoint, false);
+  assert.equal(mind().emergencies, 1);
+  const copy = restore(json(saveOf(w)), options);
+  const retained = mind().retained[0].level;
+  ticks(w, 3);
+  assert.ok(mind().retained[0].level < retained);
+  ticks(w, 4);
+  assert.equal(mind().cognitiveState, "recovering");
+  assert.equal(b.save().jobs[0][1].units, before);
+  ticks(copy, 7);
+  assert.deepEqual(json(copy.playbooks.save()), json(b.save()));
+  ticks(w, 180);
+  assert.equal(mind().pendingRequests, 0);
+  assert.equal(mind().coded, 1);
+  assert.equal(mind().retained.length, 0);
+});
+
+test("issue questions and workflow comments reach the implementer, not every developer", () => {
+  const w = C.createWorld(data({ issues: [{ id: "i" }] }), game()), b = w.playbooks;
+  b.enable(short(code, 200), both);
+  ticks(w, 100);
+  const owner = claims(b)[0].owner;
+  w.comment("i", "Can you explain this?", "You");
+  w.comment("i", "Thanks", "You");
+  w.emit("comment:added", { agent: "bot", target: "i" });
+  ticks(w, 3);
+  const m = b.flow(owner);
+  assert.equal(m.questionInterruptions, 1);
+  assert.equal(m.agentInterruptions, 1);
+  assert.equal(m.flowLost, 0);
+  assert.equal(b.flow(both.find(id => id !== owner)).interruptions, 0);
+});
+
+test("requested avatars prioritize eligible reviewers without duplicating a claim", () => {
+  const people = ["one", "two"].map(id => ({ id, avatar: "ducky", script: "idle" }));
+  const w = C.createWorld(data({ people, pulls: [{ ...green("p"), reviewers: ["ducky"] }] }), game());
+  const b = w.playbooks;
+  for (const { id } of people) assert.ok(b.preview(review, [id]).choices[0].pick.parts.requested > 0);
+  b.enable(short(review), ["one", "two"]);
+  ticks(w, 100);
+  assert.equal(claims(b).length, 1);
+  assert.equal(b.snapshot().stats.reviews, 1);
+  assert.equal(b.delivery().cleanMerges, 1);
+  assert.ok(b.delivery().teamValue > 0);
+});
+
+test("batched review parks the implementation, acquires a fresh PR context, then resumes on replay", () => {
+  const options = game({ focusMinutes: 12, reviewStart: 660, reviewMinutes: 30 });
+  const w = C.createWorld(data({ issues: [{ id: "i" }], pulls: [green("p")] }), options);
+  const batch = short(C.definePlaybook(EXAMPLES.find(e => e.manifest.id === "example.batched").manifest));
+  w.playbooks.enable(short(code, 200), ["ducky"]);
+  w.playbooks.enable(batch, ["ducky"]);
+  ticks(w, 110);
+  const b = w.playbooks;
+  assert.equal(b.flow("ducky").cognitiveTask, "i");
+  assert.equal(b.flow("ducky").pendingRequests, 1);
+  ticks(w, 73);
+  const m = b.status("ducky").cognition;
+  assert.equal(m.cognitiveTask, "p");
+  assert.equal(m.cognitiveState, "concentrating");
+  assert.equal(m.retained[0].checkpoint, true);
+  assert.equal(m.retained[0].target, "i");
+  assert.equal(b.status("ducky").interrupted.target, "i");
+  const copy = restore(json(saveOf(w)), options);
+  ticks(w, 78);
+  ticks(copy, 78);
+  assert.deepEqual(json(copy.playbooks.save()), json(b.save()));
+  assert.equal(b.flow("ducky").reviews, 1);
+  assert.equal(b.flow("ducky").cognitiveTask, "i");
+  assert.ok(b.flow("ducky").recoverySeconds > 0);
 });
 
 test("overlap adds one reconciliation per revision pair, not one per region or repeated poll", () => {
@@ -2010,7 +2150,7 @@ test("category mixtures partition a single fault at every quality; detection out
 
 test("frame size and a reload after incremental reordering do not change the decision trace", () => {
   const run = (step, reload) => {
-    const options = { ...game({ meetings: [{ start: 615, minutes: 20 }], focusPercent: 100 }, "ticks"), step };
+    const options = { ...game({ meetings: [{ start: 615, minutes: 20 }], focusMinutes: 12 }, "ticks"), step };
     const input = data({ pulls: ["a", "b", "c", "d"].map(id => ({ id, checks: "failure" })),
       issues: Array.from({ length: 8 }, (_, i) => ({ id: `i${i}`, work: { regions: ["shared"] } })) });
     const w = C.createWorld(input, options);

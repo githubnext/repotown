@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Developer flow.** Human coding, repair and substantive review now require
+task-specific concentration. Playbook saves advance to version 5. Version 4
+loads with claims and remaining effort intact, starting without acquired
+context; old random bonus counters reset. Replace `focusPercent`, `flowPercent`
+and `recoveryMinutes` with the [new focus settings and policies](skills/repotown/references/playbooks.md#protect-developer-flow).
+Previous study results remain evidence for their recorded revisions only.
+
 **NPC claim broadcasts.** Residents announce issue and PR claims in
 speech bubbles without filling Clover's chat log. Nearby residents can
 miss or forget a claim. Generated towns have local Clover chat on each island.

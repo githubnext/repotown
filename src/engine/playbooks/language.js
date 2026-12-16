@@ -1,5 +1,5 @@
 import { CHECKS, PLAYBOOK_ICONS } from "../catalog.js";
-import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, freeze, INVESTIGATION_OUTCOMES, isMeeting, STARTERS, STRATEGIES } from "./manifest.js";
+import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, freeze, INVESTIGATION_OUTCOMES, isMeeting, STARTERS, STRATEGIES } from "./manifest.js";
 
 const integer = (min, max, unit = "") => ({ min, max, unit });
 const priority = integer(-100, 100), minutes = integer(0, 10080, "min");
@@ -24,10 +24,14 @@ export const TILES = freeze([
   tile("ratioOfCounts", "Ratio of counts", "stack", ["Query<T>", "Query<T>"], "Metric<T>", { refs: 2 }, "Divide the first count by the second."),
   tile("metric", "Metric reference", "workflow", ["Metric<T>"], "Metric<T>", { ref: "metric" }, "Read a named ratio."),
   tile("abovePercent", "Above", "eye", ["Metric<T>", "Percent"], "Condition", integer(0, 100, "%"), "Strictly greater; an empty denominator never matches."),
+  tile("focusTest", "Cognitive condition", "eye", [], "FocusTest", { values: FOCUS_TESTS },
+    "Check the resident, requested task or review period. Urgent includes emergencies."),
+  tile("focusAction", "Focus decision", "sync", ["FocusTest"], "FocusDecision", { values: FOCUS_ACTIONS },
+    "Choose context acquisition, checkpointing or the first matching response. No decision can waive a flow threshold."),
   ...Object.keys(ACTIONS).map(id => {
     const type = entity(ACTION_TARGETS[id]);
     return tile(id, `${isMeeting(id) ? "Schedule" : "Offer"}: ${id}`, PLAYBOOK_ICONS[id],
-      [`Query<${type}>`, ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []), ...(isMeeting(id) ? ["Meeting"] : []), ...(id === "chat" ? ["ChatTemplate"] : [])],
+      [`Query<${type}>`, ...(FOCUS_WORK.includes(id) ? ["FocusDecision*"] : []), ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []), ...(isMeeting(id) ? ["Meeting"] : []), ...(id === "chat" ? ["ChatTemplate"] : [])],
       `Action<${type}>`, { targets: "query" }, isMeeting(id) ? `${ACTIONS[id]} on the assigned residents' calendar.` : `${ACTIONS[id]} if eligible and selected.`);
   }),
   tile("rule", "Rule", "book", ["Condition?", "Action<T>", "Priority", "Duration", "Model?"], "Rule", {}, "An independent offer, not an instruction."),

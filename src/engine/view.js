@@ -78,7 +78,7 @@ const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, 
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
   assign: "Assigning", place: "Placing", closeEpic: "Closing" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
-const WORK_PHASE = { preparing: "Preparing", recovering: "Refocusing on", validating: "Validating",
+const WORK_PHASE = { preparing: "Preparing", concentrating: "Focusing on", interrupted: "Interrupted on", recovering: "Refocusing on", validating: "Validating",
   think: "Thinking about", writeTests: "Writing tests for",
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", answering: "Answering Copilot about", verify: "Verifying" };
@@ -465,6 +465,12 @@ function view(container, input, options = {}, surface = {}) {
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
+    flow: id => {
+      const focus = world.npc(id)?.memory?.focus;
+      return focus ? { cognitiveState: focus.state, cognitiveTask: focus.target, flowLevel: focus.level, flowThreshold: focus.threshold } :
+        world.playbooks?.flow(id);
+    },
+    delivery: () => world.playbooks?.delivery(),
     model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
   };
@@ -1690,6 +1696,10 @@ function view(container, input, options = {}, surface = {}) {
         const { x, y } = badgePosition(p, radius, obstacles, width, height);
         obstacles.push({ x, top: y - BADGE_RADIUS, bottom: y + BADGE_RADIUS, r: BADGE_RADIUS, weight: 3 });
         ctx.beginPath(); ctx.arc(x, y, BADGE_RADIUS, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
+        if (work?.cognitiveState === "inFlow" && !n.error) {
+          ctx.beginPath(); ctx.arc(x + 9, y - 6, 6, 0, Math.PI * 2); ctx.fill();
+          drawIcon("zap", x + 5, y - 10, 8, hex(T.ok));
+        }
         drawIcon(icon, x - 6, y - 6, 12, hex(n.error ? T.fail : work ? T.run : T.muted));
       }
       if (arrival?.id === n.id) continue;
@@ -1703,7 +1713,7 @@ function view(container, input, options = {}, surface = {}) {
           (target?.kind === "pull" || target?.kind === "issue") && verb ?
             `${verb} ${target.kind === "pull" ? "PR" : "issue"} ${target.ref || target.label}` : "";
         if (!text) continue;
-        tag(short(text, 32), p.x, p.y - radius - 40 - (hasBar ? 12 : 0), hex(T.run), true);
+        tag(short(work.cognitiveState === "inFlow" ? `In flow: ${text}` : text, 32), p.x, p.y - radius - 40 - (hasBar ? 12 : 0), hex(T.run), true);
       }
     }
     // The dock and the moving boat share an id, so check the pointer against the boat itself.
@@ -2590,6 +2600,9 @@ function view(container, input, options = {}, surface = {}) {
   });
   function agentWork(n) {
     if (!n?.lot || n.lot === HALL) return null;
+    const focus = n.memory?.focus;
+    if (focus) return { action: focus.action, phase: focus.state === "inFlow" ? n.memory.phase ?? "working" : focus.state,
+      target: focus.target, cognitiveState: focus.state };
     const phase = n.memory?.phase;
     if (!phase && n.script !== "agent" && !(n.script === "coder" && n.memory.coding)) return null;
     return { action: "code", phase: phase ?? "working", target: n.lot };
@@ -3456,7 +3469,9 @@ function view(container, input, options = {}, surface = {}) {
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
-      frame: world.frame, worldVersion: version, entities: world.model.entities, people: world.model.people, npcs: world.npcs,
+      frame: world.frame, worldVersion: version,
+      entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
+      people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
       attentionRules: hud.attentionRules, sample: !force };
     const reset = previousTime >= 0 && time < previousTime;
     const captured = reset ? structuredClone(state) : state;

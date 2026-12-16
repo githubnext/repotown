@@ -21,6 +21,24 @@
     { "id": "pulls", "point": "metrics", "view": {
       "query": "SELECT COUNT(*) AS value FROM pulls WHERE state IN ('open', 'draft')", "interval": 2, "capacity": 360
     } },
+    { "id": "flow", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "Developer flow", "duration": "5m",
+      "panels": [
+        { "id": "focus", "title": "Developers in flow", "type": "stat",
+          "targets": [{ "refId": "active", "rawSql": "SELECT COUNT(*) AS value FROM people WHERE cognitiveState = 'inFlow'" }] },
+        { "id": "queue", "title": "Deferred requests", "type": "stat",
+          "targets": [{ "refId": "waiting", "rawSql": "SELECT SUM(pendingRequests) AS value FROM people" }] },
+        { "id": "people", "title": "Current focus and task", "type": "table",
+          "description": "Level and threshold run from 0 to 1. A developer needs context for this specific task.",
+          "targets": [{ "refId": "state", "rawSql": "SELECT label AS developer, cognitiveState AS state, cognitiveTask AS task, flowLevel AS level, flowThreshold AS threshold FROM people WHERE cognitiveState IS NOT NULL" }] },
+        { "id": "cost", "title": "Coordination and delivery", "type": "table",
+          "description": "Compare time in flow with recovery, outstanding delays and completed work. Durations are simulation seconds.",
+          "targets": [{ "refId": "costs", "rawSql": "SELECT label AS developer, flowPct, interruptions, recoverySeconds, oldestDeferred, coded, reviews, meanReviewLatency FROM people WHERE cognitiveState IS NOT NULL ORDER BY oldestDeferred DESC" }] },
+        { "id": "delivery", "title": "Team outcomes", "type": "table",
+          "description": "Team value credits clean managed merges at the game's PR value. Lead time is in simulation seconds.",
+          "targets": [{ "refId": "delivery", "rawSql": "SELECT cleanMerges, teamValue, features, meanIssueLead FROM halls WHERE teamValue IS NOT NULL" }] }
+      ]
+    } },
     { "id": "pulse", "point": "dashboards", "view": {
       "apiVersion": "repotown.dev/v1alpha2",
       "title": "Pulse",
