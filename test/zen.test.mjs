@@ -101,3 +101,12 @@ test("the director follows one story from issue to merge before cutting to anoth
   assert.ok(runs < shots.length / 2, `${runs} story switches in ${shots.length} shots`);
   director.destroy();
 });
+
+test("the director names residents by their display label", () => {
+  const world = C.createWorld({ name: "demo/labels", people: [{ id: "dev01", avatar: "mona", label: "Ada", visits: [] }] }, { game: "town", seed: "labels" });
+  const director = createDirector(world);
+  world.fileIssue({ title: "Fix the timetable" }, "dev01");
+  world.step();
+  assert.equal(director.update(0)?.line, "Ada opened the issue");
+  director.destroy();
+});

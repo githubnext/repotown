@@ -10,11 +10,11 @@ illustrative
 
 #### Summary
 
-RepoTown turns a repository into a living town: a game for playing GitHub, a programmable software world and a research environment for developer communities. Watch the residents at work in the live preview or select Play to open the full game.
+RepoTown turns a repository into a living town: a game for playing GitHub, a programmable software world and a research environment for developer communities. Watch the residents at work in the live zen-mode preview, where the camera follows each story, or select Play to open the full game.
 
 #### Keywords
 
-isometric town, repository visualization, playbooks, NPC developers, simulation, pull requests, issues, checks, play, full game
+isometric town, repository visualization, playbooks, NPC developers, simulation, pull requests, issues, checks, zen mode, story camera, play, full game
 
 #### Captions
 
@@ -228,11 +228,11 @@ illustrative
 
 #### Summary
 
-RepoTown starts as a one-player simulation that never changes GitHub, while real repositories, shared multiplayer cities, presenter rooms and hosted sign-in are separate, opt-in modes.
+RepoTown starts as a one-player simulation that never changes GitHub, including a read-only zen mode that films each story, while real repositories, shared multiplayer cities, presenter rooms and hosted sign-in are separate, opt-in modes.
 
 #### Keywords
 
-levels, creative mode, config URL, synthetic repository, public repository picker, read-only, for real mode, city-write, multiplayer, room, presenter, phones, GitHub App OAuth, single player
+levels, creative mode, config URL, zen mode, story camera, synthetic repository, public repository picker, read-only, for real mode, city-write, multiplayer, room, presenter, phones, GitHub App OAuth, single player
 
 #### Captions
 

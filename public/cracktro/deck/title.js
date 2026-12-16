@@ -50,8 +50,8 @@ window.CracktroDeck.slide({
         { manifest: "town.repair", developers: [ids[5]] },
       ],
     };
-    const t = town({ title: "demo/repotown", config, minimal: true,
-      hint: "A live synthetic preview: residents investigate, review, code and repair on their own." });
+    const t = town({ title: "demo/repotown", config, minimal: true, zen: true,
+      hint: "A live synthetic preview in zen mode: residents investigate, review, code and repair on their own while the camera follows each story." });
 
     const pillar = (glyph, text) => h("li", {}, h("b", { "aria-hidden": "true" }, glyph), h("span", {}, text));
     const copy = h("div", { class: "rt-hero-copy" },
@@ -69,7 +69,7 @@ window.CracktroDeck.slide({
     return {
       group: "intro",
       el,
-      notes: "What: This live, synthetic town has six residents with starter playbooks. Why: Watch them triage, review and repair work to see how repository activity becomes visible in the town. When: Select the green Play button to open the full game in this tab when you want to direct the work yourself.",
+      notes: "What: This live, synthetic town has six residents with starter playbooks. Why: Watch them triage, review and repair work to see how repository activity becomes visible in the town; zen mode's camera follows one story at a time and names it in a caption. When: Select the green Play button to open the full game in this tab when you want to direct the work yourself.",
       enter() { t.enter(); },
       leave() { t.leave(); },
     };

@@ -36,7 +36,7 @@ export function createDirector(world, timing = SHOT) {
   function nameOf(id) {
     const p = person(id);
     if (!p) return id && !/^[A-Z]/.test(id) ? null : id || null;
-    return p.name || p.login || ENGINE_NAMES[p.avatar] || p.id;
+    return p.name || p.login || ENGINE_NAMES[p.avatar] || p.label || p.id;
   }
   function itemRef(id) {
     const e = model().byId.get(id);
