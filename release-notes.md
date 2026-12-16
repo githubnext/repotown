@@ -16,6 +16,13 @@ the new workload because the old clock did not track per-finding progress.
 Historical effort is not inferred. Re-run studies before comparing policies
 with the new model; keep old observations as historical baselines.
 
+**NPC claim broadcasts.** Residents announce issue and PR claims in
+speech bubbles without filling Clover's chat log. Nearby residents can
+miss or forget a claim. Generated towns have local Clover chat on each island.
+Running playbook saves retain deliveries and expiry times. See
+[local claim broadcasts](skills/repotown/references/playbooks.md#local-claim-broadcasts)
+for range, communication and memory settings.
+
 ## v0.1.0
 
 **Clover authoring.** Clover now injects schema-derived skills for every UI

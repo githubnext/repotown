@@ -789,6 +789,7 @@ function createWorld(state, gameInput, options = {}) {
         const r = runtime.get(id);
         return resident(id) && !r.walk && (r.resting || !["developer", "reviewer"].includes(npcs.get(id).script));
       },
+      say(id, line) { runtime.get(id).api.say(line); },
       travel(id, target) {
         const r = runtime.get(id), signal = go(npcs.get(id), r, target, false);
         return signal.done() ? signal.value() && 0 : HOUR;

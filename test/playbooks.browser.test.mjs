@@ -141,6 +141,78 @@ cityTest("the local operator can override production weather and restore automat
   }), ["Production weather: storm.", "storm", "Production weather: auto."]);
 });
 
+cityTest("claims appear in speech bubbles without adding messages to Clover or disturbing a draft", async browser => {
+  await fixture(browser, { ...rows, pulls: [{ id: "red", number: 7, checks: "failure" }], issues: [{ id: "docs", number: 12 }] },
+    { developers: { ducky: { communicationPercent: 0 }, mona: { communicationPercent: 0 } } });
+  const result = await browser.evaluate(({ v, board, RepoTown }) => {
+    const [triage,,, code] = RepoTown.playbooks;
+    v.el.querySelector(".clover-toggle").click();
+    const before = RepoTown.query(v.debugId, "chat").items;
+    const draft = v.el.querySelector(".clover-console input");
+    draft.value = "Still typing";
+    board.preview(triage, ["ducky"]);
+    v.world.step();
+    const preview = v.world.npc("ducky").speech;
+    board.enable(triage, ["ducky"]);
+    board.enable(code, ["mona"]);
+    RepoTown.advanceTime(v.debugId, { game: 0.1 });
+    const bubbles = ["mona", "ducky"].map(id => v.world.npc(id).speech?.text);
+    return { before, after: RepoTown.query(v.debugId, "chat").items, kept: draft.value, preview, bubbles };
+  });
+  assert.equal(result.preview, null);
+  assert.deepEqual(result.bubbles, ["I'll work on issue #12.", "I'll investigate PR #7."]);
+  assert.deepEqual(result.after, result.before);
+  assert.equal(result.kept, "Still typing");
+});
+
+cityTest("the map shows only the current island's bubbles and keeps Clover logs and drafts separate", async ({ navigate, evaluate }) => {
+  const world = { seed: 42, size: 4, repos: 2, affinity: 50, experience: 50, workload: 2 };
+  await navigate(`?practice&cityTime&theme=daylight&config=${encodeURIComponent(JSON.stringify({ world }))}`);
+  const result = await evaluate(async window => {
+    while (!window.town) await new Promise(window.requestAnimationFrame);
+    const { town } = window, home = town.viewer;
+    const toggle = v => v.el.querySelector(".clover-toggle");
+    const input = v => v.el.querySelector(".clover-console input");
+    const read = v => [...v.el.querySelectorAll(".clover-log>div")].map(row => row.textContent);
+    await home.ui.ready;
+    const ctx = home.el.querySelector(".ccity-labels").getContext("2d"), draw = ctx.fillText;
+    const bubbles = [];
+    ctx.fillText = function(text, x, y) {
+      if (text.startsWith("I'll ")) bubbles.push({ text, y });
+      draw.call(this, text, x, y);
+    };
+    try { window.RepoTown.advanceTime(home.debugId, { game: 0.8 }); }
+    finally { ctx.fillText = draw; }
+    const overview = home.el.classList.contains("ccity-overview");
+    const speakers = home.world.npcs.map(n => n.speech?.text).filter(Boolean);
+    const homeLog = read(home);
+    toggle(home).click();
+    input(home).value = "Home draft";
+    const original = read(home);
+    home.guide("island:1");
+    const away = town.viewer;
+    const separate = home.el.hidden && !away.el.hidden && toggle(away).checkVisibility({ visibilityProperty: true });
+    const other = read(away);
+    toggle(away).click();
+    input(away).value = "/clear";
+    input(away).form.requestSubmit();
+    away.guide("island:0");
+    return { overview, speakers, bubbles, original, homeLog, other, separate,
+      cleared: read(away), returned: read(town.viewer), draft: input(town.viewer).value };
+  });
+  assert.ok(result.overview);
+  assert.equal(result.speakers.length, 2);
+  assert.deepEqual(result.bubbles.map(b => b.text).sort(), result.speakers.sort());
+  assert.ok(Math.abs(result.bubbles[0].y - result.bubbles[1].y) > 22);
+  assert.ok(result.separate);
+  assert.deepEqual(result.homeLog, []);
+  assert.deepEqual(result.other, []);
+  assert.ok(result.original.length);
+  assert.deepEqual(result.cleared, []);
+  assert.deepEqual(result.returned, result.original);
+  assert.equal(result.draft, "Home draft");
+});
+
 cityTest("chat posts only after assignment and leaves Clover's draft untouched", async browser => {
   await fixture(browser, rows, { setupMinutes: 0, manualMinutes: 0 });
   assert.deepEqual(await browser.evaluate(({ v, act, input, find, assignBook, bookNav }) => {
@@ -326,7 +398,7 @@ cityTest("resident Octicons persist through hover and idle while PR details appe
       return [walking, traveling, walkingFrame, concentrating, frame(1), hover(), frame(120)];
     } finally { proto.fillText = original; window.Path2D = Path; }
   }, OCTICONS["git-pull-request"][0], OCTICONS.clock[0]);
-  assert.deepEqual(labels, [true, [[], false, true], [[], false, true], [["Concentrating on PR #42"], false, true],
+  assert.deepEqual(labels, [true, [["I'll review PR #42."], false, true], [[], false, true], [["Concentrating on PR #42"], false, true],
     [[], true, true], [["Reviewing PR #42"], true, true], [[], false, true]]);
 });
 
