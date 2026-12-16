@@ -3763,7 +3763,7 @@ ranked: 2026-12-15
 why: Filing, waiting and assigning Sam tell a clear story; the capture stops before the merge.
 fix: “Give Sam the playbook to unlock the merge” — progressively reveal the stalled approval, Sam’s vote and the linked issue closing.
 
-### Same town, plus two workflow comments before human approval {#review-quality}
+### Do two workflow reviews mean fewer weak merges? {#review-quality}
 
 #### Notes
 
