@@ -157,16 +157,18 @@ cityTest("chat posts only after assignment and leaves Clover's draft untouched",
     draft.value = "Still typing";
     tick();
     const refs = [...log.querySelectorAll("button.clover-ref")];
+    const line = parseFloat(getComputedStyle(log).lineHeight);
+    const inline = refs.every(ref => ref.getBoundingClientRect().height <= line + 1);
     refs[1].focus();
     const tip = v.el.querySelector(".ccity-tip");
     const shown = [!tip.hidden, refs[1].getAttribute("aria-describedby") === tip.id, tip.classList.contains("ccity-tip-float"),
-      tip.querySelector(".ccity-tip-gh").textContent, tip.getBoundingClientRect().bottom <= refs[1].getBoundingClientRect().top];
+      tip.querySelector(".ccity-tip-gh").textContent, tip.getBoundingClientRect().bottom <= refs[1].getBoundingClientRect().top, inline];
     refs[1].blur();
     shown.push(tip.hidden);
     refs[1].click();
     const who = log.querySelector(".clover-who");
     return [before, log.childElementCount, `${who.getAttribute("aria-label")}: ${log.textContent}`, who.querySelector("img")?.getAttribute("src"), draft.value, bookNav().selected, shown];
-  }), [0, 1, "NPC: Ducky: Open PRs with failing checks: 2 (#1, #2).", "engine/assets/avatars/ducky.jpg", "Still typing", "p1", [true, true, true, "Click to show in town", true, true]]);
+  }), [0, 1, "NPC: Ducky: Open PRs with failing checks: 2 (#1, #2).", "engine/assets/avatars/ducky.jpg", "Still typing", "p1", [true, true, true, "Click to show in town", true, true, true]]);
 });
 
 for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {
