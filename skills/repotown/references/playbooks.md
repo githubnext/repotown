@@ -24,7 +24,7 @@ To compare rework policies, [schedule repairs and re-review](#schedule-repairs-a
 and [read the Repairs dashboard](contributes.md#inspect-simulated-pr-repairs).
 
 Use a **local synthetic town**. No playbook starts a real agent, writes to
-GitHub, runs user code, downloads a model or needs inference. Stories,
+GitHub, runs JavaScript from a declaration, downloads a model or needs inference. Stories,
 history playback, hosted, live and multiplayer games do not offer playbooks.
 The workday demo and catalog lessons [lock editing](#lock-npc-behavior) by default.
 
@@ -213,6 +213,7 @@ town settings or saved jobs.
     { "id": "investigate", "point": "simulation.rules", "rule": {
       "when": { "metric": "risk", "abovePercent": 25 },
       "action": { "id": "investigate", "targets": "red" },
+      "townbyte": "offer = 1\npriority = event_priority",
       "priority": 10,
       "cooldownMinutes": 100,
       "model": {
@@ -239,13 +240,51 @@ a checkout file with the same ID. Use **Save playbook** or explicitly assign
 it to keep a definition in a [saved synthetic town](city.md#repo-picker).
 Closing an edit restores the original definition.
 
+### Write a TownByte trigger
+
+Open **Rules > TownByte trigger**. The query tiles select candidates.
+Each rule runs its `townbyte` source once per candidate on a fresh snapshot,
+including in preview. A change to any PR can affect other candidates. The
+board reuses the results until the snapshot changes. The rule's metric
+condition, repair requirements and GitHub eligibility still apply.
+
+For example, target **open** pulls with an `investigate` rule and **No
+condition**. This trigger does the filtering and threshold test itself:
+
+```python
+offer = 0
+priority = event_priority
+if event_open_count > 0 and event_failed_count * 100 > 25 * event_open_count:
+    offer = event_checks_failed
+```
+
+One failure in four does not qualify. Closing a healthy PR changes the
+ratio to one in three and the unchanged failing PR now qualifies.
+
+| Read-only input | Meaning |
+| --- | --- |
+| `event_priority` | The rule's configured priority, before any personal override |
+| `event_open_count`, `event_failed_count` | Open PRs in town and how many have failing checks |
+| `event_open`, `event_draft`, `event_checks_failed`, `event_security` | Target flags, each 0 or 1; security means security priority |
+| `event_size`, `event_debt`, `event_forecast` | Whole changed lines, debt principal and forecast minutes; zero if absent |
+
+Assign `offer` (0 or 1) and `priority` (-100 through 100) on every path.
+Zero priority is a valid offer. The default source offers every matching
+target at `event_priority`. Personal overrides still take precedence.
+An offer is not a claim; the script cannot assign a resident, spend payroll,
+or change a check. A runtime fault blocks the decision round and identifies
+the rule and target. Fix the source or disable the book.
+
+[Trigger mode](townbyte-spec.md#trigger-mode) ends at EOF. No console
+commands, `flip()`, buttons, or persistent variables are available.
+
 ### Declaration rules
 
 - Use `version: 1`, one playbook ID and 1-32 contributions, including a
   rule. IDs begin with an ASCII letter, followed by letters, digits, `_`,
   `.` or `-`, up to 64 characters total. Contribution IDs are unique within
   the book. References stay in that book. Forward references work; cycles,
-  unknown fields and executable expressions do not.
+  unknown fields and code outside the `townbyte` field do not.
 - `simulation.queries` maintains a **set of IDs**. Use `kind` (`pull`,
   `issue` or `hall`) or `from` another query, not both. Town hall queries
   have one target and accept no work filters; they allow planning in an empty town. Optional work filters are

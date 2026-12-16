@@ -2,6 +2,7 @@ import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, FOCUS_ACTIONS, FOCUS_TEST
   REPAIR_CONDITIONS, REPAIR_POLICIES, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileButton, tileTips } from "./render.js";
+import { OFFER, OFFER_INPUTS } from "./townbyte.js";
 
 function replaceOffer(rule, next) {
   if (JSON.stringify(rule.model) === JSON.stringify(modelOf({ action: rule.action }))) delete rule.model;
@@ -217,6 +218,13 @@ export function authorTiles(h, graph, change, report) {
         else delete action.draft;
       }, v => v === "draft" ? "Draft PR" : "Open PR")));
     card.append(params);
+    const source = h("textarea", { class: "ccity-wf-prompt", rows: 5, spellcheck: false, autocapitalize: "off",
+      "aria-label": `${id} TownByte` });
+    source.value = rule.townbyte ?? OFFER;
+    source.oninput = () => { rule.townbyte = source.value; change(); };
+    card.append(h("details", { "data-model": `townbyte:${id}` }, h("summary", {}, "TownByte trigger"),
+      h("p", {}, "Runs once per matching target. Set offer to 0 or 1 and priority to -100 through 100. Console commands are unavailable."),
+      source, h("p", {}, "Read-only inputs: ", h("code", {}, OFFER_INPUTS.join(", ")))));
     if (action.id === "repair") {
       const policy = action.policy ?? "adaptive";
       card.append(line(h("strong", {}, "Repair policy"), tile(policy, menu(`${id} repair policy`, REPAIR_POLICIES, policy,

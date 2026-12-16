@@ -1,6 +1,7 @@
 import { craftItem, craftSlot, craftTooltip } from "../ui/craft.js";
 import { CHAT_TEMPLATES, STARTERS } from "./manifest.js";
 import { EXAMPLES } from "./examples.js";
+import { OFFER } from "./townbyte.js";
 import { distributionId, modelOf, projectPlaybook, specs, TILES } from "./language.js";
 
 const insertions = {
@@ -86,6 +87,8 @@ export function renderPlaybook(h, input, expanded = false) {
         action.meeting ? h("p", {}, `Weekdays at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
           `${action.meeting.mandatory !== false ? "Mandatory" : "Optional"}; knowledge sharing ${action.meeting.sharingPercent ?? 80}%`,
           action.id === "standup" ? " divided by team size." : ".") : weights(h, rule, expanded));
+      if (rule.townbyte && rule.townbyte !== OFFER)
+        card.append(h("details", {}, h("summary", {}, "TownByte trigger"), h("pre", {}, rule.townbyte)));
     }
     el.append(card);
   }

@@ -8,6 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**TownByte playbooks.** Playbook decisions now run as one-shot TownByte
+triggers. Edit the `townbyte` source under **Rules > TownByte trigger**.
+Existing tiles compile directly; omitted source offers matching targets at
+the configured priority. Triggers finish at EOF and reject `flip()` and
+other console operations. Arcade games still use `flip()` to publish frames.
+
 ## v0.1.1
 
 **PR rework.** Managed PRs now use seeded, size- and quality-dependent

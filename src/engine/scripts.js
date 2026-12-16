@@ -250,7 +250,7 @@ export const replay = {
       if (work) for (const book of REPLAY_BOOKS) {
         for (const rule of materialize(book, api.world.model).rules) {
           if (!rule.targets.has(work) || threshold(rule)) continue;
-          const score = rule.priority + (rule.action.id === action ? 20 : 0);
+          const score = rule.targets.get(work) + (rule.action.id === action ? 20 : 0);
           if (!best || best.score < score) best = { book: book.id, action: rule.action.id, score };
         }
       }

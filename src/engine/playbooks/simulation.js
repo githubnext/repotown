@@ -212,7 +212,7 @@ function clockWake(ctx) {
     if (!rule.repair) continue;
     const { minAgeMinutes, maxAgeMinutes } = rule.repair;
     if (minAgeMinutes == null && maxAgeMinutes == null) continue;
-    for (const id of rule.targets) {
+    for (const id of rule.targets.keys()) {
       const p = ctx.items.get(id);
       if (!p) continue;
       const start = p.repair?.requestedAt ?? p.opened;
@@ -977,8 +977,10 @@ export function createPlaybooks(host, saved) {
     const book = Array.isArray(people) && !people.length ? compile(host.model, input, [], false) : entry(input, people);
     const view = current(), books = bind(view, book);
     const choices = book.enabled ? project(view, books) : [];
-    const rules = books.get(book.manifest.id).rules.map(rule => ({ id: rule.id, count: rule.targets.size,
-      counts: rule.counts?.map(set => set.size), reason: threshold(rule) }));
+    const rules = books.get(book.manifest.id).rules.map(rule => {
+      if (rule.error) fail(rule.error);
+      return { id: rule.id, count: rule.targets.size, counts: rule.counts?.map(set => set.size), reason: threshold(rule) };
+    });
     return { rules, choices };
   }
   function previewAssignments(id, assignments) {

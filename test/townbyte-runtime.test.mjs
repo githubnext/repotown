@@ -2,10 +2,26 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createTownByteHost } from "../src/engine/townbyte/host.js";
-import { createMachine } from "../src/engine/townbyte/runtime.js";
+import { compileTrigger, createMachine } from "../src/engine/townbyte/runtime.js";
 
 const draft = readFileSync(new URL("../skills/repotown/references/townbyte-spec.md", import.meta.url), "utf8");
 const [paddle, catches, chase] = [...draft.matchAll(/```text\n([\s\S]*?)```/g)].map(m => m[1]);
+
+test("triggers finish at EOF, reset after faults and never expose the game console", () => {
+  const compile = source => compileTrigger(source, ["event_count"], ["offer"], "test");
+  const run = compile("offer = event_count\nwhile offer < 130:\n    offer = offer + 1");
+  assert.deepEqual(run({ event_count: 1 }), [130]);
+  assert.throws(() => run({ event_count: -3000 }), { code: "LIMIT", file: "playbook.tb" });
+  assert.deepEqual(run({ event_count: 150 }), [150]);
+  assert.throws(() => run({ event_count: 1.5 }), { code: "INPUT" });
+  assert.throws(() => compile("offer = event_count + 1")({ event_count: 2147483647 }), { code: "OVERFLOW" });
+  for (const stmt of ["flip()", "clear(0)", "rect(0, 0, 1, 1, 1)", "number(1, 2, 3, 4)",
+    "offer = held(0)", "offer = pressed(1)", "offer = A"])
+    assert.throws(() => compile(`offer = 1\nif 0:\n    ${stmt}`), { code: "CONSOLE" });
+  assert.throws(() => compile("event_count = 1\noffer = event_count"), { code: "READ_ONLY" });
+  assert.throws(() => compile("if event_count:\n    offer = 1"), /set offer/);
+  assert.throws(() => compile("offer = event_unknown"), /event_unknown/);
+});
 
 test("a stalled viewer catches up to the latest complete picture without retransmitting identical frames", () => {
   const host = createTownByteHost(), frames = [];

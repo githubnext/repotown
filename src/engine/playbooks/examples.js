@@ -1,10 +1,11 @@
 import { focusPlan } from "./manifest.js";
+import { OFFER } from "./townbyte.js";
 
 // Gallery fixtures only. Neither the board nor the town catalog registers these.
 const query = (id, filters) => ({ id, point: "simulation.queries", query: filters });
 const ratio = (id, a, b) => ({ id, point: "simulation.metrics", metric: { ratioOfCounts: [a, b] } });
 const offer = (id, action, targets, priority, options = {}) => ({
-  id, point: "simulation.rules", rule: { action: { id: action, targets }, priority, cooldownMinutes: 0, ...options },
+  id, point: "simulation.rules", rule: { action: { id: action, targets }, townbyte: OFFER, priority, cooldownMinutes: 0, ...options },
 });
 const strategy = (targets, strategy) => ({ action: { id: "code", targets, strategy } });
 const book = (id, title, ...contributes) => ({ title, manifest: { version: 1, id: `example.${id}`, contributes } });

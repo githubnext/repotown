@@ -1,6 +1,7 @@
-// Portable playbooks describe observations and permitted work, never people, money or executable code.
+// Portable playbooks describe observations and permitted work, never people or money.
 import { fail, isObject, oneOf, random } from "../util.js";
 import { CHECKS, MAX_PEOPLE } from "../catalog.js";
+import { decideTarget, OFFER, offerTrigger, queryTrigger, repairTrigger } from "./townbyte.js";
 
 export const MAX_BOOKS = 32, MAX_BYTES = 32768;
 export const FOCUS_TESTS = Object.freeze(["always", "sufficient", "concentrating", "inFlow", "recovering",
@@ -204,7 +205,7 @@ function graph(rows, replay = false) {
       if (!Array.isArray(pair) || pair.length !== 2) fail(`${id}.ratioOfCounts needs two queries`);
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
-      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair"], id);
+      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte"], id);
       fields(rule.action, ["id", "targets", "strategy", "draft", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
@@ -270,7 +271,11 @@ function compilePlaybook(input, replay) {
   });
   graph(rows, replay);
   if (!rows.some(row => row.rule)) fail("A playbook needs at least one rule");
-  for (const { id, rule } of rows) if (rule) rule.model = profile(rule.action.id, rule.model, `${id}.model`);
+  for (const { id, rule } of rows) if (rule) {
+    rule.model = profile(rule.action.id, rule.model, `${id}.model`);
+    if (!("townbyte" in rule)) rule.townbyte = OFFER;
+    offerTrigger(rule.townbyte, `${input.id}/${id}`);
+  }
   const result = { version: 1, id: input.id, contributes: rows };
   if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_BYTES) fail("Playbook exceeds 32 KiB");
   return freeze(structuredClone(result));
@@ -321,25 +326,52 @@ export const REPLAY_BOOKS = Object.freeze([...STARTERS, ...transitionBooks]);
 export function materialize(manifest, model) {
   const rows = manifest.contributes, queries = graph(rows, transitionBooks.includes(manifest));
   const sets = new Map(queries.map(q => [q.id, new Set()]));
+  const filters = queries.map(({ id, query }) => ({ id, query, match: queryTrigger(query, id) }));
+  const entities = new Map(), open = new Set(), failed = new Set();
   const metrics = new Map(rows.filter(r => r.metric).map(({ id, metric }) => [id, metric.ratioOfCounts.map(key => sets.get(key))]));
-  const rules = rows.filter(r => r.rule).map(({ id, rule }) => ({
-    ...rule, id: `${manifest.id}/${id}`, targets: sets.get(rule.action.targets),
-    counts: rule.when && metrics.get(rule.when.metric),
-  }));
+  const rules = rows.filter(r => r.rule).map(({ id, rule }) => {
+    const key = `${manifest.id}/${id}`, run = offerTrigger(rule.townbyte, key);
+    const targets = sets.get(rule.action.targets);
+    const priorities = new Map();
+    let dirty = true, error = null;
+    function refresh() {
+      if (!dirty) return;
+      dirty = false;
+      priorities.clear();
+      error = null;
+      for (const target of targets) {
+        try {
+          const priority = decideTarget(run, rule, entities.get(target), open.size, failed.size);
+          if (priority != null) priorities.set(target, priority);
+        } catch (err) {
+          if (!(err instanceof RangeError)) throw err;
+          error = `${key} on ${target}: ${err.message}`;
+          priorities.clear();
+          break;
+        }
+      }
+    }
+    return {
+      ...rule, id: key, candidates: targets, counts: rule.when && metrics.get(rule.when.metric),
+      checkRepair: rule.repair && repairTrigger(rule.repair, REPAIR_CONDITIONS, key),
+      invalidate() { dirty = true; },
+      get targets() { refresh(); return priorities; },
+      get error() { refresh(); return error; },
+    };
+  });
   function update(id, entity) {
     let changed = false;
+    if (entity) entities.set(id, entity); else entities.delete(id);
+    if (entity?.kind === "pull" && entity.state === "open") open.add(id); else open.delete(id);
+    if (open.has(id) && entity.checks === "failure") failed.add(id); else failed.delete(id);
+    for (const rule of rules) rule.invalidate();
     const dirty = new Set();
-    for (const { id: name, query } of queries) {
+    for (const { id: name, query, match } of filters) {
       if (query.from && !dirty.has(query.from) && Object.keys(query).length === 1) continue;
       const set = sets.get(name);
-      const match = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) &&
-        (!query.state || entity.state === query.state) && (!query.checks || entity.checks === query.checks) &&
-        (!query.domain || (entity.work?.domain ?? "ui") === query.domain) &&
-        (!query.priority || (entity.work?.priority ?? "maintenance") === query.priority) &&
-        (!query.minDebt || entity.debtMetrics?.principal >= query.minDebt) &&
-        (!query.minForecast || entity.debtMetrics?.forecast >= query.minForecast);
-      if (match === set.has(id)) continue;
-      if (match) set.add(id); else set.delete(id);
+      const include = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) && match(entity);
+      if (include === set.has(id)) continue;
+      if (include) set.add(id); else set.delete(id);
       dirty.add(name);
       changed = true;
     }

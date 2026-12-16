@@ -9,8 +9,10 @@ For a simulated GitHub Pages Action, dispatch a successful deployment first.
 Open the Pages airport, or follow the Actions factory's deployment link, to play the published snapshot.
 Later changes to main do not change the site until another deployment succeeds.
 
-TownByte is the language of the game **inside** the repository, not the
-language that controls RepoTown. A player should be able to read every line.
+TownByte has two hosts. The arcade runs the game **inside** the repository.
+[NPC playbook triggers](playbooks.md#write-a-townbyte-trigger) run once per
+event without a console. A repository's `main.tb` never controls the town.
+A player should be able to read every line.
 A deterministic NPC should be able to change one line without guessing what
 the others mean.
 
@@ -132,6 +134,20 @@ The parser throws a `SyntaxError` on the first [diagnostic](#diagnostics)
 with `revision`, `file`, `phase`, `code`, `line`, `column`, `start`, `end`
 and `message`. Missing tokens at line end have an empty span. Parsing
 never runs the program.
+
+### Trigger mode
+
+`compileTrigger(source, inputs, outputs, revision)` in
+`src/engine/townbyte/runtime.js` parses and links a trigger once. Call the
+result with a snapshot of the named `event_` integers. It returns the
+requested output values in order at EOF and keeps no state between events.
+Reads must be defined on every incoming path, and each output must be
+assigned on every path. The body of a `while` may execute zero times.
+
+Event variables are read-only. Button names, `held`, `pressed` and all
+console commands, **including `flip()`**, are syntax errors even in skipped
+branches. A trigger has a total budget of 2,048 statements including loop
+tests, not a per-frame budget. Arithmetic and source limits are unchanged.
 
 ## Console
 

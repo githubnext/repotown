@@ -1,4 +1,5 @@
-import { compare, draw, expected, isMeeting, minutes, PM_ACTIONS, quantile, REPAIR_CONDITIONS } from "./manifest.js";
+import { compare, draw, expected, isMeeting, minutes, PM_ACTIONS, quantile } from "./manifest.js";
+import { threshold } from "./townbyte.js";
 import { HOUR, STEERING, URGENCY, competency, developer, localChecks, sizeOf } from "./settings.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
@@ -29,21 +30,15 @@ export function attention(ctx, id) {
   return service ?? personal;
 }
 
-export function threshold(rule) {
-  if (!rule.when) return null;
-  const [n, d] = rule.counts.map(set => set.size);
-  if (!d) return "No matching items";
-  if (n * 100 <= rule.when.abovePercent * d)
-    return `${Math.round(n * 1000 / d) / 10}% is not above ${rule.when.abovePercent}% (${n}/${d})`;
-  return null;
-}
+export { threshold };
 
 // Refuse the entire decision round before ranking, so a cap cannot favor the first developers.
 export function overflow(ctx) {
   let count = 0;
   for (const book of ctx.books.values()) if (book.enabled) for (const rule of book.rules) {
-    count += rule.targets.size * book.developers.length;
+    count += rule.candidates.size * book.developers.length;
     if (count > 32768) return "Playbook proposal limit exceeded (32768); narrow the queries";
+    if (rule.error) return rule.error;
   }
   return null;
 }
@@ -91,15 +86,6 @@ export function repairFacts(ctx, d, p, busy = assigned(ctx, d.id), agents = sess
     iterations: p.revision, ageMinutes: Math.floor((ctx.now - (p.repair?.requestedAt ?? p.opened)) / 60),
     estimateMinutes, replacementMinutes, familiarity, expensive, nextMinutes: next?.remainingMinutes,
   };
-}
-
-function repairCondition(conditions, facts) {
-  for (const [key, value] of Object.entries(conditions)) {
-    const { fact, op } = REPAIR_CONDITIONS[key], actual = facts[fact];
-    if (actual == null || (op === "min" ? actual < value : op === "max" ? actual > value : actual !== value))
-      return `Repair condition ${key} needs ${value} (observed ${actual ?? "unknown"})`;
-  }
-  return null;
 }
 
 function repairPlan(ctx, p, facts, policy = "adaptive", interruptible) {
@@ -186,7 +172,7 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   // Authors and sponsors usually address feedback on their own pull requests.
   const owns = action === "repair" && (d.id === p.author || d.id === p.sponsor);
   const parts = {
-    base: binding.priority ?? rule.priority,
+    base: binding.priority ?? rule.targets.get(p.id),
     preference: quantile(model.preferenceOffset, draw(100, ...key, "preference")),
     affinity: d.affinity[p.domain] ?? 0,
     relationship: owns ? 4 : !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0,
@@ -300,7 +286,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
         const gate = threshold(rule);
         if (gate || !rule.targets.size) { reject(rule, gate ?? "No matching work"); continue; }
         // Incremental insertions need not have the same order as a rebuild from a save.
-        if (!targets.has(rule)) targets.set(rule, onlyTarget == null ? [...rule.targets].sort() : [onlyTarget]);
+        if (!targets.has(rule)) targets.set(rule, onlyTarget == null ? [...rule.targets.keys()].sort() : [onlyTarget]);
         for (const target of targets.get(rule)) {
           const p = ctx.items.get(target);
           if (!p) continue;
@@ -319,7 +305,7 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           if (!reason && (action === "repair" || rule.repair)) {
             if (!observations.has(p)) observations.set(p, repairFacts(ctx, person, p, busy, agents, ci));
             const facts = observations.get(p);
-            if (rule.repair) reason = repairCondition(rule.repair, facts);
+            if (rule.repair) reason = rule.checkRepair(facts);
             if (!reason && action === "repair") {
               plan = repairPlan(ctx, p, facts, rule.action.policy, interruptible);
               if (typeof plan === "string") reason = plan;

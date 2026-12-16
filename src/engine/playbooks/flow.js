@@ -2,6 +2,7 @@ import { clamp, fail, oneOf } from "../util.js";
 import { fields, validateFocus, whole } from "./manifest.js";
 import { competency, DAY, developer, HOUR } from "./settings.js";
 import { agentJob, inCoding } from "./coding.js";
+import { focusDecision } from "./townbyte.js";
 
 const sources = ["review", "assignment", "question", "ci", "agent", "meeting", "incident", "voluntary", "shift"];
 const urgencies = ["routine", "urgent", "emergency"];
@@ -72,8 +73,8 @@ export function requestFor(ctx, owner, source, activity, target, urgency = "rout
 export function response(ctx, plan, request, task) {
   if (request.urgency === "emergency") return "accept";
   const m = ctx.minds.get(request.owner);
-  for (const row of plan ?? []) if (["accept", "defer", "suspend"].includes(row.do) &&
-      matches(ctx, m, row.when, task, request)) return row.do;
+  const decision = focusDecision(plan, "request", when => matches(ctx, m, when, task, request));
+  if (decision) return decision;
   return m?.task && request.source === "review" ? "defer" : "accept";
 }
 
@@ -86,8 +87,8 @@ function closeInterval(m) {
 }
 
 function suspend(ctx, m, job, request) {
-  const checkpoint = request.urgency !== "emergency" && !!job?.focus?.some(row =>
-    row.do === "checkpoint" && matches(ctx, m, row.when, m.task, request));
+  const checkpoint = request.urgency !== "emergency" &&
+    !!focusDecision(job?.focus, "checkpoint", when => matches(ctx, m, when, m.task, request));
   const demand = request.source === "shift" ? 0 : request.urgency === "emergency" ? .9 :
     (request.activity === "review" ? .65 : .4) + .2 * Math.min(1, request.seconds / HOUR);
   const related = request.relationship === "related" && request.urgency !== "emergency";
@@ -212,8 +213,7 @@ export function prepare(ctx, job) {
   if (m.task === job.task && m.state !== "interrupted") return m;
   const saved = m.retained.find(r => r.task === job.task);
   const action = saved ? "resume" : "concentrate";
-  const choices = job.focus?.filter(row => row.do === action);
-  if (choices?.length && !choices.some(row => matches(ctx, m, row.when, job.task, null))) return null;
+  if (focusDecision(job.focus, action, when => matches(ctx, m, when, job.task, null)) === false) return null;
   const rate = concentrationRate(ctx.config, job.owner, job.domain, ctx.items.get(job.target).regions.length);
   const initial = saved ? context(ctx, saved) : 0;
   m.retained = m.retained.filter(r => r !== saved);
