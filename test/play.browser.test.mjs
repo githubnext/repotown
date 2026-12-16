@@ -824,7 +824,7 @@ cityTest("guided levels show Mac key names and accept Option+K even when it prod
 cityTest("guided levels can search with Clover without the SDK", async ({ evaluate, navigate }) => {
   await navigate("?level=poem-generator");
   assert.equal(await evaluate(async ({ town, document }) => {
-    await town.viewer.ui.ready;
+    await town.viewer.planetariums.ready;
     document.querySelector(".clover-toggle").click();
     return document.querySelector(".clover-log").firstElementChild.textContent;
   }), "Hi!");
