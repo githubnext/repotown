@@ -10,7 +10,9 @@ import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest, onNewDocument } from "./city-browser.mjs";
 
 const logs = [];
-const bridge = createCanvasBridge({ log: message => logs.push(message) });
+const bridge = createCanvasBridge({ log: (message, view) => {
+  if (view) logs.push(message);
+} });
 
 test("Canvas Clover adds only local project guidance to app sampling and preserves chat history", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "clover-canvas-"));
@@ -185,6 +187,11 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   await waitForStage("first-frame", "iframe-view");
   assert.equal(await evaluate(window => window.document.querySelector("iframe")?.contentWindow.town.viewer != null), true);
   assert.partialDeepStrictEqual((await state()).structuredContent, { cities: [{ id: "town", time: 0 }] });
+
+  // Same-origin canvas frames share tab storage. A second view must not invalidate the first.
+  await navigateCanvas("Page.navigate", { url: url.href });
+  assert.equal(await evaluate(window => window.town.viewer != null), true);
+  assert.equal(logs.filter(line => line === "launch [test-view]: 200").length, 1);
 
   await send("Network.setBlockedURLs", { urls: ["https://avatars.githubusercontent.com/*", `${url.origin}/engine/city.js`] });
   const blocked = waitForNavigation();

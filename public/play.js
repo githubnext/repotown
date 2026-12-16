@@ -185,7 +185,7 @@ window.citySim = citySim;
     const libraryKey = !generated && localKey("playbooks"), replayKey = !generated && localKey("replay");
     const canvasKey = localKey("copilot-canvas");
     if (canvasKey) {
-      import("./engine/modules/copilot-canvas.js").then(({ connect }) => connect(canvasKey)).catch(error => {
+      import("./engine/modules/copilot-canvas.js").then(({ connect }) => connect(canvasKey, params.get("canvas-view"))).catch(error => {
         reportCanvasLoad?.("bridge-error");
         console.warn("RepoTown: Copilot diagnostics disconnected", error);
       });

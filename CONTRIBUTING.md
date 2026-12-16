@@ -34,8 +34,8 @@ GitHub account to run the simulation.
   app's Copilot connection to answer questions about the simulated town without
   starting another Copilot process or reading real GitHub data.
   The canvas launches with query arguments and no fragment. It exchanges
-  `canvas-launch` once on loopback for private keys, then uses tab storage
-  for reloads so startup leaves the URL Copilot is tracking unchanged.
+  `canvas-launch` once on loopback for private keys, then tracks each view's
+  launch in tab storage so reloads leave the URL Copilot is tracking unchanged.
   If the canvas goes blank after an extension reload, close its tab and reopen
   RepoTown. Copilot can use the `close_view` canvas action before reopening it.
   The RepoTown extension log records provider startup, canvas opens and closes,

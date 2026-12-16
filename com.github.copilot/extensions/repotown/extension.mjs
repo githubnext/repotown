@@ -21,7 +21,7 @@ if (existsSync(new URL("../../../scripts/build.mjs", import.meta.url))) {
 }
 log("starting loopback preview");
 const bridge = createCanvasBridge({ log: (message, view) => {
-    if (view ? diagnosticViews.has(view) : diagnosticViews.size) log(message);
+    if (diagnosticViews.has(view)) log(message);
 } });
 let canvasSession;
 const { server, url, cloverUrl } = await startPreview({
@@ -31,16 +31,13 @@ const { server, url, cloverUrl } = await startPreview({
 });
 log(`preview listening on ${url}`);
 const origin = new URL(url).origin;
-const loadPaths = new Set(["/", "/index.html", "/landing.js", "/play.js", "/engine/city.js", "/engine/modules/copilot-canvas.js"]);
+const pagePaths = new Set(["/", "/index.html", "/_repotown/test.html"]);
+const loadPaths = new Set([...pagePaths, "/landing.js", "/play.js", "/engine/city.js", "/engine/modules/copilot-canvas.js"]);
 server.on("request", (req, res) => {
-    if (req.url?.split("?")[0] === "/_repotown/test.html") {
-        res.once("close", () => log(`HTML test page: ${res.writableFinished ? res.statusCode : "aborted"}`));
-        return;
-    }
     if (!diagnosticViews.size) return;
     const target = URL.parse(req.url ?? "", url);
     if (target?.origin !== origin || !loadPaths.has(target.pathname)) return;
-    const page = target.pathname === "/" || target.pathname === "/index.html" ? target : URL.parse(req.headers.referer ?? "");
+    const page = pagePaths.has(target.pathname) ? target : URL.parse(req.headers.referer ?? "");
     const view = page?.origin === origin && page.searchParams.get("canvas-view");
     if (!view || !diagnosticViews.has(view)) return;
     const request = `HTTP [${view}] ${req.method} ${target.pathname}`;
@@ -72,18 +69,16 @@ try {
             }],
             open: ({ session, input, instanceId }) => {
                 canvasSession = session;
-                if (input?.testPage && !input.iframe) {
-                    log(`open ${instanceId}; handing static test page to host`);
-                    return { title: "RepoTown HTML test", url: new URL("/_repotown/test.html", url).href };
-                }
-                const launch = bridge.launchUrl(cloverUrl, instanceId);
+                const testPage = input?.testPage && !input.iframe;
+                const launch = testPage ? new URL("/_repotown/test.html", url) : bridge.launchUrl(cloverUrl, instanceId);
+                if (testPage) launch.searchParams.set("canvas-view", instanceId);
                 if (input?.iframe) launch.pathname = "/_repotown/test.html";
                 if (input?.diagnostics !== false) {
                     diagnosticViews.add(instanceId);
                     launch.searchParams.set("canvas-diagnostics", "1");
                 } else diagnosticViews.delete(instanceId);
                 log(`open ${instanceId}; handing URL to host (diagnostics ${diagnosticViews.has(instanceId) ? "on" : "off"})`);
-                return { title: declaration.displayName, url: launch.href };
+                return { title: testPage ? "RepoTown HTML test" : declaration.displayName, url: launch.href };
             },
             onClose: ({ instanceId }) => {
                 log(`close ${instanceId}`);

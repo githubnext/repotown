@@ -8,8 +8,9 @@
   const params = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
   const view = params.get("canvas-view"), code = params.get("canvas-launch");
   async function launchCanvas() {
+    const launchId = `repotown-canvas-launch:${view}`;
     try {
-      if (sessionStorage.getItem("repotown-canvas-launch") === code) {
+      if (sessionStorage.getItem(launchId) === code) {
         const key = sessionStorage.getItem("repotown-copilot-canvas");
         if (key) return { "copilot-canvas": key };
       }
@@ -22,7 +23,7 @@
     const keys = await response.json();
     try {
       for (const [name, value] of Object.entries(keys)) sessionStorage.setItem(`repotown-${name}`, value);
-      sessionStorage.setItem("repotown-canvas-launch", code);
+      sessionStorage.setItem(launchId, code);
     } catch { console.warn("RepoTown: reopen the canvas after reloading; tab storage unavailable"); }
     return keys;
   }

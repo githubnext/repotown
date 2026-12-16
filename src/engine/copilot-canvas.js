@@ -2,8 +2,8 @@ import { diagnosticTools } from "./debug.js";
 
 const canvasPath = "/_repotown/canvas";
 
-export async function connect(key) {
-  const headers = { Authorization: `Bearer ${key}` };
+export async function connect(key, view) {
+  const headers = { Authorization: `Bearer ${key}`, ...view && { "X-RepoTown-View": view } };
   const response = await fetch(canvasPath, { headers });
   if (!response.ok || !response.body) throw new Error(`Connection failed (HTTP ${response.status})`);
   const tools = new Map(diagnosticTools().map(tool => [tool.name, tool]));

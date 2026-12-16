@@ -182,13 +182,14 @@ addEventListener("load", () => {
                 }
             }
         } else if (req.method === "GET") {
+            const view = req.headers["x-repotown-view"];
             res.writeHead(200, { "Content-Type": "application/x-ndjson" });
             res.write("\n");
             tabs.add(res);
-            log("browser: diagnostics bridge connected");
+            log("browser: diagnostics bridge connected", view);
             res.once("close", () => {
                 tabs.delete(res);
-                log("browser: diagnostics bridge disconnected");
+                log("browser: diagnostics bridge disconnected", view);
                 for (const { tab, finish } of pending.values()) {
                     if (tab === res) finish(new Error("The RepoTown canvas disconnected."));
                 }

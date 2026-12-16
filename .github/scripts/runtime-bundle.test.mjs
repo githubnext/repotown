@@ -170,16 +170,27 @@ test("the packaged Copilot plugin opens its stamped game without a checkout or b
   writeFileSync(join(sdk, "host.mjs"), `
     export const createCanvas = definition => definition;
     export async function joinSession({ canvases }) {
-      const { url } = await canvases.definitions[0].open({ instanceId: "packaged" });
+      const [canvas] = canvases.definitions;
+      const { url } = await canvas.open({ instanceId: "packaged" });
       const page = await fetch(url);
       if (!page.ok || !(await page.text()).includes("repotown-copilot-canvas")) throw new Error("Canvas failed to open");
+      const plain = await canvas.open({ instanceId: "plain", input: { testPage: true } });
+      const html = await fetch(plain.url);
+      if (!html.ok || (await html.text()).includes("<script")) throw new Error("Expected a static test page");
+      const quiet = await canvas.open({ instanceId: "quiet", input: { iframe: true, diagnostics: false } });
+      const wrapper = await fetch(quiet.url);
+      if (!wrapper.ok || !(await wrapper.text()).includes("iframe")) throw new Error("Canvas wrapper failed to open");
       const engine = await fetch(new URL("engine/city.js", url));
       process.stdout.write(await engine.text(), () => process.exit(0));
     }
   `);
-  const game = execFileSync(process.execPath, [join(dir, extension, "extension.mjs")],
+  const game = spawnSync(process.execPath, [join(dir, extension, "extension.mjs")],
     { cwd: workspace, encoding: "utf8", stdio: "pipe", timeout: 15000 });
-  assert.deepEqual(runtimeRelease(game), { repo: "githubnext/repotown", tag: "v1.2.3" });
+  assert.equal(game.status, 0, game.error?.message ?? game.stderr);
+  assert.match(game.stderr, /HTTP \[packaged\] GET \/: 200/);
+  assert.match(game.stderr, /HTTP \[plain\] GET \/_repotown\/test\.html: 200/);
+  assert.doesNotMatch(game.stderr, /HTTP \[quiet\]/);
+  assert.deepEqual(runtimeRelease(game.stdout), { repo: "githubnext/repotown", tag: "v1.2.3" });
   assert.deepEqual(walk(dir), files);
   for (const file of bundle.manifest.files) assert.equal(sha256(readFileSync(join(dir, file.path))), file.sha256, file.path);
 });
