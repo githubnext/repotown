@@ -516,6 +516,9 @@ after 10 seconds; reopen chat to see the conversation. The transcript grows
 to fill the space above the input before it scrolls. A chat expires after
 15 minutes of inactivity. Reloading starts a new conversation.
 
+Clover aims for one short, friendly sentence for simple requests, with more
+detail only when needed.
+
 Open chat to follow GitHub and GitHub Pages links in Clover's replies. Long
 link titles are shortened on screen; hover to see the full title. Issue and
 pull request numbers stay visible beside the title.
