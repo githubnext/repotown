@@ -8,6 +8,12 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**PromptByte numbers.** TownByte games and triggers now use JavaScript
+double-precision numbers instead of signed 32-bit integers. Use decimals,
+exponents, `/` and `%` in expressions. Arithmetic no longer raises `OVERFLOW`;
+guard divisions by zero if a result must be finite. Drawing truncates pixel
+coordinates and sizes toward zero, not the variables that hold them.
+
 **TownByte playbooks.** Playbook decisions now run as one-shot TownByte
 triggers. Edit the `townbyte` source under **Rules > TownByte trigger**.
 Existing tiles compile directly; omitted source offers matching targets at

@@ -1,7 +1,7 @@
 import { compileTrigger } from "../townbyte/runtime.js";
 
 // The tile editor supplies a typed front end. Only validated vocabulary and
-// integer literals enter generated source; entity IDs stay in the host.
+// numeric literals enter generated source; entity IDs stay in the host.
 export function queryTrigger(query, id) {
   const tests = [], inputs = [];
   for (const [key, value] of Object.entries(query)) {
@@ -45,11 +45,11 @@ export function decideTarget(run, rule, e, open, failed) {
   const [offer, priority] = run({
     event_priority: rule.priority, event_open_count: open, event_failed_count: failed,
     event_checks_failed: +(e.checks === "failure"), event_open: +(e.state === "open"), event_draft: +(e.state === "draft"),
-    event_security: +(e.work?.priority === "security"), event_size: Math.floor(e.size ?? 0),
+    event_security: +(e.work?.priority === "security"), event_size: e.size ?? 0,
     event_debt: e.debtMetrics?.principal ?? 0, event_forecast: e.debtMetrics?.forecast ?? 0,
   });
   if (offer !== 0 && offer !== 1) throw new RangeError("TownByte offer must be 0 or 1.");
-  if (priority < -100 || priority > 100) throw new RangeError("TownByte priority must be between -100 and 100.");
+  if (!Number.isFinite(priority) || priority < -100 || priority > 100) throw new RangeError("TownByte priority must be between -100 and 100.");
   return offer ? priority : null;
 }
 
@@ -68,9 +68,8 @@ export function repairTrigger(conditions, specs, id) {
   return facts => {
     const event = {};
     for (const [key] of entries) {
-      const { fact, op } = specs[key], n = facts[fact];
-      // Fractional effort must stay on the same side of an integer bound.
-      event[`event_${key}`] = n == null ? -1 : Math.min(1000001, op === "max" ? Math.ceil(n) : Math.floor(n));
+      const n = facts[specs[key].fact];
+      event[`event_${key}`] = n == null ? -1 : Number(n);
     }
 
     const [index] = run(event);

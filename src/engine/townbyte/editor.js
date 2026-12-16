@@ -1,7 +1,7 @@
 import campaign from "../levels.contributes.json" with { type: "json" };
 import { createEditor } from "../editor.js";
 import { craftItem, craftSlot } from "../ui/craft.js";
-import { BUTTONS } from "./parser.js";
+import { BUTTONS, tokenize } from "./parser.js";
 import { PALETTE } from "./display.js";
 import { createSimulator } from "./simulator.js";
 import { changeWhen } from "./tiles.js";
@@ -22,8 +22,10 @@ function command(kind, args) {
   if (kind === "set" || kind === "change") {
     if (!/^[A-Za-z_]\w*$/.test(name)) throw new Error("Use a variable name such as x or score.");
     if (kind === "change") {
-      if (/^-\d+$/.test(value)) return `${name} = ${name} - ${value.slice(1)}`;
-      return `${name} = ${name} + ${/^\w+$/.test(value) ? value : `(${value})`}`;
+      const { tokens } = tokenize(value);
+      if (tokens.length === 2 && tokens[0].text === "-" && (tokens[1].kind === "number" || BUTTONS.includes(tokens[1].text)))
+        return `${name} = ${name} - ${tokens[1].text}`;
+      return `${name} = ${name} + ${tokens.length === 1 ? value : `(${value})`}`;
     }
     return `${name} = ${value}`;
   }
@@ -69,7 +71,7 @@ export function gameProfile({ h, octicon }, craft) {
     const name = field(key), colors = name === "Color";
     const tokens = name === "Name" ? variables : [
       ...Array.from({ length: colors ? 16 : 10 }, (_, i) => String(i)), ...variables,
-      "+", "-", "*", "(", ")", ...(name === "Test" ? ["<", ">", "==", "!=", ">=", "<=", " and ", " or ",
+      ".", "+", "-", "*", "/", "%", "(", ")", ...(name === "Test" ? ["<", ">", "==", "!=", ">=", "<=", " and ", " or ",
         ...[...WHEN.values()].slice(2)] : []),
     ];
     tray.replaceChildren(h("h3", {}, `${name} · pick blocks or type`),
@@ -110,7 +112,7 @@ export function gameProfile({ h, octicon }, craft) {
     },
     keydown(event) {
       if (!editing || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key !== "Backspace" && !/^[\w +*()!<>=-]$/.test(event.key)) return;
+      if (event.key !== "Backspace" && !/^[\w .+*/%()!<>=-]$/.test(event.key)) return;
       event.preventDefault();
       type(event.key);
     },

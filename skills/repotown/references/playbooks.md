@@ -266,9 +266,9 @@ ratio to one in three and the unchanged failing PR now qualifies.
 | `event_priority` | The rule's configured priority, before any personal override |
 | `event_open_count`, `event_failed_count` | Open PRs in town and how many have failing checks |
 | `event_open`, `event_draft`, `event_checks_failed`, `event_security` | Target flags, each 0 or 1; security means security priority |
-| `event_size`, `event_debt`, `event_forecast` | Whole changed lines, debt principal and forecast minutes; zero if absent |
+| `event_size`, `event_debt`, `event_forecast` | Changed lines, debt principal and forecast minutes; zero if absent |
 
-Assign `offer` (0 or 1) and `priority` (-100 through 100) on every path.
+Assign `offer` (0 or 1) and `priority` (a finite number from -100 through 100) on every path.
 Zero priority is a valid offer. The default source offers every matching
 target at `event_priority`. Personal overrides still take precedence.
 An offer is not a claim; the script cannot assign a resident, spend payroll,

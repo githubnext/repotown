@@ -4,7 +4,7 @@ export const QUERIES = new Set(["held", "pressed"]);
 export const RESERVED = new Set(["if", "else", "while", "and", "or", "True", "False", "def", "return",
   ...BUTTONS, ...Object.keys(COMMANDS), ...QUERIES]);
 const COMPARISONS = ["==", "!=", "<", "<=", ">", ">="];
-export const PRECEDENCE = [["or"], ["and"], COMPARISONS, ["+", "-"], ["*"]];
+export const PRECEDENCE = [["or"], ["and"], COMPARISONS, ["+", "-"], ["*", "/", "%"]];
 const MAX_SOURCE = 4000, MAX_BLOCKS = 16, MAX_LEVELS = 32, MAX_NODES = 64, MAX_NAMES = 128;
 
 // Keep the printable stream separate from logical line ends, including the implicit one at EOF.
@@ -14,9 +14,9 @@ export function tokenize(source) {
     const last = code.at(-1);
     if (last && last.kind !== "eol") code.push({ kind: "eol", text: "", start: last.end, end: last.end });
   }
-  for (const { 0: text, index: start } of source.matchAll(/ +|#[^\n\t]*|\n|[A-Za-z_]\w*|\d+|[!=<>]=|./gsu)) {
+  for (const { 0: text, index: start } of source.matchAll(/ +|#[^\n\t]*|\n|[A-Za-z_]\w*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[!=<>]=|./gsu)) {
     const kind = text[0] === " " ? "space" : text[0] === "#" ? "comment" : text === "\n" ? "newline"
-      : /^\d/.test(text) ? "integer" : /^[A-Za-z_]/.test(text) ? "name" : "symbol";
+      : /^\.?\d/.test(text) ? "number" : /^[A-Za-z_]/.test(text) ? "name" : "symbol";
     const token = { kind, text, start, end: start + text.length };
     tokens.push(token);
     if (kind === "newline") endLine();
@@ -114,10 +114,8 @@ export function parseTownByte(source, revision = null, trigger = false) {
     } else if (QUERIES.has(text)) {
       left = call(token, 1, level + 1);
       height += heights.get(left.args[0]);
-    } else if (token.kind === "integer") {
-      if (/^0\d/.test(text) || Number(text) > 2147483647) {
-        fail(token, "INTEGER", "Use an integer from 0 to 2147483647 without leading zeros.");
-      }
+    } else if (token.kind === "number") {
+      if (/^0\d/.test(text)) fail(token, "NUMBER", "Use a decimal number without leading zeros.");
       left = { kind: "literal", value: Number(text), start, end };
     } else if (BUTTONS.includes(text)) {
       if (trigger) fail(token, "CONSOLE", `${text} is not available in a TownByte trigger.`);
@@ -125,7 +123,7 @@ export function parseTownByte(source, revision = null, trigger = false) {
     } else if (token.kind === "name") {
       left = { kind: "read", name: variable(token), start, end };
     } else {
-      fail(token, "SYNTAX", "Expected an integer expression.");
+      fail(token, "SYNTAX", "Expected a numeric expression.");
     }
     record(left, height, token);
 
