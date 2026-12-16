@@ -1,9 +1,19 @@
 # Review simulation: research and assumptions
 
-The [review-quality slide](../public/cracktro/deck/review-quality.js) adapts an
-earlier RepoTown demo. The original design did not record academic sources.
-The studies below document the research context for the design; none supplied
-parameters or validated the simulator's results.
+The [review-quality slide](../public/cracktro/deck/review-quality.js) is a
+scripted comparison of review workflows, not a developer-flow experiment.
+It schedules coding and review directly; it does not exercise cognitive
+eligibility, interruption, or recovery. The twelve studies from the original
+developer-flow brief are maintained in the
+[developer-flow research spec](https://github.com/githubnext/repotown/blob/21e135632950296a9bf2afac59864cd0689cb42d/spec/developer-flow.md#what-informed-the-model),
+merged in [#285](https://github.com/githubnext/repotown/pull/285). That spec maps
+each study to the model and explains why requiring flow for coding and
+substantive review is a gameplay abstraction.
+
+## Research on review feedback
+
+These studies provide context for the slide, not parameters or validation
+for its results.
 
 | Study | Relevance to the simulation | What it does not establish |
 | --- | --- | --- |
