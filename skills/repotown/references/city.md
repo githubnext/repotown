@@ -690,7 +690,10 @@ app canvas skips the title screen and loading bar entirely.
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
-In the bundled Creative town, choose **Project** to open the
+The bundled Creative town starts with two contributors who publish drafts
+and mark them ready for Mona to review. Change their [playbooks](playbooks.md#choose-open-or-draft-prs)
+to open PRs directly or leave drafts for a manual handoff.
+Choose **Project** to open the
 [issue board](contributes.md#project-boards). Drag a row from **Needs triage**
 to a default label such as **Bug**, or use its **⋯** menu. Open the issue
 to see its labels. Closing it moves the row to **Closed**.

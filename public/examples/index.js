@@ -233,6 +233,22 @@ export default (() => {
   }
 
   for (let i = 0; i < 36; i++) tick();
+  // The demo's agents already own every issue. Give each Creative contributor a distinct starting task.
+  function creativeTown(delegate) {
+    const data = snapshot();
+    const contributors = ["ducky-1", "ducky-2"];
+    const tasks = data.issues.filter(i => i.state === "open" && !data.pulls.some(p => p.closes === i.id) &&
+      !data.agents.some(a => a.for === i.id));
+    contributors.forEach((id, i) => {
+      if (tasks[i]) Object.assign(tasks[i], { assignee: "ducky", work: { assigneeId: id } });
+    });
+    return { data, playbooks: [
+      { manifest: "town.codeDraft", developers: delegate ? ["ducky-1"] : contributors },
+      ...(delegate ? [{ manifest: "town.delegateDraft", developers: ["ducky-2"] }] : []),
+      { manifest: "town.ready", developers: contributors },
+      { manifest: "town.review", developers: ["mona"] },
+    ] };
+  }
   // The city as a small game: the predefined town game on a hand-drawn map (one character per block) with pinned
   // items and a reviewer NPC.
   const game = {
@@ -395,5 +411,5 @@ export default (() => {
     for (const [key, value] of Object.entries(tokens)) root.style.setProperty(key, value);
     root.style.colorScheme = scheme;
   }
-  return { game, snapshot, tick, follow, skin, skins, reviewState, review: REVIEW, story, features: FEATURES };
+  return { game, snapshot, creativeTown, tick, follow, skin, skins, reviewState, review: REVIEW, story, features: FEATURES };
 })();

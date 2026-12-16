@@ -290,6 +290,27 @@ cityTest("HUD titles drag without toggling and snap to the town and each other",
   }));
 });
 
+cityTest("Creative contributors publish drafts before handing them off for review", async ({ evaluate, navigate }) => {
+  await navigate("?creative&cityTime");
+  const result = await evaluate(({ town }) => {
+    const { world } = town.viewer;
+    const submissions = [], ready = [];
+    world.on("pull:built", ({ id, by }) => submissions.push([by, world.resolve(id).state, id]));
+    world.on("pull:ready", ({ id }) => ready.push(id));
+    for (let i = 0; i < 1800 && ready.length < 2; i++) world.step();
+    return { submissions, ready, errors: world.errors };
+  });
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.submissions.map(([by, state]) => [by, state]).sort(), [["ducky-1", "draft"], ["ducky-2", "draft"]]);
+  assert.deepEqual(result.ready.sort(), result.submissions.map(([, , id]) => id).sort());
+  const game = { features: { sessions: false } };
+  await navigate(`?creative&cityTime&config=${encodeURIComponent(JSON.stringify({ game }))}`);
+  assert.deepEqual(await evaluate(({ town }) => town.viewer.world.playbooks.entries()
+    .find(b => b.manifest.id === "town.codeDraft").developers.map(d => d.id)), ["ducky-1", "ducky-2"]);
+  await navigate(`?creative&cityTime&config=${encodeURIComponent(JSON.stringify({ playbooks: [] }))}`);
+  assert.deepEqual(await evaluate(({ town }) => town.viewer.world.playbooks.entries()), []);
+});
+
 cityTest("Creative's Project docks compact single-line issues and moves them with the default labels", async ({ evaluate, navigate }) => {
   await navigate("?creative&cityTime&project=creative%3Aproject");
   const result = await evaluate(async ({ town, document }) => {

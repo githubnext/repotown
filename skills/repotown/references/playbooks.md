@@ -291,6 +291,13 @@ Closing an edit restores the original definition.
 
 ### Choose open or draft PRs
 
+The bundled **Creative** town starts draft-first. One contributor codes
+with `town.codeDraft`, the other delegates with `town.delegateDraft`, and
+both have `town.ready`. With agents or sessions off, both code personally.
+Mona has `town.review`. Remove `town.ready` from
+both contributors to keep drafts waiting for a manual handoff. An explicit
+`config.playbooks` list (including `[]`) replaces these defaults.
+
 Assign `town.code` or `town.delegate` for direct submission. To let a
 developer or team publish drafts instead, assign the corresponding **draft PR**
 starter in place of the direct one. The choice belongs to that rule, not the
