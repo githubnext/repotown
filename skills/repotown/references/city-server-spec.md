@@ -201,7 +201,8 @@ chats expire after 15 minutes.
 
 At startup the preview reads optional `clover.prompts` contributions
 from `.repotown/clover.json` in its working directory. Matching `shared`
-and mode-specific entries extend the fixed system prompt in manifest order.
+and mode-specific entries are appended, in manifest order, after the fixed
+built-in prompt from the packaged `src/server/clover.contributes.json`.
 The server MUST NOT source prompt contributions from request bodies, town
 state, Planetarium extensions or model output. Additions do not change tools,
 approvals or the independent reviewer's instructions.
