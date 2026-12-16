@@ -3808,6 +3808,7 @@ continuity: follows the second-reviewer quorum in #auto-mixed with workflow revi
 
 #### Evidence
 
+docs: spec/review-simulation.md
 docs: skills/repotown/references/city.md
 code: src/engine/workflow.js
 code: src/engine/quality.js
