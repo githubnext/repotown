@@ -192,7 +192,7 @@ export async function cloverConsole(viewer, key, footer) {
       const item = resolveRef(viewer.model, ref);
       if (item?.kind === "issue" || item?.kind === "pull") {
         return tip(h("button", { type: "button", class: "clover-ref", "aria-description": item.label,
-          onclick: () => viewer.guide(`entity:${item.id}`) }, part.ref), item.id, "Click to show in town");
+          onclick: () => { collapse(); viewer.guide(`entity:${item.id}`); } }, part.ref), item.id, "Click to show in town");
       }
       const { repo, number } = parseRef(ref);
       const target = repo || (viewer.model.host === "https://github.com" && viewer.model.repo);
@@ -333,13 +333,16 @@ export async function cloverConsole(viewer, key, footer) {
     log.scrollTop = log.scrollHeight;
     input.focus();
   }
-  function hide() {
+  function collapse() {
     hideTip();
     form.hidden = true;
     log.inert = true;
-    input.value = "";
     canvas()?.focus({ preventScroll: true });
     log.scrollTop = log.scrollHeight;
+  }
+  function hide() {
+    input.value = "";
+    collapse();
   }
   const { planetariums } = viewer;
   let tileId = "clover.planetarium";

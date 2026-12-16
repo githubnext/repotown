@@ -520,7 +520,8 @@ Open chat to follow GitHub and GitHub Pages links in Clover's replies. Long
 link titles are shortened on screen; hover to see the full title. Issue and
 pull request numbers stay visible beside the title.
 In Clover, player and NPC messages, select `#12`, `GH-12` or `owner/repo#12`
-to focus the matching issue or pull request in town. Hover or focus a
+to collapse chat and focus the matching issue or pull request in town. The
+unsent draft is kept. Hover or focus a
 reference, or a GitHub link, to an item in town to see its building tooltip
 above the chat. References outside the town link to GitHub when a GitHub
 repository is known.
