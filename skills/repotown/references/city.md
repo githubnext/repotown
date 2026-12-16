@@ -444,6 +444,12 @@ Type `/clover open` and choose a saved search such as **Open issues**.
 Saved searches run locally without a model or Copilot connection. They
 open a list of matching items; they do not change the town or GitHub.
 
+Each repository island has its own conversation, including in generated
+towns. Switching islands switches chats. [NPC claim broadcasts](playbooks.md#local-claim-broadcasts)
+appear in speech bubbles, not the chat log. On the island map, only the
+current repository's residents show bubbles. Clearing the chat doesn't
+erase NPC memories.
+
 Select a pull request and ask **Why is this blocked?**, or ask **What is
 blocking #2?** with or without `/clover`. Clover reads the current town's
 review, checks and merge blockers without a model download or Copilot request.
@@ -3865,7 +3871,8 @@ On `world.playbooks`:
 - `currentWork(personId)` returns the active action, target ID and phase, or
   `null` when idle, paused or waiting for autonomous work.
 - `status(personId)` reports current and interrupted work, CI, sessions,
-  ranked offers, rejections and the last outcome. `inspect(itemId)` reports
+  ranked offers, rejections, [remembered claims](playbooks.md#local-claim-broadcasts)
+  and the last outcome. `inspect(itemId)` reports
   ownership, waiting reason, alert, head, votes, required approvals, conflicts
   and observed findings. Use IDs, not GitHub references.
 - `snapshot()` returns the simulation clock in seconds from Monday midnight,
