@@ -33,7 +33,7 @@ jobs:
       - name: TypeScript (JavaScript and JSDoc)
         run: npm run typecheck
       - name: Exercise the optional Copilot SDK against local fixtures
-        run: node --test test/clover.test.mjs
+        run: node --test test/clover.test.mjs test/clover-eval.test.mjs
 
   test:
     runs-on: ubuntu-latest

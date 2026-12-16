@@ -131,7 +131,7 @@
             "type": "object", "additionalProperties": false, "required": ["control"],
             "anyOf": [{ "required": ["label"] }, { "required": ["hint"] }, { "required": ["order"] }],
             "properties": {
-              "control": { "enum": ["language", "lighting", "issueLabels", "sound", "music", "effects", "townHall", "features"] },
+              "control": { "enum": ["language", "lighting", "issueLabels", "keyboardHints", "sound", "music", "effects", "townHall", "features"] },
               "label": { "$ref": "#/definitions/caption" }, "order": { "type": "number" },
               "hint": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "$ref": "#/definitions/binding" }] }
             }
@@ -545,7 +545,7 @@
       "properties": {
         "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend", "ticker", "goal"] },
         "target": { "$ref": "#/definitions/townKind" },
-        "avatar": { "enum": ["mona", "ducky"] },
+        "avatar": { "enum": ["mona", "ducky", "waypoint", "tusk"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },

@@ -12,7 +12,11 @@ To play offline or use server features, choose one of these local setups.
 The standalone source and release setups need neither `npm install` nor a
 GitHub account to run the simulation.
 
-- **Source checkout:** `npm start` builds the engine and starts the server.
+- **Source checkout or release:** Clone the repository or download
+  `repotown-source-<tag>.tar.gz` and `SHA256SUMS` from the
+  [release](https://github.com/githubnext/repotown/releases/latest).
+  For the archive, verify its checksum, extract it and enter `repotown-<tag>/`.
+  Run `npm start` to build the engine and start the server.
   To build separately, run `npm run build` once and after each engine change,
   then `npm run serve`.
 - **GitHub Copilot app:** The checkout is the `repotown` plugin
@@ -411,8 +415,9 @@ to make a blocked public PR diff readable.
 
 The manual **Release** action on `main` runs CI, increments the highest stable
 version tag (patch, minor or major), files [release notes](release-notes.md)
-and builds the engine before publishing two attested archives and a shared
-`SHA256SUMS`. The runtime archive contains the page, engine,
+and builds the engine before publishing attested runtime, Copilot plugin
+and source archives with a shared `SHA256SUMS`. The source archive contains
+the tracked files from the tagged commit. The runtime archive contains the page, engine,
 examples, Node server and Chrome diagnostics. Extract it into an empty folder
 and run `npm run serve`. The packaged `RepoTown.release` identifies
 the release; source builds return `null`. The Copilot plugin archive adds

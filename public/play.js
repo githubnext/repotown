@@ -5,7 +5,8 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { campaignHud, createLevels, levels, playLevel, updateTutorialCopy } from "./levels.js";
+import { createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
+import { monaGuide } from "./mona.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 const reportCanvasLoad = window.RepoTownCanvasLoad;
@@ -21,6 +22,15 @@ window.citySim = citySim;
   const trace = document.getElementById("trace");
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
+  const mona = monaGuide(document.getElementById("mona"), {
+    guide,
+    inset() {
+      const head = document.querySelector("main .ccity-head")?.getBoundingClientRect();
+      const floor = Math.min(innerHeight, ...[...document.querySelectorAll("main .ccity-daylight, main footer")]
+        .map(el => el.getBoundingClientRect()).filter(box => box.height).map(box => box.top));
+      return { top: (head?.height ? head.bottom : 0) + 8, bottom: innerHeight - floor + 8 };
+    },
+  });
   const title = document.title;
   const themes = menu.querySelector("#theme");
   let theme = "night";
@@ -163,7 +173,10 @@ window.citySim = citySim;
     const config = params.has("configz") ? JSON.parse(await inflate(params.get("configz"))) :
       configured ? JSON.parse(params.get("config")) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
-    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) : null;
+    // ?zen watches a town read only while the camera follows its stories; ?zen=7 picks the random town's seed.
+    const zen = params.has("zen");
+    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) :
+      zen && !configured ? randomWorld({ seed: Number(params.get("zen")) || 1, repos: 1, size: 8, affinity: 50, experience: 50, workload: 2 }, 1) : null;
     for (const key of Object.keys(config)) {
       if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
@@ -254,14 +267,14 @@ window.citySim = citySim;
     let mission;
     let admission = false, seeded = false, steps, timer, unfollow;
     function scenario() {
-      if (generated) return Object.assign(generated, initialView);
+      if (generated) return Object.assign(generated, initialView, zen && { zen: true });
       if (live) return { live };
       if (shared) return null;
       if (configured) {
         const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" },
           extensions = creative && config.data === undefined ? [creativeDashboard] : undefined } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative && !practice, islands, extensions, locale: config.locale, ...initialView };
+        return { data, game, links: creative && !practice, islands, extensions, locale: config.locale, ...initialView, ...zen && { zen: true } };
       }
       if (!practice && params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -280,10 +293,9 @@ window.citySim = citySim;
           return {
             ...level.config,
             realTime: true,
-            extensions: [campaignHud(level.goal)],
             inset: () => {
-              const card = levelViewer?.el.querySelector(".ccity-goal")?.getBoundingClientRect();
-              return { top: card?.width > innerWidth / 2 ? card.bottom : 48, bottom: 42 };
+              const head = levelViewer?.el.querySelector(".ccity-head")?.getBoundingClientRect();
+              return { top: head?.width > innerWidth / 2 ? head.bottom : 48, bottom: 42 };
             },
             lotAction: lot => mission?.canBuild(lot) ? mission.choose : null,
             onSimulatorReady: item => mission?.played(item),
@@ -306,6 +318,7 @@ window.citySim = citySim;
     });
     if (campaign.length) options.campaign = campaignState;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
+    let keyboardHints = false;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
       const query = new URLSearchParams(location.search);
@@ -313,7 +326,11 @@ window.citySim = citySim;
       query.delete("configz");
       query.set("config", JSON.stringify({ ...config, game: { ...game, map, features } }));
       location.search = query.toString();
-    });
+    }, active || hashLevels ? { keyboardHints: shown => {
+      keyboardHints = shown;
+      if (!mission) return;
+      showLevels();
+    } } : {});
     const themeIcons = {
       night: OCTICONS.moon, daylight: OCTICONS.sun, dimmed: OCTICONS.cloud,
       contrast: ["M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22Zm0 1.5a9.5 9.5 0 0 1 0 19Z"],
@@ -369,30 +386,34 @@ window.citySim = citySim;
         tile: "Choose a work site",
         task: "Assign work to Copilot",
         review: "Review Copilot's pull request",
-        "mona-merge": "Watch Mona review Copilot's pull request",
+        "guide-merge": `Watch ${guide.label} review Copilot's pull request`,
         "play-main": "Check the merged game",
         "play-pages": "Check the published game",
       };
-      const progress = index < 0 ? `Level ${active.number} · Meet Mona` :
+      const progress = index < 0 ? `Level ${active.number} · Meet ${guide.label}` :
         !step ? `Level ${active.number} · Complete` :
           `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {
         const next = campaign.slice(active.number).find(level => !level.blockedBy);
-        levelViewer.setCommand("goal", {
-          progress, complete: true, heading: `Level ${active.number} complete!`, status: `We did it! ${active.changes}`,
-          href: next ? levelUrl(next) : document.getElementById("creative").getAttribute("href"),
-          label: next ? `Next: ${next.goal} →` : "Explore Creative mode →",
+        mona.show({
+          key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`, say: `We did it! ${active.changes}`,
+          link: {
+            href: next ? levelUrl(next) : document.getElementById("creative").getAttribute("href"),
+            label: next ? `Next: ${next.goal} →` : "Explore Creative mode →",
+          },
         });
         if (!celebrated) celebrate();
         celebrated = true;
-      } else if (mission.busy) {
-        levelViewer.setCommand("goal", { progress, heading: active.goal, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
-      } else {
-        levelViewer.setCommand("goal", {
-          progress, heading: active.goal, label: action.criteria?.length ? "Show review criteria" : "Show instructions",
-          status: action.hint, run: openMission,
-        });
+        return;
       }
+      const { say, at } = action.mona ?? {};
+      mona.show({
+        key: `${index}:${action.label}`, progress, heading: active.goal, at, say: say ?? action.hint ?? action.label,
+        ...(!mission.busy && {
+          more: action.criteria?.length ? "Show review criteria" : "Show instructions",
+          details: { title: action.title, text: action.text, directions: action.directions, criteria: action.criteria },
+        }),
+      });
     }
     function showLevels() {
       document.getElementById("creative").setAttribute("href", `?creative${practice ? "&practice" : ""}${theme !== "night" ? `&theme=${encodeURIComponent(theme)}` : ""}${display.size ? `&${display}` : ""}`);
@@ -431,24 +452,9 @@ window.citySim = citySim;
         return row;
       }));
     }
-    const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#mission"));
     function openMission() {
-      const action = mission.action();
-      if (!action) { menu.showModal(); return; }
-      if (!action.directions) return;
-      dialog.querySelector("strong").textContent = `Level ${active.number} · ${action.label}`;
-      dialog.querySelector("h2").textContent = action.title;
-      dialog.querySelector("p").textContent = action.text;
-      dialog.querySelector("#directions").textContent = `${action.hint} ${action.directions}`;
-      const criteria = /** @type {HTMLElement} */ (dialog.querySelector("#review-criteria"));
-      const list = criteria.querySelector("ul");
-      list.replaceChildren(...(action.criteria ?? []).map(text => {
-        const item = document.createElement("li");
-        item.textContent = text;
-        return item;
-      }));
-      criteria.hidden = !list.childElementCount;
-      if (!dialog.open) dialog.showModal();
+      if (!mission.action()) menu.showModal();
+      else mona.expand();
     }
     function connectTutorial() {
       const path = document.querySelector('meta[name="repotown-tutorial"]')?.getAttribute("content");
@@ -466,7 +472,6 @@ window.citySim = citySim;
           updateTutorialCopy(campaign, next);
           catalog = next;
           menu.querySelector("p").textContent = active.brief;
-          if (dialog.open) openMission();
           showLevels();
         } catch (error) {
           console.error("Tutorial reload failed:", error);
@@ -474,7 +479,8 @@ window.citySim = citySim;
       };
       return stream;
     }
-    const worldSession = generated ? await openWorld(generated, practice) : null;
+    // Zen mode only watches, so it never saves the town.
+    const worldSession = generated ? await openWorld(generated, practice || zen) : null;
     function controls(viewer) {
       if (reportCanvasLoad) {
         reportCanvasLoad("viewer-mounted");
@@ -501,7 +507,8 @@ window.citySim = citySim;
       if (active) {
         document.querySelector("main").classList.add("campaign");
         menu.querySelector("p").textContent = active.brief;
-        mission = playLevel(active, viewer.world, showLevels);
+        mona.start(viewer.world);
+        mission = playLevel(active, viewer.world, showLevels, { keyboardHints: () => keyboardHints });
         levelViewer = viewer;
         tutorial = connectTutorial();
         viewer.world.on("level:briefed", () => viewer.fit());
@@ -514,6 +521,11 @@ window.citySim = citySim;
         viewer.world.playbooks.enable(starter || manifest, developers);
       }
       seeded = true;
+      if (viewer.director) {
+        viewer.el.querySelector(".ccity-gl")?.focus({ preventScroll: true });
+        captureButton.disabled = false;
+        return;
+      }
       showLevels();
       const info = viewer.el.querySelector(".ccity-info");
       const footer = document.createElement("footer");
@@ -608,6 +620,7 @@ window.citySim = citySim;
         onDestroy() {
           tutorial?.close();
           tutorial = undefined;
+          mona.stop();
           clearInterval(timer); worldSession?.stop(); unfollow?.(); session?.close(); captureButton.disabled = true;
         },
       });
@@ -628,7 +641,7 @@ window.citySim = citySim;
           citySim.skin(theme);
           themes.querySelectorAll("input").forEach(input => { input.checked = input.value === theme; });
           if (menu.open) menu.close();
-          if (dialog.open) dialog.close();
+          mona.stop();
           window.town?.destroy();
           unfollow = null;
           active = undefined;

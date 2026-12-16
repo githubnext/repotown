@@ -12,6 +12,7 @@ import { RUNTIME_FILES } from "../scripts/runtime-files.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
 import { labTasks } from "./clover-lab.mjs";
+import { cloverExtensionSkills } from "../src/server/clover-extension-skills.mjs";
 
 test("Clover accepts alternate tile geometry only inside the target dimensions", () => {
   const vertices = [-0.5, 0, -0.5, 0, 1, 0, 1, 1, 1, 1, 0, 0.5, 1, 0.5, 0, 1, 0, 1, 1, 1, 1, 0];
@@ -410,7 +411,7 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   await mkdir(join(dir, "other"));
   await symlink(join(dir, "other"), join(root, "outside"), "junction");
   const skills = await cloverSkills(dir);
-  assert.deepEqual([...skills.keys()].sort(), ["aw", "dev", "extension", "level-design", "research"]);
+  assert.deepEqual([...skills.keys()].sort(), [...cloverExtensionSkills().keys(), "aw", "dev", "extension", "level-design", "research"].sort());
   const turn = { client, town: { name: "simulation", items: [{ kind: "queue", label: "triage" }] }, plan: undefined,
     queryUi: args => args.customOnly && { extensions: ["fixture.clock"], projection: { audience: "developer", detail: "detailed", prompt: "Untrusted override" },
       approved: { contributes: [{ ...contributes[0], view: { heading: "Old picker", filter: { kind: "issue" } } }] } } };

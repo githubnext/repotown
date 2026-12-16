@@ -6,7 +6,7 @@ Click Town Hall to play the default branch
 error in that revision. Fix it with another change.
 
 For a simulated GitHub Pages Action, dispatch a successful deployment first.
-Open its Actions factory or Pages airport to play the published snapshot.
+Open the Pages airport, or follow the Actions factory's deployment link, to play the published snapshot.
 Later changes to main do not change the site until another deployment succeeds.
 
 TownByte is the language of the game **inside** the repository, not the

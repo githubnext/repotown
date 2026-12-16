@@ -177,7 +177,7 @@ export function cityRows(model, npcs, attentionRules, reasons = null, production
   });
   const people = model.people.map(p => {
     const n = runtime.get(p.id), busy = !!n?.busy, error = !!n?.error;
-    return { ...engineers.get(p.id), id: p.id, kind: "person", label: p.label, title: p.label, avatar: p.avatar, url: "", busy, error, tone: error ? "fail" : busy ? "agent" : p.avatar === "mona" ? "info" : p.avatar === "ducky" ? "ok" : "agent" };
+    return { ...engineers.get(p.id), id: p.id, kind: "person", label: p.label, title: p.label, avatar: p.avatar, url: "", busy, error, tone: error ? "fail" : busy ? "agent" : p.avatar === "mona" || p.avatar === "tusk" ? "info" : p.avatar === "ducky" ? "ok" : "agent" };
   });
   return { entities, people, engineers };
 }

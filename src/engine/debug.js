@@ -93,6 +93,7 @@ function summary(entry) {
     version: world.version ?? world.revision ?? null,
     active: !!entry.active?.(),
     selected: entry.selected?.() ?? null,
+    ...(entry.director && { zen: entry.director.state().shot }),
     ...entry.navigation?.(),
     editing: entry.editing?.() ?? null,
     entities: model?.entities.length ?? 0,
