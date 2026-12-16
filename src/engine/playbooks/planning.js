@@ -12,7 +12,7 @@ export function assigneeFor(ctx, issue, assignment = "load") {
     load.set(id, (load.get(id) ?? 0) + 1);
   }
   const busy = id => Number(assignment === "available" && (!ctx.capacity(id) || !!ctx.minds.get(id)?.task ||
-    ctx.minds.get(id)?.until > ctx.now || ctx.meeting?.people.includes(id)));
+    ctx.minds.get(id)?.until > ctx.now || !!ctx.meeting?.people.includes(id)));
   return ctx.roster().map(id => developer(ctx.config, id)).filter(person =>
     (load.get(person.id) ?? 0) < ctx.config.wipLimit &&
     person.role === "developer" && competency(person, issue.domain) != null &&

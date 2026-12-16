@@ -465,7 +465,12 @@ function view(container, input, options = {}, surface = {}) {
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
-    flow: id => world.playbooks?.flow(id),
+    flow: id => {
+      const focus = world.npc(id)?.memory?.focus;
+      return focus ? { cognitiveState: focus.state, cognitiveTask: focus.target, flowLevel: focus.level, flowThreshold: focus.threshold } :
+        world.playbooks?.flow(id);
+    },
+    delivery: () => world.playbooks?.delivery(),
     model: () => model, tone: toneOf,
     people: () => visibleNpcs().flatMap(n => { const at = npcAt.get(n.id); return at ? [{ id: n.id, x: at.x, z: at.z, avatar: n.person.avatar, busy: !!n.carrying || !!n.seated, error: !!n.error }] : []; }),
   };
@@ -3443,8 +3448,9 @@ function view(container, input, options = {}, surface = {}) {
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
-      frame: world.frame, worldVersion: version, entities: world.model.entities,
-      people: world.model.people.map(p => ({ ...p, ...world.playbooks?.flow(p.id) })), npcs: world.npcs,
+      frame: world.frame, worldVersion: version,
+      entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
+      people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
       attentionRules: hud.attentionRules, sample: !force };
     const reset = previousTime >= 0 && time < previousTime;
     const captured = reset ? structuredClone(state) : state;

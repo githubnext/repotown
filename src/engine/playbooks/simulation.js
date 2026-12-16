@@ -2,7 +2,7 @@ import { fail } from "../util.js";
 import { checksAllowMerge, failedStep, workflowCI } from "../actions.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
-import { DAY as GAME_DAY } from "../economy.js";
+import { DAY as GAME_DAY, VALUE } from "../economy.js";
 import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, sample, validateChat, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, regionsOf, settings } from "./settings.js";
@@ -968,13 +968,18 @@ export function createPlaybooks(host, saved) {
     const reasons = [...new Set(choices.map(c => c.reason))].join("; ");
     return repair ? `Repair needed: ${reasons}` : reasons;
   }
+  function delivery() {
+    if (!ctx) return null;
+    const { stats } = ctx, cleanMerges = stats.managedMerges - stats.defectiveMerges;
+    return { cleanMerges, features: stats.featuresShipped, teamValue: cleanMerges * VALUE["create-pull-request"].value,
+      meanIssueLead: stats.issuesDelivered ? stats.issueLeadSeconds / stats.issuesDelivered : null };
+  }
   function snapshot() {
     if (!ctx) return null;
     const { now, payroll, stats, trace, ledger, meeting: briefing } = ctx;
     const seconds = ciSeconds(ctx);
     return structuredClone({ now, payroll, stats, trace, ledger, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
-      delivery: { cleanMerges: stats.managedMerges - stats.defectiveMerges, features: stats.featuresShipped,
-        meanIssueLead: stats.issuesDelivered ? stats.issueLeadSeconds / stats.issuesDelivered : null },
+      delivery: delivery(),
       main: [...ctx.main.values()], meeting: briefing?.end ?? null, onDuty: onDuty(now),
       error: ctx.error, ciSeconds: seconds, flakePercent: testFlakePercent(ctx), mainCI: ctx.mainCI, build: buildBand(seconds / 60) });
   }
@@ -999,7 +1004,17 @@ export function createPlaybooks(host, saved) {
     if (!ctx || !activeIds(ctx).includes(id) || developer(ctx.config, id).role !== "developer") fail("Select an active developer");
     return notify(ctx, id, input);
   }
-  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, currentWork, status, inspect, snapshot, save, room,
+  function comment({ target, agent, by, text }) {
+    if (!ctx || host.history || !agent && !text?.includes("?")) return;
+    const item = ctx.items.get(target);
+    if (!item) return;
+    const recipient = item.kind === "issue" ? ctx.model.byId.get(target).work?.assigneeId ?? ctx.jobs.get(seat("code", target))?.owner :
+      item.author ?? item.sponsor;
+    if (!recipient || !ctx.held.has(recipient) || by === recipient || developer(ctx.config, recipient).role !== "developer") return;
+    notify(ctx, recipient, { source: agent ? "agent" : "question", activity: agent ? "read comment" : "answer question",
+      target, seconds: 60 });
+  }
+  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, currentWork, status, inspect, snapshot, delivery, save, room,
     request, flow: id => flowRow(ctx, id),
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :
       [...unassigned.values()].map(manifest => ({ manifest, developers: [], enabled: false })),
@@ -1007,7 +1022,7 @@ export function createPlaybooks(host, saved) {
     get catalogVersion() { return catalogVersion; },
     get version() { return version; }, get settings() { return ctx?.config ?? host.game.simulation; },
   });
-  return { api, tick, observe, holds: id => ctx?.held.has(id),
+  return { api, tick, observe, comment, holds: id => ctx?.held.has(id),
     pushStatus() {
       if (!ctx || host.history) return;
       if (workflowCI(ctx.model, "push")) return "running";

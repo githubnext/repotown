@@ -15,7 +15,6 @@ export function runFlow(seed, { experiment, population = 10, complexity = "mixed
   assert(["protected", "batched", "immediate"].includes(reviews));
   assert(["mixed", "small", "large"].includes(complexity));
   assert(Number.isInteger(population) && population >= 4 && population <= 10);
-  assert(Number.isInteger(requests) && requests >= 0 && requests <= 32);
   assert(Number.isInteger(days) && days >= 1 && days <= 30);
   const { people, pulls, issues, developers } = studyWorkload(true);
   const crew = people.slice(0, population), ids = crew.map(p => p.id);
@@ -58,12 +57,13 @@ export function runFlow(seed, { experiment, population = 10, complexity = "mixed
   world.on("playbook:completed", ({ action, target, time }) => {
     if (action === "review" && !first.has(target)) first.set(target, time);
   });
-  const start = board.snapshot().now, ticks = DAY / world.game.step;
+  const start = board.snapshot().now, ticks = DAY / world.game.step, arrivalsPerDay = Math.ceil(ticks / 3);
+  assert(Number.isInteger(requests) && requests >= 0 && requests <= arrivalsPerDay);
   for (let day = 0; day < days; day++) for (let i = 0; i < ticks; i++) {
-    if (day % 7 < 5 && i < ticks / 3) {
+    if (day % 7 < 5 && i < arrivalsPerDay) {
       // Use the same target person at each potential arrival even when thinning the stream.
       const recipient = ids[Math.floor(arrivals() * ids.length)];
-      if (arrivals() < requests / (ticks / 3)) {
+      if (arrivals() < requests / arrivalsPerDay) {
         const target = related && board.flow(recipient)?.cognitiveTask || `other:${day}:${i}`;
         board.request(recipient, { source, target, activity: "help", urgency: "urgent", seconds: 300 });
       }
@@ -79,7 +79,7 @@ export function runFlow(seed, { experiment, population = 10, complexity = "mixed
   const senior = flow.filter(row => profiles[row.id].proficiency === "experienced");
   return { seed, metrics: {
     merges: stats.merges, clean: delivery.cleanMerges, escaped: Object.values(ledger).reduce((n, row) => n + row.escaped, 0),
-    coded: sum("coded"), submissions: stats.submissions, reviews: stats.reviews,
+    coded: sum("coded"), submissions: stats.submissions, reviews: stats.reviews, teamValue: delivery.teamValue,
     leadHours: delivery.meanIssueLead == null ? null : delivery.meanIssueLead / HOUR,
     unreviewed: pulls.filter(p => !first.has(p.id)).length, cappedHours: waits.reduce((a, b) => a + b, 0) / waits.length,
     flowPct: 100 * sum("flowSeconds") / sum("dutySeconds"), recoveryHours: sum("recoverySeconds") / HOUR,

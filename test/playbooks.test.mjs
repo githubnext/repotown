@@ -328,6 +328,23 @@ test("PM assignment selects a qualified resident, not every developer sharing th
   assert.equal(same.playbooks.preview(code, ["b-dev"]).choices[0].pick.target, "task");
 });
 
+test("availability breaks an assignment tie without needing an active meeting", () => {
+  const people = [manager, { id: "b-dev", avatar: "mona", script: "idle" }, { id: "c-dev", avatar: "ducky", script: "idle" }];
+  for (const assignment of ["available", "load"]) {
+    const w = C.createWorld(data({ people, issues: [{ id: "i" }] }), pmGame());
+    const b = w.playbooks, plan = short(assign, 1);
+    plan.contributes.at(-1).rule.action.assignment = assignment;
+    b.enable(short(code, 200), ["b-dev", "c-dev"]);
+    ticks(w, 110);
+    assert.equal(b.flow("b-dev").cognitiveState, "inFlow");
+    const next = w.fileIssue({ title: "Next task" });
+    b.enable(plan, [manager.id]);
+    ticks(w, 90);
+    assert.equal(w.resolve(next).work.assigneeId, assignment === "available" ? "c-dev" : "b-dev");
+    assert.deepEqual(w.errors, []);
+  }
+});
+
 test("PMs choose unplaced backlog issues and expose their lots for developers to claim without assignment", () => {
   const second = { ...manager, id: "b-pm" }, options = pmGame({ developers: { [second.id]: { role: "pm" } } });
   const w = C.createWorld(data({
@@ -1828,6 +1845,35 @@ test("related help preserves focus, routine requests wait and incidents override
   assert.equal(mind().pendingRequests, 0);
   assert.equal(mind().coded, 1);
   assert.equal(mind().retained.length, 0);
+});
+
+test("issue questions and workflow comments reach the implementer, not every developer", () => {
+  const w = C.createWorld(data({ issues: [{ id: "i" }] }), game()), b = w.playbooks;
+  b.enable(short(code, 200), both);
+  ticks(w, 100);
+  const owner = claims(b)[0].owner;
+  w.comment("i", "Can you explain this?", "You");
+  w.comment("i", "Thanks", "You");
+  w.emit("comment:added", { agent: "bot", target: "i" });
+  ticks(w, 3);
+  const m = b.flow(owner);
+  assert.equal(m.questionInterruptions, 1);
+  assert.equal(m.agentInterruptions, 1);
+  assert.equal(m.flowLost, 0);
+  assert.equal(b.flow(both.find(id => id !== owner)).interruptions, 0);
+});
+
+test("requested avatars prioritize eligible reviewers without duplicating a claim", () => {
+  const people = ["one", "two"].map(id => ({ id, avatar: "ducky", script: "idle" }));
+  const w = C.createWorld(data({ people, pulls: [{ ...green("p"), reviewers: ["ducky"] }] }), game());
+  const b = w.playbooks;
+  for (const { id } of people) assert.ok(b.preview(review, [id]).choices[0].pick.parts.requested > 0);
+  b.enable(short(review), ["one", "two"]);
+  ticks(w, 100);
+  assert.equal(claims(b).length, 1);
+  assert.equal(b.snapshot().stats.reviews, 1);
+  assert.equal(b.delivery().cleanMerges, 1);
+  assert.ok(b.delivery().teamValue > 0);
 });
 
 test("batched review parks the implementation, acquires a fresh PR context, then resumes on replay", () => {

@@ -859,6 +859,7 @@ function createWorld(state, gameInput, options = {}) {
       }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);
+    on("comment:added", playbooks.comment);
   }
   return world;
 }

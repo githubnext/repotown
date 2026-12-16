@@ -119,6 +119,7 @@ export function createCityDatabase(host) {
     const production = host.production?.();
     const { entities, people, engineers } = cityRows(host.model(), host.people(), attentionRules, reasons, production);
     if (host.flow) for (const row of people) Object.assign(row, host.flow(row.id));
+    if (host.delivery) for (const row of entities) if (row.kind === "hall") Object.assign(row, host.delivery());
     const factories = host.economy?.()?.factories;
     if (factories) for (const row of entities) {
       const stats = row.kind === "agent" && factories[row.id]?.adoption;
