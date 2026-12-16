@@ -1,7 +1,7 @@
 import { points } from "../../src/engine/ui/manifest.js";
 import { extensionSkillName } from "../../src/server/clover-extension-skills.mjs";
 
-export const suiteVersion = 1;
+export const suiteVersion = 2;
 export const keep = { id: "keep", point: "hud.widgets", widget: { type: "text", value: "Keep this reminder" } };
 const personas = [
   "New player who needs plain language and does not know contribution point names",
@@ -98,11 +98,12 @@ export function fixture(testCase) {
   const pulls = [...make("pull", "merged", count), ...make("pull", "open", count + 2), ...make("pull", "draft", 1)];
   for (const pull of pulls) pull.review = pull.state === "open" ?
     [...Array(count).fill("pending"), "approved", "changes"][Number(pull.id.at(-1))] : "pending";
-  const runs = [...make("run", "failure", count), ...make("run", "success", 1), ...make("run", "running", 1)]
-    .map(row => ({ ...row, status: row.state }));
+  const runs = [...make("run", "failure", count), ...make("run", "success", 1), ...make("run", "running", 1)];
+  /** @type {Array<{ id: string, point: string } & Record<string, unknown>>} */
+  const contributes = [structuredClone(keep)];
   return {
-    count, tables: { issues, pulls, runs },
+    facts: { openIssues: count, merged: count }, tables: { issues, pulls, runs },
     town: { name: "sample/clover-eval", live: false, items: [...issues, ...pulls, ...runs] },
-    approved: { version: 1, id: "clover.planetarium", contributes: [structuredClone(keep)] },
+    approved: { version: 1, id: "clover.planetarium", contributes },
   };
 }

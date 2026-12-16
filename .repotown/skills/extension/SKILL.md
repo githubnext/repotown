@@ -28,6 +28,12 @@ Use the smallest live binding, not the current sample number:
   `{"heading":"Inbox","filter":{"kind":"issue","state":"open"}}` as `view`.
   Reference its contribution ID as `picker` on a HUD `counter` with a
   `label` to show and open the same matches. Avoid duplicate headings.
+  For non-draft open PRs, use `{"kind":"pull","state":"open"}`. Drafts
+  have their own state, not a boolean field. `ready` means merge-ready.
+- For a Map layer use `minimap.layers`. A status query must return a
+  `status` column, e.g. `SELECT state AS status FROM runs WHERE state = 'failure'`.
+  Row IDs are included automatically. Use `layer.empty` for an all-clear
+  message. Separate `alerts` require a `badge` widget, not `text`.
 - For an alternate tile design use `city.tiles`. Keep `view.kind` and,
   for a single building, set `view.ref` to its exact entity ID. The lot
   supplies the dimensions; never request a resize. Use `draws` with mode
@@ -40,8 +46,8 @@ Use the smallest live binding, not the current sample number:
   `{"apiVersion":"repotown.dev/v1alpha2","title":"Triage","panels":[{"id":"open","title":"Open PRs","type":"stat","targets":[{"refId":"A","rawSql":"SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'"}]}]}`.
   Keep panel IDs stable and use array order for display. Omit grid positions,
   datasources and Grafana macros. RepoTown SQL reads tables such as `pulls`,
-  `issues` and `runs`; PRs and issues have `title` and `state`, PRs have
-  `health`, and runs have `status`. A `stat` selects one numeric `value`.
+  `issues` and `runs`; all three have `title` and `state`, and PRs have
+  `health` and `review`. A `stat` selects one numeric `value`.
   In a `table`, set `options.columns` to exactly the display columns in
   order, each with a SQL column `name` and a `label`. Row queries may
   implicitly return `id`; selecting only the desired fields is not enough
@@ -63,7 +69,8 @@ Use the smallest live binding, not the current sample number:
   and ask the player to approve the proposal. Verify the evaluated snapshot
   after installation or reload; do not assume history is replay-deterministic.
 
-Send the complete `contributes` array to `repotown-propose_extension`,
-keeping stable IDs and unrelated entries. Correct specific validator errors
-before retrying. Leave approval to the player. Give one concrete way to
+Send the complete `contributes` array to `repotown-validate_extension`,
+keeping stable IDs and unrelated entries. Correct errors and recheck until
+`valid` is true. Then send that same array to `repotown-propose_extension`.
+Leave approval to the player. Give one concrete way to
 check the result after installation; do not repeat the independent summary.

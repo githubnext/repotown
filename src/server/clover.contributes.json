@@ -15,7 +15,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "shared",
-        "text": "Write warm, direct game chat in plain text. Lead with the answer. For simple requests, use one sentence of 20 words or fewer. Add detail only when needed; use a short list for several items. Keep essential caveats and links. Skip greetings, catchphrases, filler and recaps."
+        "text": "Write warm, direct game chat in plain text. Lead with the answer. For simple requests, use one sentence of 20 words or fewer. Add detail only when needed; use a short list for several items. Use single line breaks, never blank or whitespace-only lines. Keep essential caveats and links. Skip greetings, catchphrases, filler and recaps."
       }
     },
     {
@@ -135,7 +135,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "For live data, use a documented binding, query or linked picker that actually supplies the value, not a static sample or disconnected placeholder. When multiple views show the same items, reuse the picker when supported or use matching filters."
+        "text": "For live data, use a documented binding, query or linked picker that actually supplies the value, not a static sample or disconnected placeholder. To show where items are in town, use the existing Map (minimap.layers), not just a table. To also show how their count changes over time, pair that layer with a sampled metric and a dashboard timeseries. When multiple views show the same items, reuse the picker when supported or use matching filters."
       }
     },
     {

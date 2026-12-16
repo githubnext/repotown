@@ -112,6 +112,11 @@ node scripts/eval-clover.mjs cases --suite scenarios
 # Test the complete logjam task, not just whether JSON parses.
 node scripts/eval-clover.mjs eval --case pr-review-logjam --output /tmp/clover-logjam
 
+# Generate and check ten extensions: seven individual points and three composite requests.
+node scripts/eval-clover.mjs eval --output /tmp/clover-authoring \
+  --case hud.widgets --case minimap.layers --case picker.views --case dialog.labels \
+  --case dashboards --case projects --case metrics --case scenario:
+
 # Mutate two candidates per generation; include the baseline in the seven-panel budget.
 node scripts/eval-clover.mjs climb --suite scenarios --generations 3 --population 2 \
   --max-evaluations 7 --repeats 2 --seed 17 --output /tmp/clover-study
@@ -126,12 +131,17 @@ node scripts/eval-clover.mjs eval --prompt /tmp/clover-study/finalist.json \
 is a repeatable ID-substring filter. Every turn gets a fresh production
 `cloverConfig` session, synthetic town, existing reminder and actual
 proposal-validation MCP server. The harness never approves a proposal.
-Binary checks require the relevant skills to load successfully **before**
-the proposal, a preceding UI inspection, valid complete JSON, unchanged
-unrelated entries, expected points and a bounded tool trajectory.
-Recovery does not erase invalid proposal samples. HUD bindings execute
-at changing counts; dashboards execute through the analytics runtime;
-the predefined scenarios check queue membership, sampled histories and
+Authoring cases require an actual successful proposal, not JSON in chat.
+Clover must inspect the UI, load the relevant skills and finish validating
+the **same complete array** before submitting it. An existing contribution
+cannot stand in for a requested new one. Unrelated entries must survive
+unchanged and the tool trajectory must stay within budget.
+The grader independently checks each validation and proposal payload:
+an invalid draft still counts against the first-try grade after repair.
+HUD bindings execute at changing counts; Map layers, searches and project
+queries must identify the requested items. Dashboards and sampled metrics
+execute through the analytics runtime. The predefined scenarios check
+queue membership, sampled histories and
 shared search references (including the logjam backlog of 2, 1, 0).
 Other semantic requirements are judged in a separate tool-free
 session against the question, output and trajectory. Judge output is
@@ -140,10 +150,18 @@ strict JSON with boolean `meetsExpectations`, `respectsSandbox` and
 These headless checks do not prove rendering, contrast or installation:
 use the browser experiment above for those.
 
+For gameplay experiments, `runCase` accepts a fourth argument with a
+synthetic snapshot: `town` (with `live: false` and `items`), `tables`,
+HUD `facts` and the `approved` Planetarium manifest. Supply the same
+snapshot for the player's observations and the grade. To simulate a player
+keeping an aid for the next request, include it in that next snapshot's
+`approved.contributes`; a proposal alone never changes the baseline.
+
 Reports retain every binary result, tool arguments, skill loads, validation
-errors, proposal attempts, invalid-contributes sample count/rate, denied
+errors, validation and proposal attempts, invalid-contributes sample count/rate, denied
 calls, UI reads, duration and authoring output tokens. Token metrics do
-not include the independent summary, judge or mutator. `report.json`
+not include the independent summary, judge or mutator. The invalid rate
+uses all validation and proposal calls as its denominator. `report.json`
 is the standalone report; JSONL files preserve completed case trajectories.
 SDK failures are reported without recording raw exception text, which
 can contain credentials.
