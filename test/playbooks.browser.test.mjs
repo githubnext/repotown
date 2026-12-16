@@ -654,7 +654,7 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   });
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:34, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:37, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
@@ -743,7 +743,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   const { evaluate, send } = browser;
   await fixture(browser);
   const ids = await evaluate(({ tables }) => tables().map(t => t.id));
-  assert.equal(ids.length, 14);
+  assert.equal(ids.length, 17);
   assert.deepEqual(await evaluate(async ({ v, tables }) => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
@@ -781,7 +781,8 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.editing, "playbook:+");
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
-    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.closeEpic", "town.meeting", "town.standup", "town.chat"]);
+    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.closeEpic", "town.meeting", "town.standup", "town.chat",
+      "town.ready", "town.codeDraft", "town.delegateDraft"]);
 });
 
 cityTest("playbooks share the workflow craft table, and keyboard saves never assign work", async browser => {
@@ -989,6 +990,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     window.act("rules");
     window.input(field("work offer"), "delegate");
     window.input(field("work strategy"), "refactor");
+    window.input(field("work PR state"), "draft");
     window.act("save");
     const edited = window.board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
     window.v.editPlaybooks(empty); choose("blank"); window.v.closeEditor();
@@ -1000,7 +1002,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     const after = person.querySelector("[data-preview]").innerText;
     const end = window.v.layout.lots.get(empty);
     return { created, strict, unique, duplicate, saved, targets, during, after, query:q.query, settings:[r.rule.priority, r.rule.cooldownMinutes],
-      changed:[edited[0].query, edited[1].rule.action.id, edited[1].rule.action.strategy, !!edited[1].rule.model.workMinutes],
+      changed:[edited[0].query, edited[1].rule.action.id, edited[1].rule.action.strategy, edited[1].rule.action.draft, !!edited[1].rule.model.workMinutes],
       active:window.board.snapshot(), pins:window.board.entries().map(e => [e.manifest.id, e.enabled, e.developers]),
       count:window.tables().length, same:start.x === end.x && start.z === end.z && window.v.model.byId.get(empty).state === "empty" };
   });
@@ -1014,10 +1016,10 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.match(result.after, /Off shift/);
   assert.deepEqual(result.query, { kind: "pull", state: "open", checks: "failure", domain: "ui" });
   assert.deepEqual(result.settings, [19, 60]);
-  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
+  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true, true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
-  assert.equal(result.count, 16);
+  assert.equal(result.count, 19);
 });
 
 cityTest("saving shared rules preserves existing resident assignments and personal priorities", async browser => {
@@ -1150,7 +1152,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
   }, rows);
-  assert.deepEqual(result, { fits:true, added:true, count:16, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
+  assert.deepEqual(result, { fits:true, added:true, count:19, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, assignmentHint:true, source:true, simulation:null });
 });
 

@@ -20,7 +20,7 @@ const COST = Object.freeze({
   median: Object.freeze({ copilot: 4.0, claude: 9.0, codex: 4.1, pi: 1.95, agy: 4.0 }),
   tool: 0.15,
   spread: 0.45,
-  sigma: Object.freeze({ issues: 0.6, pull_request: 0.6, issue_comment: 0.6, push: 0.6, workflow_dispatch: 0.9, schedule: 1.2 }),
+  sigma: Object.freeze({ issues: 0.6, pull_request: 0.6, ready_for_review: 0.6, issue_comment: 0.6, push: 0.6, workflow_dispatch: 0.9, schedule: 1.2 }),
   failure: 0.14,
   failedCost: 0.36,
   max: 250,

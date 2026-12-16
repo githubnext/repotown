@@ -690,7 +690,10 @@ app canvas skips the title screen and loading bar entirely.
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
-In the bundled Creative town, choose **Project** to open the
+The bundled Creative town starts with two contributors who publish drafts
+and mark them ready for Mona to review. Change their [playbooks](playbooks.md#choose-open-or-draft-prs)
+to open PRs directly or leave drafts for a manual handoff.
+Choose **Project** to open the
 [issue board](contributes.md#project-boards). Drag a row from **Needs triage**
 to a default label such as **Bug**, or use its **⋯** menu. Open the issue
 to see its labels. Closing it moves the row to **Closed**.
@@ -1679,7 +1682,7 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 
 | Field | Values |
 | --- | --- |
-| `on` (one trigger) | `issues`, `pull_request`, `issue_comment`, `schedule`, `workflow_dispatch`, `push`, `pull_request_review`, `workflow_run`, `slash_command`, `discussion`, `discussion_comment`, `release` |
+| `on` (one trigger) | `issues`, `pull_request`, `ready_for_review`, `issue_comment`, `schedule`, `workflow_dispatch`, `push`, `pull_request_review`, `workflow_run`, `slash_command`, `discussion`, `discussion_comment`, `release` |
 | `schedule` (when `on` is `schedule`) | `1h`, `12h`, `1d` (default), `1w`; exported as `hourly`, `every 12 hours`, `daily`, or `weekly` |
 | `tools` | `github`, `edit`, `bash`, `web-fetch`, `web-search`, `cache-memory`, `comment-memory`, `repo-memory`, `playwright`, `agentic-workflows` |
 | `outputs` (safe outputs) | `create-issue`, `add-comment`, `create-pull-request`, `add-labels`, `close-issue`, `update-issue`, `remove-labels`, `assign-to-agent`, `add-reviewer`, `create-pull-request-review-comment`, `push-to-pull-request-branch`, `close-pull-request`, `create-discussion`, `create-code-scanning-alert`, `upload-asset`, `missing-tool`, `noop`, `enqueue` ([City only](#work-queues)) |
@@ -1801,7 +1804,8 @@ back into `memoryBranch` but stays as written in the crafting table.
 
 The world simulates the workflows; the semantics are kept simple for now:
 
-- A new issue fires `issues`, a new pull request fires `pull_request`, a merged
+- A new issue fires `issues`, a new pull request (including a draft) fires
+  `pull_request`, a draft becoming open fires `ready_for_review`, a merged
   pull request fires `push`, a comment from another workflow fires
   `issue_comment` (at most three hops), a reviewed pull request fires
   `pull_request_review`, a finished CI run fires `workflow_run`, and
@@ -1839,7 +1843,7 @@ The world adds:
   `label` for custom flows. They count once per distinct link. Run groups
   also carry `source` and `target` run numbers. Their `count` is the number
   of distinct run pairs for each factory pair and trigger (`issues`,
-  `pull_request`, `issue_comment` or `enqueue`). Live clients report
+  `pull_request`, `ready_for_review`, `issue_comment` or `enqueue`). Live clients report
   `dispatch_workflow` and `workflow_call` instead. `limited: true` marks a
   truncated graph.
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
@@ -1993,7 +1997,12 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 | Search | Every block, filtered by name, key or description | |
 | gh-aw | The exported markdown and a copy button | |
 
-In **Craft**, choose a **Schedule** block for every **1 hour**, **12 hours**,
+In **Craft** under **on: · trigger**, choose **Ready for review** (the draft
+pull request icon) instead of **Pull request opened** to run only when a
+draft becomes ready. The **gh-aw** tab exports `pull_request` with
+`types: [ready_for_review]`.
+
+Choose a **Schedule** block for every **1 hour**, **12 hours**,
 **1 day**, or **1 week**. It replaces the existing trigger. In real workflow
 files, custom schedules such as cron lists stay as written.
 
@@ -2091,13 +2100,22 @@ interactions, and its result slot dispatches the run.
 | Jobs | 3×3: the workflow's jobs; a new job starts with its usual steps | `jobs:` |
 | Steps | 4×3 for the job picked above the grid | `jobs.<job>.steps:` (`uses:` or `run:`) |
 | Needs | 4×2 for the picked job; only the workflow's other jobs | `jobs.<job>.needs:` |
-| on | 3×3 triggers | `on:` |
+| on | 4×3 triggers | `on:` |
 | Runner | 1 slot | `runs-on:` |
 | Perms | 3×3 token scopes; a write scope replaces the same scope's read | `permissions:` |
 | Settings | Fields | `timeout-minutes:`, `concurrency: group:`, `cancel-in-progress:`, `on: schedule: cron:` |
 | Recipes | Six ready-made workflows: Node CI, Release, Pages deploy, CodeQL, Nightly e2e and Container | |
 | Search | Every block, filtered by name, key or description | |
 | YAML | The exported `.github/workflows` file and a copy button | |
+
+**Ready for review** (`ready_for_review`) is opt-in for both Actions and
+agentic workflows. The trigger targets the PR when it changes from draft
+to open, not when it is created open, edited or approved. Both editors
+export `pull_request` with `types: [ready_for_review]`. Selecting both PR
+triggers in Actions writes a single `pull_request` entry with
+`types: [opened, synchronize, reopened, ready_for_review]`. Simulated
+Actions runs queue by workflow; `actions:dispatched` includes the trigger
+and target PR ID for these runs. See [draft playbooks](playbooks.md#choose-open-or-draft-prs).
 
 A run's workflow defaults to `push`, `pull_request` and `workflow_dispatch`
 with a `build` job and a `test` job that needs it. A job needs at least one

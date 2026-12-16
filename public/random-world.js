@@ -69,7 +69,7 @@ export function enableStarters(world, profile = undefined) {
   const staff = roster.filter(id => developers[id]?.role !== "pm");
   const managers = roster.filter(id => developers[id]?.role === "pm");
   for (const book of STARTERS) {
-    if (book.id === "town.assign" || book.id === "town.chat") continue;
+    if (["town.assign", "town.chat", "town.ready", "town.codeDraft", "town.delegateDraft"].includes(book.id)) continue;
     const planning = PM_ACTIONS.includes(book.contributes.find(row => row.rule).rule.action.id);
     const ids = planning ? managers : staff.filter((id, index) => {
       if (profile && book.id === "town.review") return index < profile.reviewers;

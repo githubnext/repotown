@@ -12,7 +12,10 @@ function replaceOffer(rule, next) {
   if (next !== "review" && next !== "repair") delete rule.repair;
   if (!FOCUS_WORK.includes(next)) delete rule.action.focus;
   if (next !== "assign") delete rule.action.assignment;
-  if (!["code", "delegate"].includes(next)) delete rule.action.strategy;
+  if (!["code", "delegate"].includes(next)) {
+    delete rule.action.strategy;
+    delete rule.action.draft;
+  }
   if (next === "chat") rule.action.template = CHAT_DEFAULT;
   if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
   if (!rule.model) return;
@@ -58,7 +61,7 @@ export function authorTiles(h, graph, change, report) {
   function queryCard(card, node) {
     const { id, query } = node.row;
     const consumer = node.uses === 1 && nodes.find(n => n.row.rule?.action.targets === id)?.row.rule;
-    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair && !query.checks;
+    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair && !query.checks && query.state !== "draft";
     const choices = sourcesFor(graph, node);
     const roots = paired && Object.keys(query).every(key => key === "kind" || key === "from") ?
       ["issue", "pull", "hall"] : paired ? ["issue", "pull"] : choices.roots;
@@ -81,7 +84,8 @@ export function authorTiles(h, graph, change, report) {
       const title = `${id} ${label}`;
       const update = v => { query[key] = v; };
       const chip = tile(key);
-      if (p.values?.length > 1) chip.append(menu(title, p.values, query[key], update));
+      if (key === "state" && node.kind === "issue") chip.append("open");
+      else if (p.values?.length > 1) chip.append(menu(title, p.values, query[key], update));
       if (p.min != null) chip.append(line(number(title, query[key], p, update), p.unit));
       const tools = h("span", { class: "ccity-tile-tools" });
       if (i) tools.append(button(`Move ${title} earlier`, "\u2190", () => {
@@ -207,6 +211,11 @@ export function authorTiles(h, graph, change, report) {
       if (v) action.strategy = v;
       else delete action.strategy;
     }, v => v ? specs.get(v).label : "Inherit strategy")));
+    if (["code", "delegate"].includes(action.id)) params.append(tile("draft",
+      menu(`${id} PR state`, ["open", "draft"], action.draft ? "draft" : "open", v => {
+        if (v === "draft") action.draft = true;
+        else delete action.draft;
+      }, v => v === "draft" ? "Draft PR" : "Open PR")));
     card.append(params);
     if (action.id === "repair") {
       const policy = action.policy ?? "adaptive";

@@ -14,6 +14,7 @@ enabled rules and reserves one seat and its payment at acceptance.
 | --- | --- | --- |
 | `code` | Issue, shared with `delegate` | Hand off the issue branch's files. |
 | `delegate` | Issue, plus a supervisor session slot | An agent edits autonomously; human verification submits, not approves. |
+| `ready` | Draft PR, shared with `review` and `repair` | Mark the same head ready for review without approving it. |
 | `repair` | PR, shared with `review`; a session slot too if assisted | Hand off the revised files and settle only the attempted findings. |
 | `review` | PR, shared with `repair` | Approve the current head or request changes. Contributors cannot vote. |
 | `investigate` | Failure episode on a PR | Record one outcome. Only an explicit `rerun` outcome can request another attempt on the same head. |
@@ -25,6 +26,27 @@ can progress independently. Briefing,
 answering or verifying an agent takes foreground attention away from
 personal work. Meetings, off-duty time and on-call unavailability also
 pause personal progress. Resume the same job, not a new claim.
+
+## Optional draft handoff
+
+`code` and `delegate` freeze the rule's `draft` Boolean at acceptance.
+The default and `false` submit an open PR. `true` submits a draft, ending
+the task without releasing the issue for another implementation. The
+`town.codeDraft` and `town.delegateDraft` starters opt in independently of
+the direct `town.code` and `town.delegate` starters.
+
+The [review gate](ReviewGate.sb.json) permits checks on either path. A
+draft waits indefinitely unless someone marks it ready. `town.ready` offers
+that action separately, rechecking the target and head at settlement.
+`ReadyForReview` in [CityReview](CityReview.tla) changes only draft status:
+it supplies no vote, payment, revision or successful check. A draft cannot
+have a review claim or votes. No fairness condition requires readiness.
+
+Creation and `ready_for_review` are separate workflow events. Only a
+draft-to-open transition emits the latter, once per transition. When both
+checks apply to a managed head, a pending opening check finishes first.
+An additional ready check runs after success, with its own timing and
+flake ticket. A failed check is not a request for another attempt.
 
 ## Executable task machines
 

@@ -2,7 +2,10 @@ import { withPlaybookLots } from "../layout.js";
 import { ACTIONS, definePlaybook, MAX_BOOKS, STARTERS } from "./manifest.js";
 
 export const firstRule = book => book.contributes.find(c => c.rule).rule;
-export const label = book => ACTIONS[firstRule(book).action.id];
+export const label = book => {
+  const { action } = firstRule(book);
+  return ACTIONS[action.id] + (action.draft ? " (draft PR)" : "");
+};
 
 /** One catalog drives the map, individual editors and resident inventories. Only the board owns saved rules. */
 export function createPlaybookTiles(world, library, changed) {

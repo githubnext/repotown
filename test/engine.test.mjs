@@ -629,6 +629,65 @@ test("merging completes only open issues with closing links in the same update",
   assert.equal(atMerge[2].timeline, undefined);
 });
 
+test("imported draft files get opening checks, not ready checks until the transition", () => {
+  const world = C.createWorld(state({ people: [], pulls: [
+    { id: "draft", state: "draft", work: { regions: ["form"], files: [{ path: "ui:form", build: true, test: false, use: true }] } },
+    { id: "direct", work: { regions: ["form"], files: [{ path: "ui:form", build: true, test: false, use: true }] } },
+  ], runs: [
+    { id: "build", status: "success", workflow: { on: "pull_request", jobs: ["build"] } },
+    { id: "test", status: "success", workflow: { on: "ready_for_review", jobs: ["test"] } },
+  ] }));
+  assert.equal(world.resolve("draft").checks, "success");
+  assert.ok(world.markReady("draft"));
+  assert.equal(world.resolve("draft").checks, "failure");
+  assert.equal(world.resolve("direct").checks, "success");
+});
+
+test("ready for review targets the transitioned PR once, separately from opening it", () => {
+  const world = C.createWorld(state({ pulls: [], people: [], agents: [
+    { id: "opened", engine: "copilot", workflow: { on: "pull_request", outputs: ["noop"] } },
+    { id: "ready", engine: "copilot", workflow: { on: "ready_for_review", outputs: ["noop"] } },
+  ], runs: [
+    { id: "check", status: "success", workflow: { on: "ready_for_review", jobs: ["test"] } },
+    { id: "ordinary", status: "success", workflow: { on: "pull_request", jobs: ["build"] } },
+  ] }), { seed: 3, economy: false });
+  const agents = [], actions = [];
+  world.on("workflow:triggered", e => agents.push([e.trigger, e.target]));
+  world.on("actions:dispatched", e => actions.push([e.id, e.trigger, e.target]));
+  const a = world.code("i1"), b = world.code("i2");
+  run(world, 1);
+  assert.deepEqual(agents, [["pull_request", a], ["pull_request", b]]);
+  assert.deepEqual(actions, []);
+  assert.ok(world.markReady(a));
+  assert.equal(world.markReady(a), false);
+  assert.ok(world.markReady(b));
+  world.comment(a, "Ready now");
+  run(world, 20);
+  assert.deepEqual(agents.slice(2), [["ready_for_review", a], ["ready_for_review", b]]);
+  assert.deepEqual(actions, [["check", "ready_for_review", a], ["check", "ready_for_review", b]]);
+  assert.equal(world.resolve("check").for, b);
+  assert.deepEqual(world.errors, []);
+});
+
+test("ready events wait for busy Actions runs and dispatch again after completion", () => {
+  const world = C.createWorld(state({ people: [], pulls: [{ id: "a", state: "draft" }, { id: "b", state: "draft" }],
+    runs: [{ id: "ci", status: "running", workflow: { on: "ready_for_review", jobs: ["test"] } }],
+  }));
+  const targets = [];
+  world.on("actions:dispatched", e => targets.push(e.target));
+  world.markReady("a");
+  run(world, 1);
+  assert.deepEqual(targets, []);
+  const next = C.toState(world.model);
+  next.runs[0].status = "success";
+  world.update(next);
+  run(world, 20);
+  assert.deepEqual(targets, ["a"]);
+  world.markReady("b");
+  run(world, 1);
+  assert.deepEqual(targets, ["a", "b"]);
+});
+
 test("review and CI completion trigger workflows, and pull request outputs act on the pull request", () => {
   const world = C.createWorld(state({ pulls: [{ id: "p1", state: "open", closes: "i1" }], agents: [
     { id: "rev", name: "Reviewer", engine: "copilot", workflow: { on: "pull_request_review", outputs: ["close-pull-request"] } },

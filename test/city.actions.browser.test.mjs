@@ -9,6 +9,29 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("Craft replaces a schedule with Ready for review and exports the PR activity", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer, id = "aw-docs";
+    v.editWorkflow(id);
+    const table = v.el.querySelector('.ccity-wf[data-table="agent"]');
+    const inventory = key => table.querySelector(`[data-inv="on:${key}"]`);
+    const choose = key => inventory(key).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true, detail: 1 }));
+    choose("schedule-1h");
+    const label = inventory("ready_for_review").getAttribute("aria-label");
+    choose("ready_for_review");
+    const { on, schedule } = v.model.byId.get(id).workflow;
+    const blocks = [...table.querySelectorAll('.ccity-wf-grid [data-kind="on"]')].map(node => node.dataset.block);
+    table.querySelector('[data-tab="md"]').click();
+    return { label, on, schedule, blocks, markdown: table.querySelector("pre").textContent };
+  });
+  assert.match(result.label, /Ready for review/);
+  assert.equal(result.on, "ready_for_review");
+  assert.equal(result.schedule, null);
+  assert.deepEqual(result.blocks, ["on:ready_for_review"]);
+  assert.match(result.markdown, /^on:\n {2}pull_request:\n {4}types: \[ready_for_review\]$/m);
+  assert.doesNotMatch(result.markdown, /^ {2}schedule:/m);
+});
+
 cityTest("the Craft inventory replaces the trigger with one schedule interval at a time", async ({ evaluate }) => {
   const result = await evaluate(({ town }) => {
     const v = town.viewer, id = "aw-docs";

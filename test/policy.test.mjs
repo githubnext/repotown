@@ -520,7 +520,7 @@ test("evolution mutates earlier leaders and freezes a goal winner rather than th
   const input = await cli(["experiment", "template", "hybrid", "--evolve"]);
   input.simulation.horizons = [6, 24, 120];
   // Fixed seeds where a more accurate imitation misses a goal the winner meets.
-  input.seeds.evolution = ["repair-tradeoff-0", "repair-tradeoff-1"];
+  input.seeds.evolution = ["repair-tradeoff-2", "repair-tradeoff-3"];
   const store = registry(root), study = store.create(input), d = study.design;
   const result = await run(store, study, "tune", { progress: studyProgress(root, study.id, d.primary) });
   const { attempts, evolution, winner, cost } = result;
@@ -571,7 +571,7 @@ test("nested forward folds exclude future mining groups and cannot resuscitate e
   const d = pilot();
   d.split.method = "chronological";
   // Fixed initializations where the inner folds disagree on the finalist.
-  d.seeds.training = ["nested-2", "nested-3"];
+  d.seeds.training = ["nested-0", "nested-1"];
   Object.assign(d.training, { search: "halving", configurations: 4, epochs: 2, grid: { learningRate: [.01, .4] } });
   const runs = data.runs.map(r => ({ ...r, ordinal: 2 * r.ordinal }));
   for (const ordinal of [5, 11]) {
@@ -756,7 +756,7 @@ test("a mining fork scopes the proposal without altering the recorded logging po
   d.workloads = ["mixed"];
   d.cohort.repositories = ["home"];
   // A mining seed whose first candidate change comes from the cohort scope.
-  d.seeds.mining = ["fork-16"];
+  d.seeds.mining = ["fork-1"];
   d.simulation.miningPairs = 1;
   const checkpoint = search(training, validation, design).winner.best.checkpoint;
   const { targeted, fork } = mine(validateDesign(d), sets.training, sets.validation, checkpoint, { utility: "utility" });

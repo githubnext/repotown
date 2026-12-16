@@ -50,7 +50,7 @@ export const TILES = freeze([
   tile("pull", "Pull request", "git-pull-request", [], "Query<PullRequest>", {}, "Start with all pull requests."),
   tile("hall", "Town hall", "git-branch", [], "Query<TownHall>", {}, "Plan new work, even in an empty town."),
   tile("from", "Query reference", "git-branch", ["Query<T>"], "Query<T>", { ref: "query" }, "Reuse a named set without copying its filters."),
-  filter("state", "Open", "issue-opened", { values: ["open"] }, "Keep open items only."),
+  filter("state", "State", "issue-opened", { values: ["open", "draft"] }, "Keep open items or draft pull requests."),
   filter("checks", "Check status", "check-circle", { values: [...CHECKS] }, "Match the PR's check status.", "PullRequest"),
   filter("domain", "Domain", "tag", { values: [...DOMAINS] }, "Match the work domain."),
   filter("priority", "Work priority", "shield", { values: ["security", "maintenance", "ux"] }, "Match the item's priority, not the rule score."),
@@ -72,12 +72,13 @@ export const TILES = freeze([
   ...Object.keys(ACTIONS).map(id => {
     const type = entity(ACTION_TARGETS[id]);
     return tile(id, `${isMeeting(id) ? "Schedule" : "Offer"}: ${id}`, PLAYBOOK_ICONS[id],
-      [`Query<${type}>`, ...(FOCUS_WORK.includes(id) ? ["FocusDecision*"] : []), ...(["code", "delegate"].includes(id) ? ["Strategy?"] : []),
+      [`Query<${type}>`, ...(FOCUS_WORK.includes(id) ? ["FocusDecision*"] : []), ...(["code", "delegate"].includes(id) ? ["Strategy?", "Draft?"] : []),
         ...(id === "repair" ? ["RepairPolicy?"] : []), ...(["repair", "review"].includes(id) ? ["RepairCondition*"] : []),
         ...(isMeeting(id) ? ["Meeting"] : []), ...(id === "chat" ? ["ChatTemplate"] : [])],
       `Action<${type}>`, { targets: "query" }, isMeeting(id) ? `${ACTIONS[id]} on the assigned residents' calendar.` : `${ACTIONS[id]} if eligible and selected.`);
   }),
   tile("rule", "Rule", "book", ["Condition?", "Action<T>", "Priority", "Duration", "Model?"], "Rule", {}, "An independent offer, not an instruction."),
+  tile("draft", "Draft PR", "git-pull-request-draft", [], "Draft", {}, "Publish a draft. A separate action must mark it ready for review."),
   tile("score", "Priority", "star-fill", [], "Priority", priority, "Base score before personal overrides."),
   tile("cooldownMinutes", "Cooldown", "hourglass", [], "Duration", minutes, "Minimum wait in minutes."),
   ...STRATEGIES.map((id, i) => tile(id, ["Standard", "Rapid", "Refactor"][i], ["gear", "zap", "sync"][i], [], "Strategy",
@@ -159,7 +160,7 @@ export function sourcesFor({ nodes }, node) {
   // Both operands can change dimension together, but a condition never constrains its target.
   const fixed = nodes.some(candidate => {
     const { row, dependencies: [first, second] } = candidate;
-    if (row.query) return row.query.checks && descendants.has(candidate);
+    if (row.query) return (row.query.checks || row.query.state === "draft") && descendants.has(candidate);
     if (row.metric) return descendants.has(first) !== descendants.has(second);
     return descendants.has(first);
   });

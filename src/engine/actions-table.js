@@ -33,7 +33,7 @@ const STATIONS = [
   { id: "needs", size: 8, cols: 4, groups: ["need"], one: [], perJob: true,
     available: (key, spec, job) => key.slice(5) !== job && spec.jobs.some(j => j.id === key.slice(5)),
     read: (spec, job) => keys("need", jobOf(spec, job).needs), write: (list, spec, job) => withJob(spec, job, { needs: ids("need", list) }) },
-  { id: "triggers", size: 9, cols: 3, groups: ["on"], one: [], need: ["on"],
+  { id: "triggers", size: 12, cols: 4, groups: ["on"], one: [], need: ["on"],
     read: spec => keys("on", spec.on), write: list => ({ on: ids("on", list) }) },
   { id: "runner", size: 1, cols: 1, groups: ["runner"], one: ["runner"], need: ["runner"],
     read: spec => [`runner:${spec.runsOn}`], write: (list, spec) => ({ runsOn: ids("runner", list)[0] || spec.runsOn }) },
@@ -47,6 +47,7 @@ const STATIONS = [
 const TONES = { success: "ok", failure: "fail", running: "run", queued: "idle", cancelled: "idle" };
 
 function yaml(key) {
+  if (key === "on:ready_for_review") return "pull_request: { types: [ready_for_review] }";
   const [prefix, id] = key.split(/:(.*)/s);
   if (prefix === "step") return STEP_YAML[id].uses ? `uses: ${STEP_YAML[id].uses}` : `run: ${STEP_YAML[id].run}`;
   if (prefix === "perm") return `permissions: ${id.replace(":", ": ")}`;

@@ -11,6 +11,7 @@ import { GAMES, SCRIPTS } from "./games.js";
 import { replay } from "./scripts.js";
 import { resolveRef } from "./refs.js";
 import { createRunner } from "./workflow.js";
+import { becameReady } from "./actions.js";
 import { DAY, defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
 import { defineDebt, withDebt } from "./debt.js";
@@ -549,7 +550,7 @@ function createWorld(state, gameInput, options = {}) {
   }
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
-    if (simulateChanges) next = withPullCI(next);
+    if (simulateChanges) next = withPullCI(next, playbooks?.active ? null : model);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
@@ -575,6 +576,7 @@ function createWorld(state, gameInput, options = {}) {
       if (!old || old.kind !== e.kind) { if (old && old.kind !== "person") emit("entity:removed", { id: e.id, kind: old.kind }); emit("entity:added", { id: e.id, kind: e.kind }); continue; }
       const changed = fieldsOf(e).filter(k => e[k] !== old[k]);
       if (changed.length) emit("entity:changed", { id: e.id, kind: e.kind, changed, previous: Object.fromEntries(changed.map(k => [k, old[k]])) });
+      if (simulateChanges && becameReady(before, next, e)) workflows.readyForReview(e.id);
     }
     for (const e of before.entities) if (!next.byId.has(e.id)) emit("entity:removed", { id: e.id, kind: e.kind });
     for (const [id, r] of runtime) {
@@ -861,8 +863,10 @@ function createWorld(state, gameInput, options = {}) {
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       closeIssue: (id, by) => workflows.editIssue(id, { state: "closed", closeReason: "completed" }, by),
       awaitsAdoption: economy.awaitsAdoption,
-      submit: (id, producer, by, work, checks, debtPlan, size, body) => workflows.code(id, producer, by, {
-        debtPlan, base: model.branch.label, work, checks, size,
+      editing: id => [...npcs.values()].some(n => n.memory.editing === id),
+      markReady: workflows.markReady,
+      submit: (id, producer, by, work, checks, debtPlan, size, body, state) => workflows.code(id, producer, by, {
+        debtPlan, base: model.branch.label, work, checks, size, state,
       }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);

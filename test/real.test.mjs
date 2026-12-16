@@ -290,6 +290,10 @@ test("live CI keeps the default branch result separate from newer PR runs", () =
 test("triggersOf reads a workflow's on: triggers in every YAML form, and cityTriggers maps them to the city's", () => {
   assert.deepEqual(triggersOf("name: CI\non: push\n"), ["push"]);
   assert.deepEqual(triggersOf("on: [push, 'workflow_dispatch'] # manual too\n"), ["push", "workflow_dispatch"]);
+  assert.deepEqual(triggersOf("on:\n  pull_request:\n    types:\n      - ready_for_review\n"), ["ready_for_review"]);
+  assert.deepEqual(triggersOf("on: {pull_request: {types: [ready_for_review]}, push: {}}"), ["ready_for_review", "push"]);
+  assert.deepEqual(triggersOf('on: {"pull_request":{branches: [main], types: [opened, ready_for_review]}}'), ["pull_request", "ready_for_review"]);
+  assert.deepEqual(triggersOf("on:\n  pull_request:\n    types: [opened, ready_for_review]\n  push:\n"), ["pull_request", "ready_for_review", "push"]);
   assert.deepEqual(triggersOf('"on": {push: {branches: [a, b]}, schedule: [{cron: "0 0 * * *"}]}'), ["push", "schedule"]);
   assert.deepEqual(triggersOf("true:\n  - Push\n  # - issues\n  - pull_request_target\njobs:\n  build:\n"), ["push", "pull_request_target"]);
   assert.deepEqual(triggersOf("on:\n  workflow_dispatch:\n    inputs:\n      tag:\n        required: true\n\n  schedule:\n    - cron: '0 0 * * *'\npermissions: {}\n"), ["workflow_dispatch", "schedule"]);

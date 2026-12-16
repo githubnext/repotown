@@ -1,5 +1,5 @@
 import { fail } from "../util.js";
-import { checksAllowMerge, failedStep, workflowCI } from "../actions.js";
+import { becameReady, checksAllowMerge, failedStep, workflowCI } from "../actions.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY, VALUE } from "../economy.js";
@@ -16,7 +16,7 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 
 const SCALE = 1000000, TRACE = 100;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
-const isTarget = e => e?.kind === "hall" || isWork(e) && e.state === "open";
+const isTarget = e => e?.kind === "hall" || isWork(e) && (e.state === "open" || e.state === "draft");
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
 const visiting = job => job.response && job.response.phase !== "preparing";
 const onSite = (ctx, id) => sessions(ctx, id).find(visiting) ?? assigned(ctx, id);
@@ -64,7 +64,7 @@ function fresh(host, step) {
   const elapsed = host.frame * step, now = 9 * HOUR + Math.floor(elapsed / SCALE);
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
-    roster: host.roster, actor: host.actor, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
+    roster: host.roster, actor: host.actor, editing: host.editing, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
     minds: new Map(), waiting: new Set(),
     canDelegate: game.features.agents && game.features.sessions, canChat: game.features.clover, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
@@ -91,6 +91,7 @@ function fresh(host, step) {
 
 function policy(ctx, p) {
   if (p.managed) return true;
+  if (ctx.model.byId.get(p.id)?.state === "draft") return false;
   for (const book of ctx.books.values()) if (book.enabled && book.rules.some(rule =>
     ["review", "repair"].includes(rule.action.id) && rule.targets.has(p.id) && !threshold(rule))) return true;
   return false;
@@ -103,21 +104,36 @@ function pendingChecks(ctx) {
 // denominator or threshold halfway through enrollment and make the result depend on row order.
 function checkBatch(ctx, preview = false) {
   const changes = new Map();
+  function startReady(p) {
+    p.ci = startBuild(ctx, null, { ...p.readyCI, trigger: "ready_for_review" });
+    delete p.readyCI;
+    changes.set(p.id, { checks: "pending" });
+  }
   for (const [id, item] of ctx.items) {
-    if (item.kind !== "pull" || item.tested || !policy(ctx, item)) continue;
+    if (item.kind !== "pull" || item.tested) continue;
+    // A workflow can check an imported draft without taking over its review policy.
+    const managed = policy(ctx, item);
+    if (!managed && !item.readyCI && !item.ci) continue;
     const e = ctx.model.byId.get(id);
     const p = preview ? structuredClone(item) : item;
     if (preview) ctx.items.set(id, p);
-    p.managed = true;
-    if (p.quality == null) produce(ctx, p, e);
+    p.managed = managed;
+    if (managed && p.quality == null) produce(ctx, p, e);
+    // Readiness is an extra check on this head, not a retry of its opening checks.
+    if (p.readyCI && !p.ci && !p.agentCI && (!e.checks || e.checks === "success")) {
+      startReady(p);
+      continue;
+    }
     const timed = p.ci ?? p.agentCI, suite = timed ?? ctx.ci;
     delete p.agentCI;
     if (p.ci) {
       if (ctx.now < p.ci.due) continue;
-      const failure = finishAttempt(ctx, p.ci, [p.key, p.head], p.files);
-      p.repair.ciSeconds += p.ci.seconds;
+      const key = p.ci.trigger ? [p.key, p.head, p.ci.trigger] : [p.key, p.head];
+      const failure = finishAttempt(ctx, p.ci, key, p.files);
+      if (p.repair) p.repair.ciSeconds += p.ci.seconds;
       p.ci = null;
       if (failure === "flake") {
+        delete p.readyCI;
         p.failedRun = suite;
         changes.set(id, { checks: "failure" });
         continue;
@@ -133,11 +149,16 @@ function checkBatch(ctx, preview = false) {
     } else p.failedCheck = failedStep(suite, p.files);
     // A supplied green run has already elapsed, but may reveal a modeled finding.
     const tests = !p.failedCheck && suite?.test;
-    if (tests) findDefects(ctx, p);
+    if (tests && managed) findDefects(ctx, p);
     const finding = tests && p.bugs.some(b => b.blocking && b.found === "test");
     if (timed && finding) ctx.stats.prFindingRuns++;
-    p.tested = true;
     const checks = p.failedCheck || finding ? "failure" : "success";
+    if (p.readyCI && checks === "success") {
+      startReady(p);
+      continue;
+    }
+    delete p.readyCI;
+    p.tested = managed;
     if (checks !== e.checks) changes.set(id, { checks });
   }
   return changes;
@@ -155,7 +176,7 @@ function projectChecks(view) {
   for (const [id, b] of view.books) view.books.set(id, { ...b, ...materialize(b.manifest, view.model) });
 }
 function approved(p, pull) {
-  return checksAllowMerge(pull) && !p.extra && !needsRepair(p, pull) && p.votes.length >= p.required;
+  return pull.state === "open" && checksAllowMerge(pull) && !p.extra && !needsRepair(p, pull) && p.votes.length >= p.required;
 }
 function unavailable(ctx, person, ready) {
   const id = person.id;
@@ -298,6 +319,7 @@ function restore(host, step, input) {
   }
   const trip = id => !!ctx.meeting?.room?.seats[id]?.trip;
   const validBuild = (ci, finished = false) => Number.isSafeInteger(ci?.due) && (finished ? ci.due <= ctx.now : ci.due >= ctx.now) &&
+    (ci.trigger === undefined || ci.trigger === "ready_for_review") &&
     (ci.attempt === 0 || ci.attempt === 1) &&
     typeof ci.build === "boolean" && typeof ci.test === "boolean" && (ci.test || !ci.flakePercent && !ci.attempt) &&
     Number.isInteger(ci.flakePercent) && ci.flakePercent >= 0 && ci.flakePercent <= 99 &&
@@ -315,9 +337,10 @@ function restore(host, step, input) {
         !Array.isArray(p.bugs) || p.bugs.some(b => !Object.hasOwn(ctx.ledger, b.type)) || !Array.isArray(p.regions) ||
         !Array.isArray(p.contributors) || !Array.isArray(p.reviewers) || !Array.isArray(p.votes) ||
         new Set(p.votes).size !== p.votes.length || p.votes.some(id => !p.reviewers.includes(id) || p.contributors.includes(id)) ||
-        p.ci && (!p.managed || p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
+        p.readyCI && (p.kind !== "pull" || typeof p.readyCI.build !== "boolean" || typeof p.readyCI.test !== "boolean" || p.tested) ||
+        p.ci && (!p.managed && p.ci.trigger !== "ready_for_review" || p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
         p.agentCI && (!p.managed || p.tested || p.agentCI.target != null || !validBuild(p.agentCI, true)) ||
-        p.failedRun && (!p.managed || p.tested || e.checks !== "failure" || !p.failedRun.test || p.failedRun.target != null ||
+        p.failedRun && (!p.managed && p.failedRun.trigger !== "ready_for_review" || p.tested || e.checks !== "failure" || !p.failedRun.test || p.failedRun.target != null ||
           !validBuild(p.failedRun, true))) fail("Stale saved playbook item");
     if (p.kind === "pull") {
       if (saved.version < 6 && p.quality != null) migrateDefects(ctx, p, e);
@@ -353,6 +376,8 @@ function restore(host, step, input) {
     }
     if (!people.has(job.owner) || !actors.has(job.owner) || !p || p.head !== job.head || key !== job.seat ||
         !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !validTaskPhase(job) ||
+        job.draft !== undefined && (job.draft !== true || !["code", "delegate"].includes(job.action)) ||
+        job.action === "ready" && ctx.model.byId.get(job.target).state !== "draft" ||
         !ctx.books.has(job.rule.split("/")[0]) ||
         !Array.isArray(job.key) || job.phase === "ci" && !job.ci ||
         job.ci && (job.ci.target != null || job.ci.attempt || !validBuild(job.ci, job.phase === "verify")) ||
@@ -565,6 +590,14 @@ export function createPlaybooks(host, saved) {
       p.priority = e.work?.priority ?? "maintenance";
       p.required = e.work?.requiredReviewers ?? ctx.config.requiredReviewers;
       if (p.ci && e.checks !== "pending") p.ci = null;
+      if (!host.history && becameReady(before, model, e)) {
+        const readyCI = workflowCI(model, "ready_for_review");
+        if (readyCI && e.checks !== "failure") {
+          p.readyCI = readyCI;
+          p.tested = false;
+        }
+      }
+      if (e.checks === "failure") delete p.readyCI;
       if (e.checks !== "failure") delete p.failedRun;
       if (e.checks === "success" && p.alert) {
         p.failedCheck = null;
@@ -599,6 +632,7 @@ export function createPlaybooks(host, saved) {
   }
   function reconcile(p) {
     const pull = ctx.model.byId.get(p.id);
+    if (pull.state === "draft") return waitFor(p, ctx.now, null);
     const ready = approved(p, pull);
     if (!ctx.jobs.has(seat("repair", p.id)))
       waitFor(p, ctx.now, p.ci || ready ? null : needsRepair(p, pull) ? "repair" : "review");
@@ -614,6 +648,11 @@ export function createPlaybooks(host, saved) {
     if (!p || p.head !== job.head || !ctx.held.has(owner)) return release(job, "Assignment expired", false);
     const reason = eligible(ctx, d, p, action);
     if (reason && reason !== "Waiting for a team briefing") return release(job, reason, false);
+    if (action === "ready") {
+      job.submitting = true;
+      const marked = host.markReady(target, owner);
+      return release(job, marked ? "Ready for review" : "Not a draft", marked);
+    }
     if (action === "chat") {
       const template = CHAT_TEMPLATES[job.template];
       if (!template.includes("{count}")) return release(job, template, true);
@@ -629,7 +668,7 @@ export function createPlaybooks(host, saved) {
     if (action === "investigate") {
       if (job.outcome !== "rerun") return release(job, job.outcome, true);
       const run = p.failedRun;
-      if (!run || run.attempt || !ctx.ci?.test) return release(job, "No eligible failed run", true);
+      if (!run || run.attempt || !run.test) return release(job, "No eligible failed run", true);
       release(job, "rerun", true);
       p.ci = { ...run, owner: null, attempt: 1, start: ctx.now, due: ctx.now + run.seconds };
       ctx.stats.retries++;
@@ -665,7 +704,7 @@ export function createPlaybooks(host, saved) {
       if (job.strategy) work.strategy = job.strategy;
       const checks = agent && job.ci ? (job.ciFailure ? "failure" : "success") : ctx.ci ? "pending" : null;
       const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan, job.changedLines,
-        agent ? copilotPullBody : "");
+        agent ? copilotPullBody : "", job.draft ? "draft" : "open");
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
       const pull = ctx.items.get(id);
@@ -675,7 +714,7 @@ export function createPlaybooks(host, saved) {
       if (job.ciFailure === "flake") pull.failedRun = job.ci;
       else if (job.ci) pull.agentCI = job.ci;
       if (checks === "pending") pull.ci = startBuild(ctx, owner);
-      release(job, `Submitted ${id}`, true);
+      release(job, `Submitted ${job.draft ? "draft " : ""}${id}`, true);
       return;
     }
     p.extra = job.lateConflict ?? 0;
@@ -1046,6 +1085,7 @@ export function createPlaybooks(host, saved) {
     const managed = p.kind === "pull" && policy(ctx, p);
     let reason = ctx.error;
     if (!reason && owners.length) reason = `Claimed by ${owners.join(", ")}`;
+    if (!reason && ctx.model.byId.get(id).state === "draft") reason = "Draft not ready for review";
     if (!reason && managed) reason = waiting(p);
     if (!reason && p.alert?.outcome) reason = `${p.alert.outcome} - checks still failing`;
     const files = ctx.jobs.get(seat(p.kind === "pull" ? "repair" : "code", id))?.files ?? p.files;
@@ -1061,7 +1101,7 @@ export function createPlaybooks(host, saved) {
   function repairs(truth = false) {
     if (!ctx) return [];
     const rows = [...ctx.outcomes.values()];
-    for (const p of ctx.items.values()) if (p.repair) rows.push(repairRow(ctx, p, "open", truth === true));
+    for (const p of ctx.items.values()) if (p.repair) rows.push(repairRow(ctx, p, ctx.model.byId.get(p.id).state, truth === true));
     return structuredClone(rows.map(row => ({ ...row, capacityMinutes: ctx.capacitySeconds / 60 })));
   }
   function waiting(p) {
@@ -1142,7 +1182,7 @@ export function createPlaybooks(host, saved) {
     get catalogVersion() { return catalogVersion; },
     get version() { return version; }, get settings() { return ctx?.config ?? host.game.simulation; },
   });
-  return { api, tick, observe, comment, holds: id => ctx?.held.has(id),
+  return { api, tick, observe, comment, get active() { return !!ctx; }, holds: id => ctx?.held.has(id),
     consequences: id => consequences(ctx?.items.get(id)),
     reliability: id => ctx?.outcomes.get(id)?.reliability,
     pushStatus() {
@@ -1157,6 +1197,7 @@ export function createPlaybooks(host, saved) {
     manages: id => !!ctx?.items.get(id)?.managed,
     permits(id, action) {
       const p = ctx?.items.get(id);
+      if (action === "merge" && p?.readyCI && ctx.model.byId.get(id).requireCI !== false) return false;
       return !p || !policy(ctx, p) || (action === "merge" && approved(p, ctx.model.byId.get(id)));
     },
   };

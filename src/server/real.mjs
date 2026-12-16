@@ -30,6 +30,7 @@ import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
+import { pullTriggers } from "../engine/source.js";
 import { bodyLinks, EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes, issueRef, pullLinks } from "../engine/related.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
 import { branchStatus, browseContents, cityCodeScanning, cityReleases, CODE_SCANNING_PATH, dispatchReader, RELEASES_PATH, runState, workDescription } from "../engine/github.js";
@@ -212,7 +213,8 @@ export const labelsIn = list => (Array.isArray(list) ? list : []).slice(0, 100).
 /**
  * The trigger names of a GitHub Actions workflow file's top-level on: key, lowercased, or null without one. Reads the
  * forms GitHub accepts: on: push, on: [push, pull_request], a block list of - names, and a block or flow mapping
- * whose keys are the events (their filters are ignored). "on" and YAML 1.1's true key both count.
+ * whose keys are the events. Only pull_request readiness affects the city's trigger names.
+ * "on" and YAML 1.1's true key both count.
  */
 export function triggersOf(yaml) {
   const lines = String(yaml ?? "").split(/\r?\n/).map(l => l.replace(/(^|\s)#.*$/, "").replace(/\s+$/, ""));
@@ -230,7 +232,10 @@ export function triggersOf(yaml) {
       if (c === "]" || c === "}") depth--;
       part += c;
     }
-    return out.map(p => unquote(p.split(":")[0]));
+    return out.flatMap(p => {
+      const name = unquote(p.split(":")[0]);
+      return name === "pull_request" && p.includes(":") ? pullTriggers({ lines: [p.trim().replace(/:\s*/, ": ")] }) : [name];
+    });
   };
   const rest = (KEY.exec(lines[at])[1] || "").trim();
   let names;
@@ -239,13 +244,20 @@ export function triggersOf(yaml) {
   else {
     names = [];
     let indent = -1;
-    for (const l of lines.slice(at + 1)) {
+    for (let i = at + 1; i < lines.length; i++) {
+      const l = lines[i];
       if (!l.trim()) continue;
       const n = l.length - l.trimStart().length;
       if (!n) break;
       if (indent < 0) indent = n;
       if (n !== indent) continue;
       const t = l.trim();
+      if (/^(?:pull_request|"pull_request"|'pull_request')\s*:(?:\s|$)/.test(t)) {
+        let end = i + 1;
+        while (end < lines.length && (!lines[end].trim() || lines[end].search(/\S/) > n)) end++;
+        names.push(...pullTriggers({ lines: lines.slice(i, end) }));
+        continue;
+      }
       names.push(unquote(t.startsWith("-") ? t.slice(1) : t.split(":")[0]));
     }
   }
