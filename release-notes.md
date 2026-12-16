@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.1.1
+
 **PR rework.** Managed PRs now use seeded, size- and quality-dependent
 findings and productive repair minutes. Review and repair require focus.
 Playbook saves upgrade from versions 4 and 5 to 6 on load. Existing findings keep
