@@ -628,12 +628,21 @@ Direct scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
 Mona takes about two seconds to walk
-out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
-attempt's current phase and next action, or who is working. In review lessons,
+out of Town Hall and gives you a challenge. She talks to you from a speech
+bubble beside her face (`public/mona.js`). It shows the attempt's current
+phase, and each next action or progress update is typed in as a chat
+message on the town clock. Tap the conversation to finish her sentence. The
+bubble stays above the town and inside any open dialog, such as the pull
+request inspector, so it remains usable while you navigate. Drag Mona by her
+face or the bubble header; she snaps to the nearest corner. Her face toggles
+the bubble, and after a quiet spell she collapses to just her face until she
+has something new to say. She starts top left on wide screens and bottom left
+on phones, clear of the top navigation. In review lessons,
 you approve Copilot's pull request using the visible criteria; Mona then
 merges it. In the other lessons Mona reviews and merges it herself.
-Select **Show instructions** or the level button for directions. Close the
-dialog with **Close** or `Esc`; it never performs the task. Choose an outlined
+Select **Show instructions** or the level button and Mona explains the step
+in more detail, including any review criteria. **Show less** returns to the
+short conversation; neither performs the task. Choose an outlined
 tile or press `B` to open the issue draft. Review or edit its description,
 choose **Copilot** under **Assignee**, then **File issue**. If you
 already filed it, select its plot and press `Enter` (`Return` on Mac) to
@@ -663,7 +672,7 @@ Nothing is sent to GitHub.
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
 actual changes. The lessons supply authored TownByte snapshots as the base
-and simulated pull request head. Use **Show review criteria** on Mona's card,
+and simulated pull request head. Use **Show review criteria** in Mona's bubble,
 then open the PR building or select the change from **PRs** and press `Enter`
 if needed. Try **Simulator** and inspect `main.tb` under **Files**. If the
 change meets the criteria, choose **Review changes**, **Approve**, then
@@ -689,8 +698,15 @@ live repositories and shared games do not earn progress.
 The version 1 campaign manifest in `src/engine/levels.contributes.json`
 lists `campaign.levels` contributions in display order. Each has a stable
 `id`, `point` and `level` payload. This is a standalone campaign catalog,
-not a HUD extension; only its `hud` template goes to the viewer, with the
-active goal as its label. Rebuild after editing the manifest.
+not a HUD extension; Mona's bubble belongs to the play page rather than the
+viewer. Rebuild after editing the manifest.
+Each step returned by `playLevel().action()` in `public/levels.js` may add
+`mona: { say, at }`. `say` is what Mona tells the player instead of the step's
+`hint`. `at` names the corner she moves to when the step starts: `top-left`,
+`top-right`, `bottom-left` or `bottom-right`. For example, she moves to the
+bottom left during review so the centered pull request inspector stays clear.
+She stays wherever the player drags her until a later step asks for a
+different corner. Phones keep her at the bottom.
 Each `level` has a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed

@@ -204,8 +204,8 @@
   main .ccity-bar .level { background:var(--_cc-bg) }
   main .ccity-bar .settings { padding:5px }
   main .ccity-bar .settings svg { display:block; margin:auto; width:20px; height:20px }
-  #menu a, #menu button, #mission button, footer button { color:inherit; font:inherit; font-weight:600; text-decoration:none; background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:8px; padding:8px 12px; cursor:pointer }
-  #menu a:hover, #menu button:hover, #mission button:hover, footer button:hover { border-color:var(--ui-accent,#3fb950) }
+  #menu a, #menu button, footer button { color:inherit; font:inherit; font-weight:600; text-decoration:none; background:transparent; border:1px solid var(--ui-line,#3d444d); border-radius:8px; padding:8px 12px; cursor:pointer }
+  #menu a:hover, #menu button:hover, footer button:hover { border-color:var(--ui-accent,#3fb950) }
   main[inert] { opacity:.55 }
   main[inert] :is(.ccity-hud,.ccity-foot,.ccity-info,.ccity-labels) { display:none }
   #menu.admission { position:fixed; inset:0; margin:auto; width:min(416px,calc(100vw - 72px)); max-height:calc(100dvh - 80px); overflow:auto; font-family:var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
@@ -247,12 +247,68 @@
   #world :is(button,a):hover, #world-form button { border-color:var(--ui-accent) }
   #world-form button { background:color-mix(in srgb,var(--ui-accent) 15%,var(--ui-bg)) }
   #world small { display:block; font-weight:400; margin-top:4px }
-  #mission { font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none }
-  #mission h2 { margin:4px 0; font:700 20px var(--display,system-ui,sans-serif) }
-  #mission #review-criteria:not([hidden]) { margin-top:12px; padding:10px 12px; border-left:3px solid var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 8%,var(--ui-bg)) }
-  #mission #review-criteria h3 { margin:0 0 4px; font-size:14px }
-  #mission #review-criteria ul { margin:0; padding-inline-start:20px }
-  #mission form { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px }
+  /* Mona's tutorial guide floats in the top layer, above the town and inside any open modal. */
+  #mona { position:fixed; inset:auto; box-sizing:border-box; max-width:calc(100vw - 20px); margin:0; padding:0; border:0; overflow:visible; background:none; color:var(--ui-hi,#f0f6fc);
+    font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none; text-align:left; text-transform:none; letter-spacing:normal; pointer-events:auto }
+  #mona:popover-open { display:flex; align-items:flex-start; gap:8px }
+  #mona[data-corner$=right] { flex-direction:row-reverse }
+  #mona[data-corner^=bottom] { align-items:flex-end }
+  #mona .mona-face { position:relative; flex:none; box-sizing:border-box; width:48px; height:48px; margin:0; padding:0; border:2px solid var(--ui-accent,#3fb950); border-radius:50%;
+    background:var(--ui-bg,#0d1117); box-shadow:0 4px 12px #01040966; cursor:grab; touch-action:none }
+  #mona .mona-face img { display:block; width:100%; height:100%; border-radius:50%; pointer-events:none }
+  #mona[data-state=collapsed] .mona-face:not(:hover) { animation:mona-hello 2.4s ease-out 1 }
+  #mona.mona-dragging, #mona.mona-dragging * { cursor:grabbing }
+  #mona .mona-bubble { position:relative; box-sizing:border-box; display:flex; flex-direction:column; width:min(320px,calc(100vw - 86px)); max-height:min(70dvh,560px);
+    border:1px solid var(--ui-line,#3d444d); border-radius:12px; background:var(--ui-bg,#0d1117); box-shadow:0 8px 24px #01040966;
+    transform-origin:top left; transition:opacity .2s ease-out,scale .2s ease-out,display .2s allow-discrete }
+  #mona[data-state=expanded] .mona-bubble { width:min(340px,calc(100vw - 86px)) }
+  #mona.complete .mona-bubble { border-color:var(--ui-accent,#3fb950) }
+  #mona[data-corner$=right] .mona-bubble { transform-origin:top right }
+  #mona[data-corner=bottom-left] .mona-bubble { transform-origin:bottom left }
+  #mona[data-corner=bottom-right] .mona-bubble { transform-origin:bottom right }
+  #mona[data-state=collapsed] .mona-bubble { display:none; opacity:0; scale:.6 }
+  @starting-style { #mona .mona-bubble { opacity:0; scale:.6 } }
+  /* The speech tail points at Mona from whichever side she sits on. */
+  #mona .mona-bubble::before { content:""; position:absolute; top:18px; left:-6px; width:10px; height:10px; background:inherit;
+    border:solid var(--ui-line,#3d444d); border-width:0 0 1px 1px; rotate:45deg }
+  #mona.complete .mona-bubble::before { border-color:var(--ui-accent,#3fb950) }
+  #mona[data-corner^=bottom] .mona-bubble::before { top:auto; bottom:18px }
+  #mona[data-corner$=right] .mona-bubble::before { left:auto; right:-6px; border-width:1px 1px 0 0 }
+  #mona .mona-head { display:flex; align-items:flex-start; gap:8px; padding:10px 8px 6px 12px; cursor:grab; touch-action:none; user-select:none }
+  #mona .mona-head > div { flex:1; min-width:0 }
+  #mona .mona-progress { display:block; color:var(--ui-fg,#9198a1); font:12px/1.5 var(--mono,monospace) }
+  #mona .mona-heading { margin:2px 0 0; color:inherit; font:700 16px/1.25 var(--display,system-ui,sans-serif) }
+  #mona .mona-hide { display:grid; place-items:center; flex:none; width:28px; height:28px; margin:0; padding:0; border:0; border-radius:6px; background:transparent; color:var(--ui-fg,#9198a1); cursor:pointer }
+  #mona .mona-hide svg { width:16px; height:16px; fill:currentColor }
+  #mona .mona-hide:hover { color:var(--ui-hi,#f0f6fc); background:color-mix(in srgb,var(--ui-hi,#f0f6fc) 8%,transparent) }
+  #mona .mona-log { display:flex; flex-direction:column; gap:6px; flex:1; min-height:0; margin:0; padding:0 12px; overflow:auto; overscroll-behavior:contain; list-style:none }
+  #mona .mona-log:empty { display:none }
+  #mona .mona-log:has(+ .mona-actions[hidden]) { padding-bottom:12px }
+  #mona:not([data-state=expanded]) .mona-log > :not(:nth-last-child(-n+2)) { display:none }
+  #mona .mona-msg { flex:none; margin:0; padding:8px 10px; border-radius:4px 12px 12px; background:color-mix(in srgb,var(--ui-hi,#f0f6fc) 6%,var(--ui-bg,#0d1117)); overflow-wrap:anywhere }
+  #mona .mona-msg:last-child { background:color-mix(in srgb,var(--ui-accent,#3fb950) 12%,var(--ui-bg,#0d1117)) }
+  #mona .mona-msg :is(p,strong,small,ul) { display:block; margin:0; color:inherit }
+  #mona .mona-msg * + * { margin-top:4px }
+  #mona .mona-msg ul { padding-inline-start:18px; list-style:disc }
+  #mona .mona-msg li { margin:2px 0 0 }
+  #mona .mona-criteria { border-left:3px solid var(--ui-accent,#3fb950) }
+  #mona .mona-note { padding:0 2px; background:none !important }
+  #mona .mona-note small { color:var(--ui-fg,#9198a1); font-size:12px }
+  #mona .mona-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+  #mona .mona-typing > div { display:none }
+  #mona .mona-typing::after { content:"•••"; color:var(--ui-fg,#9198a1); letter-spacing:3px; animation:mona-dots .9s ease-in-out infinite alternate }
+  #mona .mona-cursor::after { content:""; display:inline-block; width:2px; height:1em; margin-left:1px; vertical-align:-2px; background:var(--ui-accent,#3fb950); animation:mona-dots .6s steps(2) infinite }
+  #mona .mona-actions { display:flex; gap:8px; padding:8px 12px 12px }
+  #mona .mona-actions[hidden], #mona .mona-actions [hidden] { display:none }
+  #mona .mona-actions :is(button,a) { flex:1; display:flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:32px; margin:0; padding:5px 12px;
+    border:1px solid var(--ui-accent,#3fb950); border-radius:6px; background:color-mix(in srgb,var(--ui-accent,#3fb950) 12%,var(--ui-bg,#0d1117)); color:var(--ui-hi,#f0f6fc);
+    font:600 14px/1.25 var(--sans,system-ui,sans-serif); text-align:center; text-decoration:none; cursor:pointer }
+  #mona .mona-actions :is(button,a):hover { background:color-mix(in srgb,var(--ui-accent,#3fb950) 22%,var(--ui-bg,#0d1117)) }
+  #mona :is(button,a):focus-visible { outline:2px solid var(--ui-accent,#3fb950); outline-offset:2px }
+  @keyframes mona-dots { from { opacity:.25 } to { opacity:1 } }
+  @keyframes mona-hello { 0%,60%,100% { scale:1 } 70% { scale:1.12 } 80% { scale:.96 } }
+  @media (max-width:600px) { #mona .mona-face { width:44px; height:44px } }
+  @media (prefers-reduced-motion:reduce) { #mona, #mona * { transition:none !important; animation:none !important } }
   .confetti { position:fixed; left:50%; top:50%; width:8px; height:14px; background:var(--ui-accent); pointer-events:none }
   .confetti:nth-child(even) { background:var(--ui-hi); border-radius:50%; height:8px }
   main.campaign .ccity-legend, main.campaign .ccity-stats > :not(:has([data-pick="issues"],[data-pick="pulls"],[data-pick="deployments"])) { display:none }
@@ -419,18 +475,17 @@
   <h3>Previous towns</h3>
   <div id="previous" role="status"></div>
 </dialog>
-<dialog id="mission" aria-labelledby="mission-title">
-  <strong></strong>
-  <h2 id="mission-title"></h2>
-  <p></p>
-  <p id="directions"></p>
-  <section id="review-criteria" aria-labelledby="review-criteria-title" hidden>
-    <h3 id="review-criteria-title">Before you approve</h3>
-    <ul></ul>
+<aside id="mona" popover="manual" data-state="open" data-corner="top-left" aria-labelledby="mona-heading">
+  <button class="mona-face" type="button" aria-expanded="true" aria-controls="mona-bubble" title="Hide Mona's message"><img src="engine/assets/avatars/mona.jpg" alt="Mona" draggable="false"></button>
+  <section class="mona-bubble" id="mona-bubble">
+    <header class="mona-head">
+      <div><small class="mona-progress"></small><h2 class="mona-heading" id="mona-heading"></h2></div>
+      <button class="mona-hide" type="button" aria-label="Collapse to Mona" title="Collapse to Mona"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.75 7.25h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5Z"/></svg></button>
+    </header>
+    <ol class="mona-log" role="log" aria-live="polite" aria-label="Mona's messages"></ol>
+    <div class="mona-actions" hidden></div>
   </section>
-  <small>Simulation only. Nothing is sent to GitHub.</small>
-  <form method="dialog"><button>Close</button></form>
-</dialog>
+</aside>
 <dialog id="settings" aria-labelledby="settings-title">
   <header>
     <h2 id="settings-title">Settings</h2>
