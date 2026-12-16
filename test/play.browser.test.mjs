@@ -805,7 +805,7 @@ cityTest("guided levels can search with Clover without the SDK", async ({ evalua
     await town.viewer.ui.ready;
     document.querySelector(".clover-toggle").click();
     return document.querySelector(".clover-log").firstElementChild.textContent;
-  }), "<Clover> Hi!");
+  }), "Hi!");
   assert.equal(await evaluate(async ({ town, document }) => {
     await town.viewer.ui.ready;
     town.viewer.world.fileIssue({ title: "Build a poem generator" }, "You");
@@ -1038,7 +1038,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
     };
   });
   const mac = await evaluate(({ navigator }) => /mac|iphone|ipad|ipod/i.test(navigator.userAgentData?.platform || navigator.platform || ""));
-  assert.match(await command("help   "), new RegExp(`<Clover> .*octo/demo.*\\n.*Tab.*${mac ? "Return" : "Enter"}`));
+  assert.match(await command("help   "), new RegExp(`^.*octo/demo.*\\n.*Tab.*${mac ? "Return" : "Enter"}`));
   assert.deepEqual(await composer(), { focused: true, value: "" });
   const skills = (await command("skills")).split("\n");
   assert.ok(skills.includes("Built-in Copilot SDK commands: /review /plan"));
@@ -1155,7 +1155,7 @@ const citations = `[A game to play GitHub](${repo}) ([PR #41](${repo}/pull/41), 
   `[${issueTitle}](${repo}/issues/112#issuecomment-1) and [<b>play</b>](https://octo.github.io/demo/). ` +
   `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`;
 cityTest("Clover shortens GitHub citations without hiding item IDs or interpreting HTML", async ({ send, evaluate }) => {
-  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 220, height: 800, deviceScaleFactor: 1, mobile: false });
   const reply = await evaluate(async ({ document, frames2 }) => {
     document.querySelector(".clover-toggle").click();
     document.querySelector(".clover-line input").value = "Recent work?";
@@ -1165,18 +1165,27 @@ cityTest("Clover shortens GitHub citations without hiding item IDs or interpreti
     const row = log.lastElementChild;
     const links = [...row.querySelectorAll("a")];
     const title = links[3].querySelector("span"), id = links[3].querySelector("strong");
+    const alpha = element => {
+      const rgba = getComputedStyle(element).backgroundColor.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/);
+      return rgba ? Number(rgba[1]) : 1;
+    };
     return {
       text: row.textContent, urls: links.map(a => a.href), fullTitle: links[3].title,
       clipped: title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === "ellipsis",
       visible: id.textContent.trim() === "#112" && id.getBoundingClientRect().right <= log.getBoundingClientRect().right,
+      linkFits: links[3].getBoundingClientRect().width <= log.clientWidth,
+      opaque: [document.querySelector(".clover-console"), log, row].every(element => alpha(element) === 1),
+      avatar: row.querySelector(".clover-who img")?.getAttribute("src"),
+      sansFont: !/monospace/i.test(getComputedStyle(document.querySelector(".clover-console")).fontFamily),
       safe: !row.querySelector("b") && links.every(a => a.target === "_blank" && a.rel === "noopener noreferrer"),
     };
   });
   assert.deepEqual(reply, {
-    text: `<Clover> A game to play GitHub (PR #41, #36).\n${issueTitle} #112 and <b>play</b>. ` +
+    text: `A game to play GitHub (PR #41, #36).\n${issueTitle} #112 and <b>play</b>. ` +
       `[ignore](https://github.com.example.org/x) [also ignore](javascript:alert) ${repo}/issues/1`,
     urls: [repo, `${repo}/pull/41`, `${repo}/pull/36`, `${repo}/issues/112#issuecomment-1`, "https://octo.github.io/demo/", `${repo}/issues/1`],
-    fullTitle: issueTitle, clipped: true, visible: true, safe: true,
+    fullTitle: issueTitle, clipped: true, visible: true, linkFits: true, opaque: true, avatar: "engine/assets/avatars/clover.jpg",
+    sansFont: true, safe: true,
   });
 }, cloverReply(citations));
 
@@ -1189,21 +1198,23 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
     for (let i=0; i<60 && !log.querySelector("ol"); i++) await frames2();
     const reply = log.lastElementChild, prompt = reply.previousElementSibling;
     return {
-      prompt: prompt.textContent,
+      prompt: prompt.textContent, promptWho: prompt.querySelector(".clover-who").getAttribute("aria-label"),
       bullets: [...reply.querySelectorAll("ul > li")].map(li => li.textContent.trim()),
       steps: [...reply.querySelectorAll("ol > li")].map(li => li.textContent.trim()),
       start: reply.querySelector("ol").start,
       icons: [...reply.querySelectorAll("svg[role=img]:has(path)")].map(icon => icon.getAttribute("aria-label")),
       urls: [...reply.querySelectorAll("li a")].map(a => a.href),
+      bold: [...reply.querySelectorAll("li strong.clover-bold")].map(b => [b.textContent, getComputedStyle(b).fontWeight,
+        getComputedStyle(b).color === getComputedStyle(reply).color]),
       trailing: reply.lastChild.textContent,
     };
   });
   assert.deepEqual(result, {
-    prompt: "<You> - :smile: Any updates?",
-    bullets: ["Review #41", ":unknown: :constructor: **literal**"],
+    prompt: "- :smile: Any updates?", promptWho: "You",
+    bullets: ["Review #41", ":unknown: :constructor: literal"],
     steps: ["Check the build", `Read ${repo}/issues/2.`], start: 3,
     icons: ["smile", "git pull request", "check circle"],
-    urls: [`${repo}/pull/41`, `${repo}/issues/2`], trailing: "Done.",
+    urls: [`${repo}/pull/41`, `${repo}/issues/2`], bold: [["literal", "700", true]], trailing: "Done.",
   });
 }, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
   `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
@@ -1338,6 +1349,37 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
   }) };
 });
 
+cityTest("Clover saves approved extensions in the browser without a checkout", async ({ evaluate, navigate }) => {
+  const approve = () => evaluate(async ({ document, frames2, town }) => {
+    await town.viewer.planetariums.ready;
+    for (let i = 0; i < 60 && !document.querySelector(".clover-toggle"); i++) await frames2();
+    const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
+    document.querySelector(".clover-toggle").click();
+    chat.querySelector("input").value = "Triage";
+    chat.querySelector("form").requestSubmit();
+    for (let i = 0; i < 60 && card.hidden; i++) await frames2();
+    const hint = card.querySelector("small").textContent, button = card.querySelector("button");
+    button.click();
+    for (let i = 0; i < 60 && !card.hidden; i++) await frames2();
+    return [hint, card.hidden];
+  });
+  const installed = () => evaluate(({ town }) => town.viewer.ui.searches.filter(s => s.id === "cloverIssues").map(s => s.heading));
+  assert.deepEqual(await approve(), ["Saves in this browser for this town. No files are written.", true]);
+  assert.deepEqual(await installed(), ["Triage"]);
+  await navigate("?demo&cityTime&visit=browser");
+  await evaluate(({ town }) => town.viewer.planetariums.ready);
+  assert.deepEqual(await installed(), ["Triage"]);
+}, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "repotown-no-checkout-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  return { cwd, env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+    async send() {
+      return { summary: "Adds Triage.", contributes: [{ id: "cloverIssues", point: "picker.views",
+        view: { heading: "Triage", filter: { kind: "issue" } } }] };
+    }, async close() {},
+  }) };
+});
+
 cityTest("Clover authors, reloads and repairs a dashboard through player approval", async ({ evaluate, navigate }) => {
   const config = { data: { name: "octo/demo", host: false,
     pulls: Array.from({ length: 8 }, (_, i) => ({ id: `pull-${i}`, title: `Pull ${i}`, state: i < 4 ? "open" : "merged" })),
@@ -1469,7 +1511,8 @@ cityTest("Clover grows to the available height and scrolls only the transcript",
     toggle.click();
     const transient = log.clientHeight <= innerHeight * 0.3;
     toggle.click();
-    const fits = () => log.getBoundingClientRect().top === 8 && form.getBoundingClientRect().bottom === innerHeight - 8 &&
+    const fits = () => chat.getBoundingClientRect().top === 8 && chat.getBoundingClientRect().bottom === innerHeight - 8 &&
+      chat.getBoundingClientRect().bottom - form.getBoundingClientRect().bottom <= 8 &&
       log.scrollHeight > log.clientHeight && chat.scrollHeight <= chat.clientHeight + 1;
     const withPlan = fits() && !card.hidden;
     const before = log.clientHeight;

@@ -3,7 +3,7 @@ import dashboardSchema from "../engine/ui/dashboard.schema.json" with { type: "j
 
 export const extensionSkillName = point => `extension-${point.replaceAll(".", "-")}`;
 
-const recipes = {
+export const recipes = {
   "hud.widgets": 'Use a live binding, never a sample count. Example: {"id":"inbox","point":"hud.widgets","widget":{"type":"text","value":{"template":"Inbox: {openIssues}"}}}. A trend uses a counter with value.field and trend.samples.',
   dashboards: 'Use TownSignal, not Grafana. A stat selects one numeric value; tables use options.columns to select displayed columns. Example: {"id":"triage","point":"dashboards","view":{"apiVersion":"repotown.dev/v1alpha2","title":"Triage","panels":[{"id":"open","title":"Open PRs","type":"stat","targets":[{"refId":"A","rawSql":"SELECT COUNT(*) AS value FROM pulls WHERE state = \'open\'"}]}]}}. For backlog over time, load extension-metrics too and pair a scalar sampled metric with a timeseries. Query SELECT time, value FROM observations WHERE metric = \'clover.planetarium:METRIC-ID\' AND time >= :range_start AND time <= :range_end ORDER BY time; use the approved extension ID when revising. Set duration to a bounded simulation window such as 5m.',
   metrics: "Use a scalar aggregate query, interval in simulation seconds and bounded capacity. Pair historical dashboards with metrics; read observations by namespaced metric, time and value, bounded by :range_start and :range_end. Never invent historical samples.",

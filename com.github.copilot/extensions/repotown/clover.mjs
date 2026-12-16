@@ -1,38 +1,73 @@
 import { randomUUID } from "node:crypto";
 import { canvasCloverSystemPrompt } from "../../../src/server/clover-prompts.mjs";
+import { extensionReviewPrompt, validateProposal } from "../../../src/server/clover-proposal.mjs";
+
+const PROPOSAL = /```repotown-extension[^\n]*\n([\s\S]*?)```/g;
+const RETRIES = 2;
 
 export function appClover(session, promptContributions = []) {
     const history = [];
     const systemPrompt = canvasCloverSystemPrompt(promptContributions);
+    async function sample(system, messages) {
+        const id = randomUUID();
+        const response = await session.rpc.mcp.executeSampling({
+            serverName: "repotown",
+            requestId: id,
+            mcpRequestId: id,
+            request: { systemPrompt: system, messages, maxTokens: 16_384 },
+        });
+        if (response.action !== "success") throw new Error("Copilot did not complete Clover's inference.");
+        const content = response.result?.content;
+        return (Array.isArray(content) ? content : [content])
+            .filter(part => part?.type === "text" && typeof part.text === "string")
+            .map(part => part.text).join("\n").trim();
+    }
+    const text = value => ({ type: "text", text: value });
     return {
-        async send(prompt, town) {
-            const id = randomUUID();
-            const message = {
-                role: "user",
-                content: { type: "text", text: JSON.stringify({ question: prompt, town }) },
-            };
-            const response = await session.rpc.mcp.executeSampling({
-                serverName: "repotown",
-                requestId: id,
-                mcpRequestId: id,
-                request: {
-                    systemPrompt,
-                    messages: [...history, message],
-                    maxTokens: 16_384,
-                },
-            });
-            if (response.action !== "success") throw new Error("Copilot did not complete Clover's inference.");
-            const content = response.result?.content;
-            const answer = (Array.isArray(content) ? content : [content])
-                .filter(part => part?.type === "text" && typeof part.text === "string")
-                .map(part => part.text).join("\n").trim();
-            if (!answer) throw new Error("Copilot returned no Clover reply.");
+        async send(prompt, town, queryUi) {
+            const ui = queryUi && await queryUi({ customOnly: true, limit: 1 });
+            const context = ui && !ui.error ? { points: ui.points, approved: ui.approved ?? null } : undefined;
+            const messages = [...history, { role: "user", content: text(JSON.stringify({ question: prompt, town, ui: context })) }];
+            let answer, contributes, warnings = [];
+            for (let attempt = 0; ; attempt++) {
+                const reply = await sample(systemPrompt, messages);
+                const blocks = [...reply.matchAll(PROPOSAL)];
+                answer = reply.replace(PROPOSAL, "").trim();
+                if (!blocks.length) { contributes = undefined; break; }
+                let error;
+                try {
+                    if (!context) throw new Error("This chat cannot read the installed Planetarium. Do not propose an extension.");
+                    if (blocks.length > 1) throw new Error("Send exactly one repotown-extension block.");
+                    const proposal = JSON.parse(blocks[0][1]);
+                    if (!Array.isArray(proposal?.contributes)) throw new Error('Expected {"contributes":[...]}.');
+                    warnings = await validateProposal(proposal.contributes);
+                    contributes = proposal.contributes;
+                } catch (cause) { error = cause instanceof Error ? cause.message : String(cause); }
+                if (!error) break;
+                if (attempt === RETRIES) {
+                    contributes = undefined;
+                    answer = `${answer ? `${answer}\n` : ""}I could not produce a valid extension: ${error}`;
+                    break;
+                }
+                messages.push(
+                    { role: "assistant", content: text(reply) },
+                    { role: "user", content: text(`The repotown-extension block failed validation: ${error}\nCorrect it and reply again with the complete contributes array.`) },
+                );
+            }
+            if (warnings.length) answer = `${answer ? `${answer}\n` : ""}${warnings.map(warning => `- ${warning}`).join("\n")}`;
+            if (!answer && !contributes) throw new Error("Copilot returned no Clover reply.");
             history.push(
-                { role: "user", content: { type: "text", text: prompt } },
-                { role: "assistant", content: { type: "text", text: answer } },
+                { role: "user", content: text(prompt) },
+                { role: "assistant", content: text(answer || "Proposed a Planetarium extension.") },
             );
             if (history.length > 8) history.splice(0, 2);
-            return { answer };
+            if (!contributes) return { answer };
+            // An independent, history-free call summarizes the proposal for the player.
+            const summary = await sample(extensionReviewPrompt(ui.projection), [
+                { role: "user", content: text(JSON.stringify({ installed: ui.approved?.contributes ?? [], proposed: contributes })) },
+            ]);
+            if (!summary) throw new Error("Copilot returned no extension review.");
+            return { answer, contributes, summary };
         },
         async close() { history.length = 0; },
     };

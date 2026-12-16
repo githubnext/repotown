@@ -2578,7 +2578,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   function showTooltip(id, point, target = canvas) {
     const e = id && model.byId.get(id);
-    if (!e) { hideTooltip(); return; }
+    if (!e || !target.isConnected) { hideTooltip(); return; }
     if (tooltipTarget !== target) tooltipTarget?.removeAttribute("aria-describedby");
     tooltipTarget = target; tooltipPoint = point; target.setAttribute("aria-describedby", tooltip.id);
     tooltipItem = id;
@@ -2599,7 +2599,7 @@ function view(container, input, options = {}, surface = {}) {
     const openHint = inspect ? (selected === e.id ? "O" : "Select then O") : `${MOD}-click`;
     tooltipContent.replaceChildren(h("p", {}, kind), h("strong", {}, e.kind === "hall" ? model.name : e.kind === "person" ? who(e.avatar) : e.label),
       h("div", { class: "ccity-economy" }, economyMetrics(e)), fieldList(fields),
-      h("small", { class: "ccity-tip-gh" }, `${hint}-click${list.contains(target) ? ` or ${detailsKey}` : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
+      h("small", { class: "ccity-tip-gh" }, point.hint ?? `${hint}-click${list.contains(target) ? ` or ${detailsKey}` : ""} for details${gh ? ` \u00B7 ${openHint} \u2197 ${short(where, 48)}` : ""}`));
     const site = previewSites && target === canvas && gh?.site ? URL.parse(gh.url) : null;
     const previewUrl = site?.protocol === "https:" ? site.href : "";
     // Keep the live frame attached while the pointer moves over the same site.
@@ -2614,10 +2614,12 @@ function view(container, input, options = {}, surface = {}) {
       }
     } else if (tooltipPreview) tooltipPreview.title = `${e.label} site preview`;
     tooltip.hidden = false;
+    tooltip.classList.toggle("ccity-tip-float", !!point.above);
     const rect = map.getBoundingClientRect(), sx = map.clientWidth / (rect.width || 1), sy = map.clientHeight / (rect.height || 1);
     const x = (point.x - rect.left) * sx, y = (point.y - rect.top) * sy;
-    tooltip.style.left = `${clamp(x + 16, 10, Math.max(10, map.clientWidth - tooltip.offsetWidth - 10))}px`;
-    tooltip.style.top = `${clamp(y + 16, 10, Math.max(10, map.clientHeight - tooltip.offsetHeight - 10))}px`;
+    // Overlays such as the chat log sit at the bottom of the map, so their tooltips open above the target.
+    tooltip.style.left = `${clamp(point.above ? x : x + 16, 10, Math.max(10, map.clientWidth - tooltip.offsetWidth - 10))}px`;
+    tooltip.style.top = `${clamp(point.above ? y - tooltip.offsetHeight - 8 : y + 16, 10, Math.max(10, map.clientHeight - tooltip.offsetHeight - 10))}px`;
   }
   // Items lead to their deployed site or the closest GitHub page (see linkOf). A synthetic city (host: false)
   // has no GitHub pages, so each item leads to a page that says it is fictional and where a real one would go.
@@ -3776,7 +3778,19 @@ function view(container, input, options = {}, surface = {}) {
     /** Performs a Clover command action by id (selects, lists, visits an island or toggles the map); returns it or null. */
     guide,
     inspectPull,
-    /** Inspect without opening an editor or following an external link. */
+    /**
+     * Shows the building tooltip for a reference (an id or GitHub reference) above target, an element outside the map
+     * such as a chat link; hint replaces the click hint. Returns whether an item matched.
+     */
+    showTooltip(ref, target, hint) {
+      const item = resolveRef(model, ref);
+      if (!item || !target) return false;
+      const r = target.getBoundingClientRect();
+      showTooltip(item.id, { x: r.left, y: r.top, above: true, hint }, target);
+      return true;
+    },
+    /** Hides the tooltip if target is the element showing it. */
+    hideTooltip(target) { if (tooltipTarget === target) hideTooltip(); },
     inspect(ref) {
       const item = resolveRef(model, ref);
       if (!item) return false;

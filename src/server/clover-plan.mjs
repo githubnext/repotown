@@ -1,9 +1,8 @@
 import { createInterface } from "node:readline";
 import { defineSessionPrompt, SESSION_PROMPT_LIMIT } from "../engine/workflow.js";
-import { points, validate } from "../engine/ui/manifest.js";
+import { points } from "../engine/ui/manifest.js";
 import { DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION } from "../engine/ui/dashboard.js";
-import hud from "../engine/ui/hud.json" with { type: "json" };
-import { validateDashboards } from "./dashboard-validation.mjs";
+import { validateProposal } from "./clover-proposal.mjs";
 
 // Private stdio MCP server. Only the player can accept a proposal.
 const plan = {
@@ -34,30 +33,6 @@ const extension = {
   } },
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
-
-const pickers = hud.contributes.filter(c => c.point === "picker.views");
-const picks = new Set(pickers.map(c => `pick.${c.id}`));
-
-async function validateProposal(contributes) {
-  const { manifest, dashboards, metrics } = validate({ version: 1, id: "clover.planetarium", contributes }, picks);
-  await validateDashboards(manifest.id, dashboards, metrics);
-  const warnings = [];
-  const names = new Map();
-  function register(id, view, path = "") {
-    for (const label of [view.heading, ...view.aliases ?? []]) {
-      const name = label.trim().toLowerCase();
-      const previous = names.get(name);
-      if (path && previous && previous !== id)
-        warnings.push(`${path}: "${label}" also names picker ${previous}. Use a distinct heading or alias.`);
-      names.set(name, id);
-    }
-  }
-  for (const { id, view } of pickers) register(id, view);
-  for (const [index, entry] of manifest.contributes.entries()) {
-    if (entry.point === "picker.views") register(entry.id, entry.view, `extension.contributes[${index}].view`);
-  }
-  return warnings;
-}
 
 async function respond({ method, params, id }) {
   if (id == null) return;

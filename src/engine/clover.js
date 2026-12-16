@@ -1,5 +1,5 @@
 import { appleKeyboard, elements, keyLabel } from "./dom.js";
-import { AVATARS, residentName } from "./catalog.js";
+import { AVATARS, AVATAR_FILES, residentName } from "./catalog.js";
 import { weatherTypes } from "./playbooks/on-call.js";
 import { imageParts, imagePreview } from "./ui/images.js";
 import { query, trackClover } from "./debug.js";
@@ -50,7 +50,8 @@ function describeLesson(city, command, argument) {
 const githubUrl = /https:\/\/(?:github\.com|[\w-]+\.github\.io)\/[^\s<>()]*/gi;
 const shorthand = /(?<=^|[\s([{,:<])(?:(?:[a-z0-9-]{1,39}\/(?!\.{1,2}#)[a-z0-9_.-]{1,100})?#|GH-)[1-9]\d{0,14}\b/i;
 const plainToken = new RegExp(`${githubUrl.source}|\`[^\`]*\`|(?<ref>${shorthand.source})`, "gi");
-const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|:(?<icon>[a-z][a-z0-9-]*):|${plainToken.source}`, "gi");
+const bold = String.raw`\*\*(?<bold>[^\s*](?:[^*]|\*(?!\*))*?(?<=[^\s*]))\*\*`;
+const cloverToken = new RegExp(String.raw`\[([^[\]]+)\]\((${githubUrl.source})\)|:(?<icon>[a-z][a-z0-9-]*):|${bold}|${plainToken.source}`, "gi");
 
 function reference(label, href) {
   const number = /^https:\/\/github\.com\//i.test(href) ? parseRef(href).number : 0;
@@ -64,11 +65,12 @@ function inline(text, format) {
   let offset = 0;
   for (const match of text.matchAll(format ? cloverToken : plainToken)) {
     const [source, label, href] = match;
-    const { icon: code, ref } = match.groups;
+    const { icon: code, ref, bold: strong } = match.groups;
     if (source.startsWith("`")) continue;
     if (offset < match.index) parts.push(text.slice(offset, match.index));
     offset = match.index + source.length;
-    if (href) parts.push(label.trim() ? reference(label.trim(), href) : { href });
+    if (strong) parts.push({ bold: inline(strong, true) });
+    else if (href) parts.push(label.trim() ? reference(label.trim(), href) : { href });
     else if (code) {
       const icon = code === "smile" ? "smiley" : code;
       parts.push(Object.hasOwn(OCTICONS, icon) ? { icon, label: code.replaceAll("-", " ") } : source);
@@ -114,7 +116,7 @@ export async function cloverConsole(viewer, key, footer) {
   const commandHelp = "/clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
-      ? `${catalog.chatOnly ? "Ask me about this simulated town. Try “Which PRs need review?”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
+      ? `${catalog.chatOnly ? "Ask me about this simulated town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
       : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · ${commandHelp}`],
     ["/controls", controls(win)],
     ["/skills", [
@@ -135,6 +137,7 @@ export async function cloverConsole(viewer, key, footer) {
     return `Residents (${names.length}): ${names.join(", ") || "none"}`;
   } });
   const clearChat = () => {
+    hideTip();
     chatId = undefined;
     history.length = 0;
     log.replaceChildren();
@@ -189,17 +192,26 @@ export async function cloverConsole(viewer, key, footer) {
   const history = [];
   let chatId, cursor, draft, matches = [], completion = -1, busy = false;
   let menuItems = [], active = 0, menuDismissed = false;
-  let selectedSearch;
+  let selectedSearch, tipTarget;
   const messages = new WeakMap();
+  const hideTip = () => { if (tipTarget) viewer.hideTooltip(tipTarget); tipTarget = null; };
+  // In-town references reuse the building tooltip; the item's label stays the accessible description.
+  function tip(el, ref, hint) {
+    const show = () => { if (viewer.showTooltip(ref, el, hint)) tipTarget = el; };
+    for (const type of ["mouseenter", "focus"]) el.addEventListener(type, show);
+    for (const type of ["mouseleave", "blur"]) el.addEventListener(type, () => { if (tipTarget === el) hideTip(); });
+    return el;
+  }
 
   function renderPart(part) {
     if (typeof part === "string") return part;
+    if (part.bold) return h("strong", { class: "clover-bold" }, part.bold.map(renderPart));
     if (part.ref) {
       const ref = part.ref.replace(/^GH-(?=\d+$)/i, "#");
       const item = resolveRef(viewer.model, ref);
       if (item?.kind === "issue" || item?.kind === "pull") {
-        return h("button", { type: "button", class: "clover-ref", title: item.label,
-          onclick: () => viewer.guide(`entity:${item.id}`) }, part.ref);
+        return tip(h("button", { type: "button", class: "clover-ref", "aria-description": item.label,
+          onclick: () => { collapse(); viewer.guide(`entity:${item.id}`); } }, part.ref), item.id, "Click to show in town");
       }
       const { repo, number } = parseRef(ref);
       const target = repo || (viewer.model.host === "https://github.com" && viewer.model.repo);
@@ -211,12 +223,18 @@ export async function cloverConsole(viewer, key, footer) {
     if (part.icon) return octiconSvg(host.ownerDocument, OCTICONS[part.icon], "currentColor", part.label);
     const { href, label, title, id } = part;
     const attrs = { href, target: "_blank", rel: "noopener noreferrer" };
-    if (!label) return h("a", attrs, href);
-    return h("a", { ...attrs, class: "clover-ref", title: label },
+    const item = /^https:\/\/github\.com\//i.test(href) ? resolveRef(viewer.model, href) : null;
+    const link = !label ? h("a", attrs, href) : h("a", { ...attrs, class: "clover-ref", ...item ? { "aria-description": label } : { title: label } },
       title && h("span", {}, title), id && h("strong", {}, title ? ` ${id}` : id));
+    return item ? tip(link, item.id, "Click to open on GitHub \u2197") : link;
   }
-  function message(who, text, transient = true) {
-    const row = h("div", {}, h("strong", {}, `<${who}> `));
+  function bubble(who, avatar) {
+    const file = who === "Clover" ? "assets/avatars/clover.jpg" : AVATAR_FILES[avatar];
+    const face = file ? h("img", { alt: "", src: `engine/${file}` }) : icon(who === "You" ? "person" : "agent");
+    return h("span", { class: "clover-who", role: "img", "aria-label": who, title: who }, face);
+  }
+  function message(who, text, transient = true, avatar) {
+    const row = h("div", {}, bubble(who, avatar));
     let list;
     for (const [i, line] of parseCloverMessage(text, who === "Clover").entries()) {
       const { list: tag, start, parts } = line;
@@ -280,7 +298,7 @@ export async function cloverConsole(viewer, key, footer) {
   viewer.world.on("playbook:completed", ({ action, owner, result }) => {
     if (action !== "chat") return;
     const person = viewer.model.byId.get(owner);
-    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result);
+    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result, true, person?.avatar);
     if (result.startsWith("/") && !runLocal(result, PLAYER)) message("Clover", "That command is unavailable to NPCs.");
   });
   function replaceDraft(value) {
@@ -366,13 +384,17 @@ export async function cloverConsole(viewer, key, footer) {
     log.scrollTop = log.scrollHeight;
     input.focus();
   }
-  function hide() {
+  function collapse() {
+    hideTip();
     form.hidden = true;
     log.inert = true;
-    input.value = "";
     closeMenu();
     canvas()?.focus({ preventScroll: true });
     log.scrollTop = log.scrollHeight;
+  }
+  function hide() {
+    input.value = "";
+    collapse();
   }
   const { planetariums } = viewer;
   let tileId = "clover.planetarium";
@@ -420,7 +442,8 @@ export async function cloverConsole(viewer, key, footer) {
     const error = h("div", { role: "alert" });
     const create = h("button", { type: "button", disabled: !manifest && !viewer.createSession }, manifest ? `${action} extension` : "Create session");
     const dismiss = h("button", { type: "button" }, "Dismiss");
-    const hint = manifest ? `Writes ${manifest.id}.json under .repotown/extensions/ in the local ${catalog.repo} checkout. No commit or push.`
+    const hint = manifest ? planetariums.browser ? "Saves in this browser for this town. No files are written."
+      : `Writes ${manifest.id}.json under .repotown/extensions/ in the local ${catalog.repo} checkout. No commit or push.`
       : !viewer.createSession ? "Agent sessions aren’t available in this town."
       : viewer.live ? "Review before starting a cloud task. Uses credits." : "Simulated R&D lab · No GitHub changes";
     function clear() {

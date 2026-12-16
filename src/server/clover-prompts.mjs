@@ -3,6 +3,7 @@ import { lstat, open } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isObject } from "../engine/util.js";
 import builtinManifest from "./clover.contributes.json" with { type: "json" };
+import { recipes } from "./clover-extension-skills.mjs";
 
 /** @typedef {{ id: string, target: "shared" | "canvas" | "standalone", text: string }} PromptContribution */
 
@@ -123,7 +124,10 @@ ${matching.map(({ id, text }) => JSON.stringify({ id, text })).join("\n")}`;
 /** @param {readonly PromptContribution[]} [contributions] */
 export function canvasCloverSystemPrompt(contributions = []) {
   return appendProjectGuidance(`${identity}
-${builtinPrompt("canvas")}`, "canvas", contributions);
+${builtinPrompt("canvas")}
+
+Contribution recipes by point:
+${Object.entries(recipes).map(([point, recipe]) => `${point}: ${recipe}`).join("\n")}`, "canvas", contributions);
 }
 
 /**

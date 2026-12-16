@@ -98,7 +98,10 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
     return Promise.all(tasks);
   }
   async function restore() {
-    const tiles = files ? (await files({ extensions: "load", scope: key })).tiles : await storage(db => db.get(key));
+    const loaded = files && await files({ extensions: "load", scope: key });
+    // A server without a checkout leaves approved Planetariums to browser storage.
+    if (loaded?.browser) files = null;
+    const tiles = files ? loaded.tiles : await storage(db => db.get(key));
     if (!tiles || !active()) return;
     if (!Array.isArray(tiles)) throw new TypeError("Invalid saved Planetariums");
     for (const tile of tiles) {
@@ -146,6 +149,7 @@ export function createPlanetariums(world, ui, refresh, scope, files) {
   ready.catch(error => console.warn("RepoTown Planetarium:", error.message));
   return {
     sync, save, edit: null,
+    get browser() { return !files; },
     destroy() { destroyed = true; },
     manifest: id => installed.get(id)?.manifest,
     ready,
