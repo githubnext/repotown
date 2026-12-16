@@ -1,6 +1,6 @@
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createCanvas, joinSession } from "@microsoft/copilot-sdk/extension";
-import { build } from "../../../scripts/build.mjs";
 import { startPreview } from "../../../src/runtime/serve.mjs";
 import { createCanvasBridge } from "./bridge.mjs";
 import { appClover } from "./clover.mjs";
@@ -13,9 +13,13 @@ const diagnosticViews = new Set();
 function log(message) {
     console.error(`[RepoTown canvas +${Math.round(performance.now() - startedAt)}ms] ${message}`);
 }
-log("building preview");
-build();
-log("build complete; starting loopback preview");
+// Source checkouts build live. The packaged plugin ships the stamped, read-only game.
+if (existsSync(new URL("../../../scripts/build.mjs", import.meta.url))) {
+    log("building preview");
+    const { build } = await import("../../../scripts/build.mjs");
+    build();
+}
+log("starting loopback preview");
 const bridge = createCanvasBridge({ log: (message, view) => {
     if (view ? diagnosticViews.has(view) : diagnosticViews.size) log(message);
 } });

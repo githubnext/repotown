@@ -138,6 +138,27 @@ If the canvas stays blank after an extension reload, close its tab and ask
 Copilot to open it again. See the [contributor guide](CONTRIBUTING.md#play-github)
 for startup diagnostics.
 
+### Install a prebuilt plugin
+
+To use a specific version without a checkout, choose a [release](https://github.com/githubnext/repotown/releases)
+that includes `repotown-copilot-plugin-<tag>.tar.gz`. Download that archive
+and `SHA256SUMS` into the same directory. Verify the archive before extracting
+it. Replace `vX.Y.Z` with the release tag:
+
+```sh
+tag=vX.Y.Z
+archive="repotown-copilot-plugin-$tag.tar.gz"
+grep -F "  $archive" SHA256SUMS | shasum -a 256 -c - &&
+  mkdir repotown-plugin &&
+  tar -xzf "$archive" -C repotown-plugin &&
+  copilot plugin marketplace add "$PWD/repotown-plugin" &&
+  copilot plugin install repotown@repotown
+```
+
+Use this **instead of** the GitHub marketplace above. Keep the extracted
+directory in place: Copilot loads the plugin directly from it. Start a new
+session in the app and ask Copilot to open the RepoTown canvas.
+
 ## Credits
 
 RepoTown started from the MIT-licensed City engine in

@@ -7,6 +7,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "package": "npm run build && node .github/scripts/runtime-bundle.mjs",
     "scan": "node scripts/scan-town.mjs",
     "replay": "node scripts/replay.mjs",
     "workflows:compile": "gh aw compile --no-check-update",

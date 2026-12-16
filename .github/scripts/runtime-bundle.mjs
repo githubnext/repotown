@@ -9,6 +9,11 @@ import { checkRuntimeJSON, RUNTIME_FILES } from "../../scripts/runtime-files.mjs
 
 export { RUNTIME_FILES };
 export const MANIFEST = "manifest.json";
+const PLUGIN_FILES = [
+  "plugin.json", ".github/plugin/marketplace.json",
+  ...["extension.json", "extension.mjs", "bridge.mjs", "clover.mjs", "repotown.png"]
+    .map(name => `com.github.copilot/extensions/repotown/${name}`),
+].map(path => [path, fileURLToPath(new URL(`../../${path}`, import.meta.url))]);
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 
@@ -43,12 +48,18 @@ export function tar(entries, mtime = 0) {
   return Buffer.concat(parts);
 }
 
-export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
+function buildBundle(name, tag, sources, mtime) {
   if (!RELEASE_TAG.test(tag)) throw new Error(`Expected a vMAJOR.MINOR.PATCH tag, got "${tag}"`);
   checkRuntimeJSON();
-  const files = RUNTIME_FILES.map(([path, source]) => {
+  const files = sources.map(([path, source]) => {
     let data = readFileSync(source);
     if (path === "public/engine/city.js") data = Buffer.from(stampRuntime(data.toString(), tag));
+    if (path === "plugin.json" || path === ".github/plugin/marketplace.json") {
+      const metadata = JSON.parse(data.toString());
+      const plugin = path === "plugin.json" ? metadata : metadata.plugins.find(entry => entry.name === "repotown");
+      plugin.version = tag.slice(1);
+      data = Buffer.from(JSON.stringify(metadata, null, 2) + "\n");
+    }
     if (path === "package.json") {
       // The release is prebuilt: omit development dependencies and lifecycle hooks.
       const { name, type, engines, scripts: { start, serve, diagnose, statebyte } } = JSON.parse(data.toString());
@@ -57,7 +68,7 @@ export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
     return [path, data];
   });
   const manifest = {
-    name: "repotown-runtime",
+    name,
     version: tag.slice(1),
     tag,
     files: files.map(([path, data]) => ({ path, size: data.length, sha256: sha256(data) })),
@@ -65,18 +76,28 @@ export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
   const entries = [...files, [MANIFEST, Buffer.from(JSON.stringify(manifest, null, 2) + "\n")]];
   const archive = gzipSync(tar(entries, mtime), { level: 9 });
   archive[9] = 3; // gzip OS byte: zlib writes a platform-specific value; pin Unix for reproducibility.
-  const name = `repotown-runtime-${tag}.tar.gz`;
-  return { name, archive, manifest, checksums: `${sha256(archive)}  ${name}\n` };
+  const filename = `${name}-${tag}.tar.gz`;
+  return { name: filename, archive, manifest, checksums: `${sha256(archive)}  ${filename}\n` };
+}
+
+export function buildRuntimeBundle(tag, { mtime = 0 } = {}) {
+  return buildBundle("repotown-runtime", tag, RUNTIME_FILES, mtime);
+}
+
+export function buildPluginBundle(tag, { mtime = 0 } = {}) {
+  return buildBundle("repotown-copilot-plugin", tag, [...RUNTIME_FILES, ...PLUGIN_FILES], mtime);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [tag, out = "dist"] = process.argv.slice(2);
   const mtime = Number(process.env.SOURCE_DATE_EPOCH ?? 0);
   if (!Number.isSafeInteger(mtime) || mtime < 0) throw new Error("SOURCE_DATE_EPOCH must be a non-negative integer");
-  const bundle = buildRuntimeBundle(tag, { mtime });
+  const bundles = [buildRuntimeBundle(tag, { mtime }), buildPluginBundle(tag, { mtime })];
   mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, bundle.name), bundle.archive);
-  writeFileSync(join(out, "SHA256SUMS"), bundle.checksums);
-  console.log(join(out, bundle.name));
+  for (const bundle of bundles) {
+    writeFileSync(join(out, bundle.name), bundle.archive);
+    console.log(join(out, bundle.name));
+  }
+  writeFileSync(join(out, "SHA256SUMS"), bundles.map(bundle => bundle.checksums).join(""));
   console.log(join(out, "SHA256SUMS"));
 }

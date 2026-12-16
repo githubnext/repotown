@@ -10,7 +10,7 @@ import { gzipSync } from "node:zlib";
 import { runtimeRelease, stampRuntime } from "../../scripts/release.mjs";
 import { checkRuntimeJSON } from "../../scripts/runtime-files.mjs";
 import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
-import { buildRuntimeBundle, MANIFEST, RUNTIME_FILES, tar } from "./runtime-bundle.mjs";
+import { buildPluginBundle, buildRuntimeBundle, MANIFEST, RUNTIME_FILES, tar } from "./runtime-bundle.mjs";
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 const walk = dir => readdirSync(dir, { withFileTypes: true, recursive: true })
@@ -143,11 +143,54 @@ test("the released game runs from its archive, matching sources and the manifest
   assert.equal((await fetch(room.join)).status, 200);
 });
 
-test("is reproducible and checksummed in sha256sum format", () => {
-  const a = buildRuntimeBundle("v0.0.4", { mtime: 1700000000 });
-  const b = buildRuntimeBundle("v0.0.4", { mtime: 1700000000 });
-  assert.deepEqual(a.archive, b.archive);
-  assert.equal(a.checksums, `${sha256(a.archive)}  repotown-runtime-v0.0.4.tar.gz\n`);
+test("the packaged Copilot plugin opens its stamped game without a checkout or build tools", t => {
+  const workspace = mkdtempSync(join(tmpdir(), "repotown-plugin-"));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  const dir = join(workspace, "plugin");
+  mkdirSync(dir);
+  const bundle = buildPluginBundle("v1.2.3");
+  execFileSync("tar", ["-xzf", "-", "-C", dir], { input: bundle.archive });
+  const read = path => JSON.parse(readFileSync(join(dir, path), "utf8"));
+  const plugin = read("plugin.json"), catalog = read(".github/plugin/marketplace.json");
+  assert.equal(plugin.version, "1.2.3");
+  assert.partialDeepStrictEqual(catalog.plugins, [{ name: plugin.name, version: plugin.version, source: "." }]);
+  const extension = `com.github.copilot/extensions/${plugin.name}`;
+  const [canvas] = read(`${extension}/extension.json`).canvases;
+  assert.equal(canvas.id, plugin.name);
+  assert.equal(plugin.extensions["com.github.copilot"].logo, `${extension}/${canvas.icon}`);
+  assert.ok(readFileSync(join(dir, extension, canvas.icon)).length);
+  assert.ok(readFileSync(join(dir, "skills", plugin.name, "SKILL.md")).length);
+  const files = walk(dir);
+  assert.ok(!files.some(path => /^(scripts|test|node_modules|\.github\/(?:copilot|workflows))\//.test(path)));
+
+  // Supply only the host API, outside the package, and activate the real extension in a fresh process.
+  const sdk = join(workspace, "node_modules/@microsoft/copilot-sdk");
+  mkdirSync(sdk, { recursive: true });
+  writeFileSync(join(sdk, "package.json"), JSON.stringify({ exports: { "./extension": "./host.mjs" } }));
+  writeFileSync(join(sdk, "host.mjs"), `
+    export const createCanvas = definition => definition;
+    export async function joinSession({ canvases }) {
+      const { url } = await canvases.definitions[0].open({ instanceId: "packaged" });
+      const page = await fetch(url);
+      if (!page.ok || !(await page.text()).includes("repotown-copilot-canvas")) throw new Error("Canvas failed to open");
+      const engine = await fetch(new URL("engine/city.js", url));
+      process.stdout.write(await engine.text(), () => process.exit(0));
+    }
+  `);
+  const game = execFileSync(process.execPath, [join(dir, extension, "extension.mjs")],
+    { cwd: workspace, encoding: "utf8", stdio: "pipe", timeout: 15000 });
+  assert.deepEqual(runtimeRelease(game), { repo: "githubnext/repotown", tag: "v1.2.3" });
+  assert.deepEqual(walk(dir), files);
+  for (const file of bundle.manifest.files) assert.equal(sha256(readFileSync(join(dir, file.path))), file.sha256, file.path);
+});
+
+test("release bundles are reproducible and checksummed in sha256sum format", () => {
+  for (const [name, build] of Object.entries({ runtime: buildRuntimeBundle, "copilot-plugin": buildPluginBundle })) {
+    const a = build("v0.0.4", { mtime: 1700000000 });
+    const b = build("v0.0.4", { mtime: 1700000000 });
+    assert.deepEqual(a.archive, b.archive);
+    assert.equal(a.checksums, `${sha256(a.archive)}  repotown-${name}-v0.0.4.tar.gz\n`);
+  }
 });
 
 test("rejects tags that are not stable semantic versions", () => {

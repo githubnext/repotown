@@ -21,7 +21,9 @@ GitHub account to run the simulation.
   with no `npm install`; edits apply after reloading extensions or in a new
   session. Elsewhere, [install the plugin](README.md#play-in-the-github-copilot-app).
   The canvas extension lives in [`com.github.copilot/extensions/repotown/`](com.github.copilot/extensions/repotown/)
-  and uses only Node built-ins. Ask Copilot
+  and uses only Node built-ins and the host SDK. In a checkout it builds
+  the game on startup; the [packaged plugin](README.md#install-a-prebuilt-plugin)
+  serves the prebuilt game without modifying its installation. Ask Copilot
   to open the **RepoTown** canvas. It starts its own loopback server and mounts
   the `repotown` MCP tools for the game in that canvas. The game fills the
   canvas; use the app's expand control for an app-wide view. Clover uses the
@@ -409,12 +411,17 @@ to make a blocked public PR diff readable.
 
 The manual **Release** action on `main` runs CI, increments the highest stable
 version tag (patch, minor or major), files [release notes](release-notes.md)
-and builds the engine in the release job before publishing an attested
-runtime archive and `SHA256SUMS`. The archive contains the page, engine,
+and builds the engine before publishing two attested archives and a shared
+`SHA256SUMS`. The runtime archive contains the page, engine,
 examples, Node server and Chrome diagnostics. Extract it into an empty folder
 and run `npm run serve`. The packaged `RepoTown.release` identifies
-the release; source builds return `null`. To preview packaging without
-creating a tag or publishing, run `npm run build` followed by
-`node .github/scripts/runtime-bundle.mjs v0.0.1 dist`. The
+the release; source builds return `null`. The Copilot plugin archive adds
+the canvas, its icon, and the plugin and local marketplace manifests. Both
+manifests use the release version without changing the checkout.
+
+To preview packaging without creating a tag or publishing, run
+`npm run package -- v0.0.1 dist`. Extract `dist/repotown-copilot-plugin-v0.0.1.tar.gz`
+into an empty directory and run `copilot --plugin-dir /absolute/path/to/that/directory`
+from outside the checkout to try it without installing it. The
 [RepoTown skill](skills/repotown/SKILL.md) resolves the latest release at
 download time and verifies the runtime archive against that release's `SHA256SUMS`.
