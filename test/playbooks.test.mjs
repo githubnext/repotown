@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import C from "../public/engine/city.js";
 import { autosave, loadOf, saveOf } from "../src/engine/picker.js";
-import { draw, materialize, quantile, ticket } from "../src/engine/playbooks/manifest.js";
+import { draw, materialize, quantile, REPLAY_BOOKS, ticket } from "../src/engine/playbooks/manifest.js";
 import { createPlaybookTiles } from "../src/engine/playbooks/tiles.js";
 import { EXAMPLES } from "../src/engine/playbooks/examples.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
@@ -28,6 +28,69 @@ const json = value => JSON.parse(JSON.stringify(value));
 const claims = b => b.snapshot().trace.filter(e => e.type === "claimed");
 const restore = (save, options) => C.createWorld(save.data, options, { lots: save.lots, playbookState: save.playbooks });
 const corpus = [...C.playbooks, ...EXAMPLES.map(e => e.manifest)];
+
+test("every starter, replay transition and gallery rule runs TownByte before offering work", () => {
+  const model = C.normalize(data({ issues: [{ id: "open" }, { id: "done", state: "closed" }],
+    pulls: [{ id: "red", checks: "failure" }, { id: "draft", state: "draft" }] }));
+  for (const book of [...REPLAY_BOOKS, ...EXAMPLES.map(e => e.manifest)]) {
+    for (const rule of materialize(book, model).rules) {
+      assert.equal(rule.error, null, rule.id);
+      assert.ok(rule.townbyte, rule.id);
+    }
+  }
+  for (const input of corpus) {
+    const book = structuredClone(input);
+    for (const { rule } of book.contributes) if (rule) rule.townbyte = "offer = 0\npriority = 0";
+    for (const rule of materialize(C.definePlaybook(book), model).rules)
+      assert.equal(rule.targets.size, 0, rule.id);
+  }
+});
+
+test("TownByte reconsiders unchanged targets, preserves zero priority and survives saves", () => {
+  const rows = five();
+  rows.pulls.pop();
+  rows.pulls[1].checks = "success";
+  const book = structuredClone(triage), rule = book.contributes.at(-1).rule;
+  delete rule.when;
+  rule.action.targets = "open";
+  rule.townbyte = `offer = 0
+priority = event_priority
+if event_open_count > 0 and event_failed_count * 100 > 25 * event_open_count:
+    offer = event_checks_failed
+    priority = 0`;
+  const options = game({ developers: { ducky: { minimumScore: -20 } } });
+  const w = C.createWorld(rows, options), b = w.playbooks;
+  b.enable(book, ["ducky"]);
+  w.step();
+  assert.equal(b.save().jobs.length, 0);
+  rows.pulls.pop();
+  w.update(rows);
+  const pick = b.preview(book, ["ducky"]).choices[0].pick;
+  assert.equal(pick.target, "p0");
+  assert.equal(pick.parts.base, 0);
+  assert.equal(b.preview(book, [{ id: "ducky", priority: -7 }]).choices[0].pick.parts.base, -7);
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal(copy.playbooks.entries()[0].manifest.contributes.at(-1).rule.townbyte, rule.townbyte);
+  copy.step();
+  assert.equal(copy.playbooks.status("ducky").doing.target, pick.target);
+});
+
+test("faulty TownByte cannot install partial offers, claim a seat or bypass review eligibility", () => {
+  const w = C.createWorld(data({ pulls: [{ ...green("pr"), author: "ducky" }] }), game());
+  const book = structuredClone(review), rule = book.contributes.at(-1).rule;
+  const invalid = /** @type {const} */ ([["flip()", /flip/], ["offer = 1", /set priority/],
+    ["offer = 1\npriority = 101", /priority/], ["offer = 2\npriority = 0", /offer/],
+    ["offer = 1\npriority = 0\nwhile 1:\n    priority = 0", /2048/]]);
+  for (const [source, reason] of invalid) {
+    rule.townbyte = source;
+    assert.throws(() => w.playbooks.enable(book, ["ducky"]), reason);
+    assert.deepEqual(w.playbooks.entries(), []);
+  }
+  rule.townbyte = "offer = 1\npriority = 100";
+  const preview = w.playbooks.preview(book, ["ducky"]);
+  assert.equal(preview.choices[0].pick, null);
+  assert.ok(preview.choices[0].reasons.some(r => r.reason === "Contributor cannot review"));
+});
 
 test("team changes survive saves and remove only the departing resident's assignments", () => {
   const w = C.createWorld(data({ issues: [{ id: "ducky-1" }], flows: [{ from: "mona", to: "branch" }] }), game());

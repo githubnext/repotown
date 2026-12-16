@@ -22,7 +22,7 @@ FocusDecision ::= when:FocusTest do:FocusAction
 RepairConditions ::= { (Flag:Boolean | Bound:Integer)+ }
 Meeting    ::= start:MinuteOfDay minutes:Duration mandatory:Boolean? sharingPercent:Percent?
 Rule       ::= when:Condition? action:Action<T> priority:Priority
-               cooldownMinutes:Duration model:Model? repair:RepairConditions?
+               cooldownMinutes:Duration model:Model? repair:RepairConditions? townbyte:Source?
 Model      ::= version:1 preferenceOffset:Distribution<Priority>
                (startDelayHours | startDelayMinutes):Distribution<Delay>
                (workHours | workMinutes):Distribution<Work>
@@ -82,6 +82,12 @@ unify `T` by equality, never by coercing an issue to a pull request.
   [focus decisions](playbooks.md#protect-developer-flow) on `action.focus`.
   Changing a repair to a review clears the policy but keeps compatible
   conditions and focus decisions. No tile can grant flow or mark work done.
+* The tile compiler emits one-shot TownByte triggers for query filters,
+  strict ratio tests, repair bounds and ordered focus decisions. The
+  editable [offer trigger](playbooks.md#write-a-townbyte-trigger) receives
+  the candidate and aggregate facts, never entity references. Its source
+  is preserved across tile edits. Omission means `offer = 1` followed by
+  `priority = event_priority`.
 * A matching action, optional condition, priority, cooldown and compatible
   model form a `Rule`. An omitted model denotes the validator's default for
   that action. Distribution order matters: weights occupy consecutive ticket

@@ -15,15 +15,51 @@ function link(body, next = null) {
   return next;
 }
 
+/** Compile once. A trigger has no console, continuation or state between events. */
+export function compileTrigger(source, inputs, outputs, revision = null) {
+  const program = parseTownByte(source, revision, true);
+  function check(node, defined) {
+    if (node.kind === "read" && !defined.has(node.name))
+      throw new SyntaxError(`${revision}: ${node.name} is not an event input or assigned on every path.`);
+    if (node.left) { check(node.left, defined); check(node.right, defined); }
+    if (node.operand) check(node.operand, defined);
+  }
+  function validate(body, defined) {
+    for (const node of body) {
+      if (node.test) {
+        check(node.test, defined);
+        const yes = validate(node.body, new Set(defined));
+        if (node.else) {
+          const no = validate(node.else, new Set(defined));
+          for (const name of yes) if (no.has(name)) defined.add(name);
+        }
+      } else {
+        check(node.value, defined);
+        defined.add(node.name);
+      }
+    }
+    return defined;
+  }
+  const defined = validate(program.body, new Set(inputs));
+  for (const name of outputs) if (!defined.has(name))
+    throw new SyntaxError(`${revision}: set ${name} on every path.`);
+  const { trigger } = runner(program, revision, null);
+  return event => trigger(event, outputs);
+}
+
 /** One run of a pinned main.tb. The worker owns the clock and copies published frames for delivery. */
 export function createMachine(source, revision = null) {
-  const program = parseTownByte(source, revision), screen = createScreen(), variables = new Map();
-  let pc = link(program.body), frame = 0, work = 0, error = null;
+  return runner(parseTownByte(source, revision), revision, createScreen()).game;
+}
+
+function runner(program, revision, screen) {
+  const start = link(program.body), variables = new Map();
+  let pc = start, frame = 0, work = 0, error = null, inputs;
   let down = 0, edges = 0, held = 0, pressed = 0;
 
   function fault({ start, end }, code, message) {
     const prefix = program.source.slice(0, start);
-    throw Object.assign(new RangeError(message), { revision, file: "main.tb", phase: "runtime", code, start, end,
+    throw Object.assign(new RangeError(message), { revision, file: screen ? "main.tb" : "playbook.tb", phase: "runtime", code, start, end,
       line: prefix.split("\n").length, column: start - prefix.lastIndexOf("\n") });
   }
   function integer(node, value) {
@@ -33,6 +69,11 @@ export function createMachine(source, revision = null) {
   function evaluate(node) {
     if (node.kind === "literal") return node.value;
     if (node.kind === "read") {
+      if (!screen && node.name.startsWith("event_")) {
+        const n = inputs[node.name];
+        if (!Number.isInteger(n)) fault(node, "INPUT", `Expected an integer for ${node.name}.`);
+        return integer(node, n);
+      }
       if (!variables.has(node.name)) fault(node, "UNSET", `Set ${node.name} before reading it.`);
       return variables.get(node.name);
     }
@@ -85,14 +126,27 @@ export function createMachine(source, revision = null) {
           } else draw(node);
           pc = next;
         }
-        if (++work === 2048 && pc) fault(node, "NO_FLIP", "Game did not reach flip().");
+        if (++work === 2048 && pc) {
+          if (!screen) fault(node, "LIMIT", "TownByte trigger exceeded 2048 statements.");
+          fault(node, "NO_FLIP", "Game did not reach flip().");
+        }
       }
     } catch (err) {
       if (err.phase !== "runtime") throw err;
       error = err;
     }
   }
-  return {
+  function trigger(event, outputs) {
+    variables.clear();
+    inputs = event;
+    pc = start; work = 0; error = null;
+    run(2048);
+    inputs = null;
+    if (error) throw error;
+    return outputs.map(name => variables.get(name));
+  }
+  if (!screen) return { trigger };
+  return { game: {
     tick: () => run(128), step: () => run(1),
     input(mask) { edges |= mask & ~down; down = mask; },
     release() { down = edges = 0; },
@@ -102,5 +156,5 @@ export function createMachine(source, revision = null) {
     get frame() { return frame; },
     get error() { return error; },
     get finished() { return !pc && !error; },
-  };
+  } };
 }

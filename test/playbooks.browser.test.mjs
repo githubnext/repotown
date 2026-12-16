@@ -855,7 +855,33 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
     [null, "i", "Investigate checks"]);
 });
 
-cityTest("playbook tabs edit tiles only; a new ID copies without reassigning accepted work", async browser => {
+cityTest("TownByte triggers preview, validate and save together with rule tiles", async browser => {
+  for (const theme of ["night", "day"]) {
+    await fixture(browser, rows, {}, theme);
+    const result = await browser.evaluate(({ v, act, find, input, control, board }) => {
+      v.editPlaybooks("town.triage");
+      act("rules");
+      const field = find('[aria-label="investigate TownByte"]');
+      field.closest("details").open = true;
+      const initial = field.value;
+      input(field, initial + "\nflip()");
+      const blocked = control("save").disabled && find("[role=alert]").textContent.includes("flip");
+      const source = "offer = event_failed_count > 2\npriority = event_priority";
+      input(field, source);
+      const preview = find("[data-preview]").innerText;
+      act("save");
+      const book = board.entries()[0].manifest;
+      v.editPlaybooks(book.id);
+      act("rules");
+      return { blocked, preview, source, restored: find('[aria-label="investigate TownByte"]').value };
+    });
+    assert.ok(result.blocked);
+    assert.match(result.preview, /0 matching targets/);
+    assert.equal(result.restored, result.source);
+  }
+});
+
+cityTest("playbook tabs edit rules; a new ID copies without reassigning accepted work", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
   const preview = await evaluate(async window => {
@@ -897,7 +923,7 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
     const removedControls = ["import", "export", "cancel", "redo"].every(key => !window.control(key)) &&
       !window.find('[type="file"]') && !window.find("[data-explanation]") && !window.pb.innerText.includes("More");
     const timeline = !!window.find(".ccity-is-timeline");
-    const tilesOnly = !window.find("textarea") && !window.control("json") && !window.control("tiles") && !window.pb.innerText.includes("JSON");
+    const tilesOnly = !window.control("json") && !window.control("tiles") && !window.pb.innerText.includes("JSON");
     window.RepoTown.advanceTime("town", { game: 0.1 });
     const jobs = ["ducky", "mona"].map(id => window.RepoTown.query("town", { what:"npc", ref:id }).playbook.doing);
     const activity = [...window.pb.querySelectorAll(".ccity-is-timeline li > span")].map(e => e.textContent);

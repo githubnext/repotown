@@ -32,14 +32,15 @@ export function tokenize(source) {
  * Throws a SyntaxError with the first located diagnostic.
  * @param {string} source
  * @param {string | null} [revision]
+ * @param {boolean} [trigger]
  */
-export function parseTownByte(source, revision = null) {
+export function parseTownByte(source, revision = null, trigger = false) {
   if (typeof source !== "string") throw new TypeError("TownByte source must be a string.");
   source = source.replace(/\r\n?/g, "\n");
   function fail({ start, end }, code, message) {
     const prefix = source.slice(0, start);
     throw Object.assign(new SyntaxError(message), {
-      revision, file: "main.tb", phase: "syntax", code, start, end,
+      revision, file: trigger ? "playbook.tb" : "main.tb", phase: "syntax", code, start, end,
       line: prefix.split("\n").length, column: start - prefix.lastIndexOf("\n"),
     });
   }
@@ -75,6 +76,7 @@ export function parseTownByte(source, revision = null) {
   }
 
   function call(token, arity, level) {
+    if (trigger) fail(token, "CONSOLE", `${token.text}() is not available in a TownByte trigger.`);
     const name = token.text, args = [];
     expect("(");
     if (peek().text !== ")") {
@@ -118,6 +120,7 @@ export function parseTownByte(source, revision = null) {
       }
       left = { kind: "literal", value: Number(text), start, end };
     } else if (BUTTONS.includes(text)) {
+      if (trigger) fail(token, "CONSOLE", `${text} is not available in a TownByte trigger.`);
       left = { kind: "literal", value: BUTTONS.indexOf(text), start, end };
     } else if (token.kind === "name") {
       left = { kind: "read", name: variable(token), start, end };
@@ -177,6 +180,7 @@ export function parseTownByte(source, revision = null) {
         endLine();
       } else {
         const name = variable(token);
+        if (trigger && name.startsWith("event_")) fail(token, "READ_ONLY", `${name} is read-only.`);
         expect("=");
         const value = expression();
         body.push({ kind: "assign", name, value, start, end: endLine() });
