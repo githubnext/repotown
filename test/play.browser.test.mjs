@@ -54,6 +54,24 @@ cityTest("Minimal practice HUD is scoped to embeds and preserves selected counte
   assert.deepEqual(embedded, [true, false, false, false, false]);
 });
 
+cityTest("Zen mode hides the HUD and films stories with a caption", async ({ evaluate, navigate }) => {
+  await navigate("?zen=3");
+  const zen = await evaluate(async ({ town, document }) => {
+    const v = town.viewer, shown = selector => !!document.querySelector(selector)?.getClientRects().length;
+    for (let i = 0; i < 600 && !v.director.state().shot; i++) {
+      v.world.step();
+      await new Promise(requestAnimationFrame);
+    }
+    const caption = document.querySelector(".ccity-zen-caption");
+    return { hud: shown(".ccity-hud"), shot: !!v.director.state().shot, caption: caption?.textContent ?? "" };
+  });
+  assert.equal(zen.hud, false);
+  assert.ok(zen.shot, "the director picks a story");
+  assert.ok(zen.caption.length > 0, "the caption names the story");
+  await navigate("?zen&config=%7B%7D");
+  assert.equal(await evaluate(({ town, document }) => !!town.viewer.director && !document.querySelector(".ccity-hud")?.getClientRects().length), true);
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));
