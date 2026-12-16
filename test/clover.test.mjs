@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { askClover, cloverConfig, cloverSkills, createClover } from "../src/server/clover.mjs";
-import { loadCloverPromptContributions } from "../src/server/clover-prompts.mjs";
+import { checkBuiltinCloverPrompts, loadCloverPromptContributions } from "../src/server/clover-prompts.mjs";
+import builtinPrompts from "../src/server/clover.contributes.json" with { type: "json" };
+import { RUNTIME_FILES } from "../scripts/runtime-files.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
 import { labTasks } from "./clover-lab.mjs";
@@ -329,6 +331,17 @@ test("Clover rejects invalid or linked project prompt manifests at startup", asy
   await writeFile(external, JSON.stringify(manifest));
   await symlink(external, path);
   await assert.rejects(loadCloverPromptContributions(cwd), /expected a regular file/);
+});
+
+test("built-in Clover prompts are packaged and reject unbound variables or conditions", () => {
+  assert.ok(RUNTIME_FILES.some(([path]) => path === "src/server/clover.contributes.json"));
+  const prompts = checkBuiltinCloverPrompts(builtinPrompts);
+  assert.deepEqual(prompts.filter(prompt => prompt.point === "clover.identity").map(({ id }) => id), ["identity"]);
+  const withEntry = prompt => ({ ...builtinPrompts, contributes: [...builtinPrompts.contributes, { id: "extra", point: "clover.prompts", prompt }] });
+  assert.throws(() => checkBuiltinCloverPrompts(withEntry({ target: "canvas", text: "Search {{repo}}." })), /unknown variable \{\{repo\}\}/);
+  assert.throws(() => checkBuiltinCloverPrompts(withEntry({ target: "standalone", text: "Use {{shell}}." })), /unknown variable \{\{shell\}\}/);
+  assert.throws(() => checkBuiltinCloverPrompts(withEntry({ target: "shared", when: "authoring", text: "Hi." })), /when must be/);
+  assert.throws(() => checkBuiltinCloverPrompts({ ...builtinPrompts, contributes: builtinPrompts.contributes.slice(1) }), /exactly one shared clover\.identity/);
 });
 
 test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP reads", { timeout: 30000 }, async t => {
