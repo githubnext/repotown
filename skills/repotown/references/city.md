@@ -510,8 +510,11 @@ server, open the new private link. See [local GitHub access](city-server-spec.md
 
 Press **T** or click Clover’s avatar to chat. **/** opens the console with a slash.
 Choose **↑** to send or **×** to close without sending.
-Type a letter to see matching commands. Use **Tab** or **Shift+Tab** to complete them, **Enter**
-to send and return to play, **Esc** to cancel, **Up/Down** to recall messages
+Type **/** to open a menu of commands and skills with their descriptions,
+like the Copilot app. Keep typing to filter it, use **Up/Down** to highlight
+an entry and **Tab** or **Enter** to complete it; **Esc** closes the menu.
+Type a letter to see matching saved searches and use **Tab** or **Shift+Tab**
+to complete them. Use **Enter** to send and return to play, **Esc** to cancel, **Up/Down** to recall messages
 and **Page Up/Down** or the mouse wheel to scroll. On macOS, use **Return**
 to send and **Fn+↑** or **Fn+↓** to scroll. Recent messages disappear
 after 10 seconds; reopen chat to see the conversation. The transcript grows
