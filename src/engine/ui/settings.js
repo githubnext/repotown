@@ -66,7 +66,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   );
 
   const language = h("select", { id: "language" });
-  const lighting = h("div", { id: "lighting", role: "radiogroup" });
+  const lighting = h("div", { id: "lighting", role: "radiogroup", "aria-labelledby": "lighting-label" });
   const icons = { day: OCTICONS.sun, solar: OCTICONS.sync, night: OCTICONS.moon };
   let lightingMode = "solar";
   try {
@@ -108,6 +108,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   const general = category("general", OCTICONS.gear);
   row(general, "language", language);
   row(general, "lighting", lighting);
+  rows.get("lighting").label.id = "lighting-label";
   row(general, "issueLabels", issueLabelsToggle);
   if (keyboardHints) row(general, "keyboardHints", keyboardHintsToggle);
   const audio = category("audio", OCTICONS.unmute);
