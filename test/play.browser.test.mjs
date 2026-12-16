@@ -1219,6 +1219,43 @@ cityTest("Clover renders flat lists and named Octicons only in replies", async (
 }, cloverReply(`Updates :smile:\r\n- :git-pull-request: [Review](${repo}/pull/41)\n* :unknown: :constructor: **literal**\n` +
   `3. :check-circle: Check the build\n4. Read ${repo}/issues/2.\nDone.`));
 
+cityTest("Clover shows SDK reasoning as collapsed muted rows before the answer", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, frames2, getComputedStyle, RepoTown }) => {
+    document.querySelector(".clover-toggle").click();
+    document.querySelector(".clover-line input").value = "Check the town";
+    document.querySelector(".clover-console form").requestSubmit();
+    const log = document.querySelector(".clover-log");
+    for (let i = 0; i < 90 && log.lastElementChild?.textContent !== "Done."; i++) await frames2();
+    const rows = [...log.querySelectorAll(".clover-reasoning")];
+    const [first, second] = rows.map(row => row.querySelector("details"));
+    const collapsed = !first.open && !second.open && !first.querySelector("details > div").checkVisibility();
+    first.querySelector("summary").click();
+    const style = getComputedStyle(rows[0]), body = first.querySelector("details > div");
+    const open = { visible: body.checkVisibility(), text: body.textContent, bold: body.querySelector("strong")?.textContent,
+      muted: style.color !== getComputedStyle(log.lastElementChild).color, border: getComputedStyle(body).borderLeftStyle };
+    const order = [...log.children].slice(-4).map(row => row.className || row.textContent);
+    const items = RepoTown.query("town", { what: "chat" }).items.filter(item => item.kind);
+    document.querySelector(".clover-toggle").click();
+    return { summaries: [first, second].map(d => d.querySelector("summary").textContent), collapsed, open, order, items,
+      hidden: rows.every(row => !row.checkVisibility()) };
+  });
+  assert.deepEqual(result, {
+    summaries: ["ReasoningChecking town", "Reasoning"], collapsed: true,
+    open: { visible: true, text: "Looking at open PRs.", bold: "open", muted: true, border: "solid" },
+    order: ["Check the town", "clover-reasoning", "clover-reasoning", "Done."],
+    items: [
+      { who: "Clover", kind: "reasoning", text: "Ready to answer." },
+      { who: "Clover", kind: "reasoning", text: "**Checking town**\nLooking at **open** PRs." },
+    ],
+    hidden: true,
+  });
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send(_prompt, _town, queryUi) {
+    await queryUi({ what: "dashboards" }, ["**Checking town**\nLooking at **open** PRs."]);
+    return { answer: "Done.", reasoning: ["Ready to answer."] };
+  }, async close() {},
+}) }));
+
 cityTest("Clover previews alternate tiles at their target dimensions without applying them", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, frames2, RepoTown }) => {
     const sample = () => RepoTown.query("town", { what: "tile", kind: "trees" }).dataUrl;
