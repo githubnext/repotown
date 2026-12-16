@@ -11,9 +11,17 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "testPage": {
+            "type": "boolean",
+            "description": "Show a static HTML test page instead of starting the game."
+          },
+          "iframe": {
+            "type": "boolean",
+            "description": "Load RepoTown in an iframe after the HTML test page loads."
+          },
           "diagnostics": {
             "type": "boolean",
-            "description": "Log canvas loading milestones to the extension log."
+            "description": "Log canvas loading milestones to the extension log (default: true)."
           }
         }
       },

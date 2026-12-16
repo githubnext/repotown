@@ -2,15 +2,6 @@ import { diagnosticTools } from "./debug.js";
 
 const canvasPath = "/_repotown/canvas";
 
-export async function reportLoadEvent(key, event) {
-  const response = await fetch(`${canvasPath}/log`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ event }),
-  });
-  if (!response.ok) throw new Error(`Load event rejected (HTTP ${response.status})`);
-}
-
 export async function connect(key) {
   const headers = { Authorization: `Bearer ${key}` };
   const response = await fetch(canvasPath, { headers });

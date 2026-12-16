@@ -63,18 +63,33 @@ test("Canvas Clover adds only local project guidance to app sampling and preserv
 });
 
 cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluate, waitForNavigation }) => {
-  const url = new URL(await evaluate(window => window.location.origin));
+  const origin = await evaluate(window => window.location.origin);
+  const launch = view => bridge.launchUrl(`${origin}/?demo&cityTime&canvas-diagnostics=1#clover=private-clover&models=private-models`, view);
+  const url = launch("test-view");
+  assert.equal(url.hash, "");
+  assert.ok(url.searchParams.has("canvas-launch"));
+  assert.ok(!url.href.includes(bridge.canvasKey) && !url.href.includes("private-"));
+  const redeem = (link, view = "test-view", site = origin) => fetch(new URL("/_repotown/canvas/launch", url), {
+    method: "POST", headers: { origin: site, "X-RepoTown-View": view, Authorization: `Bearer ${link.searchParams.get("canvas-launch")}` },
+  });
+  assert.equal((await redeem(url, "test-view", "https://example.test")).status, 403);
+  assert.equal((await redeem(url, "another-view")).status, 401);
+  const closed = launch("closed-view");
+  bridge.closeView("closed-view");
+  assert.equal((await redeem(closed, "closed-view")).status, 401);
   const mcpUrl = new URL(bridge.mcpPath, url);
   assert.equal((await fetch(mcpUrl)).status, 403);
-  const report = (event, origin, /** @type {string} */ key = bridge.canvasKey) => fetch(new URL("/_repotown/canvas/log", url), {
+  const report = (event, origin, /** @type {string} */ key = bridge.canvasKey, view = "test-view", elapsed = 0) => fetch(new URL("/_repotown/canvas/log", url), {
     method: "POST",
     headers: { origin, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ event }),
+    body: JSON.stringify({ event, view, elapsed }),
   });
   assert.equal((await report("visible", "https://example.test")).status, 403);
   assert.equal((await report("visible", url.origin, "wrong-key")).status, 401);
   assert.equal((await report("arbitrary page content", url.origin)).status, 400);
-  assert.deepEqual(logs, []);
+  assert.equal((await report("visible", url.origin, bridge.canvasKey, "test\nview")).status, 400);
+  assert.equal((await report("visible", url.origin, bridge.canvasKey, "test-view", -1)).status, 400);
+  assert.deepEqual(logs, ["launch [test-view]: 403"]);
   let nextId = 0;
   const post = message => fetch(mcpUrl, {
     method: "POST",
@@ -101,8 +116,6 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   await assert.rejects(rpc("resources/list"), /Method not found/);
   const state = () => client.callTool({ name: "repotown_city_state" });
   assert.match((await state()).content[0].text, /Open the RepoTown canvas/);
-  url.search = "?demo&diagnose&cityTime&canvas-diagnostics=1";
-  url.hash = `copilot-canvas=${bridge.canvasKey}`;
   await onNewDocument(send, window => {
     let landing;
     Object.defineProperty(window, "RepoTownLanding", { configurable: true, get: () => landing, set: value => {
@@ -124,12 +137,61 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   assert.partialDeepStrictEqual(initial.structuredContent, {
     cities: [{ id: "town", live: false, frame: 0 }],
   });
-  for (let attempt = 0; !logs.includes("browser: first-frame") && attempt < 30; attempt++) await delay(100);
-  for (const stage of ["script-started", "viewer-mounted", "first-frame", "diagnostics bridge connected"]) {
-    assert.ok(logs.includes(`browser: ${stage}`), JSON.stringify(logs));
-  }
+  const findStage = (stage, view = "test-view") => logs.map(line => new RegExp(`^browser \\[${view} \\+(\\d+)ms\\]: ${stage}$`).exec(line)).find(Boolean);
+  const waitForStage = async (stage, view) => {
+    for (let attempt = 0; !findStage(stage, view) && attempt < 30; attempt++) await delay(100);
+    assert.ok(findStage(stage, view), JSON.stringify(logs));
+    return Number(findStage(stage, view)[1]);
+  };
+  const stages = ["bootstrap", "script-started", "mount-started", "viewer-mounted", "first-frame"];
+  const elapsed = await Promise.all(stages.map(stage => waitForStage(stage)));
+  assert.deepEqual(elapsed, elapsed.toSorted((a, b) => a - b));
+  await waitForStage("page-loaded");
+  assert.ok(logs.includes("browser: diagnostics bridge connected"), JSON.stringify(logs));
+  assert.equal((await redeem(url)).status, 401);
+  assert.equal(await evaluate(window => window.location.href), url.href);
+  assert.ok(!logs.some(line => line.includes("history.")));
+  assert.deepEqual(await evaluate(window => ["clover", "models"].map(name => window.sessionStorage.getItem(`repotown-${name}`))),
+    ["private-clover", "private-models"]);
+  assert.equal(await evaluate(window => {
+    window.history.pushState({ value: "private-state" }, "", "#private-field=private-value");
+    try {
+      window.history.replaceState(null, "", "https://example.test/");
+    } catch (error) {
+      return error.name === "SecurityError" && window.history.state.value === "private-state";
+    }
+    return false;
+  }), true);
+  await waitForStage("history\\.pushState #1 returned; fragment \\[\\] -> \\[other\\]; path unchanged, query unchanged");
+  await waitForStage("history\\.replaceState #2 threw; fragment \\[other\\] -> \\[other\\]; path unchanged, query unchanged");
+  assert.ok(logs.every(line => !line.includes(bridge.canvasKey) && !line.includes("private-") && !line.includes(url.searchParams.get("canvas-launch"))));
 
   await evaluate(window => { window.RepoTown.advanceTime("town", { game: 2 }); });
   const updated = await client.callTool({ name: "repotown_city_query", arguments: { what: "state", city: "town" } });
   assert.partialDeepStrictEqual(updated.structuredContent, { time: 2 });
+
+  const reloaded = waitForNavigation();
+  await send("Page.reload");
+  await reloaded;
+  await evaluate(async window => { await window.town.viewer.ui.ready; });
+  assert.partialDeepStrictEqual((await state()).structuredContent, { cities: [{ id: "town", time: 0 }] });
+  assert.equal(logs.filter(line => line === "launch [test-view]: 200").length, 1);
+
+  const wrapper = new URL("/_repotown/test.html", url);
+  assert.doesNotMatch(await (await fetch(wrapper)).text(), /<script|<iframe/i);
+  wrapper.search = launch("iframe-view").search;
+  const wrapped = waitForNavigation();
+  await send("Page.navigate", { url: wrapper.href });
+  await wrapped;
+  await waitForStage("first-frame", "iframe-view");
+  assert.equal(await evaluate(window => window.document.querySelector("iframe")?.contentWindow.town.viewer != null), true);
+  assert.partialDeepStrictEqual((await state()).structuredContent, { cities: [{ id: "town", time: 0 }] });
+
+  await send("Network.setBlockedURLs", { urls: ["https://avatars.githubusercontent.com/*", `${url.origin}/engine/city.js`] });
+  const blocked = waitForNavigation();
+  await send("Page.navigate", { url: launch("broken-view").href });
+  await blocked;
+  await waitForStage("bootstrap", "broken-view");
+  await waitForStage("script-load-error", "broken-view");
+  assert.equal(findStage("script-started", "broken-view"), undefined);
 }, () => ({ copilotCanvas: bridge }));

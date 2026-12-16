@@ -8,6 +8,9 @@ import citySim from "./examples/index.js";
 import { campaignHud, createLevels, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
+const reportCanvasLoad = window.RepoTownCanvasLoad;
+reportCanvasLoad?.("script-started");
+
 // Keep the standalone page inspectable from the console and diagnostics tools.
 window.RepoTown = RepoTown;
 window.citySim = citySim;
@@ -26,7 +29,6 @@ window.citySim = citySim;
   const requestedLevel = () => fragment().get("level") ?? params.get("level");
   const practice = params.has("practice");
   const minimal = practice && window !== window.parent && params.has("minimal");
-  let reportCanvasLoad = null;
   document.querySelector("main").classList.toggle("minimal", minimal);
   let stageVisible = true;
   if (practice && window !== window.parent) {
@@ -118,9 +120,11 @@ window.citySim = citySim;
     output.textContent = "";
     console.error(error);
   }
+  let canvasKeys;
   function localKey(name) {
     if (practice) return null;
     const id = `repotown-${name}`;
+    if (canvasKeys?.[name]) return canvasKeys[name];
     const hash = new URLSearchParams(location.hash.slice(1)), fresh = hash.get(name);
     if (fresh !== null) {
       hash.delete(name);
@@ -163,25 +167,12 @@ window.citySim = citySim;
     for (const key of Object.keys(config)) {
       if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
+    if (window.RepoTownCanvasLaunch) canvasKeys = await window.RepoTownCanvasLaunch;
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks"), replayKey = !generated && localKey("replay");
     const canvasKey = localKey("copilot-canvas");
     if (canvasKey) {
-      const bridge = import("./engine/modules/copilot-canvas.js");
-      if (params.get("canvas-diagnostics") === "1") {
-        let failures = 0;
-        reportCanvasLoad = event => {
-          bridge.then(({ reportLoadEvent }) => reportLoadEvent(canvasKey, event))
-            .catch(error => console.warn("RepoTown: could not report canvas load event", error));
-        };
-        const visibility = () => reportCanvasLoad(document.hidden ? "hidden" : "visible");
-        window.addEventListener("error", () => { if (failures++ < 3) reportCanvasLoad("script-error"); });
-        window.addEventListener("unhandledrejection", () => { if (failures++ < 3) reportCanvasLoad("unhandled-rejection"); });
-        document.addEventListener("visibilitychange", visibility);
-        reportCanvasLoad("script-started");
-        visibility();
-      }
-      bridge.then(({ connect }) => connect(canvasKey)).catch(error => {
+      import("./engine/modules/copilot-canvas.js").then(({ connect }) => connect(canvasKey)).catch(error => {
         reportCanvasLoad?.("bridge-error");
         console.warn("RepoTown: Copilot diagnostics disconnected", error);
       });
@@ -487,7 +478,7 @@ window.citySim = citySim;
     function controls(viewer) {
       if (reportCanvasLoad) {
         reportCanvasLoad("viewer-mounted");
-        requestAnimationFrame(() => reportCanvasLoad("first-frame"));
+        requestAnimationFrame(() => requestAnimationFrame(() => reportCanvasLoad("first-frame")));
       }
       worldSession?.start(viewer.world);
       if (admission) {
@@ -586,6 +577,7 @@ window.citySim = citySim;
       output.textContent = "";
     }
     const start = () => {
+      reportCanvasLoad?.("mount-started");
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,

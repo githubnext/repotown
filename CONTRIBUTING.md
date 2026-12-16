@@ -27,10 +27,24 @@ GitHub account to run the simulation.
   canvas; use the app's expand control for an app-wide view. Clover uses the
   app's Copilot connection to answer questions about the simulated town without
   starting another Copilot process or reading real GitHub data.
+  The canvas launches with query arguments and no fragment. It exchanges
+  `canvas-launch` once on loopback for private keys, then uses tab storage
+  for reloads so startup leaves the URL Copilot is tracking unchanged.
   If the canvas goes blank after an extension reload, close its tab and reopen
   RepoTown. Copilot can use the `close_view` canvas action before reopening it.
-  Open with `{"diagnostics":true}` to log page requests, viewer startup and
-  visibility changes to the RepoTown extension log.
+  The RepoTown extension log records provider startup, canvas opens and closes,
+  and timed browser milestones from HTML bootstrap through the first frame.
+  History calls are numbered in invocation order and show whether they returned
+  or threw, which known fragment fields remained, and whether the path or query
+  changed. The trace omits URL values and history state. Look for `popstate`
+  and `hashchange` for subsequent navigation events.
+  If the host never requests the page, the trace stops at the URL handoff. If
+  the browser mounts but goes offscreen, look for `hidden` after `first-frame`.
+  Open with `{"diagnostics":false}` to disable request and browser logging for
+  that view. To isolate host loading from game startup, open a fresh canvas
+  with `{"testPage":true}`. It serves “Hello from RepoTown” without scripts,
+  WebGL or a diagnostics connection. Open with `{"iframe":true}` to load the
+  game inside that page after the outer document finishes loading.
 - **[Runtime release](https://github.com/githubnext/repotown/releases/latest):**
   download `repotown-runtime-<tag>.tar.gz` and `SHA256SUMS`, not the source
   archive. Verify the checksum, extract into an empty directory, and run

@@ -260,7 +260,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   function failed(req, res, error) {
     const status = error.status || ({ ENOENT: 404, ENOTDIR: 404, EACCES: 403, EPERM: 403, ELOOP: 403 }[error.code]) || 500;
     hosted?.auditFailure(status);
-    const target = hosted ? (req.url || "").split("?")[0] : req.url;
+    const target = hosted || copilotCanvas ? (req.url || "").split("?")[0] : req.url;
     log("%s %s: %d %s%s", req.method, target, status, error.code ? `${error.code}: ` : "", error.message);
     if (status === 500) console.error(`serve: ${req.method} ${target}: ${error.message}`);
     if (!res.headersSent) {
