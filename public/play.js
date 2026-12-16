@@ -338,7 +338,6 @@ window.citySim = citySim;
       keyboardHints = shown;
       if (!mission) return;
       showLevels();
-      if (dialog.open) openMission();
     } } : {});
     const themeIcons = {
       night: OCTICONS.moon, daylight: OCTICONS.sun, dimmed: OCTICONS.cloud,

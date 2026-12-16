@@ -2646,9 +2646,11 @@ function toggleKeyboardHints({ document }) {
 }
 
 cityTest("keyboard hints mode is off by default, persists and rewrites tutorial instructions", async ({ evaluate, navigate }) => {
-  const hint = ({ town, RepoTown, document }) => {
+  const hint = ({ RepoTown, document }) => {
     RepoTown.advanceTime("town", { wall: 2.1 });
-    return [town.viewer.el.querySelector(".ccity-goal p").innerText,
+    const mona = document.querySelector("#mona");
+    for (let i = 0; i < 300 && mona.hasAttribute("data-speaking"); i++) RepoTown.advanceTime("town", { wall: 0.1 });
+    return [mona.querySelector(".mona-msg:last-child .mona-sr").textContent,
       document.querySelector('#settings [data-setting="keyboardHints"] button')?.getAttribute("aria-pressed")];
   };
   await navigate("?practice&level=poem-generator&cityTime");
