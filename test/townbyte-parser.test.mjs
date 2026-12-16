@@ -74,7 +74,15 @@ test("precedence, left association and grouping are structural, not evaluated", 
   assert.equal(parseTownByte("x = (a == b) != (c >= d)").body[0].value.op, "!=");
 });
 
-test("buttons are integer literals; variable reads and computed ranges are runtime concerns", () => {
+test("decimal and exponent literals retain their spelling and spans", () => {
+  const literals = [".5", "1.", "0.125", "1e3", "2.5E-7", "1e+21", "9007199254740993"];
+  const { source, tokens, body } = parseTownByte(literals.map(n => `x = ${n}`).join("\n"));
+  assert.deepEqual(tokens.filter(t => t.kind === "number").map(t => t.text), literals);
+  assert.deepEqual(body.map(({ value }) => source.slice(value.start, value.end)), literals);
+  assert.deepEqual(body.map(({ value }) => value.value), literals.map(Number));
+});
+
+test("buttons are numeric literals; variable reads and computed ranges are runtime concerns", () => {
   const { body } = parseTownByte("rect(LEFT, RIGHT, UP, DOWN, A)\nclear(B)\nclear(16)\n_x2 = pressed(missing + 2147483647)");
   const buttons = [...body[0].args, ...body[1].args];
   assert.deepEqual(buttons.map(node => node.value), [0, 1, 2, 3, 4, 5]);
@@ -100,7 +108,7 @@ test("first error uses normalized offsets, one-based positions and the failing r
 test("rejects unsupported syntax, reserved names, malformed blocks and invalid calls", () => {
   for (const source of [
     "x = '1'", 'x = "1"', "x = True", "False = 0", "def f():\n    flip()", "return 1", "x = [1]", "x = a[0]",
-    "x = 1.0", "x = 1e3", "x = 01", "x = -2147483648", "x = 2147483648", "x = a / b", "x = +1",
+    "x = .", "x = 1e", "x = 01", "x = 01.2", "x = 1.2.3", "x = 1e- ", "x = +1",
     "if = 0", "or = 2", "LEFT = 3", "held = 1", "flip = 2", "x = clear", "x = flip()", "held(A)", "é = 1",
     "foo()", "x = foo(1)", "x = 1 < 2 == 3", "x = (1", "x = 1; y = 2", "x = 1 \\\n + 2", "x =",
     "    flip()", "if 1:\n# empty", "if 1: flip()", "if 1:\n        flip()", "if 1:\n    x = 1\n  flip()",

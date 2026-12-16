@@ -4,7 +4,7 @@ const fields = {
   assign: { name: "name", value: "expr" }, if: { test: "expr", body: "block", else: "block" },
   while: { test: "expr", body: "block" }, call: { name: "name", args: "args" },
   binary: { op: "op", left: "expr", right: "expr" }, unary: { op: "op", operand: "expr" },
-  literal: { value: "integer" }, read: { name: "name" },
+  literal: { value: "number" }, read: { name: "name" },
 };
 const statements = ["assign", "if", "while", "call"];
 const expressions = ["binary", "unary", "read", "literal", "call"];
@@ -51,15 +51,18 @@ function read(value, type, captures, pattern = false) {
     check(Array.isArray(value) && (type === "args" || value.length));
     return value.map(v => read(v, type === "args" ? "expr" : "stmt", captures, pattern));
   }
-  if (type === "integer") {
-    check(Number.isInteger(value) && value >= 0 && value <= 2147483647);
+  if (type === "number") {
+    check(Number.isFinite(value) && value >= 0 && !Object.is(value, -0));
     return value;
   }
   if (type === "name" || type === "op") {
     check(type === "name" ? identifier(value) : PRECEDENCE.some(level => level.includes(value)));
     return value;
   }
-  if (typeof value === "number" && type !== "stmt") return { kind: "literal", value: read(value, "integer", captures) };
+  if (typeof value === "number" && type !== "stmt") {
+    const literal = { kind: "literal", value: read(Math.abs(value), "number", captures) };
+    return value < 0 || Object.is(value, -0) ? { kind: "unary", op: "-", operand: literal } : literal;
+  }
   check(value && typeof value === "object" && !Array.isArray(value));
   if (type === "expr" && pattern && "capture" in value) {
     keys(value, ["capture"]);

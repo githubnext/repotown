@@ -37,17 +37,21 @@ cityTest("PromptByte crafts a local loop from inventory blocks without changing 
     click('[data-block="arg2:value"]');
     click('[data-value="1"]');
     click('[data-value="0"]');
+    click('[data-value="."]');
+    click('[data-value="5"]');
     click('[aria-label="Return to inventory"]');
     click('[data-block="arg4:value"]');
     click('[aria-label="Color 3"]');
     craft();
-    await wait(() => code().includes("10, 4, 3") && pixel() === "255,147,196");
+    await wait(() => code().includes("10.5, 4, 3") && pixel() === "255,147,196");
     click('[aria-label="Add rule to Game loop"]');
     click('[data-inv="do:change"]');
     click(".ccity-wf-empty");
     const transfer = new DataTransfer();
     find('[data-inv="when:held-RIGHT"]').dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }));
     find('[data-slot][data-kind="when"]').dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer: transfer }));
+    click('[data-block="arg1:value"]');
+    for (const key of "-.5") find(".ccity-wf").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     const uncrafted = !code().includes("held");
     craft();
     await wait(() => code().includes("if held(RIGHT):"));
@@ -62,7 +66,7 @@ cityTest("PromptByte crafts a local loop from inventory blocks without changing 
     await wait(() => code() === edited);
     return [unchanged, uncrafted, code(), v.model.branch.files[0].content];
   }, original);
-  assert.deepEqual(result, [true, true, original.replace("8, 4, 7", "10, 4, 3").replace("    flip()", "    if held(RIGHT):\n        x = x + 1\n    flip()"), original]);
+  assert.deepEqual(result, [true, true, original.replace("8, 4, 7", "10.5, 4, 3").replace("    flip()", "    if held(RIGHT):\n        x = x - .5\n    flip()"), original]);
   await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 720, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate(({ document }) => {
     const dialog = document.querySelector(".ccity-pb-game");
@@ -127,7 +131,7 @@ cityTest("a Pages Actions run shows its latest build and links to the published 
 });
 
 cityTest("Town Hall highlights incomplete .tb source without interpreting markup or changing text", async ({ evaluate }) => {
-  const content = "if held(A) and x >= 2:  # <b>flip()</b>\n    clear(";
+  const content = "if held(A) and x >= 2.5e-1:  # <b>flip()</b>\n    clear(";
   const result = await evaluate(({ town }, content) => {
     const v = town.viewer;
     v.update({ name:"town/code", branch:{ files:[{ path:"example.tb", content:content }] } });
@@ -139,7 +143,7 @@ cityTest("Town Hall highlights incomplete .tb source without interpreting markup
     const tokens = name => [...pre.querySelectorAll(".ccity-tb-" + name)].map(s => s.textContent);
     return [pre.textContent, !!pre.querySelector("b"), ...["keyword","function","constant","comment"].map(tokens)];
   }, content);
-  assert.deepEqual(result, [content, false, ["if", "and", ">="], ["held", "clear"], ["A", "2"], ["# <b>flip()</b>"]]);
+  assert.deepEqual(result, [content, false, ["if", "and", ">="], ["held", "clear"], ["A", "2.5e-1"], ["# <b>flip()</b>"]]);
 });
 
 cityTest("PR Files shows main.rb as text and follows the inspected head without falling back to main", async ({ evaluate }) => {
