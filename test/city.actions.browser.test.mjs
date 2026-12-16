@@ -9,6 +9,28 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("the Craft inventory replaces the trigger with one schedule interval at a time", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer, id = "aw-docs";
+    v.editWorkflow(id);
+    const table = v.el.querySelector('.ccity-wf[data-table="agent"]');
+    const click = (node, shiftKey = false) => node.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey, detail: 1 }));
+    return ["schedule-1h", "schedule-12h", "schedule", "schedule-1w", "issues"].map(key => {
+      click(table.querySelector(`[data-inv="on:${key}"]`), true);
+      const { on, schedule } = v.model.byId.get(id).workflow;
+      const triggerBlocks = [...table.querySelectorAll('.ccity-wf-grid [data-kind="on"]')].map(node => node.dataset.block);
+      return [on, schedule, triggerBlocks];
+    });
+  });
+  assert.deepEqual(result, [
+    ["schedule", "1h", ["on:schedule-1h"]],
+    ["schedule", "12h", ["on:schedule-12h"]],
+    ["schedule", "1d", ["on:schedule"]],
+    ["schedule", "1w", ["on:schedule-1w"]],
+    ["issues", null, ["on:issues"]],
+  ]);
+});
+
 cityTest("workflow costs and adopted Value stay current across the table, tooltip and details", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, id = "aw-docs", charges = [];

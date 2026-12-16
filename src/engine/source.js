@@ -9,7 +9,7 @@
 // is kept as written, and a section it cannot read at all is locked so its blocks cannot be changed.
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES } from "./catalog.js";
 import { ACTION_TRIGGERS, ACTION_PERMISSIONS, ACTION_TRIGGER_YAML, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
-import { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel } from "./workflow.js";
+import { defineWorkflow, triggerYaml, SCHEDULES, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel } from "./workflow.js";
 
 const MAX_SOURCE = 64 * 1024;
 const KINDS = ["agent", "run"];
@@ -144,8 +144,13 @@ function entryList(item) {
   return listOf(inline, s.items);
 }
 
+function readSchedule(item) {
+  const value = single(item) ? scalar(item.value) : null;
+  return Object.keys(SCHEDULES).find(id => SCHEDULES[id].yaml === value) ?? null;
+}
+
 function readAgentOn(sec) {
-  const base = { on: { value: "workflow_dispatch" }, reaction: { value: null }, stopAfter: { value: null }, kept: [] };
+  const base = { on: { value: "workflow_dispatch" }, schedule: { value: null }, reaction: { value: null }, stopAfter: { value: null }, kept: [] };
   if (!sec) return base;
   const s = shape(sec);
   let items;
@@ -160,7 +165,15 @@ function readAgentOn(sec) {
   const out = { ...base, kept: [] };
   let primary = null;
   for (const it of items) {
-    if (Object.hasOwn(TRIGGERS, it.key) && primary == null) { primary = it.key; continue; }
+    if (Object.hasOwn(TRIGGERS, it.key) && primary == null) {
+      primary = it.key;
+      if (primary === "schedule") {
+        const value = readSchedule(it);
+        out.schedule = value ? { value } : { value, locked: "on: schedule: custom schedule" };
+        if (out.schedule.locked) out.kept.push(out.schedule.locked);
+      }
+      continue;
+    }
     const v = single(it) ? scalar(it.value) : null;
     if (it.key === "reaction" && out.reaction.value == null && !out.reaction.locked) out.reaction = v != null && Object.hasOwn(REACTIONS, v) ? { value: v } : { value: null, locked: `on: reaction: ${clip(it.value)}` };
     else if (it.key === "stop-after" && !out.stopAfter.value && !out.stopAfter.locked) out.stopAfter = v != null && STOP_AFTER.test(v) ? { value: v } : { value: null, locked: `on: stop-after: ${clip(it.value)}` };
@@ -246,7 +259,7 @@ const CLASSIFY = {
 };
 // The top-level sections each table reads, and the spec fields each one holds.
 const OWNED = {
-  agent: { on: ["on", "reaction", "stopAfter"], engine: ["engine"], model: ["model"], network: ["network"], permissions: ["permissions"], tools: ["tools"], "safe-outputs": ["outputs"],
+  agent: { on: ["on", "schedule", "reaction", "stopAfter"], engine: ["engine"], model: ["model"], network: ["network"], permissions: ["permissions"], tools: ["tools"], "safe-outputs": ["outputs"],
     "timeout-minutes": ["timeoutMinutes"], timeout_minutes: ["timeoutMinutes"], imports: ["imports"] },
   run: { on: ["on"], permissions: ["permissions"] },
 };
@@ -279,7 +292,7 @@ function parseSource(text, kind) {
   const take = (name, r) => { fields[name] = r; kept.push(...(r.kept || [])); if (r.locked) kept.push(r.locked); };
   if (kind === "agent") {
     const on = readAgentOn(find("on"));
-    fields.on = on.on; fields.reaction = on.reaction; fields.stopAfter = on.stopAfter;
+    fields.on = on.on; fields.schedule = on.schedule; fields.reaction = on.reaction; fields.stopAfter = on.stopAfter;
     kept.push(...on.kept);
     if (on.on.locked) kept.push(on.on.locked);
     take("engine", readEngine(find("engine")));
@@ -351,6 +364,11 @@ function checkSource(parsed, spec) {
       const section = parsed.doc.secs.find(s => s.key === key);
       return section ? shape(section).items : [];
     };
+    const scheduleItem = wf.on === "schedule" && entries("on").find(i => i.key === "schedule");
+    const existing = scheduleItem ? readSchedule(scheduleItem) : null;
+    if (scheduleItem && !existing && spec.schedule != null)
+      throw error("on: schedule: custom schedule is kept as written. Edit the file on GitHub instead");
+    const schedule = scheduleItem && spec.schedule == null ? existing : parsed.locked.schedule ? base.schedule : wf.schedule;
     if (base.engine && !wf.engine && entries("engine").some(i => i.key !== "id"))
       throw error("engine: remove its extra settings on GitHub before clearing the engine");
     if (wf.engine !== base.engine && engineImports(wf.engine, wf.imports).length > wf.imports.length) {
@@ -361,7 +379,7 @@ function checkSource(parsed, spec) {
       for (const it of entries("permissions")) if (wf.permissions.includes(it.key) && !base.permissions.includes(it.key))
         throw error(`permissions: ${it.key}: kept as written, cannot add a second scope`);
     }
-    return { ...wf, stopAfter: wf.stopAfter || null, prompt: spec.prompt.replace(/\r\n?/g, "\n"), maxAic: base.maxAic, maxDailyAic: base.maxDailyAic };
+    return { ...wf, schedule, stopAfter: wf.stopAfter || null, prompt: spec.prompt.replace(/\r\n?/g, "\n"), maxAic: base.maxAic, maxDailyAic: base.maxDailyAic };
   }
   const list = (value, catalog, where) => {
     if (!Array.isArray(value)) throw error(`${where} must be a list`);
@@ -392,7 +410,7 @@ const assemble = (s, name, out) => [header(s, name), ...(s?.lead || []), ...out,
 
 function writeAgentOn(sec, next, base, ctx) {
   const s = sec ? shape(sec) : null, ind = s?.ind || "  ";
-  const fill = t => nest(TRIGGER_YAML[t].map(l => l.replace("{branch}", ctx.branch || "main").replace("{command}", command(ctx.name || "agent"))), ind);
+  const fill = t => nest(triggerYaml(t, { schedule: next.schedule, branch: ctx.branch || "main", name: ctx.name || "agent" }), ind);
   let items = s?.items.length ? s.items.map(i => ({ key: i.key, lines: i.lines }))
     : (s?.inline ? flowTokens(s.inline) ?? [s.inline.replace(/\s+#.*$/, "")] : []).map(token => ({ key: scalar(token), lines: [`${ind}${token}:`] }));
   if (next.on !== base.on || !s) {
@@ -402,6 +420,10 @@ function writeAgentOn(sec, next, base, ctx) {
       items[primary] = { key: next.on, lines: [...selected.lines, ...trailing(items[primary].lines)] };
     } else if (primary >= 0) items[primary] = { key: next.on, lines: [...fill(next.on), ...trailing(items[primary].lines)] };
     else items.unshift({ key: next.on, lines: fill(next.on) });
+  }
+  if (next.on === "schedule" && next.schedule != null && (next.schedule !== base.schedule || next.on !== base.on)) {
+    const entry = items.find(i => i.key === "schedule");
+    entry.lines = [replaceValue(entry.lines[0], SCHEDULES[next.schedule].yaml), ...entry.lines.slice(1)];
   }
   for (const [field, key] of [["reaction", "reaction"], ["stopAfter", "stop-after"]]) {
     if (next[field] === base[field]) continue;
