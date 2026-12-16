@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "id": "repotown.workflows",
+  "contributes": [
+    {
+      "id": "actions-history",
+      "point": "dashboards",
+      "view": {
+        "apiVersion": "repotown.dev/v1alpha2",
+        "context": "run",
+        "title": "Actions history",
+        "duration": "5m",
+        "panels": [
+          {
+            "id": "success", "title": "Job success rate", "type": "timeseries",
+            "description": "Successful jobs as a percentage of jobs that ran, per completed workflow run. Skipped jobs are excluded.",
+            "options": { "unit": "%", "decimals": 1 },
+            "targets": [{ "refId": "Jobs", "rawSql": "SELECT time, successRate AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'run' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "minutes", "title": "Runner minutes per run", "type": "timeseries",
+            "description": "Total execution time across jobs that ran, including parallel jobs. Queue time is excluded.",
+            "options": { "unit": "min", "decimals": 2 },
+            "targets": [{ "refId": "Minutes", "rawSql": "SELECT time, minutes AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'run' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          }
+        ]
+      }
+    },
+    {
+      "id": "agentic-history",
+      "point": "dashboards",
+      "view": {
+        "apiVersion": "repotown.dev/v1alpha2",
+        "context": "agent",
+        "title": "Agentic workflow history",
+        "duration": "5m",
+        "panels": [
+          {
+            "id": "success", "title": "Run success rate", "type": "timeseries",
+            "description": "Percentage of completed runs that succeeded, in 15-second buckets.",
+            "options": { "unit": "%", "decimals": 1 },
+            "targets": [{ "refId": "Runs", "rawSql": "SELECT TIME_BUCKET(15, time) AS bucket, MAX(time) AS time, AVG(successRate) AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND time >= :range_start AND time <= :range_end GROUP BY bucket ORDER BY time" }]
+          },
+          {
+            "id": "minutes", "title": "Execution minutes per run", "type": "timeseries",
+            "options": { "unit": "min", "decimals": 2 },
+            "targets": [{ "refId": "Minutes", "rawSql": "SELECT time, minutes AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "aic", "title": "AI Credits per run", "type": "timeseries",
+            "description": "Actual AI Credits charged, including failed runs. Available when the town economy is enabled.",
+            "options": { "unit": "AIC", "decimals": 2 },
+            "targets": [{ "refId": "Credits", "rawSql": "SELECT time, aic AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND aic >= 0 AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "aic-summary", "title": "AI Credit statistics", "type": "table",
+            "options": { "columns": [
+              { "name": "samples", "label": "Runs" },
+              { "name": "mean", "label": "Mean", "unit": "AIC", "decimals": 2 },
+              { "name": "low", "label": "Min", "unit": "AIC", "decimals": 2 },
+              { "name": "high", "label": "Max", "unit": "AIC", "decimals": 2 }
+            ] },
+            "targets": [{ "refId": "Credits", "rawSql": "SELECT workflow, COUNT(aic) AS samples, AVG(aic) AS mean, MIN(aic) AS low, MAX(aic) AS high FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND aic >= 0 AND time >= :range_start AND time <= :range_end GROUP BY workflow" }]
+          }
+        ]
+      }
+    }
+  ]
+}

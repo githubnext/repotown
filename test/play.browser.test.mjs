@@ -369,7 +369,8 @@ cityTest("Creative's Pulse sits beside Project and shows live work and recent pu
   assert.equal(result.series, 2);
   assert.deepEqual(result.latest, result.expected);
   await navigate(`?creative&config=${encodeURIComponent(JSON.stringify({ extensions: [] }))}`);
-  assert.deepEqual(await evaluate(({ town, RepoTown }) => town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" })).then(r => r.dashboards)), []);
+  assert.deepEqual(await evaluate(({ town, RepoTown }) => town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" }))
+    .then(r => r.dashboards.filter(item => item.extension === "creative"))), []);
 });
 
 cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
@@ -1503,7 +1504,7 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
     async send(prompt, _town, queryUi) {
       const discovered = await queryUi({ what: "dashboards" });
       await queryUi({ what: "dashboardMetrics" });
-      if (prompt === "Create dashboard") assert.equal(discovered.dashboards.length, 0);
+      if (prompt === "Create dashboard") assert.ok(!discovered.dashboards.some(item => item.extension === "clover.planetarium"));
       else {
         assert.ok(discovered.dashboards.some(item => item.id === "clover.planetarium:community"));
         const data = await queryUi({ what: "dashboardSnapshot", ref: "clover.planetarium:community" });

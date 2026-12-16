@@ -9,6 +9,47 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("workflow dashboard buttons follow the selection and open to that workflow's history", async ({ evaluate }) => {
+  await evaluate(async ({ town, RepoTown, frames2 }) => {
+    const v = town.viewer, el = v.el, agent = "[data-dashboard][data-context=agent]";
+    const nodes = async selector => {
+      for (let i = 0; i < 40; i++) {
+        const node = el.querySelector(selector);
+        if (node) return node;
+        await frames2();
+      }
+      throw new Error(`Missing ${selector}`);
+    };
+    if (el.querySelector(agent)) throw new Error("Dashboard mounted without a selection");
+    const state = RepoTown.toState(v.world.model);
+    state.runs.push({ id: "history-ci", name: "History CI", status: "success" });
+    v.world.update(state);
+    v.sync();
+    v.world.dispatch("aw-docs");
+    v.world.dispatchRun("history-ci");
+    RepoTown.advanceTime("town", { game: 12 });
+    v.select("aw-docs");
+    (await nodes(agent)).click();
+    await nodes("[data-panel=aic] svg[role=img] .ccity-dashboard-point");
+    const dialog = await nodes("dialog.ccity-dashboard[open]");
+    if (!dialog.querySelector("h2").textContent.includes("Daily docs")) throw new Error("Wrong workflow title");
+    v.world.dispatch("aw-docs");
+    RepoTown.advanceTime("town", { game: 12 });
+    const count = () => dialog.querySelector("[data-panel=aic-summary] tbody td")?.textContent;
+    for (let i = 0; i < 40 && count() !== "2"; i++) await frames2();
+    if (count() !== "2") throw new Error("Open dashboard did not refresh after a new run");
+    v.select("aw-triage");
+    await nodes("[data-panel=aic] p");
+    if (!dialog.querySelector("h2").textContent.includes("Issue triage")) throw new Error("Dashboard did not follow the selection");
+    v.select("history-ci");
+    if (dialog.hasAttribute("open") || el.querySelector(agent)) throw new Error("Agentic dashboard remained mounted for Actions");
+    (await nodes("[data-dashboard][data-context=run]")).click();
+    await nodes("dialog.ccity-dashboard[open] [data-panel=minutes] svg[role=img]");
+    v.select(null);
+    if (dialog.hasAttribute("open") || el.querySelector("[data-dashboard][data-context]")) throw new Error("Context survived deselection");
+  });
+});
+
 cityTest("workflow costs and adopted Value stay current across the table, tooltip and details", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, id = "aw-docs", charges = [];

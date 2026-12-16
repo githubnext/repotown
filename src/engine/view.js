@@ -1424,7 +1424,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
     if (tooltipTarget && model.byId.get(tooltipItem)?.kind === "person" && developerState(tooltipItem) !== tooltipDevState)
       showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
-    if (analyticsEnabled) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
+    if (analyticsEnabled || dashboardView?.contextActive) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
@@ -2747,6 +2747,7 @@ function view(container, input, options = {}, surface = {}) {
     refreshLink();
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
     const e = id && model.byId.get(id);
+    selectDashboardItem(e);
     greeting = e?.kind === "person" && AVATARS.includes(e.avatar) && !canEditPlaybooks(e) ?
       { npc: world.npc(id), spot: npcAt.get(id) } : null;
     if (e?.kind === "release") {
@@ -3456,8 +3457,13 @@ function view(container, input, options = {}, surface = {}) {
     refreshMapList();
   }
   let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
+  let analyticsWorkflowRuns;
+  function selectDashboardItem(item) {
+    dashboardView.selectItem(item ? { id: item.id, label: item.label,
+      kind: item.kind === "agent" ? item.sessionPrompt ? "session" : item.lab ? "lab" : "agent" : item.kind } : null);
+  }
   function feedAnalytics(force = false) {
-    if (!analyticsEnabled || destroyed) return Promise.resolve();
+    if (destroyed || (!force && !analyticsEnabled && !dashboardView?.contextActive)) return Promise.resolve();
     const version = world.version ?? world.revision ?? 0;
     if (!force && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
     if (analyticsRunning) {
@@ -3469,15 +3475,17 @@ function view(container, input, options = {}, surface = {}) {
     analyticsLatestTime = time;
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
+    const reset = previousTime >= 0 && time < previousTime;
+    const workflowRuns = world.workflowRuns;
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
       frame: world.frame, worldVersion: version,
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
-      repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force };
-    const reset = previousTime >= 0 && time < previousTime;
+      repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force,
+      ...(workflowRuns !== undefined && (reset || workflowRuns !== analyticsWorkflowRuns) && { workflowRuns }) };
     const captured = reset ? structuredClone(state) : state;
     analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))
-      .then(result => { dashboardView?.refresh(); return result; })
+      .then(result => { analyticsWorkflowRuns = workflowRuns; dashboardView?.refresh(); return result; })
       .finally(() => { analyticsRunning = null; });
     return analyticsRunning;
   }
@@ -3656,6 +3664,7 @@ function view(container, input, options = {}, surface = {}) {
     seedBirths(before);
     syncOwnerPhotos();
     if (selected && !model.byId.has(selected)) { selected = null; greeting = null; navigate("select", null); }
+    selectDashboardItem(model.byId.get(selected));
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
