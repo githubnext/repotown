@@ -7,7 +7,7 @@ import catalog from "./engine/modules/levels.contributes.json" with { type: "jso
 
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
- * @typedef {"tile" | "task" | "review" | "mona-merge" | "play-main" | "play-pages"} LevelEvent
+ * @typedef {"tile" | "task" | "review" | "guide-merge" | "play-main" | "play-pages"} LevelEvent
  * @typedef {{
  *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
  *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
@@ -23,7 +23,7 @@ import catalog from "./engine/modules/levels.contributes.json" with { type: "jso
  *   townbyte?: {head: string}, inherits?: string,
  *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
  */
-const mona = catalog.guide;
+export const guide = catalog.guide;
 
 const sources = new Map(Object.entries(catalog.sources).map(([name, lines]) => [name, lines.join("\n")]));
 function source(name) {
@@ -74,7 +74,7 @@ export function playLevel(level, world, refresh, options = {}) {
   const pages = level.pages;
   const canBuild = tile => !issue && (step() === "tile" || step() === "task") && tile?.district === "issue";
   world.on("level:briefed", ({ from }) => {
-    if (from !== mona.id || index !== -1) return;
+    if (from !== guide.id || index !== -1) return;
     index = 0;
     refresh();
   });
@@ -120,11 +120,11 @@ export function playLevel(level, world, refresh, options = {}) {
     const pr = world.model.byId.get(id);
     if (!issue || pull || pr?.closes !== issue || pr.author !== "copilot" || pr.state !== "open") return;
     pull = id;
-    if (step() === "mona-merge") world.emit("level:review", { id, issue });
+    if (step() === "guide-merge") world.emit("level:review", { id, issue });
     refresh();
   });
   world.on("pull:reviewed", ({ id, by, verdict }) => {
-    if (id !== pull || by !== "You" || !["review", "mona-merge"].includes(step())) return;
+    if (id !== pull || by !== "You" || !["review", "guide-merge"].includes(step())) return;
     const pr = world.model.byId.get(id);
     if (pr?.state !== "open" || pr.review !== verdict) return;
     if (verdict === "approved" && !reviewing) {
@@ -141,7 +141,7 @@ export function playLevel(level, world, refresh, options = {}) {
     refresh();
   }
   world.on("pull:merged", ({ id, by }) => {
-    if (!pull || id !== pull || by !== mona.label || !(reviewing || step() === "mona-merge")) return;
+    if (!pull || id !== pull || by !== guide.label || !(reviewing || step() === "guide-merge")) return;
     const pr = world.model.byId.get(id);
     if (pr?.state !== "merged" || pr.closes !== issue || pr.author !== "copilot") return;
     if (level.adds) {
@@ -158,7 +158,7 @@ export function playLevel(level, world, refresh, options = {}) {
     if (step() === "play-pages" && id === pages.id) refresh();
   });
   function action() {
-    if (index < 0) return { label: "Meet Mona", mona: { say: "Hi, I'm Mona! I'm on my way to Town Hall…" } };
+    if (index < 0) return { label: `Meet ${guide.label}`, mona: { say: `Hi, I'm ${guide.label}! I'm on my way to Town Hall…` } };
     if (!step()) return null;
     if (step() === "tile" || step() === "task") {
       const item = world.model.byId.get(issue);
@@ -176,9 +176,9 @@ export function playLevel(level, world, refresh, options = {}) {
       };
     }
     if (!pull) return { label: "Copilot is working…", mona: { say: "Copilot is working on your issue. I'll tell you when its pull request is ready." } };
-    // The Buildings and PRs pickers open below the top-left counters, so Mona steps aside while the player uses them.
+    // The Buildings and PRs pickers open below the top-left counters, so the guide steps aside while the player uses them.
     if (step() === "play-main") return {
-      label: "Play main in Town Hall", title: level.goal, text: "Mona merged the pull request.",
+      label: "Play main in Town Hall", title: level.goal, text: `${guide.label} merged the pull request.`,
       hint: `Open ${world.plan.lots.get(RepoTown.HALL).hall.name} in the center of town.`,
       directions: "Check the merged game on main in the Simulator tab.", mona: { at: "bottom-left" },
     };
@@ -197,16 +197,16 @@ export function playLevel(level, world, refresh, options = {}) {
         directions: "Check the published game in the Simulator tab.",
       };
     }
-    if (reviewing) return { label: "Mona is merging…", mona: { say: "Thanks for reviewing! I'm merging it now…" } };
-    if (step() === "mona-merge" && world.model.byId.get(pull).review !== "changes") {
-      return { label: "Mona is reviewing…", mona: { say: "Copilot's pull request is ready. I'm reviewing it now…" } };
+    if (reviewing) return { label: `${guide.label} is merging…`, mona: { say: "Thanks for reviewing! I'm merging it now…" } };
+    if (step() === "guide-merge" && world.model.byId.get(pull).review !== "changes") {
+      return { label: `${guide.label} is reviewing…`, mona: { say: "Copilot's pull request is ready. I'm reviewing it now…" } };
     }
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
       criteria: level.reviewCriteria,
       hint: press("Open the PR building beside the issue plot.",
         `Open the PR building beside the issue plot, or choose it from PRs and press ${enter} if needed.`),
-      directions: `${level.townbyte ? "Try Simulator and inspect Files. " : ""}Choose Review changes. If the change meets the goal, select Approve, then Submit review. Mona will merge it.`,
+      directions: `${level.townbyte ? "Try Simulator and inspect Files. " : ""}Choose Review changes. If the change meets the goal, select Approve, then Submit review. ${guide.label} will merge it.`,
       mona: { at: "bottom-left" },
     };
   }
@@ -250,7 +250,7 @@ export function createLevels(definitions, host = window) {
     const preview = events?.[task + 2];
     const pages = definition.adds?.runs?.find(run => deploysPages(RepoTown.defineActions(run.workflow)));
     if (!Array.isArray(events) || events.length !== task + (preview ? 3 : 2) || events[task] !== "task" ||
-        !["review", "mona-merge"].includes(events[task + 1]) ||
+        !["review", "guide-merge"].includes(events[task + 1]) ||
         preview && (!definition.townbyte || !["play-main", "play-pages"].includes(preview))) {
       throw new Error(`Invalid event sequence for level ${id}`);
     }
@@ -291,16 +291,16 @@ export function createLevels(definitions, host = window) {
     }
     const published = seeded.runs?.find(run => run.status === "success" && deploysPages(RepoTown.defineActions(run.workflow)));
     if (published) seeded.deployments = [{ id: "deployment-github-pages", environment: "github-pages", status: "success", run: published.id }];
-    const people = (data.people ?? []).filter(person => person.id !== mona.id);
+    const people = (data.people ?? []).filter(person => person.id !== guide.id);
     const featureCount = new Set(definition.features).size;
     const townHall = map?.townHall ?? (featureCount <= 2 ? "village" : featureCount <= 4 ? "city" : "capital");
     const level = {
       ...definition, events, pages, number: index + 1, enabled,
       config: {
         ...definition.config, issues: enabled("issues"), editor: enabled("editor") || enabled("npcEditor"),
-        data: { ...data, ...seeded, people: [mona, ...people] },
+        data: { ...data, ...seeded, people: [guide, ...people] },
         sessions: enabled("sessions"), minimap: enabled("minimap"),
-        // Mona reviews and merges lesson pull requests, so players approve but never merge them.
+        // The guide reviews and merges lesson pull requests, so players approve but never merge them.
         merge: false,
         game: {
           ...definition.config.game,

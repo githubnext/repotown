@@ -2322,7 +2322,7 @@ cityTest("the level picker enters a lesson and returns to the picker without rel
   }), [true, "", true, true]);
 });
 
-cityTest("the campaign teaches review and Mona merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
+cityTest("the campaign teaches review and Professor Tusk merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(({ document }) => {
     const menu = document.querySelector("#menu");
@@ -2353,7 +2353,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
       const action = mona.querySelector(".mona-more");
       return [...before, mona.querySelector(".mona-heading").textContent, mona.querySelector(".mona-progress").innerText,
         action.checkVisibility(), action.innerText, buttons, mona.dataset.state];
-    }), [true, "Hi, I'm Mona! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
+    }), [true, "Hi, I'm Professor Tusk! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
       `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less"], "open"]);
     if (n === 1) {
       const point = await evaluate(({ town }) => {
@@ -2362,7 +2362,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
           if (v.lotAt(x, y)?.district === "issue" && !v.pick(x, y)) return { x: r.x + x, y: r.y + y };
         }
       });
-      assert.ok(point, "Mona's issue tiles are in view");
+      assert.ok(point, "Professor Tusk's issue tiles are in view");
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
     }
     await evaluate(installLessonControls);
@@ -2523,11 +2523,15 @@ cityTest("agent lessons present their briefs and require player review", async (
   }
 });
 
-cityTest("Mona speaks in a draggable bubble that collapses to her face and starts at the bottom on phones", async ({ evaluate, navigate, send }) => {
+cityTest("Professor Tusk speaks in a draggable bubble that collapses to his face and starts at the bottom on phones", async ({ evaluate, navigate, send }) => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await navigate("?practice&level=poem-generator&cityTime");
   const face = await evaluate(({ document, RepoTown }) => {
     const mona = document.getElementById("mona");
+    const image = mona.querySelector(".mona-face img");
+    if (image.alt !== "Professor Tusk" || !image.src.endsWith("/tusk.jpg") ||
+      mona.querySelector(".mona-log").getAttribute("aria-label") !== "Professor Tusk's messages" ||
+      mona.querySelector(".mona-hide").getAttribute("aria-label") !== "Collapse to Professor Tusk") throw Error("Incorrect guide identity");
     RepoTown.advanceTime("town", { wall: 4 });
     const more = mona.querySelector(".mona-more");
     more.focus();
@@ -2539,6 +2543,7 @@ cityTest("Mona speaks in a draggable bubble that collapses to her face and start
     if (!typed || typed.length >= line.querySelector(".mona-sr").textContent.length || !mona.querySelector(".mona-cursor")) throw Error("Mona did not type: " + typed);
     RepoTown.advanceTime("town", { wall: 90 });
     if (mona.dataset.state !== "collapsed") throw Error("Mona did not collapse");
+    if (mona.querySelector(".mona-face").title !== "Show Professor Tusk's message") throw Error("Incorrect collapsed guide label");
     const box = mona.querySelector(".mona-face").getBoundingClientRect();
     return { corner: mona.dataset.corner, x: box.x + box.width / 2, y: box.y + box.height / 2 };
   });

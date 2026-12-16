@@ -10,7 +10,7 @@ export const PUBLIC_FILES = Object.freeze([
   "engine/recipes.json",
   ...engineFiles.map(file => `engine/modules/${file}`),
   "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/clover.jpg",
-  "engine/assets/avatars/waypoint.jpg",
+  "engine/assets/avatars/waypoint.jpg", "engine/assets/avatars/tusk.jpg",
   "engine/fictional.html", "engine/fictional.js",
   "examples/index.js", "examples/history.json",
 ]);

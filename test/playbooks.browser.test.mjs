@@ -1052,7 +1052,7 @@ cityTest("lessons opt into NPC crafting independently of workflows and locked re
     let app = RepoTown.mount(box, { ...author.config, renderer:"none" });
     try {
       const unlocked = app.viewer;
-      const edits = [unlocked.editActions("pages"), unlocked.editPlaybooks("mona"),
+      const edits = [unlocked.editActions("pages"), unlocked.editPlaybooks("tusk"),
         unlocked.editPlaybooks("ducky"), unlocked.editPlaybooks("town.triage")];
       unlocked.world.playbooks.enable(RepoTown.playbooks[0], ["ducky"]);
       unlocked.world.step();

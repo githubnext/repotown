@@ -16,7 +16,7 @@ dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
 Choose **Level 1: Draw a paddle** to build **Three in a Row**, a TownByte
 mini-game. Press **B**, assign the task to Copilot, then play the pull
-request and approve it. Mona merges it. Open Town Hall to play `main`
+request and approve it. Professor Tusk merges it. Open Town Hall to play `main`
 before adding a GitHub Pages workflow. Later levels add falling drops,
 paddle controls and scoring. This browser remembers completed levels.
 

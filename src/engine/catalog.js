@@ -42,13 +42,13 @@ const DECLARATIVE_ENGINES = {
 const ENGINE_NAMES = { codex: "Codex", claude: "Claude", copilot: "Copilot", pi: "Pi", agy: "Antigravity", ...DECLARATIVE_ENGINES };
 const ENGINES = Object.keys(ENGINE_NAMES);
 const MODEL_ROUTERS = { router: "Automatic", "router/economy": "Economy", "router/balanced": "Balanced", "router/robust": "Robust" };
-const AVATARS = ["mona", "ducky", "waypoint"];
-export const AVATAR_NAMES = { mona: "Mona", ducky: "Ducky", waypoint: "Waypoint" };
+const AVATARS = ["mona", "ducky", "waypoint", "tusk"];
+export const AVATAR_NAMES = { mona: "Mona", ducky: "Ducky", waypoint: "Waypoint", tusk: "Professor Tusk" };
 export function residentName(person) {
   const name = AVATAR_NAMES[person.avatar];
   return person.id === person.avatar ? name : `${name} (${person.id})`;
 }
-const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg", waypoint: "assets/avatars/waypoint.jpg" };
+const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg", waypoint: "assets/avatars/waypoint.jpg", tusk: "assets/avatars/tusk.jpg" };
 // The town hall's reserved id: flows and runs reference the default branch as "branch".
 const HALL = "branch";
 // The local lot residents walk to for a playbook briefing. Repository ids never use the reserved prefix.

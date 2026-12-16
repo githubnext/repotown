@@ -20,15 +20,22 @@ const GAP = 10;
 
 /**
  * @param {HTMLElement} el The `#mona` popover.
- * @param {{inset?: () => {top: number, bottom: number}}} options Viewport space reserved by the HUD.
+ * @param {{guide: {label: string, avatar: string}, inset?: () => {top: number, bottom: number}}} options Guide identity and viewport space reserved by the HUD.
  */
-export function monaGuide(el, { inset = () => ({ top: GAP, bottom: GAP }) } = {}) {
+export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP }) }) {
   const doc = el.ownerDocument, win = doc.defaultView;
   const face = /** @type {HTMLButtonElement} */ (el.querySelector(".mona-face"));
   const head = /** @type {HTMLElement} */ (el.querySelector(".mona-head"));
   const progress = el.querySelector(".mona-progress"), heading = el.querySelector(".mona-heading");
   const log = el.querySelector(".mona-log"), actions = /** @type {HTMLElement} */ (el.querySelector(".mona-actions"));
   const hideButton = /** @type {HTMLButtonElement} */ (el.querySelector(".mona-hide"));
+  const image = face.querySelector("img");
+  image.src = `engine/assets/avatars/${guide.avatar}.jpg`;
+  image.alt = guide.label;
+  face.title = `Hide ${guide.label}'s message`;
+  hideButton.setAttribute("aria-label", `Collapse to ${guide.label}`);
+  hideButton.title = `Collapse to ${guide.label}`;
+  log.setAttribute("aria-label", `${guide.label}'s messages`);
   const mobile = win.matchMedia("(max-width: 600px)");
   const reduced = win.matchMedia("(prefers-reduced-motion: reduce)");
   const modals = [];
@@ -52,7 +59,7 @@ export function monaGuide(el, { inset = () => ({ top: GAP, bottom: GAP }) } = {}
     state = next;
     el.dataset.state = next;
     face.setAttribute("aria-expanded", String(next !== "collapsed"));
-    face.title = next === "collapsed" ? "Show Mona's message" : "Hide Mona's message";
+    face.title = `${next === "collapsed" ? "Show" : "Hide"} ${guide.label}'s message`;
     if (next === "expanded") tell();
     renderActions();
     rest();

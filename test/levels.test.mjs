@@ -175,7 +175,7 @@ test("levels unlock only after their prerequisites and restore partial progress 
 });
 
 test("keyboard hints appear in tutorial instructions only while the mode is on", () => {
-  const [first] = createLevels([{ ...levels[0], events: ["tile", "task", "mona-merge"] }],
+  const [first] = createLevels([{ ...levels[0], events: ["tile", "task", "guide-merge"] }],
     { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   let keys = true;
@@ -193,26 +193,26 @@ test("keyboard hints appear in tutorial instructions only while the mode is on",
   assert.match(mission.action().hint, /^Select the issue plot and press /);
 });
 
-test("Mona briefs the player, then merges only the Copilot task on the chosen tile", () => {
+test("Professor Tusk briefs the player, then merges only the Copilot task on the chosen tile", () => {
   const saved = new Map();
   const [first, second] = createLevels([
-    { ...levels[0], events: ["tile", "task", "mona-merge"] }, levels[1],
+    { ...levels[0], events: ["tile", "task", "guide-merge"] }, levels[1],
   ], { localStorage: { getItem: () => null, setItem: (key, value) => saved.set(key, value) } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   const mission = playLevel(first, world, () => {});
-  const mona = world.npc("mona"), hall = world.plan.lots.get(RepoTown.HALL);
+  const guide = world.npc("tusk"), hall = world.plan.lots.get(RepoTown.HALL);
   const tile = { x: 2.5, z: -0.5 };
-  assert.equal(mona.x, hall.x);
+  assert.equal(guide.x, hall.x);
   assert.equal(mission.choose(tile), false);
   world.step();
-  assert.ok(mona.walking && mona.x > hall.x);
+  assert.ok(guide.walking && guide.x > hall.x);
   for (let i = 0; i < 62; i++) world.step();
-  assert.match(mona.speech.text, /outlined tile/);
-  assert.doesNotMatch(mona.speech.text, /poem generator/i);
+  assert.match(guide.speech.text, /outlined tile/);
+  assert.doesNotMatch(guide.speech.text, /poem generator/i);
   assert.equal(mission.choose(hall), false);
   assert.equal(mission.choose({ x: -2.5, z: 0.5 }), false);
   assert.match(mission.action().hint, /outlined tile/);
-  assert.doesNotMatch(`${mona.speech.text} ${mission.action().hint}`, /\bpress\b/i);
+  assert.doesNotMatch(`${guide.speech.text} ${mission.action().hint}`, /\bpress\b/i);
   const draft = mission.choose(tile);
   assert.ok(draft);
   assert.equal(mission.snapshot().issue, null);
@@ -230,19 +230,19 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   assert.equal(mission.choose({ x: 3.5, z: 0.5 }), false);
   const other = world.code(world.fileIssue({ title: "Unrelated" }));
   world.markReady(other);
-  world.approve(other, "Mona");
-  world.merge(other, "Mona");
+  world.approve(other, "Professor Tusk");
+  world.merge(other, "Professor Tusk");
   const merges = [];
   world.on("pull:merged", ({ id, by }) => merges.push([id, by]));
   for (let i = 0; i < 600 && !world.model.entities.some(e => e.kind === "pull" && e.review === "approved" && e.state === "open"); i++) world.step();
   const pr = world.model.entities.find(e => e.closes === issue.id);
-  assert.equal(mona.lot, pr.id);
+  assert.equal(guide.lot, pr.id);
   assert.equal(mission.busy, true);
-  assert.equal(mission.snapshot().step, "mona-merge");
+  assert.equal(mission.snapshot().step, "guide-merge");
   assert.equal(second.blockedBy, first);
   assert.equal(saved.size, 0);
   for (let i = 0; i < 60; i++) world.step();
-  assert.deepEqual(merges, [[other, "Mona"], [pr.id, "Mona"]]);
+  assert.deepEqual(merges, [[other, "Professor Tusk"], [pr.id, "Professor Tusk"]]);
   assert.equal(world.model.byId.get(issue.id).state, "closed");
   assert.equal(mission.action(), null);
   assert.equal(second.blockedBy, undefined);
@@ -258,7 +258,7 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   assert.equal(first.count, 1);
 });
 
-test("the first lesson unlocks Pages only after viewing main following Mona's merge", () => {
+test("the first lesson unlocks Pages only after viewing main following Professor Tusk's merge", () => {
   const [first, second] = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
   assert.deepEqual(first.events, ["tile", "task", "review", "play-main"]);
   assert.equal(first.reviewCriteria.length, 2);
@@ -297,7 +297,7 @@ test("the first lesson unlocks Pages only after viewing main following Mona's me
   assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "open");
   for (let i = 0; i < 300 && !first.complete; i++) world.step();
   assert.equal(world.model.entities.find(entity => entity.kind === "pull").state, "merged");
-  assert.deepEqual(merges, ["Mona"]);
+  assert.deepEqual(merges, ["Professor Tusk"]);
   assert.match(mission.action().hint, /Village Hall/);
   assert.equal(source(world.model.branch), source(pr));
   mission.played(pr);
@@ -328,7 +328,7 @@ test("interrupting a lesson task returns to the issue without assigning it again
   assert.equal(pr.files[0].content, first.townbyte.head);
 });
 
-test("Mona's Pages merge runs the configured push workflow before the player can play the site", () => {
+test("Professor Tusk's Pages merge runs the configured push workflow before the player can play the site", () => {
   const [first, level] = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
   first.record("pullsMerged");
   const world = RepoTown.createWorld(level.config.data, level.config.game);
@@ -448,7 +448,7 @@ test("authored TownByte heads are attached only to the assigned lesson PR", () =
   assert.equal(world.model.byId.get(other).files, undefined);
 });
 
-test("a PR inspector review hands the lesson to Mona only while the player approves", () => {
+test("a PR inspector review hands the lesson to Professor Tusk only while the player approves", () => {
   const [first] = createLevels([{ ...levels[0], events: ["task", "review"] }], { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   const mission = playLevel(first, world, () => {});
@@ -471,8 +471,8 @@ test("a PR inspector review hands the lesson to Mona only while the player appro
   assert.equal(world.resolve(id).state, "merged");
 });
 
-test("a player merge cannot substitute for Mona's review and merge", () => {
-  const [first] = createLevels([{ ...levels[0], events: ["task", "mona-merge"] }], { localStorage: { getItem: () => null, setItem() {} } });
+test("a player merge cannot substitute for Professor Tusk's review and merge", () => {
+  const [first] = createLevels([{ ...levels[0], events: ["task", "guide-merge"] }], { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(first.config.data, first.config.game);
   const mission = playLevel(first, world, () => {});
   for (let i = 0; i < 62; i++) world.step();
@@ -532,5 +532,5 @@ test("misconfigured levels cannot silently share progress or lock themselves", (
   assert.throws(() => createLevels([{ ...first, requires: [first.id] }], host), /earlier level/);
   assert.throws(() => createLevels([{ ...first, metric: { ...first.metric, target: 0 } }], host), /Invalid target/);
   assert.throws(() => createLevels([{ ...first, features: ["task"] }], host), /requires task and merge/);
-  assert.throws(() => createLevels([{ ...first, events: ["task", "tile", "mona-merge"] }], host), /Invalid event sequence/);
+  assert.throws(() => createLevels([{ ...first, events: ["task", "tile", "guide-merge"] }], host), /Invalid event sequence/);
 });

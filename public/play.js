@@ -5,7 +5,7 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { createLevels, levels, playLevel, updateTutorialCopy } from "./levels.js";
+import { createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
@@ -20,6 +20,7 @@ window.citySim = citySim;
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
   const mona = monaGuide(document.getElementById("mona"), {
+    guide,
     inset() {
       const head = document.querySelector("main .ccity-head")?.getBoundingClientRect();
       const floor = Math.min(innerHeight, ...[...document.querySelectorAll("main .ccity-daylight, main footer")]
@@ -394,11 +395,11 @@ window.citySim = citySim;
         tile: "Choose a work site",
         task: "Assign work to Copilot",
         review: "Review Copilot's pull request",
-        "mona-merge": "Watch Mona review Copilot's pull request",
+        "guide-merge": `Watch ${guide.label} review Copilot's pull request`,
         "play-main": "Check the merged game",
         "play-pages": "Check the published game",
       };
-      const progress = index < 0 ? `Level ${active.number} · Meet Mona` :
+      const progress = index < 0 ? `Level ${active.number} · Meet ${guide.label}` :
         !step ? `Level ${active.number} · Complete` :
           `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {

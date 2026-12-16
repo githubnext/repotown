@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "repotown.campaign",
-  "guide": {"id":"mona","avatar":"mona","label":"Mona","script":"guide"},
+  "guide": {"id":"tusk","avatar":"tusk","label":"Professor Tusk","script":"guide"},
   "sources": {
     "blank": ["while 1:","    clear(15)","    flip()",""],
     "paddle": ["x = 76","while 1:","    clear(15)","    rect(x, 108, 8, 4, 7)","    flip()",""],
@@ -85,7 +85,7 @@
         "goal": "Draw a paddle",
         "features": ["task","merge"],
         "brief": "Let's build Three in a Row, a TownByte game about catching drops. Ask Copilot to draw a paddle at the bottom of the screen.",
-        "changes": "Play the pull request to check the paddle. After you approve, Mona will merge it. Then open Town Hall to check main.",
+        "changes": "Play the pull request to check the paddle. After you approve, Professor Tusk will merge it. Then open Town Hall to check main.",
         "reviewCriteria": [
           "The paddle appears at the bottom of the game screen.",
           "The game continues to draw frames."
@@ -127,7 +127,7 @@
           ]
         },
         "townbyte": {"base":"paddle","head":"paddle"},
-        "events": ["tile","task","mona-merge","play-pages"],
+        "events": ["tile","task","guide-merge","play-pages"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
           "data": {"name":"octo/three-in-a-row","host":false},
@@ -163,7 +163,7 @@
           ]
         },
         "townbyte": {"base":"paddle","head":"paddle"},
-        "events": ["tile","task","mona-merge"],
+        "events": ["tile","task","guide-merge"],
         "metric": {"name":"pullsMerged","target":1},
         "config": {
           "data": {"name":"octo/three-in-a-row","host":false},

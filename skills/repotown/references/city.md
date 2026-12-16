@@ -670,20 +670,20 @@ pull requests. Try closing an issue and watch the count and trend change.
 Direct scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
-Mona takes about two seconds to walk
-out of Town Hall and gives you a challenge. She talks to you from a speech
-bubble beside her face (`public/mona.js`). It shows the attempt's current
+Professor Tusk, the campaign's bath-toy walrus guide, takes about two seconds to walk
+out of Town Hall and gives you a challenge. He talks to you from a speech
+bubble beside his face (`public/mona.js`). It shows the attempt's current
 phase, and each next action or progress update is typed in as a chat
-message on the town clock. Tap the conversation to finish her sentence. The
+message on the town clock. Tap the conversation to finish his sentence. The
 bubble stays above the town and inside any open dialog, such as the pull
-request inspector, so it remains usable while you navigate. Drag Mona by her
-face or the bubble header; she snaps to the nearest corner. Her face toggles
-the bubble, and after a quiet spell she collapses to just her face until she
-has something new to say. She starts top left on wide screens and bottom left
+request inspector, so it remains usable while you navigate. Drag Professor Tusk by his
+face or the bubble header; he snaps to the nearest corner. His face toggles
+the bubble, and after a quiet spell he collapses to just his face until he
+has something new to say. He starts top left on wide screens and bottom left
 on phones, clear of the top navigation. In review lessons,
-you approve Copilot's pull request using the visible criteria; Mona then
-merges it. In the other lessons Mona reviews and merges it herself.
-Select **Show instructions** or the level button and Mona explains the step
+you approve Copilot's pull request using the visible criteria; Professor Tusk then
+merges it. In the other lessons he reviews and merges it himself.
+Select **Show instructions** or the level button and Professor Tusk explains the step
 in more detail, including any review criteria. **Show less** returns to the
 short conversation; neither performs the task. Choose an outlined
 tile or press `B` to open the issue draft. Review or edit its description,
@@ -696,7 +696,7 @@ Nothing is sent to GitHub.
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
    check the merged paddle on `main` before unlocking Level 2.
 2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
-   Mona's merge triggers the workflow. Open the Pages airport, or the
+   Professor Tusk's merge triggers the workflow. Open the Pages airport, or the
    Actions factory's **GitHub Pages** deployment link, to play the published
    game. Choose **Run workflow** in the Actions factory if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
@@ -716,11 +716,11 @@ Nothing is sent to GitHub.
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
 actual changes. The lessons supply authored TownByte snapshots as the base
-and simulated pull request head. Use **Show review criteria** in Mona's bubble,
+and simulated pull request head. Use **Show review criteria** in Professor Tusk's bubble,
 then open the PR building or select the change from **PRs** and press `Enter`
 if needed. Try **Simulator** and inspect `main.tb` under **Files**. If the
 change meets the criteria, choose **Review changes**, **Approve**, then
-**Submit review**. Mona's merge publishes that head to the town's main.
+**Submit review**. Professor Tusk's merge publishes that head to the town's main.
 The suggested briefs and PR changes are authored: the game does not evaluate an edited
 prompt or automatically judge the review criteria.
 The last two add a configured workflow on merge; completion does not mean
@@ -742,15 +742,15 @@ live repositories and shared games do not earn progress.
 The version 1 campaign manifest in `src/engine/levels.contributes.json`
 lists `campaign.levels` contributions in display order. Each has a stable
 `id`, `point` and `level` payload. This is a standalone campaign catalog,
-not a HUD extension; Mona's bubble belongs to the play page rather than the
+not a HUD extension; the guide's bubble belongs to the play page rather than the
 viewer. Rebuild after editing the manifest.
 Each step returned by `playLevel().action()` in `public/levels.js` may add
-`mona: { say, at }`. `say` is what Mona tells the player instead of the step's
-`hint`. `at` names the corner she moves to when the step starts: `top-left`,
-`top-right`, `bottom-left` or `bottom-right`. For example, she moves to the
+`mona: { say, at }`. `say` is what the guide tells the player instead of the step's
+`hint`. `at` names the corner he moves to when the step starts: `top-left`,
+`top-right`, `bottom-left` or `bottom-right`. For example, he moves to the
 bottom left during review so the centered pull request inspector stays clear.
-She stays wherever the player drags her until a later step asks for a
-different corner. Phones keep her at the bottom.
+He stays wherever the player drags him until a later step asks for a
+different corner. Phones keep him at the bottom.
 Each `level` has a `goal`, an Octicon `icon`, a `brief` and a
 `config` with the town's `data` and `game` options. `features` is an allowlist:
 use `task` and `merge` for `pullsMerged`. `changes` summarizes the proposed
@@ -775,12 +775,12 @@ entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
 for Capital. Override `config.game.map.townHall` with `"village"`, `"city"`
 or `"capital"`.
 
-Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
+Set `events: ["tile", "task", "guide-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the
 map). `task` waits for Copilot to pick up the issue the player files on
 that tile. Finish
-with `mona-merge` for Mona's automatic review, or `review` for the player
-to submit an approval on the matching pull request. Mona merges in either
+with `guide-merge` for Professor Tusk's automatic review, or `review` for the player
+to submit an approval on the matching pull request. Professor Tusk merges in either
 case. Append `play-main` or `play-pages` to require a frame from the merged
 game or its Pages deployment before unlocking the next lesson. `play-pages`
 requires a Pages Action with both push and manual dispatch triggers.
@@ -1035,7 +1035,7 @@ world.step();
 ```
 
 The mascot pictures resolve relative to `city.js`
-(`assets/avatars/mona.jpg`, `ducky.jpg`, `waypoint.jpg`). Pass `assets` to override that base.
+(`assets/avatars/mona.jpg`, `ducky.jpg`, `waypoint.jpg`, `tusk.jpg`). Pass `assets` to override that base.
 
 ## Data
 
@@ -1083,7 +1083,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
-  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | engine, label, visits: [entityId, …],
+  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | "tusk" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
   events: [{ text, time }],               // the footer ticker, oldest first
@@ -1819,7 +1819,7 @@ The world adds:
   Details. Choose a verdict, write feedback (optional for **Approve**) and
   select **Submit review**. **Comment** is the default and leaves the verdict
   alone. Drafts accept only comments. **Approve** records a verdict, not a
-  merge. In player-review lessons it asks Mona to merge the assigned PR.
+  merge. In player-review lessons it asks Professor Tusk to merge the assigned PR.
   **Request changes** blocks that merge until approval. The PR timeline
   retains the last 12 entries, including review text.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
@@ -2123,7 +2123,7 @@ The confirmed write sends that description without appending hidden text.
 
 `world.fileIssue(issue, by, { lot })` does the same from code. The title is required
 (at most 160 characters), there are at most 8 labels, the assignee is a mascot
-(`mona`, `ducky`, `waypoint`) or an engine id, and `about` is a building id or GitHub
+(`mona`, `ducky`, `waypoint`, `tusk`) or an engine id, and `about` is a building id or GitHub
 reference. Filed issues survive later `update(data)` calls that omit them. A
 connected client replica has no `fileIssue`, so its build menu has no issue.
 A lot that is taken by the time it is built is ignored, and the building goes
@@ -2231,7 +2231,7 @@ below the details shows what blocks the merge (review required, changes
 requested, required checks failing or pending, or a merge conflict). Select
 **Merge pull request** once it reads **Ready to merge**; the merge closes the
 linked issue and is recorded on the timeline. Lessons pass `merge: false`
-because Mona merges their pull requests.
+because Professor Tusk merges their pull requests.
 
 As on GitHub, a coding agent acts on feedback only when it is mentioned. A
 review or comment that mentions `@copilot` (or the agent's engine id) on its

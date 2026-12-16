@@ -666,7 +666,7 @@ function view(container, input, options = {}, surface = {}) {
         for (const d of OCTICONS[icon]) ctx.fill(new root.Path2D(d));
         ctx.restore();
       } else if (AVATARS.includes(slot)) {
-        const ring = slot === "mona" ? theme.info : theme.ok, img = images[slot];
+        const ring = slot === "mona" || slot === "tusk" ? theme.info : theme.ok, img = images[slot];
         ctx.fillStyle = hex(theme.building); ctx.fill(); ctx.clip();
         if (useImages && img?.complete && img.naturalWidth) {
           const s = Math.min(img.naturalWidth, img.naturalHeight);
@@ -1673,7 +1673,7 @@ function view(container, input, options = {}, surface = {}) {
       }
       if (arrival?.id === n.id) continue;
       let line = n.speech?.text;
-      if (n === greeting?.npc) line = n.person.avatar === "ducky" ? "Quack! What's up?" : "Hi! What's up?";
+      if (n === greeting?.npc) line = n.person.avatar === "ducky" ? "Quack! What's up?" : n.person.avatar === "tusk" ? "Harrumph! What's up?" : "Hi! What's up?";
       if (line) { const p = project(b, at.x, 0.5, at.z); tag(short(line, 40), p.x, p.y - 34 - (hasBar ? 24 : 0), fg); }
       else if (stationary && work && !n.error && (hovered === n.id || selected === n.id)) {
         const target = model.byId.get(work.target);
@@ -1808,8 +1808,8 @@ function view(container, input, options = {}, surface = {}) {
 
   // ----- HUD -----
   const swatch = color => h("span", { class: "ccity-dot", style: `background:${color}` });
-  // The mascot photo in a ring of its role colour (Mona maintainer blue, Ducky contributor green), as in the aw kit.
-  const face = name => h("img", { class: "ccity-face", alt: "", src: new URL(AVATAR_FILES[name], assetBase).href, style: `border-color:${hex(name === "mona" ? theme.info : theme.ok)}` });
+  // The mascot photo in a ring of its role colour (Mona and the guide Professor Tusk blue, Ducky contributor green), as in the aw kit.
+  const face = name => h("img", { class: "ccity-face", alt: "", src: new URL(AVATAR_FILES[name], assetBase).href, style: `border-color:${hex(name === "mona" || name === "tusk" ? theme.info : theme.ok)}` });
   // A mascot or a coding agent's engine by name.
   const who = name => ENGINE_NAMES[name] || AVATAR_NAMES[name];
   const STATE_TEXT = { success: "passing", failure: "failing", running: "running", pending: "pending" };
