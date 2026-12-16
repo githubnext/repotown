@@ -122,7 +122,7 @@ function setProp(target, key, value) {
  *   { op: "policyReport", ref?: string } |
  *   { op: "validateDashboard", definition: object } |
  *   { op: "installDashboard", dashboard: string, definition: object } |
- *   { op: "replaceExtension", extension: string, stage?: boolean, dashboards: { id: string, definition: object }[], metrics?: { id: string, sql: string, interval: number, capacity: number }[] } |
+ *   { op: "replaceExtension", extension: string, stage?: boolean, dashboards: { id: string, definition: object, path?: string }[], metrics?: { id: string, sql: string, interval: number, capacity: number }[] } |
  *   { op: "finishExtension", extension: string, commit: boolean } |
  *   { op: "removeDashboard", dashboard: string } |
  *   { op: "dashboardSnapshot", dashboard: string, offset?: number, limit?: number } |
@@ -526,7 +526,7 @@ export function createAnalytics() {
             candidate = compileDashboard(entry.definition, previous?.variables, duration => {
               const effective = previous?.durationOverride ?? duration;
               return { start: Math.max(0, simulationTime - effective), end: simulationTime };
-            });
+            }, entry.path);
           } catch (error) { throw new TypeError(`dashboard ${id}: ${error.message}`); }
           totalQueries += candidate.queries.length;
           compiled.push({ id, candidate, durationOverride: previous?.durationOverride ?? null });

@@ -34,11 +34,11 @@ test("dashboard validation reports actionable panel, target and option errors", 
   const wrongVersion = dashboard();
   wrongVersion.apiVersion = "repotown.dev/v1alpha1";
   assert.throws(() => validate(wrongVersion), /dashboard.apiVersion: expected repotown.dev\/v1alpha2/);
-  assert.throws(() => validate({ ...dashboard(), layouts: [] }), /unknown property layouts/);
+  assert.throws(() => validate({ ...dashboard(), layouts: [] }), /dashboard\.layouts: unknown property/);
   assert.throws(() => validate({ ...dashboard(), panels: { pulls: dashboard().panels[0] } }), /panels: expected array/);
   const unknown = dashboard();
-  unknown.panels[0].options["script"] = "run()";
-  assert.throws(() => validate(unknown), /options: unknown property script/);
+  unknown.panels[0].options["columns.label"] = "Title";
+  assert.throws(() => validate(unknown), /dashboard\.panels\[0\]\.options\["columns\.label"\]: unknown property/);
   const badQuery = dashboard();
   badQuery.panels[0].targets[0].rawSql = "DELETE FROM pulls";
   assert.throws(() => validate(badQuery), /targets\[0\].rawSql: query syntax error/);
@@ -63,7 +63,7 @@ test("dashboard validation reports actionable panel, target and option errors", 
   const duplicateColumns = dashboard();
   duplicateColumns.panels[0].type = "table";
   duplicateColumns.panels[0].options["columns"] = [{ name: "value", label: "Value" }, { name: "value", label: "Other" }];
-  assert.throws(() => validate(duplicateColumns), /duplicate column/);
+  assert.throws(() => validate(duplicateColumns), /dashboard\.panels\[0\]\.options\.columns\[1\]\.name: duplicate column value/);
 });
 
 test("panel field bindings are checked before committing replacement or approving Clover proposals", async () => {
@@ -300,18 +300,37 @@ test("dashboard contributions use extension identifiers and worker validation", 
   await assert.rejects(validateDashboards(manifest.id, [{ id: "community", definition: invalid }]), /query syntax error/);
 });
 
-test("Clover proposal validates dashboard definitions before player review", () => {
-  const invalid = dashboard();
-  invalid.panels[0].targets[0].rawSql = "DELETE FROM pulls";
+test("Clover proposal reports the dashboard field in the original contributes array before player review", () => {
   const request = definition => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-    params: { name: "propose_extension", arguments: { contributes: [{ id: "community", point: "dashboards", view: definition }] } } }) + "\n";
+    params: { name: "propose_extension", arguments: { contributes: [
+      { id: "first", point: "dashboards", view: dashboard() },
+      { id: "notice", point: "hud.widgets", widget: { type: "text", value: "Town analytics" } },
+      { id: "community", point: "dashboards", view: definition },
+    ] } } }) + "\n";
   const run = definition => JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], {
     input: request(definition), encoding: "utf8",
-  }));
-  assert.match(run(dashboard()).result.content[0].text, /proposed for player review/);
-  const failure = run(invalid);
-  assert.equal(failure.result.isError, true);
-  assert.match(failure.result.content[0].text, /query syntax error/);
+  })).result;
+  assert.match(run(dashboard()).content[0].text, /proposed for player review/);
+
+  const base = dashboard();
+  const panel = {
+    id: "tracking", title: "PR tracking", type: "table",
+    options: { columns: [{ name: "title", label: "Title" }, { name: "state" }] },
+    targets: [{ refId: "A", rawSql: "SELECT title, state FROM pulls" }],
+  };
+  const invalid = { ...base, panels: [...base.panels, panel] };
+  const reject = (definition, error) => {
+    const failure = run(definition);
+    assert.equal(failure.isError, true);
+    assert.match(failure.content[0].text, error);
+  };
+  reject(undefined, /extension\.contributes\[2\]\.view: missing required property/);
+  reject(invalid, /extension\.contributes\[2\]\.view\.panels\[1\]\.options\.columns\[1\]\.label: missing required property/);
+  panel.options.columns[1].label = "State";
+  panel.targets[0].rawSql = "SELECT title, state FROM pulls".padEnd(513);
+  reject(invalid, /extension\.contributes\[2\]\.view\.panels\[1\]\.targets\[0\]\.rawSql: string exceeds 512 characters/);
+  panel.targets[0].rawSql = "DELETE FROM pulls";
+  reject(invalid, /extension\.contributes\[2\]\.view\.panels\[1\]\.targets\[0\]\.rawSql: query syntax error at \d+/);
 });
 
 test("community example is a valid synthetic town and contribution", async () => {

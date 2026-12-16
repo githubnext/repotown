@@ -1,6 +1,7 @@
 import schema from "./dashboard.schema.json" with { type: "json" };
 import { compile } from "../query.js";
 import { TABLES } from "../minimap.js";
+import { jsonPropertyPath } from "../util.js";
 
 export const DASHBOARD_LANGUAGE = schema.title;
 export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
@@ -26,12 +27,14 @@ function check(rule, value, path) {
   }
   if (type === "object") {
     if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError(`${path}: expected a JSON object`);
-    const keys = Object.keys(value);
-    for (const key of rule.required ?? []) if (!Object.hasOwn(value, key)) throw new TypeError(`${path}: missing ${key}`);
-    for (const key of keys) {
+    for (const key of rule.required ?? []) {
+      if (!Object.hasOwn(value, key)) throw new TypeError(`${jsonPropertyPath(path, key)}: missing required property`);
+    }
+    for (const key of Object.keys(value)) {
+      const at = jsonPropertyPath(path, key);
       const property = Object.hasOwn(rule.properties ?? {}, key) ? rule.properties[key] : rule.additionalProperties;
-      if (property === false || property === undefined) throw new TypeError(`${path}: unknown property ${key}`);
-      check(property, value[key], `${path}.${key}`);
+      if (property === false || property === undefined) throw new TypeError(`${at}: unknown property`);
+      check(property, value[key], at);
     }
   }
 }
@@ -41,18 +44,19 @@ function check(rule, value, path) {
  * @param {any} input
  * @param {Record<string, string>} [overrides]
  * @param {{ start: number, end: number } | ((duration: number) => { start: number, end: number })} [range]
+ * @param {string} [path] JSON path of the dashboard definition in its source document.
  */
-export function compileDashboard(input, overrides = {}, range = { start: 0, end: 0 }) {
-  check(schema, input, "dashboard");
+export function compileDashboard(input, overrides = {}, range = { start: 0, end: 0 }, path = "dashboard") {
+  check(schema, input, path);
   const definition = structuredClone(input), queries = [], variables = Object.create(null);
   const durationText = definition.duration ?? "1h";
   const duration = Number(durationText.slice(0, -1)) * { s: 1, m: 60, h: 3600, d: 86400 }[durationText.at(-1)];
-  if (duration > 1e9) throw new RangeError("dashboard.duration: exceeds 1e9 simulation seconds");
+  if (duration > 1e9) throw new RangeError(`${path}.duration: exceeds 1e9 simulation seconds`);
   const bounds = typeof range === "function" ? range(duration) : range;
   for (const [index, variable] of (definition.variables ?? []).entries()) {
     const { name, value, constant = false } = variable;
-    if (Object.hasOwn(variables, name)) throw new TypeError(`dashboard.variables[${index}].name: duplicate variable ${name}`);
-    if (name === "range_start" || name === "range_end") throw new TypeError(`dashboard.variables[${index}].name: ${name} is reserved for the time range`);
+    if (Object.hasOwn(variables, name)) throw new TypeError(`${path}.variables[${index}].name: duplicate variable ${name}`);
+    if (name === "range_start" || name === "range_end") throw new TypeError(`${path}.variables[${index}].name: ${name} is reserved for the time range`);
     const override = overrides[name];
     variables[name] = !constant && typeof override === "string" && override.length <= 512 ? override : value;
   }
@@ -60,7 +64,7 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
   const panelIds = new Set();
   for (const [position, panel] of definition.panels.entries()) {
     const { id, type, options = {}, targets } = panel;
-    const panelPath = `dashboard.panels[${position}]`;
+    const panelPath = `${path}.panels[${position}]`;
     if (panelIds.has(id)) throw new TypeError(`${panelPath}.id: duplicate panel ${id}`);
     panelIds.add(id);
     for (const key of ["timeField", "xUnit", "seriesField", "transform"]) if (key in options && type !== "timeseries") {
@@ -69,24 +73,26 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     if (options.xUnit && options.transform) throw new TypeError(`${panelPath}.options.transform: rate requires simulation time`);
     if ("columns" in options && type !== "table") throw new TypeError(`${panelPath}.options.columns: requires table`);
     if ("valueField" in options && type === "table") throw new TypeError(`${panelPath}.options.valueField: not supported for table`);
-    if (options.columns && new Set(options.columns.map(column => column.name)).size !== options.columns.length) {
-      throw new TypeError(`${panelPath}.options.columns: duplicate column`);
+    const columns = new Set();
+    for (const [index, { name }] of (options.columns ?? []).entries()) {
+      if (columns.has(name)) throw new TypeError(`${panelPath}.options.columns[${index}].name: duplicate column ${name}`);
+      columns.add(name);
     }
-    const required = type === "table" ? (options.columns ?? []).map(column => column.name) : [options.valueField ?? "value"];
+    const required = type === "table" ? [...columns] : [options.valueField ?? "value"];
     if (type === "timeseries") {
       required.push(options.timeField ?? "time");
       if (options.seriesField) required.push(options.seriesField);
     }
     const ids = new Set();
     for (const [index, { refId, rawSql }] of targets.entries()) {
-      const path = `${panelPath}.targets[${index}]`;
-      if (ids.has(refId)) throw new TypeError(`${path}.refId: duplicate target ${refId}`);
+      const targetPath = `${panelPath}.targets[${index}]`;
+      if (ids.has(refId)) throw new TypeError(`${targetPath}.refId: duplicate target ${refId}`);
       ids.add(refId);
       let compiled;
       try { compiled = compile(rawSql, { tables: [...TABLES, "observations", "policy"], parameters: queryParameters }); }
-      catch (error) { throw new TypeError(`${path}.rawSql: ${error.message}`); }
+      catch (error) { throw new TypeError(`${targetPath}.rawSql: ${error.message}`); }
       for (const name of required) if (compiled.selects.some(select => !select.columns.includes(name))) {
-        throw new TypeError(`${path}.rawSql: ${type} requires column ${name} in every SELECT; use AS ${name} or change the panel field`);
+        throw new TypeError(`${targetPath}.rawSql: ${type} requires column ${name} in every SELECT; use AS ${name} or change the panel field`);
       }
       queries.push({ panel: id, id: refId, sql: rawSql, ghql: compiled.ghql, unit: options.unit ?? null,
         dependencies: [...new Set(compiled.selects.map(select => select.table))],

@@ -329,8 +329,10 @@ panels. For example, add this entry to `contributes`:
 Give each panel a stable string `id`, a `title`, a `type` (`stat`,
 `timeseries` or `table`) and one or more `targets`. Each `refId` must be
 unique within its panel. Put formatting and field bindings in `options`.
-Use `options.columns` to select and order display columns in a table;
-without it, the table can also show the `id` returned by a row query.
+Use `options.columns` to select and order display columns in a table.
+Each column names a SQL output field and its display label, for example
+`{ "name": "title", "label": "Pull request" }`. Without `options.columns`,
+the table can also show the `id` returned by a row query.
 Use RepoTown SQL, not Grafana macros or datasource configuration. See the
 [dashboard spike](../../../spec/dashboard-spike.md) for limits and field aliases.
 The complete [community example](../../../public/examples/community-dashboard.json)
@@ -384,7 +386,10 @@ extension. Neither a catalog nor an imported report activates a model.
 Use the existing Clover extension proposal, player approval and Planetarium
 reload workflow; preserve other contribution IDs and entries when editing.
 Invalid schema or SQL returns diagnostics and leaves the previous dashboard
-active. Read-only diagnostics support `dashboards`, `dashboard`,
+active. Paths such as `extension.contributes[2].view.panels[0].options.columns[1].label`
+use zero-based indices from the original manifest. SQL errors point to
+the target's `rawSql` field and include the parser's position for syntax errors.
+Read-only diagnostics support `dashboards`, `dashboard`,
 `dashboardPanel`, `dashboardSnapshot`, `dashboardMetrics`, `dashboardHistory`
 and `dashboardPerformance` through the existing `RepoTown.query` interface.
 Use `ref` for the namespaced dashboard or metric ID and `panel` for a panel.

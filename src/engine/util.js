@@ -17,6 +17,7 @@ const link = (value, where) => {
 };
 const isObject = value => !!value && typeof value === "object" && !Array.isArray(value);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const jsonPropertyPath = (path, key) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
 
 // Deterministic per-string hash in [0, 1): tree placement, crane phases and default world seeds.
 const hash = value => { let h = 2166136261; for (const ch of String(value)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -33,4 +34,4 @@ function random(seed) {
   };
 }
 
-export { fail, text, oneOf, link, isObject, clamp, hash, random };
+export { fail, text, oneOf, link, isObject, clamp, jsonPropertyPath, hash, random };
