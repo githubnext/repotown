@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createCanvasBridge } from "../com.github.copilot/extensions/repotown/bridge.mjs";
 import { appClover } from "../com.github.copilot/extensions/repotown/clover.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
-import { cityTest } from "./city-browser.mjs";
+import { cityTest, onNewDocument } from "./city-browser.mjs";
 
 const logs = [];
 const bridge = createCanvasBridge({ log: message => logs.push(message) });
@@ -103,9 +103,17 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
   assert.match((await state()).content[0].text, /Open the RepoTown canvas/);
   url.search = "?demo&diagnose&cityTime&canvas-diagnostics=1";
   url.hash = `copilot-canvas=${bridge.canvasKey}`;
+  await onNewDocument(send, window => {
+    let landing;
+    Object.defineProperty(window, "RepoTownLanding", { configurable: true, get: () => landing, set: value => {
+      window.landingShown = Boolean(window.document.documentElement.dataset.landing);
+      landing = value;
+    } });
+  });
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: url.href });
   await loaded;
+  assert.equal(await evaluate(window => window.landingShown), false);
   await evaluate(async window => { await window.town.viewer.ui.ready; });
   let initial = await state();
   for (let attempt = 0; initial.isError && attempt < 30; attempt++) {
