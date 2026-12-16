@@ -66,6 +66,10 @@ Turn off **Preferences → Show issue labels** to hide the Labels section when
 filing or editing issues. The browser remembers this choice. Hiding the picker
 doesn't change assigned labels or template defaults. Embeds can call
 `viewer.setIssueLabelsVisible(false)` to hide it or pass `true` to show it.
+Tutorial instructions name what to choose or open, not keys. Turn on
+**Preferences → Show keyboard hints** in a lesson to add shortcuts such as B
+and Enter. It's off by default and the browser remembers it. Pages that call
+`createSettings` with a `keyboardHints` callback offer the switch.
 Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,

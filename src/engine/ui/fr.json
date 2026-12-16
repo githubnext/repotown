@@ -52,6 +52,8 @@
           "settings.lighting.night": "Nuit",
           "settings.issue-labels.label": "Afficher les étiquettes des tickets",
           "settings.issue-labels.hint": "Afficher le sélecteur d’étiquettes lors de la création ou de la modification d’un ticket.",
+          "settings.keyboard-hints.label": "Afficher les raccourcis clavier",
+          "settings.keyboard-hints.hint": "Mentionner les raccourcis clavier dans les instructions du tutoriel.",
           "settings.sound.label": "Son",
           "settings.sound.hint": "En ville, appuyez sur M pour activer ou couper le son.",
           "settings.music.label": "Musique",

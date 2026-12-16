@@ -4,6 +4,7 @@ import { OCTICONS, octiconSvg } from "../octicons.js";
 const storageKey = "repotown-language";
 const lightingKey = "repotown-lighting";
 const issueLabelsKey = "repotown-issue-labels";
+const keyboardHintsKey = "repotown-keyboard-hints";
 const featureGroups = [
   { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
   { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "npcEditor", "links"] },
@@ -11,7 +12,11 @@ const featureGroups = [
   { id: "agents", icon: OCTICONS.cpu, keys: ["agents", "sessions", "memories", "clover", "economy"] },
 ];
 
-export function createSettings(dialog, game, apply) {
+/**
+ * @param {{ keyboardHints?: (shown: boolean) => void }} [options] Pages that phrase instructions
+ *   with keyboard shortcuts pass `keyboardHints` to offer the off-by-default switch.
+ */
+export function createSettings(dialog, game, apply, { keyboardHints } = {}) {
   const h = elements(dialog.ownerDocument);
   let preference = "";
   try { preference = localStorage.getItem(storageKey) || ""; }
@@ -80,6 +85,11 @@ export function createSettings(dialog, game, apply) {
   let showIssueLabels = true;
   try { showIssueLabels = localStorage.getItem(issueLabelsKey) !== "hidden"; }
   catch { console.warn("Issue label preference unavailable in this browser."); }
+  const keyboardHintsToggle = toggle();
+  let showKeyboardHints = false;
+  try { showKeyboardHints = localStorage.getItem(keyboardHintsKey) === "shown"; }
+  catch { console.warn("Keyboard hint preference unavailable in this browser."); }
+  keyboardHints?.(showKeyboardHints);
   const soundToggle = toggle();
   soundToggle.id = "sound-toggle";
   const rows = new Map();
@@ -96,6 +106,7 @@ export function createSettings(dialog, game, apply) {
   row(general, "language", language);
   row(general, "lighting", lighting);
   row(general, "issueLabels", issueLabelsToggle);
+  if (keyboardHints) row(general, "keyboardHints", keyboardHintsToggle);
   const audio = category("audio", OCTICONS.unmute);
   row(audio, "sound", soundToggle);
   for (const name of ["music", "effects"]) {
@@ -189,6 +200,8 @@ export function createSettings(dialog, game, apply) {
         if (game) place(control, label, hint);
       } else if (control === "issueLabels") {
         place(control, label, hint, showIssueLabels);
+      } else if (control === "keyboardHints") {
+        if (keyboardHints) place(control, label, hint, showKeyboardHints);
       } else {
         place(control, label, hint, control === "sound" ? facts.soundEnabled : null);
       }
@@ -241,6 +254,15 @@ export function createSettings(dialog, game, apply) {
       if (showIssueLabels) localStorage.removeItem(issueLabelsKey);
       else localStorage.setItem(issueLabelsKey, "hidden");
     } catch { console.warn("Issue label preference cannot be saved in this browser."); }
+    render();
+  };
+  keyboardHintsToggle.onclick = () => {
+    showKeyboardHints = !showKeyboardHints;
+    try {
+      if (showKeyboardHints) localStorage.setItem(keyboardHintsKey, "shown");
+      else localStorage.removeItem(keyboardHintsKey);
+    } catch { console.warn("Keyboard hint preference cannot be saved in this browser."); }
+    keyboardHints(showKeyboardHints);
     render();
   };
   soundToggle.onclick = () => viewer.setSound(viewer.sound.muted);
