@@ -82,10 +82,10 @@ cityTest("NPC slash commands run locally without operator privileges or player i
       v.world.emit("playbook:completed", { action: "chat", owner: "You", level: 4, role: "ops", result });
       v.world.step();
     }
-    return [draft.value, calls, [...log.children].map(row => row.textContent)];
-  }), ["/weather storm", [], ["<NPC: Ducky> /list", "<Clover> Residents (2): Ducky, Mona",
-    "<NPC: You> /weather storm", "<Clover> /weather requires an operator.",
-    "<NPC: You> /plan build something", "<Clover> That command is unavailable to NPCs."]]);
+    return [draft.value, calls, [...log.children].map(row => `${row.querySelector(".clover-who").getAttribute("aria-label")}: ${row.textContent}`)];
+  }), ["/weather storm", [], ["NPC: Ducky: /list", "Clover: Residents (2): Ducky, Mona",
+    "NPC: You: /weather storm", "Clover: /weather requires an operator.",
+    "NPC: You: /plan build something", "Clover: That command is unavailable to NPCs."]]);
 });
 
 cityTest("chat maintenance commands clear the local conversation", async ({ navigate, evaluate }) => {
@@ -103,7 +103,7 @@ cityTest("chat maintenance commands clear the local conversation", async ({ navi
     const log = v.el.querySelector(".clover-log");
     input.value = "hello";
     input.form.requestSubmit();
-    const posted = [...log.children].some(row => row.textContent === "<You> hello");
+    const posted = [...log.children].some(row => row.querySelector(".clover-who").getAttribute("aria-label") === "You" && row.textContent === "hello");
     input.value = "/clear";
     input.form.requestSubmit();
     const cleared = log.childElementCount;
@@ -113,7 +113,7 @@ cityTest("chat maintenance commands clear the local conversation", async ({ navi
     input.value = "/clear";
     input.form.requestSubmit();
     return [posted, cleared, usage, log.childElementCount];
-  }), [true, 0, "<Clover> Usage: /clear", 0]);
+  }), [true, 0, "Usage: /clear", 0]);
 });
 
 cityTest("the local operator can override production weather and restore automatic weather", async ({ navigate, evaluate }) => {
@@ -138,7 +138,7 @@ cityTest("the local operator can override production weather and restore automat
     for (let i = 0; i < 14; i++) v.world.step();
     for (let i = 0; i < 60 && v.world.production.weather !== "storm"; i++) await frames2();
     return [reply, v.world.production.weather, await command("auto")];
-  }), ["<Clover> Production weather: storm.", "storm", "<Clover> Production weather: auto."]);
+  }), ["Production weather: storm.", "storm", "Production weather: auto."]);
 });
 
 cityTest("chat posts only after assignment and leaves Clover's draft untouched", async browser => {
@@ -158,8 +158,9 @@ cityTest("chat posts only after assignment and leaves Clover's draft untouched",
     tick();
     const refs = [...log.querySelectorAll("button.clover-ref")];
     refs[1].click();
-    return [before, log.childElementCount, log.textContent, draft.value, bookNav().selected];
-  }), [0, 1, "<NPC: Ducky> Open PRs with failing checks: 2 (#1, #2).", "Still typing", "p1"]);
+    const who = log.querySelector(".clover-who");
+    return [before, log.childElementCount, `${who.getAttribute("aria-label")}: ${log.textContent}`, who.querySelector("img")?.getAttribute("src"), draft.value, bookNav().selected];
+  }), [0, 1, "NPC: Ducky: Open PRs with failing checks: 2 (#1, #2).", "engine/assets/avatars/ducky.jpg", "Still typing", "p1"]);
 });
 
 for (const theme of ["night", "day"]) cityTest(`standup schedules are editable, inert until enabled and visible in ${theme} theme`, async browser => {

@@ -1,5 +1,5 @@
 import { appleKeyboard, elements, keyLabel } from "./dom.js";
-import { AVATARS, residentName } from "./catalog.js";
+import { AVATARS, AVATAR_FILES, residentName } from "./catalog.js";
 import { weatherTypes } from "./playbooks/on-call.js";
 import { imageParts, imagePreview } from "./ui/images.js";
 import { query, trackClover } from "./debug.js";
@@ -196,8 +196,13 @@ export async function cloverConsole(viewer, key, footer) {
     return h("a", { ...attrs, class: "clover-ref", title: label },
       title && h("span", {}, title), id && h("strong", {}, title ? ` ${id}` : id));
   }
-  function message(who, text, transient = true) {
-    const row = h("div", {}, h("strong", {}, `<${who}> `));
+  function bubble(who, avatar) {
+    const file = who === "Clover" ? "assets/avatars/clover.jpg" : AVATAR_FILES[avatar];
+    const face = file ? h("img", { alt: "", src: `engine/${file}` }) : icon(who === "You" ? "person" : "agent");
+    return h("span", { class: "clover-who", role: "img", "aria-label": who, title: who }, face);
+  }
+  function message(who, text, transient = true, avatar) {
+    const row = h("div", {}, bubble(who, avatar));
     let list;
     for (const [i, line] of parseCloverMessage(text, who === "Clover").entries()) {
       const { list: tag, start, parts } = line;
@@ -261,7 +266,7 @@ export async function cloverConsole(viewer, key, footer) {
   viewer.world.on("playbook:completed", ({ action, owner, result }) => {
     if (action !== "chat") return;
     const person = viewer.model.byId.get(owner);
-    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result);
+    message(`NPC: ${person?.kind === "person" ? residentName(person) : owner}`, result, true, person?.avatar);
     if (result.startsWith("/") && !runLocal(result, PLAYER)) message("Clover", "That command is unavailable to NPCs.");
   });
   function replaceDraft(value) {
