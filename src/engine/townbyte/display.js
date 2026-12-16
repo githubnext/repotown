@@ -1,6 +1,6 @@
 import { HEIGHT, WIDTH } from "./screen.js";
 
-const PALETTE = new Uint8Array([
+export const PALETTE = new Uint8Array([
   0x000000, 0xffffff, 0xff2121, 0xff93c4, 0xff8135, 0xfff609, 0x249ca3, 0x78dc52,
   0x003fad, 0x87f2ff, 0x8e2ec4, 0xa4839f, 0x5c406c, 0xe5cdc4, 0x91463d, 0x000000,
 ].flatMap((rgb, i) => [rgb >> 16, (rgb >> 8) & 255, rgb & 255, i ? 255 : 0]));

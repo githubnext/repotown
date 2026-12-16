@@ -45,6 +45,8 @@ import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
 import { inspectorTabs } from "./ui/team.js";
 import { createSimulator } from "./townbyte/simulator.js";
+import { openPromptByte } from "./townbyte/editor.js";
+import { gameSource } from "./townbyte/history.js";
 import { fileContents } from "./townbyte/highlight.js";
 import { isPages } from "./deployments.js";
 import { deploysPages } from "./actions.js";
@@ -2303,7 +2305,8 @@ function view(container, input, options = {}, surface = {}) {
     }
     return rows;
   }
-  let simulator;
+  let simulator, gameEditor;
+  const gameDrafts = new Map();
   function simulatorTarget(e) {
     if (observed) return null;
     if ((e?.kind === "hall" || e?.kind === "pull") && model.branch.townbyte) return e;
@@ -2371,9 +2374,10 @@ function view(container, input, options = {}, surface = {}) {
   });
   function showDetails(e, origin = null) {
     hideTooltip();
+    gameEditor?.close();
     simulator?.destroy();
     const target = simulatorTarget(e);
-    simulator = target ? createSimulator(h, octicon, world, target.id, () => active, sync, options.onSimulatorReady) : null;
+    simulator = target ? createSimulator(h, octicon, { world, id: target.id, active: () => active, sync, onReady: options.onSimulatorReady }) : null;
     const promptByte = e.kind === "deployment" && (() => {
       const environment = h("strong"), status = h("strong");
       const panel = h("section", { class: "ccity-promptbyte", "aria-label": "PromptByte deployment screen" },
@@ -2530,6 +2534,19 @@ function view(container, input, options = {}, surface = {}) {
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
+    if (!observed && !zen && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
+      const edit = h("button", { type: "button", class: "ccity-pb-launch", "data-control": "promptbyte.edit",
+        onclick() {
+          const item = model.byId.get(e.id), original = gameSource(item), repo = model.name;
+          const saved = gameDrafts.get(e.id);
+          const draft = saved?.repo === repo && saved.original === original ? saved.text : null;
+          gameEditor = openPromptByte(tableEnv, host, original, draft, text => {
+            if (text === original) gameDrafts.delete(e.id);
+            else gameDrafts.set(e.id, { repo, original, text });
+          });
+        } }, octicon("workflow", "currentColor"), "PromptByte crafting table");
+      (simulator?.panel ?? content).append(edit);
+    }
     if (world.replay && options.resolveReplayItem && (work || e.kind === "release" || e.kind === "feature"))
       content.append(replayDetails(h, details, () => options.resolveReplayItem(e.id)));
     if (e.kind === "memory") details.append(fileList(e));
@@ -2587,6 +2604,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   on(details, "close", () => {
     if (details.open) return;
+    gameEditor?.close();
     details.querySelector(".ccity-replay-details")?.remove();
     simulator?.destroy();
     simulator = null;
@@ -3902,12 +3920,13 @@ function view(container, input, options = {}, surface = {}) {
       if (canvas.parentNode !== cover) claimSurface();
       active = true; simulator?.refresh(); syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
     },
-    cancel() { active = false; simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
+    cancel() { active = false; gameEditor?.close(); simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;
       active = false;
       syncPlayers();
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
+      gameEditor?.close();
       simulator?.destroy();
       editor?.close(); permit?.close(); fullscreen(false); director?.destroy(); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();

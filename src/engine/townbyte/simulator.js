@@ -1,4 +1,4 @@
-import { resolveSource, subscribeGame } from "./client.js";
+import { resolveSource, subscribeGame, subscribePreview } from "./client.js";
 import { gameSource, sameRefs } from "./history.js";
 import { createDisplay } from "./display.js";
 import { highlightTownByte } from "./highlight.js";
@@ -6,7 +6,7 @@ import { highlightTownByte } from "./highlight.js";
 const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyZ", "KeyX"];
 const LABELS = ["Left", "Right", "Up", "Down", "A", "B"];
 
-export function createSimulator(h, octicon, world, id, active, sync, onReady) {
+export function createSimulator(h, octicon, { world = null, id = null, active, sync = null, onReady = null, preview = null }) {
   const ref = h("div", { class: "ccity-byte-info" }), status = h("strong", { role: "status" });
   const led = h("span", { class: "ccity-byte-led" }, status);
   const screen = h("canvas", { tabIndex: 0, "aria-label": "Game screen. Arrow keys to move, Z for A and X for B." });
@@ -19,7 +19,7 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
   const restart = button("Restart", () => { release(); send("restart"); });
   const retry = button("Retry", () => { stop(); refresh(); });
   const shell = h("div", { class: "ccity-byte-shell" },
-    h("div", { class: "ccity-byte-brand" }, octicon("git-branch", "currentColor"), "TownByte", led),
+    h("div", { class: "ccity-byte-brand" }, octicon("git-branch", "currentColor"), preview ? "Preview" : "TownByte", led),
     h("div", { class: "ccity-byte-display" }, screen, message, retry, source),
     h("div", { class: "ccity-byte-controls" }, pad,
       h("div", {}, actions, h("div", { class: "ccity-byte-tools" }, pause, step, restart))));
@@ -182,6 +182,13 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
   }
   function refresh() {
     if (panel.hidden || doc.hidden || !active()) { stop(); return; }
+    if (preview) {
+      if (preview.source == null || current === preview.source) return;
+      stop();
+      ref.hidden = true;
+      start(preview.source);
+      return;
+    }
     const item = world.model.byId.get(id), text = gameSource(item);
     if (!item) { stop(); return; }
     const name = item.kind === "hall" || item.kind === "deployment" ? item.label : item.branch || item.ref || item.id;
@@ -200,6 +207,9 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
     }
     repo = world.model.name;
     revision = item.sourceRevision;
+    start(text, item);
+  }
+  function start(text, item = null) {
     current = text;
     source.replaceChildren();
     if (text == null) { show("Missing source", "This revision has no main.tb."); return; }
@@ -210,13 +220,14 @@ export function createSimulator(h, octicon, world, id, active, sync, onReady) {
         if (reason) show("Unavailable", reason);
         else if (latest) receive({ ...latest, pixels: null });
       });
-      connection = subscribeGame(world, item, receive, reason => show("Unavailable", reason));
+      const unavailable = reason => show("Unavailable", reason);
+      connection = preview ? subscribePreview(preview.worker, text, receive, unavailable) : subscribeGame(world, item, receive, unavailable);
       win.addEventListener("blur", release);
     } catch (err) { show("Unavailable", err.message); }
   }
   doc.addEventListener("visibilitychange", refresh);
-  const off = world.on("disconnected", () => {
+  const off = world?.on("disconnected", () => {
     if (state === "Loading" && !connection) show("Unavailable", "TownByte worker disconnected.");
   });
-  return { panel, refresh, destroy() { off(); doc.removeEventListener("visibilitychange", refresh); stop(true); } };
+  return { panel, refresh, destroy() { off?.(); doc.removeEventListener("visibilitychange", refresh); stop(true); } };
 }

@@ -211,7 +211,7 @@ const AGENT = {
  *   exporter.kept(entity), the parts of the file kept as
  *   written, and save: { label, title, dirty(entity), run(entity) => promise of a status line } for the Propose button.
  * Returns { el, kind, open(id), close(), cancel() => whether a held block was dropped, refresh(), get id() }.
- * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS | ReturnType<typeof import("./playbooks/table.js").playbookProfile> | ReturnType<typeof import("./playbooks/table.js").residentProfile> | ReturnType<typeof import("./ui/team.js").teamProfile>} [profile]
+ * @param {typeof AGENT | typeof import("./actions-table.js").ACTIONS | ReturnType<typeof import("./playbooks/table.js").playbookProfile> | ReturnType<typeof import("./playbooks/table.js").residentProfile> | ReturnType<typeof import("./ui/team.js").teamProfile> | ReturnType<typeof import("./townbyte/editor.js").gameProfile>} [profile]
  */
 function createEditor(env, profile = AGENT) {
   const { h, octicon, tone, world } = env;
