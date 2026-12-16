@@ -650,7 +650,7 @@ or host code. It disappears when there are no open issues:
 
 `label` is the required heading. `value` is the progress line and `title`
 is visible guidance. All three accept HUD bindings. Omit `avatar` or
-choose `mona` or `ducky`.
+choose `mona`, `ducky`, `waypoint` or `tusk`.
 
 To add a next action, include `"command": "goal"` in the widget. As in
 the campaign, only the host supplies behavior. For example:

@@ -159,7 +159,7 @@ imports, templates and assignments.
 - **Catalog lesson:** omit `npcEditor` from `features` to lock behavior.
   Use `features: ["task", "merge", "npcEditor"]` to teach crafting. Add a
   resident such as `{ id: "ducky", avatar: "ducky", script: "idle" }` to
-  `config.data.people`. The lesson's Mona is a guide, not an editable worker.
+  `config.data.people`. The lesson's Professor Tusk is a guide, not an editable worker.
 - **Standalone scenario:** editing is on by default. Set
   `"game": { "features": { "npcEditor": false } }` to lock it. Leave
   `people` and `pulls` on so residents and their work remain in the world.

@@ -2292,7 +2292,7 @@ cityTest("the level picker enters a lesson and returns to the picker without rel
   }), [true, "", true, true]);
 });
 
-cityTest("the campaign teaches review and Mona merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
+cityTest("the campaign teaches review and Professor Tusk merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(({ document }) => {
     const menu = document.querySelector("#menu");
@@ -2319,7 +2319,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
       d.querySelector("button").click();
       return [...before, card.querySelector("h2").textContent, card.querySelector("small").innerText,
         action.checkVisibility(), action.innerText, buttons, d.open];
-    }), [true, "Mona is on her way…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
+    }), [true, "Professor Tusk is on the way…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
       `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Close"], false]);
     if (n === 1) {
       const point = await evaluate(({ town }) => {
@@ -2328,7 +2328,7 @@ cityTest("the campaign teaches review and Mona merges before unlocking creative 
           if (v.lotAt(x, y)?.district === "issue" && !v.pick(x, y)) return { x: r.x + x, y: r.y + y };
         }
       });
-      assert.ok(point, "Mona's issue tiles are in view");
+      assert.ok(point, "Professor Tusk's issue tiles are in view");
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
     }
     await evaluate(installLessonControls);

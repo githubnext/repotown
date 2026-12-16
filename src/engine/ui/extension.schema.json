@@ -545,7 +545,7 @@
       "properties": {
         "type": { "enum": ["text", "counter", "badge", "icon", "progress", "chart", "row", "column", "button", "minimap", "field", "section", "sourceBrowser", "legend", "ticker", "goal"] },
         "target": { "$ref": "#/definitions/townKind" },
-        "avatar": { "enum": ["mona", "ducky"] },
+        "avatar": { "enum": ["mona", "ducky", "waypoint", "tusk"] },
         "value": { "$ref": "#/definitions/value" },
         "label": { "$ref": "#/definitions/value" },
         "title": { "$ref": "#/definitions/value" },

@@ -631,11 +631,11 @@ pull requests. Try closing an issue and watch the count and trend change.
 Direct scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
-Mona takes about two seconds to walk
-out of Town Hall and gives you a challenge. Her [goal card](contributes.md#show-a-goal-card) shows the current
+Professor Tusk, the campaign's bath-toy walrus guide, takes about two seconds to walk
+out of Town Hall and gives you a challenge. His [goal card](contributes.md#show-a-goal-card) shows the current
 attempt's current phase and next action, or who is working. In review lessons,
-you approve Copilot's pull request using the visible criteria; Mona then
-merges it. In the other lessons Mona reviews and merges it herself.
+you approve Copilot's pull request using the visible criteria; Professor Tusk then
+merges it. In the other lessons he reviews and merges it himself.
 Select **Show instructions** or the level button for directions. Close the
 dialog with **Close** or `Esc`; it never performs the task. Choose an outlined
 tile or press `B` to open the issue draft. Review or edit its description,
@@ -648,7 +648,7 @@ Nothing is sent to GitHub.
    **Three in a Row**. Play the PR, approve it, then open Town Hall to
    check the merged paddle on `main` before unlocking Level 2.
 2. **Add an Action for Pages** (`?level=pages-action`). Configure publication.
-   Mona's merge triggers the workflow. Open the Actions factory to play
+   Professor Tusk's merge triggers the workflow. Open the Actions factory to play
    the published game, or choose **Run workflow** there if it fails.
 3. **Add an Agentic Workflow** (`?level=poem-workflow`). Add a workflow
    that suggests game improvements.
@@ -667,11 +667,11 @@ Nothing is sent to GitHub.
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
 actual changes. The lessons supply authored TownByte snapshots as the base
-and simulated pull request head. Use **Show review criteria** on Mona's card,
+and simulated pull request head. Use **Show review criteria** on Professor Tusk's card,
 then open the PR building or select the change from **PRs** and press `Enter`
 if needed. Try **Simulator** and inspect `main.tb` under **Files**. If the
 change meets the criteria, choose **Review changes**, **Approve**, then
-**Submit review**. Mona's merge publishes that head to the town's main.
+**Submit review**. Professor Tusk's merge publishes that head to the town's main.
 The suggested briefs and PR changes are authored: the game does not evaluate an edited
 prompt or automatically judge the review criteria.
 The last two add a configured workflow on merge; completion does not mean
@@ -719,12 +719,12 @@ entries in `features`: up to 2 for Village Hall, 3–4 for City Hall and 5+
 for Capital. Override `config.game.map.townHall` with `"village"`, `"city"`
 or `"capital"`.
 
-Set `events: ["tile", "task", "mona-merge"]` for the guided sequence.
+Set `events: ["tile", "task", "guide-merge"]` for the guided sequence.
 The optional first `tile` step requires an empty issue tile (`i` on the
 map). `task` waits for Copilot to pick up the issue the player files on
 that tile. Finish
-with `mona-merge` for Mona's automatic review, or `review` for the player
-to submit an approval on the matching pull request. Mona merges in either
+with `guide-merge` for Professor Tusk's automatic review, or `review` for the player
+to submit an approval on the matching pull request. Professor Tusk merges in either
 case. Append `play-main` or `play-pages` to require a frame from the merged
 game or its Pages deployment before unlocking the next lesson. `play-pages`
 requires a Pages Action with both push and manual dispatch triggers.
@@ -979,7 +979,7 @@ world.step();
 ```
 
 The mascot pictures resolve relative to `city.js`
-(`assets/avatars/mona.jpg`, `ducky.jpg`, `waypoint.jpg`). Pass `assets` to override that base.
+(`assets/avatars/mona.jpg`, `ducky.jpg`, `waypoint.jpg`, `tusk.jpg`). Pass `assets` to override that base.
 
 ## Data
 
@@ -1027,7 +1027,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
-  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | engine, label, visits: [entityId, …],
+  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | "tusk" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
   events: [{ text, time }],               // the footer ticker, oldest first
@@ -1760,7 +1760,7 @@ The world adds:
   Details. Choose a verdict, write feedback (optional for **Approve**) and
   select **Submit review**. **Comment** is the default and leaves the verdict
   alone. Drafts accept only comments. **Approve** records a verdict, not a
-  merge. In player-review lessons it asks Mona to merge the assigned PR.
+  merge. In player-review lessons it asks Professor Tusk to merge the assigned PR.
   **Request changes** blocks that merge until approval. The PR timeline
   retains the last 12 entries, including review text.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
@@ -2064,7 +2064,7 @@ The confirmed write sends that description without appending hidden text.
 
 `world.fileIssue(issue, by, { lot })` does the same from code. The title is required
 (at most 160 characters), there are at most 8 labels, the assignee is a mascot
-(`mona`, `ducky`, `waypoint`) or an engine id, and `about` is a building id or GitHub
+(`mona`, `ducky`, `waypoint`, `tusk`) or an engine id, and `about` is a building id or GitHub
 reference. Filed issues survive later `update(data)` calls that omit them. A
 connected client replica has no `fileIssue`, so its build menu has no issue.
 A lot that is taken by the time it is built is ignored, and the building goes
@@ -2172,7 +2172,7 @@ below the details shows what blocks the merge (review required, changes
 requested, required checks failing or pending, or a merge conflict). Select
 **Merge pull request** once it reads **Ready to merge**; the merge closes the
 linked issue and is recorded on the timeline. Lessons pass `merge: false`
-because Mona merges their pull requests.
+because Professor Tusk merges their pull requests.
 
 As on GitHub, a coding agent acts on feedback only when it is mentioned. A
 review or comment that mentions `@copilot` (or the agent's engine id) on its

@@ -5,7 +5,7 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { campaignHud, createLevels, levels, playLevel, updateTutorialCopy } from "./levels.js";
+import { campaignHud, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 
 // Keep the standalone page inspectable from the console and diagnostics tools.
@@ -384,11 +384,11 @@ window.citySim = citySim;
         tile: "Choose a work site",
         task: "Assign work to Copilot",
         review: "Review Copilot's pull request",
-        "mona-merge": "Watch Mona review Copilot's pull request",
+        "guide-merge": `Watch ${guide.label} review Copilot's pull request`,
         "play-main": "Check the merged game",
         "play-pages": "Check the published game",
       };
-      const progress = index < 0 ? `Level ${active.number} · Meet Mona` :
+      const progress = index < 0 ? `Level ${active.number} · Meet ${guide.label}` :
         !step ? `Level ${active.number} · Complete` :
           `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {
@@ -401,7 +401,7 @@ window.citySim = citySim;
         if (!celebrated) celebrate();
         celebrated = true;
       } else if (mission.busy) {
-        levelViewer.setCommand("goal", { progress, heading: active.goal, disabled: true, status: index < 0 ? "Mona is on her way…" : action.label });
+        levelViewer.setCommand("goal", { progress, heading: active.goal, disabled: true, status: index < 0 ? `${guide.label} is on the way…` : action.label });
       } else {
         levelViewer.setCommand("goal", {
           progress, heading: active.goal, label: action.criteria?.length ? "Show review criteria" : "Show instructions",
