@@ -193,6 +193,7 @@ test("Mona briefs the player, then merges only the Copilot task on the chosen ti
   assert.equal(mission.choose(hall), false);
   assert.equal(mission.choose({ x: -2.5, z: 0.5 }), false);
   assert.match(mission.action().hint, /outlined tile/);
+  assert.doesNotMatch(`${mona.speech.text} ${mission.action().hint}`, /\bpress\b/i);
   const draft = mission.choose(tile);
   assert.ok(draft);
   assert.equal(mission.snapshot().issue, null);

@@ -1,7 +1,6 @@
 import RepoTown from "./engine/city.js";
 import { lotAt } from "./engine/modules/layout.js";
 import { deploysPages } from "./engine/modules/actions.js";
-import { keyLabel } from "./engine/modules/dom.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
@@ -73,7 +72,6 @@ export function updateTutorialCopy(campaign, next) {
  */
 export function playLevel(level, world, refresh) {
   let index = -1, lot, issue, agentId, pull, reviewing = false;
-  const enter = keyLabel("Enter");
   const step = () => level.events[index];
   const pages = level.pages;
   const canBuild = tile => !issue && (step() === "tile" || step() === "task") && tile?.district === "issue";
@@ -84,7 +82,7 @@ export function playLevel(level, world, refresh) {
   });
   world.emit("level:start", {
     goal: `Can you ${level.goal[0].toLowerCase()}${level.goal.slice(1)}?`,
-    hint: "Choose an outlined tile or press B to draft an issue.",
+    hint: "Choose an outlined tile to draft an issue.",
   });
   world.on("issue:filed", ({ id, by }) => {
     if (step() !== "task" || issue || !lot || by !== "You") return;
@@ -166,8 +164,8 @@ export function playLevel(level, world, refresh) {
     if (!step()) return null;
     if (step() === "tile" || step() === "task") {
       const item = world.model.byId.get(issue);
-      const draft = "Choose an outlined tile or press B to open the issue draft.";
-      const edit = `Select the issue plot and press ${enter}.`;
+      const draft = "Choose an outlined tile to open the issue draft.";
+      const edit = "Open the issue plot.";
       if (item?.state === "closed") return {
         label: "Reopen the issue", title: item.label, text: level.brief, hint: edit,
         directions: "Choose Reopen issue. If Copilot is still assigned, reopening starts the task again.",
@@ -188,7 +186,7 @@ export function playLevel(level, world, refresh) {
       const run = world.model.byId.get(pages.id);
       if (run.state === "failure") return {
         label: "Retry Pages deployment", title: run.label, text: "The Pages workflow failed.",
-        hint: `Select the Actions factory and press ${enter}.`, directions: "Choose Run workflow to try publishing again.",
+        hint: "Open the Actions factory.", directions: "Choose Run workflow to try publishing again.",
       };
       if (!world.model.entities.some(e => e.kind === "deployment" && e.run === run.id && e.files)) return { label: "Deploying to GitHub Pages…" };
       return {
@@ -201,7 +199,7 @@ export function playLevel(level, world, refresh) {
     return {
       label: "Review pull request", title: world.model.byId.get(pull).label, text: level.changes,
       criteria: level.reviewCriteria,
-      hint: `Open the PR building beside the issue plot, or choose it from PRs and press ${enter} if needed.`,
+      hint: "Open the PR building beside the issue plot.",
       directions: `${level.townbyte ? "Try Simulator and inspect Files. " : ""}Choose Review changes. If the change meets the goal, select Approve, then Submit review. Mona will merge it.`,
     };
   }
