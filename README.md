@@ -66,6 +66,12 @@ to estimate staffing, open issues, pull requests and NPC playbook assignments.
 The file contains only numeric settings, not source names or content.
 See [sampling and role estimates](skills/repotown/references/city.md#scan-a-town-recipe).
 
+To simulate a repository's actual open backlog instead, run
+`node scripts/import-town.mjs OWNER/REPO -o town.json`.
+See [GitHub backlog import](skills/repotown/references/city.md#import-a-github-backlog-for-simulation)
+for local work classification and optional Copilot enrichment. `--decisions`
+falls back to GPT-6 Luna chat at Copilot chat rates when Decisions is disabled.
+
 To offer a recipe under **Random town → Built-in recipes**, save it in
 [`recipes/`](recipes/) and run `npm run build`. The filename without `.json`
 becomes the public menu label. Use a synthetic name, for example

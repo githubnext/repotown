@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import C from "../public/engine/city.js";
 import { hostPlayers } from "../src/engine/net/play.js";
+import { choice, decisionModel } from "./fixtures/decisions.mjs";
 
 const state = (extra = {}) => ({
   name: "octo-org/net",
@@ -88,6 +89,156 @@ test("authoritative playbooks require both server opt-in and explicit assignment
     ordinary.close();
     opted.close();
   }
+});
+
+const codeIssues = C.playbooks.find(book => book.id === "town.code");
+const issueTown = () => ({
+  name: "test/test", host: false,
+  issues: [{ id: "a" }, { id: "b", title: "Blocked checkout" }, { id: "c" }, { id: "closed", state: "closed" }],
+  people: [{ id: "m", avatar: "mona", script: "idle" }, { id: "d", avatar: "ducky", script: "idle" }],
+});
+const issueClient = (ask, limits = {}) => ({ listModels: async () => [decisionModel(limits)], ask });
+const answerIssues = request => {
+  const index = request.context.value.find(row => row.title === "Blocked checkout")?.index;
+  return { answers: request.questions.map(({ name }) =>
+    choice(name, name.endsWith(`_${index}`) ? "YES" : "UNKNOWN")).reverse() };
+};
+const issueClaims = board => board.snapshot().trace.filter(event => event.type === "claimed");
+const informedCode = structuredClone(codeIssues);
+informedCode.id = "test.informed";
+informedCode.contributes[1].rule.townbyte = `offer = event_issue_impact == 1
+priority = event_priority`;
+
+test("one watched city publishes facts that only opted-in TownByte rules consume", async t => {
+  const requests = [];
+  const server = C.createServer(issueTown(), { simulation: { meetings: [] } }, {
+    playbooks: true, issueDecisions: issueClient(async request => { requests.push(request); return answerIssues(request); }),
+  });
+  t.after(() => server.close());
+  const board = server.world.playbooks;
+  server.watch({ clientId: "one" }, () => {});
+  server.watch({ clientId: "two" }, () => {});
+  board.enable(codeIssues, ["d"]);
+  board.enable(informedCode, ["m"]);
+  assert.equal(board.status("d").todo[0].target, "a");
+  board.preview(informedCode, ["m"]);
+  await wait(0);
+  assert.equal(requests.length, 0);
+  server.step();
+  assert.deepEqual(issueClaims(board).map(e => [e.owner, e.target]), [["d", "a"]]);
+  await wait(0);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].model, "test-decisions");
+  assert.equal(requests[0].context.kind, "json");
+  assert.deepEqual(requests[0].context.value.map(row => row.title), ["a", "Blocked checkout", "c"]);
+  assert.deepEqual(requests[0].questions[0].options.map(o => o.value), ["YES", "NO", "UNKNOWN"]);
+  assert.equal(requests[0].questions[0].kind, "choice");
+  assert.equal(requests[0].questions.length, 6);
+  server.step();
+  const claims = issueClaims(board);
+  assert.deepEqual(claims.map(e => [e.owner, e.target]), [["d", "a"], ["m", "b"]]);
+  for (let i = 0; i < 3000 && !server.model.entities.some(e => e.closes === "b"); i++) server.step();
+  assert.equal(server.data().pulls.find(p => p.closes === "b")?.author, "mona");
+  assert.equal(requests.length, 1);
+});
+
+test("triage drops changed evidence and does not re-query within the city cooldown", async t => {
+  const requests = [];
+  const server = C.createServer(issueTown(), {}, { playbooks: true,
+    issueDecisions: issueClient(request => new Promise(resolve => requests.push({ request, resolve }))),
+  });
+  t.after(() => server.close());
+  server.watch({ clientId: "player" }, () => {});
+  const board = server.world.playbooks;
+  board.enable(informedCode, ["d"]);
+  server.step();
+  await wait(0);
+  server.transact({ clientId: "player", seq: 1, ops: [{ op: "merge", key: "issues/b", value: { title: "Resolved" } }] });
+  requests[0].resolve(answerIssues(requests[0].request));
+  await wait(0);
+  server.step();
+  await wait(0);
+  assert.deepEqual(issueClaims(board), []);
+  assert.equal(requests.length, 1);
+});
+
+test("a city caps intelligence at 400 questions and never pauses normal placement", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const requests = [], errors = [];
+  const server = C.createServer({ ...issueTown(),
+    issues: Array.from({ length: 201 }, (_, i) => ({ id: `backlog${i}`, work: { unplaced: true } })),
+  }, { simulation: { developers: { m: { role: "pm" } }, meetings: [] } }, {
+    playbooks: true, issueDecisions: issueClient((request, { signal }) => {
+      requests.push({ request, signal });
+      return new Promise(() => {});
+    }),
+  });
+  t.after(() => server.close());
+  server.world.on("playbook:triage-error", e => errors.push(e));
+  server.watch({ clientId: "player" }, () => {});
+  const board = server.world.playbooks;
+  board.enable(C.playbooks.find(book => book.id === "town.place"), ["m"]);
+  server.step();
+  await new Promise(setImmediate);
+  assert.equal(issueClaims(board)[0].action, "place");
+  assert.equal(requests[0].request.questions.length, 400);
+  t.mock.timers.tick(2000);
+  await new Promise(setImmediate);
+  assert.equal(requests[0].signal.aborted, true);
+  server.step();
+  assert.equal(issueClaims(board)[0].action, "place");
+  assert.equal(errors.length, 1);
+  assert.equal(requests.length, 1);
+});
+
+test("unwatched cities claim normally without inference and real repository data cannot opt in", async t => {
+  const options = { playbooks: true, issueDecisions: issueClient(t.mock.fn(answerIssues)) };
+  assert.throws(() => C.createServer(state(), {}, options), { status: "INVALID_ARGUMENT" });
+  const server = C.createServer(issueTown(), {}, options);
+  t.after(() => server.close());
+  server.world.playbooks.enable(codeIssues, ["d"]);
+  server.step();
+  await wait(0);
+  assert.equal(issueClaims(server.world.playbooks)[0].target, "a");
+  assert.equal(options.issueDecisions.ask.mock.callCount(), 0);
+});
+
+test("an empty decision catalog reports the problem without pausing NPC work or calling a model", async t => {
+  const ask = t.mock.fn(), errors = [];
+  const server = C.createServer(issueTown(), {}, {
+    playbooks: true, issueDecisions: { listModels: async () => [], ask },
+  });
+  t.after(() => server.close());
+  server.world.on("playbook:triage-error", e => errors.push(e.message));
+  server.watch({ clientId: "player" }, () => {});
+  server.world.playbooks.enable(codeIssues, ["d"]);
+  server.step();
+  await wait(0);
+  server.step();
+  assert.match(errors[0], /no decision models/);
+  assert.equal(ask.mock.callCount(), 0);
+  assert.equal(issueClaims(server.world.playbooks)[0].target, "a");
+});
+
+test("a small decision model defers whole issues to the next refresh without extra calls", async t => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const requests = [];
+  const server = C.createServer(issueTown(), {}, {
+    playbooks: true, issueDecisions: issueClient(async request => {
+      requests.push(request);
+      return answerIssues(request);
+    }, { maxQuestions: 3 }),
+  });
+  t.after(() => server.close());
+  server.watch({ clientId: "player" }, () => {});
+  server.step();
+  await wait(0);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].questions.map(q => q.name), ["impact_0", "ready_0"]);
+  t.mock.timers.tick(15 * 60_000);
+  server.step();
+  await wait(0);
+  assert.deepEqual(requests.map(r => r.context.value.map(row => row.title)), [["a"], ["Blocked checkout"]]);
 });
 
 // A server with clients on real MessageChannels; sync() flushes deltas and waits until every client has them.

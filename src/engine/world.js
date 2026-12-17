@@ -808,6 +808,7 @@ function createWorld(state, gameInput, options = {}) {
   production?.sync(null, model);
   if (simulated) {
     playbooks = createPlaybooks({
+      intelligence: options.replicated ? options.intelligence : null,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),

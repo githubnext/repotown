@@ -244,6 +244,41 @@ drift on screen, jerk, yaw rate, shot count, average and shortest shot length,
 the safe-area fraction and the mean distance from the frame centre. The debug
 `summary()` includes the current `zen` shot.
 
+### Import a GitHub backlog for simulation
+
+In a source checkout with authenticated `gh`, import open issues and pull
+requests into a local repository data file:
+
+```sh
+node scripts/import-town.mjs cli/cli --limit 40 -o cli-town.json
+```
+
+`--limit` applies separately to issues and PRs (default 50, maximum 200 each).
+Unlike the town recipe scan, this keeps individual titles, issue labels and
+local PR links. The importer saves inferred domain and priority in `work`.
+Explicit labels, changed PR paths and titles supply local evidence; ambiguous
+fields stay unset and existing engine defaults apply. It doesn't copy file
+contents, and the saved town has `host: false`.
+
+Optional `--decisions` uses a signed-in Copilot account, not an OpenAI key.
+It prefers the default compatible model in the SDK's decision catalog and
+splits requests to fit the model's limits, with at most 400 questions per call.
+If the runtime omits that catalog or returns `notEnabled`, the importer
+announces a fallback on stderr and uses **GPT-6 Luna at Copilot chat rates**.
+Each chat batch uses a fresh, tool-free session and a strict answer schema.
+An explicitly empty catalog, incompatible model, sign-in failure, rate limit
+or malformed answer does not trigger a chat retry.
+Only public repositories are eligible, and requests contain bounded
+titles and labels for unresolved fields, not bodies, file paths or file
+contents. Unknown, tied or refused answers leave fields unset. If the call
+fails, the import exits without writing a partial file; omit `--decisions` to
+import using local evidence alone.
+
+Use the JSON as the scenario's `data` in `?config=` or pass it to
+`RepoTown.createWorld(data, game)`. Assign the NPC playbooks and skills for
+the scenario explicitly. Reloading the snapshot reuses the saved metadata;
+the simulation does not call Decisions for import classifications.
+
 ### Scan a town recipe
 
 In a source checkout with authenticated `gh`, run:
@@ -4007,6 +4042,9 @@ API:
   `playbooks: true` makes `server.world.playbooks` available for explicit
   assignments. Clients receive the resulting model changes and events,
   not a second running board.
+  A trusted server host can also supply `issueDecisions: copilotDecisions(client)` for
+  [city-wide issue intelligence](playbooks.md#city-wide-issue-intelligence) in a
+  synthetic city. This is off by default and is not a client or game option.
   `watch({ clientId }, send)` delivers an isolated full snapshot followed by
   deltas. Use the returned handle's `ack(n)` to return credit and `close()`
   to disconnect. If `send` throws, the server disconnects that watcher.

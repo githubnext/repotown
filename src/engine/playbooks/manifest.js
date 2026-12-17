@@ -386,7 +386,7 @@ const transitionBooks = Object.entries(transitions).filter(([action]) => !Object
 export const REPLAY_BOOKS = Object.freeze([...STARTERS, ...transitionBooks]);
 
 /** Materialized ID sets, not just counts: two PRs can trade states in the same update. */
-export function materialize(manifest, model) {
+export function materialize(manifest, model, intelligence = null) {
   const rows = manifest.contributes, queries = graph(rows, transitionBooks.includes(manifest));
   const sets = new Map(queries.map(q => [q.id, new Set()]));
   const filters = queries.map(({ id, query }) => ({ id, query, match: queryTrigger(query, id) }));
@@ -396,15 +396,17 @@ export function materialize(manifest, model) {
     const key = `${manifest.id}/${id}`, run = offerTrigger(rule.townbyte, key);
     const targets = sets.get(rule.action.targets);
     const priorities = new Map();
-    let dirty = true, error = null;
+    let dirty = true, error = null, revision;
     function refresh() {
-      if (!dirty) return;
+      if (!dirty && revision === intelligence?.revision) return;
+      revision = intelligence?.revision;
       dirty = false;
       priorities.clear();
       error = null;
       for (const target of targets) {
         try {
-          const priority = decideTarget(run, rule, entities.get(target), open.size, failed.size);
+          const entity = entities.get(target);
+          const priority = decideTarget(run, rule, entity, open.size, failed.size, intelligence?.read(entity));
           if (priority != null) priorities.set(target, priority);
         } catch (err) {
           if (!(err instanceof RangeError)) throw err;
