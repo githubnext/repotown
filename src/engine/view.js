@@ -40,6 +40,7 @@ import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./rend
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
+import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
@@ -3475,6 +3476,22 @@ function view(container, input, options = {}, surface = {}) {
     refreshMapList();
   }
   let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
+  // Projects with a when query show their toggle only while it matches an item in this town, after the
+  // unconditional boards so they never displace them.
+  let allProjects = [], shownProjects = null;
+  function showProjects(force = false) {
+    if (!dashboardView) return;
+    let db;
+    const visible = allProjects.filter(project => {
+      if (!project.whenCompiled) return true;
+      try { return rows(project.whenCompiled, db ??= database(hud.attentionRules)).length > 0; }
+      catch (error) { console.warn("RepoTown project:", error.message); return false; }
+    }).sort((a, b) => Number(!!a.whenCompiled) - Number(!!b.whenCompiled));
+    const key = visible.map(project => project.id).join("\n");
+    if (!force && key === shownProjects) return;
+    shownProjects = key;
+    dashboardView.setProjects(visible);
+  }
   let analyticsWorkflowRuns;
   function selectDashboardItem(item) {
     dashboardView.selectItem(item ? { id: item.id, label: item.label,
@@ -3526,7 +3543,7 @@ function view(container, input, options = {}, surface = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
-    projectsChanged: projects => dashboardView.setProjects(projects),
+    projectsChanged(projects) { allProjects = projects; showProjects(true); },
     projectStatus: id => dashboardView.projectStatus(id),
     tooltipsChanged(widgets) {
       tooltipWidgets = widgets;
@@ -3559,6 +3576,7 @@ function view(container, input, options = {}, surface = {}) {
       },
     },
     dialogId: `repotown-city-dashboard-${tooltipId}`, request: hud.analytics, beforeSnapshot: feedAnalytics });
+  showProjects(true);
   listeners.push(panelDrag(host, map, foot, on));
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
@@ -3689,7 +3707,7 @@ function view(container, input, options = {}, surface = {}) {
     if (menuLot && !lotAt(plan, menuLot.x, menuLot.z)) closeBuild(false);
     // A town that grows past its frame stays in view until the player moves the camera; the map follows its towns.
     if (!islands?.overview && ["minBx", "maxBx", "minBz", "maxBz"].some(key => plan.bounds[key] !== bounds[key])) refitTown();
-    rebuildDistricts(); staticDirty = true; refreshHud(); dashboardView.refreshProject(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); chat?.refresh(); schedule();
+    rebuildDistricts(); staticDirty = true; refreshHud(); showProjects(); dashboardView.refreshProject(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); chat?.refresh(); schedule();
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));

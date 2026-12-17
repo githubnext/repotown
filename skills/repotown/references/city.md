@@ -2084,6 +2084,15 @@ delivery by rule, even if the game awards no coins).
 counts as rejection. Counts span budget refills; restored pending PRs
 start as deliveries in the new ledger.
 
+Issues and pull requests opened by `create-issue` or `create-pull-request`
+keep the factory id as `agentWorkflow`, with or without the economy. City SQL
+rows add `agentWorkflowName` and an `adoption` read from the item's GitHub
+state: `pending` while open, `adopted` once merged or closed as completed,
+`rejected` once closed unmerged or as not planned, and `unknown` for other
+closed issues. The built-in **Agentic workflows** project and the
+**Safe output delivery and adoption** panel of a selected factory's history
+dashboard use these columns; see [project boards](contributes.md#project-boards).
+
 The bounded `spec/CityAdoption.tla` model checks town and factory counters
 against individual parcels for two factories. A cancelled or skipped mutation
 cannot count. An observed merge or completion, rejection or missing decision
