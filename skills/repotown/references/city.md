@@ -682,10 +682,12 @@ grant additional tools or permissions.
 
 ### Levels
 
-A bare load opens the title screen (`public/landing.js`). It is a classic
-script with no imports, so it paints before the engine modules load and
-shows their progress. **Tutorial** resumes at the first unfinished unlocked
-level. **Creative** opens Creative mode, **All levels** opens the in-game
+A bare load opens the title screen (`public/landing.js`). It loads
+`preview.json` independently of the engine, creates the preview metadata
+and any sign-out form with DOM operations, and starts the room presenter
+only when configured. Static sites ship empty preview settings. The title
+screen shows the engine's loading progress. **Tutorial** resumes at the
+first unfinished unlocked level. **Creative** opens Creative mode, **All levels** opens the in-game
 menu and **Random town** generates a new town. Deep links, embeds and live rooms
 show only the loading bar, which closes once the town is ready. The Copilot
 app canvas skips the title screen and loading bar entirely.

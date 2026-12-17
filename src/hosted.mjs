@@ -1,6 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { signInPage } from "./server/hosted-login.mjs";
 
 export const AUTH_PREFIX = "/.repotown/auth/";
 const STATE_SECONDS = 600;
@@ -43,7 +42,8 @@ export function createHostedAuth({ url, host = "0.0.0.0", auth = "web", fetch: r
   const clientId = env.GITHUB_CLIENT_ID, clientSecret = device ? undefined : env.GITHUB_CLIENT_SECRET;
   const callback = `${origin.origin}${AUTH_PREFIX}callback`;
   const verification = `${github}/login/device`;
-  const page = signInPage(AUTH_PREFIX, device ? verification : null);
+  const page = readFileSync(new URL("./server/hosted-login.html", import.meta.url));
+  const loginScript = readFileSync(new URL("./server/hosted-login.js", import.meta.url));
   const deviceScript = device && readFileSync(new URL("./server/device-login.js", import.meta.url));
   const apiOrigin = github === "https://github.com" ? "https://api.github.com" :
     githubURL.hostname.endsWith(".ghe.com") ? `https://api.${githubURL.host}` : github;
@@ -274,7 +274,11 @@ export function createHostedAuth({ url, host = "0.0.0.0", auth = "web", fetch: r
       throw failure(405, `Only ${method} is supported`);
     }
     if (method === "POST" && req.headers.origin !== origin.origin) throw failure(403, "The configured origin is required");
-    if (device && path === `${AUTH_PREFIX}device.js`) {
+    if (path === `${AUTH_PREFIX}login.js`) {
+      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(loginScript);
+    } else if (path === `${AUTH_PREFIX}login.json`) {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify({ verification: device ? verification : null }));
+    } else if (device && path === `${AUTH_PREFIX}device-login.js`) {
       res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(deviceScript);
     } else if (poll || cancel) {
       throttle(req, res, true);
@@ -336,10 +340,8 @@ export function createHostedAuth({ url, host = "0.0.0.0", auth = "web", fetch: r
     res.writeHead(401, { "Content-Type": "text/html; charset=utf-8" }).end(req.method === "HEAD" ? undefined : page);
     return null;
   }
-  // Login is restricted to GitHub's ASCII username grammar before it reaches HTML.
-  const accountHTML = user => `<aside style="position:fixed;right:8px;bottom:8px;z-index:10000;background:#fff;color:#111;padding:6px;border-radius:4px;font:14px sans-serif"><form action="${AUTH_PREFIX}logout" method="post">Signed in as @${user.login} <button type="submit">Sign out</button></form></aside>`;
   const auditFailure = (req, status) => record(req, "request.denied", { status });
   const cleanup = setInterval(() => prune(pending), 60000).unref();
   const close = () => { clearInterval(cleanup); shutdown.abort(); pending.clear(); sessions.clear(); attempts.clear(); };
-  return { origin: origin.origin, authority: origin.host, host, handle, requireUser, accountHTML, securityHeaders, auditFailure, close };
+  return { origin: origin.origin, authority: origin.host, host, handle, requireUser, securityHeaders, auditFailure, close };
 }

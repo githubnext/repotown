@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { publicLookup } from "../room/github.mjs";
 import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "../room/server.mjs";
 import { CITY_PREFIX, createRealCity, ghAwCompiler } from "../server/real.mjs";
-import { MULTIPLAYER_META, startMultiplayer } from "../server/multiplayer.mjs";
+import { startMultiplayer } from "../server/multiplayer.mjs";
 import { parseRemote, repoFromEnv } from "../server/repo.mjs";
 import { parseRepo } from "../engine/github.js";
 import { createClover, CLOVER_PATH } from "../server/clover.mjs";
@@ -228,8 +228,24 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     ...(live ? { token: live.room.hostToken } : {}) });
   let real = cityOptions && !roomOptions ? connectCity() : null;
 
-  // Serves an allowlisted file; throws a failure for anything else. `meta` is injected into the page's <head>.
-  async function files(req, res, meta, account) {
+  function previewSettings(req, user) {
+    const local = directLoopback(req);
+    const meta = {};
+    if (cityHost) meta["repotown-city-host"] = cityHost;
+    if (copilotCanvas) meta["repotown-copilot-canvas"] = "";
+    if (local && replayKey) meta["repotown-replay"] = REPLAY_PATH;
+    if (local && tutorials) meta["repotown-tutorial"] = TUTORIAL_PATH;
+    if (local && libraryKey) meta["repotown-playbooks"] = PLAYBOOKS_PATH;
+    if (hosted) meta["repotown-hosted"] = "true";
+    if (local && clover) meta["repotown-clover"] = "";
+    if (local && models) meta["repotown-models"] = MODELS_PATH;
+    if (real) meta["repotown-live"] = "true";
+    if (cityOptions?.tasks) meta["repotown-city-tasks"] = "presenter";
+    if (sharedOptions) meta["repotown-multiplayer"] = "true";
+    return { meta, login: user?.login ?? null, room: Boolean(live) };
+  }
+
+  async function files(req, res, settings) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.setHeader("Allow", "GET, HEAD");
       throw failure(405, "Only GET and HEAD are supported");
@@ -248,15 +264,14 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     if (pathname.split("/").includes("..")) throw failure(403, "Path is outside preview root");
     if (pathname === "/") pathname = "/index.html";
     if (!PUBLIC.has(pathname)) throw failure(404, "Not found");
+    if (pathname === "/preview.json") {
+      const data = JSON.stringify(settings());
+      res.writeHead(200, { "Content-Type": TYPES[".json"], "Content-Length": Buffer.byteLength(data) });
+      return res.end(req.method === "HEAD" ? undefined : data);
+    }
     const path = await realpath(resolve(root, `.${pathname}`));
     if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
-    let body = await readFile(path);
-    if (pathname === "/index.html" && (meta || account)) {
-      let html = body.toString("utf8");
-      if (meta) html = html.replace(/<head\b[^>]*>|(?=<(?:body|script)\b)/i, head => head + meta);
-      if (account) html = html.replace("</body>", `${account}</body>`);
-      body = Buffer.from(html);
-    }
+    const body = await readFile(path);
     log("%s %s -> %s (%d bytes)", req.method, pathname, path, body.length);
     res.writeHead(200, {
       "Content-Type": TYPES[extname(path).toLowerCase()] || "application/octet-stream",
@@ -352,19 +367,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
           return res.end(JSON.stringify({ error: "Model discovery unavailable. Install gh-aw or use a router block." }));
         }
       }
-      const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
-        (copilotCanvas ? '<meta name="repotown-copilot-canvas">' : "") +
-        (replayKey && directLoopback(req) ? `<meta name="repotown-replay" content="${REPLAY_PATH}">` : "") +
-        (tutorials && directLoopback(req) ? `<meta name="repotown-tutorial" content="${TUTORIAL_PATH}">` : "") +
-        (libraryKey && directLoopback(req) ? `<meta name="repotown-playbooks" content="${PLAYBOOKS_PATH}">` : "") +
-        (hosted ? '<meta name="repotown-hosted" content="true">' : "") +
-        (clover ? clover.meta(req) : "") +
-        (models && directLoopback(req) ? `<meta name="repotown-models" content="${MODELS_PATH}">` : "") +
-        (live ? '<script type="module" src="engine/room.js"></script>' : "") +
-        (real ? '<meta name="repotown-live" content="true">' : "") +
-        (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "") +
-        (sharedOptions ? MULTIPLAYER_META : "");
-      await files(req, res, cityMeta, user && hosted.accountHTML(user));
+      await files(req, res, () => previewSettings(req, user));
     } catch (error) {
       failed(req, res, error);
     }
@@ -426,7 +429,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       }
       shared = await startMultiplayer({ ...rest, ...(data === undefined ? {} : { data }), files: (req, res) => {
         res.setHeader("Cache-Control", "no-store");
-        files(req, res, MULTIPLAYER_META).catch(error => failed(req, res, error));
+        files(req, res, () => ({ meta: { "repotown-multiplayer": "true" }, login: null, room: false }))
+          .catch(error => failed(req, res, error));
       } });
     } catch (error) {
       server.close();

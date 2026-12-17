@@ -1,6 +1,7 @@
 const { document, location, navigator, fetch, setTimeout, clearTimeout, AbortSignal } = globalThis;
-const [start, cancel] = document.querySelectorAll("button");
-const instructions = document.querySelector("section");
+const start = document.createElement("button");
+const cancel = document.createElement("button");
+const instructions = document.createElement("section");
 const status = document.querySelector("#status");
 
 const row = document.createElement("div");
@@ -16,7 +17,27 @@ const copyError = document.createElement("p");
 copyError.id = "copy-error";
 copyError.setAttribute("role", "status");
 row.append(code, copy);
-instructions.prepend(row, copyError);
+
+/** @param {HTMLAnchorElement} link @param {URL} verification */
+export function deviceLogin(link, verification) {
+  start.id = "start";
+  start.className = "primary";
+  start.append(...link.childNodes);
+  link.replaceWith(start, instructions);
+  status.textContent = "Get a one-time code, then approve it on GitHub to enter the town.";
+  document.querySelector(".notice span").textContent =
+    "Only approve a sign-in you started here. Never share a code or enter one sent by someone else.";
+  const label = document.createElement("span");
+  label.append("Open ", verification.host, verification.pathname);
+  link.href = verification.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.append(start.querySelector("svg").cloneNode(true), label);
+  cancel.id = "cancel";
+  cancel.textContent = "Cancel";
+  instructions.hidden = true;
+  instructions.append(row, copyError, link, cancel);
+}
 
 const post = (action, tab = "") => fetch(`/.repotown/auth/${action}`, {
   method: "POST", mode: "same-origin", redirect: "error", cache: "no-store",
@@ -69,7 +90,6 @@ async function poll(tab) {
   }
 }
 
-start.disabled = false;
 start.addEventListener("click", async () => {
   start.disabled = true;
   status.textContent = "Requesting a code from GitHub…";

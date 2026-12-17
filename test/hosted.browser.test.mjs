@@ -73,7 +73,12 @@ for (const auth of ["web", "device"]) test(`hosted ${auth} sign-in, protected We
   await send("Page.navigate", { url });
   await ready;
   const selector = auth === "device" ? "#start" : "a";
-  assert.equal(await evaluate(({ document }, sel) => document.querySelector(sel).textContent, selector), "Sign in with GitHub");
+  const signInLabel = () => evaluate(async ({ document }, sel) => {
+    const actions = document.getElementById("actions");
+    if (actions.hidden) await new Promise(resolve => new MutationObserver(resolve).observe(actions, { attributes: true }));
+    return actions.querySelector(sel).textContent;
+  }, selector);
+  assert.equal(await signInLabel(), "Sign in with GitHub");
   if (auth === "device") {
     // The next permitted poll is later than this code's entire lifetime.
     const expired = await evaluate(async ({ document }) => {
@@ -131,7 +136,7 @@ for (const auth of ["web", "device"]) test(`hosted ${auth} sign-in, protected We
   await evaluate(({ document }, prefix) => document.querySelector(`form[action="${prefix}logout"] button`).click(), AUTH_PREFIX);
   await ready;
   assert.match(await evaluate(({ document }) => document.body.textContent), /Sign in with GitHub/);
-  assert.equal(await evaluate(({ document }, sel) => document.querySelector(sel).textContent, selector), "Sign in with GitHub");
+  assert.equal(await signInLabel(), "Sign in with GitHub");
   assert.equal(await evaluate(({ fetch }, prefix) => fetch(`${prefix}session`).then(r => r.status), AUTH_PREFIX), 401);
   assert.deepEqual(interceptionErrors, []);
   assert.deepEqual(violations, []);

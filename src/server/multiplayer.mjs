@@ -11,7 +11,6 @@ import City from "../engine/index.js";
 const log = createDebug("repotown:multiplayer");
 
 export const MULTIPLAYER_PATH = "/.repotown/multiplayer/socket";
-export const MULTIPLAYER_META = '<meta name="repotown-multiplayer" content="true">';
 const MAX_MESSAGE = 256 * 1024, MAX_BUFFERED = 8 * 1024 * 1024, BURST = 200, REFILL = 100, PING = 20_000;
 
 // Synthetic starting town for players to build on together.

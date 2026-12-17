@@ -4,7 +4,8 @@ import { createSecureContext } from "node:tls";
 import { AUTH_PREFIX } from "../hosted.mjs";
 import { bounds, exportBatch, metrics, traces } from "./otlp.mjs";
 
-const routes = new Set(["login", "callback", "poll", "cancel", "session", "logout", "device.js"].map(name => AUTH_PREFIX + name));
+const routes = new Set(["login", "callback", "poll", "cancel", "session", "logout", "login.js", "login.json", "device-login.js"]
+  .map(name => AUTH_PREFIX + name));
 const report = (event, details) => console.error(`hosted: ${JSON.stringify({ time: new Date().toISOString(), event, ...details })}`);
 
 function collector(env) {

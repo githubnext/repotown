@@ -107,6 +107,8 @@
 </style>
 <style>
   body { margin:0; background:var(--ui-bg,#0d1117); color:var(--ui-hi,#f0f6fc); font:14px system-ui,sans-serif }
+  #hosted-account { position:fixed; right:8px; bottom:8px; z-index:10000; background:#fff; color:#111;
+    padding:6px; border-radius:4px; font:14px sans-serif }
   main { position:fixed; inset:0 }
   /* The camera fits the map before onReady moves the status line into the footer. */
   main .ccity > .ccity-info { position:absolute }
@@ -453,7 +455,7 @@
   </div>
   <div class="landing-load"><div class="landing-bar"><i></i></div><span class="landing-status" role="status"></span></div>
 </section>
-<script src="landing.js"></script>
+<script type="module" src="landing.js"></script>
 <main aria-label="RepoTown"></main>
 <section id="startup-error" aria-labelledby="error-title" hidden>
   <div class="error-map" aria-hidden="true"><img src="engine/assets/avatars/clover.jpg" alt=""> <span>404</span></div>

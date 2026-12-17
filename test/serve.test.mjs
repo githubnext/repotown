@@ -29,7 +29,9 @@ test("the private launch catalog snapshots only bounded, valid playbooks from th
   const key = new URLSearchParams(new URL(modelsUrl).hash.slice(1)).get("playbooks");
   const html = (await get(url, "/")).body;
   assert.ok(key && !html.includes(key) && !html.includes("simulation.queries"));
-  assert.match(html, /<meta name="repotown-playbooks"/);
+  const settings = await get(url, "/preview.json");
+  assert.equal(JSON.parse(settings.body).meta["repotown-playbooks"], PLAYBOOKS_PATH);
+  assert.ok(!settings.body.includes(key) && !settings.body.includes("simulation.queries"));
   const headers = { authorization: `Bearer ${key}` };
   assert.equal((await get(url, PLAYBOOKS_PATH)).status, 401);
   assert.equal((await get(url, PLAYBOOKS_PATH, { headers: { ...headers, forwarded: "for=127.0.0.1" } })).status, 403);
@@ -74,7 +76,9 @@ test("model discovery requires the local model key and a direct same-origin requ
   const key = new URLSearchParams(new URL(modelsUrl).hash.slice(1)).get("models");
   const html = await (await fetch(url)).text();
   assert.ok(key && !html.includes(key));
-  assert.match(html, /<meta name="repotown-models" content="\/.repotown\/models">/);
+  const settings = await get(url, "/preview.json");
+  assert.equal(JSON.parse(settings.body).meta["repotown-models"], "/.repotown/models");
+  assert.ok(!settings.body.includes(key));
   const authorization = `Bearer ${key}`;
   assert.equal((await get(url, "/.repotown/models")).status, 401);
   assert.equal((await get(url, "/.repotown/models", { headers: { authorization, forwarded: "for=127.0.0.1" } })).status, 403);
@@ -82,7 +86,7 @@ test("model discovery requires the local model key and a direct same-origin requ
   assert.equal((await get(url, "/.repotown/models", { headers: { origin: "https://evil.example" } })).status, 403);
   assert.equal((await get(url, "/.repotown/models", { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
   const room = await preview(t, { cwd: tmpdir(), room: { host: "127.0.0.1", port: 0 } });
-  assert.doesNotMatch(await (await fetch(room.url)).text(), /repotown-models/);
+  assert.doesNotMatch((await get(room.url, "/preview.json")).body, /repotown-models/);
   assert.equal((await fetch(new URL("/.repotown/models", room.url))).status, 404);
   const response = await fetch(new URL("/.repotown/models", url), { headers: { authorization } });
   assert.equal(response.status, 503);
@@ -110,13 +114,14 @@ test("tutorial reload is limited to explicit requests on the direct local simula
   const { url } = await preview(t, {});
   const path = "/.repotown/tutorial";
   const headers = { "X-RepoTown-Reload": "page" };
-  assert.doesNotMatch((await get(url, "/", { headers: { forwarded: "for=localhost" } })).body, /repotown-tutorial/);
+  assert.equal(JSON.parse((await get(url, "/preview.json")).body).meta["repotown-tutorial"], path);
+  assert.doesNotMatch((await get(url, "/preview.json", { headers: { forwarded: "for=localhost" } })).body, /repotown-tutorial/);
   assert.equal((await get(url, path, { method: "POST" })).status, 400);
   for (const extra of [{ "x-forwarded-host": "localhost" }, { origin: "https://example.org" }, { "sec-fetch-site": "cross-site" }]) {
     assert.equal((await get(url, path, { method: "POST", headers: { ...headers, ...extra } })).status, 403);
   }
   const room = await preview(t, { room: { host: "127.0.0.1", port: 0 } });
-  assert.doesNotMatch((await get(room.url, "/")).body, /repotown-tutorial/);
+  assert.doesNotMatch((await get(room.url, "/preview.json")).body, /repotown-tutorial/);
   assert.equal((await get(room.url, path)).status, 404);
 });
 
@@ -159,9 +164,10 @@ test("preview captures the City host at startup for live links and the browser p
   const page = await fetch(url);
   const html = await page.text();
   assert.equal(Number(page.headers.get("content-length")), Buffer.byteLength(html));
-  assert.match(html, /<meta name="repotown-city-host" content="https:\/\/git\.example\.org:8443">/);
+  assert.doesNotMatch(html, /git\.example\.org/);
+  assert.equal(JSON.parse((await get(url, "/preview.json")).body).meta["repotown-city-host"], "https://git.example.org:8443");
   const next = await preview(t, { cwd, env });
-  assert.match(await (await fetch(next.url)).text(), /content="https:\/\/octo\.ghe\.com"/);
+  assert.equal(JSON.parse((await get(next.url, "/preview.json")).body).meta["repotown-city-host"], "https://octo.ghe.com");
   await assert.rejects(startPreview({ cwd, env: { GITHUB_SERVER_URL: "https://git.example.org/path" } }), /HTTP\(S\) origin/);
 });
 

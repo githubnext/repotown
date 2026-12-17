@@ -1,6 +1,27 @@
-// RepoTown's title screen and preloader. A classic script with no imports so it paints
-// before the engine's module graph is parsed. play.js mounts the town behind it and
-// reports progress through window.RepoTownLanding.
+// Keep the title screen independent of the engine's module graph.
+import preview from "./preview.json" with { type: "json" };
+
+for (const [name, content] of Object.entries(preview.meta)) {
+  const meta = document.createElement("meta");
+  meta.name = name;
+  if (content) meta.content = content;
+  document.head.append(meta);
+}
+if (preview.login) {
+  const account = document.createElement("aside");
+  account.id = "hosted-account";
+  const form = document.createElement("form");
+  form.action = "/.repotown/auth/logout";
+  form.method = "post";
+  const button = document.createElement("button");
+  button.type = "submit";
+  button.textContent = "Sign out";
+  form.append("Signed in as @", preview.login, " ", button);
+  account.append(form);
+  document.body.append(account);
+}
+if (preview.room) await import("./engine/room.js");
+
 (() => {
   const root = document.getElementById("landing");
   const html = document.documentElement;

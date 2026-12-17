@@ -1,30 +1,8 @@
-import { OCTICONS } from "../engine/octicons.js";
-
-// A static contribution skyline so the sign-in page needs no game scripts or assets.
-function building(floors) {
-  const height = 5 + floors * 12;
-  const windows = Array.from({ length: floors }, (_, i) =>
-    `<path transform="translate(0 ${7 + i * 12})" d="M-16 0l11 5.5v4l-11-5.5zM5 5.5L16 0v4L5 9.5z"/>`).join("");
-  return `<g id="block-${floors}" transform="translate(0 ${-height})" class="${floors ? floors > 3 ? "tower" : "house" : "lot"}">
-    <path fill="var(--left)" d="M-20 0L0 10v${height}l-20-10z"/>
-    <path fill="var(--right)" d="M20 0L0 10v${height}l20-10z"/>
-    <path fill="var(--roof)" d="M0-10L20 0 0 10-20 0Z"/>
-    <g fill="#bfffd1" opacity=".7">${windows}</g>
-    ${floors === 7 ? '<path stroke="currentColor" stroke-width="2" d="M0 0v-37"/><path fill="var(--ui-accent)" d="M1-37l23 7-23 7z"/>' : ""}
-  </g>`;
-}
-
-const lots = ["0110200", "1023010", "0230521", "1307030", "0120341", "1032010", "0101010"];
-const skyline = `<svg class="town" viewBox="-158 -66 316 214" aria-hidden="true">
-  <defs>${Array.from(new Set(lots.join("")), level => building(Number(level))).join("")}</defs>
-  ${lots.flatMap((levels, row) => [...levels].map((level, column) =>
-    `<use href="#block-${level}" x="${(column - row) * 22}" y="${(column + row) * 11}"/>`)).join("")}
-</svg>`;
-
-const mark = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>`;
-const lock = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${OCTICONS.lock.join(" ")}"/></svg>`;
-
-const styles = `
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in - RepoTown</title>
+<style>
 :root {
   color-scheme: light dark;
   --ui-bg: light-dark(#f6f8fa, #0d1117);
@@ -94,27 +72,23 @@ code { flex: auto; text-align: center; user-select: all; white-space: nowrap;
 @media (max-height: 32rem) { .town { display: none } }
 @media (max-width: 24rem) { section a { font-size: .875rem; padding-inline: .5rem } }
 @media (forced-colors: active) { .town, h1::after { display: none } }
-`;
-
-export function signInPage(prefix, verification) {
-  const label = `${mark}Sign in with GitHub`;
-  return `<!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in - RepoTown</title><style>${styles}</style></head>
+</style></head>
 <body><main>
-  <header>${skyline}<h1>Repo<span>Town</span></h1></header>
+  <header>
+    <svg class="town" viewBox="-158 -66 316 214" aria-hidden="true"></svg>
+    <h1>Repo<span>Town</span></h1>
+  </header>
   <div class="panel">
     <h2>Sign in to play</h2>
-    <p id="status" role="status">${verification ? "Get a one-time code, then approve it on GitHub to enter the town." : "Use your GitHub account to enter the hosted simulation."}</p>
-    ${verification ? `<button class="primary" id="start" disabled>${label}</button>
-    <section hidden>
-      <a class="primary" href="${verification}" target="_blank" rel="noopener noreferrer">${mark}<span>Open ${verification.replace("https://", "")}</span></a>
-      <button id="cancel">Cancel</button>
-    </section>
-    <noscript>Enable JavaScript to sign in with a device code.</noscript>` :
-    `<a class="primary" href="${prefix}login">${label}</a>`}
-    <p class="notice">${lock}<span>${verification ? "Only approve a sign-in you started here. Never share a code or enter one sent by someone else." : "Only approved GitHub accounts can sign in."}</span></p>
+    <p id="status" role="status">Use your GitHub account to enter the hosted simulation.</p>
+    <div id="actions" hidden>
+    <a class="primary" href="/.repotown/auth/login"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Sign in with GitHub</a>
+    </div>
+    <noscript>Device code sign-in requires JavaScript. If this server uses web sign-in,
+      <a href="/.repotown/auth/login">sign in with GitHub</a>
+    </noscript>
+    <p class="notice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V7.25C6 3.845 8.503 1 12 1s6 2.845 6 6.25V9h.5a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 19.5v-8A2.5 2.5 0 0 1 5.5 9Zm-1.5 2.5v8a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-13a1 1 0 0 0-1 1Zm3-4.25V9h9V7.25c0-2.67-1.922-4.75-4.5-4.75-2.578 0-4.5 2.08-4.5 4.75Z"/></svg><span>Only approved GitHub accounts can sign in.</span></p>
   </div>
-</main>${verification ? `<script type="module" src="${prefix}device.js"></script>` : ""}</body></html>`;
-}
+</main>
+<script type="module" src="/.repotown/auth/login.js"></script>
+</body></html>

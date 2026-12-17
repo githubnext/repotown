@@ -185,10 +185,12 @@ test("device exchange is single-flight and cancellation wins over a pending ente
   const github = "https://github.example";
   const lookup = new EventEmitter();
   const started = once(lookup, "started");
-  const { begin, advance, post, calls, audit } = await deviceFixture(t, [
+  const { get, begin, advance, post, calls, audit } = await deviceFixture(t, [
     { ...grant, verification_uri: `${github}/login/device` }, issued,
     () => new Promise(resolve => { lookup.once("release", resolve); lookup.emit("started"); }),
   ], { GITHUB_SERVER_URL: github, GITHUB_CLIENT_SECRET: env.GITHUB_CLIENT_SECRET });
+  assert.deepEqual(await (await get(`${AUTH_PREFIX}login.json`)).json(), { verification: `${github}/login/device` });
+  assert.doesNotMatch(await (await get("/")).text(), /github\.example/);
   const { headers } = await begin();
   advance(5000);
   const pending = post("poll", headers);
@@ -281,7 +283,7 @@ test("hosted mode is explicit, fails closed and never exposes local capabilities
 
 test("hosted content is protected, secure headers cover failures, and Host cannot be forwarded/spoofed", async t => {
   const { get } = await fixture(t);
-  for (const path of ["/", "/engine/city.js", "/play.js", "/examples/history.json", "/.repotown/city/api/state", "/.repotown/room/api/state"]) {
+  for (const path of ["/", "/preview.json", "/engine/city.js", "/play.js", "/examples/history.json", "/.repotown/city/api/state", "/.repotown/room/api/state"]) {
     const response = await get(path);
     assert.equal(response.status, 401, path);
     assert.match(await response.text(), /Sign in with GitHub/);
@@ -295,6 +297,8 @@ test("hosted content is protected, secure headers cover failures, and Host canno
     assert.match(csp, /frame-ancestors 'none'/);
   }
   assert.equal((await get("/", { headers: { Host: "attacker.example", "X-Forwarded-Host": "town.example" } })).status, 403);
+  assert.deepEqual(await (await get(`${AUTH_PREFIX}login.json`)).json(), { verification: null });
+  assert.equal((await get(`${AUTH_PREFIX}device-login.js`)).status, 404);
   assert.equal((await get("/", { headers: { "X-Forwarded-Host": "attacker.example" } })).status, 401);
   const session = await get(`${AUTH_PREFIX}session`);
   assert.equal(session.status, 401);
@@ -336,7 +340,9 @@ test("GitHub App OAuth uses browser-bound one-time state and PKCE, rotates sessi
   const response = await get("/", { headers });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /Signed in as @octocat/);
+  assert.doesNotMatch(html, /octocat/);
+  const settings = await (await get("/preview.json", { headers })).json();
+  assert.deepEqual(settings, { meta: { "repotown-hosted": "true" }, login: "octocat", room: false });
   assert.doesNotMatch(html, /test-token|test-secret|test-code/);
   assert.equal((await get("/engine/city.js", { headers })).status, 200);
   assert.deepEqual(await (await get(`${AUTH_PREFIX}session`, { headers })).json(), { user });

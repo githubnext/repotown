@@ -1,3 +1,4 @@
+import "./landing.js";
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";

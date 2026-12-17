@@ -130,7 +130,9 @@ post-login redirect or return URL. A request body is not required or accepted.
 | --- | --- | --- | --- |
 | `login` (web) | GET | 303 to configured GitHub authorization endpoint; state cookie | 429/503 for exhausted admission |
 | `callback` (web) | GET | 303 to `/`; new session and cleared state cookie | 400 invalid/denied flow; 403 unauthorized ID; 502 upstream failure; 429/503 exhausted admission |
-| `device.js` (device) | GET | 200 sign-in module, no game code | Not served in web mode |
+| `login.js` | GET | 200 sign-in module, no game code | Public in both modes |
+| `login.json` | GET | 200 public `verification` URL in device mode, `null` in web mode | No user or grant data |
+| `device-login.js` (device) | GET | 200 device controls module, no game code | Not served in web mode |
 | `login` (device) | POST | 200 JSON user code, tab nonce, interval and lifetime; state cookie | 403 wrong Origin; 429/503 admission; 502 provider failure |
 | `poll` (device) | POST | 202 with Retry-After while waiting; 204 with session on success | 400 invalid binding; 403 denial; 410 expiry/cancellation; 429/503 admission; 502 provider failure |
 | `cancel` (device) | POST | 204 discard pending grant and clear state | 400 invalid binding; 403 wrong Origin; 410 expired; 429/503 admission |
@@ -149,6 +151,8 @@ the server MUST return 401 with a sign-in page (no body for HEAD), not game
 content. Authenticated static requests MUST still enforce the reviewed
 file allowlist, path validation and symlink containment. Authentication
 MUST NOT enable any otherwise unavailable file/API.
+The `preview.json` module containing game settings and the signed-in login
+is game content, not part of the public sign-in page.
 
 **HTTP-3.** Hosted application responses MUST carry `Cache-Control:
 no-store`. The deployment MUST NOT bypass the gate with public static
