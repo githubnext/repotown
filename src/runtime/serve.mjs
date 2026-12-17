@@ -40,7 +40,7 @@ Hosted simulation (GitHub App sign-in; cannot use shared multiplayer, room or li
   --hosted-auth <flow> web (default, requires GITHUB_CLIENT_SECRET) or device (enable device flow)
                        Set GITHUB_CLIENT_ID in the server environment
                        Set REPOTOWN_ALLOWED_USER_IDS to a comma-separated numeric GitHub user ID allowlist
-                       Optional OTEL_EXPORTER_OTLP_ENDPOINT for OTLP/gRPC traces and metrics
+                       Optional OTEL_EXPORTER_OTLP_ENDPOINT for OTLP/gRPC traces and server health metrics
 
 Live room: phones join from the LAN or a tunnel; the game stays on loopback.
   --room               Start the participant listener and the presenter room API
@@ -201,7 +201,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     env.GH_HOST = url.host;
     cityHost = url.origin;
   }
-  const telemetry = hostedOptions && env.OTEL_EXPORTER_OTLP_ENDPOINT ?
+  const telemetry = hostedOptions && env.OTEL_EXPORTER_OTLP_ENDPOINT && env.OTEL_SDK_DISABLED?.toLowerCase() !== "true" ?
     createTelemetry(env, hostedOptions.auth ?? "web") : null;
   const hosted = hostedOptions ? createHostedAuth(hostedOptions, env, cityHost, (req, event) => telemetry?.event(req, event)) : null;
   // Resolve the checkout offline: no gh query before a private client connects.
@@ -385,6 +385,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     server.once("error", reject);
     server.listen(port, hosted?.host ?? "127.0.0.1", () => {
       server.removeListener("error", reject);
+      telemetry?.listen(hosted.origin);
       resolve();
     });
   }).catch(async error => {

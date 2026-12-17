@@ -8,6 +8,10 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Hosted OpenTelemetry.** Update alerts for interrupted requests to use
+`error.type=connection_aborted` instead of the synthetic HTTP status `499`.
+The server now reports a status only if it sent response headers.
+
 **PromptByte numbers.** TownByte games and triggers now use JavaScript
 double-precision numbers instead of signed 32-bit integers. Use decimals,
 exponents, `/` and `%` in expressions. Arithmetic no longer raises `OVERFLOW`;

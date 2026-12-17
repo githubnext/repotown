@@ -1,11 +1,13 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { performance } from "node:perf_hooks";
 import { createSecureContext } from "node:tls";
 import { AUTH_PREFIX } from "../hosted.mjs";
-import { bounds, exportBatch, metrics, traces } from "./otlp.mjs";
+import { bounds, exportBatch, metrics, resource, traces } from "./otlp.mjs";
 
 const routes = new Set(["login", "callback", "poll", "cancel", "session", "logout", "login.js", "login.json", "device-login.js"]
   .map(name => AUTH_PREFIX + name));
+const methods = new Set(["CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "QUERY", "TRACE"]);
 const report = (event, details) => console.error(`hosted: ${JSON.stringify({ time: new Date().toISOString(), event, ...details })}`);
 
 function collector(env) {
@@ -31,27 +33,41 @@ function collector(env) {
 
 export function createTelemetry(env, auth) {
   const target = collector(env);
+  const service = resource({ "service.name": env.OTEL_SERVICE_NAME?.trim() || "repotown-hosted", "service.instance.id": randomUUID() });
   const origin = BigInt(Date.now()) * 1000000n;
+  const processStart = BigInt(Math.round(performance.timeOrigin * 1e6));
   const clock = process.hrtime.bigint();
   const now = () => origin + (process.hrtime.bigint() - clock);
-  const spans = new WeakMap(), queue = [], durations = new Map(), events = new Map();
-  let dropped = 0, active, timer, dirty = false;
-  function start(req, res) {
-    timer ??= setInterval(() => {
-      if (!active) active = flush().finally(() => { active = undefined; });
+  const spans = new WeakMap(), queue = [], durations = new Map(), events = new Map(), requests = new Map();
+  let dropped = 0, exporting, timer, scheme, dirty = false;
+  let previous = performance.eventLoopUtilization();
+  function listen(publicOrigin) {
+    scheme = new URL(publicOrigin).protocol.slice(0, -1);
+    timer = setInterval(() => {
+      if (!exporting) exporting = flush().finally(() => { exporting = undefined; });
     }, 5000).unref();
+  }
+  function start(req, res) {
     const path = req.url?.split("?", 1)[0];
     const route = routes.has(path) ? path : "content";
-    const method = ["GET", "HEAD", "POST"].includes(req.method) ? req.method : "_OTHER";
-    const span = { traceId: randomBytes(16), spanId: randomBytes(8), name: `${method} ${route}`, start: now(), events: [] };
+    const method = methods.has(req.method) ? req.method : "_OTHER";
+    if (!requests.has(method)) requests.set(method, { attributes: { "http.request.method": method, "url.scheme": scheme }, count: 0 });
+    const active = requests.get(method);
+    active.count++;
+    const name = `${method === "_OTHER" ? "HTTP" : method} ${route}`;
+    const span = { traceId: randomBytes(16), spanId: randomBytes(8), name, start: now(), events: [] };
     spans.set(req, span);
     res.once("close", () => {
+      active.count--;
       spans.delete(req);
-      const end = now(), status = res.writableFinished ? res.statusCode : 499;
-      const key = `${span.name} ${status}`;
+      const end = now(), status = res.headersSent ? res.statusCode : undefined;
+      const error = !res.writableFinished ? "connection_aborted" : status >= 500 ? String(status) : undefined;
+      const key = `${name} ${status} ${error}`;
       let point = durations.get(key);
       if (!point) {
-        const attributes = { "http.route": route, "http.request.method": method, "repotown.auth.flow": auth, "http.response.status_code": status };
+        const attributes = { ...active.attributes, "http.route": route, "repotown.auth.flow": auth };
+        if (status !== undefined) attributes["http.response.status_code"] = status;
+        if (error) attributes["error.type"] = error;
         point = { attributes, count: 0, sum: 0, buckets: Array(bounds.length + 1).fill(0) };
         durations.set(key, point);
       }
@@ -61,7 +77,7 @@ export function createTelemetry(env, auth) {
       point.count++;
       point.sum += seconds;
       dirty = true;
-      if (queue.length < 1024) queue.push({ ...span, end, attributes: point.attributes, error: status >= 500 || !res.writableFinished });
+      if (queue.length < 1024) queue.push({ ...span, end, attributes: point.attributes, error });
       else dropped++;
     });
   }
@@ -74,13 +90,16 @@ export function createTelemetry(env, auth) {
     return span?.traceId.toString("hex");
   }
   async function flush() {
-    if (!dirty) return;
     dirty = false;
     if (dropped) report("telemetry.spans_dropped", { count: dropped });
     dropped = 0;
     try {
-      const batch = { metrics: metrics(origin, now(), durations, events) };
-      if (queue.length) batch.traces = traces(queue.splice(0));
+      const current = performance.eventLoopUtilization();
+      const { utilization } = performance.eventLoopUtilization(current, previous);
+      previous = current;
+      const health = { processStart, uptime: process.uptime(), cpu: process.cpuUsage(), rss: process.memoryUsage.rss(), utilization };
+      const batch = { metrics: metrics(service, origin, now(), { durations, events, requests, health }) };
+      if (queue.length) batch.traces = traces(service, queue.splice(0));
       for (const signal of await exportBatch(target, batch)) report("telemetry.export_failed", { signal });
     } catch {
       // Never log collector messages or TLS errors verbatim.
@@ -89,8 +108,8 @@ export function createTelemetry(env, auth) {
   }
   async function close() {
     clearInterval(timer);
-    await active;
-    await flush();
+    await exporting;
+    if (dirty) await flush();
   }
-  return { start, event, close };
+  return { listen, start, event, close };
 }

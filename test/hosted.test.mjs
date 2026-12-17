@@ -223,6 +223,71 @@ async function collectorFixture(t, status = "0") {
   return { exports, endpoint: `http://127.0.0.1:${tcpAddress(collector).port}` };
 }
 
+test("hosted health metrics reach the collector before the first request, without synthetic traffic", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { exports, endpoint } = await collectorFixture(t);
+  const { server } = await fixture(t, { env: { ...env, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_SERVICE_NAME: "town-test" } });
+  t.mock.timers.tick(5000);
+  await new Promise(resolve => server.close(resolve));
+  assert.equal(exports.size, 1);
+  const wire = exports.get("/opentelemetry.proto.collector.metrics.v1.MetricsService/Export");
+  for (const label of ["town-test", "service.instance.id", "process.uptime", "process.memory.usage", "process.cpu.time",
+    "cpu.mode", "user", "system", "nodejs.eventloop.utilization"]) assert.ok(wire.includes(label), label);
+  assert.ok(!wire.includes("http.server.request.duration") && !wire.includes("repotown.auth.events"));
+});
+
+test("OTEL_SDK_DISABLED prevents both periodic and shutdown exports", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { exports, endpoint } = await collectorFixture(t);
+  const { server, get } = await fixture(t, { env: { ...env, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_SDK_DISABLED: "TRUE" } });
+  assert.equal((await get("/")).status, 401);
+  t.mock.timers.tick(5000);
+  await new Promise(resolve => server.close(resolve));
+  assert.equal(exports.size, 0);
+});
+
+test("OTLP classifies upstream failures without attributing client errors or exporting exception text", async t => {
+  const { exports, endpoint } = await collectorFixture(t);
+  const { server, begin, finish } = await fixture(t, {
+    env: { ...env, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint },
+    hosted: { fetch: async () => { throw new Error("private-upstream-error"); } },
+  });
+  const flow = await begin();
+  assert.equal((await finish(flow)).status, 502);
+  assert.equal((await finish(flow)).status, 400);
+  await new Promise(resolve => server.close(resolve));
+  assert.equal(exports.size, 2);
+  for (const wire of exports.values()) {
+    assert.ok(wire.includes("error.type") && wire.includes("502"));
+    assert.equal(wire.indexOf("error.type"), wire.lastIndexOf("error.type"));
+    assert.ok(!wire.includes("private-upstream-error"));
+  }
+});
+
+test("OTLP records an interrupted request without inventing an HTTP response", async t => {
+  const { exports, endpoint } = await collectorFixture(t);
+  const { server } = await fixture(t, {
+    env: { ...env, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint },
+    hosted: { auth: "device", fetch: async (_, { signal }) => { await once(signal, "abort"); throw signal.reason; } },
+  });
+  const received = once(server, "request");
+  const req = request(`http://127.0.0.1:${tcpAddress(server).port}${AUTH_PREFIX}login`, {
+    method: "POST", headers: { Host: new URL(origin).host, Origin: origin },
+  });
+  const disconnected = once(req, "error");
+  req.end();
+  const [, res] = await received;
+  const closed = once(res, "close");
+  req.destroy();
+  await Promise.all([closed, disconnected]);
+  await new Promise(resolve => server.close(resolve));
+  assert.equal(exports.size, 2);
+  for (const wire of exports.values()) {
+    assert.ok(wire.includes("connection_aborted"));
+    assert.ok(!wire.includes("http.response.status_code"));
+  }
+});
+
 test("hosted OTLP/gRPC exports bounded routes and correlated outcomes, not request or identity data", async t => {
   for (const endpoint of ["http://remote.example:4317", "https://user:pass@host", "https://host/path", "https://host/?key=value"])
     await assert.rejects(fixture(t, { env: { ...env, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint } }), /OTEL_EXPORTER_OTLP_ENDPOINT/);
@@ -230,7 +295,7 @@ test("hosted OTLP/gRPC exports bounded routes and correlated outcomes, not reque
   const { server, begin, get, advance, post, audit } = await deviceFixture(t, [grant, issued, user], {
     OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
   });
-  await get("/private-path?code=private-query", { headers: { Authorization: "Bearer private-header" } });
+  await get("/private-path?code=private-query", { headers: { Authorization: "Bearer private-header", "X-Forwarded-Proto": "private-proto" } });
   const { headers, body } = await begin();
   advance(5000);
   assert.equal((await post("poll", headers)).status, 204);
@@ -241,8 +306,9 @@ test("hosted OTLP/gRPC exports bounded routes and correlated outcomes, not reque
     const wire = exports.get(`/opentelemetry.proto.collector.${signal}.v1.${service}Service/Export`);
     assert.equal(wire.readUInt32BE(1), wire.length - 5);
     assert.ok(wire.includes("repotown-hosted") && wire.includes("auth.success") && wire.includes(`${AUTH_PREFIX}poll`));
+    assert.ok(wire.includes("url.scheme") && wire.includes("https"));
     if (signal === "trace") assert.ok(wire.includes(Buffer.from(traceId, "hex")));
-    else assert.ok(wire.includes("http.server.request.duration") && wire.includes("repotown.auth.events"));
+    else assert.ok(wire.includes("http.server.request.duration") && wire.includes("http.server.active_requests") && wire.includes("repotown.auth.events"));
     for (const secret of ["private-", "repotown-oauth", headers.Cookie, body.tab, grant.user_code, issued.access_token, user.login, attemptId])
       assert.ok(!wire.includes(secret));
   }

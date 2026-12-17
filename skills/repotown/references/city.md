@@ -1013,16 +1013,28 @@ aren't supported; use mTLS for collector authentication. Don't enable
 automatic HTTP instrumentation. Restrict egress to the approved collector
 and GitHub endpoints.
 
-Filter on `service.name=repotown-hosted`. Track `http.server.request.duration`
-(seconds) by bounded route, method, flow and status, and `repotown.auth.events`
-by event and flow. Alert on rising denials, throttling, upstream errors,
-`telemetry.export_failed`, `telemetry.spans_dropped` and missing signals. Correlate spans to protected
+Filter on `service.name=repotown-hosted` (override with `OTEL_SERVICE_NAME`).
+Each server run has a random `service.instance.id` shared by traces and metrics.
+`OTEL_SDK_DISABLED=true` suppresses export even with an endpoint configured.
+The server exports metrics every five seconds once it starts listening,
+**including when idle**.
+
+| Monitor | Signal |
+| --- | --- |
+| Liveness and restarts | Alert on missing `process.uptime` samples (seconds); check the collector before concluding the server is down. A new instance ID distinguishes restarts. |
+| Resource pressure | Track resident memory with `process.memory.usage` (bytes). Sum the rates of `process.cpu.time` (seconds) across `cpu.mode` values `user` and `system` for CPU cores used. |
+| Saturation | Compare `nodejs.eventloop.utilization` (0–1 over the last interval) with `http.server.active_requests` by method. Sustained high utilization with rising concurrency can indicate overload. |
+| Traffic, latency and errors | Use the `http.server.request.duration` histogram (seconds) for request rate, percentiles and 5xx fraction by route, method, flow and status. `error.type` identifies 5xx codes and `connection_aborted`; 4xx responses are not server errors. |
+| Sign-in | Track `repotown.auth.events` by event and flow. Alert on rising denials, throttling and upstream errors. |
+
+Alert on `telemetry.export_failed` and `telemetry.spans_dropped`. Correlate spans to protected
 audit lines by `traceId`. The audit-only `attemptId` connects device starts
 to subsequent bound requests without identifying the browser or revealing
 the grant. No raw URLs, headers, user IDs or logins are
-exported as span or metric attributes. Every five seconds with activity,
-the server sends cumulative metrics and up to 1,024 buffered spans with a
-three-second deadline. Export is best effort, without retries: collector
+exported as span or metric attributes. The scheme comes from `--hosted-url`,
+not forwarded headers. Sums and histograms are cumulative. Each batch
+includes up to 1,024 buffered spans and has a three-second deadline.
+Export is best effort, without retries: collector
 outages can lose telemetry but do not grant or deny access.
 Allow graceful shutdown on SIGTERM. Retain audit records separately in an
 access-controlled, tamper-resistant sink under your retention policy.
