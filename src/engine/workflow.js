@@ -1212,7 +1212,8 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
       id = host.replay ? options.id : uid(state, "issue");
-      const row = { id, ...(host.replay && { number: options.number }), title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
+      const row = { id, ...(host.replay && { number: options.number }), title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}),
+        ...(options.work && { work: options.work }) };
       recordActivity(row, by ? `${by} opened this issue` : "Issue opened");
       if (issue.assignee) recordAssignment(row, "", issue.assignee, by);
       state.issues.push(row);

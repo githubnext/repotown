@@ -303,6 +303,9 @@ function probeTowns() {
     }
     const waits = new Map(), recent = new Map(), errors = [], nan = [], stats = { merges: 0, reviews: 0, submissions: 0 };
     let entities = 0, openIssues = 0, openPulls = 0, red = 0, stale = 0, coins = 0, npcs = 0;
+    const authors = new Map(), community = { arrivals: 0, contributors: 0, oneTime: 0, returning: 0, merged: 0, closed: 0,
+      abandoned: 0, unanswered: 0, responded: 0, responseHours: 0 };
+    let communal = false;
     for (const { world, changed } of towns) {
       const items = world.model.entities, board = world.playbooks.snapshot();
       const open = items.filter(e => e.kind === "pull" && e.state === "open");
@@ -313,6 +316,16 @@ function probeTowns() {
       stale += open.filter(e => days - (changed.get(e.id)?.day ?? days) >= staleDays).length;
       for (const e of open) count(waits, label(world.playbooks.inspect(e.id)?.reason));
       for (const key of Object.keys(stats)) stats[key] += board.stats[key] ?? 0;
+      for (const e of items) if (e.kind === "pull" && e.state === "merged") count(authors, e.work?.authorId ?? e.work?.sponsor ?? e.author);
+      const c = board.community;
+      if (c) {
+        communal = true;
+        community.arrivals += c.arrivals.issue + c.arrivals.pull;
+        for (const key of ["contributors", "oneTime", "returning"]) community[key] += c[key];
+        for (const key of ["merged", "closed", "abandoned", "unanswered"]) community[key] += c.outcomes[key];
+        community.responded += c.firstResponseHours.responded;
+        community.responseHours += (c.firstResponseHours.median ?? 0) * c.firstResponseHours.responded;
+      }
       coins += board.payroll.available;
       npcs += world.playbooks.roster().length;
       errors.push(...world.errors.map(String), ...(board.error ? [String(board.error)] : []));
@@ -321,11 +334,20 @@ function probeTowns() {
     }
     for (const day of idle.slice(-stall)) for (const [key, n] of day) recent.set(key, (recent.get(key) ?? 0) + n);
     const stalled = days >= stall ? towns.filter(t => days - t.lastMerge >= stall).length : 0;
+    // Share of merged pull requests by the most prolific fifth of their authors (residents and outside contributors).
+    const merged = [...authors.values()].sort((a, b) => b - a), all = merged.reduce((n, k) => n + k, 0);
+    const heroShare = all ? round3(merged.slice(0, Math.ceil(merged.length / 5)).reduce((n, k) => n + k, 0) / all) : 0;
+    const settled = community.merged + community.closed + community.abandoned;
     return {
       seed, repos, days, ci: !!values.ci, ...(mode && { policy: mode }), wallMs: Math.round(performance.now() - started),
       maxTickMs: Number(maxTickMs.toFixed(1)), entities, openIssues, openPulls, red, stale, ...stats,
       repairs, ownRepairShare: repairs ? round3(ownRepairs / repairs) : 0, utilization: busy + waiting ? round3(busy / (busy + waiting)) : 0,
-      coins, npcs, idle: lastIdle, idleTop: top(recent), waitTop: top(waits), stalled,
+      coins, npcs, heroShare, ...(communal && { community: community.arrivals, contributors: community.contributors,
+        oneTimeShare: community.contributors ? round3(community.oneTime / community.contributors) : 0,
+        returning: community.returning, outsideMerged: community.merged,
+        abandonShare: settled ? round3(community.abandoned / settled) : 0, unanswered: community.unanswered,
+        responseHours: community.responded ? round3(community.responseHours / community.responded) : 0 }),
+      idle: lastIdle, idleTop: top(recent), waitTop: top(waits), stalled,
       errors: errors.length, ...(errors.length && { error: errors[0].slice(0, 160) }), nan: nan.length, ...(nan.length && { nanAt: nan[0] }),
       ...(exception && { exception }),
     };

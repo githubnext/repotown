@@ -3,6 +3,7 @@ import { MAX_PEOPLE } from "../catalog.js";
 import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } from "./manifest.js";
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
+import { communitySettings } from "./community.js";
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
 export const STEERING = freeze({
@@ -102,7 +103,7 @@ export function workOf(input, at, pull = false) {
 export function settings(input = {}) {
   const at = "game.simulation";
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
-  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "flowPercent", "focusPercent", "recoveryMinutes"], at);
+  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes"], at);
   const values = Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
     [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
   const { coverage = {}, developers = {}, meetings = [{ start: 600, minutes: 20 }] } = input;
@@ -145,7 +146,8 @@ export function settings(input = {}) {
     end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
-  return freeze(structuredClone({ ...values, coverage, developers, meetings, repair: repairSettings(input.repair) }));
+  return freeze(structuredClone({ ...values, coverage, developers, meetings, repair: repairSettings(input.repair),
+    community: communitySettings(input.community) }));
 }
 
 export function developer(config, id) {

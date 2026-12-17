@@ -875,6 +875,7 @@ function createWorld(state, gameInput, options = {}) {
       publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       closeIssue: (id, by) => workflows.editIssue(id, { state: "closed", closeReason: "completed" }, by),
+      fileIssue: (issue, by, options) => workflows.file(issue, by, options),
       awaitsAdoption: economy.awaitsAdoption,
       editing: id => [...npcs.values()].some(n => n.memory.editing === id),
       markReady: workflows.markReady,

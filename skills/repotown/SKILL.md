@@ -25,6 +25,8 @@ Use Node.js 24+. Choose the path that matches the work:
   and [inspect repair effort and queues](references/contributes.md#inspect-simulated-pr-repairs).
   For delivery pressure versus maintenance, [model simulated technical debt](references/playbooks.md#manage-technical-debt)
   and compare early delivery, cumulative interest and outstanding remediation minutes.
+  To add outside contributors who arrive at any hour, wait, abandon and return,
+  [model an outside community](references/playbooks.md#model-an-outside-community).
   In a source checkout, [evolve neural NPC behavior](references/neural-npc-evolution.md)
   using validators, grouped traces and paired simulations. When running a
   study for someone, launch [study mode](references/neural-npc-evolution.md#run-a-study-in-study-mode)
@@ -121,4 +123,5 @@ npm run --silent perf -- --seed 1-10 --repos 4 --days 300 --ci
 ```
 
 Compare policies with `--playbooks`, `--policy '{"requiredReviewers":2}'` or
-`--disable town.triage`. Add `--trace` for one line per simulated day.
+`--disable town.triage`. Add outside arrivals with
+`--policy '{"community":{"issuesPerWeek":6,"pullsPerWeek":8}}'`. Add `--trace` for one line per simulated day.

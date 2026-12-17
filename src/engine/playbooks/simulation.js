@@ -12,6 +12,7 @@ import { changeHistory, defectLedger, findDefects, known, migrateDefects, produc
 import { agentJob, coding, copilotPullBody, fork, inCoding, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assignFindings, consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
 import { assigneeFor, destination } from "./planning.js";
+import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 
 const SCALE = 1000000, TRACE = 100;
@@ -76,7 +77,7 @@ function fresh(host, step) {
       mainTests: 0, mainTestBreaks: 0, mainFlakes: 0,
       collisions: 0, rerouted: 0, flowBreaks: 0, issuesDelivered: 0, issueLeadSeconds: 0, featuresShipped: 0,
       flowSeconds: 0, steeringSeconds: 0, meetingSeconds: 0, travelSeconds: 0, reviews: 0, repairs: 0, submissions: 0, merges: 0 },
-    ledger: defectLedger(),
+    ledger: defectLedger(), community: communityState(),
   };
   for (const e of model.entities) if (e.kind === "pull" && e.state === "merged") {
     mergeFiles(ctx.main, e.work?.files ?? fork(ctx.main, domainOf(e), regionsOf(ctx.seed, e, model.name)));
@@ -193,6 +194,7 @@ function clockWake(ctx) {
   ctx.wake = ctx.nextChoice ?? Infinity;
   for (const m of ctx.minds.values()) if (m.until > ctx.now) ctx.wake = Math.min(ctx.wake, m.until);
   if (ctx.mainCI) ctx.wake = Math.min(ctx.wake, ctx.mainCI.due);
+  ctx.wake = Math.min(ctx.wake, communityWake(ctx));
   for (const [key, due] of ctx.cooldowns) {
     if (due <= ctx.now) ctx.cooldowns.delete(key);
     else ctx.wake = Math.min(ctx.wake, due);
@@ -277,6 +279,7 @@ function restore(host, step, input) {
     !m.regions.length || m.regions.length > 8 || m.regions.some(r => typeof r !== "string"))) fail("Invalid saved merge history");
   ctx.merges = saved.merges;
   ctx.fraction = whole(saved.fraction, 0, SCALE - 1, "saved clock fraction");
+  ctx.community = restoreCommunity(saved.community, ctx.now);
   for (const entry of saved.books) {
     if (ctx.books.has(entry.manifest.id) || typeof entry.enabled !== "boolean") fail("Invalid saved playbook");
     ctx.books = bind(ctx, compile(host, ctx.model, entry.manifest, entry.developers, entry.enabled));
@@ -781,6 +784,7 @@ export function createPlaybooks(host, saved) {
   }
   function stepBoard() {
     if (ctx.wake <= ctx.now) ctx.dirty = true;
+    if (ctx.dirty && !host.history) for (const [type, detail] of stepCommunity(ctx, host)) record(type, detail);
     const run = ctx.mainCI;
     if (run && run.due <= ctx.now) {
       ctx.mainCI = null;
@@ -1147,7 +1151,7 @@ export function createPlaybooks(host, saved) {
     const { now, payroll, stats, trace, ledger, meeting: briefing } = ctx;
     const seconds = ciSeconds(ctx);
     return structuredClone({ now, payroll, stats, trace, ledger, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
-      delivery: delivery(),
+      delivery: delivery(), community: communitySummary(ctx),
       main: [...ctx.main.values()], meeting: briefing?.end ?? null, onDuty: onDuty(now),
       error: ctx.error, ciSeconds: seconds, flakePercent: testFlakePercent(ctx), mainCI: ctx.mainCI, build: buildBand(seconds / 60) });
   }
@@ -1155,7 +1159,7 @@ export function createPlaybooks(host, saved) {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: 6, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
-      outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds,
+      outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       observingSince: ctx.observingSince, merges: ctx.merges.filter(m => m.time >= now - WEEK),
       quality: ctx.quality, nextChoice: ctx.nextChoice, work: host.saveWork(),
       books: booksOf(ctx), actors: [...ctx.held].map(id => [id, host.actor(id)]), items: [...ctx.items], epochs: [...ctx.epochs],
@@ -1184,7 +1188,7 @@ export function createPlaybooks(host, saved) {
       target, seconds: 60 });
   }
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, currentWork, status, inspect, snapshot, delivery, save, room,
-    request, repairs, flow: id => flowRow(ctx, id),
+    request, repairs, flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :
       [...unassigned.values()].map(manifest => ({ manifest, developers: [], enabled: false })),
     coverage: () => structuredClone(ctx?.suites ?? suites(host.game.simulation)),
