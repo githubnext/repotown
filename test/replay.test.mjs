@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { inflateRawSync } from "node:zlib";
 import { mine, serve, warp } from "../scripts/replay.mjs";
+import { replayHistory } from "../scripts/policy/repository-history.mjs";
 import { itemReader } from "../scripts/replay-github.mjs";
 import { joinCity } from "../src/engine/net/join.js";
 import { channel } from "../src/engine/net/rpc.js";
@@ -76,6 +77,18 @@ async function fixture(args) {
   };
   return JSON.stringify(data[path] ?? []);
 }
+
+test("repository fitting reads only the selected replay town's dated PR activity", async t => {
+  const file = destination(t);
+  await mine(file, ["octo/example", "octo/other"], since, until, { run: fixture });
+  const history = await replayHistory(file, { town: 0, development: date(5), split: date(10) });
+  assert.deepEqual(history.events.map(e => [e.verb, e.at]), [
+    ["pull", date(1)], ["open", date(3)], ["review", date(8)], ["merge", date(16)],
+  ]);
+  assert.equal(history.events[2].actorKind, "unknown");
+  assert.doesNotMatch(JSON.stringify(history), /First sentence|not-for-export|Fixes/);
+  assert.deepEqual((await replayHistory(file, { town: 1 })).events, []);
+});
 
 test("a compact log restores the boundary and replays two repositories through the same ordered cursor", async t => {
   const file = destination(t);

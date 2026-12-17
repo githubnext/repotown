@@ -215,6 +215,27 @@
   .history-fit .grid { align-items:stretch }
   .history-fit .chart { margin-top:8px }
   .history-fit .chart text { font-size:12px }
+  #repo-results:not([hidden]) { display:grid; gap:16px; min-width:0 }
+  #repo-results .takeaway strong { display:block; font:600 19px/1.5 var(--mono); margin:4px 0 }
+  #repo-results .takeaway:first-child { border-color:var(--ui-accent) }
+  #repo-results .scroll { max-height:260px }
+  #repo-bindings td:is(:first-child,:last-child) { white-space:normal }
+  #repo-message { font-weight:600; color:var(--ui-fg) }
+  #repo-message.miss { color:var(--ui-warn-ink) }
+  #repo-results summary { cursor:pointer; color:var(--ui-fg); margin-top:10px }
+  #repo-proposals { list-style:none; padding:0; margin:10px 0 0; max-height:420px; overflow:auto }
+  #repo-proposals li { border-top:1px solid var(--ui-line); padding:10px 2px; font:13px/1.6 var(--mono) }
+  #repo-proposals summary { margin:0 }
+  #repo-proposals strong { display:inline-block; min-width:23ch; color:var(--ui-hi) }
+  #repo-proposals pre { white-space:pre-wrap; padding:12px; margin:8px 0 0; background:var(--ui-bg); border-radius:6px; font:inherit }
+  @media (max-width:520px) {
+    #repo-proposals strong { width:calc(100% - 2em); min-width:0 }
+  }
+  #repo-results :is(.grid,.takeaways) > * { min-width:0 }
+  #repo-results .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)) }
+  #repo-results .chart .target { fill:var(--ui-card); stroke:var(--ui-info-ink); stroke-width:2 }
+  #repo-results .chart polyline.target { fill:none }
+  #repo-results .chart text { fill:var(--ui-fg) }
   @media (max-width:520px) {
     .history-fit .chart text { font-size:17px }
     .history-fit .chart :is(line,polyline) { vector-effect:non-scaling-stroke }
@@ -438,6 +459,55 @@
     </section>
   </div>
 </main>
+<template id="repository-fit">
+  <section class="hero">
+    <div><div class="label" id="repo-phase"></div><h1>Repository fit</h1></div>
+    <div class="facts" id="repo-facts"></div>
+  </section>
+  <div id="repo-message" role="status"></div>
+  <div id="repo-results" hidden>
+    <section class="card summary-card" aria-label="Optimization progress">
+      <div class="takeaways">
+        <div class="takeaway"><span class="label">Best global error</span><strong id="repo-best"></strong><p>Goal: 1× tolerance or less</p></div>
+        <div class="takeaway"><span class="label">Latest trial</span><strong id="repo-current"></strong><p id="repo-method"></p></div>
+        <div class="takeaway"><span class="label">Largest remaining gap</span><strong id="repo-worst"></strong><p id="repo-gap"></p></div>
+        <div class="takeaway"><span class="label">Later history</span><strong id="repo-test"></strong><p>Not used for optimization</p></div>
+      </div>
+    </section>
+    <div class="grid">
+      <section class="card">
+        <header><h2>Convergence</h2><select aria-label="Progress interval" id="repo-series">
+          <option value="trial">Latest 200 trials</option><option value="round">All rounds</option>
+        </select></header>
+        <div class="legend"><span><i class="l-line"></i>Best error</span><span><i class="l-target"></i><span id="repo-series-label"></span></span></div>
+        <svg class="chart" id="repo-curve" viewBox="0 0 520 202" role="img" aria-label="Worst error relative to tolerance"></svg>
+        <details><summary>View error values</summary><div class="scroll"><table id="repo-trials"></table></div></details>
+      </section>
+      <section class="card">
+        <header><h2>Queue by day</h2><select aria-label="Queue metric" id="repo-queue">
+          <option value="waiting">Unreviewed PRs</option><option value="stale">Waiting over 48h</option><option id="repo-issues" value="issues">Open issues</option>
+        </select></header>
+        <div class="legend"><span><i class="l-line"></i>Best town · seed mean</span><span><i class="l-target"></i>Observed</span></div>
+        <svg class="chart" id="repo-queues" viewBox="0 0 520 202" role="img" aria-label="Observed and simulated daily queue counts"></svg>
+        <details><summary>View daily counts</summary><div class="scroll"><table id="repo-days"></table></div></details>
+      </section>
+    </div>
+    <div class="grid">
+      <section class="card"><h2>Worst gap by family</h2><div class="scroll"><table id="repo-errors"></table></div>
+        <p class="note">Each gap is divided by its tolerance. A better fit in one family cannot cancel a miss in another.</p></section>
+      <section class="card"><h2>Proposed assignments</h2><div class="scroll"><table id="repo-bindings"></table></div>
+        <div id="repo-personas"></div>
+        <p class="note" id="repo-numerical">Numerical search only · Timings, priorities and available selectors.</p></section>
+    </div>
+    <section class="card" id="repo-proposal-card" hidden>
+      <header><h2>Copilot proposals</h2><span class="label" id="repo-proposal-count"></span></header>
+      <p class="note" id="repo-proposal-note"></p>
+      <ol id="repo-proposals"></ol>
+    </section>
+    <section class="card" id="repo-evaluation" hidden><h2>Later history</h2><div class="scroll"><table id="repo-comparison"></table></div>
+      <p class="note">Stock uses the original books. Numerical fits the starters. Utility switches off the finalist’s neural adjustments.</p></section>
+  </div>
+</template>
 <template id="history-fit">
   <section class="hero">
     <div>

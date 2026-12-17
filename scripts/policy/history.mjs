@@ -5,7 +5,7 @@ const collections = { pull: "pulls", issue: "issues", hall: "windows" };
 export const collectionFor = action => collections[ACTION_TARGETS[action]];
 const rates = (times, horizons) => horizons.map(h => times.filter(t => t < h).length / times.length);
 
-function timestamp(value) {
+export function timestamp(value) {
   const ms = typeof value === "string" ? Date.parse(value) : NaN;
   if (!Number.isFinite(ms) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) ||
       new Date(ms).toISOString().slice(0, 19) !== value.slice(0, 19)) throw new Error("Expected a UTC GitHub timestamp");
