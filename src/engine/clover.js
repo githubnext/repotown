@@ -116,7 +116,7 @@ export async function cloverConsole(viewer, key, footer) {
   const commandHelp = "/clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
-      ? `${catalog.chatOnly ? "Ask me about this simulated town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
+      ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
       : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · ${commandHelp}`],
     ["/controls", controls(win)],
     ["/skills", [

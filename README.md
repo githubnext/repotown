@@ -119,8 +119,9 @@ To host a multiplayer town or change the game, see the [contributor guide](CONTR
 
 ## Play in the GitHub Copilot app
 
-The RepoTown plugin opens the game in a canvas beside your chat. You need
-Node.js 24+ but don't need to run `npm install` or start a server.
+The RepoTown plugin opens a **live, writable town** for the session's GitHub
+repository beside your chat. You need Node.js 24+ and a signed-in GitHub CLI
+(`gh`), but don't need to run `npm install` or start a server.
 
 1. **In a RepoTown checkout**, open the repository in the app and trust it to
    enable the local plugin automatically. **In any other project**, open
@@ -131,8 +132,17 @@ Node.js 24+ but don't need to run `npm install` or start a server.
 
    > Open the RepoTown canvas.
 
+The town follows the checkout's `origin`. Before the first change in the tab,
+RepoTown asks you to confirm that **actions affect GitHub** using your `gh`
+account. Outside a GitHub checkout, the canvas opens a simulation instead.
+
+On first open, RepoTown scans 14 days of activity and [fits NPCs and playbooks](skills/repotown/references/policy.md#first-open-in-the-copilot-canvas)
+in the background. It saves the results in `.repotown/playbooks/` at the
+checkout root. Existing playbooks are preserved. Fitting doesn't change
+GitHub or put NPCs to work in the live repository.
+
 Once the town appears, try asking Copilot: **Which pull requests are blocked
-in this town?** Copilot can inspect the running simulation through the
+in this town?** Copilot can inspect the running town through the
 plugin's `repotown` MCP tools. Clover also answers questions in the game
 using your app's Copilot connection. The plugin includes the
 [RepoTown skill](skills/repotown/SKILL.md) for designing levels.

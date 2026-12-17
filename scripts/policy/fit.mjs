@@ -117,13 +117,17 @@ export function fitPlaybooks(history, inputs, options = {}, previous = null, tow
     key, collection: collectionFor(action), horizons: rule.fit.horizons,
     opportunity: rule.fit.opportunity, targets: historyTargets(history, rule),
   }]));
-  const panelId = digest({ sources, split: history.split, seedPrefix, developmentSeeds,
+  // Keep assigned starters with no observable history as fixed competitors, not fit targets.
+  const assigned = new Set(town?.npcs.flatMap(npc => npc.playbooks.map(b => b.id)));
+  const fixed = RepoTown.playbooks.filter(b => assigned.has(b.id) && !sources.some(source => source.id === b.id));
+  const panelId = digest({ sources, ...(fixed.length && { fixed }), split: history.split, seedPrefix, developmentSeeds,
     ...(town && { town }), ...(perNpc && { perNpc }), targets: actions.map(action => objectives[action].targets.development) });
   if (previous && previous.design?.panelId !== panelId)
     throw new Error("Incompatible fit frontier: use the original books and development panel or a new frontier file");
   const rules = rows.map(r => r.rule), axes = axesFor(rules, false);
+  const calendar = actions.some(isMeeting) || fixed.some(b => b.contributes.some(c => c.rule && isMeeting(c.rule.action.id)));
   const settings = { ...(town ? { town } : { manager: actions.some(a => PM_ACTIONS.includes(a)) }),
-    ...(actions.some(isMeeting) && { meetings: false }) };
+    ...(calendar && { meetings: false }) };
   const panels = [...new Set(rules.map(r => r.fit.opportunity))].map(opportunity => {
     const members = rows.filter(r => r.rule.fit.opportunity === opportunity);
     const horizons = [...new Set(members.flatMap(r => r.rule.fit.horizons))].sort((a, b) => a - b);
@@ -153,7 +157,7 @@ export function fitPlaybooks(history, inputs, options = {}, previous = null, tow
     for (const { opportunity, members, horizons } of panels) for (let i = 0; i < count; i++) {
       const seed = `${seedPrefix}-${phase}-${opportunity}-${i}`;
       const input = scenario(seed, "standard", population, i, { ...settings, opportunity });
-      const result = simulate(input, { ...arm, horizons });
+      const result = simulate(input, { ...arm, playbooks: [...arm.playbooks, ...fixed], horizons });
       if (result.violations.length) throw new Error(`Invalid simulation on ${seed}: ${result.violations[0].reason}`);
       if (phase === "train") runs.push(result.run);
       else for (const { key, action, rule } of members)

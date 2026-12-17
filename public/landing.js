@@ -33,7 +33,8 @@ if (preview.room) await import("./engine/room.js");
     try {
       if (sessionStorage.getItem(launchId) === code) {
         const key = sessionStorage.getItem("repotown-copilot-canvas");
-        if (key) return { "copilot-canvas": key };
+        const city = sessionStorage.getItem("repotown-city");
+        if (key && (city || !preview.meta["repotown-live"])) return { "copilot-canvas": key, city };
       }
     } catch { console.warn("RepoTown: canvas tab storage unavailable"); }
     const response = await fetch("/_repotown/canvas/launch", {

@@ -6,7 +6,7 @@
       "id": "repotown",
       "displayName": "RepoTown",
       "icon": "repotown.png",
-      "description": "Start the local RepoTown game and open it in a canvas with live MCP diagnostics.",
+      "description": "Open a live, writable town for the session's GitHub repository, or a simulation outside a GitHub checkout.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
