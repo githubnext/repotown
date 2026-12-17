@@ -28,6 +28,14 @@ export const parseRemote = url => {
   return SLUG.test(path) ? path : "";
 };
 
+// A writable canvas must not map a different forge's owner/name to GitHub.
+export function githubOrigin(cwd, env = process.env) {
+  const remote = runIn(cwd, "git", ["remote", "get-url", "origin"]);
+  const host = env.GH_HOST || URL.parse(env.GITHUB_SERVER_URL)?.host || "github.com";
+  const url = URL.parse(remote.replace(/^([^@:/]+@[^:]+):/, "ssh://$1/"));
+  return url?.host === host.toLowerCase() ? parseRemote(remote) : "";
+}
+
 // owner/name from an env value: OWNER/REPO, or HOST/OWNER/REPO as gh accepts in GH_REPO.
 const fromEnv = v => {
   const s = (v || "").trim().replace(/^[^/]+\/([^/]+\/[^/]+)$/, "$1");

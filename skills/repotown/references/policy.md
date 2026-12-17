@@ -63,6 +63,36 @@ Ducky 2, `town.ready` to both and `town.review` to Mona. Supply
 `reviews` on PRs. If only some actions have recorded history, name those
 playbooks explicitly instead of supplying made-up nonresponses.
 
+### First open in the Copilot canvas
+
+Opening a live town starts a local, exploratory fit in the background. The
+plugin uses its bundled scanner and fitter, not scripts in the session
+checkout. It reads recent activity with `gh` and makes no model calls or
+GitHub writes. The live town stays interactive and never runs fitted NPCs.
+
+The scanner builds a synthetic roster from the first 10 days of a 14-day
+window ending at 09:00 UTC, reserving the last 4 days for evaluation.
+It samples up to 500 recently updated issues and PRs. The fitter reads up
+to 300 recent PRs and 300 issues. It matches first decisive reviews and
+issue creation in consecutive 48-hour windows, excluding potentially
+truncated review lists and incomplete windows. Only supported objectives
+are fitted. Other assigned starter playbooks compete with fixed settings
+so [per-NPC selectors](#compare-one-network-per-npc) can learn from choices.
+The quick search uses four candidates per arm and two seeds per panel.
+
+- `.repotown/playbooks/fit.town.*.json` contains standalone winners for
+  checkout tiles. Existing files are never replaced.
+- `.repotown/playbooks/.fit/canvas-<id>.json` stores the scanned `recipe`,
+  roster and assignments (`design.settings.town`), shared `policy`,
+  `npcSelectors`, `townSelector`, fitted variants and scores. It stores no
+  contributor identities, issue text or raw activity. The ID comes from the
+  GitHub host and repository, not the Canvas tab.
+
+Reopening the checkout skips a completed fit. If `gh` fails or there
+isn't enough history, the extension log explains why and the next open
+retries. To refit deliberately, remove the corresponding report and reopen
+the canvas. Move any existing checkout winners you want regenerated first.
+
 ### Collect review history
 
 Pick a repository, observation window and chronological split before

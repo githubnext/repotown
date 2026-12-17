@@ -221,7 +221,8 @@ window.citySim = citySim;
     const display = new URLSearchParams();
     if (counters !== null) display.set("counters", counters);
     if (navigation !== null) display.set("navigationButtons", navigation);
-    const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
+    const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') &&
+      RepoTown.live({ token: canvasKeys?.city });
     const multiplayer = document.querySelector('meta[name="repotown-multiplayer"]');
     const screens = params.has("screens") && !multiplayer && !live && !practice && !generated &&
       !globalThis.RepoTownRoom && !globalThis.CracktroRoom && !document.querySelector('meta[name="repotown-hosted"]');

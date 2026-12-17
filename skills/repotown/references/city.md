@@ -4383,6 +4383,12 @@ simulation, on real clock time. The preview server refreshes GitHub data with
 real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 `--city-write` with `--room`.
 
+The **Copilot app canvas** opens in `--city-write` mode for the `origin`
+of the session's working directory. It ignores repository overrides such as
+`GH_REPO`. Sign in with `gh` on the session host. The first write in the tab
+requires confirmation and runs as that account. Without an `origin` on
+GitHub.com or the configured GitHub host, the canvas opens a simulation.
+
 ```sh
 node src/runtime/serve.mjs --city-read              # follow the repository, read only
 node src/runtime/serve.mjs --city-write             # also star, file, edit, run, merge and propose workflow edits

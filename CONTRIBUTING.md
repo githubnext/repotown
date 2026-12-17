@@ -30,9 +30,13 @@ GitHub account to run the simulation.
   serves the prebuilt game without modifying its installation. Ask Copilot
   to open the **RepoTown** canvas. It starts its own loopback server and mounts
   the `repotown` MCP tools for the game in that canvas. The game fills the
-  canvas; use the app's expand control for an app-wide view. Clover uses the
-  app's Copilot connection to answer questions about the simulated town without
-  starting another Copilot process or reading real GitHub data.
+  canvas; use the app's expand control for an app-wide view. A GitHub checkout
+  opens in [live write mode](skills/repotown/references/city.md#for-real-mode)
+  using the session's working directory, not the plugin's installation. A
+  [first-open worker](skills/repotown/references/policy.md#first-open-in-the-copilot-canvas)
+  fits NPCs locally and saves the results under `.repotown/playbooks/`.
+  Clover answers questions about the town through the app's Copilot connection
+  without starting another Copilot process or running GitHub commands itself.
   The canvas launches with query arguments and no fragment. It exchanges
   `canvas-launch` once on loopback for private keys, then tracks each view's
   launch in tab storage so reloads leave the URL Copilot is tracking unchanged.

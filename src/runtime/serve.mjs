@@ -182,7 +182,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
   if (copilotSdkResearch && !copilotSdk) throw new Error("--copilot-sdk-research requires --copilot-sdk");
   if (hostedOptions && copilotSdk) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
-  if (copilotCanvas && (hostedOptions || roomOptions || cityOptions || sharedOptions)) throw new Error("The Copilot canvas requires a loopback simulation preview");
+  if (copilotCanvas && (hostedOptions || roomOptions || sharedOptions)) throw new Error("The Copilot canvas requires a single-player loopback preview");
   if (hostedOptions && (roomOptions || cityOptions || sharedOptions)) throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
   if (sharedOptions && (roomOptions || cityOptions)) throw new Error("--multiplayer cannot be combined with --room or live city flags");
   if (cityOptions?.tasks && (!roomOptions || cityOptions.mode !== "read")) throw new Error("--city-tasks requires a room and no other city writes");
@@ -419,7 +419,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     server.close = callback => { server.closeAllConnections(); return close(callback); };
     log("city: %s %s every %d ms", real.mode, real.repo, real.interval);
     // Like the presenter token, the city token rides in the fragment; src/engine/real.js removes it on load.
-    return { server, url, root, city: real, cityUrl: localLink(`city=${real.token}`) };
+    return { server, url, root, checkout, city: real, cityUrl: localLink(`city=${real.token}`) };
   }
   if (sharedOptions) {
     try {

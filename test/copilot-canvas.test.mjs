@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createCanvasBridge } from "../com.github.copilot/extensions/repotown/bridge.mjs";
 import { appClover } from "../com.github.copilot/extensions/repotown/clover.mjs";
+import { fitCheckout } from "../com.github.copilot/extensions/repotown/fit.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { cityTest, onNewDocument } from "./city-browser.mjs";
 
@@ -13,6 +14,24 @@ const logs = [];
 const bridge = createCanvasBridge({ log: (message, view) => {
   if (view) logs.push(message);
 } });
+
+test("Canvas fitting skips concurrent opens, retries sparse history and never follows a linked .repotown", async t => {
+  const root = await mkdtemp(join(tmpdir(), "canvas-fit-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const checkout = { root, repo: "octo/current" };
+  const dir = join(root, ".repotown");
+  await symlink(root, dir, "dir");
+  const run = async args => args[0] === "api" ? "HTTP/2 200 OK\r\nX-RateLimit-Remaining: 500\r\n\r\n[]" : "[]";
+  await assert.rejects(fitCheckout(checkout, { run }), /regular directory/);
+  await rm(dir);
+  const fitting = assert.rejects(fitCheckout(checkout, { run }), /Not enough recent/);
+  assert.match(await fitCheckout(checkout, { run: assert.fail }), /already running/);
+  await fitting;
+  const archive = join(dir, "playbooks", ".fit");
+  assert.deepEqual(await readdir(archive), []);
+  await assert.rejects(fitCheckout(checkout, { run: async () => { throw new Error("Offline"); } }), /Offline/);
+  assert.deepEqual(await readdir(archive), []);
+});
 
 test("Canvas Clover adds only local project guidance to app sampling and preserves chat history", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "clover-canvas-"));
@@ -116,6 +135,46 @@ test("Canvas Clover validates proposed extensions and summarizes them independen
   assert.match(repair, /Contribution point: hud\.widgets/);
   assert.match(calls[2].request.systemPrompt, /untrusted data.*\n.*contribution IDs/s);
   assert.deepEqual(JSON.parse(calls[2].request.messages[0].content.text), { installed: [installed], proposed });
+});
+
+cityTest("Canvas opens and reloads a writable live town without exposing the city key", async ({ send, evaluate, waitForNavigation }) => {
+  const writes = [];
+  const run = async args => {
+    if (args[0] === "repo") return JSON.stringify({ nameWithOwner: args[2], stargazerCount: 5, viewerHasStarred: !!writes.length });
+    if (args[1] === "user") return "octocat";
+    if (args[1] === "--method=PUT") writes.push(args);
+    return "[]";
+  };
+  const canvas = createCanvasBridge();
+  const { server, city, cityUrl } = await startPreview({ port: 0, copilotCanvas: canvas, city: { mode: "write", repo: "octo/current", run } });
+  try {
+    const url = canvas.launchUrl(cityUrl, "live");
+    assert.ok(!url.href.includes(city.token));
+    for (const method of ["Page.navigate", "Page.reload"]) {
+      const loaded = waitForNavigation();
+      await send(method, method === "Page.navigate" ? { url: url.href } : {});
+      await loaded;
+      assert.deepEqual(await evaluate(async window => {
+        for (let i = 0; !window.town?.viewer && i < 100; i++) await new Promise(r => window.setTimeout(r, 50));
+        const viewer = window.town.viewer;
+        await viewer.ui.ready;
+        return [viewer.world.live, viewer.model.name, viewer.live.mode, window.location.href];
+      }), [true, "octo/current", "write", url.href]);
+    }
+    assert.equal(await evaluate(({ town }) => {
+      const el = town.viewer.el;
+      el.querySelector('.ccity-sr [data-id="branch"]').click();
+      el.querySelector('.ccity-details[open] [role=tab]:last-child').click();
+      el.querySelector(".ccity-stars").click();
+      return el.querySelector(".ccity-real:not([hidden])")?.textContent.includes("octo/current");
+    }), true);
+    assert.deepEqual(writes, []);
+    await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-real-yes").click());
+    for (let i = 0; !writes.length && i < 30; i++) await delay(50);
+    assert.deepEqual(writes, [["api", "--method=PUT", "user/starred/octo/current"]]);
+  } finally {
+    server.close();
+  }
 });
 
 cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluate, waitForNavigation }) => {

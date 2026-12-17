@@ -10,6 +10,7 @@ import { gzipSync } from "node:zlib";
 import { runtimeRelease, stampRuntime } from "../../scripts/release.mjs";
 import { checkRuntimeJSON } from "../../scripts/runtime-files.mjs";
 import { PUBLIC_FILES } from "../../src/runtime/serve.mjs";
+import { discoverPlaybooks } from "../../src/server/playbooks.mjs";
 import { buildPluginBundle, buildRuntimeBundle, MANIFEST, RUNTIME_FILES, tar } from "./runtime-bundle.mjs";
 
 const sha256 = data => createHash("sha256").update(data).digest("hex");
@@ -144,7 +145,7 @@ test("the released game runs from its archive, matching sources and the manifest
   assert.equal((await fetch(room.join)).status, 200);
 });
 
-test("the packaged Copilot plugin opens its stamped game without a checkout or build tools", t => {
+test("the packaged Copilot plugin opens its stamped game and fits the session checkout without build tools", async t => {
   const workspace = mkdtempSync(join(tmpdir(), "repotown-plugin-"));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   const dir = join(workspace, "plugin");
@@ -162,24 +163,73 @@ test("the packaged Copilot plugin opens its stamped game without a checkout or b
   assert.ok(readFileSync(join(dir, extension, canvas.icon)).length);
   assert.ok(readFileSync(join(dir, "skills", plugin.name, "SKILL.md")).length);
   const files = walk(dir);
-  assert.ok(!files.some(path => /^(scripts|test|node_modules|\.github\/(?:copilot|workflows))\//.test(path)));
+  assert.ok(!files.includes("scripts/build.mjs"));
+  assert.ok(!files.some(path => /^(test|node_modules|\.github\/(?:copilot|workflows))\//.test(path)));
+
+  const checkout = join(workspace, "checkout");
+  execFileSync("git", ["init", "-q", checkout]);
+  execFileSync("git", ["remote", "add", "origin", "git@github.com:octo/current.git"], { cwd: checkout });
+  mkdirSync(join(checkout, "subdir"));
+  const books = join(checkout, ".repotown", "playbooks");
+  mkdirSync(books, { recursive: true });
+  writeFileSync(join(books, "fit.town.review.json"), '{"local":true}');
+  const ago = days => new Date(Date.now() - days * 86400000).toISOString();
+  const pulls = [20, 9, 3].map((days, i) => ({ number: i + 1, createdAt: ago(days),
+    reviews: [{ state: "APPROVED", submittedAt: ago(days - .5) }] }));
+  writeFileSync(join(workspace, "gh"), `#!/bin/sh
+case "$*" in
+  "repo view octo/current "*) echo '{"nameWithOwner":"octo/current"}' ;;
+  "api user "*) echo octocat ;;
+  "api repos/octo/current/issues?"*)
+    echo scan >> scans
+    printf 'HTTP/2 200 OK\\r\\nX-RateLimit-Remaining: 500\\r\\n\\r\\n'
+    echo '[{"created":"${ago(9)}","pull":true,"open":true,"author":123456789}]' ;;
+  "pr list --repo=octo/current "*"--json=number,createdAt,reviews "*) echo '${JSON.stringify(pulls)}' ;;
+  "issue list --repo=octo/current "*"--json=createdAt "*) echo '${JSON.stringify([ago(9), ago(3)])}' ;;
+  *) echo '[]' ;;
+esac
+`, { mode: 0o755 });
 
   // Supply only the host API, outside the package, and activate the real extension in a fresh process.
   const sdk = join(workspace, "node_modules/@microsoft/copilot-sdk");
   mkdirSync(sdk, { recursive: true });
   writeFileSync(join(sdk, "package.json"), JSON.stringify({ exports: { "./extension": "./host.mjs" } }));
   writeFileSync(join(sdk, "host.mjs"), `
+    import assert from "node:assert/strict";
+    import { existsSync, readdirSync } from "node:fs";
+    import { resolve } from "node:path";
+    import { setTimeout as delay } from "node:timers/promises";
     export const createCanvas = definition => definition;
     export async function joinSession({ canvases }) {
       const [canvas] = canvases.definitions;
       const { url } = await canvas.open({ instanceId: "packaged" });
       const page = await fetch(url);
       const settings = await fetch(new URL("preview.json", url));
-      if (!page.ok || !settings.ok || !Object.hasOwn((await settings.json()).meta, "repotown-copilot-canvas"))
+      const { meta } = await settings.json();
+      if (!page.ok || !settings.ok || !Object.hasOwn(meta, "repotown-copilot-canvas") || meta["repotown-live"])
         throw new Error("Canvas failed to open");
-      const plain = await canvas.open({ instanceId: "plain", input: { testPage: true } });
+      const session = { workingDirectory: resolve("checkout/subdir") };
+      const plain = await canvas.open({ instanceId: "plain", session, input: { testPage: true } });
       const html = await fetch(plain.url);
       if (!html.ok || (await html.text()).includes("<script")) throw new Error("Expected a static test page");
+      assert.ok(!existsSync("checkout/.repotown/playbooks/.fit"));
+      const live = new URL((await canvas.open({ instanceId: "live", session })).url);
+      assert.equal(live.hash, "");
+      assert.equal((await (await fetch(new URL("preview.json", live))).json()).meta["repotown-live"], "true");
+      const launch = await fetch(new URL("/_repotown/canvas/launch", live), { method: "POST", headers: {
+        origin: live.origin, "X-RepoTown-View": "live", authorization: "Bearer " + live.searchParams.get("canvas-launch"),
+      } });
+      const keys = await launch.json();
+      assert.ok(keys.city && keys.clover && !live.href.includes(keys.city));
+      const catalog = await fetch(new URL(".repotown/clover", live), { headers: { authorization: "Bearer " + keys.clover } });
+      assert.equal((await catalog.json()).repo, "octo/current");
+      const state = await fetch(new URL(".repotown/city/api/state", live), { headers: { authorization: "Bearer " + keys.city } });
+      assert.partialDeepStrictEqual(await state.json(), { repo: "octo/current", mode: "write", data: { name: "octo/current" } });
+      await canvas.onClose({ instanceId: "live" });
+      const dir = resolve("checkout/.repotown/playbooks/.fit");
+      const fitted = () => existsSync(dir) && readdirSync(dir).some(file => file.endsWith(".json"));
+      for (let i = 0; i < 600 && !fitted(); i++) await delay(100);
+      assert.ok(fitted(), "Packaged Canvas did not finish the first-open fit");
       const quiet = await canvas.open({ instanceId: "quiet", input: { iframe: true, diagnostics: false } });
       const wrapper = await fetch(quiet.url);
       if (!wrapper.ok || !(await wrapper.text()).includes("iframe")) throw new Error("Canvas wrapper failed to open");
@@ -188,11 +238,31 @@ test("the packaged Copilot plugin opens its stamped game without a checkout or b
     }
   `);
   const game = spawnSync(process.execPath, [join(dir, extension, "extension.mjs")],
-    { cwd: workspace, encoding: "utf8", stdio: "pipe", timeout: 15000 });
+    { cwd: workspace, env: { ...process.env, PATH: `${workspace}:${process.env.PATH}`, GH_HOST: "github.com", REPO: "other/unrelated" },
+      encoding: "utf8", stdio: "pipe", timeout: 70000 });
   assert.equal(game.status, 0, game.error?.message ?? game.stderr);
   assert.match(game.stderr, /HTTP \[packaged\] GET \/: 200/);
   assert.match(game.stderr, /HTTP \[plain\] GET \/_repotown\/test\.html: 200/);
   assert.doesNotMatch(game.stderr, /HTTP \[quiet\]/);
+  assert.equal(readFileSync(join(workspace, "scans"), "utf8"), "scan\n");
+  const archive = join(books, ".fit", readdirSync(join(books, ".fit")).find(name => name.endsWith(".json")));
+  const report = readFileSync(archive, "utf8");
+  assert.doesNotMatch(report, /123456789/);
+  const fit = JSON.parse(report);
+  assert.equal(fit.repository, "github.com/octo/current");
+  assert.deepEqual(fit.objectives.review.targets.development, { count: 1, rates: [0, 1, 1] });
+  assert.equal(fit.objectives.createIssue.targets.development.count, 5);
+  assert.equal(fit.objectives.createIssue.targets.holdout.count, 2);
+  assert.deepEqual(fit.npcSelectors.map(n => n.id), fit.design.settings.town.npcs.map(n => n.id));
+  assert.ok(fit.npcSelectors.some(n => n.model?.weights.length) && fit.policy.weights.length);
+  assert.deepEqual(fit.installed, ["fit.town.createIssue"]);
+  assert.deepEqual((await discoverPlaybooks(checkout)).manifests.map(book => book.id), fit.installed);
+  assert.equal(readFileSync(join(books, "fit.town.review.json"), "utf8"), '{"local":true}');
+  const { fitCheckout } = await import(pathToFileURL(join(dir, extension, "fit.mjs")).href);
+  const reopen = () => fitCheckout({ root: checkout, repo: "Octo/Current" }, { env: { GH_HOST: "github.com" }, run: assert.fail });
+  assert.match(await reopen(), /Reusing/);
+  writeFileSync(archive, "{}");
+  await assert.rejects(reopen(), /Invalid NPC fit report/);
   assert.deepEqual(runtimeRelease(game.stdout), { repo: "githubnext/repotown", tag: "v1.2.3" });
   assert.deepEqual(walk(dir), files);
   for (const file of bundle.manifest.files) assert.equal(sha256(readFileSync(join(dir, file.path))), file.sha256, file.path);
