@@ -200,8 +200,26 @@ export function fitSnapshot(report) {
   if (report?.version !== 1 || !report.exploratory || !actions.length || !count(design?.developmentSeeds) ||
       !count(design.holdoutSeeds) || !fraction(holdout?.simultaneous95Radius) ||
       ![split, asOf].every(s => typeof s === "string" && Number.isFinite(Date.parse(s))) ||
-      !!development?.neural !== !!holdout.neural) invalid();
+      !!development?.neural !== !!holdout.neural || !!development?.npc !== !!holdout.npc ||
+      !!development?.hybrid !== !!holdout.hybrid || !!development?.ensemble !== !!holdout.ensemble ||
+      (development?.ensemble && !development.hybrid)) invalid();
   const models = development?.neural ? ["books", "neural"] : ["books"];
+  let selectors;
+  if (report.npcSelectors || report.townSelector || development?.npc || development?.hybrid) {
+    const list = report.npcSelectors;
+    if (!development?.neural || !Array.isArray(list) || !list.length ||
+        !list.every(s => s?.examples === 0 ? s.model === null : count(s?.examples) && !!s.model)) invalid();
+    selectors = { total: list.length, trained: list.filter(s => s.model).length };
+    if (!!selectors.trained !== !!development.npc) invalid();
+    if (selectors.trained) models.push("npc");
+    if (report.townSelector || development.hybrid) {
+      const pooled = list.reduce((n, s) => n + s.examples, 0);
+      if (report.townSelector?.examples !== pooled || !!report.townSelector.model !== !!pooled ||
+          !!development.hybrid !== !!pooled) invalid();
+      if (pooled) models.push("hybrid");
+      if (development.ensemble) models.push("ensemble");
+    }
+  }
   const rules = actions.map(action => {
     const { key, horizons, targets, collection } = objectives[action] ?? {};
     if (typeof key !== "string" || !["pulls", "issues", "windows"].includes(collection) ||
@@ -224,13 +242,13 @@ export function fitSnapshot(report) {
       const error = trial?.errors?.[action], choice = trial?.settings?.[action];
       if (!fraction(error) || !choice) invalid();
       if (Number.isInteger(choice.start)) return { error, start: choice.start };
-      const level = model === "books" ? choice.priority : choice.preference;
+      const level = model === "neural" ? choice.preference : choice.priority;
       if (typeof choice.timing !== "string" || !Number.isInteger(level)) invalid();
       return { error, timing: choice.timing, level };
     }));
-    return { size, exhaustive, frontier, points };
+    return { model, size, exhaustive, frontier, points };
   });
-  return { rules, searches, split, asOf, radius: holdout.simultaneous95Radius,
+  return { rules, searches, selectors, split, asOf, radius: holdout.simultaneous95Radius,
     developmentSeeds: design.developmentSeeds, holdoutSeeds: design.holdoutSeeds };
 }
 
@@ -1121,7 +1139,7 @@ function studyPage() {
     if (seed !== seedKey) { seedKey = seed; viewer?.fit(); }
   }
 
-  function historyView({ rules, searches, split, asOf, radius, developmentSeeds, holdoutSeeds }) {
+  function historyView({ rules, searches, selectors, split, asOf, radius, developmentSeeds, holdoutSeeds }) {
     const main = document.querySelector("main");
     main.className = "history-fit";
     main.replaceChildren(/** @type {HTMLTemplateElement} */ ($("history-fit")).content.cloneNode(true));
@@ -1132,9 +1150,26 @@ function studyPage() {
     $("fit-facts").append(pill(`${rules.length} rule${rules.length === 1 ? "" : "s"}`, "accent"),
       pill(`${developmentSeeds} development seeds`), pill(`${holdoutSeeds} holdout seeds`));
     write("foot", "Read-only fit report · Matching repository history does not qualify or activate an NPC policy.");
-    const labels = ["Observed", "Baseline", "Standalone", "Neural"];
-    const classes = ["observed", "baseline", "books", "neural"];
-    const symbols = ["◆", "▲", "●", "■"];
+    const hybrid = searches.some(s => s.model === "hybrid");
+    if (selectors) $("fit-facts").append(setTip(pill(`${selectors.trained}/${selectors.total} NPC selectors`, "info"),
+      "Per-NPC playbook selection", "Each resident with competing playbooks in training gets one network. Other residents keep utility ordering in Per NPC. Timing and priority are fitted jointly across the town."));
+    const ensemble = searches.some(s => s.model === "ensemble");
+    if (hybrid) $("fit-facts").append(setTip(pill(ensemble ? "Town + NPC + Shared" : "Town + NPC", "info"), "Combined selection",
+      "Town + NPC averages playbook scores from the town and resident networks. Residents without a local network use the town score alone." +
+      (ensemble ? " Town + NPC + Shared gives the shared network an equal vote on each individual target." : "")));
+    const styles = [
+      { name: "observed", label: "Observed", symbol: "◆", dash: "6 4", marker: () => el("path", { d: "M0 -6 6 0 0 6 -6 0Z" }) },
+      { name: "baseline", label: "Baseline", symbol: "▲", dash: "2 4", marker: () => el("path", { d: "M0 -5 5 4 -5 4Z" }) },
+      { name: "books", label: "Standalone", symbol: "●", marker: () => el("circle", { r: 4 }) },
+      { name: "neural", label: selectors ? "Shared NN" : "Neural", symbol: "■", marker: () => el("path", { d: "M-3 -3h6v6h-6Z" }) },
+      { name: "npc", label: "Per NPC", symbol: "✚", dash: "9 3 2 3",
+        marker: () => el("path", { d: "M-2 -6h4v4h4v4h-4v4h-4v-4h-4v-4h4Z" }) },
+      { name: "hybrid", label: "Town + NPC", symbol: "○", dash: "3 3",
+        marker: () => el("circle", { r: 7, fill: "none", stroke: "currentColor", "stroke-width": 2 }) },
+      { name: "ensemble", label: "Town + NPC + Shared", symbol: "×", dash: "10 5",
+        marker: () => el("path", { d: "M-5 -5 5 5M-5 5 5 -5", stroke: "currentColor", "stroke-width": 2 }) },
+    ];
+    const labels = styles.map(s => s.label);
     const pct = n => fmt(100 * n);
     const rule = /** @type {HTMLSelectElement} */ ($("response-rule"));
     const model = /** @type {HTMLSelectElement} */ ($("search-model"));
@@ -1144,7 +1179,7 @@ function studyPage() {
     const ruleButtons = rules.map(({ key, action, errors }, i) => {
       rule.add(new Option(action));
       const button = html("button", { class: "rule", type: "button" }, key);
-      errors.forEach((error, j) => button.append(html("span", { class: classes[j + 1] }, labels[j + 1],
+      errors.forEach((error, j) => button.append(html("span", { class: styles[j + 1].name }, labels[j + 1],
         html("i", {}, html("span", { style: `width:${100 * error / errorScale}%` })), html("b", {}, pct(error)))));
       button.onclick = () => { rule.selectedIndex = i; selectRule(); };
       $("rule-errors").append(button);
@@ -1154,6 +1189,12 @@ function studyPage() {
     model.disabled = searches.length === 1;
     const row = (name, values) => html("tr", {}, html("th", { scope: "row" }, name), ...values.map(v => html("td", {}, v)));
     const headers = names => html("thead", {}, html("tr", {}, ...names.map(n => html("th", { scope: "col" }, n))));
+    const worst = rules[0].errors.map((_, i) => Math.max(...rules.map(r => r.errors[i])));
+    $("fit-results-values").append(headers(["Rule", ...labels.slice(1, 1 + worst.length)]),
+      html("tbody", {}, ...rules.map(r => row(r.action, r.errors.map(pct))), row("Worst error", worst.map(pct))));
+    write("fit-results-period", `${split.slice(0, 10)} to ${asOf.slice(0, 10)} · ${holdoutSeeds} holdout seeds`);
+    write("fit-results-bound", $("fit-radius").textContent);
+    $("show-results").onclick = () => /** @type {HTMLDialogElement} */ ($("fit-results")).showModal();
     const text = (x, y, value, anchor = "middle") => el("text", { x, y, "text-anchor": anchor }, value);
     const grid = (svg, max, bottom, unit) => {
       svg.replaceChildren();
@@ -1179,22 +1220,22 @@ function studyPage() {
       });
       const body = html("tbody");
       series.forEach((rates, j) => {
+        const { name, dash, marker, symbol, label } = styles[j];
         const points = rates.map((r, i) => [x(i), 188 - 172 * r]);
-        const line = el("g", { class: classes[j] }, el("polyline", { points: points.join(" "), stroke: "currentColor",
-          fill: "none", "stroke-width": 2, "stroke-dasharray": ["6 4", "2 4"][j] }));
+        const line = el("g", { class: name }, el("polyline", { points: points.join(" "), stroke: "currentColor",
+          fill: "none", "stroke-width": 2, "stroke-dasharray": dash }));
         points.forEach(([x, y]) => {
-          const shape = j === 2 ? el("circle", { r: 4 }) : el("path", { d: ["M0 -6 6 0 0 6 -6 0Z", "M0 -5 5 4 -5 4Z", "", "M-3 -3h6v6h-6Z"][j] });
-          line.append(el("g", { transform: `translate(${x} ${y})`, fill: "currentColor", stroke: "var(--ui-card)" }, shape));
+          line.append(el("g", { transform: `translate(${x} ${y})`, fill: "currentColor", stroke: "var(--ui-card)" }, marker()));
         });
         svg.append(line);
-        body.append(row(html("span", { class: classes[j] }, html("span", { class: "symbol", "aria-hidden": true }, symbols[j]), labels[j]),
+        body.append(row(html("span", { class: name }, html("span", { class: "symbol", "aria-hidden": true }, symbol), label),
           rates.map(r => `${pct(r)}%`)));
       });
       $("response-values").replaceChildren(headers(["Before", ...horizons.map(h => `${h}h`)]), body);
       drawSearch();
     }
     function drawSearch() {
-      const { points, frontier, size, exhaustive } = searches[model.selectedIndex];
+      const { points, frontier, size, exhaustive, model: arm } = searches[model.selectedIndex];
       const index = rule.selectedIndex, single = rules.length === 1;
       const pareto = new Set(frontier);
       $("search-facts").replaceChildren(pill(exhaustive ? "Exhaustive" : "Sampled", exhaustive ? "accent" : "info"),
@@ -1229,7 +1270,7 @@ function studyPage() {
         write("trial-summary", `${i === 0 ? "Selected · " : ""}${pareto.has(i) ? "Pareto frontier" : "Dominated"} · Worst error ${pct(Math.max(...trial.map(t => t.error)))} pp`);
         const body = html("tbody");
         trial.forEach(({ error, start, timing, level }, k) => {
-          const setting = start == null ? `${timing} · ${model.selectedIndex ? "preference" : "priority"} ${level}` :
+          const setting = start == null ? `${timing} · ${arm === "neural" ? "preference" : "priority"} ${level}` :
             `Start ${Math.floor(start / 60)}:${String(start % 60).padStart(2, "0")}`;
           body.append(row(rules[k].action, [setting, `${pct(error)} pp`]));
         });

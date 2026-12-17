@@ -184,6 +184,10 @@
     border:1px solid var(--ui-line); border-radius:6px }
   .history-fit select:focus-visible { outline:2px solid var(--ui-accent) }
   .history-fit .scroll { overflow:auto; margin-top:10px }
+  #fit-results { width:min(740px,94vw); color:var(--ui-body) }
+  #fit-results::backdrop { background:color-mix(in srgb,var(--ui-inset) 70%,transparent) }
+  #fit-results thead th { white-space:normal; text-wrap:balance; vertical-align:bottom }
+  #fit-results tbody tr:last-child { color:var(--ui-hi); font-weight:700 }
   .history-fit table { width:100%; border-collapse:collapse; white-space:nowrap; font:12px var(--mono) }
   .history-fit :is(th,td) { padding:8px 6px; border-bottom:1px solid var(--ui-line); text-align:right }
   .history-fit th { font:600 12px var(--sans); color:var(--ui-fg) }
@@ -192,14 +196,16 @@
   .history-fit .observed { color:var(--ui-hi) }
   .history-fit .baseline { color:var(--ui-muted) }
   .history-fit .books { color:var(--ui-ok-ink) }
-  .history-fit .neural { color:var(--ui-info-ink) }
+  .history-fit :is(.neural,.ensemble) { color:var(--ui-info-ink) }
+  .history-fit .npc { color:var(--ui-warn-ink) }
+  .history-fit .hybrid { color:var(--ui-fg) }
   .history-fit .symbol { display:inline-block; width:16px; font:14px var(--sans) }
   #rule-errors { margin-top:12px; max-height:420px; overflow:auto; padding:2px }
   .history-fit .rule { display:block; width:100%; padding:12px; border:1px solid transparent; border-top-color:var(--ui-line);
     background:transparent; text-align:left; cursor:pointer; font:600 13px var(--mono); color:var(--ui-hi); overflow-wrap:anywhere }
   .history-fit .rule[aria-pressed=true] { border-color:var(--ui-accent); border-radius:8px; background:var(--ui-bg) }
   .history-fit .rule:hover { background:var(--ui-bg) }
-  .history-fit .rule > span { display:grid; grid-template-columns:11ch 1fr 6ch; align-items:center; gap:8px; margin-top:6px; font:12px var(--mono) }
+  .history-fit .rule > span { display:grid; grid-template-columns:min(19ch,48%) 1fr 6ch; align-items:center; gap:8px; margin-top:6px; font:12px var(--mono) }
   .history-fit .rule b { text-align:right; font-weight:500 }
   .history-fit .rule i { background:var(--ui-line); height:6px; border-radius:3px }
   .history-fit .rule i span { display:block; height:100%; border-radius:3px; background:currentColor }
@@ -438,8 +444,19 @@
       <div class="label" id="fit-dates"></div>
       <h1>Playbook fit to repository history</h1>
     </div>
-    <div class="facts" id="fit-facts"></div>
+    <div class="facts" id="fit-facts"><button class="btn" type="button" id="show-results">Fit results</button></div>
   </section>
+  <dialog class="card" id="fit-results" aria-labelledby="fit-results-title">
+    <header>
+      <h2 id="fit-results-title">Fit results · Holdout</h2>
+      <form method="dialog"><button class="btn" autofocus>Close</button></form>
+    </header>
+    <p class="note" id="fit-results-period"></p>
+    <p>Mean absolute error in percentage points. Lower is closer to the observed history.</p>
+    <div class="scroll"><table id="fit-results-values" aria-label="Holdout error by rule and model"></table></div>
+    <p class="note" id="fit-results-bound"></p>
+    <p class="note">Each search selected its settings on development data. These exploratory results do not qualify a policy.</p>
+  </dialog>
   <div class="grid">
     <section class="card" aria-labelledby="response-title">
       <header>

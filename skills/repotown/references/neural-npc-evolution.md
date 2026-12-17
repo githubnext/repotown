@@ -12,6 +12,12 @@ to repository history. [Fit and apply](policy.md#apply-a-fit-and-retain-trade-of
 with `npm run fit -- /tmp/history.json town.code town.delegate`, then
 [visualize the saved frontier](policy.md#visualize-a-fit)
 in Study mode to compare response curves and explore development trade-offs.
+To [list a town's NPCs](policy.md#fit-a-towns-npcs) and the observations
+their playbooks require, run `npm run fit -- --town creative` or replace
+`creative` with a town JSON path.
+Add [`--per-npc`](policy.md#compare-one-network-per-npc) to a fit to compare
+resident-only selection, a blend with the town-wide playbook selector,
+and a three-way blend that also scores individual offers with the shared network.
 
 ## What evolves
 

@@ -3,6 +3,7 @@ import { PM_ACTIONS, fields, isMeeting, ticket, whole, withTiming } from "../../
 import { random } from "../../src/engine/util.js";
 import { canonical, decisions, digest } from "./data.mjs";
 import { collectionFor, historyTargets, simulatedRates } from "./history.mjs";
+import { trainNpcSelectors } from "./npc-policy.mjs";
 import { scenario, simulate } from "./simulator.mjs";
 import { mean, variance } from "./statistics.mjs";
 import { train } from "./train.mjs";
@@ -91,9 +92,10 @@ export function jointSearch(axes, budget, seed, evaluate, retained = []) {
   return { size: size.toString(), exhaustive: BigInt(trials.length) === size, trials, frontier };
 }
 
-export function fitPlaybooks(history, inputs, options = {}, previous = null) {
-  fields(options, ["seedPrefix", "searchSeed", "budget", "developmentSeeds", "holdoutSeeds"], "fit");
-  const { seedPrefix = "fit", searchSeed = seedPrefix, budget = 256, developmentSeeds = 8, holdoutSeeds = 24 } = options;
+export function fitPlaybooks(history, inputs, options = {}, previous = null, town = null) {
+  fields(options, ["seedPrefix", "searchSeed", "budget", "developmentSeeds", "holdoutSeeds", "perNpc"], "fit");
+  const { seedPrefix = "fit", searchSeed = seedPrefix, budget = 256, developmentSeeds = 8, holdoutSeeds = 24, perNpc = false } = options;
+  if (typeof perNpc !== "boolean") throw new Error("Expected a boolean perNpc");
   if (typeof seedPrefix !== "string" || !seedPrefix.trim()) throw new Error("Expected a nonempty seedPrefix");
   if (typeof searchSeed !== "string" || !searchSeed.trim()) throw new Error("Expected a nonempty searchSeed");
   whole(budget, 1, 4096, "budget");
@@ -116,18 +118,20 @@ export function fitPlaybooks(history, inputs, options = {}, previous = null) {
     opportunity: rule.fit.opportunity, targets: historyTargets(history, rule),
   }]));
   const panelId = digest({ sources, split: history.split, seedPrefix, developmentSeeds,
-    targets: actions.map(action => objectives[action].targets.development) });
+    ...(town && { town }), ...(perNpc && { perNpc }), targets: actions.map(action => objectives[action].targets.development) });
   if (previous && previous.design?.panelId !== panelId)
     throw new Error("Incompatible fit frontier: use the original books and development panel or a new frontier file");
   const rules = rows.map(r => r.rule), axes = axesFor(rules, false);
-  const settings = { manager: actions.some(a => PM_ACTIONS.includes(a)), ...(actions.some(isMeeting) && { meetings: false }) };
+  const settings = { ...(town ? { town } : { manager: actions.some(a => PM_ACTIONS.includes(a)) }),
+    ...(actions.some(isMeeting) && { meetings: false }) };
   const panels = [...new Set(rules.map(r => r.fit.opportunity))].map(opportunity => {
     const members = rows.filter(r => r.rule.fit.opportunity === opportunity);
     const horizons = [...new Set(members.flatMap(r => r.rule.fit.horizons))].sort((a, b) => a - b);
     return { opportunity, members, horizons };
   });
   const baseline = { playbooks: sources };
-  function candidate(choices, model = null) {
+  const population = town?.npcs.length ?? 10;
+  function candidate(choices, { preferenceModel = null, ...options }) {
     const preferences = {};
     const playbooks = sources.map(source => {
       const book = structuredClone(source);
@@ -136,24 +140,24 @@ export function fitPlaybooks(history, inputs, options = {}, previous = null) {
         if (isMeeting(action)) rule.action.meeting.start = choice.start;
         else {
           rule.model = withTiming(rule.model, rule.fit.timings[choice.timing]);
-          if (model) preferences[action] = choice.preference;
+          if (preferenceModel) preferences[action] = choice.preference;
           else rule.priority = choice.priority;
         }
       }
       return RepoTown.definePlaybook(book);
     });
-    return { playbooks, ...(model && { policy: { ...model, preferences } }) };
+    return { playbooks, ...options, ...(preferenceModel && { policy: { ...preferenceModel, preferences } }) };
   }
   function towns(phase, count, arm) {
     const runs = [], samples = Object.fromEntries(actions.map(a => [a, []]));
     for (const { opportunity, members, horizons } of panels) for (let i = 0; i < count; i++) {
       const seed = `${seedPrefix}-${phase}-${opportunity}-${i}`;
-      const town = scenario(seed, "standard", 10, i, { ...settings, opportunity });
-      const result = simulate(town, { ...arm, horizons });
+      const input = scenario(seed, "standard", population, i, { ...settings, opportunity });
+      const result = simulate(input, { ...arm, horizons });
       if (result.violations.length) throw new Error(`Invalid simulation on ${seed}: ${result.violations[0].reason}`);
       if (phase === "train") runs.push(result.run);
       else for (const { key, action, rule } of members)
-        samples[action].push(simulatedRates(town, result, key, rule));
+        samples[action].push(simulatedRates(input, result, key, rule));
     }
     return { runs, samples };
   }
@@ -171,29 +175,40 @@ export function fitPlaybooks(history, inputs, options = {}, previous = null) {
     }
     return { rates, errors, loss: loss(errors), ...(reference && { paired }) };
   }
-  function search(grid, name, model = null) {
+  const development = {};
+  function search(name, options = {}) {
     const prior = previous?.development[name];
     const retained = prior ? prior.frontier.map(i => prior.trials[i].settings) : [];
-    return jointSearch(grid, budget, `${searchSeed}-${name}`, choices => {
-      const { samples } = towns("development", developmentSeeds, candidate(choices, model));
+    // Matched proposals isolate the selector from the playbook parameter search.
+    const grid = name === "neural" ? axesFor(rules, true) : axes;
+    const result = jointSearch(grid, budget, `${searchSeed}-${name === "neural" ? "neural" : "books"}`, choices => {
+      const { samples } = towns("development", developmentSeeds, candidate(choices, options));
       return summarize("development", samples).errors;
     }, retained);
+    development[name] = result;
+    return candidate(result.trials[0].settings, options);
   }
-  const training = actions.some(a => !isMeeting(a)) ?
-    train(decisions(towns("train", 3, baseline).runs), null, {}, seedPrefix) : null;
-  const neural = training && search(axesFor(rules, true), "neural", training.model);
-  const books = search(axes, "books");
-  const fitted = candidate(books.trials[0].settings);
-  const assisted = neural && candidate(neural.trials[0].settings, training.model);
+  const examples = actions.some(a => !isMeeting(a)) ? decisions(towns("train", 3, baseline).runs) : null;
+  const training = examples && train(examples, null, {}, seedPrefix);
+  const selectors = perNpc && examples ? trainNpcSelectors(examples,
+    Array.from({ length: population }, (_, i) => town?.npcs[i].id ?? `slot-${i}`), seedPrefix) : null;
+  const books = search("books");
+  const neural = training && search("neural", { preferenceModel: training.model });
+  const npc = selectors?.townSelector.model && search("npc", { npcSelectors: selectors.npcSelectors });
+  const combined = npc && { npcSelectors: selectors.npcSelectors, townSelector: selectors.townSelector.model };
+  const hybrid = npc && search("hybrid", combined);
+  const ensemble = npc && search("ensemble", { ...combined, policy: neural.policy });
   const reference = towns("holdout", holdoutSeeds, baseline).samples;
   const assess = arm => summarize("holdout", towns("holdout", holdoutSeeds, arm).samples, reference);
+  const holdout = { baseline: summarize("holdout", reference), books: assess(books),
+    ...(neural && { neural: assess(neural) }), ...(npc && { npc: assess(npc), hybrid: assess(hybrid), ensemble: assess(ensemble) }) };
   // Union-bound all frozen arms and horizons, not individual PRs within towns.
-  const cells = (assisted ? 3 : 2) * rules.reduce((n, rule) => n + rule.fit.horizons.length, 0);
+  const cells = Object.keys(holdout).length * rules.reduce((n, rule) => n + rule.fit.horizons.length, 0);
   const simultaneous95Radius = Math.min(1, Math.sqrt(Math.log(2 * cells / .05) / (2 * holdoutSeeds)));
   return { version: 1, exploratory: true, split: history.split, asOf: history.asOf, objectives,
-    design: { seedPrefix, searchSeed, panelId, budget, developmentSeeds, holdoutSeeds, settings, selection: "lexicographic-minimax" },
-    development: { books, ...(neural && { neural }) }, playbooks: fitted.playbooks,
-    ...(assisted && { policy: assisted.policy, neuralBooks: assisted.playbooks, alerts: training.alerts }),
-    holdout: { simultaneous95Radius, baseline: summarize("holdout", reference), books: assess(fitted),
-      ...(assisted && { neural: assess(assisted) }) } };
+    design: { seedPrefix, searchSeed, panelId, budget, developmentSeeds, holdoutSeeds, settings, perNpc, selection: "lexicographic-minimax" },
+    development, playbooks: books.playbooks,
+    ...selectors, ...(npc && { npcBooks: npc.playbooks, hybridBooks: hybrid.playbooks, ensembleBooks: ensemble.playbooks }),
+    ...(neural && { policy: neural.policy, neuralBooks: neural.playbooks, alerts: training.alerts }),
+    holdout: { simultaneous95Radius, ...holdout } };
 }

@@ -950,12 +950,42 @@ be dominated among the evaluated configurations. Exact ties preserve trial
 order. This does not establish uniqueness, identification or a global optimum
 over neural weights, unseen settings or the underlying population.
 
-Both searches use the same development towns. The neural grid holds the
+All searches use the same development towns. The shared neural grid holds the
 utility-trained weights and original priorities fixed; the portable grid
 searches timings again under utility. Neither chooses its settings using the
 other's holdout. In each panel all books share the same residents, eligible
 offers, clock and payroll. The engine, not the optimizer, applies repository
 rules. Invalid simulations abort the fit.
+
+The optional per-NPC comparison trains a separate bounded residual for
+each stable roster slot, pooling its decisions across training seeds and
+opportunity panels. The choice set contains the highest-utility offer of
+each eligible playbook, not one vote per target. Apply the same adjustment
+to all offers in that book so its internal ranking remains unchanged.
+Slots without a choice between books retain utility in the local-only arm.
+
+The hybrid arm trains one town selector on the union of these same
+playbook-choice records. This differs from the offer-level shared policy.
+Following the model interpolation idea of [Mansour et al. (2020)](https://arxiv.org/abs/2002.10619),
+average the town and local bounded adjustments before quantization and
+add utility just once. The 50/50 split is fixed before fitting, not a
+learned or provably optimal weight. With no local examples use only the
+town selector; with no competing book use utility. This is imitation of
+synthetic choices, not an estimate of a person's preferences. Freeze
+the networks before sampling the same priority and timing proposals as
+standalone. Compare the resulting systems on matched towns: a difference
+between independently chosen winners need not isolate the selector's
+effect if they selected different settings.
+
+The ensemble adds the shared offer-level model, including its action
+preferences selected on development towns. Freeze that model before
+searching the ensemble's priority and timing grid. For each offer, average
+its own shared adjustment with the town and resident adjustments for its
+playbook. Give each active model equal weight, quantize once and add utility
+once. Omit a missing resident model and omit both book selectors when
+there is only one book. Only the shared component can reorder targets
+within a book. This two-stage search is conditional on the shared winner;
+it is not a joint optimum over preferences, priorities and timings.
 
 For a fixed development panel, a previously dominated tuple cannot become
 nondominated merely by adding more tuples: its dominator, or a better one,
@@ -963,7 +993,9 @@ is still available. Thus each search can carry just its own prior frontier
 into the next sample. Rebuild those settings on the original feasible grid,
 rescore on matched towns, deduplicate and rerank before opening the holdout.
 This argument assumes unchanged simulation and scoring semantics; start a
-fresh archive after changing them. The proposal seed can change independently
+fresh archive after changing them. If a rerun changes the shared preferences,
+the ensemble rescores its retained settings but previously discarded settings
+may no longer be dominated. The proposal seed can change independently
 of training and evaluation seeds. The resulting frontier summarizes evaluated
 settings, not statistically distinguishable population optima.
 
@@ -972,7 +1004,7 @@ settings, not statistically distinguishable population optima.
 Use [common random numbers (Glasserman & Yao, 1992)](https://doi.org/10.1287/mnsc.38.6.884):
 match town seeds across arms, keeping training, selection and evaluation
 streams distinct. Pairing helps when the outcomes covary positively; it need
-not reduce variance. Freeze both winners before evaluation against later
+not reduce variance. Freeze all winners before evaluation against later
 history, following the distinction between selection and testing in
 [Varma & Simon (2006)](https://doi.org/10.1186/1471-2105-7-91).
 Each held-out rate change uses the sample standard deviation of within-seed

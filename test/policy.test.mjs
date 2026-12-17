@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import RepoTown from "../src/engine/index.js";
+import { emptyCity, saveOf } from "../src/engine/picker.js";
 import { discoverPlaybooks } from "../src/server/playbooks.mjs";
 import { actions, index, QUANTUM, schema } from "../src/engine/playbooks/decision.js";
 import { infer, preference } from "../src/engine/playbooks/inference.js";
@@ -15,6 +16,7 @@ import { challengeDesign, template, validateDesign } from "../scripts/policy/des
 import { spsa } from "../scripts/policy/campaign.mjs";
 import { attainment, byAttainment } from "../scripts/policy/evolution.mjs";
 import { fitPlaybooks, jointSearch } from "../scripts/policy/fit.mjs";
+import { predictNpc } from "../scripts/policy/npc-policy.mjs";
 import { historyTargets } from "../scripts/policy/history.mjs";
 import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
 import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
@@ -29,7 +31,7 @@ import { equivalence } from "../scripts/policy/benchmark.mjs";
 import { registry, transition } from "../scripts/policy/registry.mjs";
 import { deploy, reproduce, run } from "../scripts/policy/lifecycle.mjs";
 import { dashboardReport } from "../scripts/policy/dashboard.mjs";
-import { serveFit, serveStudy, snapshot, studyProgress } from "../scripts/policy/live-study.mjs";
+import { fitSnapshot, serveFit, serveStudy, snapshot, studyProgress } from "../scripts/policy/live-study.mjs";
 import { cli } from "../scripts/policy.mjs";
 
 function pilot(prefix = "policy-test") {
@@ -72,6 +74,96 @@ test("review fitting counts the first decisive review, retains nonresponses and 
 });
 
 const fitOptions = { developmentSeeds: 2, holdoutSeeds: 2 };
+
+test("fit lists Creative's resident assignments and jointly fits its four distinct playbooks", async t => {
+  const args = ["fit", "--town", "creative"];
+  const { npcs, events } = await cli(args);
+  assert.deepEqual(npcs.map(n => [n.id, ...n.playbooks.map(b => b.id)]), [
+    ["ducky-1", "town.codeDraft", "town.ready"], ["ducky-2", "town.delegateDraft", "town.ready"], ["mona", "town.review"],
+  ]);
+  assert.deepEqual(events, ["issues[].draftPulls", "issues[].draftDelegations", "pulls[].readyForReview", "pulls[].reviews"]);
+  await assert.rejects(cli([...args, "town.code"]), /instead of explicit playbook/);
+  const root = mkdtempSync(join(tmpdir(), "fit-creative-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const apply = [...args, "--apply", join(root, ".repotown", "playbooks")];
+  assert.match(await cli([...apply, "--human"]), /ducky-2: town.delegateDraft, town.ready/);
+  assert.deepEqual((await discoverPlaybooks(root)).manifests, []);
+  const file = join(root, "history.json"), options = join(root, "options.json");
+  writeFileSync(options, JSON.stringify({ ...fitOptions, budget: 2 }));
+  writeFileSync(file, JSON.stringify({ ...history, pulls: history.pulls.map(p => ({ ...p, readyForReview: [] })),
+    issues: history.pulls.map(({ number, createdAt }) => ({ number, createdAt, draftPulls: [], draftDelegations: [] })) }));
+  const report = await cli([...apply, file, "--options", options, "--per-npc"]);
+  assert.deepEqual(Object.keys(report.objectives).sort(), ["code", "delegate", "ready", "review"]);
+  assert.equal((await discoverPlaybooks(root)).manifests.length, 4);
+  const { npcSelectors, townSelector, development, npcBooks, hybridBooks, ensembleBooks } = report;
+  assert.deepEqual(npcSelectors.map(s => s.id), npcs.map(n => n.id));
+  assert.ok(npcSelectors[0].examples && npcSelectors[1].examples);
+  assert.notDeepEqual(npcSelectors[0].model.weights, npcSelectors[1].model.weights);
+  assert.equal(npcSelectors[2].model, null, "Mona has one playbook, not a choice among playbooks");
+  assert.equal(townSelector.examples, npcSelectors[0].examples + npcSelectors[1].examples);
+  assert.notDeepEqual(townSelector.model.weights, npcSelectors[0].model.weights);
+  const proposals = search => search.trials.map(t => digest(t.settings)).sort();
+  for (const [name, books] of Object.entries({ npc: npcBooks, hybrid: hybridBooks, ensemble: ensembleBooks })) {
+    assert.deepEqual(proposals(development[name]), proposals(development.books));
+    for (const book of books) {
+      const { rule } = book.contributes.at(-1);
+      assert.equal(rule.priority, development[name].trials[0].settings[rule.action.id].priority);
+    }
+  }
+  const view = fitSnapshot(report);
+  assert.deepEqual(view.selectors, { trained: 2, total: 3 });
+  assert.deepEqual(view.rules[0].series.slice(-3), [report.holdout.npc.rates.code, report.holdout.hybrid.rates.code,
+    report.holdout.ensemble.rates.code]);
+  assert.throws(() => fitSnapshot({ ...report, holdout: { ...report.holdout, hybrid: null } }), /complete JSON report/);
+  assert.throws(() => fitSnapshot({ ...report, holdout: { ...report.holdout, ensemble: null } }), /complete JSON report/);
+  assert.doesNotMatch(JSON.stringify(view), /weights|ducky-1/);
+  const { settings } = report.design;
+  const input = scenario("creative-test", "standard", npcs.length, 0, settings);
+  const { run } = simulate(input, { playbooks: report.playbooks, horizons: [48] });
+  assert.ok(run.decisions.length);
+  for (const d of run.decisions) for (const offer of d.offers)
+    assert.ok(npcs[d.slot].playbooks.some(b => offer.rule.startsWith(`${b.id}/`)), `unexpected offer ${offer.rule} for slot ${d.slot}`);
+});
+
+test("one NPC selector changes the next book without changing its target order", () => {
+  const offer = (rule, score, feature) => ({ rule, numerator: score, expectedMinutes100: 100,
+    features: [feature], opened: 0, seat: rule });
+  const offers = [offer("a/code", 30, 0), offer("b/review", 20, 1), offer("b/repair", 10, 0)];
+  const model = { hidden: [], authority: 1, maximum: 1, weights: [0, 1],
+    transform: { columns: [0], impute: [0], center: [0], scale: [1], clip: 8 } };
+  const selectors = [{ model }, { model: null }];
+  const decision = predictNpc(selectors, { slot: 0, offers }, 1);
+  assert.deepEqual(decision.ranking, [1, 2, 0]);
+  assert.equal(decision.applied[1], decision.applied[2]);
+  assert.equal(predictNpc(selectors, { slot: 1, offers }, 1).selected, 0);
+  assert.deepEqual(predictNpc(selectors, { slot: 0, offers: offers.slice(1) }, 1).applied, [0, 0]);
+  const opposite = { ...model, weights: [0, -1] };
+  const combined = predictNpc(selectors, { slot: 0, offers }, 1, opposite);
+  assert.deepEqual(combined.applied, [0, 0, 0], "opposing town and personal scores cancel");
+  assert.equal(combined.selected, 0);
+  assert.deepEqual(predictNpc(selectors, { slot: 0, offers }, 1, model), decision, "agreement does not double authority");
+  assert.deepEqual(predictNpc(selectors, { slot: 1, offers }, 1, model), decision, "no personal history uses the town alone");
+  const ensemble = predictNpc(selectors, { slot: 0, offers }, 1, model, opposite);
+  assert.equal(ensemble.applied[1], Math.round(Math.tanh(1) * QUANTUM / 3));
+  assert.deepEqual(ensemble.ranking, [2, 1, 0], "only the shared offer score distinguishes the two targets");
+  assert.deepEqual(predictNpc(selectors, { slot: 1, offers }, 1, model, opposite).applied,
+    [0, 0, Math.round(Math.tanh(1) * QUANTUM / 2)], "without a local selector the two remaining models split the vote");
+  assert.equal(predictNpc(selectors, { slot: 0, offers: offers.slice(1) }, 1, model, opposite).selected, 1,
+    "the shared model still ranks targets when only one book is eligible");
+});
+
+test("fit reads town saves without re-enabling disabled books or dropping unassigned residents", async t => {
+  const root = mkdtempSync(join(tmpdir(), "fit-town-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, "town.json"), world = RepoTown.createWorld(emptyCity());
+  world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.review"), [{ id: "mona", priority: 8 }]);
+  world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.code"), ["ducky"]);
+  world.playbooks.disable("town.code");
+  writeFileSync(file, JSON.stringify(saveOf(world)));
+  const listing = await cli(["fit", "--town", file]);
+  assert.deepEqual(listing.npcs, [{ id: "ducky", playbooks: [] }, { id: "mona", playbooks: [{ id: "town.review", priority: 8 }] }]);
+  assert.deepEqual(listing.events, ["pulls[].reviews"]);
+});
 
 test("fit measures a single exported playbook without neural assistance", async t => {
   const dir = mkdtempSync(join(tmpdir(), "fit-review-"));

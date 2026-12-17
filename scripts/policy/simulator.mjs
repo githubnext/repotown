@@ -10,6 +10,7 @@ import { studyWorkload } from "../playbook-study.mjs";
 import { policyCatalog } from "./catalog.mjs";
 import { digest, miningSample } from "./data.mjs";
 import { inCohort, predict, scores } from "./metrics.mjs";
+import { predictNpc } from "./npc-policy.mjs";
 import { counts, frequency, mean, ratio, sum } from "./statistics.mjs";
 
 const books = new Map(RepoTown.playbooks.map(book => [book.id, book]));
@@ -33,6 +34,12 @@ export function scenario(seed, family, population, ordinal, settings = families.
   const rename = id => ids[people.findIndex(p => p.id === id)];
   const roster = ids.map((id, i) => ({ ...people[i % people.length], id }));
   const residents = Object.fromEntries(ids.map((id, i) => {
+    if (settings.town) {
+      const { npcs, developers } = settings.town;
+      const person = { ...developers[npcs[i].id] };
+      if (person.buddies) person.buddies = person.buddies.map(b => ids[npcs.findIndex(n => n.id === b)]).filter(Boolean);
+      return [id, person];
+    }
     const person = structuredClone(profiles[i % profiles.length]);
     if (person.buddies) person.buddies = person.buddies.map(rename).filter(Boolean);
     // A new identity is not enough: vary capabilities and work mix on streams shared by all arms.
@@ -83,6 +90,14 @@ export function scenario(seed, family, population, ordinal, settings = families.
 function schedule(world, settings, ids, hours, playbooks) {
   const board = world.playbooks, schedule = [];
   if (!ids.length) return schedule;
+  if (settings.town) {
+    for (const book of playbooks) {
+      const bindings = settings.town.npcs.flatMap((npc, i) =>
+        npc.playbooks.filter(b => b.id === book.id).map(b => ({ ...b, id: ids[i] })));
+      board.enable(book, bindings);
+    }
+    return schedule;
+  }
   const replaced = new Map();
   for (const playbook of playbooks) for (const { rule } of playbook.contributes)
     if (rule) replaced.set(rule.action.id, playbook);
@@ -204,7 +219,8 @@ export function simulate(input, options = {}) {
         try {
           if (options.faultAt !== undefined && inCohort(d, cohort) && exposed++ === options.faultAt)
             throw new RangeError("Synthetic inference failure");
-          candidate = predict(policy, d, authority, cohort);
+          candidate = options.npcSelectors ? predictNpc(options.npcSelectors, d, authority, options.townSelector, policy === "utility" ? null : policy) :
+            predict(policy, d, authority, cohort);
         } catch (error) {
           if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
           quarantined = true;
