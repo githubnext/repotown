@@ -94,13 +94,26 @@ for (const auth of ["web", "device"]) test(`hosted ${auth} sign-in, protected We
   ready = loaded();
   await evaluate(({ document }, sel) => document.querySelector(sel).click(), selector);
   if (auth === "device") {
-    const details = await evaluate(async ({ document }) => {
+    const details = await evaluate(async ({ document, navigator }) => {
       const section = document.querySelector("section");
       if (section.hidden) await new Promise(resolve => new MutationObserver(resolve).observe(section, { attributes: true }));
+      const copy = document.querySelector("#copy");
+      const writes = [];
+      Object.defineProperty(navigator, "clipboard", { value: { async writeText(text) {
+        writes.push(text);
+        if (writes.length === 1) throw new DOMException("Denied", "NotAllowedError");
+      } } });
+      copy.click();
+      await Promise.resolve();
+      const fallback = document.querySelector("#copy-error").textContent;
+      copy.click();
+      await Promise.resolve();
       return [document.querySelector("code").textContent, document.querySelector("a").href,
-        document.cookie, document.body.innerText.includes("private-device-code")];
+        document.cookie, document.body.innerText.includes("private-device-code"),
+        writes, fallback, copy.textContent, document.querySelector("#copy-error").textContent];
     });
-    assert.deepEqual(details, ["ABCD-EFGH", "https://github.com/login/device", "", false]);
+    assert.deepEqual(details, ["ABCD-EFGH", "https://github.com/login/device", "", false,
+      ["ABCD-EFGH", "ABCD-EFGH"], "Couldn’t copy automatically. Select the code and copy it manually.", "Copied", ""]);
   }
   await ready;
   assert.equal(await evaluate(({ document }) => document.querySelector('aside form').textContent.includes('Signed in as @octocat')), true);

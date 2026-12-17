@@ -71,15 +71,19 @@ button, a { display: flex; align-items: center; justify-content: center; width: 
   font: inherit; font-weight: 600; text-align: center }
 .primary { background: #1a7f37; border-color: #116329; color: white }
 .primary:hover { background: #116329 }
-#cancel:hover { border-color: var(--ui-hi) }
+#cancel:hover, #copy:hover { border-color: var(--ui-hi) }
 :focus-visible { outline: 3px solid light-dark(#0969da, #79c0ff); outline-offset: 3px }
 button:disabled { cursor: wait; background: var(--ui-bg); color: var(--ui-body); border-color: var(--ui-line) }
 .notice { display: flex; align-items: flex-start; gap: .5rem; margin-top: 1.5rem; padding-top: 1.125rem;
   border-top: 1px solid var(--ui-line); font-size: .875rem }
 .notice svg { margin-top: .1em }
-code { display: block; margin-bottom: 1.25rem; padding: .75rem .25rem; text-align: center;
-  font: 700 clamp(1.35rem, 6vw, 2rem)/1.3 var(--mono, "Monaspace Neon", ui-monospace, monospace);
-  user-select: all; background: var(--ui-bg); border: 1px dashed var(--ui-accent); border-radius: .5rem }
+.device-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem;
+  margin-bottom: 1.25rem; padding: .5rem; background: var(--ui-bg);
+  border: 1px dashed var(--ui-accent); border-radius: .5rem }
+code { flex: auto; text-align: center; user-select: all; white-space: nowrap;
+  font: 700 clamp(1.35rem, 6vw, 2rem)/1.3 var(--mono, "Monaspace Neon", ui-monospace, monospace) }
+#copy { width: 6rem; padding: .5rem; font-size: .875rem; background: var(--ui-panel) }
+#copy-error:not(:empty) { margin: -.5rem 0 1rem; font-size: .875rem }
 #cancel { margin-top: .75rem }
 @media (max-width: 48rem) {
   main { grid-template-columns: minmax(0, 1fr); max-width: 26rem; gap: 1.75rem }
@@ -105,7 +109,6 @@ export function signInPage(prefix, verification) {
     <p id="status" role="status">${verification ? "Get a one-time code, then approve it on GitHub to enter the town." : "Use your GitHub account to enter the hosted simulation."}</p>
     ${verification ? `<button class="primary" id="start" disabled>${label}</button>
     <section hidden>
-      <code></code>
       <a class="primary" href="${verification}" target="_blank" rel="noopener noreferrer">${mark}<span>Open ${verification.replace("https://", "")}</span></a>
       <button id="cancel">Cancel</button>
     </section>

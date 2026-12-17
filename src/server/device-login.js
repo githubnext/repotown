@@ -1,8 +1,23 @@
-const { document, location, fetch, setTimeout, clearTimeout, AbortSignal } = globalThis;
+const { document, location, navigator, fetch, setTimeout, clearTimeout, AbortSignal } = globalThis;
 const [start, cancel] = document.querySelectorAll("button");
 const instructions = document.querySelector("section");
-const code = document.querySelector("code");
 const status = document.querySelector("#status");
+
+const row = document.createElement("div");
+row.className = "device-code";
+const code = document.createElement("code");
+const copy = document.createElement("button");
+const copyLabel = "Copy code";
+copy.id = "copy";
+copy.type = "button";
+copy.textContent = copyLabel;
+copy.setAttribute("aria-live", "polite");
+const copyError = document.createElement("p");
+copyError.id = "copy-error";
+copyError.setAttribute("role", "status");
+row.append(code, copy);
+instructions.prepend(row, copyError);
+
 const post = (action, tab = "") => fetch(`/.repotown/auth/${action}`, {
   method: "POST", mode: "same-origin", redirect: "error", cache: "no-store",
   headers: { "X-RepoTown-Tab": tab }, signal: AbortSignal.timeout(25000),
@@ -12,6 +27,8 @@ const expired = "This code is no longer valid. Start again.";
 let timer, expiryTimer, active;
 function hideCode() {
   code.textContent = "";
+  copy.textContent = copyLabel;
+  copyError.textContent = "";
   instructions.hidden = true;
 }
 function stopPolling() {
@@ -66,11 +83,24 @@ start.addEventListener("click", async () => {
     instructions.hidden = false;
     const lifetime = expiresIn < 60 ? `${expiresIn} sec` : `${Math.ceil(expiresIn / 60)} min`;
     status.textContent = `Enter this code on GitHub within ${lifetime}. Keep this tab open while you approve.`;
-    document.querySelector("a").focus();
+    copy.focus();
     expiryTimer = setTimeout(expire, expiresIn * 1000);
     timer = setTimeout(() => poll(tab), interval * 1000);
   } catch {
     finish("Could not get a device code. Check your connection and try again.");
+  }
+});
+copy.addEventListener("click", async () => {
+  const tab = active;
+  if (!tab || instructions.hidden) return;
+  copyError.textContent = "";
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    if (active === tab && !instructions.hidden) copy.textContent = "Copied";
+  } catch {
+    if (active !== tab || instructions.hidden) return;
+    copy.textContent = copyLabel;
+    copyError.textContent = "Couldn’t copy automatically. Select the code and copy it manually.";
   }
 });
 cancel.addEventListener("click", async () => {

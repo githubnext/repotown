@@ -943,9 +943,10 @@ node src/runtime/serve.mjs --hosted --hosted-auth device \
   --hosted-url https://town.example --hosted-host 127.0.0.1 --port 4329
 ```
 
-Click **Sign in with GitHub**, leave that tab open and enter the displayed
-code at the configured GitHub host's `/login/device` page. Check the host,
-app and account before approving. **Never share a code or approve one sent
+Click **Sign in with GitHub** and leave that tab open. Use **Copy code** or
+copy the code manually, then paste it on the configured GitHub host's
+`/login/device` page. Check the host, app and account before approving.
+**Never share a code or approve one sent
 by someone else.** Device codes can be relayed by a phisher; approval signs
 in the browser that requested the code, not necessarily the one approving it.
 Prefer the web flow if policy prohibits this risk.
