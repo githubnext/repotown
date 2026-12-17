@@ -137,6 +137,22 @@ test("worlds step deterministically from a seed", () => {
   assert.ok(w.frame <= 10, `a slow frame runs at most 8 steps, ran ${w.frame}`);
 });
 
+test("a shared game seed gives each owner/repo a reproducible random stream", () => {
+  const game = C.defineGame({ seed: 0 });
+  const town = name => C.createWorld({ name }, game);
+  const draws = w => [w.random(), w.random(), w.random()];
+  const first = town("one/shared"), replay = town("one/shared");
+  const start = draws(first);
+  assert.deepEqual(draws(replay), start);
+  assert.deepEqual(draws(town("One/Shared")), start);
+  assert.notDeepEqual(draws(town("two/shared")), start);
+  assert.notDeepEqual(draws(town("one/other")), start);
+  first.update({ name: "one/shared", stars: 1 });
+  assert.deepEqual(draws(first), draws(replay));
+  first.update({ name: "two/shared" });
+  assert.deepEqual(draws(first), draws(town("two/shared")));
+});
+
 test("an unstaffed world keeps calendar event order and starts new work on the next tick", () => {
   const data = { name: "sample/library", people: [], host: false };
   const w = C.createWorld(data, { features: { clover: false } });
@@ -539,7 +555,7 @@ test("a simulated deploy-pages job updates one airport, but a skipped job does n
   run(world, 7);
   assert.equal(sites().length, 1);
   assert.deepEqual(world.plan.lots.get(sites()[0].id), lot);
-  const skipped = C.createWorld(data, { seed: 13 });
+  const skipped = C.createWorld(data, { seed: 4 });
   skipped.dispatchRun("docs");
   run(skipped, 7);
   assert.equal(skipped.runStatus("docs").jobs[1].state, "skipped");
@@ -556,7 +572,7 @@ test("an Actions run log follows its running steps, failed job and skipped depen
   assert.match(log(), /▸ docs\n {2}Waiting for a runner/);
   run(world, 2.5);
   assert.match(log(), /Set up job on ubuntu-latest\n {2}✓ Run actions\/checkout@v4\n {2}… Run actions\/setup-node@v4\n\n▸ deploy\n {2}Waiting/);
-  const failed = C.createWorld(data, { seed: 13 });
+  const failed = C.createWorld(data, { seed: 4 });
   failed.dispatchRun("docs");
   run(failed, 7);
   const text = runLogText(failed.model.byId.get("docs").workflow, failed.model.byId.get("docs"), failed.runStatus("docs").jobs);
@@ -570,7 +586,7 @@ test("Pages retains the TownByte revision captured at dispatch until another suc
   const world = C.createWorld({ name: "octo/game", branch: { files: [{ path: "main.tb", content: first }] },
     runs: [{ id: "pages", status: "success", workflow: {
       on: ["workflow_dispatch"], jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
-    } }] }, { seed: 5 });
+    } }] }, { seed: 33 });
   assert.equal(world.dispatchRun("pages"), true);
   const state = C.toState(world.model);
   state.branch.files[0].content = second;
@@ -1038,7 +1054,7 @@ test("the AI Credits cost model matches the gh-aw run distribution", () => {
 });
 
 test("agent factories stall at max-daily-ai-credits and resume the next game day", () => {
-  const world = C.createWorld(state({ agents: [{ id: "t", name: "T", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"], maxDailyAic: 0.01 } }] }), { seed: 1 });
+  const world = C.createWorld(state({ agents: [{ id: "t", name: "T", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"], maxDailyAic: 0.01 } }] }), { seed: 0 });
   world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues, { id: "a" }, { id: "b" }] });
   run(world, 5);
   assert.deepEqual([world.workflowStatus("t").stalled, world.workflowStatus("t").queued], [true, 1], "the second issue waits for tomorrow");
@@ -1430,7 +1446,7 @@ test("guidance affects only the running Copilot factory job", () => {
 });
 
 test("a coding agent walks out of Town Hall, works seated on its issue and walks back inside", () => {
-  const world = C.createWorld(state(), { seed: 4, economy: false });
+  const world = C.createWorld(state(), { seed: 1, economy: false });
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
   world.step();
   const agentId = world.model.people.find(p => p.script === "coder").id, npc = () => world.npc(agentId), plot = world.plan.lots.get(id);
@@ -2234,7 +2250,7 @@ test("repair diagnostics opt into hidden findings separately from the inspector,
 });
 
 test("production telemetry and on-call work are queryable by lot without exposing the fault journal", () => {
-  const world = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 3, production: {
+  const world = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 8, production: {
     order: ["m", "d"], baseline: 1, betaStress: 6, weather: "storm", delay: 0 } });
   const db = createCityDatabase({ model: () => world.model, people: () => world.npcs, health: () => null,
     failing: () => false, tone: () => "idle", production: () => world.production });

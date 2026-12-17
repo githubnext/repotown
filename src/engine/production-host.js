@@ -48,7 +48,7 @@ export function productionHost(host, game, browser) {
       if (!roster.length) return;
       if (game.production.order.some(id => !roster.includes(id))) fail("Ineligible on-call developer");
       airport = site.id;
-      const init = { seed: game.seed ?? model.name, config: game.production, roster, startHours: host.time * 24 / DAY,
+      const init = { seed: host.seed, config: game.production, roster, startHours: host.time * 24 / DAY,
         initial: capture(model, "initial", 0, host.reliability) };
       if (browser) {
         worker = new Worker(new URL("./production-worker.js", import.meta.url), { type: "module", name: "RepoTown production" });

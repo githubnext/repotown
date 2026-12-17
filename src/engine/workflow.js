@@ -742,7 +742,7 @@ function createRunner(host) {
       if (s.schedule !== schedule) { s.schedule = schedule; s.next = null; }
       if (schedule) {
         const every = SCHEDULES[schedule].seconds;
-        if (s.next == null) s.next = now + every * (0.25 + hash(a.id) * 0.75);
+        if (s.next == null) s.next = now + every * (0.25 + hash(`${host.seed}:schedule:${a.id}`) * 0.75);
         if (now >= s.next) { s.next = now + every; trigger(a, a.for); }
       }
       if (s.run && now >= s.run.until) {
@@ -774,7 +774,7 @@ function createRunner(host) {
         const job = s.queue.splice(next, 1)[0], target = host.model.byId.get(job.target);
         const { debt } = host.model, source = target ?? host.model.byId.get(a.for) ?? a;
         const debtPlan = debt && a.workflow.outputs.includes("create-pull-request") ?
-          quoteDebt(debt, source, regionsOf(debt.seed, source), 60) : null;
+          quoteDebt(debt, source, regionsOf(debt.seed, source, model.name), 60) : null;
         const factor = 1 + (debtPlan?.extra ?? 0) / 60;
         // Assign lineage at start, not enqueue: a stalled or dropped job is not a run.
         const id = ++runId;

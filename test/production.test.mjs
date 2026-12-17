@@ -212,7 +212,7 @@ test("Pages deploys the dispatch snapshot, not a merge made while the build was 
   const input = { ...C.emptyCity("sample/airport"), deployments: [{ id: "site", environment: "github-pages" }],
     runs: [{ id: "docs", status: "success", workflow: { on: ["workflow_dispatch"],
       jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }] } }] };
-  const w = C.createWorld(input, { production: { baseline: 0 }, seed: 1 });
+  const w = C.createWorld(input, { production: { baseline: 0 }, seed: 0 });
   w.dispatchRun("docs");
   w.update({ ...input, pulls: [{ id: "late", state: "merged", health: 15, size: 300 }] });
   for (let i = 0; i < 210; i++) w.step();

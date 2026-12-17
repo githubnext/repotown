@@ -116,6 +116,8 @@ Select an island or use **Q** and **E** to switch repositories. The map loads
 up to nine consecutive repositories and runs those within the [render budget](#repository-islands).
 Use **Random town → Visit repository** or append `&repo=10` to start the
 map at a particular repository. Each repository saves its own progress.
+The recipe seed determines each `owner/repo`, which in turn seeds its
+residents and backlog independently of the starting map position.
 
 Open **RepoTown → Random town → Previous towns** to resume local progress
 saved in IndexedDB. The address contains only the starting recipe, not local
@@ -2057,8 +2059,8 @@ the factory price before placement. Issues and pull requests show Value
 from outputs adopted there; this is the same Value credited to the factory,
 not a second reward.
 
-The economy uses its own seeded generator, so the same seed spends and earns
-the same, and turning it off does not change NPCs. The game option `economy`
+The economy uses its own seeded generator, so replaying the same town and seed
+reproduces spending and earnings, and turning it off does not change NPCs. The game option `economy`
 takes `{ budget, maxAic, maxDailyAic, build }` in AIC, or `false` for free
 runs that never fail. `world.economy()` returns `{ day, month, days,
 dayLength, budget, wallet, spent, value, runs, failures, broken, pending,
@@ -3746,9 +3748,10 @@ follows common sim-game patterns:
   It returns the interpolation `alpha` that the renderer uses between the
   previous and current positions. A world needs no DOM, so it runs in Node
   tests.
-- **Deterministic.** All randomness comes from a seeded generator (`game.seed`,
-  which defaults to the repository name). The same data, game and seed produce
-  the same `snapshot()`.
+- **Deterministic.** Each repository uses its full `owner/repo` as its town ID.
+  An optional `game.seed` varies the run without replacing that ID, so two
+  repositories sharing a seed draw different random sequences. The same data,
+  game and seed produce the same `snapshot()`.
 - **Event queue.** `world.emit(type, detail)` queues an event. Events reach
   listeners (`world.on(type | "*", fn)`, which returns an unsubscribe
   function) and scripts on the next step. `world.update(data)` diffs the
@@ -3859,7 +3862,7 @@ is either an id or an object of data options:
 | Option | Meaning |
 | --- | --- |
 | `game` | Game id, from `RepoTown.games` (default `"town"`) |
-| `seed` | Seed for all randomness (default: the repository name) |
+| `seed` | Optional number or string combined with `owner/repo` for simulation randomness. Without a repository slug, defaults to the town name. |
 | `step` | Simulation step in seconds, from 1/240 to 0.25 (default 1/30) |
 | `speed` | Optional fixed walking speed in cells per game second. By default scripted NPCs take 2 game seconds (4 real seconds) per route, 80% of a courier's speed over the same distance. Room players default to 0.8 cells per game second. Task agents use courier pace and playbook trips follow the work calendar. |
 | `cast` | Person id to script name |

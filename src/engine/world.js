@@ -90,6 +90,12 @@ const isSignal = v => !!v && typeof v === "object" && typeof v.done === "functio
 const isIterator = v => !!v && typeof v === "object" && typeof v.next === "function";
 const messageOf = err => String(err?.message || err).slice(0, 200);
 
+function randomSources({ repo, name }, configured) {
+  const id = repo.toLowerCase() || name;
+  const seed = repo && configured != null ? JSON.stringify([id, configured]) : configured ?? id;
+  return { seed, npc: random(seed), economy: random(`${seed}:aic`), quality: random(`${seed}:quality`), actions: random(`${seed}:actions`) };
+}
+
 /**
  * Creates a simulation world for a repository state. step() advances one fixed tick; advance(seconds) feeds game
  * time through an accumulator and returns the interpolation alpha for rendering between the last two ticks.
@@ -102,6 +108,7 @@ function createWorld(state, gameInput, options = {}) {
   const observed = options.live || options.replay;
   const simulateChanges = !observed && !options.history;
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
+  let sources = randomSources(model, game.seed);
   if (simulateChanges) model = withPullCI(model);
   const simulateDebt = simulateChanges && game.features.pulls && game.debt;
   if (simulateDebt) model = withDebt(model, game);
@@ -124,7 +131,7 @@ function createWorld(state, gameInput, options = {}) {
     return withPlaybookLots(next, tiles, previous);
   }
   let plan = furnish(layout(model, null, game.map || undefined, saved, game.features), model, null);
-  const rng = random(game.seed ?? model.name);
+  const rng = () => sources.npc();
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
   let workflowRuns = Object.freeze([]), workflowRunId = 0;
@@ -202,7 +209,7 @@ function createWorld(state, gameInput, options = {}) {
       self: n, world,
       get time() { return time; },
       get memory() { return n.memory; },
-      random: () => rng(),
+      random: rng,
       pick: list => (list && list.length ? list[Math.floor(rng() * list.length)] : undefined),
       chance: p => rng() < p,
       get: ref => resolve(ref),
@@ -567,6 +574,10 @@ function createWorld(state, gameInput, options = {}) {
     if (next.name !== model.name || next.host !== model.host) expires.clear();
     workflows.syncEpisodes?.(next);
     trackClosures(next);
+    if (next.name !== model.name) {
+      const nextSources = randomSources(next, game.seed);
+      if (sources.seed !== nextSources.seed) sources = nextSources;
+    }
     model = next;
     const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
     plan = furnish(layout(pending.length ? { ...next, entities: next.entities.concat(pending) } : next, plan, undefined, wanted), next, plan);
@@ -736,7 +747,7 @@ function createWorld(state, gameInput, options = {}) {
     get errors() { return errors.slice(); },
     npc: id => npcs.get(String(id)) || null,
     resolve,
-    random: () => rng(),
+    random: rng,
     step,
     advance, update, on, emit, createPlayer, deliverSession, setPlanetarium,
     dispatch: (id, target) => workflows.dispatch(id, target),
@@ -770,7 +781,7 @@ function createWorld(state, gameInput, options = {}) {
     snapshot: () => ({ time, frame, npcs: [...npcs.values()].map(n => ({ id: n.id, script: n.script, x: n.x, z: n.z, lot: n.lot, seated: n.seated, target: n.target, walking: n.walking, speech: n.speech?.text || null, error: n.error, ...(n.carrying && { carrying: n.carrying }) })) }),
   };
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
-  const economy = createEconomy({ get time() { return time; }, emit }, game.economy, random(`${game.seed ?? model.name}:aic`));
+  const economy = createEconomy({ get time() { return time; }, emit }, game.economy, () => sources.economy());
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
     get frame() { return frame; }, step: dt, update, emit, on, economy,
     recordWorkflowRun(run) {
@@ -782,7 +793,7 @@ function createWorld(state, gameInput, options = {}) {
     pushStatus: () => playbooks?.pushStatus(),
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
-    quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`),
+    quality: game.quality, get seed() { return sources.seed; }, random: () => sources.quality(), actionsRandom: () => sources.actions(),
     live: !!options.live, replay: !!options.replay, history: !!options.history });
   for (const p of model.people) spawn(p);
   starting = false;
@@ -793,6 +804,7 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
+    get seed() { return sources.seed; },
     reliability: id => playbooks?.reliability(id) ?? options.playbookState?.outcomes?.find(row => row.id === id)?.reliability,
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
     resume() {

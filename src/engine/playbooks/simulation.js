@@ -45,7 +45,7 @@ function item(ctx, e) {
   const author = e.work?.authorId ?? (AVATARS.includes(e.author) ?
     ctx.model.people.find(person => person.id === e.author)?.id ?? ctx.model.people.filter(person => person.avatar === e.author).map(p => p.id).sort()[0] : null);
   const sponsor = e.work?.sponsor ?? null;
-  const domain = domainOf(e), regions = regionsOf(ctx.seed, e);
+  const domain = domainOf(e), regions = regionsOf(ctx.seed, e, ctx.model.name);
   return {
     id: e.id, kind: e.kind, key: JSON.stringify([e.repo || ctx.model.name, e.id, episode, head]), episode, head, opened: ctx.now,
     domain, priority: e.work?.priority ?? "maintenance", regions,
@@ -79,7 +79,7 @@ function fresh(host, step) {
     ledger: defectLedger(),
   };
   for (const e of model.entities) if (e.kind === "pull" && e.state === "merged") {
-    mergeFiles(ctx.main, e.work?.files ?? fork(ctx.main, domainOf(e), regionsOf(ctx.seed, e)));
+    mergeFiles(ctx.main, e.work?.files ?? fork(ctx.main, domainOf(e), regionsOf(ctx.seed, e, model.name)));
   }
   for (const e of model.entities) if (isTarget(e)) {
     const p = item(ctx, e);
@@ -345,7 +345,7 @@ function restore(host, step, input) {
     if (p.kind === "pull") {
       if (saved.version < 6 && p.quality != null) migrateDefects(ctx, p, e);
       validateDefects(p);
-      validateFiles(p.files, pathsOf(p.domain, regionsOf(ctx.seed, e)), "saved pull");
+      validateFiles(p.files, pathsOf(p.domain, regionsOf(ctx.seed, e, ctx.model.name)), "saved pull");
       if (!Array.isArray(p.history) || p.history.length && p.history.length !== p.regions.length ||
           p.history.some((row, i) => row?.region !== p.regions[i] || !counts(row, { recent: 0, prior: 0 })))
         fail("Invalid saved pull history");
@@ -522,6 +522,7 @@ export function createPlaybooks(host, saved) {
   // Called at mutation boundaries, not on the next render: green followed by red is a new episode even in one tick.
   function observe(before, model) {
     if (!ctx) return;
+    if (before.name !== model.name) ctx.seed = host.game.seed ?? model.name;
     ctx.model = model;
     for (const e of model.entities) if (e.kind === "feature" && e.state === "shipped" && before.byId.get(e.id)?.state !== "shipped")
       ctx.stats.featuresShipped++;
@@ -578,7 +579,7 @@ export function createPlaybooks(host, saved) {
       const same = p && p.kind === e.kind && before.name === model.name && old?.repo === e.repo;
       if (!same || p.head !== headOf(e) || p.domain !== domainOf(e) || old?.author !== e.author ||
           old?.work?.authorId !== e.work?.authorId || old?.work?.sponsor !== e.work?.sponsor ||
-          JSON.stringify(p.regions) !== JSON.stringify(regionsOf(ctx.seed, e)) ||
+          JSON.stringify(p.regions) !== JSON.stringify(regionsOf(ctx.seed, e, model.name)) ||
           (e.work?.files ? JSON.stringify(p.files) !== JSON.stringify(e.work.files) : old?.work?.files)) {
         cancel(id, "Target replaced");
         const alert = same && p.alert;
@@ -783,7 +784,7 @@ export function createPlaybooks(host, saved) {
     const run = ctx.mainCI;
     if (run && run.due <= ctx.now) {
       ctx.mainCI = null;
-      const failure = finishAttempt(ctx, run, ["push", run.target, ctx.stats.merges], [...ctx.main.values()]);
+      const failure = finishAttempt(ctx, run, ["push", ctx.model.name, run.target, ctx.stats.merges], [...ctx.main.values()]);
       const flake = failure === "flake";
       const status = failure ? "failure" : "success";
       host.publish(new Map([[HALL, { status }]]));

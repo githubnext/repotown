@@ -19,8 +19,8 @@ export function randomWorld(input, first = 1) {
 
 function repository(config, number, maxRepos) {
   const { seed: root, size, repos, affinity, experience, workload, profile } = config;
-  const seed = number === 1 ? root : `${root}:${number}`;
-  const rng = random(seed), pick = array => array[Math.floor(rng() * array.length)];
+  const name = `synthetic-${root}/${safeSlug(root, number)}`;
+  const rng = random(name), pick = array => array[Math.floor(rng() * array.length)];
   const base = Math.floor(size / repos), extra = size % repos;
   const count = base + Number(number <= extra);
   const teams = Math.ceil(count / 6);
@@ -48,11 +48,11 @@ function repository(config, number, maxRepos) {
     return { id: `issue-${i + 1}`, number: i + 1, title,
       work: { domain, regions: [area], priority: pick(["security", "maintenance", "ux"]), unplaced: true } };
   });
-  const data = { name: `synthetic-${root}/${safeSlug(root, number)}`, host: false, people, issues };
+  const data = { name, host: false, people, issues };
   if (profile) data.pulls = Array.from({ length: profile.pulls }, (_, i) => {
     const number = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
     return { id: `pull-${number}`, number, title: `${pullName(rng, domain)} (${number})`,
-      branch: `review/${safeSlug(seed, number)}`, base: "main",
+      branch: `review/${safeSlug(name, number)}`, base: "main",
       author: author.avatar, checks: "success", review: "pending", work: { domain, authorId: author.id } };
   });
   for (let i = 0; i < teams; i++) {
@@ -60,7 +60,7 @@ function repository(config, number, maxRepos) {
     developers[id] = { role: "pm", sessionLimit: 0, team };
     people.push({ id, label: `Program manager · ${team}`, avatar: "waypoint", script: "idle" });
   }
-  const game = { seed, maxRepos, simulation: { developers, weeklyCoins: count * 50 } };
+  const game = { seed: root, maxRepos, simulation: { developers, weeklyCoins: count * 50 } };
   return { data, game };
 }
 
