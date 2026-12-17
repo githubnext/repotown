@@ -76,10 +76,12 @@ export function scenario(seed, family, population, ordinal, settings = families.
   return { data, game, meta, settings };
 }
 
-function schedule(world, settings, ids, hours) {
+function schedule(world, settings, ids, hours, reviewBook) {
   const board = world.playbooks, schedule = [];
   if (!ids.length) return schedule;
-  const review = (who, priority = 5) => board.enable(books.get("town.review"), who.map(id => ({ id, priority })));
+  const book = reviewBook ?? books.get("town.review");
+  const review = (who, priority = reviewBook ? undefined : 5) =>
+    board.enable(book, priority === undefined ? who : who.map(id => ({ id, priority })));
   let roster = ids;
   function assign() {
     review(roster.slice(0, settings.reviewers ?? roster.length));
@@ -103,7 +105,7 @@ function schedule(world, settings, ids, hours) {
   if (settings.intervention === "alternate") {
     for (let i = 1; i <= 6; i++) schedule.push({ at: i * at / 3, type: "reprioritize", apply: () => review(roster, i % 2 ? 20 : 1) });
   } else if (settings.intervention === "pause") {
-    schedule.push({ at, type: "pause", apply: () => board.disable("town.review") },
+    schedule.push({ at, type: "pause", apply: () => board.disable(book.id) },
       { at: 2 * at, type: "resume", apply: () => review(roster) });
   } else if (settings.intervention === "prioritize-review") {
     schedule.push({ at, type: "redirect", apply: () => review(roster, 90) });
@@ -222,7 +224,7 @@ export function simulate(input, options = {}) {
   }
   const world = RepoTown.createWorld(data, game, { [STUDY]: decide }), board = world.playbooks;
   checkApprovals(world);
-  const scheduleRows = schedule(world, settings, meta.people, hours), changes = [];
+  const scheduleRows = schedule(world, settings, meta.people, hours, options.reviewBook), changes = [];
   const claims = new Map();
   let claimed = 0;
   world.on("*", event => {
