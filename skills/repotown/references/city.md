@@ -207,6 +207,28 @@ before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Weather
+
+Simulated towns have seeded weather. Every 12 town hours (10 seconds of
+world time) the sky turns `clear`, `rain` (25%) or `storm` (10%). The same
+seed always replays the same sky. Rain falls across the town and clouds dim
+it and light the streetlamps a little. A storm adds brief lightning. With reduced
+motion, rain stands still and lightning stays off. The day/night chip adds
+a cloud for rain or a lightning bolt for a storm. Weather is decoration: it
+never changes repository state or resident behavior. With
+[simulated production](#deployment-airports), the town shows the airport's
+weather, which also [stresses the live service](#bad-weather-and-deployments). Live and replayed
+repositories have no simulated weather.
+
+The local operator can type `/weather rain` in [Clover](#clover-console),
+then `/weather auto` to return control to the simulation. Embeds can read
+`world.weather` (`null` when off), call `viewer.setWeather("storm")` and
+pass `null` to restore automatic weather. Unlike `world.setWeather`, the
+viewer method also repaints a town whose clock is paused. Room replicas read `client.weather`.
+Set `game.weather` to `false` to turn weather off or to
+`{ hours, rainChance, stormChance }` to change how often it changes and how
+likely rain and storms are.
+
 ### Zen mode
 
 Open `?zen` (or `?zen=<seed>` for another seeded random town) to watch a town
@@ -1360,10 +1382,48 @@ The tower lights and floating icon show deployment status. At this airport,
 successful requests set the pace of flights. Zero throughput or an outage
 grounds the plane; a cross on the runway means service is unavailable.
 Other airports keep their regular flights.
-Rain shows weather, waiting planes show retry backlog and a pause mark on a gate
+Town-wide [rain](#weather) shows the airport's weather, waiting planes show retry backlog and a pause mark on a gate
 means ordinary deployments are frozen. Zoom in for the on-call developer’s
 avatar above the tower. With reduced motion, planes stay parked and
 rain stands still.
+
+##### Bad weather and deployments
+
+Weather is the simulation's stand-in for outside pressure on the live
+service, such as traffic surges, slow dependencies or provider trouble.
+It is not a GitHub state. Rain and storms act only on the simulated
+production service, never on the deployment itself. With default
+parameters:
+
+| Sky | Service stress | Outage risk | Recovery |
+| --- | --- | --- | --- |
+| `clear` | 0% | normal | normal |
+| `rain` | 40% | ×1.5 to ×2.5 | up to 1.4× slower |
+| `storm` | 100% | ×2.7 to ×12 | up to 2× slower |
+
+- **Fragile releases suffer most.** Risk is relative to the same release
+  in clear weather. The low end of each risk range is a
+  release with no technical debt and perfect quality. The high end is
+  a release with maximum debt and zero quality. A release shipped in bad
+  weather adds its own change risk on top, so a storm makes an outage
+  after a risky release far more likely.
+- **Deployments still run normally.** Weather never fails or cancels a
+  workflow run, changes a deployment's status or blocks a merge. It also
+  never freezes releases on its own. Ordinary deployments are held only
+  when the resulting incident pages critically (`criticalFreeze`) or, with
+  `budgetFreeze`,
+  exhausts the error budget. Emergency rollbacks and fixes can still ship.
+- **Storms complicate diagnosis.** A fault that starts in a storm is
+  attributed to external stress unless a risky release from the last six
+  hours explains it. Rain is never blamed. The on-call responder notes the
+  storm as the first suspect but still rolls back a matching recent release
+  if symptoms persist. Rolling back or fixing does not change the weather.
+
+The airport's details show the weather and stress, for example
+**Storm · 100% service stress**. Towns without simulated production
+draw [weather](#weather) only as decoration. The exact hazard and recovery
+formulas are in the source repository's
+[production model](https://github.com/githubnext/repotown/blob/main/spec/production-model.md#stochastic-kernel).
 
 Use **Buildings** → **Deployments** → **Alt+Enter** for the same information
 without relying on animation or colour. Check the incident stage, error budget
@@ -3415,7 +3475,7 @@ code.
 
   | `what` | Result |
   |---|---|
-  | `state` | The city summary, a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
+  | `state` | The city summary, `weather` (`null` when off), a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
   | `chat` | This viewer's Clover chat: `available`, `open`, `busy`, pending `proposal` label or null, and up to 100 log entries (`who`, `text`), newest first. Filter speaker or message with `match`, then page with `offset` and `limit`. An absent console returns `available: false` and no entries. |
   | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
@@ -3874,6 +3934,7 @@ is either an id or an object of data options:
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
 | `production` | [Experimental production and on-call policy](contributes.md#on-call-coverage), `true` for defaults or `false` (off by default). |
+| `weather` | [Town weather](#weather): `false` turns it off, or `{ hours, rainChance, stormChance }` (defaults `12`, `0.25` and `0.1`; hours 1 to 168, chances 0 to 1 and together at most 1) |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
 | `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap, review requirements and [repair parameters](playbooks.md#repair-parameters) |
 | `features` | Boolean feature switches (all default to `true`); see below |
@@ -4841,6 +4902,7 @@ fails when a required output is missing or stale.
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
 | `debt.js` | Work quotes, regional debt and feature balances, merge journal and forecasts |
 | `production-host.js`, `production.js` | Deployment snapshots, merged PR reliability, incidents and on-call response |
+| `weather.js` | Seeded town weather and `game.weather` validation |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
 | `render/` | Theme tokens, tile compiler and preview, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
 | `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |

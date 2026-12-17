@@ -688,6 +688,36 @@ function drawPlane(g, paint, signal, engine, t0) {
 }
 
 // Sample past engine positions so the trails follow the turn without storing particles.
+const fract = n => n - Math.floor(n);
+// Lightning flickers twice in some 2.6 s windows of game time, so a storm stays deterministic for snapshots and replays.
+export function lightning(time) {
+  const slot = Math.floor(time / 2.6), t = time - slot * 2.6;
+  return hash(`lightning:${slot}`) < 0.4 && (t < 0.08 || t > 0.16 && t < 0.22);
+}
+// Rain over a town's extent. Drops stay in world space and fall with game time; reduced motion freezes them.
+export function drawRain(ctx, { x0, x1, z0, z1 }, weather, bolt = false) {
+  if (weather !== "rain" && weather !== "storm") return;
+  const { T, solid, alpha, c, time, still } = ctx, storm = weather === "storm";
+  const w = x1 - x0, d = z1 - z0, top = 3.2;
+  const count = Math.min(storm ? 1200 : 600, Math.ceil(w * d * (storm ? 1.2 : 0.6)));
+  const lean = storm ? 0.14 : 0.04, length = storm ? 0.34 : 0.26, speed = storm ? 1.1 : 0.75;
+  const col = c(mix(T.info, WHITE, 0.4), storm ? 0.5 : 0.38, 0.35), fall = still ? 0 : time * speed;
+  for (let i = 0; i < count; i++) {
+    const x = x0 + w * fract(Math.sin(i * 12.9898) * 43758.5453), z = z0 + d * fract(Math.sin(i * 78.233) * 12345.6789);
+    const y = 0.05 + top * (1 - fract(fall + i * 0.618034));
+    beam(alpha, [x, y, z], [x + lean, y + length, z], 0.016, col, ALWAYS);
+  }
+  if (!bolt) return;
+  const slot = Math.floor(time / 2.6), bx = x0 + w * hash(`bolt-x:${slot}`), bz = z0 + d * hash(`bolt-z:${slot}`);
+  const glow = c(mix(T.warn, WHITE, 0.7), 1, 1);
+  let from = [bx, top + 0.6, bz];
+  for (let k = 1; k <= 5; k++) {
+    const y = top + 0.6 - k * (top + 0.6) / 5, jitter = k === 5 ? 0 : (hash(`bolt:${slot}:${k}`) - 0.5) * 0.5;
+    const to = [bx + jitter, y, bz + jitter * 0.6];
+    beam(solid, from, to, 0.045, glow, ALWAYS);
+    from = to;
+  }
+}
 function engineSmoke({ alpha, c, T }, lot, phase, t0) {
   const t = phase % 1;
   if (t < 0.15 || t >= 0.75) return;
@@ -843,7 +873,8 @@ const EFFECTS = {
         bar(g, dx, dz + r * 0.15, dx + side * r, dz - r * 0.35, r * 0.31, 0.05, 0.05 + r * 0.2, paint, t0);
       }
     }
-    if (!p || p.weather === "clear") return;
+    // Town-wide rain already covers the local airport; tile previews and neighbouring islands keep this local shower.
+    if (!p || p.weather === "clear" || ctx.raining) return;
     const storm = p.weather === "storm";
     for (let i = 0; i < (storm ? 56 : 24); i++) {
       const dx = x + (i * 2.317 % 5.8) - 2.9, dz = z + (i * 0.53 % 1.8) - 0.9;

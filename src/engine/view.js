@@ -31,7 +31,7 @@ import { categorical, INK, readable, semanticColors, tones } from "./render/pale
 import { buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale } from "./render/mesh.js";
 import { SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { program, meshProgram } from "./render/webgl.js";
-import { releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
+import { releaseBoat, drawBoat, dependencyVoyage, drawRain, lightning } from "./render/buildings.js";
 import { terrainContext, tileResolver } from "./render/tiles.js";
 import { tileSample } from "./render/tile-sample.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
@@ -1200,8 +1200,9 @@ function view(container, input, options = {}, surface = {}) {
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     if (arrival && (still || islands?.overview || !active || !world.npc(arrival.id) || time - arrival.start >= 1.8)) arrival = null;
     const progress = arrival ? clamp((time - arrival.start - 0.4) / 1.4, 0, 1) : 0;
+    const sky = islands?.overview ? "clear" : world.weather, raining = sky === "rain" || sky === "storm";
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c: baseColor, stateColor, ...airportTraffic(world), arrival: progress,
-      sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
+      sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse, raining };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) {
       drawShipping(fx, islands.lanes, camera.k);
@@ -1211,7 +1212,7 @@ function view(container, input, options = {}, surface = {}) {
         const { viewer } = tile, dx = tile.x - tile.cx, dz = tile.z - tile.cz;
         const { tileFor } = tileSets.get(viewer.el);
         const neighbor = { ...fx, solid: placed(dynSolid, dx, dz), alpha: placed(dynAlpha, dx, dz),
-          ...airportTraffic(viewer.world), arrival: 0,
+          ...airportTraffic(viewer.world), arrival: 0, raining: false,
           sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x + dx, y, z + dz, s, t0) };
         for (const e of viewer.model.entities) {
           const lot = viewer.layout.lots.get(e.id);
@@ -1299,6 +1300,7 @@ function view(container, input, options = {}, surface = {}) {
       flat(dynSolid, lot.x - r, lot.z - r, lot.x - r + w, lot.z + r, y, col, ALWAYS);
       flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
     }
+    if (raining) drawRain(fx, extent(), sky, !still && sky === "storm" && lightning(time));
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     drawResidents(fx, world, model, true);
     if (islands?.overview) { beacon = null; return; }
@@ -1461,20 +1463,30 @@ function view(container, input, options = {}, surface = {}) {
   function renderDaylight() {
     const period = daylight.dataset.period;
     if (!period) return;
-    const name = message(`settings.lighting.${period}`);
+    const sky = daylight.dataset.weather, wet = sky === "rain" || sky === "storm";
+    const name = [message(`settings.lighting.${period}`), ...(wet ? [message(`weather.${sky}`)] : [])].join(" · ");
     const calendar = ledger ? renderTemplate(message("economy.calendar"), ledger) : "";
     daylight.title = calendar ? `${name}. ${calendar}` : name;
     daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"),
+      ...(wet ? [octicon(sky === "storm" ? "zap" : "cloud", "currentColor")] : []),
       h("span", { class: "ccity-daylight-name" }, name), ...(ledger ? [h("b", {}, `${ledger.day}/${ledger.days}`)] : []));
   }
   function updateLighting() {
     const phase = ((world.time + world.alpha * world.game.step) / DAY + 1e-9) % 1;
     const period = lighting === "solar" ? (phase >= 0.25 && phase < 0.75 ? "day" : "night") : lighting;
-    if (daylight.dataset.period !== period) {
+    const sky = world.weather ?? "clear";
+    if (daylight.dataset.period !== period || daylight.dataset.weather !== sky) {
       daylight.dataset.period = period;
+      daylight.dataset.weather = sky;
       renderDaylight();
     }
     return lighting === "solar" ? (1 + Math.cos(2 * Math.PI * phase)) / 2 : Number(period === "night");
+  }
+  // Clouds dim the town and light the lamps a little; a storm's lightning briefly clears the shade.
+  function overcast(time, still) {
+    const sky = islands?.overview ? "clear" : world.weather;
+    if (sky !== "rain" && sky !== "storm") return 0;
+    return sky === "storm" && !still && lightning(time) ? 0 : sky === "storm" ? 0.45 : 0.2;
   }
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
@@ -1491,7 +1503,7 @@ function view(container, input, options = {}, surface = {}) {
     const glow = buildDynamic(simTime, still);
     if (director && !islands?.overview && width > 1 && height > 1) filmStory(now);
     else if (following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
-    const night = updateLighting();
+    const night = Math.max(updateLighting(), overcast(simTime, still));
     const b = basis();
     if (gl && !gl.isContextLost()) {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -2285,7 +2297,7 @@ function view(container, input, options = {}, surface = {}) {
     const hours = n => `${numbers.format(n)} h`;
     if (airport) {
       add("health", `${p.health} · ${p.version.id}`);
-      add("weather", p.weather);
+      add("weather", message("airport.stress").replace("{weather}", message(`weather.${p.weather}`)).replace("{stress}", percent(p.stress)));
       add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
       add("backlog", numbers.format(p.telemetry.backlog));
       add("budget", p.budget == null ? "—" : percent(p.budget));
@@ -3778,6 +3790,8 @@ function view(container, input, options = {}, surface = {}) {
     },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
+    // Manual clocks draw on demand, so an operator's sky needs its own repaint.
+    setWeather(weather) { world.setWeather(weather); schedule(); return true; },
     /** Zen mode's story director and camera: the current shot and stories, and cinematography metrics of the footage. */
     director: director && {
       state: () => ({ shot: take, stories: director.stories() }),

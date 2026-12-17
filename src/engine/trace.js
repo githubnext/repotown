@@ -21,7 +21,7 @@ function sliceOptions(input = {}) {
 function capture(world, events) {
   return structuredClone({
     time: world.time, frame: world.frame, version: world.version, model: world.model, plan: world.plan,
-    npcs: world.npcs, events, errors: world.errors, production: world.production ?? null,
+    npcs: world.npcs, events, errors: world.errors, production: world.production ?? null, weather: world.weather ?? null,
   });
 }
 
@@ -154,6 +154,7 @@ export function createTraceReplay(recording, options = {}) {
     get npcs() { return current.npcs; },
     get errors() { return current.errors; },
     get production() { return current.production; },
+    get weather() { return current.weather ?? null; },
     get time() { return current.time; },
     get frame() { return current.frame; },
     get version() { return version; },

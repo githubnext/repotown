@@ -40,6 +40,8 @@ const world = RepoTown.createWorld({
 ```
 
 `RepoTown.defineProduction(production)` validates without starting work.
+`weather` pins the sky; see
+[what bad weather means for deployments](city.md#bad-weather-and-deployments).
 The returned policy can also be passed directly. `order` is both an
 eligibility list and a weekly cycle; omit it for sorted resident IDs.
 See the [model and parameter bounds](https://github.com/githubnext/repotown/blob/main/spec/production-model.md),

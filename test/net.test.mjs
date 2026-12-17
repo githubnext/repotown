@@ -325,6 +325,18 @@ test("queue rows and server dispatches reach replicas", async () => {
   } finally { close(); }
 });
 
+test("town weather travels on Watch without client simulation", async () => {
+  const { server, clients: [a], sync, close } = await setup({ game: { seed: 3 } });
+  try {
+    assert.equal(a.weather, server.world.weather);
+    assert.ok(!("setWeather" in a));
+    server.world.setWeather(server.world.weather === "storm" ? "rain" : "storm");
+    server.step();
+    await sync();
+    assert.equal(a.weather, server.world.weather);
+  } finally { close(); }
+});
+
 test("production travels on Watch independently of row revisions, without client simulation", async () => {
   const data = { people: [{ id: "m", avatar: "mona", script: "developer" }], deployments: [{ id: "site", status: "success" }] };
   const game = { seed: 3, production: { weather: "clear" } };
