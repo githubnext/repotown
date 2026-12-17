@@ -172,6 +172,7 @@
       "type": "object", "additionalProperties": false, "required": ["title", "columns"],
       "properties": {
         "title": { "$ref": "#/definitions/caption" }, "dock": { "enum": ["left", "right"] },
+        "when": { "type": "string", "pattern": "\\S", "maxLength": 512 },
         "columns": { "type": "array", "minItems": 1, "maxItems": 12, "items": {
           "type": "object", "additionalProperties": false, "required": ["id", "title"],
           "oneOf": [{ "required": ["label"] }, { "required": ["query"] }, { "required": ["workflow"] }], "dependencies": { "accept": ["label"] },

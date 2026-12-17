@@ -27,6 +27,9 @@ test("projects reject ambiguous columns and queries that cannot identify cards",
   assert.throws(() => check({ ...work, workflow: "execution" }), /exactly one/);
   assert.throws(() => check({ ...done, accept: done.query }), /requires label/);
   assert.throws(() => check({ ...work, accept: "SELECT id FROM pulls" }), /\.accept:.*unknown table/);
+  const shown = when => validate(manifest({ id: "board", point: "projects", view: { title: "Work", when, columns: [done] } }), new Set());
+  assert.ok(shown("SELECT id FROM agents WHERE NOT lab").projects[0].whenCompiled);
+  assert.throws(() => shown("SELECT COUNT(*) AS id FROM agents"), /view\.when:/);
   for (const query of ["DELETE FROM issues", "SELECT id FROM people", "SELECT COUNT(*) AS id FROM issues",
     "SELECT id FROM issues UNION SELECT closes AS id FROM pulls"]) {
     assert.throws(() => check({ ...done, query }), /columns\[0\]\.query:/);

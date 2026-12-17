@@ -9,6 +9,9 @@ import { validate } from "../src/engine/ui/manifest.js";
 import { validateDashboards } from "../src/server/dashboard-validation.mjs";
 import { normalize } from "../src/engine/model.js";
 import { createWorld, defineGame } from "../src/engine/world.js";
+import { createCityDatabase } from "../src/engine/minimap.js";
+import { projectColumns } from "../src/engine/ui/project.js";
+import { rows } from "../src/engine/query.js";
 
 const dashboard = () => ({
   apiVersion: "repotown.dev/v1alpha2",
@@ -71,7 +74,38 @@ test("workflow dashboards use completed jobs, runner minutes and actual charged 
   assert.deepEqual(execution.rows.map(row => row.value), [2 / 60, 2 / 60]);
   assert.deepEqual(credits.rows.map(row => row.value), charged);
   assert.deepEqual(stats.rows, [{ workflow: "a", samples: 2, mean: (charged[0] + charged[1]) / 2, low: Math.min(...charged), high: Math.max(...charged) }]);
-  assert.deepEqual(read("agent", "other", "agentic-history").map(result => result.rows), [[], [], [], []]);
+  assert.deepEqual(read("agent", "other", "agentic-history").map(result => result.rows), [[], [], [], [], []]);
+});
+
+test("the agentic workflows project and history track execution, delivery and adoption", () => {
+  const shipped = createWorld({ agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-issue", "create-pull-request"] } }] }, { economy: false });
+  assert.equal(shipped.dispatch("f"), true);
+  while (shipped.time < 12) shipped.step();
+  assert.deepEqual(shipped.model.entities.filter(e => e.kind === "issue" || e.kind === "pull").map(e => [e.kind, e.agentWorkflow]), [["issue", "f"], ["pull", "f"]]);
+
+  const world = createWorld({
+    agents: [{ id: "f", name: "Triage", engine: "copilot", status: "running" }, { id: "g", engine: "claude", status: "failure" },
+      { id: "lab", engine: "copilot", status: "running", lab: true }],
+    issues: [{ id: "i1", agentWorkflow: "f" }, { id: "i2", state: "closed", closeReason: "completed", agentWorkflow: "f" },
+      { id: "i3", state: "closed", closeReason: "not planned", agentWorkflow: "f" }, { id: "i4", state: "closed", agentWorkflow: "f" }, { id: "human" }],
+    pulls: [{ id: "p1", state: "merged", agentWorkflow: "f" }, { id: "p2", state: "closed", agentWorkflow: "g" }, { id: "p3", state: "draft", agentWorkflow: "g" }],
+  }, { economy: false });
+  const { projects, dashboards } = validate(workflowDashboards);
+  const [project] = projects, database = createCityDatabase({ model: () => world.model, people: () => [] });
+  const columns = projectColumns(project, world.model, () => database());
+  assert.deepEqual(Object.fromEntries(columns.map(column => [column.id, column.items.map(item => item.id)])), {
+    running: ["f"], failed: ["g"], delivered: ["i1", "p3"], adopted: ["i2", "p1"], declined: ["i3", "i4", "p2"],
+  });
+  assert.equal(rows(project.whenCompiled, database()).length, 2, "show the board while the town has agentic workflows");
+  const labOnly = createWorld({ agents: [{ id: "lab", engine: "copilot", lab: true }] });
+  assert.equal(rows(project.whenCompiled, createCityDatabase({ model: () => labOnly.model, people: () => [] })()).length, 0);
+
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "replaceExtension", extension: workflowDashboards.id, dashboards });
+  runtime.dispatch({ op: "worldState", simulation: "town", revision: 1, time: 0, entities: world.model.entities, people: [], npcs: [], workflowRuns: [] });
+  runtime.dispatch({ op: "selectDashboardItem", item: { id: "f", kind: "agent" } });
+  const adoption = runtime.dispatch({ op: "dashboardSnapshot", dashboard: `${workflowDashboards.id}:agentic-history` }).results.at(-1);
+  assert.deepEqual(adoption.rows, [{ agentWorkflow: "f", delivered: 5, pending: 1, adopted: 2, rate: 200 / 3 }]);
 });
 
 test("worker dashboard validation compiles TownSignal SQL targets", () => {

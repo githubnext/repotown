@@ -173,6 +173,16 @@ export function repairRows(input) {
   });
 }
 
+// gh-aw-adoption-v1 decisions for an agentic workflow's issue or pull request, read from GitHub state: a merged pull
+// request or an issue closed as completed is adopted; a closed pull request or an issue closed as not planned is
+// rejected; any other closed issue is unknown; open items await a decision.
+export function adoptionOf(e) {
+  if (!e.agentWorkflow) return null;
+  if (e.kind === "pull") return e.state === "merged" ? "adopted" : e.state === "closed" ? "rejected" : "pending";
+  if (e.state !== "closed") return "pending";
+  return e.closeReason === "completed" ? "adopted" : e.closeReason === "not planned" ? "rejected" : "unknown";
+}
+
 export function cityRows(model, npcs, attentionRules, reasons = null, production = null) {
   const runtime = new Map(npcs.map(n => [n.id, n]));
   const engineers = new Map(production?.engineers.map(e => [e.id, { ...e, onCall: e.id === production.owner }]));
@@ -194,8 +204,10 @@ export function cityRows(model, npcs, attentionRules, reasons = null, production
     const health = healthOf(e);
     const busy = e.state === "running" || e.state === "building" || e.state === "writing" || (e.kind === "pull" && e.checks === "running" && (e.state === "open" || e.state === "draft"));
     const attention = attentionFor(e, health);
+    const adoption = adoptionOf(e);
     return { ...e, title: e.label, tone: buildingTone(e) ?? "idle", busy, attention, health,
-      debtLevel: severity(e.debt), interestLevel: severity(e.interest) };
+      debtLevel: severity(e.debt), interestLevel: severity(e.interest),
+      ...(adoption && { adoption, agentWorkflowName: model.byId.get(e.agentWorkflow)?.label ?? e.agentWorkflow }) };
   });
   const people = model.people.map(p => {
     const n = runtime.get(p.id), busy = !!n?.busy, error = !!n?.error;

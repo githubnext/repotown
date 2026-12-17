@@ -170,6 +170,11 @@ function normalize(input, previous = null) {
     }
     return { number, repo: owner };
   };
+  // The agentic workflow whose create-issue or create-pull-request safe output opened this item.
+  const agentWorkflow = (o, where) => {
+    const id = text(o.agentWorkflow, `${where} agentWorkflow`, 120);
+    return id ? { agentWorkflow: id } : {};
+  };
   const add = item => {
     if (byId.has(item.id)) fail(item.id === HALL ? `id "${HALL}" is reserved for the default branch` : `duplicate id ${item.id}`);
     byId.set(item.id, item);
@@ -200,7 +205,7 @@ function normalize(input, previous = null) {
       ...(o.state === "closed" && o.closeReason != null ? { closeReason: oneOf(o.closeReason, CLOSE_REASONS, `${where} closeReason`) } : {}),
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`), ...commentMemory(o, where),
       related: o.related ?? [],
-      assignee: o.assignee == null ? "" : oneOf(o.assignee, [...AVATARS, ...ENGINES], `${where} assignee`), url: link(o.url, `${where} url`), ...github(o, where) });
+      assignee: o.assignee == null ? "" : oneOf(o.assignee, [...AVATARS, ...ENGINES], `${where} assignee`), url: link(o.url, `${where} url`), ...agentWorkflow(o, where), ...github(o, where) });
   });
   list("pulls").forEach((o, i) => {
     const id = idOf(o, `pulls[${i}]`), where = `pull ${id}`;
@@ -230,7 +235,7 @@ function normalize(input, previous = null) {
       requireCI: o.work?.requireCI ?? branch.requireCI,
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
-      author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...github(o, where) });
+      author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...agentWorkflow(o, where), ...github(o, where) });
   });
   list("runs").forEach((o, i) => {
     const id = idOf(o, `runs[${i}]`), where = `run ${id}`;

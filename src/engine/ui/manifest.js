@@ -17,6 +17,7 @@ import { expectedKeys } from "./expected-keys.js";
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
 export const MAX_BRANDS = 64;
+const PROJECT_TABLES = ["issues", "pulls", "agents", "entities"];
 const fields = new Set(schema.definitions.field.enum);
 const inspectorFields = new Set(schema.definitions.inspectorField.enum);
 export const isInspectorField = name => inspectorFields.has(name);
@@ -398,11 +399,16 @@ function validateManifest(input, picks) {
         }
         const field = column.query ? "query" : "accept";
         if (!column[field]) return column;
-        const tables = field === "accept" ? ["issues"] : ["issues", "pulls", "entities"];
+        const tables = field === "accept" ? ["issues"] : PROJECT_TABLES;
         try { return { ...column, compiled: compile(column[field], { tables, idsOnly: true }) }; }
         catch (error) { throw new TypeError(`${at}.${field}: ${error.message}`); }
       });
-      projects.push({ ...view, id: `${manifest.id}:${id}`, columns, labels });
+      let when = null;
+      if (view.when) {
+        try { when = compile(view.when, { tables: PROJECT_TABLES, idsOnly: true }); }
+        catch (error) { throw new TypeError(`${path}.view.when: ${error.message}`); }
+      }
+      projects.push({ ...view, id: `${manifest.id}:${id}`, columns, labels, ...(when && { whenCompiled: when }) });
       continue;
     }
     if (point === "city.tiles") {

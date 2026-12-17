@@ -385,6 +385,10 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       }
     }
     buttonDock.parentNode?.insertBefore(buttonDock, buttonDock.parentNode.querySelector(".ccity-minimap"));
+    if (kind === "project") {
+      const order = items.map(item => buttons.get(item.id)), current = [...buttonDock.querySelectorAll("[data-project]")];
+      if (order.some((button, i) => current[i] !== button)) buttonDock.append(...order);
+    }
     if (restorePending && kind === initialKind && ids.has(initialId)) openDock(initialId, true);
   }
   function updateDashboards() {
