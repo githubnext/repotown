@@ -72,8 +72,13 @@ test("presence pill opens the join dialog and tracks who joined", { skip: !chrom
     // The QR code decodes to the join URL where the browser ships a barcode detector.
     const decoded = await evaluate(async ({ BarcodeDetector, document }) => {
       if (typeof BarcodeDetector !== "function" || !(await BarcodeDetector.getSupportedFormats()).includes("qr_code")) return null;
-      const svg = document.querySelector(".crr-qr"), xml = new XMLSerializer().serializeToString(svg.cloneNode(true));
-      const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml.replace("<svg", '<svg width="400" height="400"').replace(/<rect /, '<rect fill="#fff" ').replace(/<path /, '<path fill="#000" '));
+      const svg = document.querySelector(".crr-qr").cloneNode(true);
+      svg.setAttribute("width", "400");
+      svg.setAttribute("height", "400");
+      svg.querySelector("rect").setAttribute("fill", "#fff");
+      svg.querySelector("path").setAttribute("fill", "#000");
+      const img = new Image();
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
       await img.decode();
       const c = Object.assign(document.createElement("canvas"), { width: 400, height: 400 }); c.getContext("2d").drawImage(img, 0, 0);
       return (await new BarcodeDetector({ formats: ["qr_code"] }).detect(c))[0]?.rawValue ?? "";

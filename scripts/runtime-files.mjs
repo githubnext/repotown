@@ -15,6 +15,7 @@ export const RUNTIME_FILES = [
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),
   "src/server/clover.contributes.json",
+  "src/server/hosted-login.html",
   ...readdirSync(join(ROOT, REFERENCES), { recursive: true, encoding: "utf8" })
     .filter(file => file.endsWith(".md")).map(file => `${REFERENCES}/${file.replaceAll("\\", "/")}`),
   `${SKILL}/SKILL.md`, `${SKILL}/LICENSE`,

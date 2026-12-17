@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { request } from "node:http";
+import { createServer as collectorServer } from "node:http2";
 import { test } from "node:test";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { AUTH_PREFIX, createHostedAuth } from "../src/hosted.mjs";
@@ -10,6 +12,11 @@ const env = { GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secre
 const origin = "https://town.example";
 const json = value => new Response(JSON.stringify(value), { headers: { "Content-Type": "application/json" } });
 const user = { id: 42, login: "octocat" };
+const grant = {
+  verification_uri: "https://github.com/login/device", user_code: "ABCD-EFGH",
+  device_code: "private-device-code", expires_in: 900, interval: 5,
+};
+const issued = { token_type: "bearer", access_token: "test-token", refresh_token: "private-refresh" };
 
 async function fixture(t, options = {}) {
   const calls = [], audit = [];
@@ -21,7 +28,7 @@ async function fixture(t, options = {}) {
     port: 0, env, ...options,
     hosted: { url: origin, host: "127.0.0.1", fetch: upstream, audit: entry => audit.push(entry), ...options.hosted },
   });
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => server.listening && new Promise(resolve => server.close(resolve)));
   const local = `http://127.0.0.1:${tcpAddress(server).port}`;
   const get = (path = "/", init = {}) => new Promise((resolve, reject) => {
     const body = init.body;
@@ -32,7 +39,7 @@ async function fixture(t, options = {}) {
       const chunks = [], headers = new Headers();
       for (let i = 0; i < res.rawHeaders.length; i += 2) headers.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
       res.on("data", chunk => chunks.push(chunk));
-      res.on("end", () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers })));
+      res.on("end", () => resolve(new Response(chunks.length ? Buffer.concat(chunks) : null, { status: res.statusCode, headers })));
       res.on("error", reject);
     });
     req.on("error", reject);
@@ -52,6 +59,207 @@ async function fixture(t, options = {}) {
   };
   return { server, get, begin, finish, login, calls, audit };
 }
+
+async function deviceFixture(t, responses, extraEnv = {}) {
+  let time = Date.now();
+  const calls = [];
+  const { get, server, audit } = await fixture(t, {
+    env: { GITHUB_CLIENT_ID: env.GITHUB_CLIENT_ID, REPOTOWN_ALLOWED_USER_IDS: "42", ...extraEnv },
+    hosted: { auth: "device", now: () => time, fetch: async (url, init) => {
+      calls.push({ url, ...init });
+      const result = responses.shift();
+      return json(typeof result === "function" ? await result() : result);
+    } },
+  });
+  const post = (action, headers = {}) => get(`${AUTH_PREFIX}${action}`, { method: "POST", headers: { Origin: origin, ...headers } });
+  const begin = async () => {
+    const response = await post("login");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    const cookie = response.headers.get("set-cookie");
+    return { body, cookie, headers: { Cookie: cookie.split(";")[0], "X-RepoTown-Tab": body.tab } };
+  };
+  return { server, get, post, begin, calls, audit, advance: ms => { time += ms; } };
+}
+
+test("device login is opt-in, origin and tab bound, and respects GitHub polling intervals", async t => {
+  assert.equal(parseCLI(["--hosted", "--hosted-url", origin, "--hosted-auth", "device"]).hosted.auth, "device");
+  assert.throws(() => parseCLI(["--hosted-auth", "device"]), /requires --hosted/);
+  assert.throws(() => parseCLI(["--hosted", "--hosted-url", origin, "--hosted-auth", "invalid"]), /web or device/);
+  const { get, post, begin, calls, audit, advance } = await deviceFixture(t, [
+    grant, { error: "authorization_pending" }, { error: "slow_down" }, issued, user,
+  ]);
+  assert.equal((await get(`${AUTH_PREFIX}callback?state=x&code=x`)).status, 404);
+  assert.equal((await get(`${AUTH_PREFIX}login`)).status, 405);
+  for (const action of ["login", "poll", "cancel"]) {
+    assert.equal((await get(`${AUTH_PREFIX}${action}`, { method: "POST" })).status, 403);
+    assert.equal((await post(action, { Origin: "https://other.example" })).status, 403);
+  }
+  assert.equal(calls.length, 0);
+  const { body, cookie, headers } = await begin();
+  assert.match(cookie, /^__Host-repotown-oauth=[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=900; Secure$/);
+  assert.match(body.tab, /^[\w-]{43}$/);
+  assert.deepEqual(body, { userCode: grant.user_code, tab: body.tab, interval: 5, expiresIn: 900 });
+  assert.equal(calls[0].url, "https://github.com/login/device/code");
+  assert.deepEqual(Object.fromEntries(calls[0].body), { client_id: env.GITHUB_CLIENT_ID });
+  assert.equal(calls[0].redirect, "error");
+  for (const wrong of [{ Cookie: headers.Cookie }, { "X-RepoTown-Tab": body.tab }])
+    assert.equal((await post("poll", wrong)).status, 400);
+  const wait = async seconds => {
+    const result = await post("poll", headers);
+    assert.equal(result.status, 202);
+    assert.equal(result.headers.get("retry-after"), String(seconds));
+  };
+  await wait(5);
+  assert.equal(calls.length, 1);
+  advance(5000);
+  await wait(5);
+  assert.deepEqual(Object.fromEntries(calls[1].body), {
+    client_id: env.GITHUB_CLIENT_ID, device_code: grant.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+  });
+  advance(5000);
+  await wait(10);
+  advance(9999);
+  await wait(1);
+  assert.equal(calls.length, 3);
+  advance(1);
+  const success = await post("poll", headers);
+  assert.equal(success.status, 204);
+  const session = success.headers.getSetCookie().find(value => value.startsWith("__Host-repotown-session=")).split(";")[0];
+  assert.equal(calls[4].url, "https://api.github.com/user");
+  assert.equal(calls[4].headers.Authorization, "Bearer test-token");
+  assert.deepEqual(await (await get(`${AUTH_PREFIX}session`, { headers: { Cookie: session } })).json(), { user });
+  assert.equal((await post("poll", headers)).status, 400);
+  assert.equal(calls.length, 5);
+  const successEvent = audit.find(entry => entry.event === "auth.success");
+  assert.equal(successEvent.userId, 42);
+  assert.equal(successEvent.auth, "device");
+  assert.ok(successEvent.attemptId);
+  assert.equal(successEvent.attemptId, audit.find(entry => entry.event === "device.started").attemptId);
+  for (const value of [body.tab, headers.Cookie, grant.device_code, grant.user_code, issued.access_token, issued.refresh_token, user.login])
+    assert.ok(!JSON.stringify(audit).includes(value));
+});
+
+test("device grants reject unsafe metadata, expire locally and terminate on errors or forbidden IDs", async t => {
+  for (const change of [{ verification_uri: "https://other.example/login/device" }, { user_code: "<script>" },
+    { interval: -1 }, { device_code: "" }, { expires_in: "900" }]) {
+    const { post } = await deviceFixture(t, [{ ...grant, ...change }]);
+    const result = await post("login");
+    assert.equal(result.status, 502);
+    assert.equal(result.headers.get("set-cookie"), null);
+  }
+  for (const { responses, status } of [
+    { responses: [{ error: "access_denied" }], status: 403 }, { responses: [{ error: "expired_token" }], status: 410 },
+    { responses: [{ error: "incorrect_device_code", error_description: "private-error" }], status: 502 },
+    { responses: [issued, { id: 99, login: user.login }], status: 403 }, { responses: [issued, { ...user, login: "<script>" }], status: 502 },
+  ]) {
+    const { begin, post, advance, audit } = await deviceFixture(t, [grant, ...responses]);
+    const { headers } = await begin();
+    advance(5000);
+    const result = await post("poll", headers);
+    assert.equal(result.status, status);
+    assert.doesNotMatch(`${await result.text()} ${JSON.stringify(audit)}`, /private-|test-token/);
+    assert.doesNotMatch(result.headers.get("set-cookie") ?? "", /repotown-session/);
+    assert.equal((await post("poll", headers)).status, 400);
+  }
+  const { begin, advance, post, calls } = await deviceFixture(t, [{ ...grant, expires_in: 3600 }]);
+  const { headers } = await begin();
+  advance(900000);
+  assert.equal((await post("poll", headers)).status, 410);
+  assert.equal(calls.length, 1);
+});
+
+test("a failed upstream response cancels its open body and records the denial", async t => {
+  let cancelled = false;
+  const { get, audit } = await fixture(t, { hosted: {
+    auth: "device",
+    fetch: async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 503 }),
+  } });
+  const response = await get(`${AUTH_PREFIX}login`, { method: "POST", headers: { Origin: origin } });
+  assert.equal(response.status, 502);
+  assert.ok(cancelled);
+  assert.equal(audit.at(-1).event, "request.denied");
+});
+
+test("device exchange is single-flight and cancellation wins over a pending enterprise identity lookup", async t => {
+  const github = "https://github.example";
+  const lookup = new EventEmitter();
+  const started = once(lookup, "started");
+  const { get, begin, advance, post, calls, audit } = await deviceFixture(t, [
+    { ...grant, verification_uri: `${github}/login/device` }, issued,
+    () => new Promise(resolve => { lookup.once("release", resolve); lookup.emit("started"); }),
+  ], { GITHUB_SERVER_URL: github, GITHUB_CLIENT_SECRET: env.GITHUB_CLIENT_SECRET });
+  assert.deepEqual(await (await get(`${AUTH_PREFIX}login.json`)).json(), { verification: `${github}/login/device` });
+  assert.doesNotMatch(await (await get("/")).text(), /github\.example/);
+  const { headers } = await begin();
+  advance(5000);
+  const pending = post("poll", headers);
+  await started;
+  assert.equal((await post("poll", headers)).status, 202);
+  assert.equal((await post("cancel", headers)).status, 204);
+  lookup.emit("release", user);
+  assert.equal((await pending).status, 410);
+  assert.equal((await post("poll", headers)).status, 400);
+  assert.deepEqual(calls.map(c => c.url), [`${github}/login/device/code`, `${github}/login/oauth/access_token`, `${github}/api/v3/user`]);
+  assert.equal(calls[1].body.has("client_secret"), false);
+  assert.ok(!audit.some(entry => entry.event === "auth.success"));
+});
+
+async function collectorFixture(t, status = "0") {
+  const collector = collectorServer();
+  const exports = new Map();
+  collector.on("stream", (stream, headers) => {
+    const data = [];
+    stream.on("data", chunk => data.push(chunk));
+    stream.on("end", () => {
+      exports.set(headers[":path"], Buffer.concat(data));
+      stream.respond({ ":status": 200, "content-type": "application/grpc" }, { waitForTrailers: true });
+      stream.on("wantTrailers", () => stream.sendTrailers({ "grpc-status": status, "grpc-message": "private-collector-message" }));
+      stream.end(Buffer.alloc(5));
+    });
+  });
+  await new Promise(resolve => collector.listen(0, "127.0.0.1", () => resolve()));
+  t.after(() => collector.close());
+  return { exports, endpoint: `http://127.0.0.1:${tcpAddress(collector).port}` };
+}
+
+test("hosted OTLP/gRPC exports bounded routes and correlated outcomes, not request or identity data", async t => {
+  for (const endpoint of ["http://remote.example:4317", "https://user:pass@host", "https://host/path", "https://host/?key=value"])
+    await assert.rejects(fixture(t, { env: { ...env, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint } }), /OTEL_EXPORTER_OTLP_ENDPOINT/);
+  const { exports, endpoint } = await collectorFixture(t);
+  const { server, begin, get, advance, post, audit } = await deviceFixture(t, [grant, issued, user], {
+    OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+  });
+  await get("/private-path?code=private-query", { headers: { Authorization: "Bearer private-header" } });
+  const { headers, body } = await begin();
+  advance(5000);
+  assert.equal((await post("poll", headers)).status, 204);
+  await new Promise(resolve => server.close(resolve));
+  const { traceId, attemptId } = audit.find(entry => entry.event === "auth.success");
+  assert.match(traceId, /^[a-f0-9]{32}$/);
+  for (const [signal, service] of [["trace", "Trace"], ["metrics", "Metrics"]]) {
+    const wire = exports.get(`/opentelemetry.proto.collector.${signal}.v1.${service}Service/Export`);
+    assert.equal(wire.readUInt32BE(1), wire.length - 5);
+    assert.ok(wire.includes("repotown-hosted") && wire.includes("auth.success") && wire.includes(`${AUTH_PREFIX}poll`));
+    if (signal === "trace") assert.ok(wire.includes(Buffer.from(traceId, "hex")));
+    else assert.ok(wire.includes("http.server.request.duration") && wire.includes("repotown.auth.events"));
+    for (const secret of ["private-", "repotown-oauth", headers.Cookie, body.tab, grant.user_code, issued.access_token, user.login, attemptId])
+      assert.ok(!wire.includes(secret));
+  }
+});
+
+test("gRPC failures are reported without exposing collector messages or changing admission", async t => {
+  const { endpoint } = await collectorFixture(t, "7");
+  const errors = [];
+  t.mock.method(console, "error", line => errors.push(line));
+  const { server, get, login } = await fixture(t, { env: { ...env, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint } });
+  assert.equal((await get("/")).status, 401);
+  const cookie = await login();
+  assert.equal((await get("/", { headers: { Cookie: cookie } })).status, 200);
+  await new Promise(resolve => server.close(resolve));
+  assert.equal(errors.filter(line => line.includes("telemetry.export_failed")).length, 2);
+  assert.doesNotMatch(errors.join("\n"), /private-collector-message|test-secret|test-token/);
+});
 
 test("hosted mode is explicit, fails closed and never exposes local capabilities", async () => {
   assert.deepEqual(parseCLI(["--hosted", "--hosted-url", origin]), {
@@ -75,7 +283,7 @@ test("hosted mode is explicit, fails closed and never exposes local capabilities
 
 test("hosted content is protected, secure headers cover failures, and Host cannot be forwarded/spoofed", async t => {
   const { get } = await fixture(t);
-  for (const path of ["/", "/engine/city.js", "/play.js", "/examples/history.json", "/.repotown/city/api/state", "/.repotown/room/api/state"]) {
+  for (const path of ["/", "/preview.json", "/engine/city.js", "/play.js", "/examples/history.json", "/.repotown/city/api/state", "/.repotown/room/api/state"]) {
     const response = await get(path);
     assert.equal(response.status, 401, path);
     assert.match(await response.text(), /Sign in with GitHub/);
@@ -89,6 +297,8 @@ test("hosted content is protected, secure headers cover failures, and Host canno
     assert.match(csp, /frame-ancestors 'none'/);
   }
   assert.equal((await get("/", { headers: { Host: "attacker.example", "X-Forwarded-Host": "town.example" } })).status, 403);
+  assert.deepEqual(await (await get(`${AUTH_PREFIX}login.json`)).json(), { verification: null });
+  assert.equal((await get(`${AUTH_PREFIX}device-login.js`)).status, 404);
   assert.equal((await get("/", { headers: { "X-Forwarded-Host": "attacker.example" } })).status, 401);
   const session = await get(`${AUTH_PREFIX}session`);
   assert.equal(session.status, 401);
@@ -130,7 +340,9 @@ test("GitHub App OAuth uses browser-bound one-time state and PKCE, rotates sessi
   const response = await get("/", { headers });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /Signed in as @octocat/);
+  assert.doesNotMatch(html, /octocat/);
+  const settings = await (await get("/preview.json", { headers })).json();
+  assert.deepEqual(settings, { meta: { "repotown-hosted": "true" }, login: "octocat", room: false });
   assert.doesNotMatch(html, /test-token|test-secret|test-code/);
   assert.equal((await get("/engine/city.js", { headers })).status, 200);
   assert.deepEqual(await (await get(`${AUTH_PREFIX}session`, { headers })).json(), { user });

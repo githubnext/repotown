@@ -103,7 +103,8 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.throws(() => parseCLI(["--hosted", "--copilot-sdk"]), /loopback/);
   const off = await startPreview({ port: 0 });
   t.after(() => off.server.close());
-  assert.doesNotMatch(await (await fetch(off.url)).text(), /repotown-clover/);
+  const settings = async (base, headers = {}) => (await fetch(new URL("preview.json", base), { headers })).text();
+  assert.doesNotMatch(await settings(off.url), /repotown-clover/);
   assert.equal((await fetch(`${off.url}.repotown/clover`)).status, 404);
   let sessions = 0;
   const { server, url, multiplayer, play } = await startPreview({
@@ -129,8 +130,11 @@ test("Clover is opt-in, loopback-only and keeps conversations separate", async t
   assert.doesNotMatch(multiplayer.join, /clover=/);
   const html = await (await fetch(url)).text();
   assert.ok(!html.includes(key) && !html.includes("octo/demo"));
-  assert.doesNotMatch(await (await fetch(url, { headers: { forwarded: "for=192.0.2.1" } })).text(), /repotown-clover/);
-  assert.doesNotMatch(await (await fetch(multiplayer.join)).text(), /repotown-clover/);
+  const config = await settings(url);
+  assert.equal(JSON.parse(config).meta["repotown-clover"], "");
+  assert.ok(!config.includes(key) && !config.includes("octo/demo"));
+  assert.doesNotMatch(await settings(url, { forwarded: "for=192.0.2.1" }), /repotown-clover/);
+  assert.doesNotMatch(await settings(multiplayer.join), /repotown-clover/);
   assert.equal((await fetch(new URL("/.repotown/clover", multiplayer.join))).status, 404);
   const endpoint = `${url}.repotown/clover`, authorization = `Bearer ${key}`;
   assert.equal((await fetch(endpoint)).status, 401);

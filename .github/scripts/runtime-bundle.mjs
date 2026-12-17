@@ -11,7 +11,7 @@ export { RUNTIME_FILES };
 export const MANIFEST = "manifest.json";
 const PLUGIN_FILES = [
   "plugin.json", ".github/plugin/marketplace.json",
-  ...["extension.json", "extension.mjs", "bridge.mjs", "clover.mjs", "repotown.png"]
+  ...["extension.json", "extension.mjs", "bridge.mjs", "clover.mjs", "repotown.png", "test.html", "iframe.html"]
     .map(name => `com.github.copilot/extensions/repotown/${name}`),
 ].map(path => [path, fileURLToPath(new URL(`../../${path}`, import.meta.url))]);
 

@@ -290,6 +290,9 @@ When changing the public `contributes` contract, update the
 - Keep zero runtime dependencies: use browser APIs and Node built-ins.
   Use native ES modules with relative `.js` imports. Keep game logic
   independent of the page and simulation steps deterministic.
+- Keep fixed page structure in static HTML. Build dynamic HTML and SVG
+  with DOM operations (`createElement`, `createElementNS`, `append`,
+  `textContent`), not markup strings. Pass server settings as data.
 - Treat repository data, history, URLs and room frames as untrusted data.
   Select built-in games and NPC scripts by id. Load fixture games only
   in tests (see `test/fixtures/game.js`). Do not evaluate code, use string

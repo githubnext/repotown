@@ -93,7 +93,8 @@ test("the released game runs from its archive, matching sources and the manifest
   for (const path of ["SKILL.md", ...designReferences]) {
     assert.ok(expected.includes(`skills/repotown/${path}`), path);
   }
-  for (const path of ["public/index.html", "public/play.js", "public/engine/city.js", "public/engine/room.js",
+  for (const path of ["public/index.html", "public/preview.json", "public/play.js", "public/engine/city.js", "public/engine/room.js",
+    "src/server/hosted-login.html", "src/server/hosted-login.js", "src/server/device-login.js",
     "public/engine/assets/avatars/mona.jpg", "public/engine/assets/avatars/ducky.jpg", "public/engine/assets/avatars/clover.jpg", "LICENSE"]) {
     assert.ok(expected.includes(path), path);
   }
@@ -173,7 +174,9 @@ test("the packaged Copilot plugin opens its stamped game without a checkout or b
       const [canvas] = canvases.definitions;
       const { url } = await canvas.open({ instanceId: "packaged" });
       const page = await fetch(url);
-      if (!page.ok || !(await page.text()).includes("repotown-copilot-canvas")) throw new Error("Canvas failed to open");
+      const settings = await fetch(new URL("preview.json", url));
+      if (!page.ok || !settings.ok || !Object.hasOwn((await settings.json()).meta, "repotown-copilot-canvas"))
+        throw new Error("Canvas failed to open");
       const plain = await canvas.open({ instanceId: "plain", input: { testPage: true } });
       const html = await fetch(plain.url);
       if (!html.ok || (await html.text()).includes("<script")) throw new Error("Expected a static test page");
