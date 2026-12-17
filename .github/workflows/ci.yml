@@ -50,6 +50,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - name: Run test shard
         run: |
