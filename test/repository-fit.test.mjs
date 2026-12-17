@@ -84,6 +84,38 @@ test("queue misses and missing simulated cohorts cannot hide behind matched resp
   assert.equal(scorePanel(target, [sample(10, null)], tolerance).global, 20);
 });
 
+test("staffing counts distinct first responders across actions and skips counts with missing attribution", () => {
+  const responses = [
+    { action: "code", event: { at: 1, actor: 0 } },
+    { action: "review", event: { at: 2, actor: 0 } },
+    { action: "review", event: { at: 3, actor: 0 } },
+    { action: "review", event: { at: 4, actor: null, actorKind: "bot" } },
+    { action: "review", event: { at: 170, actor: null } },
+    { action: "code", event: { at: 171, actor: 0 } },
+  ];
+  const { cells } = measures({ responses, items: [], merges: [], queue: {} }, 192, ["code", "review"], () => "mixed", false);
+  assert.equal(cells["staffing.active.1"], 1);
+  assert.equal(cells["staffing.review.mixed.1"], 1);
+  assert.equal(cells["staffing.code.mixed.2"], 1);
+  assert.ok(!Object.hasOwn(cells, "staffing.active.2"));
+  assert.ok(!Object.hasOwn(cells, "staffing.review.mixed.2"));
+  assert.equal(cells["flow.review.2"], 1);
+});
+
+test("development can replace the profile roster with a smaller, differently balanced roster", async t => {
+  const root = temporary(t), data = fixture();
+  for (const e of data.events) if (e.verb === "review" && e.at >= data.development) e.actor = "private-reviewer-0";
+  const result = await fitRepository(data, { ...options, budget: 1, steps: 0, rounds: 2,
+    tolerances: { staffing: .5, queue: 100, response: 100, participation: 100, flow: 100 } }, root);
+  const { profile, assignments, development, holdout } = result;
+  assert.deepEqual(profile.slots, ["author", "author", "reviewer", "reviewer"]);
+  assert.deepEqual(assignments.map(a => a.persona), ["author", "reviewer", "reviewer"]);
+  assert.ok(development.trials.some(t => t.method === "roster" && t.accepted));
+  assert.ok(development.best.families.staffing < development.trials[0].families.staffing);
+  assert.deepEqual(development.best.slots, assignments.map(a => a.persona));
+  assert.equal(holdout.target.cells["staffing.review.reviewer.1"], 1);
+});
+
 test("Copilot splits a review-only cohort before fitting, with private assignment and separate timing", async t => {
   const root = temporary(t), data = fixture();
   data.streams = data.streams.filter(v => v !== "issue");
@@ -135,11 +167,11 @@ test("catalog replacements validate the whole board and cannot rewrite the objec
       { id: "open", point: "simulation.queries", query: { kind: "pull", state: "open", checks: "success" } },
       { id: "review", point: "simulation.rules", rule: { action: { id: "review", targets: "open" }, priority: 5, cooldownMinutes: 0 } },
     ] } };
-  const next = replaceBundle(arm, change, prompt, roster);
+  const next = replaceBundle(arm, change, prompt);
   assert.equal(next.bindings.author[1].id, change.generate.id);
-  assert.throws(() => replaceBundle(arm, { ...change, select: ["missing"] }, prompt, roster), /Unknown selected/);
+  assert.throws(() => replaceBundle(arm, { ...change, select: ["missing"] }, prompt), /Unknown selected/);
   Object.assign(change.generate.contributes[1].rule, { fit: { horizons: [1] } });
-  assert.throws(() => replaceBundle(arm, change, prompt, roster), /not supported/);
+  assert.throws(() => replaceBundle(arm, change, prompt), /not supported/);
   assert.equal(arm.bindings.author[1].id, "town.review");
 });
 
@@ -256,6 +288,7 @@ test("the read-only dashboard follows a numerical-only CLI fit without exposing 
   assert.equal(view.phase, "Complete");
   assert.equal(view.stop, "plateau");
   assert.equal(view.evaluation.finalist, result.holdout.evaluation.finalist.score.global);
+  assert.deepEqual(view.best.slots, result.assignments.map(a => a.persona));
   assert.deepEqual(view.proposals, []);
   assert.doesNotMatch(JSON.stringify(view), /private-|weights/);
   assert.equal((await fetch(new URL("profiles.json", url))).status, 404);

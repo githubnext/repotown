@@ -219,6 +219,7 @@ function allocateRoster(profiles, limit, rules) {
   const slots = shares.flatMap(s => Array(Math.floor(s.quota)).fill(s.persona));
   shares.sort((a, b) => b.quota % 1 - a.quota % 1);
   for (const s of shares) if (slots.length < population) slots.push(s.persona);
+  slots.sort((a, b) => labels.indexOf(a) - labels.indexOf(b));
   const actors = new Map();
   for (const [actor, { persona }] of profiles) {
     const slot = slots.findIndex((p, i) => p === persona && !actors.has(i));
@@ -275,17 +276,26 @@ export function measures(observed, hours, actions, classify, individual, labels 
   const { items, responses, merges, queue } = observed;
   const cells = { ...queue }, support = {};
   if (!actions.includes("code")) for (const id of Object.keys(cells)) if (id.startsWith("queue.issues.")) delete cells[id];
-  const weekly = (key, times) => {
-    for (let i = 0; i * week < hours; i++)
-      cells[`flow.${key}.${i + 1}`] = times.filter(t => t >= i * week && t < (i + 1) * week).length;
-  };
-  weekly("merge", merges);
+  for (let i = 0; i * week < hours; i++) {
+    const inWeek = t => t >= i * week && t < (i + 1) * week;
+    cells[`flow.merge.${i + 1}`] = merges.filter(inWeek).length;
+    const active = responses.filter(r => r.event.actorKind !== "bot" && inWeek(r.event.at));
+    if (active.every(r => r.event.actor != null))
+      cells[`staffing.active.${i + 1}`] = new Set(active.map(r => r.event.actor)).size;
+    for (const action of actions) {
+      const completed = responses.filter(r => r.action === action && inWeek(r.event.at));
+      cells[`flow.${action}.${i + 1}`] = completed.length;
+      const people = active.filter(r => r.action === action).map(r => r.event.actor);
+      if (people.every(id => id != null)) for (const persona of labels)
+        cells[`staffing.${action}.${persona}.${i + 1}`] = new Set(people.filter(id => classify(id) === persona)).size;
+    }
+  }
   for (const action of actions) {
     const all = items.filter(i => i.at >= 0 && i.verb === (action === "code" ? "issue" : "pull"));
     const cohort = all.filter(i => i.at + 48 <= hours);
     const completed = responses.filter(r => r.action === action);
     const people = completed.filter(r => r.event.actorKind !== "bot").map(r => r.event.actor);
-    const known = people.filter(id => id !== null);
+    const known = people.filter(id => id != null);
     support[action] = { count: cohort.length, censored: all.length - cohort.length, responses: people.length,
       attributed: known.length, contributors: new Set(known).size };
     for (const h of deadlines) cells[`response.${action}.${h}`] = cohort.length ?
@@ -296,7 +306,6 @@ export function measures(observed, hours, actions, classify, individual, labels 
     if (individual) {
       cells[`participation.${action}.busiest`] = known.length ? 100 * Math.max(...Object.values(counts(known))) / known.length : null;
     }
-    weekly(action, completed.map(r => r.event.at));
   }
   return { cells, support };
 }

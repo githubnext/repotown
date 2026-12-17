@@ -7,11 +7,11 @@ import { publish } from "./files.mjs";
 import { revision } from "./registry.mjs";
 import { normalizeHistory, personaInputs, profileRoster, splitPersona } from "./repository-history.mjs";
 import { pairedGaps, panel, runTown, scorePanel } from "./repository-panel.mjs";
-import { optimizeBooks, priorFor, proposalInput, replaceBundle, starters } from "./repository-books.mjs";
+import { optimizeBooks, priorFor, proposalInput, replaceBundle, rosterCandidates, starters } from "./repository-books.mjs";
 
-const defaults = { seedPrefix: "repository", population: 10, rounds: 8, proposals: 2, budget: 16, steps: 3,
+const defaults = { seedPrefix: "repository", population: 10, rounds: 8, proposals: 2, budget: 16, rosterBudget: 8, steps: 3,
   developmentSeeds: 8, holdoutSeeds: 24, minimum: 1, disclosure: 5, model: null, simulation: {}, ci: false,
-  tolerances: { response: 5, participation: 10, flow: 4, queue: 4 } };
+  tolerances: { response: 5, participation: 10, staffing: 1, flow: 4, queue: 4 } };
 
 function design(options) {
   fields(options, Object.keys(defaults), "repository fit");
@@ -19,7 +19,7 @@ function design(options) {
   fields(c.tolerances, Object.keys(defaults.tolerances), "tolerances");
   c.tolerances = { ...defaults.tolerances, ...c.tolerances };
   fields(c.simulation, ["requiredReviewers", "weeklyCoins", "buildMinutes", "flakePercent", "meetings"], "simulation");
-  for (const [name, limit] of Object.entries({ population: 64, rounds: 100, proposals: 8, budget: 4096,
+  for (const [name, limit] of Object.entries({ population: 64, rounds: 100, proposals: 8, budget: 4096, rosterBudget: 144,
     steps: 100, developmentSeeds: 256, holdoutSeeds: 256, minimum: 100000, disclosure: 100000 }))
     whole(c[name], name === "steps" ? 0 : name.endsWith("Seeds") || name === "disclosure" ? 2 : 1, limit, name);
   if (typeof c.ci !== "boolean" || !Object.values(c.tolerances).every(n => Number.isFinite(n) && n > 0) ||
@@ -47,7 +47,7 @@ function dominates(a, b) {
 }
 
 const read = path => JSON.parse(readFileSync(path, "utf8"));
-const summary = ({ score, id }) => ({ id, global: score.global, worst: score.worst, families: score.families });
+const summary = ({ score, id, arm }) => ({ id, global: score.global, worst: score.worst, families: score.families, slots: arm.slots });
 
 export function repositoryInputFailed(root) {
   mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -194,7 +194,7 @@ export async function fitRepository(input, options, root, { propose = null, repl
       if (progress.recent.length > 200) progress.recent.shift();
       Object.assign(progress, { round, current: row, best: { ...summary(incumbent), score: incumbent.score,
         bindings: incumbent.arm.bindings, timings: incumbent.arm.timings, examples: incumbent.arm.models?.examples ?? 0 } });
-      update(method === "stock" ? "Baseline" : method === "grid" ? "Tuning playbooks" : "Tuning selectors");
+      update({ stock: "Baseline", grid: "Tuning playbooks", spsa: "Tuning selectors", roster: "Fitting roster" }[method]);
       return result.score;
     }
 
@@ -227,12 +227,16 @@ export async function fitRepository(input, options, root, { propose = null, repl
           const request = { provider: "copilot", model: config.model, version: 2, kind: "playbooks", input: prompt, proposal: i + 1 };
           update("Selecting playbooks", { round });
           await attempt(cacheRoot, round, base.id, request, change => {
-            const structure = replaceBundle(base.structure, change, prompt, roster);
+            const structure = replaceBundle(base.structure, change, prompt);
             structures.set(digest(structure), structure);
             return change.generate ? "Generated" : "Selected";
           });
         }
         for (const structure of structures.values()) search(structure);
+        const beforeRoster = incumbent;
+        for (const next of rosterCandidates(beforeRoster, roster, config))
+          trial(next.structure, next.arm, next.settings, "roster");
+        if (incumbent !== beforeRoster) search(incumbent.structure);
         trajectory.push({ round, trials: progress.trials, ...summary(incumbent) });
         if (incumbent.score.converged) { stop = "converged"; break; }
         if (marker - incumbent.score.global >= .02) { marker = incumbent.score.global; stale = 0; }
@@ -263,7 +267,7 @@ export async function fitRepository(input, options, root, { propose = null, repl
     const report = { id, contract, exploratory: true, profile, duplicates: history.duplicates, actions,
       development: { id: developmentId, target, coverage, trials, proposals, trajectory, frontier: frontier.map(t => t.id), stop, best: summary(incumbent) },
       holdout: { target: holdout.target, coverage: holdout.coverage, evaluation }, drift,
-      playbooks: finalist.playbooks, timings: finalist.timings ?? {}, assignments: roster.slots.map((persona, i) => ({
+      playbooks: finalist.playbooks, timings: finalist.timings ?? {}, assignments: finalist.slots.map((persona, i) => ({
         id: `slot-${i}`, persona, playbooks: finalist.bindings[persona] })), models: finalist.models ?? null };
     if (replay) {
       if (digest(report) !== digest(read(file("report")))) throw new Error("Repository fit replay diverged");

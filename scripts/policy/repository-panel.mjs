@@ -16,11 +16,17 @@ export function panel(history, start, end, roster, config) {
 // Input keys are local synthetic IDs. No observed response or closing time is
 // in the arrival tape. The town clock starts at 09:00 on the first day.
 function townFor(seed, i, panel, roster, arm, config) {
-  const npcs = roster.slots.map((group, slot) => ({ id: `slot-${slot}`, playbooks: arm.bindings[group] }));
+  const npcs = arm.slots.map((group, slot) => ({ id: `slot-${slot}`, playbooks: arm.bindings[group] }));
   const town = { npcs, developers: Object.fromEntries(npcs.map(n => [n.id, {}])) };
   const input = scenario(seed, "standard", npcs.length, i, { town, meetings: false });
   const { meta, data, game } = input;
-  const owners = new Map([...roster.actors].map(([slot, actor]) => [actor, meta.people[slot]]));
+  const byGroup = new Map(roster.labels.map(group => [group, []]));
+  roster.slots.forEach((group, slot) => byGroup.get(group).push(roster.actors.get(slot)));
+  const owners = new Map();
+  arm.slots.forEach((group, slot) => {
+    const actor = byGroup.get(group).shift();
+    if (actor !== undefined) owners.set(actor, meta.people[slot]);
+  });
   Object.assign(data, { issues: [], pulls: [], runs: config.ci ? data.runs : [] });
   game.simulation = { ...game.simulation, ...config.simulation };
   const batches = new Map();
@@ -45,7 +51,7 @@ export function runTown(phase, i, panel, roster, arm, config) {
   const { run, events, violations } = simulate(input, {
     playbooks: arm.playbooks, horizons: [panel.hours],
     ...(arm.models && { townSelector: arm.models.town,
-      npcSelectors: roster.slots.map(group => ({ model: arm.models.local[group] })) }),
+      npcSelectors: arm.slots.map(group => ({ model: arm.models.local[group] })) }),
     onPull: e => built.set(e.issue, e.id),
     observe(world, hour) {
       if (phase === "train" || hour % 24 !== 1) return;
@@ -84,7 +90,7 @@ export function runTown(phase, i, panel, roster, arm, config) {
     }
   }
   const observed = observations(rows.sort((a, b) => a.at - b.at), panel.hours);
-  return { seed, diagnostics, ...measures(observed, panel.hours, panel.actions, slot => roster.slots[slot], panel.individual, roster.labels) };
+  return { seed, diagnostics, ...measures(observed, panel.hours, panel.actions, slot => arm.slots[slot], panel.individual, roster.labels) };
 }
 
 export function scorePanel(target, samples, tolerances) {

@@ -1392,14 +1392,16 @@ function studyPage() {
     $("repo-message").className = failed || s.stop && s.stop !== "converged" ? "miss" : "";
     write("repo-message", failed ? "Fit stopped" : s.stop ? `${reason[s.stop]} · Round ${s.round} of ${s.rounds}` : `Round ${s.round} of ${s.rounds}`);
     $("repo-facts").replaceChildren(pill(`${s.trials} trials`), pill(`${s.towns} towns`),
-      pill(`${s.profile.slots.length} NPCs`), pill(`${s.best.examples} training choices`));
+      pill(`${s.best.slots.length} NPCs`), pill(`${s.best.examples} training choices`));
     if (s.reused) $("repo-facts").append(pill(`${s.reused} cached`));
     write("repo-best", `${fmt(score.global, 2)}×`);
     write("repo-current", `${fmt(s.current.global, 2)}×`);
-    write("repo-method", { stock: "Original playbooks", grid: "Playbook settings", spsa: "Neural weights" }[s.current.method]);
-    const [family, action, part] = worst.split(".");
-    const what = { code: "Coding", review: "Review", merge: "Merges", issues: "Open issues", waiting: "Unreviewed PRs", stale: "Waiting over 48h" }[action];
-    const suffix = family === "queue" ? `day ${part}` : family === "flow" ? `week ${part}` : family === "response" ? `before ${part}h` : `${part} share`;
+    write("repo-method", { stock: "Original playbooks", grid: "Playbook settings", spsa: "Neural weights", roster: "Roster changes" }[s.current.method]);
+    const [family, action, part, week] = worst.split(".");
+    const what = { code: "Coding", review: "Review", merge: "Merges", issues: "Open issues", waiting: "Unreviewed PRs",
+      stale: "Waiting over 48h", active: "Active contributors" }[action];
+    const suffix = family === "staffing" ? (week ? `${part} contributors · week ${week}` : `week ${part}`) :
+      family === "queue" ? `day ${part}` : family === "flow" ? `week ${part}` : family === "response" ? `before ${part}h` : `${part} share`;
     const unit = ["participation", "response"].includes(family) ? "%" : "";
     write("repo-worst", `${what} · ${suffix}`);
     write("repo-gap", `Observed ${fmt(s.target.cells[worst])}${unit} · ` +
@@ -1447,7 +1449,7 @@ function studyPage() {
         `No persona split proposed. ${supported} supported profiles overall. A split needs at least ${minimumGroup} in one group and two on each side.`));
     }
     table("repo-bindings", ["Persona", "Slots", "Book · priority"], Object.keys(s.best.bindings).map(group =>
-      [group, s.profile.slots.filter(g => g === group).length, s.best.bindings[group].map(b => {
+      [group, s.best.slots.filter(g => g === group).length, s.best.bindings[group].map(b => {
         const timing = s.best.timings?.[b.id];
         const label = timing && !b.id.startsWith("persona.") ? `${b.id} (${timing})` : b.id;
         return `${label} · ${b.priority ?? "base"}`;

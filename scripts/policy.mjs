@@ -170,8 +170,11 @@ export async function cli(args) {
     const report = await fitRepository(input, config, root, { replay: values.replay });
     if (!values.human) return report;
     const { development, holdout } = report;
+    const personas = new Map();
+    for (const { persona } of report.assignments) personas.set(persona, (personas.get(persona) ?? 0) + 1);
     return [`Development: ${development.stop} after ${development.trials.length} trials`,
       `Worst gap: ${development.best.worst} (${development.best.global.toFixed(2)} times tolerance)`,
+      `Fitted roster: ${report.assignments.length} NPCs (${[...personas].map(([persona, count]) => `${count} ${persona}`).join(", ")})`,
       ...development.proposals.map(({ round, request, status, text }) => {
         const reply = status.startsWith("Rejected:") ? JSON.stringify(text) : JSON.stringify(JSON.parse(text));
         const stage = request.kind === "personas" ? "Profile" : `Round ${round}`;
