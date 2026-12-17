@@ -3581,6 +3581,8 @@ function view(container, input, options = {}, surface = {}) {
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     projectHost: {
       model: () => model, database: () => database(hud.attentionRules), sync, icon: pickIcon, octicon,
+      running: item => observed || !world.workflowStatus ? item.state === "running" : world.workflowStatus(item.id).running,
+      adoption: id => ledger?.factories[id]?.adoption,
       inspect: id => openDialog(select(id, true)),
       canEdit: () => editingIssues && localActions(),
       editLabels(id, labels) {
@@ -3749,6 +3751,7 @@ function view(container, input, options = {}, surface = {}) {
     .map(type => world.on(type, event => {
       if (destroyed) return;
       refreshEconomy();
+      if (type === "workflow:delivered" || type === "economy:value") dashboardView.refreshProject();
       const affected = id => id && (id === event.id || id === event.agent || id === event.target || type === "economy:month" || id === HALL);
       if (tooltipTarget && affected(tooltipItem)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
       if (details.open && affected(inspected)) refreshDetails?.();

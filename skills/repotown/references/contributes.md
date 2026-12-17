@@ -259,7 +259,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
 | Show worker-computed analytics | `dashboards` | TownSignal JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
-| Triage issues or track PRs in a docked board | `projects` | [Project board](#project-boards) `view` with label and SQL columns |
+| Triage issues or track PRs and agentic workflows | `projects` | [Project board](#project-boards) `view` with label, SQL and workflow columns |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `value`, optional `label` and `visible` bindings to `eventText` and `eventTime`; see [Ticker widgets](city.md#ui-extensions) |
@@ -293,7 +293,7 @@ payload. Combine entries only when the player needs both behaviors.
 
 ### Project boards
 
-Use `projects` to show one compact row per issue or pull request. For
+Use `projects` to show compact rows for issues, pull requests or agentic workflows. For
 example, add this entry to `contributes`:
 
 ```json
@@ -319,7 +319,15 @@ press Escape inside to close. Select a row to open the town item.
 
 - **Query columns** follow the current repository without making edits.
   Use RepoTown SQL `SELECT id` from `issues`, `pulls`, `agents` or `entities`.
-  Only issues, PRs and agentic workflows appear. The first matching query wins, even over a label.
+  Issues, PRs and agentic workflows can appear. The first matching query wins, even over a label.
+- **Workflow columns** are read-only and independent. Open **AWs** in Creative
+  (`?creative&project=creative:aws`) to see all three. `"workflow": "execution"`
+  lists workflows running now, not queued runs or Copilot sessions.
+  `"workflow": "adoption"` ranks workflows by the percentage of decided outputs
+  adopted by people or by rule. `"workflow": "delivery"` ranks them by safe
+  outputs applied at their destination. The latter two use the simulation
+  economy and omit workflows without decisions or deliveries, respectively.
+  An AW can appear in all three columns while running again.
 - **Label columns** show remaining open issues. The first matching label
   wins (case-insensitive). `"label": null` collects issues with no matching
   project label. Without that column, unmatched issues stay off the board.
@@ -335,7 +343,7 @@ press Escape inside to close. Select a row to open the town item.
   `SELECT id FROM agents WHERE NOT lab`, shows the toggle only while it
   returns at least one item. Such toggles follow the always-visible ones.
 
-Use distinct column IDs and labels, one `label` or `query` per column,
+Use distinct column IDs and labels, one `label`, `query` or `workflow` per column,
 1–12 columns per board and at most 16 boards per viewer. Queries are limited
 to 512 characters.
 
