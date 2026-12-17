@@ -1,6 +1,6 @@
 # RepoTown Hosted Authentication 1.0
 
-## Editor's Draft, 12 December 2026
+## Editor's Draft, 17 December 2026
 
 - **Short name:** repotown-hosted-auth
 - **Document type:** repository specification / request for comments
@@ -12,7 +12,7 @@
 
 This specification defines an opt-in hosted deployment profile for RepoTown.
 It authenticates a browser user through the GitHub App OAuth authorization
-code flow, authorizes a verified numeric GitHub user ID against an operator
+code flow or device authorization grant, authorizes a verified numeric GitHub user ID against an operator
 allowlist, and establishes an opaque server-side session. The profile does
 not expose local GitHub CLI credentials, live writes or presenter controls.
 
@@ -72,6 +72,11 @@ organization/team entitlement or SSO/MFA assurance, and recall of
 previously downloaded content. This profile serves a simulation, not
 private repository data.
 
+Device approval authenticates the initiating browser. It does not prove that
+the person entering the code controls that browser. Device-code relay and
+social engineering remain risks even with origin and tab binding. Use the
+web flow where policy requires redirect-based browser continuity.
+
 ## 3. Configuration and trust boundaries
 
 **CFG-1.** A server MUST enter hosted mode only through explicit configuration
@@ -92,8 +97,8 @@ derive from that configured origin, never request forwarding headers.
 `localhost`, `127.0.0.1` or `[::1]` origin AND a loopback listener address.
 Deployments MUST NOT use this exception for production.
 
-**CFG-5.** The server MUST require nonempty `GITHUB_CLIENT_ID`,
-`GITHUB_CLIENT_SECRET` and `REPOTOWN_ALLOWED_USER_IDS`. The latter MUST be
+**CFG-5.** The server MUST require nonempty `GITHUB_CLIENT_ID` and
+`REPOTOWN_ALLOWED_USER_IDS`. The latter MUST be
 a comma-separated list of at most 1,000 positive, JavaScript-safe integer
 GitHub user IDs. Empty entries, wildcards and usernames MUST be rejected.
 The operator MUST verify IDs on the configured GitHub deployment.
@@ -111,6 +116,11 @@ MUST be inaccessible to untrusted networks. The server MUST reject
 unrecognized Host authorities and MUST NOT trust forwarding headers
 for authentication, scheme, origin or rate-limit identity.
 
+**CFG-8.** `--hosted-auth` MUST select exactly one flow: `web` (default)
+or `device`. Web mode MUST require a nonempty `GITHUB_CLIENT_SECRET`.
+Device mode MUST NOT send a client secret and MUST use a GitHub App with
+device authorization enabled. A failure MUST NOT switch flows.
+
 ## 4. HTTP interface
 
 The fixed base path is `/.repotown/auth/`. No route supports a caller-chosen
@@ -118,8 +128,12 @@ post-login redirect or return URL. A request body is not required or accepted.
 
 | Route | Method | Successful response | Unauthenticated/error behavior |
 | --- | --- | --- | --- |
-| `login` | GET | 303 to configured GitHub authorization endpoint; state cookie | 429/503 for exhausted admission |
-| `callback` | GET | 303 to `/`; new session and cleared state cookie | 400 invalid/denied flow; 403 unauthorized ID; 502 upstream failure; 429/503 exhausted admission |
+| `login` (web) | GET | 303 to configured GitHub authorization endpoint; state cookie | 429/503 for exhausted admission |
+| `callback` (web) | GET | 303 to `/`; new session and cleared state cookie | 400 invalid/denied flow; 403 unauthorized ID; 502 upstream failure; 429/503 exhausted admission |
+| `device.js` (device) | GET | 200 sign-in module, no game code | Not served in web mode |
+| `login` (device) | POST | 200 JSON user code, tab nonce, interval and lifetime; state cookie | 403 wrong Origin; 429/503 admission; 502 provider failure |
+| `poll` (device) | POST | 202 with Retry-After while waiting; 204 with session on success | 400 invalid binding; 403 denial; 410 expiry/cancellation; 429/503 admission; 502 provider failure |
+| `cancel` (device) | POST | 204 discard pending grant and clear state | 400 invalid binding; 403 wrong Origin; 410 expired; 429/503 admission |
 | `session` | GET | 200 JSON `{"user":{"id":42,"login":"octocat"}}` | 401 JSON `{"user":null}` |
 | `logout` | POST | 303 to `/`; both cookies cleared | 403 unless Origin exactly matches public origin |
 
@@ -141,6 +155,11 @@ no-store`. The deployment MUST NOT bypass the gate with public static
 serving, CDN caching or shared response caches.
 
 ## 5. Authorization protocol
+
+OAUTH-1 through OAUTH-5 describe web mode. Both modes MUST enforce the
+same token validation, upstream bounds, verified identity, numeric admission
+policy and session rotation. The device grant replaces browser redirects,
+not the identity check.
 
 **OAUTH-1.** Login MUST generate independent 32-byte cryptographically
 random state and PKCE verifier values encoded as unpadded base64url.
@@ -211,6 +230,36 @@ sequenceDiagram
   T-->>B: Authenticated simulation
 ```
 
+### Device authorization (RFC 8628)
+
+**DEVICE-1.** Login, poll and cancellation MUST be same-origin POSTs with
+an exact public Origin. The server MUST POST only `client_id` to the
+configured GitHub `/login/device/code` endpoint. It MUST require a nonempty
+bounded device code, an eight-character uppercase alphanumeric user code
+with a central hyphen, the exact configured `/login/device` verification
+URI and a positive lifetime. Only the user code, an independent random
+tab nonce, polling interval and remaining lifetime MAY appear in login JSON.
+The UI MUST warn against sharing or approving unsolicited codes.
+
+**DEVICE-2.** The server MUST bind the device code to a fresh 32-byte random
+HttpOnly state cookie and an independent 32-byte random `X-RepoTown-Tab`
+nonce held in page memory. Poll and cancel MUST validate both. Device state
+MUST expire by the earlier of the provider deadline and 900 seconds. A
+replacement login, cancellation or logout MUST invalidate the previous
+pending grant identified by the cookie. The callback route MUST be disabled.
+
+**DEVICE-3.** The server MUST enforce the provider interval (default five
+seconds) before polling and allow at most one outstanding exchange per
+grant. It MUST POST `client_id`, `device_code` and the grant type
+`urn:ietf:params:oauth:grant-type:device_code` as form fields to the
+configured `/login/oauth/access_token`. Only `authorization_pending` and
+`slow_down` may continue the exchange. `slow_down` MUST increase subsequent
+intervals by at least five seconds and honor any longer provider interval.
+Denial, expiry, malformed responses and upstream failures MUST terminate
+the exchange. The server MUST recheck grant validity after asynchronous
+work and consume the grant on success. A successful poll MUST return 204
+and the browser MUST navigate to `/` without any credentials in the URL.
+
 ## 6. Session lifecycle
 
 **SESSION-1.** Session identifiers MUST use 32 cryptographically random
@@ -220,7 +269,8 @@ opaque identifier; identity and expiry MUST remain server-side.
 **SESSION-2.** For HTTPS, state and session cookies MUST be named
 `__Host-repotown-oauth` and `__Host-repotown-session` and carry `Secure`,
 `HttpOnly`, `SameSite=Lax` and `Path=/`, without Domain. State Max-Age
-MUST be 600 seconds; session Max-Age MUST be 28,800 seconds. Development
+MUST be 600 seconds for web or the remaining grant lifetime (at most 900
+seconds) for device; session Max-Age MUST be 28,800 seconds. Development
 HTTP MUST omit Secure and the `__Host-` prefix, but retain other controls.
 
 **SESSION-3.** Server-side idle expiry MUST be 30 minutes and absolute
@@ -265,9 +315,11 @@ processing. HTTPS deployments MUST send HSTS with a one-year max-age.
 The server MUST NOT emit permissive CORS credentials/origin headers.
 
 **SEC-3.** Login and callback requests MUST share one-minute fixed-window
-limits of 30 per direct socket peer and 120 per server. Rejected requests
+limits of 30 per direct socket peer and 120 per server. Device poll and
+cancel MUST share separate limits of 300 per peer and 1,200 per server
+per minute. Rejected requests
 MUST receive 429 and a positive Retry-After. At most 10,000 rate buckets,
-1,000 pending flows, 10,000 sessions and 20 concurrent callback exchanges
+1,000 pending flows, 10,000 sessions and 20 concurrent upstream exchanges
 MAY exist. Exhausted capacity MUST fail with 503, not silently evict an
 active session. Admission MUST recheck the session cap after asynchronous
 upstream work. Expired entries MAY be reclaimed before admission.
@@ -310,6 +362,23 @@ personal data.
 **PRIV-4.** Sign-out and session expiry MUST NOT be described as deleting
 browser saves, retracting downloaded content or revoking a GitHub grant.
 
+**PRIV-5.** Audit records MUST identify the selected auth flow and record
+device starts, explicit cancellation, denial, observed expiry and slowdown.
+An audit-only random `attemptId` links events on a bound device grant.
+Records MUST NOT include user codes, device codes or tab nonces. Deployments
+MUST exclude `X-RepoTown-Tab` from proxy and APM capture.
+
+**PRIV-6.** Hosted OTLP/gRPC export MUST be opt-in. Request spans and
+metrics MUST use bounded route labels, methods, statuses, flow and event
+names, never raw URLs, headers, bodies, identities or exception text.
+Audit lines MAY include a generated trace ID for correlation. Export MUST
+use TLS outside IP loopback and MUST NOT participate in admission decisions.
+The runtime MUST export directly using Node built-ins without a separate
+SDK installation. At most 1,024 spans MAY queue for the next batch; exports
+MUST have a three-second deadline and report dropped spans or failed exports
+without collector response text. Best-effort telemetry MUST NOT replace
+durable deployment audit storage.
+
 ## 9. Deployment and incident response
 
 **OPS-1.** A conforming deployment MUST run one server process. This
@@ -344,7 +413,8 @@ or perform live GitHub writes.
 | Evidence | Covered behavior |
 | --- | --- |
 | `test/hosted.test.mjs` | Configuration rejection, capability isolation, protected assets/APIs, Host checks, headers, state/cookie binding, PKCE, one-time code flow, identity-only output, session rotation, ID authorization, expiry, logout Origin/methods, request bounds, throttling and upstream failures |
-| `test/hosted.browser.test.mjs` | Real Chrome sign-in navigation with intercepted GitHub authorization, session cookies, WebGL UI under CSP and browser form sign-out |
+| `test/hosted.test.mjs` (device and telemetry) | Origin, cookie and tab binding, provider endpoints, polling and slowdown, cancellation races, expiry, failures, local OTLP/gRPC export and redaction |
+| `test/hosted.browser.test.mjs` | Real Chrome sign-in with synthetic web and device authorization, session cookies, WebGL UI under CSP and browser form sign-out |
 | `test/serve.test.mjs` | Existing loopback/simulation/live/presenter behavior remains separate |
 | `.github/scripts/runtime-bundle.test.mjs` | Released archive includes imported server modules and remains runnable |
 
@@ -367,6 +437,8 @@ secret delivery and audit retention require separate operator verification.
 - [RFC8174] [Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words](https://www.rfc-editor.org/rfc/rfc8174).
 - [RFC6749] [The OAuth 2.0 Authorization Framework](https://www.rfc-editor.org/rfc/rfc6749).
 - [RFC7636] [Proof Key for Code Exchange by OAuth Public Clients](https://www.rfc-editor.org/rfc/rfc7636).
+- [RFC8628] [OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628).
+- [OpenTelemetry Protocol](https://opentelemetry.io/docs/specs/otlp/).
 - [RFC9700] [Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700).
 - [GitHub App user access tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
 - [Content Security Policy Level 3](https://www.w3.org/TR/CSP3/).

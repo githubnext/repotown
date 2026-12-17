@@ -8,7 +8,7 @@ import { tcpAddress } from "./address.mjs";
 import { pageEvaluator } from "./city-browser.mjs";
 
 const chrome = findChrome();
-test("hosted sign-in, protected WebGL play and sign-out work in a browser with CSP", {
+for (const auth of ["web", "device"]) test(`hosted ${auth} sign-in, protected WebGL play and sign-out work in a browser with CSP`, {
   skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout: 60000,
 }, async t => {
   let backend;
@@ -29,9 +29,11 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
     port: 0,
     env: { GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secret", REPOTOWN_ALLOWED_USER_IDS: "42" },
     hosted: {
-      url, host: "127.0.0.1", audit() {},
-      fetch: async target => new Response(JSON.stringify(target.endsWith("/access_token") ?
-        { access_token: "test-token", token_type: "bearer" } : { id: 42, login: "octocat" })),
+      url, auth, host: "127.0.0.1", audit() {},
+      fetch: async target => Response.json(target.endsWith("/device/code") ? {
+        user_code: "ABCD-EFGH", device_code: "private-device-code", verification_uri: "https://github.com/login/device",
+        expires_in: 900, interval: 1,
+      } : target.endsWith("/access_token") ? { access_token: "test-token", token_type: "bearer" } : { id: 42, login: "octocat" }),
     },
   });
   backend = server;
@@ -67,9 +69,19 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   let ready = loaded();
   await send("Page.navigate", { url });
   await ready;
-  assert.equal(await evaluate(({ document }) => document.querySelector('a').textContent), "Sign in with GitHub");
+  const selector = auth === "device" ? "#start" : "a";
+  assert.equal(await evaluate(({ document }, sel) => document.querySelector(sel).textContent, selector), "Sign in with GitHub");
   ready = loaded();
-  await evaluate(({ document }) => document.querySelector('a').click());
+  await evaluate(({ document }, sel) => document.querySelector(sel).click(), selector);
+  if (auth === "device") {
+    const details = await evaluate(async ({ document }) => {
+      const section = document.querySelector("section");
+      if (section.hidden) await new Promise(resolve => new MutationObserver(resolve).observe(section, { attributes: true }));
+      return [document.querySelector("code").textContent, document.querySelector("a").href,
+        document.cookie, document.body.innerText.includes("private-device-code")];
+    });
+    assert.deepEqual(details, ["ABCD-EFGH", "https://github.com/login/device", "", false]);
+  }
   await ready;
   assert.equal(await evaluate(({ document }) => document.querySelector('aside form').textContent.includes('Signed in as @octocat')), true);
   assert.equal(await evaluate(({ document }) => document.querySelector('#menu[open] h2').textContent), "Choose a level");
@@ -86,7 +98,7 @@ test("hosted sign-in, protected WebGL play and sign-out work in a browser with C
   await evaluate(({ document }, prefix) => document.querySelector(`form[action="${prefix}logout"] button`).click(), AUTH_PREFIX);
   await ready;
   assert.match(await evaluate(({ document }) => document.body.textContent), /Sign in with GitHub/);
-  assert.equal(await evaluate(({ document }) => document.querySelector('a').textContent), "Sign in with GitHub");
+  assert.equal(await evaluate(({ document }, sel) => document.querySelector(sel).textContent, selector), "Sign in with GitHub");
   assert.equal(await evaluate(({ fetch }, prefix) => fetch(`${prefix}session`).then(r => r.status), AUTH_PREFIX), 401);
   assert.deepEqual(interceptionErrors, []);
   assert.deepEqual(violations, []);

@@ -867,8 +867,10 @@ base GitHub vocabulary with this checkout's `DICTATION.md`, embedded by
 
 ## Hosted GitHub App sign-in
 
-Hosted mode protects the simulation and its assets with a GitHub App OAuth
-web flow. Local `node src/runtime/serve.mjs` remains account-free and loopback-only.
+Hosted mode protects the simulation and its assets with GitHub App OAuth.
+Use the web flow (default) when browser redirects are available, or explicitly
+select [device codes](#device-code-sign-in). Neither falls back to the other.
+Local `node src/runtime/serve.mjs` remains account-free and loopback-only.
 Hosted mode cannot be combined with shared multiplayer, rooms, presenter
 tasks, `--city-read` or `--city-write`: it never lends the server's `gh`
 account to remote users.
@@ -876,14 +878,14 @@ The existing public-repository picker still makes anonymous read-only
 requests from the browser; signing in does not grant private repository access.
 
 1. Register a **GitHub App**, not an OAuth App, on the GitHub deployment
-   you will use. Set its homepage to your public origin and its user
+   you will use. Set its homepage to your public origin. For the web flow, set its user
    authorization **Callback URL** to
    `https://town.example/.repotown/auth/callback`. Use the app's **client ID**
    (not app ID) and generate a client secret. Identity-only sign-in needs
    no additional repository or account permissions, private key, installation,
    device flow or webhook. Turn off active webhooks if the app is only used
    for this server. Keep expiring user tokens enabled.
-2. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` through the deployment's
+2. Set `GITHUB_CLIENT_ID` and (web only) `GITHUB_CLIENT_SECRET` through the deployment's
    secret manager. Set `REPOTOWN_ALLOWED_USER_IDS` to a comma-separated
    allowlist of numeric user IDs on that GitHub deployment, for example
    `42,12345`. Resolve and independently verify each ID against GitHub's
@@ -912,12 +914,12 @@ proxy shares its peer budget across its users. 429 responses include
 For GitHub Enterprise Server set `GH_HOST` or `GITHUB_SERVER_URL` before
 starting the server and register the app there. Dedicated `*.ghe.com`
 deployments use their corresponding `api.*.ghe.com` API. GitHub OAuth/API
-traffic must use HTTPS, with PKCE support on the selected deployment.
-There is no insecure or non-PKCE fallback.
+traffic must use HTTPS. The web flow requires PKCE support on the selected
+deployment; the device flow requires GitHub device authorization support.
 
 Users see **Sign in with GitHub**, authorize the app, and return to the
 simulation with an account indicator and **Sign out**. State and PKCE protect
-the authorization code exchange. GitHub access/refresh tokens never reach
+the web authorization code exchange. GitHub access/refresh tokens never reach
 the browser and are discarded after the verified identity lookup. Sessions
 use opaque, host-only HttpOnly/SameSite cookies, also Secure in HTTPS mode;
 they expire after 30 minutes idle or eight hours absolute. Sign-out requires
@@ -929,6 +931,63 @@ For local development only, use
 exact callback origin in a separate development GitHub App. HTTP is rejected
 for non-loopback origins or non-loopback listener addresses. Never use
 production credentials for HTTP development.
+
+### Device code sign-in
+
+Enable **Device Flow** on a dedicated, identity-only GitHub App. Set
+`GITHUB_CLIENT_ID` and `REPOTOWN_ALLOWED_USER_IDS` as above. Do not provision
+a client secret for this flow. The HTTPS proxy and isolation rules still apply.
+
+```sh
+node src/runtime/serve.mjs --hosted --hosted-auth device \
+  --hosted-url https://town.example --hosted-host 127.0.0.1 --port 4329
+```
+
+Click **Sign in with GitHub**, leave that tab open and enter the displayed
+code at the configured GitHub host's `/login/device` page. Check the host,
+app and account before approving. **Never share a code or approve one sent
+by someone else.** Device codes can be relayed by a phisher; approval signs
+in the browser that requested the code, not necessarily the one approving it.
+Prefer the web flow if policy prohibits this risk.
+
+The original tab checks for approval automatically. **Cancel** discards the
+server's pending grant, not a GitHub authorization. Codes expire after at
+most 15 minutes; restart sign-in after closing the tab, expiry or denial.
+Poll and cancel share a separate limit of 300/minute per direct peer and
+1,200/minute globally. Preserve `Origin`, cookies and `X-RepoTown-Tab` at
+the proxy but exclude them and the response bodies from access logs.
+
+### Hosted OpenTelemetry
+
+Export is off by default. The release includes a self-contained OTLP/gRPC
+exporter using Node's HTTP/2, TLS and binary buffers. It needs no npm
+packages, agent, sidecar or generated code. With no endpoint configured,
+the server makes no telemetry connections; JSON audit logging still works.
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example:4317` on the
+hosted process to enable OTLP/gRPC traces and metrics. Use a dedicated
+collector origin, no path or URL credentials. `OTEL_EXPORTER_OTLP_PROTOCOL`
+must be `grpc` if set. For private PKI, set `OTEL_EXPORTER_OTLP_CERTIFICATE`
+to the CA bundle path. For mTLS also mount `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`
+and `OTEL_EXPORTER_OTLP_CLIENT_KEY` as paired, restricted PEM file paths.
+Only IP loopback permits plaintext for development. Custom OTLP headers
+aren't supported; use mTLS for collector authentication. Don't enable
+automatic HTTP instrumentation. Restrict egress to the approved collector
+and GitHub endpoints.
+
+Filter on `service.name=repotown-hosted`. Track `http.server.request.duration`
+(seconds) by bounded route, method, flow and status, and `repotown.auth.events`
+by event and flow. Alert on rising denials, throttling, upstream errors,
+`telemetry.export_failed`, `telemetry.spans_dropped` and missing signals. Correlate spans to protected
+audit lines by `traceId`. The audit-only `attemptId` connects device starts
+to subsequent bound requests without identifying the browser or revealing
+the grant. No raw URLs, headers, user IDs or logins are
+exported as span or metric attributes. Every five seconds with activity,
+the server sends cumulative metrics and up to 1,024 buffered spans with a
+three-second deadline. Export is best effort, without retries: collector
+outages can lose telemetry but do not grant or deny access.
+Allow graceful shutdown on SIGTERM. Retain audit records separately in an
+access-controlled, tamper-resistant sink under your retention policy.
 
 ### Operations and security boundary
 
