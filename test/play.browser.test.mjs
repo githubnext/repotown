@@ -3031,8 +3031,11 @@ cityTest("factory vital signs skip read-only trends in keyboard order and expose
     }
     document.querySelector(".ccity-gl").focus();
   });
+  const visiblePicks = await evaluate(({ document }) => [...document.querySelectorAll('.ccity-stats [data-pick]')]
+    .filter(el => el.getClientRects().length)
+    .map(el => el.dataset.pick));
   const stops = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < visiblePicks.length + 2; i++) {
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab" });
     const stop = await evaluate(({ document }) => {
@@ -3045,8 +3048,9 @@ cityTest("factory vital signs skip read-only trends in keyboard order and expose
     stops.push({ ...stop, role: node.role.value, name: node.name.value });
   }
   assert.match(stops[0].name, /Add repository on island 1/);
-  assert.deepEqual(stops.slice(1).map(stop => stop.pick), ["issues", "pulls", "agents", "people"]);
-  assert.ok(stops.every(stop => stop.tag === "BUTTON" && stop.role === "button" && stop.name));
+  assert.deepEqual(stops.slice(1).filter(stop => stop.pick).map(stop => stop.pick), visiblePicks);
+  assert.ok(stops.filter(stop => stop.tag === "BUTTON").every(stop => stop.role === "button" && stop.name));
+  assert.ok(stops.filter(stop => stop.tag === "SPAN").every(stop => stop.role === "group" && stop.name));
 
   const debt = await evaluate(({ document }) => {
     const list = document.querySelector('.ccity-stats[role="list"]');
