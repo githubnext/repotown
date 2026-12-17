@@ -55,7 +55,11 @@ export function scenario(seed, family, population, ordinal, settings = families.
       else delete p.work.authorId;
     }
     if (settings.flake) delete p.checks;
+    if (settings.opportunity === "draft") Object.assign(p, { state: "draft" });
+    if (settings.opportunity === "failing") p.checks = "failure";
   }
+  if (settings.opportunity === "backlog") for (const issue of issues) issue.work.unplaced = true;
+  if (settings.opportunity === "epic") for (const issue of issues) Object.assign(issue, { labels: ["epic"] });
   for (const [i, item] of [...requests, ...issues].entries()) {
     if (!settings.fixed) item.work.priority = ["security", "maintenance", "ux"][draw(3, "priority", seed, item.id)];
     if (i % repositories) Object.assign(item, { repo: `${name}-${i % repositories}` });
@@ -76,17 +80,22 @@ export function scenario(seed, family, population, ordinal, settings = families.
   return { data, game, meta, settings };
 }
 
-function schedule(world, settings, ids, hours, reviewBook) {
+function schedule(world, settings, ids, hours, playbook) {
   const board = world.playbooks, schedule = [];
   if (!ids.length) return schedule;
-  const book = reviewBook ?? books.get("town.review");
-  const review = (who, priority = reviewBook ? undefined : 5) =>
+  const replaced = new Set(playbook?.contributes.filter(c => c.rule).map(c => c.rule.action.id));
+  const book = replaced.has("review") ? playbook : books.get("town.review");
+  const review = (who, priority = replaced.has("review") ? undefined : 5) =>
     board.enable(book, priority === undefined ? who : who.map(id => ({ id, priority })));
   let roster = ids;
   function assign() {
     review(roster.slice(0, settings.reviewers ?? roster.length));
     for (const id of ["repair", "code", ...(settings.agents === false ? [] : ["delegate"]), ...(settings.triage ? ["triage"] : []),
-      ...(settings.manager ? ["assign", "createIssue", "createEpic", "place"] : [])]) board.enable(books.get(`town.${id}`), roster);
+      ...(settings.manager ? ["assign", "createIssue", "createEpic", "place"] : [])]) {
+      const stock = books.get(`town.${id}`);
+      if (!replaced.has(stock.contributes.find(c => c.rule).rule.action.id)) board.enable(stock, roster);
+    }
+    if (playbook && !replaced.has("review")) board.enable(playbook, roster);
   }
   assign();
   const at = Math.min(4, hours / 4);
@@ -224,7 +233,7 @@ export function simulate(input, options = {}) {
   }
   const world = RepoTown.createWorld(data, game, { [STUDY]: decide }), board = world.playbooks;
   checkApprovals(world);
-  const scheduleRows = schedule(world, settings, meta.people, hours, options.reviewBook), changes = [];
+  const scheduleRows = schedule(world, settings, meta.people, hours, options.playbook), changes = [];
   const claims = new Map();
   let claimed = 0;
   world.on("*", event => {
@@ -292,7 +301,7 @@ export function simulate(input, options = {}) {
     totals: { claimed, completed: events.filter(e => e.type === "playbook:completed").length,
       cancelled: events.filter(e => e.type === "playbook:cancelled").length },
     arrivals: settings.turnover ? observations.map(d => d.owner).filter(id => !meta.people.includes(id)) : [] };
-  return { run, windows, intervals, metrics, violations, state, schedule: changes, timings, quarantined };
+  return { run, windows, intervals, metrics, violations, state, schedule: changes, timings, quarantined, events };
 }
 
 export const replayLog = run => run.decisions.map(({ cut, selected, applied, intervention }) => ({ cut, selected, applied, intervention }));

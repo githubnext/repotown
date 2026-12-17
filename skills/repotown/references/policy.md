@@ -12,10 +12,14 @@ Keep four claims separate: **fit** means the optimizer produced weights;
 requires all registered gates. Lower loss, agreement with a log, more merges
 or a promising shadow observation cannot substitute for any later gate.
 
-## Fit a review playbook to repository history
+## Fit a playbook to repository history
 
-Use `fit-reviews` for **exploratory matching**, not optimization for faster
-reviews. Pick a repository, observation window and chronological split before
+Use `fit PLAYBOOK_ID|PLAYBOOK.json [RULE_ID] --file HISTORY.json` for
+**exploratory matching**, not optimization for faster work. Select a
+`simulation.rules` contribution by ID if the book has more than one.
+The whole book runs in place of the corresponding stock actions; only the
+selected rule is tuned and only its events count. `fit-reviews` is shorthand
+for `fit town.review`. Pick a repository, observation window and chronological split before
 looking at results. Export one repository at a time. This example keeps only
 PR numbers, dates and review states; the fitter itself runs offline.
 
@@ -25,13 +29,13 @@ gh pr list -R cli/cli --state all --search 'created:2026-01-01..2026-02-28' \
   --jq '{split:"2026-02-01T00:00:00Z",asOf:"2026-03-03T00:00:00Z",
     pulls:map({number,createdAt,reviews:[.reviews[] | {state,submittedAt}]})}' \
   > /tmp/reviews.json
-node scripts/policy.mjs fit-reviews --file /tmp/reviews.json > /tmp/fit.json
+node scripts/policy.mjs fit town.review --file /tmp/reviews.json > /tmp/fit.json
 jq '{targets,holdout}' /tmp/fit.json
 jq .playbook /tmp/fit.json > /tmp/review.playbook.json
 ```
 
 Use UTC timestamps and an `asOf` no later than collection. Check for truncated
-PR or review lists before interpreting results. `reviewed` gives the fraction
+PR or review lists before interpreting results. `rates` gives the fraction
 of PRs with a first approval or changes requested **before** 8, 24 and 48
 elapsed hours from opening, including drafts and closed PRs. Comments, pending
 and dismissed reviews do not count. Unreviewed PRs stay in the denominator.
@@ -39,21 +43,76 @@ PRs whose 48 hours extend past the split or observation end are excluded
 (`censored`); both periods need complete observations. Current review states
 cannot reconstruct historical dismissals.
 
+### Map observations to rules
+
+Use `split` and `asOf` as above. Each row needs a unique positive `number`,
+a UTC `createdAt` for the start of observation and an array named by
+`rule.fit.events`. Use an empty array for a known nonresponse, not for
+missing data. The first matching event per row counts. For example, to fit
+`town.code`, group linked open-at-creation PRs by originating issue:
+
+```json
+{
+  "split": "2026-02-01T00:00:00Z", "asOf": "2026-03-01T00:00:00Z",
+  "issues": [
+    { "number": 1, "createdAt": "2026-01-02T00:00:00Z", "pulls": [{"createdAt":"2026-01-02T05:00:00Z"}] },
+    { "number": 2, "createdAt": "2026-02-03T00:00:00Z", "pulls": [] }
+  ]
+}
+```
+
+| History array | Action → default event array |
+| --- | --- |
+| `pulls` | review → `reviews`, investigate → `investigations`, repair → `repairs`, ready → `readyForReview` |
+| `issues` | code → `pulls` or `draftPulls`, delegate → `delegations` or `draftDelegations`, assign → `assignments`, place → `placements`, closeEpic → `closures` |
+| `windows` | createIssue → `issues`, createEpic → `epics`, chat → `messages`, meeting → `meetings`, standup → `standups` |
+
+For town hall actions each row represents one repository observation window
+starting at the equivalent of 09:00 town time. Use actual event logs or
+explicitly documented proxies. GitHub does not expose every simulated action;
+do not infer meetings, delegation or investigation from unrelated activity.
+
+`RepoTown.definePlaybook` fills in `rule.fit`. To use a different source and
+search space, for example on a delegation rule, supply:
+
+```json
+{
+  "events": "sessions", "timestamp": "startedAt", "horizons": [4, 8, 24],
+  "preferences": [0, -2, 2], "priorityOffsets": [0, -5, 5],
+  "timings": { "standard": {}, "fast": { "workMinutes": [[5, 70], [15, 30]] } }
+}
+```
+
+`timestamp` defaults to `createdAt` (`submittedAt` for reviews). Optional
+`states` accepts listed event states, `ignored` excludes listed states and
+`pending` skips one state without requiring a timestamp. Unknown states
+are errors when `states` is set. `horizons` are increasing whole hours
+from 1 to 168. `opportunity` sets the initial batch: `standard`, `draft`
+or `failing` for pulls, `standard`, `backlog` or `epic` for issues.
+Each list has 1–12 distinct entries. Preferences range from -4 to 4;
+priority offsets from -200 to 200 are added to the rule's priority and
+clamped to [-100, 100]. Provide 1–6 named `timings` overriding only
+`startDelay` and `work` distributions in hours or minutes. Calendar rules
+use `starts` (minutes of day) instead of these three search fields. They
+match the first attended meeting at 1, 3 and 6 hours by default and
+produce no neural model because scheduled work bypasses arbitration.
+
 GitHub does not record rejected offers. A small network learns utility choices
-on three synthetic standard towns of ten NPCs. On three other matched towns,
-the fitter selects a bounded review preference and timing profile against
-the earlier PRs, then refits the ordinary rule priority with no network.
-`error` is mean absolute difference across the three fractions; lower is
+on three synthetic towns of ten NPCs. On three other matched towns,
+the fitter selects a bounded action preference and timing profile against
+the earlier observations, then refits the ordinary rule priority with no network.
+`error` is mean absolute difference across the fractions; lower is
 closer. `neuralError` breaks priority ties by closeness to the neural curve.
-`holdout` compares stock utility, `policy` with `neuralBook`, and the standalone
-`playbook` on three fresh towns against later PRs. Compare errors even when
+`holdout` compares the original book under utility, `policy` with `neuralBook`, and the standalone
+`playbook` on three fresh towns against later observations. Compare errors even when
 the baseline wins. Repeated runs reuse seeds, not independent evidence.
 
-The simulated cohort is a batch of initial open PRs, not a reconstruction of
+The simulated cohort is the entire initial batch of PRs or issues (one window
+per town for hall actions), not a reconstruction of
 the repository's arrivals, staffing or working hours. Large gaps can reflect
 workload mismatch. This does not identify individual behavior, measure
 productivity, register a study or qualify a model. The exported playbook is
-inert; explicitly assign it **instead of** the starter review rule to try it.
+inert; explicitly assign it **instead of** the original playbook to try it.
 
 ## Register before collecting
 

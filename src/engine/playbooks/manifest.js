@@ -205,7 +205,7 @@ function graph(rows, replay = false) {
       if (!Array.isArray(pair) || pair.length !== 2) fail(`${id}.ratioOfCounts needs two queries`);
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
-      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte"], id);
+      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte", "fit"], id);
       fields(rule.action, ["id", "targets", "strategy", "draft", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
@@ -252,6 +252,68 @@ export function definePlaybook(input) {
   return compilePlaybook(input, false);
 }
 
+// Repository observations are offline metadata, never triggers or assignments.
+function fitProfile({ action: { id, draft, meeting }, model, fit }, at) {
+  const events = {
+    investigate: "investigations", review: "reviews", repair: "repairs",
+    code: draft ? "draftPulls" : "pulls", delegate: draft ? "draftDelegations" : "delegations",
+    createIssue: "issues", createEpic: "epics", assign: "assignments", place: "placements",
+    closeEpic: "closures", meeting: "meetings", standup: "standups", chat: "messages", ready: "readyForReview",
+  };
+  const defaults = {
+    events: events[id], timestamp: "createdAt", horizons: isMeeting(id) ? [1, 3, 6] : [8, 24, 48],
+    opportunity: { investigate: "failing", ready: "draft", place: "backlog", closeEpic: "epic" }[id] ?? "standard",
+    ...(id === "review" && { timestamp: "submittedAt", states: ["APPROVED", "CHANGES_REQUESTED"],
+      ignored: ["COMMENTED", "DISMISSED"], pending: "PENDING" }),
+    ...(isMeeting(id) ? { starts: [...new Set([meeting.start, 600, 840])].filter(n => n + meeting.minutes <= 1020) } :
+      { preferences: [0, -4, 4], priorityOffsets: [0, -5, 5, -10, 15], timings: {
+        standard: {},
+        quick: "workMinutes" in model ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
+          { startDelayHours: [[0, 80], [1, 20]], workHours: [[1, 80], [2, 20]] },
+        delayed: { startDelayHours: [[8, 50], [24, 50]] },
+      } }),
+  };
+  if (fit === undefined) return defaults;
+  fields(fit, ["events", "timestamp", "states", "ignored", "pending", "horizons", "opportunity",
+    ...(isMeeting(id) ? ["starts"] : ["preferences", "priorityOffsets", "timings"])], at);
+  const result = { ...defaults, ...fit };
+  const opportunities = { pull: ["draft", "failing"], issue: ["backlog", "epic"], hall: [] };
+  oneOf(result.opportunity, ["standard", ...opportunities[ACTION_TARGETS[id]]], `${at}.opportunity`);
+  for (const key of ["events", "timestamp", "pending"]) if (key in result) identifier(result[key], `${at}.${key}`);
+  function choices(key, validate) {
+    const values = result[key];
+    if (!Array.isArray(values) || !values.length || values.length > 12 || new Set(values).size !== values.length)
+      fail(`${at}.${key} needs 1 to 12 distinct choices`);
+    values.forEach((value, i) => validate(value, `${at}.${key}`, i));
+  }
+  choices("horizons", (h, name, i) => whole(h, i ? result.horizons[i - 1] + 1 : 1, 168, name));
+  for (const key of ["states", "ignored"]) if (key in result) choices(key, identifier);
+  const states = [...(result.states ?? []), ...(result.ignored ?? []), ...("pending" in result ? [result.pending] : [])];
+  if (new Set(states).size !== states.length) fail(`${at} has overlapping event states`);
+  if (isMeeting(id)) choices("starts", (n, name) => whole(n, 540, 1020 - meeting.minutes, name));
+  else {
+    choices("preferences", (n, name) => whole(n, -4, 4, name));
+    choices("priorityOffsets", (n, name) => whole(n, -200, 200, name));
+    if (!isObject(result.timings) || !Object.keys(result.timings).length || Object.keys(result.timings).length > 6)
+      fail(`${at}.timings needs 1 to 6 timing profiles`);
+    for (const [name, timing] of Object.entries(result.timings)) {
+      identifier(name, `${at}.timings`);
+      fields(timing, ["startDelayMinutes", "startDelayHours", "workMinutes", "workHours"], `${at}.timings.${name}`);
+      profile(id, withTiming(model, timing), `${at}.timings.${name}`);
+    }
+  }
+  return result;
+}
+
+export function withTiming(model, timing) {
+  const next = { ...model };
+  for (const key of ["startDelay", "work"]) {
+    if (`${key}Minutes` in timing) delete next[`${key}Hours`];
+    if (`${key}Hours` in timing) delete next[`${key}Minutes`];
+  }
+  return { ...next, ...timing };
+}
+
 function compilePlaybook(input, replay) {
   fields(input, ["version", "id", "contributes"], "playbook");
   if (input.version !== 1) fail("playbook.version must be 1");
@@ -273,6 +335,7 @@ function compilePlaybook(input, replay) {
   if (!rows.some(row => row.rule)) fail("A playbook needs at least one rule");
   for (const { id, rule } of rows) if (rule) {
     rule.model = profile(rule.action.id, rule.model, `${id}.model`);
+    if (!replay) rule.fit = fitProfile(rule, `${id}.fit`);
     if (!("townbyte" in rule)) rule.townbyte = OFFER;
     offerTrigger(rule.townbyte, `${input.id}/${id}`);
   }

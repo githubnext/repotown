@@ -7,6 +7,7 @@ import { OFFER, OFFER_INPUTS } from "./townbyte.js";
 function replaceOffer(rule, next) {
   if (JSON.stringify(rule.model) === JSON.stringify(modelOf({ action: rule.action }))) delete rule.model;
   rule.action.id = next;
+  delete rule.fit;
   delete rule.action.meeting;
   delete rule.action.template;
   delete rule.action.policy;
@@ -214,6 +215,7 @@ export function authorTiles(h, graph, change, report) {
     }, v => v ? specs.get(v).label : "Inherit strategy")));
     if (["code", "delegate"].includes(action.id)) params.append(tile("draft",
       menu(`${id} PR state`, ["open", "draft"], action.draft ? "draft" : "open", v => {
+        delete rule.fit;
         if (v === "draft") action.draft = true;
         else delete action.draft;
       }, v => v === "draft" ? "Draft PR" : "Open PR")));
@@ -251,7 +253,10 @@ export function authorTiles(h, graph, change, report) {
       const m = action.meeting;
       card.append(line(
         h("label", {}, "Start (minute of day)", number(`${id} meeting start`, m.start, { min: 540, max: 1019 }, v => { m.start = v; })),
-        h("label", {}, "Duration (min)", number(`${id} meeting minutes`, m.minutes, { min: action.id === "standup" ? 30 : 1, max: 480 }, v => { m.minutes = v; })),
+        h("label", {}, "Duration (min)", number(`${id} meeting minutes`, m.minutes, { min: action.id === "standup" ? 30 : 1, max: 480 }, v => {
+          m.minutes = v;
+          if (rule.fit) delete rule.fit.starts;
+        })),
         h("label", {}, "Attendance", menu(`${id} meeting attendance`, action.id === "standup" ? ["mandatory"] : ["mandatory", "optional"],
           m.mandatory !== false ? "mandatory" : "optional", v => { m.mandatory = v === "mandatory"; })),
         h("label", {}, "Knowledge sharing (%)", number(`${id} meeting sharing (%)`, m.sharingPercent ?? 80,

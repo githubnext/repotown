@@ -758,6 +758,7 @@ export function createPlaybooks(host, saved) {
     }
     if (!m) return;
     if (!m.room) {
+      if (m.people.length && !m.id.startsWith("calendar:")) record("meeting", { rule: m.id, action: m.action });
       const ids = m.people.filter(id => ctx.held.has(id)), walk = Math.floor((m.end - ctx.now) / 4);
       m.room = { leave: m.end - walk, seats: {}, walkers: {} };
       if (walk) ids.forEach((id, i) => {

@@ -13,7 +13,7 @@ import { currentCatalogDigest, policyCatalog } from "../scripts/policy/catalog.m
 import { challengeDesign, template, validateDesign } from "../scripts/policy/design.mjs";
 import { spsa } from "../scripts/policy/campaign.mjs";
 import { attainment, byAttainment } from "../scripts/policy/evolution.mjs";
-import { reviewTargets } from "../scripts/policy/fit-reviews.mjs";
+import { fitPlaybook, historyTargets } from "../scripts/policy/fit.mjs";
 import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
 import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
 import { coverage, decisions, digest, partition, splitDataset, validateDataset } from "../scripts/policy/data.mjs";
@@ -58,10 +58,11 @@ const history = {
 };
 
 test("review fitting counts the first decisive review, retains nonresponses and excludes overlapping windows", () => {
+  const reviewTargets = data => historyTargets(data, RepoTown.playbooks.find(b => b.id === "town.review").contributes.at(-1).rule);
   assert.deepEqual(reviewTargets(history), {
-    development: { pulls: 2, reviewed: [0, .5, .5] }, holdout: { pulls: 1, reviewed: [0, 0, 0] }, censored: 2,
+    development: { count: 2, rates: [0, .5, .5] }, holdout: { count: 1, rates: [0, 0, 0] }, censored: 2,
   });
-  assert.throws(() => reviewTargets({ ...history, pulls: [...history.pulls, history.pulls[0]] }), /unique PR/);
+  assert.throws(() => reviewTargets({ ...history, pulls: [...history.pulls, history.pulls[0]] }), /unique pulls/);
   assert.throws(() => reviewTargets({ ...history, pulls: history.pulls.slice(0, 3) }), /fully observed/);
   const invalid = structuredClone(history);
   invalid.pulls[0].reviews[1].submittedAt = "2025-01-01T00:00:00Z";
@@ -76,15 +77,72 @@ test("fit-reviews freezes the development winner and measures the exported playb
   const report = await cli(["fit-reviews", "--file", file]);
   const book = RepoTown.definePlaybook(report.playbook);
   assert.equal(book.contributes.find(c => c.rule).rule.priority, report.development.books[0].priority);
-  assert.equal(report.policy.preferences.review, report.development.neural[0].review);
+  assert.equal(report.policy.preferences.review, report.development.neural[0].preference);
   const rows = Array.from({ length: 3 }, (_, i) => {
     const input = scenario(`fit-reviews-holdout-${i}`, "standard", 10, i);
-    return simulate(input, { horizons: report.horizons, reviewBook: book }).windows;
+    return simulate(input, { horizons: report.horizons, playbook: book }).windows;
   });
-  for (const [i, rate] of report.holdout.playbook.reviewed.entries()) {
+  for (const [i, rate] of report.holdout.playbook.rates.entries()) {
     const expected = 1 - rows.reduce((s, windows) => s + windows[i].unreviewed, 0) / 60;
     assert.ok(Math.abs(rate - expected) < 1e-12);
   }
+});
+
+test("fit selects a custom rule, matches issue events and freezes the winner before holdout", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "fit-issues-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const book = structuredClone(RepoTown.playbooks.find(b => b.id === "town.delegate"));
+  book.id = "team.work";
+  const row = book.contributes.at(-1);
+  row.id = "send";
+  row.rule.fit = { events: "sessions", timestamp: "startedAt", horizons: [4, 8],
+    preferences: [2], priorityOffsets: [-3, 4], timings: { slower: { workHours: [[1, 50], [2, 50]] } } };
+  const other = { id: "implement", point: "simulation.rules", rule: { action: { id: "code", targets: "open" },
+    priority: 8, cooldownMinutes: 0 } };
+  book.contributes.push(other);
+  const data = { split: history.split, asOf: history.asOf, issues: [
+    { number: 1, createdAt: history.pulls[0].createdAt, sessions: [{ startedAt: "2026-01-01T04:00:00Z" }] },
+    { number: 2, createdAt: history.split, sessions: [] },
+  ] };
+  assert.throws(() => fitPlaybook(data, book), /Select one rule/);
+  const path = join(dir, "work.json"), file = join(dir, "issues.json");
+  writeFileSync(path, JSON.stringify(book));
+  writeFileSync(file, JSON.stringify(data));
+  const report = await cli(["fit", path, "send", "--file", file]);
+  assert.deepEqual(report.targets.development.rates, [0, 1]);
+  assert.deepEqual(report.policy.preferences, { delegate: 2 });
+  const fitted = report.playbook.contributes.find(c => c.id === "send").rule;
+  assert.deepEqual(fitted.model.workHours, row.rule.fit.timings.slower.workHours);
+  assert.ok(!("workMinutes" in fitted.model));
+  assert.deepEqual(report.playbook.contributes.at(-1), RepoTown.definePlaybook(book).contributes.at(-1));
+  const rows = Array.from({ length: 3 }, (_, i) => {
+    const input = scenario(`fit-sessions-holdout-${i}`, "standard", 10, i);
+    const { run } = simulate(input, { horizons: report.horizons, playbook: report.playbook });
+    return new Set(run.decisions.filter(d => d.action === "delegate" && d.outcome?.status === "completed" &&
+      d.outcome.time < run.end).map(d => d.outcome.target)).size / input.data.issues.length;
+  });
+  assert.ok(rows.some(n => n > 0));
+  assert.equal(report.holdout.playbook.rates[1], rows.reduce((a, b) => a + b) / 3);
+  data.issues[1].sessions.push({ startedAt: history.split });
+  const changed = fitPlaybook(data, book, "send");
+  assert.deepEqual(changed.development, report.development);
+  assert.deepEqual(changed.playbook, report.playbook);
+  assert.notDeepEqual(changed.targets.holdout, report.targets.holdout);
+});
+
+test("scheduled playbooks fit attendance windows without inventing neural offers", () => {
+  const book = structuredClone(RepoTown.playbooks.find(b => b.id === "town.meeting"));
+  const fit = book.contributes.at(-1).rule.fit;
+  fit.horizons = [1, 3];
+  fit.starts = [840, 600];
+  const windows = [1, 2].map(number => ({ number, createdAt: `2026-0${number}-01T09:00:00Z`,
+    meetings: [{ createdAt: `2026-0${number}-01T10:00:00Z` }] }));
+  const report = fitPlaybook({ ...history, windows }, book);
+  assert.equal(report.playbook.contributes.at(-1).rule.action.meeting.start, 600);
+  assert.deepEqual(report.holdout.playbook.rates, [0, 1]);
+  assert.ok(!("policy" in report));
+  fit.horizons = [3, 1];
+  assert.throws(() => RepoTown.definePlaybook(book), /horizons/);
 });
 
 test("study server shows matched pairs and towns without providing editing routes", async t => {
