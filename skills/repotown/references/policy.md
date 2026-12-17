@@ -14,12 +14,54 @@ or a promising shadow observation cannot substitute for any later gate.
 
 ## Fit a playbook to repository history
 
-Use `fit PLAYBOOK_ID|PLAYBOOK.json [RULE_ID] --file HISTORY.json` for
-**exploratory matching**, not optimization for faster work. Select a
-`simulation.rules` contribution by ID if the book has more than one.
-The whole book runs in place of the corresponding stock actions; only the
-selected rule is tuned and only its events count. `fit-reviews` is shorthand
-for `fit town.review`. Pick a repository, observation window and chronological split before
+Use `fit PLAYBOOK ... --file HISTORY.json [--options CONFIG.json]` for
+**exploratory matching**, not optimization for faster work. Pass one or
+more starter IDs or JSON paths. The [search](#search-and-results) fits
+all rules together, whether they belong to one book or
+[several interacting playbooks](#fit-multiple-playbooks-together).
+
+To **fit and apply in one step**, put the history file first:
+
+```sh
+npm run fit -- /tmp/history.json town.code town.delegate
+```
+
+This installs the [standalone winners and saves the frontiers](#apply-a-fit-and-retain-trade-offs).
+Restart the local server to see the **Checkout** tiles. Assign them yourself;
+the command does not start work or activate the neural policy.
+
+### Fit a town's NPCs
+
+Run `npm run build` once in a fresh checkout. Without a history file,
+`--town` lists residents, their enabled playbooks and the event arrays
+needed for fitting. It does not run a search or write any files.
+
+```sh
+npm run fit -- --town creative
+npm run fit -- /tmp/history.json --town creative
+node scripts/policy.mjs fit --town /tmp/town.json
+node scripts/policy.mjs fit --town /tmp/town.json --file /tmp/history.json > /tmp/joint.json
+```
+
+Use `creative`, a JSON town config (`data`, optional `game`, `playbooks`
+with `manifest` and `developers`), a saved city, or a `{ "world": ... }`
+recipe such as `npm run scan` produces. Recipes select the home town.
+The fitter uses the roster, developer profiles and assignments on the
+standard synthetic workload, not the town's current work queue. It skips
+disabled and unassigned books. One shared playbook is fitted once, not
+once per resident; binding-level priorities still override rule priorities.
+Use `--town` instead of explicit playbook IDs. Only the npm shortcut
+applies results by default, and it does not edit the input town.
+
+Creative assigns `town.codeDraft` to Ducky 1, `town.delegateDraft` to
+Ducky 2, `town.ready` to both and `town.review` to Mona. Supply
+`draftPulls` and `draftDelegations` on issues and `readyForReview` and
+`reviews` on PRs. If only some actions have recorded history, name those
+playbooks explicitly instead of supplying made-up nonresponses.
+
+### Collect review history
+
+Pick a repository, observation window and chronological split before
 looking at results. Export one repository at a time. This example keeps only
 PR numbers, dates and review states; the fitter itself runs offline.
 
@@ -30,8 +72,8 @@ gh pr list -R cli/cli --state all --search 'created:2026-01-01..2026-02-28' \
     pulls:map({number,createdAt,reviews:[.reviews[] | {state,submittedAt}]})}' \
   > /tmp/reviews.json
 node scripts/policy.mjs fit town.review --file /tmp/reviews.json > /tmp/fit.json
-jq '{targets,holdout}' /tmp/fit.json
-jq .playbook /tmp/fit.json > /tmp/review.playbook.json
+jq '{targets: .objectives.review.targets, holdout}' /tmp/fit.json
+jq '.playbooks[0]' /tmp/fit.json > /tmp/review.playbook.json
 ```
 
 Use UTC timestamps and an `asOf` no later than collection. Check for truncated
@@ -97,22 +139,190 @@ use `starts` (minutes of day) instead of these three search fields. They
 match the first attended meeting at 1, 3 and 6 hours by default and
 produce no neural model because scheduled work bypasses arbitration.
 
-GitHub does not record rejected offers. A small network learns utility choices
-on three synthetic towns of ten NPCs. On three other matched towns,
-the fitter selects a bounded action preference and timing profile against
-the earlier observations, then refits the ordinary rule priority with no network.
-`error` is mean absolute difference across the fractions; lower is
-closer. `neuralError` breaks priority ties by closeness to the neural curve.
-`holdout` compares the original book under utility, `policy` with `neuralBook`, and the standalone
-`playbook` on three fresh towns against later observations. Compare errors even when
-the baseline wins. Repeated runs reuse seeds, not independent evidence.
-
 The simulated cohort is the entire initial batch of PRs or issues (one window
 per town for hall actions), not a reconstruction of
 the repository's arrivals, staffing or working hours. Large gaps can reflect
 workload mismatch. This does not identify individual behavior, measure
-productivity, register a study or qualify a model. The exported playbook is
-inert; explicitly assign it **instead of** the original playbook to try it.
+productivity, register a study or qualify a model.
+
+## Fit multiple playbooks together
+
+Pass the books to `fit` together when a change to one rule affects another,
+for example when coding and delegation compete for the same issue. Each
+fitted rule contributes one objective. Playbook IDs must be distinct and
+each fitted action may occur only once: the network scores
+action preferences, not separate preferences for two versions of `code`.
+
+```sh
+node scripts/policy.mjs fit town.code town.delegate \
+  --file /tmp/history.json --options /tmp/search.json > /tmp/joint.json
+jq '{objectives, best: .development.books.trials[0], holdout}' /tmp/joint.json
+jq '.playbooks[0]' /tmp/joint.json > /tmp/code.playbook.json
+jq '.playbooks[1]' /tmp/joint.json > /tmp/delegate.playbook.json
+```
+
+Use the [same observation format](#map-observations-to-rules), combining all
+required arrays in one history with a single split. For the example each
+`issues` row needs **both** `pulls` and `delegations`. Supply observed
+delegations, not inferred agent use. A minimal format example, much too small
+to infer typical behavior:
+
+```json
+{
+  "split": "2026-02-01T00:00:00Z", "asOf": "2026-03-01T00:00:00Z",
+  "issues": [
+    {"number": 1, "createdAt": "2026-01-02T00:00:00Z", "pulls": [{"createdAt": "2026-01-02T06:00:00Z"}], "delegations": []},
+    {"number": 2, "createdAt": "2026-02-02T00:00:00Z", "pulls": [], "delegations": [{"createdAt": "2026-02-02T01:00:00Z"}]}
+  ]
+}
+```
+
+### Search and results
+
+Omit `--options` for these defaults, or save a JSON object as `/tmp/search.json`:
+
+```json
+{ "seedPrefix": "fit", "budget": 256, "developmentSeeds": 8, "holdoutSeeds": 24 }
+```
+
+Fix the seed prefix, grid and budget **before** running. `budget` is 1–4096
+joint settings **per search**; both seed counts are 2–256 per opportunity.
+By default all books run together in ten-resident towns in place of the
+corresponding stock actions. `--town` uses that town's assignments instead.
+A distinct initial opportunity
+(e.g. `draft` versus `standard`) needs its own panel: all rules still run,
+but only rules targeting that panel contribute measurements there. Each
+rule uses its own horizons and complete follow-up requirement.
+
+GitHub does not record rejected offers. The neural search trains one
+shared network on synthetic utility choices from three separate towns
+per panel, then varies preferences and timings together. The standalone
+search varies priorities and timings together **without** the network.
+Calendar rules vary non-overlapping starts; calendar-only inputs skip the
+neural search. The default coding/delegation grids cost 81 neural and 225
+standalone configurations, each run on every development seed. Lower the
+budget for a smoke run, not after looking at holdout results.
+
+Each rule's error is the mean absolute difference between observed and
+simulated response fractions across its horizons. Lower is closer.
+Read `development.books` and, when present, `development.neural`,
+`development.npc`, `development.hybrid` and `development.ensemble` separately:
+
+- `size` is the feasible product size as a decimal string. `exhaustive: true`
+  means a global optimum **on that finite development grid**. Otherwise the
+  first declared combination and a seeded sample without replacement were
+  scored; the winner is only best among those tried.
+- `trials[0]` minimizes the largest rule error, then the next largest, and
+  so on. `errors` names the rule by action; `loss` sorts those errors worst
+  first. `frontier` indexes all nondominated trials, including ties.
+- `holdout` gives later-history errors on fresh matched towns for the original
+  books (`baseline`), exported `playbooks` (`books`) and `policy` with
+  `neuralBooks` (`neural`). `paired` gives candidate minus baseline **rate**
+  and its Monte Carlo standard error per horizon, not an improvement test.
+  `simultaneous95Radius` bounds simulation uncertainty for all rates and
+  errors under independent seed sampling, **not** uncertainty in the history.
+  It can be very wide. See the [method review and assumptions](../../../spec/Policy.md#joint-history-calibration).
+
+The exports retain the input IDs and order. Treat them as a set of inert
+replacements, not extra assignments. A lower development error neither
+guarantees a holdout gain nor qualifies a policy. Do not pick between
+alternatives on the holdout and then report it as independent evidence.
+
+### Compare one network per NPC
+
+Add `--per-npc` (or `"perNpc": true` in the options file) to compare
+**Per NPC**, **Town + NPC** and **Town + NPC + Shared** with the standalone
+and shared-network fits:
+
+```sh
+node scripts/policy.mjs fit --town creative --file /tmp/history.json --per-npc > /tmp/npc-fit.json
+node scripts/policy.mjs serve /tmp/npc-fit.json
+```
+
+Each NPC shares one selector across its playbooks. It learns from that
+resident's synthetic training decisions with at least two eligible books,
+not from the identities or choices of real contributors. One candidate per
+book represents its best current offer. The selector adjusts the book's
+score without changing the order of targets inside it.
+
+**Town + NPC** trains one more selector on the pooled playbook choices of
+all residents. It averages the town and resident adjustments equally before
+rounding, so adding a network doesn't double its influence. Unlike **Shared
+NN**, which scores individual offers, both selectors score playbooks.
+Residents without local training choices use the town selector alone in
+**Town + NPC** and utility in **Per NPC**.
+
+**Town + NPC + Shared** adds the fitted **Shared NN** score for each
+individual offer. Average the three adjustments before rounding. With no
+local network the town and shared scores each get half the weight. With
+only one eligible playbook, only **Shared NN** ranks its targets. If nobody
+had competing books in training, the fitter skips all three extra searches.
+
+The joint optimizer, not the network, tunes each rule's timing and priority
+(or scheduled start). The selector searches and **Standalone** sample the
+same fresh settings on the same development towns; each retains its own frontier.
+`npcSelectors` records the training example count, alerts and model per
+roster slot. For `holdout.npc`, replay `npcBooks` with `npcSelectors`.
+For `holdout.hybrid`, replay `hybridBooks` with those same `npcSelectors`
+and `townSelector: report.townSelector.model`. For `holdout.ensemble`, use
+`ensembleBooks`, both selectors and `policy: report.policy`. Its shared
+preferences are frozen from the **Shared NN** development winner.
+`--apply` still installs only standalone books; the comparison archive uses the
+`.per-npc.json` suffix and does not deploy a model.
+
+### Apply a fit and retain trade-offs
+
+`npm run fit -- HISTORY.json PLAYBOOK ...` is shorthand for `fit` with
+`--apply .repotown/playbooks --human`. Use `--apply DIR` to stage the
+standalone winners elsewhere, or pass a saved report without playbook
+arguments to install it without running the search again:
+
+```sh
+node scripts/policy.mjs fit town.code town.delegate --file /tmp/history.json --apply /tmp/fitted
+npm run fit -- /tmp/joint.json
+```
+
+The command writes one validated JSON playbook per ID. Starter IDs gain a
+`fit.` prefix so their checkout tiles do not collide with built-ins.
+Custom IDs stay unchanged. Use the fitted set **instead of**, not alongside,
+the originals. Local edits to output files block replacement.
+
+The printed frontier file (`DIR/.fit/town.code+town.delegate.json` in this
+example) is a complete, viewable report, including the neural weights and
+matching `neuralBooks` when present. Keep it private. `--frontier FILE.json`
+selects another archive or saves one without applying. A saved report cannot
+replace a different archive; run a new search to combine trade-offs.
+
+On a new search with the same original books in the same order, town,
+selector mode, split, development targets, `seedPrefix` and `developmentSeeds`,
+each search rescores its own previous nondominated settings on the current development
+towns, then ranks the union with the new sample. Overlaps run once. Only the
+new sample counts against `budget`; retained settings may add work. Change
+`searchSeed` in the options file (default: `seedPrefix`) to draw a different
+sample without changing the towns or trained network. Repeating the same
+sample is not new evidence. Plan repeats before viewing holdout results;
+if those results guide another search, obtain fresh evaluation data.
+
+### Visualize a fit
+
+Save the JSON output of `fit`, then open it in the read-only NPC Study mode
+page. Run `npm run build` first in a fresh checkout. No experiment or
+registry is needed.
+
+```sh
+node scripts/policy.mjs serve /tmp/joint.json
+```
+
+Open the printed loopback URL. Select a rule to compare observed holdout
+rates with the baseline, standalone and any fitted neural curves. The bars
+show mean absolute error in percentage points, not response times.
+Open **Fit results** to compare each rule and the worst error across models.
+In **Development trade-offs**, switch searches and move the rank slider to
+inspect settings and errors. For one rule the chart shows error by rank;
+otherwise it plots the selected rule against the worst other rule. The
+Pareto frontier uses all rules. **Best trial** returns to rank 1. Exploring
+trials never recomputes the holdout. The page serves a snapshot without
+model weights or playbook definitions; restart `serve` to load a new report.
 
 ## Register before collecting
 
