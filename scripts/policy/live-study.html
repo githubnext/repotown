@@ -223,6 +223,14 @@
   #repo-message { font-weight:600; color:var(--ui-fg) }
   #repo-message.miss { color:var(--ui-warn-ink) }
   #repo-results summary { cursor:pointer; color:var(--ui-fg); margin-top:10px }
+  #repo-proposals { list-style:none; padding:0; margin:10px 0 0; max-height:420px; overflow:auto }
+  #repo-proposals li { border-top:1px solid var(--ui-line); padding:10px 2px; font:13px/1.6 var(--mono) }
+  #repo-proposals summary { margin:0 }
+  #repo-proposals strong { display:inline-block; min-width:23ch; color:var(--ui-hi) }
+  #repo-proposals pre { white-space:pre-wrap; padding:12px; margin:8px 0 0; background:var(--ui-bg); border-radius:6px; font:inherit }
+  @media (max-width:520px) {
+    #repo-proposals strong { width:calc(100% - 2em); min-width:0 }
+  }
   #repo-results :is(.grid,.takeaways) > * { min-width:0 }
   #repo-results .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)) }
   #repo-results .chart .target { fill:var(--ui-card); stroke:var(--ui-info-ink); stroke-width:2 }
@@ -488,8 +496,13 @@
       <section class="card"><h2>Worst gap by family</h2><div class="scroll"><table id="repo-errors"></table></div>
         <p class="note">Each gap is divided by its tolerance. A better fit in one family cannot cancel a miss in another.</p></section>
       <section class="card"><h2>Proposed assignments</h2><div class="scroll"><table id="repo-bindings"></table></div>
-        <p class="note" id="repo-proposals"></p></section>
+        <p class="note" id="repo-numerical">Numerical search only · Timings, priorities and available selectors.</p></section>
     </div>
+    <section class="card" id="repo-proposal-card" hidden>
+      <header><h2>Copilot proposals</h2><span class="label" id="repo-proposal-count"></span></header>
+      <p class="note" id="repo-proposal-note"></p>
+      <ol id="repo-proposals"></ol>
+    </section>
     <section class="card" id="repo-evaluation" hidden><h2>Later history</h2><div class="scroll"><table id="repo-comparison"></table></div>
       <p class="note">Stock uses the original books. Numerical fits the starters. Utility switches off the finalist’s neural adjustments.</p></section>
   </div>

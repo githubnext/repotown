@@ -172,6 +172,10 @@ export async function cli(args) {
     const { development, holdout } = report;
     return [`Development: ${development.stop} after ${development.trials.length} trials`,
       `Worst gap: ${development.best.worst} (${development.best.global.toFixed(2)} times tolerance)`,
+      ...development.proposals.map(({ round, request, status, text }) => {
+        const reply = status.startsWith("Rejected:") ? JSON.stringify(text) : JSON.stringify(JSON.parse(text));
+        return `Round ${round} · Proposal ${request.proposal} · ${JSON.stringify(status)}: ${reply}`;
+      }),
       `Frozen test: ${holdout.evaluation.finalist.score.global.toFixed(2)} times tolerance`,
       `Report: ${resolve(root, "repository-fit", report.id, "report.json")}`,
       `View: npm run policy -- serve repository-fit --registry ${JSON.stringify(root)}`].join("\n");

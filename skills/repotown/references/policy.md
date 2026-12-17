@@ -162,7 +162,10 @@ node scripts/policy.mjs repository-fit --file /tmp/activity.json --registry .pol
 
 The read-only dashboard follows the latest fit in this directory, including
 the most recent 200 trials, all rounds, daily queue counts, worst remaining
-gap and proposed assignments. **1×** means the worst cell is right at its
+gap and proposed assignments. **Copilot proposals** lists every reply by
+round and proposal number, including repeats and rejections. Expand a row
+to inspect the reply. A valid proposal is not necessarily the winning fit.
+The `--human` report also lists every proposal. **1×** means the worst cell is right at its
 tolerance. A plateau or exhausted budget is not convergence. The later
 window stays sealed until a finalist is frozen. See [the scorecard and
 search method](../../../spec/repository-fit.md).

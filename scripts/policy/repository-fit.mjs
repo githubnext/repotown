@@ -204,7 +204,8 @@ export async function fitRepository(input, options, root, { propose = null, repl
             status = `Rejected: ${error instanceof SyntaxError ? "Invalid JSON" : error.message}`;
           }
           proposals.push({ round, parent: base.id, request, text, status });
-          progress.proposals.push({ round, status });
+          progress.proposals.push({ round, number: request.proposal, status, text });
+          update("Reviewing proposals");
         }
         for (const structure of structures.values()) search(structure);
         trajectory.push({ round, trials: progress.trials, ...summary(incumbent) });

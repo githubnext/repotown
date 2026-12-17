@@ -258,8 +258,24 @@ export async function serveFit(report, port = 0) {
 }
 
 export async function serveRepositoryFit(root, port = 0) {
-  return serveDashboard(port, path => path === "/status" ?
-    { repositoryFit: readOptional(join(root, "repository-fit.json")) ?? { phase: "Waiting" } } : null);
+  let completed;
+  return serveDashboard(port, path => {
+    if (path !== "/status") return null;
+    const fit = readOptional(join(root, "repository-fit.json")) ?? { phase: "Waiting" };
+    // A completed study may have only round and status in its progress snapshot.
+    if (fit.phase === "Complete" && fit.proposals.some(p => !p.text) && /^[a-f0-9]{64}$/.test(fit.id)) {
+      if (completed?.id !== fit.id) {
+        const report = readOptional(join(root, "repository-fit", fit.id, "report.json"));
+        completed = { id: fit.id, replies: report?.development.proposals.map(({ round, request, status, text }) =>
+          ({ round, number: request.proposal, status, text })) ?? [] };
+      }
+      if (completed.replies.length) {
+        const rounds = new Set(completed.replies.map(row => row.round));
+        fit.proposals = [...completed.replies, ...fit.proposals.filter(row => !rounds.has(row.round))].sort((a, b) => a.round - b.round);
+      }
+    }
+    return { repositoryFit: fit };
+  });
 }
 
 export async function serveStudy(store, id, root, port = 0) {
@@ -1312,6 +1328,37 @@ function studyPage() {
     }
   }
 
+  function repositoryProposals(s) {
+    const list = $("repo-proposals");
+    $("repo-proposal-card").hidden = !s.model;
+    if (list.dataset.study !== s.id || list.childElementCount > s.proposals.length) {
+      list.replaceChildren();
+      list.dataset.study = s.id;
+    }
+    if (!s.model) return;
+    const count = s.proposals.filter(p => p.text).length;
+    write("repo-proposal-count", `${s.model} · ${count} ${count === 1 ? "proposal" : "proposals"}`);
+    write("repo-proposal-note", s.proposals.length ? "Selections and generated playbooks are candidates, not final assignments. Expand a proposal to see the reply." :
+      s.phase === "Complete" || s.phase === "Failed" ? "No proposals received." : "Waiting for the first proposal.");
+    // Append only: polling must not collapse an open reply or move keyboard focus.
+    for (const { round, number, status, text } of s.proposals.slice(list.childElementCount)) {
+      if (!text) {
+        list.append(html("li", {}, `Round ${round} · ${status}`));
+        continue;
+      }
+      let reply = text, description = status;
+      if (status === "Selected" || status === "Generated") {
+        const change = JSON.parse(text);
+        description = `${status} · ${change.persona} → ${change.select.join(", ")}`;
+        if (change.replace) description += ` · Replaces ${change.replace}`;
+        reply = JSON.stringify(change, null, 2);
+      }
+      list.append(html("li", {}, html("details", {},
+        html("summary", {}, html("strong", {}, `Round ${round} · Proposal ${number}`), description),
+        html("pre", {}, reply))));
+    }
+  }
+
   function repositoryView(s) {
     if (!$("repo-phase")) {
       const main = document.querySelector("main");
@@ -1385,8 +1432,8 @@ function studyPage() {
       [k, multiple(s.current.families[k]), multiple(v)]));
     table("repo-bindings", ["Persona", "Slots", "Book · priority"], Object.keys(s.best.bindings).map(group =>
       [group, s.profile.slots.filter(g => g === group).length, s.best.bindings[group].map(b => `${b.id} · ${b.priority ?? "base"}`).join(", ")]));
-    write("repo-proposals", s.model ? `GitHub Copilot · ${s.model} · ${s.proposals.at(-1)?.status ?? "Awaiting evidence"}` :
-      "Numerical search only · Timings, priorities and available selectors.");
+    $("repo-numerical").hidden = !!s.model;
+    repositoryProposals(s);
     $("repo-evaluation").hidden = !s.evaluation;
     if (s.evaluation) table("repo-comparison", ["Frozen comparison", "Worst gap"], [
       ...Object.entries(s.evaluation).map(([name, n]) => [name, multiple(n)]),

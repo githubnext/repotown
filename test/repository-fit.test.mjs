@@ -113,6 +113,18 @@ test("matched search seals the test, redacts LLM evidence and replays cached pro
   assert.equal(prompts.length, 2);
   assert.match(first.development.proposals[0].status, /Rejected/);
   assert.equal(first.development.proposals[1].status, "Selected");
+  const { server, url } = await serveRepositoryFit(root);
+  t.after(() => server.close());
+  const read = async () => (await (await fetch(new URL("status", url))).json()).repositoryFit;
+  const expected = first.development.proposals.map(({ round, request, status, text }) =>
+    ({ round, number: request.proposal, status, text }));
+  const view = await read();
+  assert.deepEqual(view.proposals, expected);
+  const statusPath = join(root, "repository-fit.json");
+  writeFileSync(statusPath, JSON.stringify({ ...view, proposals: expected.map(({ round, status }) => ({ round, status })) }));
+  const restored = await read();
+  assert.deepEqual(restored.proposals, expected);
+  assert.doesNotMatch(JSON.stringify(restored), /private-|weights|instruction|catalog/);
   assert.ok(first.development.trials.some(row => row.method === "spsa"));
   assert.ok(first.development.trials.every(row => row.global >= row.best));
   assert.doesNotMatch(JSON.stringify(first), /private-/);
@@ -166,6 +178,11 @@ test("uncached proposals use isolated Copilot sessions and a failed turn stops t
   t.mock.method(CopilotClient.prototype, "stop", async () => cleanup.push("stop"));
   const first = await fitRepository(data, config, root);
   assert.equal(first.development.proposals[0].status, "Selected");
+  const history = join(root, "history.json"), settings = join(root, "settings.json");
+  writeFileSync(history, JSON.stringify(data));
+  writeFileSync(settings, JSON.stringify(config));
+  const human = await cli(["repository-fit", "--file", history, "--options", settings, "--registry", root, "--human"]);
+  assert.match(human, /Round 1 · Proposal 1 .*town\.review.*\nRound 1 · Proposal 2 .*town\.review/);
   assert.deepEqual(prompts.map(p => JSON.parse(p).proposal), [1, 2]);
   assert.doesNotMatch(JSON.stringify([prompts, sessions]), /private-|external-|event-|issue-|pull-|2026-/);
   for (const session of sessions) {
