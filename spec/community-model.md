@@ -117,10 +117,15 @@ intervals from 1,000 resamples of seeds:
 
 ```sh
 npm run --silent perf -- --seed 1-10 --days 90 --ci
-npm run --silent perf -- --seed 1-10 --days 90 --ci --policy '{"community":{"issuesPerWeek":6,"pullsPerWeek":8}}'
-npm run --silent perf -- --seed 1-10 --days 90 --ci --playbooks paired --policy '{"community":{"issuesPerWeek":6,"pullsPerWeek":8}}'
-npm run --silent perf -- --seed 1-10 --days 90 --ci --policy '{"community":{"issuesPerWeek":6,"pullsPerWeek":8,"patienceHours":72}}'
+npm run --silent perf -- --seed 1-10 --days 90 --ci --policy '{"requiredReviewers":1,"community":{"issuesPerWeek":6,"pullsPerWeek":8}}'
+npm run --silent perf -- --seed 1-10 --days 90 --ci --policy '{"requiredReviewers":2,"community":{"issuesPerWeek":6,"pullsPerWeek":8}}'
+npm run --silent perf -- --seed 1-10 --days 90 --ci --policy '{"requiredReviewers":1,"community":{"issuesPerWeek":6,"pullsPerWeek":8,"patienceHours":72}}'
 ```
+
+The reviewer contrast differs only in `requiredReviewers`. Starter towns
+default to one required reviewer, so the first open arm matches a run without
+that key seed for seed. The `--playbooks paired` preset gives the same results
+because it only sets `requiredReviewers: 2` before applying `--policy`.
 
 | Contrast | Merges | Outside merges | Abandoned share | Hero share |
 | --- | ---: | ---: | ---: | ---: |
