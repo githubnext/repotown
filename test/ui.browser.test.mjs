@@ -66,6 +66,23 @@ cityTest("project queries follow issues and PRs, guard moves and survive failed 
   });
 });
 
+cityTest("the built-in agentic workflows project appears with factories and tracks their items", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer;
+    const button = () => v.el.querySelector('[data-project="repotown.workflows:agentic"]');
+    v.update({ name: "sample/test", issues: [{ id: "bug", title: "Bug" }] });
+    const hidden = !button();
+    v.update({ name: "sample/test", agents: [{ id: "triage", name: "Triage", engine: "copilot", status: "running" }],
+      pulls: [{ id: "fix", title: "Fix", state: "merged", agentWorkflow: "triage" }] });
+    button().click();
+    const board = v.el.querySelector(".ccity-project");
+    const lane = id => [...board.querySelectorAll(`[data-card="${id}"]`)].map(card => card.closest("section").dataset.column);
+    const title = board.querySelector('[data-card="fix"] button').title;
+    return { hidden, triage: lane("triage"), fix: lane("fix"), title };
+  });
+  assert.deepEqual(result, { hidden: true, triage: ["running"], fix: ["adopted"], title: "merged pull request fix: Fix · from Triage" });
+});
+
 cityTest("UI worker evaluates analytics requests off the main thread", async ({ evaluate }) => {
   const result = await evaluate(async ({ Worker }) => {
     const worker = new Worker("/engine/modules/ui/worker.js", { type: "module" });

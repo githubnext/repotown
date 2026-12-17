@@ -1,7 +1,11 @@
 import { rows } from "../query.js";
 
+const CARD_KINDS = ["issue", "pull", "agent"];
+const KIND_NAMES = { issue: "issue", pull: "pull request", agent: "agentic workflow" };
+
 // Queries describe repository state, never edits. Give each card to the first
 // matching query, then the first matching label, then the unassigned column.
+// Query columns may also list agentic workflows to track their runs.
 export function projectColumns(project, model, database) {
   const claimed = new Set();
   let db;
@@ -10,7 +14,7 @@ export function projectColumns(project, model, database) {
     const items = [];
     if (column.query) for (const { id } of matches) {
       const item = model.byId.get(id);
-      if (claimed.has(id) || !["issue", "pull"].includes(item?.kind)) continue;
+      if (claimed.has(id) || !CARD_KINDS.includes(item?.kind)) continue;
       claimed.add(id);
       items.push(item);
     }
@@ -94,13 +98,14 @@ export function projectBoard({ h, panels, tools, status, close, model, database,
       card?.scrollIntoView({ block: "nearest", inline: "nearest" });
     } catch (error) { status.textContent = error.message; }
   }
-  function makeCard(item, targets) {
+  function makeCard(item, targets, source) {
     const { id, label, ref, kind, state, labels = [], assignee } = item;
-    const title = [`${state} ${kind === "pull" ? "pull request" : "issue"} ${ref || id}: ${label}`,
-      ...labels, assignee && `@${assignee}`].filter(Boolean).join(" · ");
+    const name = kind === "agent" ? "" : ref || id;
+    const title = [`${state} ${KIND_NAMES[kind]}${name && ` ${name}`}: ${label}`,
+      ...labels, assignee && `@${assignee}`, source && `from ${source}`].filter(Boolean).join(" · ");
     const node = h("li", { "data-card": id, draggable: !!targets.length },
       h("button", { type: "button", title, "aria-label": title, onclick: () => inspect(id) },
-        icon(item), h("small", {}, ref || id), h("span", {}, label)));
+        icon(item), h("small", {}, name || item.engine), h("span", {}, label)));
     if (targets.length) {
       const select = h("select", { "aria-label": `Move ${ref || label} to column`, title: "Move by replacing project labels" },
         h("option", { value: "", disabled: true, selected: true }, "⋯"),
@@ -121,8 +126,8 @@ export function projectBoard({ h, panels, tools, status, close, model, database,
     return node;
   }
   function refresh() {
-    let columns;
-    try { columns = projectColumns(project, model(), database); }
+    let columns, current;
+    try { columns = projectColumns(project, current = model(), database); }
     catch (error) {
       queryError = true;
       status.textContent = error.message;
@@ -136,13 +141,14 @@ export function projectBoard({ h, panels, tools, status, close, model, database,
       const { count, list } = lanes[i];
       if (count.textContent !== String(column.items.length)) count.textContent = column.items.length;
       for (const [index, item] of column.items.entries()) {
-        const { id, label, ref, state, labels, assignee } = item;
+        const { id, label, ref, state, labels, assignee, agentWorkflow } = item;
         remaining.delete(id);
         const targets = destinations(columns, column, id);
-        const key = JSON.stringify([item.kind, label, ref, state, item.closeReason, labels, assignee, targets.map(to => to.id)]);
+        const source = agentWorkflow && (current.byId.get(agentWorkflow)?.label ?? agentWorkflow);
+        const key = JSON.stringify([item.kind, label, ref, state, item.closeReason, labels, assignee, source, item.engine, targets.map(to => to.id)]);
         let card = cards.get(id);
         if (card?.key !== key) {
-          const node = makeCard(item, targets);
+          const node = makeCard(item, targets, source);
           card?.node.remove();
           cards.set(id, card = { key, node });
         }

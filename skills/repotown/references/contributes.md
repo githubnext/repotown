@@ -318,8 +318,8 @@ default). Select its title to collapse it back into the dock, use the arrows to 
 press Escape inside to close. Select a row to open the town item.
 
 - **Query columns** follow the current repository without making edits.
-  Use RepoTown SQL `SELECT id` from `issues`, `pulls` or `entities`.
-  Only issues and PRs appear. The first matching query wins, even over a label.
+  Use RepoTown SQL `SELECT id` from `issues`, `pulls`, `agents` or `entities`.
+  Only issues, PRs and agentic workflows appear. The first matching query wins, even over a label.
 - **Label columns** show remaining open issues. The first matching label
   wins (case-insensitive). `"label": null` collects issues with no matching
   project label. Without that column, unmatched issues stay off the board.
@@ -331,9 +331,29 @@ press Escape inside to close. Select a row to open the town item.
   only Mona's issues can move into **In progress**. Query columns, live
   repositories, rooms and playback are read-only on the board.
 
+- **Visibility** defaults to always. An optional `view.when` query, such as
+  `SELECT id FROM agents WHERE NOT lab`, shows the toggle only while it
+  returns at least one item. Such toggles follow the always-visible ones.
+
 Use distinct column IDs and labels, one `label` or `query` per column,
 1–12 columns per board and at most 16 boards per viewer. Queries are limited
-to 512 characters. See [Creative's built-in project](../../../src/engine/ui/creative-dashboard.json)
+to 512 characters.
+
+#### Track agentic workflows
+
+The built-in `repotown.workflows:agentic` board appears once the town has an
+agentic workflow (not a Copilot session). Its lanes follow each safe output
+item from execution through delivery to adoption: **Running** and **Run
+failed** list factories by their current run; **Awaiting adoption**,
+**Adopted** and **Not adopted** list the issues and PRs those factories
+opened, by the [`adoption` column](city.md#ai-credits-economy). Hover a card
+to see the workflow that opened it. Select a factory and open
+**Agentic workflow history** for its run success, minutes and AI Credits
+over the time range, plus a **Safe output delivery and adoption** row:
+delivered, awaiting and adopted items and the rate: the adopted share of
+items merged, completed or rejected. Comments, labels and other mutations are not items; with
+the economy on, [map their delivery and adoption](#map-workflow-delivery-and-adoption)
+instead. See [Creative's built-in project](../../../src/engine/ui/creative-dashboard.json)
 for the default issue labels.
 
 ### Dashboards and metrics

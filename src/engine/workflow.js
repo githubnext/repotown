@@ -189,8 +189,8 @@ function toState(model, includeDebt = true) {
     if (e.timeline?.length) base.timeline = e.timeline.map(entry => ({ ...entry }));
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["body", "url"]) });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
-    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]), ...base });
-    else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]),
+    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason", "agentWorkflow"]), ...base });
+    else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body", "agentWorkflow"]),
       ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...pick(e, ["sourceRevision", "run"]), ...base });
@@ -494,7 +494,7 @@ function createRunner(host) {
       let to = "", item;
       if (out === "create-issue" && enabled("issues") && !full() && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-issue`);
-        item = { id: to, title: `${agent.label}: report`, state: "open", labels: Object.freeze(["agentic-workflow"]) };
+        item = { id: to, title: `${agent.label}: report`, state: "open", labels: Object.freeze(["agentic-workflow"]), agentWorkflow: agent.id };
         host.reserved.set(to, { id: to, kind: "issue" });
         track(to);
       } else if (out === "create-pull-request" && enabled("pulls") && !full() && buildingCount(state) < MAX_ENTITIES) {
@@ -502,7 +502,7 @@ function createRunner(host) {
         const scope = issueScope(issue);
         if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
         item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open",
-          size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
+          size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, agentWorkflow: agent.id, health: sampleHealth(quality, agent.engine, rng), debtPlan,
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
         track(to);
