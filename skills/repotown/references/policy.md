@@ -20,6 +20,16 @@ more starter IDs or JSON paths. The [search](#search-and-results) fits
 all rules together, whether they belong to one book or
 [several interacting playbooks](#fit-multiple-playbooks-together).
 
+To **fit and apply in one step**, put the history file first:
+
+```sh
+npm run fit -- /tmp/history.json town.code town.delegate
+```
+
+This installs the [standalone winners and saves both frontiers](#apply-a-fit-and-retain-trade-offs).
+Restart the local server to see the **Checkout** tiles. Assign them yourself;
+the command does not start work or activate the neural policy.
+
 Pick a repository, observation window and chronological split before
 looking at results. Export one repository at a time. This example keeps only
 PR numbers, dates and review states; the fitter itself runs offline.
@@ -184,6 +194,59 @@ The exports retain the input IDs and order. Treat them as a set of inert
 replacements, not extra assignments. A lower development error neither
 guarantees a holdout gain nor qualifies a policy. Do not pick between
 alternatives on the holdout and then report it as independent evidence.
+
+### Apply a fit and retain trade-offs
+
+`npm run fit -- HISTORY.json PLAYBOOK ...` is shorthand for `fit` with
+`--apply .repotown/playbooks --human`. Use `--apply DIR` to stage the
+standalone winners elsewhere, or pass a saved report without playbook
+arguments to install it without running the search again:
+
+```sh
+node scripts/policy.mjs fit town.code town.delegate --file /tmp/history.json --apply /tmp/fitted
+npm run fit -- /tmp/joint.json
+```
+
+The command writes one validated JSON playbook per ID. Starter IDs gain a
+`fit.` prefix so their checkout tiles do not collide with built-ins.
+Custom IDs stay unchanged. Use the fitted set **instead of**, not alongside,
+the originals. Local edits to output files block replacement.
+
+The printed frontier file (`DIR/.fit/town.code+town.delegate.json` in this
+example) is a complete, viewable report, including the neural weights and
+matching `neuralBooks` when present. Keep it private. `--frontier FILE.json`
+selects another archive or saves one without applying. A saved report cannot
+replace a different archive; run a new search to combine trade-offs.
+
+On a new search with the same original books in the same order, split,
+development targets, `seedPrefix` and `developmentSeeds`, both searches
+rescore their own previous nondominated settings on the current development
+towns, then rank the union with the new sample. Overlaps run once. Only the
+new sample counts against `budget`; retained settings may add work. Change
+`searchSeed` in the options file (default: `seedPrefix`) to draw a different
+sample without changing the towns or trained network. Repeating the same
+sample is not new evidence. Plan repeats before viewing holdout results;
+if those results guide another search, obtain fresh evaluation data.
+
+### Visualize a fit
+
+Save the JSON output of `fit`, then open it in the read-only NPC Study mode
+page. Run `npm run build` first in a fresh checkout. No experiment or
+registry is needed.
+
+```sh
+node scripts/policy.mjs serve /tmp/joint.json
+```
+
+Open the printed loopback URL. Select a rule to compare observed holdout
+rates with the baseline, standalone and (if fitted) neural curves. The bars
+show mean absolute error in percentage points, not response times.
+In **Development trade-offs**, switch searches and move the rank slider to
+inspect settings and errors. For one rule the chart shows error by rank;
+otherwise it plots the selected rule against the worst other rule. The
+Pareto frontier uses all rules. **Best trial** returns to rank 1. Exploring
+trials never recomputes the holdout. The page serves a snapshot without
+model weights or playbook definitions; restart `serve` to load a new report.
 
 ## Register before collecting
 

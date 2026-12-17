@@ -1,7 +1,7 @@
 import RepoTown from "../../src/engine/index.js";
 import { PM_ACTIONS, fields, isMeeting, ticket, whole, withTiming } from "../../src/engine/playbooks/manifest.js";
 import { random } from "../../src/engine/util.js";
-import { decisions } from "./data.mjs";
+import { canonical, decisions, digest } from "./data.mjs";
 import { collectionFor, historyTargets, simulatedRates } from "./history.mjs";
 import { scenario, simulate } from "./simulator.mjs";
 import { mean, variance } from "./statistics.mjs";
@@ -45,13 +45,32 @@ function compareLoss(a, b) {
 
 // Enumerate small products exactly. For large products draw complete tuples,
 // not independent winners, without expanding the Cartesian product in memory.
-export function jointSearch(axes, budget, seed, evaluate) {
+export function jointSearch(axes, budget, seed, evaluate, retained = []) {
   const size = axes.reduce((n, axis) => n * BigInt(axis.length), 1n);
   const exhaustive = size <= budget, rng = random(seed), seen = new Set(), trials = [];
-  while (trials.length < budget && trials.length < size) {
-    let index = trials.length;
+  function score(settings) {
+    const errors = evaluate(settings);
+    trials.push({ settings, errors, loss: loss(errors) });
+  }
+  // Rebuild archived tuples from the current feasible grid. Never reuse their scores.
+  const carried = new Set();
+  if (retained.length && !exhaustive) {
+    const choices = axes.map(axis => new Map(axis.map((option, i) => [canonical(option), i])));
+    for (const settings of retained) {
+      const indices = axes.map((axis, i) => {
+        const part = Object.fromEntries(Object.keys(axis[0]).map(key => [key, settings[key]]));
+        return choices[i].get(canonical(part));
+      });
+      const key = indices.join(",");
+      if (indices.includes(undefined) || carried.has(key)) throw new Error("Invalid retained fit settings");
+      carried.add(key);
+      score(Object.assign({}, ...axes.map((axis, i) => axis[indices[i]])));
+    }
+  }
+  while (seen.size < budget && seen.size < size) {
+    let index = seen.size;
     const indices = axes.map(axis => {
-      if (!exhaustive && trials.length) return ticket(axis.length, rng);
+      if (!exhaustive && seen.size) return ticket(axis.length, rng);
       const choice = index % axis.length;
       index = Math.floor(index / axis.length);
       return choice;
@@ -59,9 +78,7 @@ export function jointSearch(axes, budget, seed, evaluate) {
     const key = indices.join(",");
     if (seen.has(key)) continue;
     seen.add(key);
-    const settings = Object.assign({}, ...axes.map((axis, i) => axis[indices[i]]));
-    const errors = evaluate(settings);
-    trials.push({ settings, errors, loss: loss(errors) });
+    if (!carried.has(key)) score(Object.assign({}, ...axes.map((axis, i) => axis[indices[i]])));
   }
   trials.sort(compareLoss);
   // A strict dominator must precede its dominated point in minimax order.
@@ -71,13 +88,14 @@ export function jointSearch(axes, budget, seed, evaluate) {
     if (!frontier.some(i => actions.every(a => trials[i].errors[a] <= errors[a]) &&
         actions.some(a => trials[i].errors[a] < errors[a]))) frontier.push(index);
   }
-  return { size: size.toString(), exhaustive, trials, frontier };
+  return { size: size.toString(), exhaustive: BigInt(trials.length) === size, trials, frontier };
 }
 
-export function fitPlaybooks(history, inputs, options = {}) {
-  fields(options, ["seedPrefix", "budget", "developmentSeeds", "holdoutSeeds"], "fit");
-  const { seedPrefix = "fit", budget = 256, developmentSeeds = 8, holdoutSeeds = 24 } = options;
+export function fitPlaybooks(history, inputs, options = {}, previous = null) {
+  fields(options, ["seedPrefix", "searchSeed", "budget", "developmentSeeds", "holdoutSeeds"], "fit");
+  const { seedPrefix = "fit", searchSeed = seedPrefix, budget = 256, developmentSeeds = 8, holdoutSeeds = 24 } = options;
   if (typeof seedPrefix !== "string" || !seedPrefix.trim()) throw new Error("Expected a nonempty seedPrefix");
+  if (typeof searchSeed !== "string" || !searchSeed.trim()) throw new Error("Expected a nonempty searchSeed");
   whole(budget, 1, 4096, "budget");
   whole(developmentSeeds, 2, 256, "developmentSeeds");
   whole(holdoutSeeds, 2, 256, "holdoutSeeds");
@@ -97,6 +115,10 @@ export function fitPlaybooks(history, inputs, options = {}) {
     key, collection: collectionFor(action), horizons: rule.fit.horizons,
     opportunity: rule.fit.opportunity, targets: historyTargets(history, rule),
   }]));
+  const panelId = digest({ sources, split: history.split, seedPrefix, developmentSeeds,
+    targets: actions.map(action => objectives[action].targets.development) });
+  if (previous && previous.design?.panelId !== panelId)
+    throw new Error("Incompatible fit frontier: use the original books and development panel or a new frontier file");
   const rules = rows.map(r => r.rule), axes = axesFor(rules, false);
   const settings = { manager: actions.some(a => PM_ACTIONS.includes(a)), ...(actions.some(isMeeting) && { meetings: false }) };
   const panels = [...new Set(rules.map(r => r.fit.opportunity))].map(opportunity => {
@@ -150,10 +172,12 @@ export function fitPlaybooks(history, inputs, options = {}) {
     return { rates, errors, loss: loss(errors), ...(reference && { paired }) };
   }
   function search(grid, name, model = null) {
-    return jointSearch(grid, budget, `${seedPrefix}-${name}`, choices => {
+    const prior = previous?.development[name];
+    const retained = prior ? prior.frontier.map(i => prior.trials[i].settings) : [];
+    return jointSearch(grid, budget, `${searchSeed}-${name}`, choices => {
       const { samples } = towns("development", developmentSeeds, candidate(choices, model));
       return summarize("development", samples).errors;
-    });
+    }, retained);
   }
   const training = actions.some(a => !isMeeting(a)) ?
     train(decisions(towns("train", 3, baseline).runs), null, {}, seedPrefix) : null;
@@ -167,7 +191,7 @@ export function fitPlaybooks(history, inputs, options = {}) {
   const cells = (assisted ? 3 : 2) * rules.reduce((n, rule) => n + rule.fit.horizons.length, 0);
   const simultaneous95Radius = Math.min(1, Math.sqrt(Math.log(2 * cells / .05) / (2 * holdoutSeeds)));
   return { version: 1, exploratory: true, split: history.split, asOf: history.asOf, objectives,
-    design: { seedPrefix, budget, developmentSeeds, holdoutSeeds, settings, selection: "lexicographic-minimax" },
+    design: { seedPrefix, searchSeed, panelId, budget, developmentSeeds, holdoutSeeds, settings, selection: "lexicographic-minimax" },
     development: { books, ...(neural && { neural }) }, playbooks: fitted.playbooks,
     ...(assisted && { policy: assisted.policy, neuralBooks: assisted.playbooks, alerts: training.alerts }),
     holdout: { simultaneous95Radius, baseline: summarize("holdout", reference), books: assess(fitted),

@@ -8,7 +8,10 @@ implemented evidence from requirements and remaining research.
 To reproduce observed behavior rather than maximize a simulated goal,
 [fit one rule](policy.md#fit-a-playbook-to-repository-history) or
 [jointly fit interacting playbooks](policy.md#fit-multiple-playbooks-together)
-to repository history.
+to repository history. [Fit and apply](policy.md#apply-a-fit-and-retain-trade-offs)
+with `npm run fit -- /tmp/history.json town.code town.delegate`, then
+[visualize the saved frontier](policy.md#visualize-a-fit)
+in Study mode to compare response curves and explore development trade-offs.
 
 ## What evolves
 

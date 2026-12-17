@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import RepoTown from "../src/engine/index.js";
+import { discoverPlaybooks } from "../src/server/playbooks.mjs";
 import { actions, index, QUANTUM, schema } from "../src/engine/playbooks/decision.js";
 import { infer, preference } from "../src/engine/playbooks/inference.js";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
@@ -28,7 +29,7 @@ import { equivalence } from "../scripts/policy/benchmark.mjs";
 import { registry, transition } from "../scripts/policy/registry.mjs";
 import { deploy, reproduce, run } from "../scripts/policy/lifecycle.mjs";
 import { dashboardReport } from "../scripts/policy/dashboard.mjs";
-import { serveStudy, snapshot, studyProgress } from "../scripts/policy/live-study.mjs";
+import { serveFit, serveStudy, snapshot, studyProgress } from "../scripts/policy/live-study.mjs";
 import { cli } from "../scripts/policy.mjs";
 
 function pilot(prefix = "policy-test") {
@@ -173,6 +174,48 @@ test("joint search minimizes the sorted error vector and retains nondominated tr
   assert.deepEqual(sampled, sample());
 });
 
+test("retained settings are rescored once and only nondominated trade-offs survive", () => {
+  const scored = [];
+  const result = jointSearch([[0, 1, 2, 3].map(a => ({ a }))], 1, "fit", ({ a }) => {
+    scored.push(a);
+    return [{ x: .2, y: .4 }, { x: .6, y: .1 }, { x: .5, y: .5 }][a];
+  }, [{ a: 1 }, { a: 2 }, { a: 0 }]);
+  assert.deepEqual(scored, [1, 2, 0]);
+  assert.deepEqual(result.frontier.map(i => result.trials[i].settings), [{ a: 0 }, { a: 1 }]);
+});
+
+test("fit applies the standalone winner to checkout and keeps both frontiers on a smaller search", async t => {
+  const root = mkdtempSync(join(tmpdir(), "fit-apply-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, ".repotown", "playbooks"), file = join(root, "history.json"), options = join(root, "options.json");
+  const archive = join(dir, ".fit", "town.review.json");
+  const read = path => JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(file, JSON.stringify(history));
+  const args = ["fit", "--apply", dir, "--file", file, "town.review", "--options", options];
+  writeFileSync(options, JSON.stringify({ ...fitOptions, budget: 3 }));
+  const first = await cli(args);
+  const { manifests, diagnostics } = await discoverPlaybooks(root);
+  assert.deepEqual(diagnostics, []);
+  assert.deepEqual(manifests, [{ ...first.playbooks[0], id: "fit.town.review" }]);
+  assert.deepEqual(read(archive), first);
+  writeFileSync(options, JSON.stringify({ ...fitOptions, budget: 1, searchSeed: "second" }));
+  const next = await cli(args);
+  for (const model of ["books", "neural"]) {
+    const front = search => search.frontier.map(i => search.trials[i]);
+    assert.deepEqual(front(next.development[model]), front(first.development[model]));
+  }
+  assert.deepEqual(read(archive), next);
+  const saved = ["fit", "--file", archive, "--apply", dir, "--human"];
+  assert.match(await cli(saved), /fit\.town\.review\.json[\s\S]*nondominated/);
+  writeFileSync(options, JSON.stringify({ ...fitOptions, seedPrefix: "unmatched" }));
+  await assert.rejects(cli(args), /Incompatible fit frontier/);
+  const edited = join(dir, "fit.town.review.json");
+  writeFileSync(edited, '{"local":true}');
+  await assert.rejects(cli(saved), /modified playbook/);
+  assert.deepEqual(read(edited), { local: true });
+  assert.deepEqual(read(archive), next);
+});
+
 test("fit scores competing playbooks in one town and freezes both joint fits before holdout", async t => {
   const dir = mkdtempSync(join(tmpdir(), "fit-books-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -227,6 +270,21 @@ test("fit scores competing playbooks in one town and freezes both joint fits bef
   assert.notEqual(changed.holdout.books.errors.code, holdout.books.errors.code);
   assert.throws(() => fitPlaybooks(data, books, { budget: 0 }), /budget/);
   assert.throws(() => fitPlaybooks(data, [books[0], { ...books[0], id: "duplicate" }]), /distinct actions/);
+
+  await t.test("study mode exposes fit curves and trade-offs without weights or playbook definitions", async t => {
+    const { server, url } = await serveFit(report);
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const { historyFit } = await (await fetch(new URL("status", url))).json();
+    const rule = historyFit.rules.find(r => r.action === "delegate");
+    assert.deepEqual(rule.series, [report.objectives.delegate.targets.holdout.rates, holdout.baseline.rates.delegate,
+      holdout.books.rates.delegate, holdout.neural.rates.delegate]);
+    assert.deepEqual(historyFit.searches[0].frontier, development.books.frontier);
+    assert.equal(historyFit.searches[1].points[0][0].level, policy.preferences.code);
+    assert.doesNotMatch(JSON.stringify(historyFit), /"weights"|"contributes"/);
+    assert.equal((await fetch(new URL("town", url))).status, 204);
+    await assert.rejects(serveFit(data), /complete JSON report/);
+    await assert.rejects(serveFit({ ...report, holdout: { ...holdout, books: null } }), /complete JSON report/);
+  });
 });
 
 test("fit excludes overlapping starts across books and within one book", () => {

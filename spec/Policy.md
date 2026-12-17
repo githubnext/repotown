@@ -957,6 +957,16 @@ other's holdout. In each panel all books share the same residents, eligible
 offers, clock and payroll. The engine, not the optimizer, applies repository
 rules. Invalid simulations abort the fit.
 
+For a fixed development panel, a previously dominated tuple cannot become
+nondominated merely by adding more tuples: its dominator, or a better one,
+is still available. Thus each search can carry just its own prior frontier
+into the next sample. Rebuild those settings on the original feasible grid,
+rescore on matched towns, deduplicate and rerank before opening the holdout.
+This argument assumes unchanged simulation and scoring semantics; start a
+fresh archive after changing them. The proposal seed can change independently
+of training and evaluation seeds. The resulting frontier summarizes evaluated
+settings, not statistically distinguishable population optima.
+
 ### Sampling and uncertainty
 
 Use [common random numbers (Glasserman & Yao, 1992)](https://doi.org/10.1287/mnsc.38.6.884):

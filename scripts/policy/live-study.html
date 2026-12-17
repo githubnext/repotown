@@ -175,6 +175,48 @@
   #inference tbody tr:first-child { color:var(--ui-ok-ink); font-weight:600 }
   #inference td small { display:block; font:12px var(--sans); color:var(--ui-fg) }
   .fit-grid { align-items:stretch }
+  /* Offline playbook fit */
+  .history-fit { max-width:1360px; overflow-wrap:anywhere }
+  .history-fit :is(.card > header,.hero,.trial-controls) { display:flex; align-items:center; flex-wrap:wrap; gap:10px; justify-content:space-between }
+  .history-fit .hero h1 { margin-bottom:0 }
+  .history-fit .hero .label { white-space:normal }
+  .history-fit select { max-width:100%; font:600 13px var(--mono); color:var(--ui-hi); background:var(--ui-bg); padding:6px 10px;
+    border:1px solid var(--ui-line); border-radius:6px }
+  .history-fit select:focus-visible { outline:2px solid var(--ui-accent) }
+  .history-fit .scroll { overflow:auto; margin-top:10px }
+  .history-fit table { width:100%; border-collapse:collapse; white-space:nowrap; font:12px var(--mono) }
+  .history-fit :is(th,td) { padding:8px 6px; border-bottom:1px solid var(--ui-line); text-align:right }
+  .history-fit th { font:600 12px var(--sans); color:var(--ui-fg) }
+  .history-fit :is(th,td):first-child { text-align:left; padding-left:0 }
+  .history-fit :is(th,td):last-child { padding-right:0 }
+  .history-fit .observed { color:var(--ui-hi) }
+  .history-fit .baseline { color:var(--ui-muted) }
+  .history-fit .books { color:var(--ui-ok-ink) }
+  .history-fit .neural { color:var(--ui-info-ink) }
+  .history-fit .symbol { display:inline-block; width:16px; font:14px var(--sans) }
+  #rule-errors { margin-top:12px; max-height:420px; overflow:auto; padding:2px }
+  .history-fit .rule { display:block; width:100%; padding:12px; border:1px solid transparent; border-top-color:var(--ui-line);
+    background:transparent; text-align:left; cursor:pointer; font:600 13px var(--mono); color:var(--ui-hi); overflow-wrap:anywhere }
+  .history-fit .rule[aria-pressed=true] { border-color:var(--ui-accent); border-radius:8px; background:var(--ui-bg) }
+  .history-fit .rule:hover { background:var(--ui-bg) }
+  .history-fit .rule > span { display:grid; grid-template-columns:11ch 1fr 6ch; align-items:center; gap:8px; margin-top:6px; font:12px var(--mono) }
+  .history-fit .rule b { text-align:right; font-weight:500 }
+  .history-fit .rule i { background:var(--ui-line); height:6px; border-radius:3px }
+  .history-fit .rule i span { display:block; height:100%; border-radius:3px; background:currentColor }
+  .history-fit .trial-controls { margin-top:12px; font:12px var(--mono) }
+  .history-fit input { accent-color:var(--ui-accent); min-width:80px; flex:1 }
+  .history-fit .legend { gap:8px 16px; color:var(--ui-fg) }
+  .history-fit .grid { align-items:stretch }
+  .history-fit .chart { margin-top:8px }
+  .history-fit .chart text { font-size:12px }
+  @media (max-width:520px) {
+    .history-fit .chart text { font-size:17px }
+    .history-fit .chart :is(line,polyline) { vector-effect:non-scaling-stroke }
+  }
+  @media (forced-colors:active) {
+    .history-fit .rule[aria-pressed=true] { border:2px solid Highlight }
+    .history-fit .chart :is(path,polyline,circle,rect,line) { stroke:CanvasText }
+  }
   #generations { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px }
   #generations div { border-left:3px solid var(--ui-line); padding-left:12px }
   #generations div:last-child { border-color:var(--ui-accent) }
@@ -390,6 +432,56 @@
     </section>
   </div>
 </main>
+<template id="history-fit">
+  <section class="hero">
+    <div>
+      <div class="label" id="fit-dates"></div>
+      <h1>Playbook fit to repository history</h1>
+    </div>
+    <div class="facts" id="fit-facts"></div>
+  </section>
+  <div class="grid">
+    <section class="card" aria-labelledby="response-title">
+      <header>
+        <h2 id="response-title">First response by deadline</h2>
+        <select id="response-rule" aria-label="Inspect rule"></select>
+      </header>
+      <p class="note" id="response-cohort"></p>
+      <svg class="chart" id="response-chart" viewBox="0 0 560 220" role="img" aria-label="Held-out response rates. Exact values in the table below."></svg>
+      <div class="scroll"><table id="response-values" aria-label="Held-out response rates by deadline"></table></div>
+    </section>
+    <section class="card" aria-labelledby="errors-title">
+      <header><h2 id="errors-title">Holdout error by rule</h2><span class="label">Lower is closer</span></header>
+      <p class="note">Mean absolute difference from history, in percentage points (pp). Select a rule to inspect its response curve.</p>
+      <div id="rule-errors"></div>
+      <p class="note" id="fit-radius"></p>
+    </section>
+  </div>
+  <section class="card" aria-labelledby="trade-title">
+    <header>
+      <h2 id="trade-title" tabindex="0" data-tip-title="Pareto frontier" data-tip="A trial is nondominated if no other trial in the same search matches or improves every rule error and improves at least one. The search selects a single trial before seeing the holdout.">Development trade-offs</h2>
+      <select id="search-model" aria-label="Inspect development search"></select>
+    </header>
+    <div class="grid">
+      <div>
+        <div class="facts" id="search-facts"></div>
+        <svg class="chart" id="trade-chart" viewBox="0 0 560 200" role="img" aria-labelledby="trade-caption"></svg>
+        <div class="legend"><span>· All trials</span><span class="books">● Pareto frontier</span><span class="neural">◇ Inspected trial</span></div>
+        <p class="note" id="trade-caption"></p>
+      </div>
+      <div>
+        <div class="trial-controls">
+          <label id="rank-label" for="trial-rank">Trial rank</label>
+          <input type="range" id="trial-rank" min="1" step="1">
+          <button type="button" class="btn" id="best-trial">Best trial</button>
+        </div>
+        <p class="note" id="trial-summary" role="status"></p>
+        <div class="scroll"><table id="trial-values" aria-label="Inspected trial settings and development errors"></table></div>
+        <p class="note">Rank 1 minimizes the worst rule error, then the next worst. Only rank 1 was evaluated on the holdout. Inspecting another trial does not change the results above.</p>
+      </div>
+    </div>
+  </section>
+</template>
 <footer class="foot" id="foot">RepoTown study mode observes sealed evidence and simulator snapshots. It cannot start, change, qualify or activate a study.</footer>
 <div id="tooltip" class="floating-tip" role="tooltip" hidden></div>
 
