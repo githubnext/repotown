@@ -12,6 +12,49 @@ Keep four claims separate: **fit** means the optimizer produced weights;
 requires all registered gates. Lower loss, agreement with a log, more merges
 or a promising shadow observation cannot substitute for any later gate.
 
+## Fit a review playbook to repository history
+
+Use `fit-reviews` for **exploratory matching**, not optimization for faster
+reviews. Pick a repository, observation window and chronological split before
+looking at results. Export one repository at a time. This example keeps only
+PR numbers, dates and review states; the fitter itself runs offline.
+
+```sh
+gh pr list -R cli/cli --state all --search 'created:2026-01-01..2026-02-28' \
+  --limit 300 --json number,createdAt,reviews \
+  --jq '{split:"2026-02-01T00:00:00Z",asOf:"2026-03-03T00:00:00Z",
+    pulls:map({number,createdAt,reviews:[.reviews[] | {state,submittedAt}]})}' \
+  > /tmp/reviews.json
+node scripts/policy.mjs fit-reviews --file /tmp/reviews.json > /tmp/fit.json
+jq '{targets,holdout}' /tmp/fit.json
+jq .playbook /tmp/fit.json > /tmp/review.playbook.json
+```
+
+Use UTC timestamps and an `asOf` no later than collection. Check for truncated
+PR or review lists before interpreting results. `reviewed` gives the fraction
+of PRs with a first approval or changes requested **before** 8, 24 and 48
+elapsed hours from opening, including drafts and closed PRs. Comments, pending
+and dismissed reviews do not count. Unreviewed PRs stay in the denominator.
+PRs whose 48 hours extend past the split or observation end are excluded
+(`censored`); both periods need complete observations. Current review states
+cannot reconstruct historical dismissals.
+
+GitHub does not record rejected offers. A small network learns utility choices
+on three synthetic standard towns of ten NPCs. On three other matched towns,
+the fitter selects a bounded review preference and timing profile against
+the earlier PRs, then refits the ordinary rule priority with no network.
+`error` is mean absolute difference across the three fractions; lower is
+closer. `neuralError` breaks priority ties by closeness to the neural curve.
+`holdout` compares stock utility, `policy` with `neuralBook`, and the standalone
+`playbook` on three fresh towns against later PRs. Compare errors even when
+the baseline wins. Repeated runs reuse seeds, not independent evidence.
+
+The simulated cohort is a batch of initial open PRs, not a reconstruction of
+the repository's arrivals, staffing or working hours. Large gaps can reflect
+workload mismatch. This does not identify individual behavior, measure
+productivity, register a study or qualify a model. The exported playbook is
+inert; explicitly assign it **instead of** the starter review rule to try it.
+
 ## Register before collecting
 
 First check `node scripts/experiments.mjs list` for prior [paired studies](playbooks.md#read-a-paired-study).

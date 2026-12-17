@@ -13,6 +13,7 @@ import { currentCatalogDigest, policyCatalog } from "../scripts/policy/catalog.m
 import { challengeDesign, template, validateDesign } from "../scripts/policy/design.mjs";
 import { spsa } from "../scripts/policy/campaign.mjs";
 import { attainment, byAttainment } from "../scripts/policy/evolution.mjs";
+import { reviewTargets } from "../scripts/policy/fit-reviews.mjs";
 import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
 import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
 import { coverage, decisions, digest, partition, splitDataset, validateDataset } from "../scripts/policy/data.mjs";
@@ -40,6 +41,51 @@ function pilot(prefix = "policy-test") {
   d.training.configurations = 2;
   return d;
 }
+
+const history = {
+  split: "2026-02-01T00:00:00Z", asOf: "2026-03-01T00:00:00Z",
+  pulls: [
+    { number: 1, createdAt: "2026-01-01T00:00:00Z", reviews: [
+      { state: "COMMENTED", submittedAt: "2026-01-01T01:00:00Z" },
+      { state: "APPROVED", submittedAt: "2026-01-02T12:00:00Z" },
+      { state: "CHANGES_REQUESTED", submittedAt: "2026-01-01T08:00:00Z" },
+    ] },
+    { number: 2, createdAt: "2026-01-02T00:00:00Z", reviews: [] },
+    { number: 3, createdAt: "2026-01-31T00:00:00Z", reviews: [] },
+    { number: 4, createdAt: "2026-02-01T00:00:00Z", reviews: [{ state: "PENDING" }] },
+    { number: 5, createdAt: "2026-02-28T00:00:00Z", reviews: [] },
+  ],
+};
+
+test("review fitting counts the first decisive review, retains nonresponses and excludes overlapping windows", () => {
+  assert.deepEqual(reviewTargets(history), {
+    development: { pulls: 2, reviewed: [0, .5, .5] }, holdout: { pulls: 1, reviewed: [0, 0, 0] }, censored: 2,
+  });
+  assert.throws(() => reviewTargets({ ...history, pulls: [...history.pulls, history.pulls[0]] }), /unique PR/);
+  assert.throws(() => reviewTargets({ ...history, pulls: history.pulls.slice(0, 3) }), /fully observed/);
+  const invalid = structuredClone(history);
+  invalid.pulls[0].reviews[1].submittedAt = "2025-01-01T00:00:00Z";
+  assert.throws(() => reviewTargets(invalid), /predates/);
+});
+
+test("fit-reviews freezes the development winner and measures the exported playbook without neural assistance", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "fit-reviews-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "history.json");
+  writeFileSync(file, JSON.stringify(history));
+  const report = await cli(["fit-reviews", "--file", file]);
+  const book = RepoTown.definePlaybook(report.playbook);
+  assert.equal(book.contributes.find(c => c.rule).rule.priority, report.development.books[0].priority);
+  assert.equal(report.policy.preferences.review, report.development.neural[0].review);
+  const rows = Array.from({ length: 3 }, (_, i) => {
+    const input = scenario(`fit-reviews-holdout-${i}`, "standard", 10, i);
+    return simulate(input, { horizons: report.horizons, reviewBook: book }).windows;
+  });
+  for (const [i, rate] of report.holdout.playbook.reviewed.entries()) {
+    const expected = 1 - rows.reduce((s, windows) => s + windows[i].unreviewed, 0) / 60;
+    assert.ok(Math.abs(rate - expected) < 1e-12);
+  }
+});
 
 test("study server shows matched pairs and towns without providing editing routes", async t => {
   const root = mkdtempSync(join(tmpdir(), "policy-live-"));

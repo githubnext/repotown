@@ -5,6 +5,9 @@ a source checkout. The [policy reference](policy.md) has the complete command,
 manifest and governance details; [Policy.md](../../../spec/Policy.md) separates
 implemented evidence from requirements and remaining research.
 
+To reproduce observed behavior rather than maximize a simulated goal,
+[fit a review playbook to repository history](policy.md#fit-a-review-playbook-to-repository-history).
+
 ## What evolves
 
 The policy ranks work offers that the engine has already found eligible. It

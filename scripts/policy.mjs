@@ -14,6 +14,7 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   --campaign adds bounded SPSA + Adam optimization on separate development towns.
   campaign ID|MANIFEST.json             Optimize, freeze and run through qualification; watch with serve ID
   climb PANEL_ID TRIAL_ID ... [--reason TEXT]  Tune and rank campaigns; serve PANEL_ID for the trajectory
+  fit-reviews --file HISTORY.json      Fit an offline neural policy and review playbook to GitHub PR history
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
@@ -53,6 +54,11 @@ export async function cli(args) {
   if (values.catalog && !extension) throw new Error("Expected a version 1 policy catalog");
   if (command === "experiment" && operation === "catalog") return policyCatalog(extension);
   if (command === "experiment" && operation === "template") return template(words[0], values.evolve, values.campaign);
+  if (command === "fit-reviews") {
+    if (!values.file || words.length) throw new Error("Expected fit-reviews --file HISTORY.json");
+    const { fitReviews } = await import("./policy/fit-reviews.mjs");
+    return fitReviews(read(values.file));
+  }
   if (values.file) {
     if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
       throw new Error("--file is for offline dataset inspection only");
