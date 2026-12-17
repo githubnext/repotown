@@ -270,6 +270,7 @@ function read(entry, q) {
     case "state": {
       const board = world.playbooks?.snapshot(), production = world.production;
       return { ...summary(entry), flows: model?.flows.length ?? 0, recentEvents: entry.events.length, economy: plain(world.economy?.() ?? null),
+        weather: world.weather ?? null,
         ...(production && { production: plain({ health: production.health, weather: production.weather, version: production.version.id,
           owner: production.owner, incident: production.incident, budget: production.budget, freeze: production.freeze }) }),
         ...(board && { playbooks: plain({ ...board, trace: board.trace.slice(-10) }) }) };

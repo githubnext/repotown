@@ -1,7 +1,7 @@
 // The simulation world: a fixed-timestep game loop over the repository model, with scriptable NPCs, ordered systems
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
-import { fail, text, isObject, random } from "./util.js";
+import { fail, text, isObject, oneOf, random } from "./util.js";
 import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
 import { filterModel, normalize, planetariumOf, withFeatures, withPlanetariums, withPullCI } from "./model.js";
 import { defineFeatures } from "./features.js";
@@ -21,13 +21,14 @@ import { domainOf, headOf, HOUR, settings, sizeOf } from "./playbooks/settings.j
 import { concentrationRate, levelAt } from "./playbooks/flow.js";
 import { defineProduction } from "./playbooks/on-call.js";
 import { productionHost } from "./production-host.js";
+import { defineWeather, weatherAt, weatherTypes } from "./weather.js";
 
 // Convert wall time at playback boundaries, not inside deterministic simulation steps.
 export const GAME_SECONDS_PER_SECOND = 0.5;
 const COURIER_SECONDS = 1.6, WALK_SECONDS = COURIER_SECONDS / 0.8;
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production", "weather"];
 function defineScript(name, value) {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -76,6 +77,7 @@ function defineGame(def = {}) {
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
     production: def.production === undefined ? false : defineProduction(def.production),
+    weather: defineWeather(def.weather),
     id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
@@ -137,6 +139,9 @@ function createWorld(state, gameInput, options = {}) {
   let workflowRuns = Object.freeze([]), workflowRunId = 0;
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
   let playbooks, production, starting = true;
+  // Weather is ambient decoration in simulated towns; live and replayed repositories show the real sky.
+  const ambientWeather = !observed && !!game.weather;
+  let weatherOverride = null;
 
   const record = entry => { errors.push(Object.freeze({ ...entry, time })); if (errors.length > MAX_ERRORS) errors.shift(); };
   function emit(type, detail = {}) {
@@ -737,9 +742,18 @@ function createWorld(state, gameInput, options = {}) {
     get playbooks() { return playbooks?.api ?? null; },
     get production() { return production?.state ?? null; },
     productionTruth: () => production?.truth() ?? null,
+    // Production simulates its own weather as external stress, so the town shows the airport's sky while it runs.
+    get weather() {
+      if (production?.state) return production.state.weather;
+      return ambientWeather ? weatherOverride ?? weatherAt(sources.seed, game.weather, time) : null;
+    },
+    get weatherOverride() { return weatherOverride; },
     setWeather(weather) {
-      if (!production) fail("Production is unavailable");
-      return production.setWeather(weather);
+      if (weather !== null) oneOf(weather, weatherTypes, "weather");
+      if (!ambientWeather && !production?.state) fail("Weather simulation is unavailable");
+      if (production?.state) production.setWeather(weather);
+      weatherOverride = weather;
+      return true;
     },
     disposeProduction: () => production?.dispose(),
     get rateLimits() { return options?.rateLimits ?? null; },

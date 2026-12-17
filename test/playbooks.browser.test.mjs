@@ -139,7 +139,24 @@ cityTest("the local operator can override production weather and restore automat
     for (let i = 0; i < 14; i++) v.world.step();
     for (let i = 0; i < 60 && v.world.production.weather !== "storm"; i++) await frames2();
     return [reply, v.world.production.weather, await command("auto")];
-  }), ["Production weather: storm.", "storm", "Production weather: auto."]);
+  }), ["Weather: storm.", "storm", "Weather: auto. The simulation controls the sky again."]);
+});
+
+cityTest("the local operator can make it rain in a town without production", async ({ navigate, evaluate }) => {
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: rows }))}`);
+  assert.deepEqual(await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    let input;
+    for (let i = 0; i < 120 && !(input = v.el.querySelector(".clover-console input")); i++) await frames2();
+    const log = v.el.querySelector(".clover-log");
+    input.value = "/weather rain";
+    input.form.requestSubmit();
+    for (let i = 0; i < 60 && log.lastElementChild?.textContent !== "Weather: rain."; i++) await frames2();
+    await frames2();
+    const chip = v.el.querySelector(".ccity-daylight");
+    return [log.lastElementChild.textContent, v.world.weather, chip.dataset.weather, /Rain/.test(chip.title), v.world.production];
+  }), ["Weather: rain.", "rain", "rain", true, null]);
 });
 
 cityTest("claims appear in speech bubbles without adding messages to Clover or disturbing a draft", async browser => {

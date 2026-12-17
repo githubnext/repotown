@@ -251,7 +251,7 @@ cityTest("production details distinguish service health from deployment status a
     v.destroy(); box.remove();
     return result;
   });
-  assert.match(rows[0], /Statusfailure.*Productionhealthy.*On call.*ada/);
+  assert.match(rows[0], /Statusfailure.*Productionhealthy.*WeatherStorm · 100% service stress.*On call.*ada/);
   assert.doesNotMatch(rows[1], /On call/);
   assert.match(rows[2], /On call.*ada.*Fatigue.*Night pages.*Efficiency/);
   assert.equal(rows[3], "storm");

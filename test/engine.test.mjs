@@ -2249,6 +2249,40 @@ test("repair diagnostics opt into hidden findings separately from the inspector,
   } finally { D.untrack(id); }
 });
 
+test("simulated towns draw seeded weather that an operator can override", () => {
+  const sky = world => Array.from({ length: 40 }, () => { run(world, 5); return world.weather; });
+  const a = run(C.createWorld(state(), { seed: 4 }), 2.5), b = run(C.createWorld(state(), { seed: 4 }), 2.5);
+  const seen = sky(a);
+  assert.deepEqual(sky(b), seen, "the same seed replays the same sky");
+  assert.ok(["clear", "rain", "storm"].every(w => seen.includes(w)), seen.join());
+  assert.ok(seen.every((w, i) => i % 2 === 0 || i === seen.length - 1 || w === seen[i + 1]), "weather holds for 12 town hours");
+  assert.equal(a.setWeather("storm"), true);
+  assert.equal(a.weather, "storm");
+  assert.equal(a.weatherOverride, "storm");
+  assert.equal(sky(a).join(), Array(40).fill("storm").join());
+  a.setWeather(null);
+  assert.equal(a.weather, b.weather);
+  assert.throws(() => a.setWeather("snow"), /weather is "snow"; expected one of clear, rain, storm/);
+  const id = D.track({ world: a });
+  try { assert.equal(D.query(id, "state").weather, a.weather); } finally { D.untrack(id); }
+  const off = C.createWorld(state(), { weather: false });
+  assert.equal(off.weather, null);
+  assert.throws(() => off.setWeather("rain"), /Weather simulation is unavailable/);
+  assert.equal(C.createWorld(state(), {}, { live: true }).weather, null, "a live repository shows no simulated sky");
+  const dry = C.createWorld(state(), { seed: 4, weather: { rainChance: 0, stormChance: 0 } });
+  assert.equal(sky(dry).join(), Array(40).fill("clear").join());
+  assert.throws(() => C.defineGame({ weather: { hours: 0 } }), /game.weather.hours must be a whole number from 1 to 168/);
+  assert.throws(() => C.defineGame({ weather: { rainChance: .8, stormChance: .3 } }), /at most 1/);
+  assert.throws(() => C.defineGame({ weather: { snow: 1 } }), /game.weather.snow is not a weather option/);
+  const airport = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 8, production: { weather: "storm" },
+    weather: { rainChance: 0, stormChance: 0 } });
+  assert.equal(airport.weather, "storm", "the town shows the production simulation's sky");
+  airport.setWeather("clear");
+  run(airport, 1);
+  assert.equal(airport.production.weather, "clear");
+  assert.equal(airport.weather, "clear");
+});
+
 test("production telemetry and on-call work are queryable by lot without exposing the fault journal", () => {
   const world = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 8, production: {
     order: ["m", "d"], baseline: 1, betaStress: 6, weather: "storm", delay: 0 } });
