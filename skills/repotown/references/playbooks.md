@@ -1585,6 +1585,30 @@ merges (counts every surviving defect). Neither measures outages. The
 study reports null for rates without exposure. See `spec/change-risk.md`
 in the source checkout for the research, formula and paired comparisons.
 
+### Model an outside community
+
+By default only residents and PMs create work. To model an open repository,
+set `game.simulation.community`, for example
+`{ "issuesPerWeek": 6, "pullsPerWeek": 8 }`. Outside contributors file issues
+and open small PRs at any hour, as two seeded Poisson processes. Most appear
+once (`newcomerPercent`, default 50); returning contributors are drawn in
+proportion to past contributions. Their PRs carry `work.authorId:
+"contributor-N"` and need the same checks and resident reviews as any other
+PR. The engine never reviews or merges them. If no review or repair revision
+arrives within the author's patience (0.5–1.5 × `patienceHours`, default
+336), the author closes the PR. After each outcome a contributor stays
+active with `mergedReturnPercent` (default 50) or `unmergedReturnPercent`
+(default 25).
+
+Read `world.playbooks.community()` for arrivals, one-time and returning
+contributors, abandoned and unanswered PRs and first-response hours. In the
+perf probe, pass the setting with `--policy`; rows then add outside merges,
+`abandonShare`, `responseHours` and `oneTimeShare`. Every row reports
+`heroShare`, the share of merges by the most prolific fifth of authors.
+Compare abandonment with response time: impatient authors censor slow
+responses. See `spec/community-model.md` in the source checkout for the
+literature, gaps and a paired study.
+
 ### Why these mechanisms
 
 The design borrows [event-driven observation](https://dev.epicgames.com/documentation/unreal-engine/behavior-tree-in-unreal-engine---overview?lang=en-US)

@@ -2600,3 +2600,50 @@ test("current-format autosaves pin playbooks without copying personal lists, and
   save.playbooks.payroll.reserved++;
   assert.throws(() => restore(save, options), /ledger/);
 });
+
+const outside = (simulation = {}) => game({ ...simulation, community: { issuesPerWeek: 20, pullsPerWeek: 20, patienceHours: 24, ...simulation.community } });
+const reviewer = { id: "a-rev", avatar: "mona", script: "idle", label: "Reviewer" };
+const days = (w, n) => ticks(w, Math.round(n * C.economy.dayLength / w.game.step));
+
+test("an outside community files work at all hours and abandons pull requests nobody reviews", () => {
+  const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), outside());
+  w.playbooks.enable(short(code), [reviewer.id]);
+  days(w, 4);
+  const c = w.playbooks.community(), pulls = w.model.entities.filter(e => e.kind === "pull" && e.work?.authorId?.startsWith("contributor-"));
+  assert.ok(c.arrivals.issue > 0 && c.arrivals.pull > 0);
+  assert.ok(pulls.length > 0);
+  assert.ok(pulls.every(p => p.state !== "merged"), "only residents' playbooks can merge outside work");
+  assert.ok(c.outcomes.abandoned > 0 && c.outcomes.abandoned === c.outcomes.unanswered);
+  assert.ok(pulls.filter(p => p.state === "closed").length >= c.outcomes.abandoned);
+  const trace = w.playbooks.snapshot().trace;
+  assert.ok(trace.some(e => e.type === "abandoned"));
+  assert.ok(trace.some(e => e.type === "community" && !onDuty(e.time)), "outside work also arrives off shift");
+  assert.equal(c.contributors, c.oneTime + c.returning);
+  assert.deepEqual(w.errors, []);
+});
+
+test("reviewed outside pull requests merge, and the community replays identically across a save", () => {
+  const options = outside({ community: { patienceHours: 336 } });
+  const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), options);
+  w.playbooks.enable(short(review), [reviewer.id]);
+  days(w, 2);
+  const copy = restore(json(saveOf(w)), options);
+  days(w, 3);
+  days(copy, 3);
+  const work = w => ({ issues: C.toState(w.model).issues, pulls: C.toState(w.model).pulls });
+  assert.deepEqual(work(copy), work(w));
+  assert.deepEqual(copy.playbooks.community(), w.playbooks.community());
+  const c = w.playbooks.community();
+  assert.ok(c.outcomes.merged > 0 && c.firstResponseHours.responded > 0);
+  assert.ok(w.model.entities.some(e => e.kind === "pull" && e.state === "merged" && e.work?.authorId?.startsWith("contributor-")));
+  assert.deepEqual(w.errors, []);
+});
+
+test("a town without a community configuration has no outside arrivals", () => {
+  const w = C.createWorld(data({ people: [reviewer], issues: [], pulls: [], runs }), game());
+  w.playbooks.enable(short(review), [reviewer.id]);
+  days(w, 2);
+  assert.equal(w.playbooks.community(), null);
+  assert.equal(w.model.entities.filter(e => e.kind === "issue" || e.kind === "pull").length, 0);
+  assert.throws(() => settings({ community: { pullsPerWeek: -1 } }), /pullsPerWeek/);
+});
