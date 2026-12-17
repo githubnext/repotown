@@ -33,16 +33,17 @@ const same = (a, b) => {
  * Hosts one shared city. `files(req, res)` serves the game page and engine (serve.mjs supplies it and injects
  * MULTIPLAYER_META into the page). `data` is repository data (default SHARED_CITY) and `game` a game id.
  * Returns { server, city, token, join, hosts, plaintext, players, upgrade(req, socket, head), close() }.
- * @param {{host?: string, port?: number, url?: string, max?: number, data?: object, game?: string, rate?: number, replay?: object, files?: import("node:http").RequestListener}} [options]
+ * @param {{host?: string, port?: number, url?: string, max?: number, data?: object, game?: string, rate?: number, replay?: object,
+ *   issueDecisions?: import("../engine/net/decisions.js").Decisions, files?: import("node:http").RequestListener}} [options]
  */
-export async function startMultiplayer({ host = "0.0.0.0", port = 4331, url, max = 16, data = SHARED_CITY, game = "town", rate = 20, replay, files } = {}) {
+export async function startMultiplayer({ host = "0.0.0.0", port = 4331, url, max = 16, data = SHARED_CITY, game = "town", rate = 20, replay, issueDecisions, files } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--multiplayer-port must be an integer from 0 to 65535");
   if (!Number.isInteger(max) || max < 1 || max > 256) throw new Error("--multiplayer-max must be an integer from 1 to 256");
   if (typeof game !== "string" || !City.games.includes(game)) throw new Error(`--multiplayer-game must be one of ${City.games.join(", ")}`);
   if (typeof files !== "function") throw new Error("startMultiplayer needs a files handler");
   let publicURL;
   try { publicURL = url === undefined ? undefined : parseRoomURL(url); } catch (error) { throw new Error(error.message.replace("--room-url", "--multiplayer-url")); }
-  const city = City.createServer(replay ?? data, game, { rate, replay: !!replay });
+  const city = City.createServer(replay ?? data, game, { rate, replay: !!replay, playbooks: !!issueDecisions, issueDecisions });
   const token = randomBytes(18).toString("base64url");
   const peers = new Map();
   let next = 0, hosts = new Set(), join = "";

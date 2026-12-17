@@ -575,6 +575,60 @@ fairness scheduler. Inspect `status(id).todo`, `rejected` and the winning
 claim's `parts`, `alternatives` and `when` to distinguish a poor offer from
 an impossible one.
 
+### City-wide issue intelligence
+
+For a synthetic city (`host: false`) the authoritative server can ask Copilot
+Decisions for read-only issue assessments. This is optional and does not
+enable or change any playbook. In a trusted Node host with a signed-in
+Copilot account, wrap the started SDK client with RepoTown's server adapter:
+
+```js
+import { CopilotClient } from "@github/copilot-sdk";
+import { copilotDecisions } from "./src/server/copilot-decisions.mjs";
+
+const client = new CopilotClient();
+await client.start();
+const server = RepoTown.createServer(syntheticData, "town", {
+  playbooks: true,
+  issueDecisions: copilotDecisions(client),
+});
+// On shutdown, call server.close(), then await client.stop().
+```
+
+Use a resident ID from the scenario. `startMultiplayer` also accepts the
+same object; assign playbooks on the returned `city.world.playbooks`. Keep the
+client and credentials on the server. Only use synthetic text suitable for
+the provider: requests contain issue titles, labels and the first 400 body
+characters, including edits made by connected players.
+
+With a watcher present, the city batches new or changed open issues, up to
+200 issues (400 questions) per call and one assessment call per 15 real
+minutes. The SDK's decision catalog determines the model and may impose
+smaller limits. Both questions for an issue stay together; remaining issues
+wait for a later refresh. If the runtime omits the decision catalog or
+returns `notEnabled`, the adapter uses GPT-6 Luna at Copilot chat rates
+in a fresh tool-free session. Pass `client.decisions` directly instead to
+disable chat fallback. Ties and refusals count as unknown.
+TownByte offer rules can read `event_issue_impact` (describes a current blocker)
+and `event_issue_ready` (describes a verifiable PR outcome). Both use `1` for
+yes, `0` for no, and `-1` for unknown, unavailable or non-issue targets.
+For example, a rule can opt to add two points for a documented blocker:
+
+```text
+offer = 1
+priority = event_priority
+if event_issue_impact == 1 and priority <= 98:
+    priority = priority + 2
+```
+
+Default rules ignore these inputs. The server never ranks work or waits for
+inference before running playbooks. It reuses unchanged answers and discards
+stale responses. Provider errors, malformed batches and the two-second
+timeout emit `playbook:triage-error`. Losing the last watcher cancels the
+request. Previews can read cached facts but never call the provider.
+Leave the callback out for deterministic studies: live responses and timing
+are external inputs, not seeded simulation draws.
+
 ### Time, attention and money
 
 - The clock starts Monday 09:00 and advances with the world, even before

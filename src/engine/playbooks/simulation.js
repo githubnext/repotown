@@ -24,10 +24,10 @@ const linked = model => new Set(model.entities.filter(e => e.kind === "pull" && 
 const booksOf = ctx => [...ctx.books.values()].map(({ manifest, developers, enabled }) => ({ manifest, developers, enabled }));
 const activeIds = ctx => [...new Set([...ctx.books.values()].filter(b => b.enabled).flatMap(b => b.developers.map(d => d.id)))].sort();
 
-function compile(model, input, people, enabled = true) {
+function compile(host, model, input, people, enabled = true) {
   const manifest = definePlaybook(input);
   const developers = !enabled && Array.isArray(people) && !people.length ? [] : bindings(people);
-  return { manifest, developers, enabled, ...materialize(manifest, model) };
+  return { manifest, developers, enabled, ...materialize(manifest, model, host.intelligence) };
 }
 function bind(ctx, ...entries) {
   const books = new Map(ctx.books);
@@ -279,7 +279,7 @@ function restore(host, step, input) {
   ctx.fraction = whole(saved.fraction, 0, SCALE - 1, "saved clock fraction");
   for (const entry of saved.books) {
     if (ctx.books.has(entry.manifest.id) || typeof entry.enabled !== "boolean") fail("Invalid saved playbook");
-    ctx.books = bind(ctx, compile(ctx.model, entry.manifest, entry.developers, entry.enabled));
+    ctx.books = bind(ctx, compile(host, ctx.model, entry.manifest, entry.developers, entry.enabled));
   }
   const open = ctx.items.size;
   for (const field of ["items", "epochs", "cooldowns", "last", "jobs"]) {
@@ -461,7 +461,7 @@ export function createPlaybooks(host, saved) {
   function current() {
     if (ctx) return ctx;
     const view = fresh(host, step);
-    for (const book of unassigned.values()) view.books.set(book.id, compile(host.model, book, [], false));
+    for (const book of unassigned.values()) view.books.set(book.id, compile(host, host.model, book, [], false));
     return view;
   }
   const ready = id => host.capacity(id) > 0 && (ctx?.held.has(id) || host.ready(id));
@@ -543,7 +543,8 @@ export function createPlaybooks(host, saved) {
           JSON.stringify(old.reviewers) === JSON.stringify(e.reviewers) &&
           JSON.stringify(old.related) === JSON.stringify(e.related) &&
           JSON.stringify(old.work) === JSON.stringify(e.work) &&
-          JSON.stringify(old.debtMetrics) === JSON.stringify(e.debtMetrics)) continue;
+          JSON.stringify(old.debtMetrics) === JSON.stringify(e.debtMetrics) &&
+          (!host.intelligence || old.label === e.label && old.body === e.body && JSON.stringify(old.labels) === JSON.stringify(e.labels))) continue;
       ctx.dirty = true;
       for (const book of ctx.books.values()) book.update(id, e);
       let p = ctx.items.get(id);
@@ -880,10 +881,14 @@ export function createPlaybooks(host, saved) {
     }
   }
 
-  let staffVersion = -1, staff, developerCount, idleUntil = 0;
+  let staffVersion = -1, staff, developerCount, idleUntil = 0, intelligenceRevision;
   const blocked = new Set();
   function tick() {
     if (!ctx) return;
+    if (intelligenceRevision !== host.intelligence?.revision) {
+      intelligenceRevision = host.intelligence?.revision;
+      ctx.dirty = true;
+    }
     if (staffVersion !== catalogVersion) {
       staff = new Set(activeIds(ctx));
       developerCount = [...staff].filter(id => ctx.config.developers[id]?.role !== "pm").length;
@@ -926,7 +931,7 @@ export function createPlaybooks(host, saved) {
     version++;
   }
   function entry(input, people) {
-    const book = compile(host.model, input, people), ids = host.roster();
+    const book = compile(host, host.model, input, people), ids = host.roster();
     for (const d of book.developers) if (!ids.includes(d.id)) fail(`Not an available resident: ${d.id}`);
     return book;
   }
@@ -944,7 +949,7 @@ export function createPlaybooks(host, saved) {
       selected.add(key);
       const person = { id, ...override };
       if (!current) {
-        changes.push(compile(host.model, manifest, [person]));
+        changes.push(compile(host, host.model, manifest, [person]));
         continue;
       }
       if (JSON.stringify(current.manifest) !== JSON.stringify(definePlaybook(manifest)))
@@ -975,7 +980,7 @@ export function createPlaybooks(host, saved) {
     return choices.map(({ id, pick, reason, reasons }) => ({ id, pick: pick ? describe(pick) : null, reason, reasons }));
   }
   function preview(input, people) {
-    const book = Array.isArray(people) && !people.length ? compile(host.model, input, [], false) : entry(input, people);
+    const book = Array.isArray(people) && !people.length ? compile(host, host.model, input, [], false) : entry(input, people);
     const view = current(), books = bind(view, book);
     const choices = book.enabled ? project(view, books) : [];
     const rules = books.get(book.manifest.id).rules.map(rule => {
@@ -1022,7 +1027,7 @@ export function createPlaybooks(host, saved) {
     } else {
       const existing = ctx.books.get(manifest.id);
       if (existing?.enabled) fail(`Disable ${manifest.id} before saving it without activating`);
-      ctx.books = bind(ctx, compile(host.model, manifest, existing?.developers ?? [], false));
+      ctx.books = bind(ctx, compile(host, host.model, manifest, existing?.developers ?? [], false));
     }
     version++;
     catalogVersion++;
