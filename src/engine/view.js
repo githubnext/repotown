@@ -3279,6 +3279,7 @@ function view(container, input, options = {}, surface = {}) {
       else if (!editor.cancel()) editor.close();
       return;
     }
+    if (e.key === "Escape" && hud.dismissCounterTooltip()) { e.preventDefault(); return; }
     if (editor && editor.id && editor.el.contains(e.target)) {
       if (e.key === "Tab") {
         const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href],[tabindex]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);

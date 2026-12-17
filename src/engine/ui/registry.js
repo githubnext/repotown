@@ -164,7 +164,7 @@ export function createUI(host) {
   let settings = [];
   let message = key => messages[key];
   host.localeChanged(message, "en");
-  const mount = renderer({ ...host, legendItems, message: key => message(key) });
+  const { mount, dismissCounterTooltip } = renderer({ ...host, legendItems, message: key => message(key) });
   const extensions = new Map(), pendingExtensions = new Set(), pendingAnalytics = new Set(), errors = [], state = Object.create(null);
   const eventState = Object.create(null);
   let bindings = [], dirty = false, sending = false, closed = false, channel, analyticsWaiters = 0;
@@ -765,6 +765,7 @@ export function createUI(host) {
     while (pendingAnalytics.size) await Promise.allSettled([...pendingAnalytics]);
   }
   return {
+    dismissCounterTooltip,
     ui, update, rows, inspect, cityBars, minimapDiagnostics, analytics, settleAnalytics,
     get attentionRules() { return barAttention; },
     promptMatches(item, intent) {

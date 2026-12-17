@@ -1226,6 +1226,53 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
   ]);
 });
 
+cityTest("HUD counter tooltips show live values and descriptions without replacing the picker", async ({ evaluate, send }) => {
+  const { x, y } = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/tooltip", pulls: [{ id: "waiting" }] });
+    await v.ui.ready;
+    const chip = v.el.querySelector('.ccity-stats [data-pick="blocked"]');
+    const rect = chip.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+  const move = (x, y) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await move(x, y);
+  const hover = await evaluate(({ town, document }) => {
+    const chip = town.viewer.el.querySelector('.ccity-stats [data-pick="blocked"]');
+    const tip = document.getElementById(chip.getAttribute("aria-describedby"));
+    return {
+      visible: !tip.hidden, nativeTitle: chip.hasAttribute("title"),
+      lines: [...tip.children].map(node => node.textContent),
+      tipY: tip.getBoundingClientRect().top + 2,
+    };
+  });
+  assert.equal(hover.visible, true);
+  assert.equal(hover.nativeTitle, false);
+  assert.deepEqual(hover.lines, [
+    "1 blocked PRs", "Open pull requests awaiting approval or earlier constructions to merge",
+    "Choose one to centre the view on it",
+  ]);
+  await move(x, hover.tipY);
+  assert.equal(await evaluate(({ town }) => !!town.viewer.el.querySelector(".ccity-counter-tip:not([hidden])")), true);
+  await move(0, 0);
+  assert.deepEqual(await evaluate(async ({ town, document }) => {
+    const v = town.viewer;
+    const chip = v.el.querySelector('.ccity-stats [data-pick="blocked"]');
+    const tip = document.getElementById(chip.getAttribute("aria-describedby"));
+    const out = [tip.hidden];
+    chip.focus();
+    out.push(!tip.hidden);
+    v.update({ name: "sample/tooltip", pulls: [{ id: "waiting" }, { id: "also-waiting" }] });
+    await v.ui.ready;
+    out.push(tip.firstElementChild.textContent);
+    chip.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    out.push(tip.hidden, document.activeElement === chip);
+    chip.click();
+    out.push(v.pickingVital());
+    return out;
+  }), [true, true, "2 blocked PRs", true, true, "blocked"]);
+});
+
 cityTest("saved searches filter by rendered plain-text facts and override queue and person defaults", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(async ({ town }) => {
     const v = town.viewer;
@@ -3435,7 +3482,7 @@ cityTest("one worker serves independent viewers and changes only affected bindin
       const get = v => [...v.el.querySelectorAll(".ccity-chip")].find(el => el.textContent.endsWith("filtered"));
       const out = [workers, !!get(a), get(b).textContent];
       a.destroy();
-      const el = get(b), color = el.style.borderColor, other = b.el.querySelector(".ccity-stats [title^=merged] b").firstChild;
+      const el = get(b), color = el.style.borderColor, other = b.el.querySelector('.ccity-stats [aria-label$=" merged"] b').firstChild;
       b.update({ name: "sample/test", issues: [{id:"only"}] }); await b.ui.ready;
       out.push(el === get(b), el.textContent, color !== el.style.borderColor, other.isConnected);
       b.update({ name: "sample/test" }); await b.ui.ready;
