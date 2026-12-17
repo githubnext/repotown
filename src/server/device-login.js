@@ -47,7 +47,7 @@ start.addEventListener("click", async () => {
     code.textContent = userCode;
     start.hidden = true;
     instructions.hidden = false;
-    status.textContent = `Waiting for GitHub approval. Code expires in ${Math.ceil(expiresIn / 60)} min.`;
+    status.textContent = `Enter this code on GitHub within ${Math.ceil(expiresIn / 60)} min. Keep this tab open while you approve.`;
     document.querySelector("a").focus();
     timer = setTimeout(() => poll(tab), interval * 1000);
   } catch {

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { signInPage } from "./server/hosted-login.mjs";
 
 export const AUTH_PREFIX = "/.repotown/auth/";
 const STATE_SECONDS = 600;
@@ -42,6 +43,7 @@ export function createHostedAuth({ url, host = "0.0.0.0", auth = "web", fetch: r
   const clientId = env.GITHUB_CLIENT_ID, clientSecret = device ? undefined : env.GITHUB_CLIENT_SECRET;
   const callback = `${origin.origin}${AUTH_PREFIX}callback`;
   const verification = `${github}/login/device`;
+  const page = signInPage(AUTH_PREFIX, device ? verification : null);
   const deviceScript = device && readFileSync(new URL("./server/device-login.js", import.meta.url));
   const apiOrigin = github === "https://github.com" ? "https://api.github.com" :
     githubURL.hostname.endsWith(".ghe.com") ? `https://api.${githubURL.host}` : github;
@@ -331,9 +333,6 @@ export function createHostedAuth({ url, host = "0.0.0.0", auth = "web", fetch: r
   function requireUser(req, res) {
     const user = userSession(req);
     if (user) return user;
-    const page = device ? devicePage(verification) : `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Sign in - RepoTown</title><body><main><h1>RepoTown</h1><p>Sign in to play the hosted simulation.</p>
-<a href="${AUTH_PREFIX}login">Sign in with GitHub</a></main></body></html>`;
     res.writeHead(401, { "Content-Type": "text/html; charset=utf-8" }).end(req.method === "HEAD" ? undefined : page);
     return null;
   }
@@ -343,24 +342,4 @@ export function createHostedAuth({ url, host = "0.0.0.0", auth = "web", fetch: r
   const cleanup = setInterval(() => prune(pending), 60000).unref();
   const close = () => { clearInterval(cleanup); shutdown.abort(); pending.clear(); sessions.clear(); attempts.clear(); };
   return { origin: origin.origin, authority: origin.host, host, handle, requireUser, accountHTML, securityHeaders, auditFailure, close };
-}
-
-function devicePage(verification) {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Sign in - RepoTown</title>
-<style>
-:root{color-scheme:light dark;font:16px/1.5 var(--sans,"Mona Sans",system-ui,sans-serif);color:light-dark(#1f2328,#f0f6fc);background:light-dark(#fff,#0d1117)}
-main{max-width:28rem;margin:10vh auto;padding:1.5rem;border:1px solid light-dark(#d1d9e0,#3d444d);border-radius:12px}
-h1{font-size:1.5rem;margin:0}a{color:light-dark(#0969da,#79c0ff);overflow-wrap:anywhere}
-code{font:700 1.8rem var(--mono,"Monaspace Neon",monospace);user-select:all}
-button{border:1px solid light-dark(#d1d9e0,#3d444d);border-radius:6px;padding:.4rem 1rem;font:inherit;cursor:pointer}
-#start{background:#1a7f37;color:white;font-weight:600}
-</style><main><h1>Sign in to RepoTown</h1>
-<p id="status" role="status">Use a device code to play the hosted simulation.</p>
-<button id="start" disabled>Sign in with GitHub</button>
-<section hidden><p>Open <a href="${verification}" target="_blank" rel="noopener noreferrer">${verification}</a> and enter this code:</p>
-<code></code><p>Only approve a sign-in you started here. Never share this code or enter a code sent by someone else.</p>
-<button id="cancel">Cancel</button></section>
-<noscript>Enable JavaScript to sign in with a device code.</noscript></main>
-<script type="module" src="${AUTH_PREFIX}device.js"></script></html>`;
 }
