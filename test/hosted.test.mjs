@@ -169,6 +169,18 @@ test("device grants reject unsafe metadata, expire locally and terminate on erro
   assert.equal(calls.length, 1);
 });
 
+test("a failed upstream response cancels its open body and records the denial", async t => {
+  let cancelled = false;
+  const { get, audit } = await fixture(t, { hosted: {
+    auth: "device",
+    fetch: async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 503 }),
+  } });
+  const response = await get(`${AUTH_PREFIX}login`, { method: "POST", headers: { Origin: origin } });
+  assert.equal(response.status, 502);
+  assert.ok(cancelled);
+  assert.equal(audit.at(-1).event, "request.denied");
+});
+
 test("device exchange is single-flight and cancellation wins over a pending enterprise identity lookup", async t => {
   const github = "https://github.example";
   const lookup = new EventEmitter();

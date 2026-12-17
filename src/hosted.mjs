@@ -96,11 +96,11 @@ export function createHostedAuth({ url, host = "0.0.0.0", auth = "web", fetch: r
   const json = async (target, options) => {
     try {
       const response = await request(target, { ...options, redirect: "error", signal: AbortSignal.any([shutdown.signal, AbortSignal.timeout(10000)]) });
-      if (!response.ok) throw new Error("GitHub request failed");
       const reader = response.body.getReader();
       const parts = [];
       let bytes = 0;
       try {
+        if (!response.ok) throw new Error("GitHub request failed");
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;

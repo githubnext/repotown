@@ -25,6 +25,7 @@ for (const auth of ["web", "device"]) test(`hosted ${auth} sign-in, protected We
   await new Promise(resolve => proxy.listen(0, "127.0.0.1", () => resolve()));
   t.after(() => new Promise(resolve => { proxy.closeAllConnections(); proxy.close(resolve); }));
   const url = `http://127.0.0.1:${tcpAddress(proxy).port}/`;
+  let deviceStarts = 0;
   const { server } = await startPreview({
     port: 0,
     env: { GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secret", REPOTOWN_ALLOWED_USER_IDS: "42" },
@@ -32,7 +33,9 @@ for (const auth of ["web", "device"]) test(`hosted ${auth} sign-in, protected We
       url, auth, host: "127.0.0.1", audit() {},
       fetch: async target => Response.json(target.endsWith("/device/code") ? {
         user_code: "ABCD-EFGH", device_code: "private-device-code", verification_uri: "https://github.com/login/device",
-        expires_in: 900, interval: 1,
+        expires_in: ++deviceStarts === 1 ? 4 : 900, interval: 1,
+      } : target.endsWith("/access_token") && deviceStarts === 1 ? {
+        error: "slow_down", interval: 30,
       } : target.endsWith("/access_token") ? { access_token: "test-token", token_type: "bearer" } : { id: 42, login: "octocat" }),
     },
   });
@@ -71,6 +74,23 @@ for (const auth of ["web", "device"]) test(`hosted ${auth} sign-in, protected We
   await ready;
   const selector = auth === "device" ? "#start" : "a";
   assert.equal(await evaluate(({ document }, sel) => document.querySelector(sel).textContent, selector), "Sign in with GitHub");
+  if (auth === "device") {
+    // The next permitted poll is later than this code's entire lifetime.
+    const expired = await evaluate(async ({ document }) => {
+      const start = document.querySelector("#start");
+      const section = document.querySelector("section");
+      start.click();
+      await new Promise(resolve => {
+        const observer = new MutationObserver(() => {
+          if (section.hidden) { observer.disconnect(); resolve(); }
+        });
+        observer.observe(section, { attributes: true });
+        setTimeout(resolve, 6000);
+      });
+      return [document.querySelector("code").textContent, !start.hidden && !start.disabled, document.querySelector("#status").textContent];
+    });
+    assert.deepEqual(expired, ["", true, "This code is no longer valid. Start again."]);
+  }
   ready = loaded();
   await evaluate(({ document }, sel) => document.querySelector(sel).click(), selector);
   if (auth === "device") {

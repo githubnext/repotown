@@ -239,7 +239,8 @@ bounded device code, an eight-character uppercase alphanumeric user code
 with a central hyphen, the exact configured `/login/device` verification
 URI and a positive lifetime. Only the user code, an independent random
 tab nonce, polling interval and remaining lifetime MAY appear in login JSON.
-The UI MUST warn against sharing or approving unsolicited codes.
+The UI MUST warn against sharing or approving unsolicited codes and clear
+the displayed code when its lifetime ends, independent of polling delays.
 
 **DEVICE-2.** The server MUST bind the device code to a fresh 32-byte random
 HttpOnly state cookie and an independent 32-byte random `X-RepoTown-Tab`
