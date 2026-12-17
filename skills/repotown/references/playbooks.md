@@ -309,6 +309,10 @@ commands, `flip()`, buttons, or persistent variables are available.
   `metric` and `abovePercent` (0-100). The comparison is strict, before
   rounding. Cooldown is per rule and target after release, not an alarm
   that recreates completed work.
+- Each rule has an offline [`fit` profile](policy.md#fit-a-playbook-to-repository-history).
+  `definePlaybook` supplies defaults for its action. Override the repository
+  event fields, observation windows and candidate settings in JSON. This
+  metadata never assigns work or changes the rule's runtime decisions.
 - Omit `model` for the action's defaults or provide the complete version 1
   profile. Each distribution has 2-8 distinct `[value, weight]` pairs with
   positive integer weights totaling 100. Preference offsets are integers
