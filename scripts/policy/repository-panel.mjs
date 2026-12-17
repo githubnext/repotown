@@ -6,7 +6,7 @@ export function panel(history, start, end, roster, config) {
   const { inputs, observed, hours, coverage } = windowOf(history, start, end);
   const { actions } = history;
   const individual = !roster.pooled && roster.profiles.size > 0;
-  const target = measures(observed, hours, actions, actor => roster.profiles.get(actor)?.persona ?? "unknown", individual);
+  const target = measures(observed, hours, actions, actor => roster.profiles.get(actor)?.persona ?? "unknown", individual, roster.labels);
   const unsupported = actions.filter(a => target.support[a].count < config.minimum || target.support[a].responses < config.minimum);
   if (unsupported.length || Object.values(target.cells).includes(null))
     throw new Error(`Insufficient complete openings or first responses for ${unsupported.join(", ") || "participation"} in ${new Date(start).toISOString()}`);
@@ -84,7 +84,7 @@ export function runTown(phase, i, panel, roster, arm, config) {
     }
   }
   const observed = observations(rows.sort((a, b) => a.at - b.at), panel.hours);
-  return { seed, diagnostics, ...measures(observed, panel.hours, panel.actions, slot => roster.slots[slot], panel.individual) };
+  return { seed, diagnostics, ...measures(observed, panel.hours, panel.actions, slot => roster.slots[slot], panel.individual, roster.labels) };
 }
 
 export function scorePanel(target, samples, tolerances) {

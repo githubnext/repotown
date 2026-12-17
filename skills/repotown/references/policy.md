@@ -249,11 +249,22 @@ numerical fitting. To opt in, sign in with `gh auth login` on GitHub.com
 or set `COPILOT_GITHUB_TOKEN` or `GH_TOKEN` with Copilot access. Set
 `"model":"fusion"` or another available Copilot model ID in the options.
 The Copilot SDK opens a fresh tool-free session for each uncached proposal.
-Copilot usage may incur charges. Only aggregate development gaps, synthetic
-bindings, the catalog and diagnostics are sent with the instructions. Groups
+Copilot usage may incur charges. Only aggregate profile statistics,
+development gaps, synthetic bindings, the catalog and diagnostics are sent
+with the instructions. Groups
 below `disclosure` (minimum 2) are suppressed. Insufficient support skips
 the call. Invalid proposals are recorded and rejected; provider failure
 stops the fit.
+
+Before fitting, Copilot can create two new personas per eligible cohort,
+including in review-only studies. An actor needs at least five distinct
+items across two active weeks. Each cohort needs at least `disclosure`
+supported actors and a metric with at least two on each side of its mean.
+Copilot selects the metric and names the personas; the fitter assigns actors
+locally, freezes these labels and tunes their timings separately. Sparse
+actors stay `unknown`. A small new group can be fitted locally without
+being sent back to Copilot. See **Proposed assignments** for the split
+or the reason no split was available.
 
 Omit `--human` for JSON. In the printed report directory, `report.json`
 contains the proposed books, assignments and research weights. The **private**

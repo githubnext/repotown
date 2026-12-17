@@ -2,7 +2,7 @@ import { inflateRawSync } from "node:zlib";
 import { fields, whole } from "../../src/engine/playbooks/manifest.js";
 import { digest } from "./data.mjs";
 import { timestamp } from "./history.mjs";
-import { counts, mean } from "./statistics.mjs";
+import { counts, mean, sum } from "./statistics.mjs";
 
 const hour = 3600000, week = 168;
 export const personas = ["author", "reviewer", "mixed", "unknown"];
@@ -197,13 +197,25 @@ export function profileRoster(history, limit) {
     const share = (person.review + 5 * mix) / (n + 5);
     const distances = { mixed: Math.abs(share - .5), author: Math.abs(share - .1), reviewer: Math.abs(share - .9) };
     const ranked = Object.keys(distances).sort((a, b) => Math.round((distances[a] - distances[b]) * 1e12));
-    const supported = n >= 5 && weeks.filter(w => w.days).length >= 2 && totals.code && totals.review;
-    profiles.set(id, { persona: supported ? ranked[0] : "unknown", n, weeks, distances, gap: distances[ranked[1]] - distances[ranked[0]] });
+    const active = weeks.filter(w => w.days);
+    const supported = n >= 5 && active.length >= 2;
+    const first = sum(active.flatMap(w => Object.values(w.delays)));
+    const features = supported ? {
+      itemsPerActiveWeek: n / active.length, daysPerActiveWeek: mean(active.map(w => w.days)),
+      ...(first >= 5 && { firstWithin8hPct: 100 * sum(active.map(w => w.delays[8] ?? 0)) / first }),
+    } : null;
+    profiles.set(id, { persona: supported && totals.code && totals.review ? ranked[0] : "unknown",
+      n, weeks, features, distances, gap: distances[ranked[1]] - distances[ranked[0]] });
   }
+  return allocateRoster(profiles, limit, []);
+}
+
+function allocateRoster(profiles, limit, rules) {
   const population = Math.min(limit, profiles.size || 1);
   const groups = counts([...profiles.values()].map(p => p.persona));
-  const shares = personas.map(persona => ({ persona, quota: population * (groups[persona] ?? 0) / (profiles.size || 1) }));
-  if (!profiles.size) shares.at(-1).quota = 1;
+  const labels = [...personas, ...rules.flatMap(r => [r.lower, r.upper])];
+  const shares = labels.map(persona => ({ persona, quota: population * (groups[persona] ?? 0) / (profiles.size || 1) }));
+  if (!profiles.size) shares.find(s => s.persona === "unknown").quota = 1;
   const slots = shares.flatMap(s => Array(Math.floor(s.quota)).fill(s.persona));
   shares.sort((a, b) => b.quota % 1 - a.quota % 1);
   for (const s of shares) if (slots.length < population) slots.push(s.persona);
@@ -212,11 +224,54 @@ export function profileRoster(history, limit) {
     const slot = slots.findIndex((p, i) => p === persona && !actors.has(i));
     if (slot >= 0 && population === profiles.size) actors.set(slot, actor);
   }
-  return { profiles, actors, slots, groups, pooled: profiles.size > population,
+  return { profiles, actors, slots, groups, labels, rules, pooled: profiles.size > population,
     uncovered: Object.keys(groups).filter(p => !slots.includes(p)) };
 }
 
-export function measures(observed, hours, actions, classify, individual) {
+export function personaInputs(roster, actions, disclosure) {
+  const prompts = [];
+  for (const group of personas) {
+    const rows = [...roster.profiles.values()].filter(p => p.persona === group && p.features);
+    if (rows.length < Math.max(4, disclosure)) continue;
+    const thresholds = {};
+    for (const metric of Object.keys(rows[0].features)) {
+      const values = rows.map(p => p.features[metric]);
+      if (!values.every(Number.isFinite)) continue;
+      const threshold = Math.round(mean(values) * 100) / 100;
+      const lower = values.filter(v => v < threshold).length;
+      if (lower >= 2 && values.length - lower >= 2) thresholds[metric] = threshold;
+    }
+    if (!Object.keys(thresholds).length) continue;
+    prompts.push({ group, actions, thresholds, contributors: rows.length,
+      instruction: `Design two distinct NPC personas for this activity cohort. Choose one supplied metric that best distinguishes observable behavior.
+Thresholds are cohort means. "lower" is below the threshold and "upper" is at or above it.
+itemsPerActiveWeek counts distinct items acted on, daysPerActiveWeek counts active days, firstWithin8hPct measures the share of first responses before 8 hours.
+Return only {"metric":"one key from thresholds","lower":"new-persona-id","upper":"another-new-persona-id"}.
+Use descriptive lowercase kebab-case IDs of at most 32 characters reflecting that metric, not names or judgments.
+Do not infer roles, intent, skill or working hours. Reserved IDs: author, reviewer, mixed, unknown, busiest.` });
+  }
+  return prompts;
+}
+
+export function splitPersona(roster, input, change, limit) {
+  fields(change, ["metric", "lower", "upper"], "persona split");
+  const { metric, lower, upper } = change;
+  if (typeof metric !== "string" || !Object.hasOwn(input.thresholds, metric)) throw new Error("Unsupported persona metric");
+  if (lower === upper || [lower, upper].some(id => typeof id !== "string" || id.length > 32 ||
+      !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id) || roster.labels.includes(id) || ["busiest", "constructor"].includes(id)))
+    throw new Error("Expected two distinct new persona IDs");
+  const { group } = input, threshold = input.thresholds[metric];
+  const profiles = new Map(roster.profiles);
+  for (const [id, p] of profiles) if (p.persona === group && p.features) {
+    profiles.set(id, { ...p, persona: p.features[metric] < threshold ? lower : upper });
+  }
+  const next = allocateRoster(profiles, limit, [...roster.rules, { group, metric, threshold, lower, upper }]);
+  if ([lower, upper].some(id => !next.slots.includes(id)) || next.uncovered.some(id => roster.slots.includes(id)))
+    throw new Error("Not enough NPC slots for this persona split");
+  return next;
+}
+
+export function measures(observed, hours, actions, classify, individual, labels = personas) {
   const { items, responses, merges, queue } = observed;
   const cells = { ...queue }, support = {};
   if (!actions.includes("code")) for (const id of Object.keys(cells)) if (id.startsWith("queue.issues.")) delete cells[id];
@@ -236,7 +291,7 @@ export function measures(observed, hours, actions, classify, individual) {
     for (const h of deadlines) cells[`response.${action}.${h}`] = cohort.length ?
       100 * mean(cohort.map(i => Number(!!i.first && i.first.at - i.at < h))) : null;
     const byPersona = counts(people.map(classify));
-    for (const persona of personas)
+    for (const persona of labels)
       cells[`participation.${action}.${persona}`] = people.length ? 100 * (byPersona[persona] ?? 0) / people.length : null;
     if (individual) {
       cells[`participation.${action}.busiest`] = known.length ? 100 * Math.max(...Object.values(counts(known))) / known.length : null;

@@ -5,7 +5,7 @@ import { isolatedReply, openIsolatedCopilot } from "../copilot-inference.mjs";
 import { digest } from "./data.mjs";
 import { publish } from "./files.mjs";
 import { revision } from "./registry.mjs";
-import { normalizeHistory, profileRoster } from "./repository-history.mjs";
+import { normalizeHistory, personaInputs, profileRoster, splitPersona } from "./repository-history.mjs";
 import { pairedGaps, panel, runTown, scorePanel } from "./repository-panel.mjs";
 import { optimizeBooks, priorFor, proposalInput, replaceBundle, starters } from "./repository-books.mjs";
 
@@ -29,9 +29,9 @@ function design(options) {
   return c;
 }
 
-function loss({ score, arm }) {
+function loss({ score, structure }) {
   return [...Object.values(score.families).sort((a, b) => b - a), score.average,
-    arm.playbooks.filter(book => book.id.startsWith("fit.")).length];
+    structure.playbooks.filter(book => book.id.startsWith("fit.")).length];
 }
 
 function better(a, b) {
@@ -64,18 +64,69 @@ export async function fitRepository(input, options, root, { propose = null, repl
     repositoryInputFailed(root);
     throw error;
   }
-  const roster = profileRoster(history, config.population);
+  let roster = profileRoster(history, config.population);
   const source = revision(), contract = { version: 1, source, config, input: digest(input) };
   const id = digest(contract), dir = join(root, "repository-fit", id);
   const file = name => join(dir, `${name}.json`);
   const status = join(root, "repository-fit.json");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const profile = { groups: roster.groups, slots: roster.slots, pooled: roster.pooled, uncovered: roster.uncovered };
-  const progress = { id, profile, rounds: config.rounds, model: config.model, trajectory: [], recent: [], proposals: [], trials: 0, towns: 0, reused: 0 };
+  const progress = { id, rounds: config.rounds, model: config.model, trajectory: [], recent: [], proposals: [], trials: 0, towns: 0, reused: 0 };
   const update = (phase, data = {}) => publish(status, { ...progress, ...data, phase, updated: Date.now() });
+  const proposals = [];
+  /** @type {Awaited<ReturnType<typeof openIsolatedCopilot>> | undefined} */
+  let copilot;
+  async function proposal(cacheRoot, request) {
+    const cache = join(cacheRoot, `proposal-${digest(request)}.json`);
+    if (existsSync(cache)) return read(cache);
+    if (replay) throw new Error("Missing cached Copilot proposal");
+    let text;
+    if (propose) text = await propose(request);
+    else {
+      copilot ??= await openIsolatedCopilot();
+      const { instruction, ...data } = request.input;
+      text = await isolatedReply(copilot.client, request.model, instruction, { ...data, proposal: request.proposal });
+    }
+    if (typeof text !== "string" || !text.trim() || text.length > 32768)
+      throw new Error("Expected a nonempty Copilot response of at most 32768 characters");
+    publish(cache, text);
+    return text;
+  }
+  async function attempt(cacheRoot, round, parent, request, apply) {
+    const text = await proposal(cacheRoot, request);
+    let status;
+    try {
+      status = apply(JSON.parse(text));
+    } catch (error) {
+      status = `Rejected: ${error instanceof SyntaxError ? "Invalid JSON" : error.message}`;
+    }
+    proposals.push({ round, parent, request, text, status });
+    progress.proposals.push({ round, kind: request.kind, number: request.proposal, status, text });
+    update("Reviewing proposals");
+  }
   update("Preparing");
   try {
     if (replay && !existsSync(file("report"))) throw new Error("No completed repository fit with this source, history and configuration");
+    // Freeze actor labels before looking at development gaps or running any candidate.
+    if (config.model) {
+      const prompts = personaInputs(roster, history.actions, config.disclosure);
+      if (prompts.length) {
+        const profileId = digest({ source, config, start: history.start, end: history.development,
+          events: input.events.filter(e => Date.parse(e.at) < history.development) });
+        const cache = join(root, "repository-fit", "personas", profileId);
+        mkdirSync(cache, { recursive: true, mode: 0o700 });
+        for (const [i, input] of prompts.entries()) {
+          update("Designing personas");
+          const request = { provider: "copilot", model: config.model, version: 2, kind: "personas", input, proposal: i + 1 };
+          await attempt(cache, 0, null, request, change => {
+            roster = splitPersona(roster, input, change, config.population);
+            return "Created personas";
+          });
+        }
+      }
+    }
+    const profile = { groups: roster.groups, slots: roster.slots, pooled: roster.pooled, uncovered: roster.uncovered, rules: roster.rules,
+      supported: [...roster.profiles.values()].filter(p => p.features).length, minimumGroup: Math.max(4, config.disclosure) };
+    Object.assign(progress, { profile });
     const development = panel(history, history.development, history.split, roster, config);
     const { actions, target, coverage } = development;
     const developmentId = digest({ source, config, actions, profile, target, start: development.start, end: development.end,
@@ -90,7 +141,7 @@ export async function fitRepository(input, options, root, { propose = null, repl
     }
     Object.assign(progress, { target, coverage });
     const stock = starters(actions, roster), priors = new Map(), results = new Map();
-    const trials = [], proposals = [], trajectory = progress.trajectory;
+    const trials = [], trajectory = progress.trajectory;
     let round = 0, frontier = [], stale = 0, stop = "budget";
     /** @type {ReturnType<typeof candidate> | null} */
     let incumbent = null;
@@ -142,7 +193,7 @@ export async function fitRepository(input, options, root, { propose = null, repl
       progress.recent.push({ trial: progress.trials, round, method, global: row.global, best: row.best, accepted });
       if (progress.recent.length > 200) progress.recent.shift();
       Object.assign(progress, { round, current: row, best: { ...summary(incumbent), score: incumbent.score,
-        bindings: incumbent.arm.bindings, examples: incumbent.arm.models?.examples ?? 0 } });
+        bindings: incumbent.arm.bindings, timings: incumbent.arm.timings, examples: incumbent.arm.models?.examples ?? 0 } });
       update(method === "stock" ? "Baseline" : method === "grid" ? "Tuning playbooks" : "Tuning selectors");
       return result.score;
     }
@@ -165,24 +216,6 @@ export async function fitRepository(input, options, root, { propose = null, repl
     const numerical = incumbent;
     let marker = incumbent.score.global;
     trajectory.push({ round, trials: progress.trials, ...summary(incumbent) });
-    /** @type {Awaited<ReturnType<typeof openIsolatedCopilot>> | undefined} */
-    let copilot;
-    async function proposal(request) {
-      const cache = join(cacheRoot, `proposal-${digest(request)}.json`);
-      if (existsSync(cache)) return read(cache);
-      if (replay) throw new Error("Missing cached Copilot proposal");
-      let text;
-      if (propose) text = await propose(request);
-      else {
-        copilot ??= await openIsolatedCopilot();
-        const { instruction, ...data } = request.input;
-        text = await isolatedReply(copilot.client, request.model, instruction, { ...data, proposal: request.proposal });
-      }
-      if (typeof text !== "string" || !text.trim() || text.length > 32768)
-        throw new Error("Expected a nonempty Copilot response of at most 32768 characters");
-      publish(cache, text);
-      return text;
-    }
     try {
       for (round = 1; round <= config.rounds; round++) {
         if (incumbent.score.converged) { stop = "converged"; break; }
@@ -191,21 +224,13 @@ export async function fitRepository(input, options, root, { propose = null, repl
         const prompt = config.model && proposalInput(base, roster, config, round);
         if (config.model && !prompt) progress.proposals.push({ round, status: "Insufficient aggregate support" });
         for (let i = 0; prompt && i < config.proposals; i++) {
-          const request = { provider: "copilot", model: config.model, version: 2, input: prompt, proposal: i + 1 };
+          const request = { provider: "copilot", model: config.model, version: 2, kind: "playbooks", input: prompt, proposal: i + 1 };
           update("Selecting playbooks", { round });
-          const text = await proposal(request);
-          let status;
-          try {
-            const change = JSON.parse(text);
+          await attempt(cacheRoot, round, base.id, request, change => {
             const structure = replaceBundle(base.structure, change, prompt, roster);
             structures.set(digest(structure), structure);
-            status = change.generate ? "Generated" : "Selected";
-          } catch (error) {
-            status = `Rejected: ${error instanceof SyntaxError ? "Invalid JSON" : error.message}`;
-          }
-          proposals.push({ round, parent: base.id, request, text, status });
-          progress.proposals.push({ round, number: request.proposal, status, text });
-          update("Reviewing proposals");
+            return change.generate ? "Generated" : "Selected";
+          });
         }
         for (const structure of structures.values()) search(structure);
         trajectory.push({ round, trials: progress.trials, ...summary(incumbent) });
@@ -214,7 +239,9 @@ export async function fitRepository(input, options, root, { propose = null, repl
         else if (++stale >= 3) { stop = "plateau"; break; }
       }
     } finally {
-      await copilot?.close();
+      const active = copilot;
+      copilot = undefined;
+      await active?.close();
     }
     // No test target, seed or score is available to the search above.
     const finalist = incumbent.arm;
@@ -236,7 +263,7 @@ export async function fitRepository(input, options, root, { propose = null, repl
     const report = { id, contract, exploratory: true, profile, duplicates: history.duplicates, actions,
       development: { id: developmentId, target, coverage, trials, proposals, trajectory, frontier: frontier.map(t => t.id), stop, best: summary(incumbent) },
       holdout: { target: holdout.target, coverage: holdout.coverage, evaluation }, drift,
-      playbooks: finalist.playbooks, assignments: roster.slots.map((persona, i) => ({
+      playbooks: finalist.playbooks, timings: finalist.timings ?? {}, assignments: roster.slots.map((persona, i) => ({
         id: `slot-${i}`, persona, playbooks: finalist.bindings[persona] })), models: finalist.models ?? null };
     if (replay) {
       if (digest(report) !== digest(read(file("report")))) throw new Error("Repository fit replay diverged");
@@ -248,5 +275,7 @@ export async function fitRepository(input, options, root, { propose = null, repl
   } catch (error) {
     update("Failed", { error: error.message });
     throw error;
+  } finally {
+    await copilot?.close();
   }
 }

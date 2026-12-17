@@ -5,6 +5,7 @@ import { spsa } from "./campaign.mjs";
 import { decisions } from "./data.mjs";
 import { jointSearch } from "./fit.mjs";
 import { trainNpcSelectors } from "./npc-policy.mjs";
+import { personas } from "./repository-history.mjs";
 import { runTown } from "./repository-panel.mjs";
 
 const ruleOf = book => book.contributes.find(c => c.rule).rule;
@@ -18,7 +19,7 @@ export function starters(actions, roster) {
 }
 
 export function proposalInput(incumbent, roster, config, round) {
-  const { arm, score, samples } = incumbent;
+  const { structure: arm, score, samples } = incumbent;
   const groups = Object.keys(arm.bindings).filter(group => roster.groups[group] >= config.disclosure);
   if (!groups.length) return null;
   const bindings = Object.fromEntries(groups.map(group => [group, arm.bindings[group]]));
@@ -99,9 +100,14 @@ function grid(arm, prior) {
   const axes = [];
   for (const book of arm.playbooks) {
     const { action, priority, fit } = ruleOf(book);
-    axes.push(Object.keys(fit.timings).map(timing => ({ [action.id]: timing })));
+    const timingKeys = new Set();
     for (const [group, books] of Object.entries(arm.bindings)) {
       if (!books.some(b => b.id === book.id)) continue;
+      const key = personas.includes(group) ? action.id : `${group}.${action.id}.timing`;
+      if (!timingKeys.has(key)) {
+        timingKeys.add(key);
+        axes.push(Object.keys(fit.timings).map(timing => ({ [key]: timing })));
+      }
       const favored = group === "author" && action.id === "code" || group === "reviewer" && action.id === "review";
       const offsets = [...fit.priorityOffsets];
       if (favored) offsets.sort((a, b) => Math.abs(a - 5) - Math.abs(b - 5));
@@ -115,18 +121,25 @@ function grid(arm, prior) {
 
 function configure(arm, prior, settings) {
   const models = structuredClone(prior);
-  const playbooks = arm.playbooks.map(source => {
-    const book = structuredClone(source), rule = ruleOf(book);
-    rule.model = withTiming(rule.model, rule.fit.timings[settings[rule.action.id]]);
-    return RepoTown.definePlaybook(book);
-  });
+  const playbooks = new Map(), timings = {};
   const bindings = Object.fromEntries(Object.entries(arm.bindings).map(([group, books]) => [group, books.map(({ id }) => {
-    const action = ruleOf(playbooks.find(b => b.id === id)).action.id;
+    const source = arm.playbooks.find(b => b.id === id);
+    const action = ruleOf(source).action.id;
     const { priority, preference } = settings[`${group}.${action}`];
+    // Timing belongs to a manifest, not an NPC binding. Share one variant per distinct timing.
+    const timing = settings[`${group}.${action}.timing`] ?? settings[action];
+    const variant = timing === settings[action] ? id : `persona.${action}.${timing}`;
+    if (!playbooks.has(variant)) {
+      const book = structuredClone(source), rule = ruleOf(book);
+      book.id = variant;
+      rule.model = withTiming(rule.model, rule.fit.timings[timing]);
+      playbooks.set(variant, RepoTown.definePlaybook(book));
+      timings[variant] = timing;
+    }
     if (models?.local[group]) models.local[group].preferences = { ...models.local[group].preferences, [action]: preference };
-    return { id, priority };
+    return { id: variant, priority };
   })]));
-  return { playbooks, bindings, models };
+  return { playbooks: [...playbooks.values()], bindings, models, timings };
 }
 
 export function optimizeBooks(structure, prior, config, seed, evaluate) {

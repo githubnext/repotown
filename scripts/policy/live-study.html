@@ -219,7 +219,7 @@
   #repo-results .takeaway strong { display:block; font:600 19px/1.5 var(--mono); margin:4px 0 }
   #repo-results .takeaway:first-child { border-color:var(--ui-accent) }
   #repo-results .scroll { max-height:260px }
-  #repo-bindings td:last-child { white-space:normal }
+  #repo-bindings td:is(:first-child,:last-child) { white-space:normal }
   #repo-message { font-weight:600; color:var(--ui-fg) }
   #repo-message.miss { color:var(--ui-warn-ink) }
   #repo-results summary { cursor:pointer; color:var(--ui-fg); margin-top:10px }
@@ -496,6 +496,7 @@
       <section class="card"><h2>Worst gap by family</h2><div class="scroll"><table id="repo-errors"></table></div>
         <p class="note">Each gap is divided by its tolerance. A better fit in one family cannot cancel a miss in another.</p></section>
       <section class="card"><h2>Proposed assignments</h2><div class="scroll"><table id="repo-bindings"></table></div>
+        <div id="repo-personas"></div>
         <p class="note" id="repo-numerical">Numerical search only · Timings, priorities and available selectors.</p></section>
     </div>
     <section class="card" id="repo-proposal-card" hidden>

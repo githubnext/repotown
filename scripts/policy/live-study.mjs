@@ -267,7 +267,7 @@ export async function serveRepositoryFit(root, port = 0) {
       if (completed?.id !== fit.id) {
         const report = readOptional(join(root, "repository-fit", fit.id, "report.json"));
         completed = { id: fit.id, replies: report?.development.proposals.map(({ round, request, status, text }) =>
-          ({ round, number: request.proposal, status, text })) ?? [] };
+          ({ round, kind: request.kind, number: request.proposal, status, text })) ?? [] };
       }
       if (completed.replies.length) {
         const rounds = new Set(completed.replies.map(row => row.round));
@@ -1338,23 +1338,28 @@ function studyPage() {
     if (!s.model) return;
     const count = s.proposals.filter(p => p.text).length;
     write("repo-proposal-count", `${s.model} · ${count} ${count === 1 ? "proposal" : "proposals"}`);
-    write("repo-proposal-note", s.proposals.length ? "Selections and generated playbooks are candidates, not final assignments. Expand a proposal to see the reply." :
+    write("repo-proposal-note", count ? "Profile rules are fixed before fitting. Playbook proposals are candidates, not final assignments. Expand a proposal to see the reply." :
       s.phase === "Complete" || s.phase === "Failed" ? "No proposals received." : "Waiting for the first proposal.");
     // Append only: polling must not collapse an open reply or move keyboard focus.
-    for (const { round, number, status, text } of s.proposals.slice(list.childElementCount)) {
+    for (const { round, kind, number, status, text } of s.proposals.slice(list.childElementCount)) {
       if (!text) {
         list.append(html("li", {}, `Round ${round} · ${status}`));
         continue;
       }
       let reply = text, description = status;
-      if (status === "Selected" || status === "Generated") {
+      if (status === "Created personas") {
+        const change = JSON.parse(text);
+        description = `${status} · ${change.lower} and ${change.upper}`;
+        reply = JSON.stringify(change, null, 2);
+      } else if (status === "Selected" || status === "Generated") {
         const change = JSON.parse(text);
         description = `${status} · ${change.persona} → ${change.select.join(", ")}`;
         if (change.replace) description += ` · Replaces ${change.replace}`;
         reply = JSON.stringify(change, null, 2);
       }
+      const stage = kind === "personas" ? "Profile" : `Round ${round}`;
       list.append(html("li", {}, html("details", {},
-        html("summary", {}, html("strong", {}, `Round ${round} · Proposal ${number}`), description),
+        html("summary", {}, html("strong", {}, `${stage} · Proposal ${number}`), description),
         html("pre", {}, reply))));
     }
   }
@@ -1430,8 +1435,23 @@ function studyPage() {
     draw();
     table("repo-errors", ["Family", "Current", "Best town"], Object.entries(score.families).map(([k, v]) =>
       [k, multiple(s.current.families[k]), multiple(v)]));
+    const rules = s.profile.rules ?? [];
+    const metrics = { firstWithin8hPct: "First responses before 8h", daysPerActiveWeek: "Days per active week", itemsPerActiveWeek: "Items per active week" };
+    $("repo-personas").replaceChildren(...rules.map(({ lower, upper, metric, threshold }) => {
+      const cut = `${threshold}${metric === "firstWithin8hPct" ? "%" : ""}`;
+      return html("p", { class: "note" }, `${metrics[metric]}: ${lower} < ${cut} · ${upper} ≥ ${cut}`);
+    }));
+    if (s.model && s.profile.minimumGroup && !s.proposals.some(p => p.kind === "personas")) {
+      const { supported, minimumGroup } = s.profile;
+      $("repo-personas").append(html("p", { class: "note" },
+        `No persona split proposed. ${supported} supported profiles overall. A split needs at least ${minimumGroup} in one group and two on each side.`));
+    }
     table("repo-bindings", ["Persona", "Slots", "Book · priority"], Object.keys(s.best.bindings).map(group =>
-      [group, s.profile.slots.filter(g => g === group).length, s.best.bindings[group].map(b => `${b.id} · ${b.priority ?? "base"}`).join(", ")]));
+      [group, s.profile.slots.filter(g => g === group).length, s.best.bindings[group].map(b => {
+        const timing = s.best.timings?.[b.id];
+        const label = timing && !b.id.startsWith("persona.") ? `${b.id} (${timing})` : b.id;
+        return `${label} · ${b.priority ?? "base"}`;
+      }).join(", ")]));
     $("repo-numerical").hidden = !!s.model;
     repositoryProposals(s);
     $("repo-evaluation").hidden = !s.evaluation;

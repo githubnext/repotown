@@ -174,7 +174,8 @@ export async function cli(args) {
       `Worst gap: ${development.best.worst} (${development.best.global.toFixed(2)} times tolerance)`,
       ...development.proposals.map(({ round, request, status, text }) => {
         const reply = status.startsWith("Rejected:") ? JSON.stringify(text) : JSON.stringify(JSON.parse(text));
-        return `Round ${round} · Proposal ${request.proposal} · ${JSON.stringify(status)}: ${reply}`;
+        const stage = request.kind === "personas" ? "Profile" : `Round ${round}`;
+        return `${stage} · Proposal ${request.proposal} · ${JSON.stringify(status)}: ${reply}`;
       }),
       `Frozen test: ${holdout.evaluation.finalist.score.global.toFixed(2)} times tolerance`,
       `Report: ${resolve(root, "repository-fit", report.id, "report.json")}`,

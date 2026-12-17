@@ -7,7 +7,7 @@ import { cli } from "../scripts/policy.mjs";
 import { serveRepositoryFit } from "../scripts/policy/live-study.mjs";
 import { fitRepository } from "../scripts/policy/repository-fit.mjs";
 import { replaceBundle, starters } from "../scripts/policy/repository-books.mjs";
-import { measures, normalizeHistory, observations, profileRoster, windowOf } from "../scripts/policy/repository-history.mjs";
+import { measures, normalizeHistory, observations, personaInputs, profileRoster, splitPersona, windowOf } from "../scripts/policy/repository-history.mjs";
 import { scorePanel } from "../scripts/policy/repository-panel.mjs";
 
 const at = h => new Date(Date.UTC(2026, 0, 1, 9) + h * 3600000).toISOString();
@@ -84,6 +84,48 @@ test("queue misses and missing simulated cohorts cannot hide behind matched resp
   assert.equal(scorePanel(target, [sample(10, null)], tolerance).global, 20);
 });
 
+test("Copilot splits a review-only cohort before fitting, with private assignment and separate timing", async t => {
+  const root = temporary(t), data = fixture();
+  data.streams = data.streams.filter(v => v !== "issue");
+  data.events = data.events.filter(e => !["issue", "close"].includes(e.verb) && !e.external);
+  for (const e of data.events) delete e.issue;
+  data.events = data.events.filter(e => e.at >= data.development);
+  for (let person = 0; person < 6; person++) {
+    for (let k = 0; k < (person === 5 ? 1 : 6); k++) {
+      const item = `private-${person}-${k}`, h = 48 * k;
+      data.events.push({ id: item, item, at: at(h), verb: "pull" },
+        { id: `r-${item}`, item, at: at(h + (person < 2 ? 10 : 2)), verb: "review", state: "APPROVED",
+          actorKind: "human", actor: `private-reviewer-${person}` },
+        { id: `m-${item}`, item, at: at(h + 12), verb: "merge" });
+    }
+  }
+  const history = normalizeHistory(data), roster = profileRoster(history, 6);
+  assert.deepEqual(personaInputs(roster, history.actions, 6), []);
+  const [prompt] = personaInputs(roster, history.actions, 5);
+  assert.deepEqual(prompt.thresholds, { firstWithin8hPct: 60 });
+  const split = { metric: "firstWithin8hPct", lower: "later-replies", upper: "early-replies" };
+  assert.throws(() => splitPersona(roster, prompt, { ...split, lower: "unknown" }, 6), /distinct/);
+  assert.throws(() => splitPersona(roster, prompt, { ...split, metric: "login" }, 6), /Unsupported/);
+  assert.throws(() => splitPersona(roster, prompt, split, 1), /slots/);
+  assert.deepEqual(roster.groups, { unknown: 6 });
+  const calls = [], config = { ...options, model: "fixture", budget: 5 };
+  const result = await fitRepository(data, config, root, { propose: async request => {
+    calls.push(request);
+    return JSON.stringify(split);
+  } });
+  assert.deepEqual(calls.map(c => c.kind), ["personas"]);
+  assert.doesNotMatch(JSON.stringify(calls), /private-|2026-|weeks|actor|gaps|bindings/);
+  assert.deepEqual(result.profile.groups, { "later-replies": 2, "early-replies": 3, unknown: 1 });
+  assert.equal(result.development.proposals[0].status, "Created personas");
+  assert.equal(result.assignments.filter(a => a.persona === "later-replies").length, 2);
+  assert.equal(result.development.target.cells["participation.review.later-replies"], 100);
+  assert.ok(result.development.trials.some(({ settings }) =>
+    settings["later-replies.review.timing"] !== settings["early-replies.review.timing"]));
+  assert.equal(result.holdout.target.cells["participation.review.later-replies"], 100);
+  const repeat = await fitRepository(data, config, root, { replay: true, propose: async () => assert.fail("reopened profile") });
+  assert.deepEqual(repeat, result);
+});
+
 test("catalog replacements validate the whole board and cannot rewrite the objective or incumbent", () => {
   const roster = { slots: ["author", "reviewer"] };
   const arm = starters(["code", "review"], roster);
@@ -117,7 +159,7 @@ test("matched search seals the test, redacts LLM evidence and replays cached pro
   t.after(() => server.close());
   const read = async () => (await (await fetch(new URL("status", url))).json()).repositoryFit;
   const expected = first.development.proposals.map(({ round, request, status, text }) =>
-    ({ round, number: request.proposal, status, text }));
+    ({ round, kind: request.kind, number: request.proposal, status, text }));
   const view = await read();
   assert.deepEqual(view.proposals, expected);
   const statusPath = join(root, "repository-fit.json");

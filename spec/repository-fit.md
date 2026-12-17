@@ -93,6 +93,19 @@ not GitHub roles. With fewer than five items or two active weeks, use a
 pooled **unknown** bucket. With just one observable action, do not infer a
 specialization. Record support, distances and the gap to the runner-up.
 
+When Copilot is enabled, refine each sufficiently supported cohort once
+**before** opening development history. In review-only studies this can
+separate well-supported activity patterns within `unknown` without inferring
+an author/reviewer role. Offer only cohort means for distinct items per
+active week, days per active week and the percentage of first responses
+before eight hours (the latter requires five first responses per actor).
+Require the disclosure minimum and at least two supported actors on each
+side of the rounded mean. Copilot picks one offered metric and names the
+below-mean and at-or-above-mean personas. Reject invalid IDs, collisions,
+unsupported metrics or splits without roster capacity. Keep sparse actors
+out of the split. Record the exact reply and rule; assign actors locally.
+Small resulting groups cannot be sent back for playbook proposals.
+
 For example, with an even repository mix, 18 reviews and two authored changes
 over four weeks give a smoothed review share of `20.5 / 25 = 0.82`. Bind that
 slot to the reviewer bundle, not to a rule that forces 82% reviews. A single
@@ -167,7 +180,8 @@ is a utility prior; history influences it through simulation error.
 Fit each structure in two steps, retaining the unchanged prior as a candidate:
 
 1. Freeze the networks. Use [joint search](../scripts/policy/fit.mjs) over
-   shared rule timings, persona binding priorities and the persona models'
+   shared rule timings, separate timing choices for generated personas,
+   persona binding priorities and the persona models'
    bounded action preferences. Skip a base priority if every binding overrides
    it. Score all personas together; one group's work changes another's queue.
 2. Fix the best discrete settings. Calibrate the selectors' last-layer weights
