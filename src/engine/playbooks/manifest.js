@@ -1,6 +1,6 @@
 // Portable playbooks describe observations and permitted work, never people, money or executable code.
 import { fail, isObject, oneOf, random } from "../util.js";
-import { CHECKS, MAX_PEOPLE } from "../catalog.js";
+import { AVATARS, CHECKS, ENGINES, MAX_PEOPLE } from "../catalog.js";
 
 export const MAX_BOOKS = 32, MAX_BYTES = 32768;
 export const FOCUS_TESTS = Object.freeze(["always", "sufficient", "concentrating", "inFlow", "recovering",
@@ -44,6 +44,9 @@ export const CHAT_TEMPLATES = Object.freeze({
 export const validateChat = template => oneOf(template, Object.keys(CHAT_TEMPLATES), "Chat template");
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
+export const REVIEW_ROUTES = Object.freeze(["human", "bot", "mixed", "none"]);
+export const AUTHOR_KINDS = Object.freeze(["human", "agent", "unknown"]);
+const authorKind = e => ENGINES.includes(e.author) ? "agent" : AVATARS.includes(e.author) || e.work?.authorId ? "human" : "unknown";
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
   createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall" };
@@ -159,13 +162,14 @@ function graph(rows, replay = false) {
     visiting.add(id);
     let kind;
     if (query) {
-      fields(query, ["kind", "from", "state", "checks", "domain", "priority", "minDebt", "minForecast"], id);
+      fields(query, ["kind", "from", "state", "checks", "authorKind", "domain", "priority", "minDebt", "minForecast"], id);
       if (("from" in query) === ("kind" in query)) fail(`${id} needs either kind or from`);
       kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue", "hall"], `${id}.kind`);
       if (kind === "hall" && Object.keys(query).some(key => key !== "kind" && key !== "from"))
         fail(`${id}: town hall queries do not support work filters`);
       if ("state" in query) oneOf(query.state, replay ? ["open", "closed", "draft"] : ["open"], `${id}.state`);
       if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
+      if ("authorKind" in query) oneOf(query.authorKind, kind === "pull" ? AUTHOR_KINDS : [], `${id}.authorKind`);
       if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
       if ("priority" in query) oneOf(query.priority, ["security", "maintenance", "ux"], `${id}.priority`);
       for (const key of ["minDebt", "minForecast"]) if (key in query) whole(query[key], 1, 1000000, `${id}.${key}`);
@@ -177,7 +181,7 @@ function graph(rows, replay = false) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
-      fields(rule.action, ["id", "targets", "strategy", "meeting", "template", "focus", "assignment"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "meeting", "template", "focus", "assignment"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if ("focus" in rule.action) {
         if (!FOCUS_WORK.includes(action)) fail(`${id}: focus requires developer work`);
@@ -195,6 +199,7 @@ function graph(rows, replay = false) {
         }
       } else if ("meeting" in rule.action) fail(`${id}.action.meeting requires a meeting action`);
       if ("strategy" in rule.action) oneOf(rule.action.strategy, ["code", "delegate"].includes(action) ? STRATEGIES : [], `${id}.action.strategy`);
+      if ("reviewRoute" in rule.action) oneOf(rule.action.reviewRoute, ["code", "delegate"].includes(action) ? REVIEW_ROUTES : [], `${id}.action.reviewRoute`);
       const target = replay ? transitions[action].kind : ACTION_TARGETS[action];
       if (ref(rule.action.targets, "query", `${id}.action.targets`) !== target) fail(`${id} needs ${target} targets`);
       if ("when" in rule) {
@@ -297,6 +302,7 @@ export function materialize(manifest, model) {
       const set = sets.get(name);
       const match = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) &&
         (!query.state || entity.state === query.state) && (!query.checks || entity.checks === query.checks) &&
+        (!query.authorKind || authorKind(entity) === query.authorKind) &&
         (!query.domain || (entity.work?.domain ?? "ui") === query.domain) &&
         (!query.priority || (entity.work?.priority ?? "maintenance") === query.priority) &&
         (!query.minDebt || entity.debtMetrics?.principal >= query.minDebt) &&

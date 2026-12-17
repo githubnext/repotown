@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import C from "../public/engine/city.js";
 import { hostPlayers } from "../src/engine/net/play.js";
+import { pipelineSample } from "./fixtures/pipeline.mjs";
 
 const state = (extra = {}) => ({
   name: "octo-org/net",
@@ -203,6 +204,176 @@ test("production travels on Watch independently of row revisions, without client
     await sync();
     assert.equal(b.production, null, "deleting the airport clears the replica");
   } finally { close(); }
+});
+
+test("pipeline Watch coalesces by sent sample, without spending credit on unchanged cuts", () => {
+  const server = C.createServer(state()), sent = [];
+  let sample = pipelineSample();
+  Object.defineProperty(server.world, "pipeline", { get: () => sample });
+  const open = () => server.watch({ clientId: "slow" }, d => sent.push(d));
+  try {
+    const slow = open();
+    for (let serial = 2; serial <= 7; serial++) {
+      server.flush();
+      sample = pipelineSample(serial, serial);
+      server.flush();
+    }
+    assert.deepEqual(sent.map(d => d.pipeline.serial), [1, 2, 3, 4]);
+    slow.ack();
+    server.flush();
+    assert.equal(sent.length, 5);
+    assert.deepEqual(sent.at(-1).pipeline, sample);
+    assert.ok(sent.every(d => d.revision === 1));
+    slow.close();
+    const reconnected = open();
+    assert.equal(sent.at(-1).full, true);
+    assert.deepEqual(sent.at(-1).pipeline, sample);
+    sample = null;
+    server.flush();
+    assert.equal(sent.at(-1).pipeline, null);
+    reconnected.close();
+  } finally { server.close(); }
+});
+
+test("Watch exposes only the assigned board's public pipeline, not its private save", async () => {
+  const server = C.createServer(state({ host: false }), { simulation: { explain: true } }, { playbooks: true });
+  const { port1, port2 } = new MessageChannel();
+  server.serve(port2);
+  const client = C.connect(port1, { id: "a" });
+  try {
+    await client.ready;
+    assert.equal(client.pipeline, null);
+    const updates = [];
+    client.on("pipeline:changed", () => updates.push(client.pipeline));
+    server.world.playbooks.enable(C.playbooks[0], ["m"]);
+    server.step().flush();
+    await until(() => client.pipeline, "the first active pipeline");
+    assert.deepEqual(client.pipeline, server.world.pipeline);
+    assert.deepEqual(updates, [client.pipeline], "only the delivered replacement notifies");
+    assert.equal(client.pipeline.stock.open, 1);
+    assert.equal(client.pipeline.items[0].id, "p1");
+    assert.doesNotMatch(JSON.stringify(client.pipeline), /"(bugs|tickets|faults|explanation|prompt|quality|jobs|minds)":/);
+    assert.ok(Object.isFrozen(client.pipeline.stock));
+    assert.equal("playbooks" in client, false);
+  } finally { client.close(); port2.close(); server.close(); }
+});
+
+test("pipeline replacement is immutable, independent of event loss, prediction and repository revision", async () => {
+  const { server, clients: [client], sync, close } = await setup({ clients: ["a"] });
+  let sample = pipelineSample();
+  Object.defineProperty(server.world, "pipeline", { get: () => sample });
+  const cuts = [];
+  client.on("pipeline:changed", e => cuts.push([client.pipeline, e.gap]));
+  try {
+    assert.equal(client.pipeline, null);
+    server.flush();
+    await until(() => cuts.length === 1);
+    const first = client.pipeline;
+    assert.deepEqual(cuts, [[sample, 0]]);
+    assert.equal(client.revision, 1);
+    assert.throws(() => { first.rows[0].gate.reason = "changed"; }, TypeError);
+    assert.throws(() => { first.items[0].waits.push("changed"); }, TypeError);
+    const pending = client.transact([{ op: "merge", key: "pulls/p1", value: { state: "closed" } }]);
+    assert.equal(client.pipeline, first);
+    await pending;
+    await sync();
+    assert.equal(client.pipeline, first);
+    assert.equal(cuts.length, 1);
+    sample = pipelineSample(5, 300);
+    for (let i = 0; i < 270; i++) server.world.emit("activity", { i });
+    server.step().flush();
+    await until(() => cuts.length === 2);
+    assert.deepEqual(cuts[1], [sample, 267]);
+    assert.equal(client.pipelineGap, 267);
+    assert.ok(client.errors.some(e => /267 pipeline decisions missing/.test(e.message)));
+    assert.ok(client.errors.some(e => /server events dropped/.test(e.message)));
+    sample = pipelineSample(6, 301);
+    await sync();
+    assert.equal(client.pipelineGap, 0, "overlapping suffix has no new loss");
+    sample = null;
+    await sync();
+    assert.deepEqual(cuts.at(-1), [null, 0]);
+  } finally { close(); }
+});
+
+test("invalid pipeline bounds fail the Watch before installing or notifying any part of that cut", async () => {
+  const malformed = [
+    sample => { sample.items = Array(129).fill(sample.items[0]); },
+    sample => { sample.rows[0].seq++; },
+    sample => { sample.rows[0].gate.reason = "🚦".repeat(33000); },
+    sample => { sample.items[0].bugs = []; },
+    sample => { sample.limited = true; },
+  ];
+  for (const corrupt of malformed) {
+    const server = C.createServer(state()), { port1, port2 } = new MessageChannel();
+    const client = C.connect(port1, { id: "a" });
+    try {
+      const send = p => port2.postMessage(frame({ k: "msg", id: 1, p }));
+      const original = pipelineSample();
+      server.watch({ clientId: "a" }, d => send({ ...d, pipeline: original }));
+      await client.ready;
+      const bad = pipelineSample(2, 2);
+      corrupt(bad);
+      send({ revision: 2, ack: 0, pipeline: bad, removed: ["pulls/p1"] });
+      await until(() => !client.connected);
+      assert.match(client.errors.at(-1).message, /invalid pipeline/);
+      assert.deepEqual(client.pipeline, original);
+      assert.equal(client.revision, 1);
+      assert.ok(client.model.byId.has("p1"));
+    } finally { client.close(); port2.close(); server.close(); }
+  }
+});
+
+test("a full replacement resets the previous pipeline even if the field is absent", async () => {
+  const server = C.createServer(state()), { port1, port2 } = new MessageChannel();
+  const client = C.connect(port1, { id: "a" });
+  try {
+    const send = p => port2.postMessage(frame({ k: "msg", id: 1, p }));
+    const images = [];
+    server.watch({ clientId: "a" }, d => images.push(d));
+    const [full] = images;
+    send({ ...full, pipeline: pipelineSample(4, 42) });
+    await client.ready;
+    assert.equal(client.pipelineGap, 10);
+    delete full.pipeline;
+    send(full);
+    await until(() => client.pipeline === null);
+    assert.equal(client.pipelineGap, 0);
+  } finally { client.close(); port2.close(); server.close(); }
+});
+
+test("protected merges and scenario policy edits reject the entire transaction, including staged events", () => {
+  const data = state({ branch: { requireCI: true }, pulls: [{ id: "p1", state: "open", work: { requiredReviewers: 2 } }] });
+  const server = C.createServer(data, { simulation: { mergeQueue: {} } }, { playbooks: true });
+  const sent = [], events = [];
+  server.watch({ clientId: "a" }, d => sent.push(d));
+  server.world.on("staged", e => events.push(e));
+  const edits = [
+    ...[{ state: "merged" }, { base: "other" }, { repo: "other/repo" }, { work: { requiredReviewers: 0 } },
+      { work: { reviewRoute: "none" } }, { work: { requireCI: false } }, { work: { responsePlan: { first: "bot", seconds: 0 } } }]
+      .map(value => ({ op: "merge", key: "pulls/p1", value })),
+    { op: "put", key: "pulls/p1", value: { state: "open" } },
+    { op: "put", key: "pulls/new", value: { state: "merged" } },
+    { op: "merge", key: "branch", value: { requireCI: null } },
+    { op: "merge", key: "branch", value: { name: "other" } },
+  ];
+  try {
+    const before = server.data();
+    for (const [i, edit] of edits.entries()) {
+      const ops = [{ op: "delete", key: "issues/i2" }, { op: "emit", type: "staged" }, edit];
+      assert.throws(() => server.transact({ clientId: "a", seq: i + 1, ops }), { status: "PERMISSION_DENIED" });
+    }
+    assert.deepEqual(server.data(), before);
+    server.step().flush();
+    assert.equal(sent.at(-1).ack, edits.length);
+    assert.equal(server.revision, 1);
+    assert.deepEqual(events, []);
+    server.transact({ clientId: "a", seq: edits.length + 1, ops: [{ op: "emit", type: "pull:merged", detail: { id: "p1" } }] });
+    server.step();
+    assert.equal(server.model.byId.get("p1").state, "open");
+    server.world.update({ ...before, pulls: [{ id: "p1", state: "merged" }] });
+    assert.equal(server.data().pulls[0].state, "merged", "a trusted replacement is still an observation");
+  } finally { server.close(); }
 });
 
 test("Watch delivers initial work episodes and graph-only changes from repository edits", async () => {
@@ -1119,6 +1290,7 @@ test("maps round-trip through the wire format and city.proto matches the service
   assert.deepEqual(again.districts, map.districts);
   assert.deepEqual(C.layout(state({ issues: [{ id: "13" }, { id: "i2" }], people: [] }), null, again).lots.get("13"), C.layout(state({ issues: [{ id: "13" }, { id: "i2" }], people: [] }), null, map).lots.get("13"));
   const proto = readFileSync(new URL("../spec/city.proto", import.meta.url), "utf8");
+  assert.match(proto, /bool replay = 20;[^\n]*\n\s+google\.protobuf\.Value pipeline = 21;/);
   const [, pkg] = /^package ([\w.]+);/m.exec(proto), [, service] = /^service (\w+) \{/m.exec(proto);
   assert.equal(`${pkg}.${service}`, C.protocol.service);
   const methods = name => [...proto.match(new RegExp(`service ${name} \\{([^}]+)\\}`))[1].matchAll(/\brpc (\w+)\(/g)].map(m => m[1]);

@@ -1,5 +1,5 @@
 import { ACTIONS, compare, freeze, isMeeting } from "./manifest.js";
-import { competency, HOUR } from "./settings.js";
+import { competency, HOUR, WEEK } from "./settings.js";
 
 // This hook cannot be installed by a JSON game, save, extension or playbook.
 export const STUDY = Symbol("synthetic playbook study");
@@ -30,6 +30,40 @@ export function compareUtility(a, b, left = 0, right = 0) {
   const x = BigInt(a.expectedMinutes100), y = BigInt(b.expectedMinutes100);
   const delta = BigInt(b.numerator) * x - BigInt(a.numerator) * y;
   return compare(left === right ? delta : delta * BigInt(QUANTUM) + BigInt(right - left) * x * y, 0n);
+}
+
+export function reviewPaths(ctx, item) {
+  const repo = ctx.model.byId.get(item.id).repo || ctx.model.name;
+  return [...new Set(item.regions)].map(region => JSON.stringify([repo, item.domain, region]));
+}
+
+// Rebuild from completed work only; tentative claims in later rounds must not change these scores.
+export function reviewerScores(ctx, policy) {
+  const residents = new Set(ctx.roster()), reviews = new Map(), jobs = new Map(), coverage = new Map();
+  for (const { owner } of ctx.jobs.values()) jobs.set(owner, (jobs.get(owner) ?? 0) + 1);
+  for (const { at, owner, paths } of ctx.receipts ?? []) {
+    if (at < ctx.now - WEEK || at >= ctx.now) continue;
+    reviews.set(owner, (reviews.get(owner) ?? 0) + 1);
+    if (!residents.has(owner)) continue;
+    for (const path of paths) {
+      if (!coverage.has(path)) coverage.set(path, new Set());
+      coverage.get(path).add(owner);
+    }
+  }
+  return (person, target) => {
+    const item = ctx.items.get(target), paths = reviewPaths(ctx, item);
+    let familiar = 0, single = 0;
+    for (const path of paths) {
+      const owners = coverage.get(path);
+      if (owners?.has(person.id)) familiar++;
+      else if (owners?.size === 1) single++;
+    }
+    const n = reviews.get(person.id) ?? 0, j = jobs.get(person.id) ?? 0, f = familiar / paths.length;
+    const E = Math.round((competency(person, item.domain) + 100 * f) / 2);
+    const L = Math.min(100, 10 * n + 20 * j), B = Math.round(100 * single / paths.length);
+    const score = policy === "expert" ? E : policy === "load" ? 0 - L : policy === "balanced" ? 2 * E - 2 * L + B : null;
+    return { policy, score, E, L, B, n, j, f };
+  };
 }
 
 export function rank(offers, adjustments) {

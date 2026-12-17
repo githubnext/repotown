@@ -10,12 +10,13 @@ import { districtColor } from "./render/lots.js";
 import { compile, table, rows } from "./query.js";
 import { keyLabel } from "./dom.js";
 import { shortcuts } from "./ui/shortcuts.js";
-import { SIGNS } from "./catalog.js";
+import { HALL, SIGNS } from "./catalog.js";
 import { signOf } from "./render/atlas.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", advisories: "advisory", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
-const TABLES = ["entities", "people", "production", "engineers", "telemetry", "incidents", "alerts", ...Object.keys(KIND_TABLES)];
+export const PIPELINE_TABLES = ["pipeline", "pipelineItems", "decisions"];
+const TABLES = ["entities", "people", "production", "engineers", "telemetry", "incidents", "alerts", ...PIPELINE_TABLES, ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
   success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
@@ -113,6 +114,43 @@ export const failing = e => e.state === "failure" || (e.kind === "pull" && e.che
 // Feature floors contribute to the feature's health, not a separate building reading.
 const healthOf = e => e.kind === "feature" ? e.stack?.health ?? null : e.kind === "pull" && !e.stack?.feature ? e.health ?? null : null;
 
+export const STOCK_FIELDS = ["open", "agentDrafts", "agentUnreviewed", "humanSeats", "humanClaims", "ciQueued", "ciRunning",
+  "requests", "entries", "building", "green", "batches", "deployBatches", "deployRequests", "emergency", "available", "reserved", "paid", "expired"];
+const limitFields = ["slots", "buildConcurrency", "minMerge", "maxMerge", "k", "fillDeadline", "missing"];
+const scalar = value => typeof value === "string" || typeof value === "boolean" || Number.isFinite(value) ? value : null;
+const fields = (source, keys) => Object.fromEntries(keys.map(key => [key, scalar(source?.[key])]));
+
+// One projection for local SQL and the analytics worker. Keep the exact gauges
+// separate from the capped detail lists, and omit arbitrary event payloads.
+export function pipelineRows(sample) {
+  if (!sample) return { pipeline: [], pipelineItems: [], decisions: [] };
+  const { stock, limits, at } = sample;
+  const { slots } = limits;
+  const pipeline = [{ id: HALL, ...fields(sample, ["at", "serial", "productionAt", "limited", "evicted", "firstSeq", "lastSeq"]),
+    ...fields(stock, STOCK_FIELDS), ...fields(limits, limitFields),
+    runnerPressure: slots > 0 && stock.ciRunning != null ? stock.ciRunning * 100 / slots : null,
+    omittedItems: sample.omitted?.items ?? 0, omittedRuns: sample.omitted?.runs ?? 0,
+    omittedGroups: sample.omitted?.groups ?? 0, omittedRows: sample.omitted?.rows ?? 0 }];
+  const pipelineItems = sample.items.map(item => {
+    const { votes, humanGoal, opened } = item;
+    const humanSeats = humanGoal == null || votes == null ? null : Math.max(0, humanGoal - votes);
+    return { ...fields(item, ["id", "repo", "episode", "head", "opened", "route", "humanGoal", "votes", "checks", "stage", "reason", "owner", "position"]),
+      title: [item.repo, item.id, item.reason].filter(Boolean).join(" · "), age: opened == null ? null : at - opened,
+      waits: item.waits?.join(", ") ?? null, blocked: item.stage === "blocked" || !!item.waits?.length,
+      humanSeats, reviewPressure: humanGoal > 0 && humanSeats != null ? humanSeats * 100 / humanGoal : null };
+  });
+  const decisions = sample.rows.map(row => {
+    const result = { ...fields(row, ["seq", "at", "kind", "target", "actor", "rule", "episode", "head", "cause", "outcome"]),
+      id: scalar(row.target) ?? HALL, ...fields(row.gate, ["reason", "metric", "numerator", "denominator", "abovePercent"]) };
+    for (const key of STOCK_FIELDS) {
+      const change = row.delta?.[key] ?? 0;
+      result[`delta${key[0].toUpperCase()}${key.slice(1)}`] = row.reset || row.before?.[key] == null ? null : change;
+    }
+    return result;
+  });
+  return { pipeline, pipelineItems, decisions };
+}
+
 // Bars use the same city tables even when the minimap is disabled.
 export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
@@ -149,6 +187,9 @@ export function createCityDatabase(host) {
       alerts: args => table(site ? production.alerts.map(a => ({ ...a, ...site })) : [], args),
     };
     for (const [name, kind] of Object.entries(KIND_TABLES)) root[name] = args => table(entities.filter(e => e.kind === kind), args);
+    const sample = host.pipeline?.();
+    let delivery;
+    for (const name of PIPELINE_TABLES) root[name] = args => table((delivery ??= pipelineRows(sample))[name], args);
     return root;
   };
 }
@@ -311,7 +352,8 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
   // The active layer's rows, run again when the layer or the model changes and at most every REFRESH ms otherwise.
   function current() {
     const now = Date.now(), model = host.model();
-    if (result && result.layer === layer && result.model === model && now - result.at < REFRESH) return result;
+    const pipeline = host.pipeline?.();
+    if (result && result.layer === layer && result.model === model && result.pipeline === pipeline && now - result.at < REFRESH) return result;
     const l = layers.get(layer);
     try {
       const reasons = l === attention ? new Map() : null;
@@ -332,7 +374,7 @@ function createMinimap(h, on, host, { layer: wanted = "status", open = false, la
         if (!item) { elsewhere++; continue; }
         if (!hits.has(item.id)) hits.set(item.id, row);
       }
-      result = { layer, model, at: now, rows: found, items: [...items], reasons: labels, hits, elsewhere, error: null };
+      result = { layer, model, pipeline, at: now, rows: found, items: [...items], reasons: labels, hits, elsewhere, error: null };
     }
     catch (error) { result = { layer, model, at: now, rows: [], items: [], hits: new Map(), elsewhere: 0, error: error.message }; }
     return result;

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createWorld } from "../src/engine/world.js";
+import { STARTERS } from "../src/engine/playbooks/manifest.js";
 import { createTrace, createTraceReplay } from "../src/engine/trace.js";
+import { pipelineSample } from "./fixtures/pipeline.mjs";
 
 const fixture = () => createWorld({
   name: "octo/trace", host: false,
@@ -9,6 +11,62 @@ const fixture = () => createWorld({
   people: [{ id: "dev", avatar: "mona", script: "idle" }],
 }, { seed: 1, economy: false }, { playbooks: false });
 const query = "SELECT id FROM issues WHERE id = 'seed'";
+
+test("recording and scrubbing a bounded explanation does not change authoritative choices", () => {
+  const play = () => {
+    const world = createWorld({
+      host: false, name: "octo/trace", pulls: [{ id: "p", checks: "success", author: "copilot" }],
+      people: [{ id: "dev", script: "idle", avatar: "mona" }],
+    }, { seed: 1, economy: false, simulation: { explain: true } });
+    world.playbooks.enable(STARTERS[1], ["dev"]);
+    return world;
+  };
+  const control = play(), watched = play(), recorder = createTrace(watched, { maxFrames: 8, interval: 0.01 });
+  for (let i = 0; i < 90; i++) { control.step(); watched.step(); }
+  const replay = createTraceReplay(recorder.snapshot());
+  assert.equal(replay.length, 8);
+  replay.seek(7);
+  assert.ok(replay.pipeline.rows.some(row => row.outcome === "claimed"));
+  replay.seek(0);
+  assert.equal(replay.pipeline.rows.length, 0);
+  assert.deepEqual(watched.playbooks.save(), control.playbooks.save());
+  assert.deepEqual(watched.pipeline, control.pipeline);
+});
+
+test("pipeline replay uses recorded cuts for SQL, gaps and reverse seeks, never the current town", () => {
+  const world = fixture(), id = world.code("seed");
+  let sample = pipelineSample(1, 1, id);
+  Object.defineProperty(world, "pipeline", { get: () => sample });
+  const recorder = createTrace(world, { query: "SELECT id FROM pipelineItems WHERE stage = 'review'", interval: 0.01 });
+  sample = pipelineSample(5, 300, id);
+  sample.items[0].stage = "ready";
+  sample.stock.humanSeats = 0;
+  world.step();
+  sample = null;
+  recorder.stop();
+  const snapshot = recorder.snapshot(), replay = createTraceReplay(snapshot);
+  assert.deepEqual(replay.matches, [id]);
+  assert.equal(replay.pipeline.stock.humanSeats, 1);
+  const gaps = [];
+  replay.on("pipeline:changed", e => gaps.push(e.gap));
+  replay.seek(1);
+  assert.deepEqual(replay.matches, []);
+  assert.equal(replay.pipelineGap, 267);
+  assert.equal(replay.pipeline.stock.humanSeats, 0);
+  assert.equal(replay.pipeline.rows[0].seq, 269);
+  assert.throws(() => { replay.pipeline.stock.humanSeats = 99; }, TypeError);
+  replay.configure({ query: "SELECT id FROM decisions WHERE seq = 300" });
+  assert.deepEqual(replay.matches, [id]);
+  replay.seek(2);
+  assert.equal(replay.pipeline, null);
+  assert.deepEqual(replay.matches, []);
+  replay.seek(0);
+  assert.equal(replay.pipelineGap, 0);
+  assert.deepEqual(gaps, [267, 0, 0]);
+  snapshot.frames[0].pipeline.stock.humanSeats = 100;
+  assert.equal(replay.pipeline.stock.humanSeats, 1);
+  assert.equal(world.pipeline, null);
+});
 
 test("trace preserves pre-action state and derived work when seeking backwards", () => {
   const world = fixture(), recorder = createTrace(world, { query, derived: true });

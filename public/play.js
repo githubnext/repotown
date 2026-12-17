@@ -8,6 +8,7 @@ import citySim from "./examples/index.js";
 import { createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
+import { checkRecipeSize } from "./engine/modules/random-recipe.js";
 
 const reportCanvasLoad = window.RepoTownCanvasLoad;
 reportCanvasLoad?.("script-started");
@@ -170,12 +171,14 @@ window.citySim = citySim;
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
     const configured = params.has("config") || params.has("configz");
-    const config = params.has("configz") ? JSON.parse(await inflate(params.get("configz"))) :
-      configured ? JSON.parse(params.get("config")) : {};
+    const configText = params.has("configz") ? await inflate(params.get("configz")) : params.get("config");
+    const config = configured ? JSON.parse(configText) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
+    if (Object.hasOwn(config, "world")) checkRecipeSize(configText);
     // ?zen watches a town read only while the camera follows its stories; ?zen=7 picks the random town's seed.
     const zen = params.has("zen");
-    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, Number(params.get("repo") ?? 1)) :
+    const repoNumber = Number(params.get("repo") ?? 1);
+    const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, repoNumber) :
       zen && !configured ? randomWorld({ seed: Number(params.get("zen")) || 1, repos: 1, size: 8, affinity: 50, experience: 50, workload: 2 }, 1) : null;
     for (const key of Object.keys(config)) {
       if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
@@ -244,7 +247,7 @@ window.citySim = citySim;
       history.replaceState(history.state, "", url);
     }
     if (live || shared) menu.querySelector("nav").hidden = true;
-    else worldDialog(() => theme, generated?.config, practice, display);
+    else worldDialog(() => theme, generated?.config, practice, display, repoNumber);
     // A shared practice link starts at the named lesson without reading or writing campaign saves.
     const practiceProgress = new Map();
     if (practice) {

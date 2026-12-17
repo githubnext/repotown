@@ -7,6 +7,7 @@ import { assigned, attention, suspended, threshold } from "./board.js";
 import { destination } from "./planning.js";
 import { advanceCoding, coding, inCoding, startCoding, startThinking } from "./coding.js";
 import { machine } from "./statebyte.js";
+import { completeRun, requestRun } from "./runners.js";
 import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 
@@ -148,6 +149,7 @@ export function assignment(ctx, offer) {
   const job = {
     owner, target, action, rule, key, strategy: offer.strategy, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
     ...(offer.broadcast && { broadcast: offer.broadcast }),
+    ...(offer.reviewRoute && { reviewRoute: offer.reviewRoute }),
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: task.start, ready: ctx.now,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
@@ -179,24 +181,26 @@ export function testFlakePercent(ctx, checks = ctx.ci) {
   const debt = ctx.model.debt?.principal ?? 0;
   return Math.min(99, ctx.config.flakePercent + Math.min(40, Math.floor(debt / 15)));
 }
-export function startBuild(ctx, owner = null, checks = ctx.ci) {
+export function startBuild(ctx, owner = null, checks = ctx.ci, kind = "pr", ref = null) {
   const seconds = ciSeconds(ctx, checks);
-  return { ...checks, start: ctx.now, attempt: 0, seconds, due: ctx.now + seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
+  const quote = { ...checks, attempt: 0, seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
+  return ctx.pool ? requestRun(ctx, quote, kind, ref) : { ...quote, start: ctx.now, due: ctx.now + seconds };
 }
 export function finishAttempt(ctx, ci, key, files) {
   // Count time beyond one four-minute run, including the full cost of retries.
   ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
-  const failure = failedStep(ci, files);
-  if (!ci.test || failure === "build") return failure;
-  const main = ci.target != null;
-  ctx.stats[main ? "mainTests" : "prTests"]++;
-  if (failure) {
-    ctx.stats[main ? "mainTestBreaks" : "prTestBreaks"]++;
-    return failure;
+  let failure = failedStep(ci, files);
+  if (ci.test && failure !== "build") {
+    const prefix = ci.kind === "group" ? "group" : ci.target != null ? "main" : "pr";
+    ctx.stats[`${prefix}Tests`]++;
+    if (failure) ctx.stats[`${prefix}TestBreaks`]++;
+    else if (draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
+      ctx.stats[`${prefix}Flakes`]++;
+      failure = "flake";
+    }
   }
-  if (draw(100, ctx.seed, key, "flake", ci.attempt) >= ci.flakePercent) return null;
-  ctx.stats[main ? "mainFlakes" : "prFlakes"]++;
-  return "flake";
+  completeRun(ctx, ci, failure);
+  return failure;
 }
 
 // Normalized input-token equivalents: 1k fresh + 500 output at 5x and one 8k prefix per call.
@@ -227,7 +231,7 @@ function agentPhase(ctx, job) {
     event = "answered";
   } else if (job.phase === "ci") {
     job.ciFailure = finishAttempt(ctx, job.ci, job.key, job.files);
-    charge(ctx, ctx.now - job.ci.start);
+    charge(ctx, ctx.now - (job.ci.queuedAt ?? job.ci.start));
   } else if (inCoding(job)) {
     if (job.phase === "edit" && job.clarify) event = "clarify";
     else {
@@ -238,7 +242,7 @@ function agentPhase(ctx, job) {
   }
   const result = advanceTask(job, event);
   if (result) return result;
-  if (job.phase === "ci") job.ci = startBuild(ctx);
+  if (job.phase === "ci") job.ci = startBuild(ctx, null, ctx.ci, "agent", job.key);
   job.ready = ctx.now;
   if (!suspended(job)) {
     const profile = STEERING[developer(ctx.config, job.owner).proficiency];
@@ -256,7 +260,7 @@ export const travelLeft = job => job?.returning || (job && humanPhase(job) === "
 
 // Only positive-time work can settle. Collapse zero-length setup, travel and validation phases.
 export function transition(ctx, job, host) {
-  if (job.parked || job.returning || job.left || (job.phase === "ci" && job.ci.due > ctx.now)) return;
+  if (job.parked || job.returning || job.left || (job.phase === "ci" && (job.ci.due == null || job.ci.due > ctx.now))) return;
   if (!suspended(job) && (!host.capacity(job.owner) || ctx.minds.get(job.owner)?.until > ctx.now)) return;
   const task = job.response ?? job;
   if (task.phase === "preparing") {
@@ -319,7 +323,10 @@ export function interval(ctx, end, host) {
   const duty = onDuty(ctx.now);
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
-    if (job.phase === "ci") { dt = Math.min(dt, job.ci.due - ctx.now); continue; }
+    if (job.phase === "ci") {
+      if (job.ci.due != null) dt = Math.min(dt, job.ci.due - ctx.now);
+      continue;
+    }
     if (job.parked || !suspended(job) && (!host.capacity(job.owner) || !duty || meeting(ctx, job.owner) ||
         ctx.minds.get(job.owner)?.until > ctx.now || attention(ctx, job.owner) !== job)) continue;
     if (!job.returning && cognitive(job)) {
@@ -346,6 +353,10 @@ export function interval(ctx, end, host) {
   }
   for (const job of active) {
     const travel = travelLeft(job);
+    if (job.action === "review" && !travel && cognitive(job) && sufficient(ctx, job)) {
+      ctx.stats.reviewSeconds += dt;
+      job.reviewSeconds = (job.reviewSeconds ?? 0) + dt;
+    }
     if (travel) {
       ctx.stats.travelSeconds += dt;
       host.move(job.owner, dt, travel);

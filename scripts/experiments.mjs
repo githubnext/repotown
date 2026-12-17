@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { contrast, run, scorecard } from "./playbook-study.mjs";
 import { runFlow } from "./flow-study.mjs";
+import { deliveryScreen, extensions, extensionSeeds, horizon, sameInputs } from "./extension-design.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -15,17 +16,25 @@ function pathFor(id) {
   return new URL(`${id}.json`, directory);
 }
 
-function validateRecipe({ id, question, seeds, policies, reference }) {
+function validateRecipe({ id, question, seeds, policies, reference, references }) {
   pathFor(id);
   assert(typeof question === "string" && question.trim(), "Missing experiment question");
   assert(Array.isArray(seeds) && seeds.length && seeds.every(s => typeof s === "string" && s.trim()) &&
     new Set(seeds).size === seeds.length, "Expected distinct seed names");
   assert(object(policies) && Object.keys(policies).length >= 2 && Object.values(policies).every(object) &&
     typeof reference === "string" && Object.hasOwn(policies, reference), "Expected policies and a reference policy");
+  const selector = Object.values(policies).find(p => extensions.includes(p.experiment))?.experiment;
+  if (!selector) return;
+  assert(Object.values(policies).every(p => p.experiment === selector), "Incompatible experiment selectors");
+  for (const [arm, base] of Object.entries(references ?? {})) {
+    assert(Object.hasOwn(policies, arm) && Object.hasOwn(policies, base) && arm !== base &&
+      sameInputs(policies[arm], policies[base]), `Invalid paired reference for ${arm}`);
+  }
+  return selector;
 }
 
 export function unpack(record) {
-  validateRecipe(record);
+  const experiment = validateRecipe(record);
   const { version, commit, node, seeds, policies, measurements } = record;
   assert.equal(version, 1, "Unsupported experiment version");
   assert.match(commit, /^[0-9a-f]{40}$/);
@@ -33,6 +42,10 @@ export function unpack(record) {
   assert.deepEqual(Object.keys(measurements).sort(), Object.keys(policies).sort(), "Missing or unexpected policy");
   const metrics = Object.keys(measurements[record.reference]).sort();
   assert(metrics.includes("merges") && metrics.includes("escaped"), "Missing exposure or defect counts");
+  if (experiment) {
+    assert(metrics.includes("managedMerges"), "Missing managedMerges exposure");
+    assert.deepEqual(record.horizon, horizon, "Mismatched study horizon");
+  }
   return map(measurements, (columns, arm) => {
     assert.deepEqual(Object.keys(columns).sort(), metrics, `Inconsistent metrics for ${arm}`);
     for (const [key, values] of Object.entries(columns)) {
@@ -42,6 +55,11 @@ export function unpack(record) {
     return seeds.map((seed, i) => {
       const metrics = map(columns, column => column[i]);
       for (const key of ["merges", "escaped"]) assert(Number.isSafeInteger(metrics[key]) && metrics[key] >= 0, `Invalid ${arm}.${key}`);
+      if (experiment) {
+        assert(Number.isSafeInteger(metrics.managedMerges) && metrics.managedMerges >= 0 &&
+          metrics.managedMerges <= metrics.merges, `Invalid ${arm}.managedMerges`);
+        return { seed, metrics, experiment };
+      }
       return { seed, metrics };
     });
   });
@@ -55,13 +73,15 @@ export function pack(metadata, runs) {
     for (const row of rows) assert.deepEqual(Object.keys(row.metrics).sort(), keys, `Inconsistent metrics for ${arm}`);
     return map(rows[0].metrics, (_, key) => rows.map(row => row.metrics[key]));
   });
-  const record = { version: 1, ...metadata, measurements };
+  const record = { version: 1, ...(validateRecipe(metadata) && { horizon: { ...horizon } }), ...metadata, measurements };
   unpack(record);
   return record;
 }
 
 export function saveExperiment(record) {
   unpack(record);
+  const selector = record.policies[record.reference].experiment;
+  if (extensions.includes(selector)) assert.deepEqual(record.seeds, extensionSeeds(selector), "Expected the fixed exploratory seed panel");
   // Keep each numeric series on a single line for review in Git.
   const text = JSON.stringify(record, null, 2).replace(/\[\n(?: +(?:null|[-+\d.e]+),?\n)+ +\]/g,
     series => series.replace(/\s/g, ""));
@@ -69,9 +89,21 @@ export function saveExperiment(record) {
   writeFileSync(pathFor(record.id), `${text}\n`, { flag: "wx" });
 }
 
-function simulate({ policies, seeds }) {
+export function simulate({ policies, seeds }) {
+  const controls = new Map();
   return map(policies, options => seeds.map(seed => {
-    const { metrics } = options.experiment === "flow" ? runFlow(seed, options) : run(seed, options);
+    const { experiment } = options;
+    const trace = experiment === "explanation" ? [] : null;
+    const { metrics } = experiment === "flow" ? runFlow(seed, options) : run(seed, options, trace);
+    if (extensions.includes(experiment)) {
+      assert(Number.isSafeInteger(metrics.managedMerges) && metrics.managedMerges >= 0 && metrics.managedMerges <= metrics.merges);
+      if (trace) {
+        const key = JSON.stringify([seed, !!options.burst]);
+        if (controls.has(key)) assert.deepEqual(trace, controls.get(key), `Authoritative drift: ${seed}`);
+        else controls.set(key, trace);
+      }
+      return { seed, metrics, experiment };
+    }
     // Burst experiments also emit a per-run rate; derive pooled rates from counts instead.
     if ("managedMerges" in metrics) {
       assert.equal(metrics.managedMerges, metrics.merges);
@@ -95,14 +127,34 @@ export function* archive() {
   }
 }
 
-export function measure({ id, question, policies, reference, seeds }) {
-  const recipe = { id, question, policies, reference, seeds };
-  validateRecipe(recipe);
+export function measure({ id, question, policies, reference, references = undefined, seeds }) {
+  const recipe = { id, question, policies, reference, ...(references && { references }), seeds };
+  const selector = validateRecipe(recipe);
+  if (selector) assert.deepEqual(seeds, extensionSeeds(selector), "Expected the fixed exploratory seed panel");
   assert(!existsSync(pathFor(id)), `Experiment ${id} already exists`);
   const git = (...args) => execFileSync("git", args, { cwd: import.meta.dirname, encoding: "utf8" }).trim();
   assert(!git("status", "--porcelain", "--", ".", "../src/engine"), "Commit the study and engine before recording");
   const commit = git("rev-parse", "HEAD");
   return pack({ ...recipe, commit, node: process.version }, simulate(recipe));
+}
+
+export function replay(record) {
+  const rows = unpack(record), actual = simulate(record);
+  for (const [arm, runs] of Object.entries(rows)) {
+    runs.forEach((row, i) => assert.deepEqual(actual[arm][i], row, `${record.id}: ${arm} / ${row.seed} changed`));
+  }
+}
+
+export function show(record) {
+  const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  const comparisons = map(rows, (runs, arm) => {
+    const base = record.references?.[arm] ?? record.reference;
+    if (arm === base || (runs[0].experiment && !sameInputs(record.policies[arm], record.policies[base]))) return null;
+    return contrast(rows[base], runs);
+  });
+  const selector = record.policies[record.reference].experiment;
+  return { ...metadata, means: map(rows, scorecard), comparisons,
+    ...(extensions.includes(selector) && { screening: map(comparisons, comparison => deliveryScreen(selector, comparison)) }) };
 }
 
 if (import.meta.main) {
@@ -119,17 +171,10 @@ if (import.meta.main) {
     saveExperiment(record);
     console.log(`Recorded ${record.id}`);
   } else if (command === "show" || command === "replay") {
-    const record = load(arg), rows = unpack(record);
+    const record = load(arg);
     if (command === "replay") {
-      const actual = simulate(record);
-      for (const [arm, runs] of Object.entries(rows)) {
-        runs.forEach((row, i) => assert.deepEqual(actual[arm][i], row, `${arg}: ${arm} / ${row.seed} changed`));
-      }
+      replay(record);
       console.log(`Reproduced ${arg}`);
-    } else {
-      const { measurements: _measurements, ...metadata } = record;
-      const comparisons = map(rows, (runs, arm) => arm === record.reference ? null : contrast(rows[record.reference], runs));
-      console.log(JSON.stringify({ ...metadata, means: map(rows, scorecard), comparisons }, null, 2));
-    }
+    } else console.log(JSON.stringify(show(record), null, 2));
   } else assert.fail("Usage: experiments.mjs list | show ID | replay ID | record RECIPE.json");
 }

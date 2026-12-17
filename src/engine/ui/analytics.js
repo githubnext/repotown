@@ -1,6 +1,6 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
-import { TABLES as CITY_TABLES, KIND_TABLES, cityRows } from "../minimap.js";
+import { TABLES as CITY_TABLES, KIND_TABLES, PIPELINE_TABLES, cityRows, pipelineRows } from "../minimap.js";
 import { compileDashboard, DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 import { validatePolicyReport } from "./policy.js";
@@ -116,7 +116,7 @@ function setProp(target, key, value) {
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
- *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], attentionRules?: object[], sample?: boolean, frame?: number, worldVersion?: number } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], attentionRules?: object[], pipeline?: ReturnType<typeof pipelineRows> | null, sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "loadPolicyReport", report: { version: number, experiment: string, state: string, model: string | null, artifacts: object, rows: object[] } } |
  *   { op: "policyReport", ref?: string } |
@@ -297,9 +297,12 @@ export function createAnalytics() {
           tables[name] = message.tables[name];
         }
       }
-      if (!Object.hasOwn(tables, "people") || (!sameRefArray(tables.people, message.tables.people) && !sameState(tables.people, message.tables.people))) {
-        changed.push("people");
-        tables.people = message.tables.people;
+      for (const name of ["people", ...PIPELINE_TABLES]) {
+        const next = message.tables[name];
+        if (!Object.hasOwn(tables, name) || (!sameRefArray(tables[name], next) && !sameState(tables[name], next))) {
+          changed.push(name);
+          tables[name] = next;
+        }
       }
     } else {
       for (const [name, value] of changes) {
@@ -409,7 +412,14 @@ export function createAnalytics() {
         }
         const projected = cityRows({ entities: message.entities, people: message.people, byId }, npcRows, message.attentionRules);
         const entities = new Array(projected.entities.length);
+        const delivery = message.pipeline ?? pipelineRows(null);
+        if (message.pipeline) validateState(delivery);
         const nextTables = { entities, people: new Array(projected.people.length) };
+        for (const name of PIPELINE_TABLES) {
+          const list = delivery[name];
+          if (!Array.isArray(list) || list.length > MAX_ROWS) throw new RangeError(`invalid ${name} rows`);
+          nextTables[name] = list;
+        }
         for (const [name] of KIND_TABLE_ENTRIES) nextTables[name] = [];
         const prevEntities = tables.entities;
         let prevEntityById = null;

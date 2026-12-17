@@ -6,25 +6,28 @@ CONSTANTS Clients, Keys, Window, MaxChanges
 \* absent. History is an oracle for checking the receiver, not server storage.
 \* Full images also carry immutable game/map/features configuration, which
 \* does not participate in row revisions or delta coalescing.
-\* Project onto either whole public sample (production or the episode
-\* graph of work components and run handoffs). Each has its own cursor:
-\* a sampled graph can change after the originating row has been applied.
-\* 0 means not sent, 1 is the initial observation and 2 a later one.
-VARIABLES history, tomb, watch, observation
-vars == <<history, tomb, watch, observation>>
+\* Project onto an independent whole-sample cursor. The pipeline also
+\* carries a bounded suffix. Its log is an oracle, not server storage.
+VARIABLES history, tomb, watch, samples, since
+vars == <<history, tomb, watch, samples, since>>
+observation == Len(samples)
+Disabled == [stock |-> 0, suffix |-> <<>>]
+Last(p) == IF p = Disabled THEN 0 ELSE p.suffix[Len(p.suffix)]
 Rev == Len(history)
 Rows == history[Rev]
 Uniform(S, x) == [i \in S |-> x]
 Empty == Uniform(Keys, 0)
 Offline == [sent |-> 0, wire |-> <<>>, credit |-> 0, owed |-> 0,
-            applied |-> 0, rows |-> Empty, sampled |-> 0, observed |-> 0]
+            applied |-> 0, rows |-> Empty, sampled |-> 0, observed |-> 0,
+            value |-> Disabled, prior |-> 0, gap |-> FALSE]
 Live(c) == watch[c].sent # 0
 
 Init ==
     /\ history = <<Uniform(Keys, 1)>>
     /\ tomb = Empty
     /\ watch = Uniform(Clients, Offline)
-    /\ observation = 1
+    /\ samples = <<[stock |-> 1, suffix |-> <<1>>]>>
+    /\ since = <<1>>
 
 \* Either a client commit or syncWorld. A recreation supersedes the marker.
 Change(k, v) ==
@@ -32,32 +35,38 @@ Change(k, v) ==
     /\ Rows[k] # v
     /\ history' = Append(history, [Rows EXCEPT ![k] = v])
     /\ tomb' = [tomb EXCEPT ![k] = IF v = 0 THEN Rev + 1 ELSE 0]
-    /\ UNCHANGED <<watch, observation>>
+    /\ UNCHANGED <<watch, samples, since>>
 
-Observe ==
-    /\ Rev <= MaxChanges /\ observation = 1
-    /\ observation' = 2
+\* One decision, then a burst of two: skipping cut 2 loses decision 2.
+Observe(stock) ==
+    /\ Rev + observation - 1 <= MaxChanges /\ observation < 3
+    /\ LET next == IF stock = 0 THEN Disabled
+                   ELSE [stock |-> stock, suffix |-> IF observation = 1 THEN <<1, 2>> ELSE <<3, 4>>]
+       IN /\ next # samples[observation]
+          /\ samples' = Append(samples, next)
+    /\ since' = Append(since, Rev)
     /\ UNCHANGED <<history, tomb, watch>>
 
 \* A partial function: a missing key is unchanged, a zero is a removal.
 Capture(w) ==
     LET keys == {k \in Keys : Rows[k] > w.sent \/ (w.sent > 0 /\ tomb[k] > w.sent)}
-        msg == [rev |-> Rev, full |-> w.sent = 0,
-                sample |-> IF observation # w.sampled THEN observation ELSE 0,
+        \* cut is the capture oracle; <<>> is absent, <<Disabled>> explicit null.
+        msg == [rev |-> Rev, full |-> w.sent = 0, cut |-> observation,
+                sample |-> IF observation # w.sampled THEN <<samples[observation]>> ELSE <<>>,
                 patch |-> [k \in keys |-> Rows[k]]]
     IN [w EXCEPT !.wire = Append(@, msg), !.sent = Rev, !.sampled = observation, !.credit = @ - 1]
 
 Open(c) ==
     /\ ~Live(c)
     /\ watch' = [watch EXCEPT ![c] = Capture([Offline EXCEPT !.credit = Window])]
-    /\ UNCHANGED <<history, tomb, observation>>
+    /\ UNCHANGED <<history, tomb, samples, since>>
 
 \* Closing discards this endpoint's outstanding frames and credit. A new
 \* Watch of the same id starts with a full image, not the previous cursor.
 Close(c) ==
     /\ Live(c)
     /\ watch' = [watch EXCEPT ![c] = Offline]
-    /\ UNCHANGED <<history, tomb, observation>>
+    /\ UNCHANGED <<history, tomb, samples, since>>
 
 Due(c) == Live(c) /\ watch[c].credit > 0 /\ (watch[c].sent < Rev \/ watch[c].sampled # observation)
 Needed(ws, k) == \E c \in Clients : ws[c].sent > 0 /\ ws[c].sent < tomb[k]
@@ -70,7 +79,7 @@ Flush ==
           (\E k \in Keys : tomb[k] > 0 /\ ~Needed(watch, k))
        /\ watch' = next
        /\ tomb' = [k \in Keys |-> IF Needed(next, k) THEN tomb[k] ELSE 0]
-       /\ UNCHANGED <<history, observation>>
+       /\ UNCHANGED <<history, samples, since>>
 
 Apply(rows, msg) ==
     [k \in Keys |-> IF k \in DOMAIN msg.patch THEN msg.patch[k]
@@ -79,19 +88,24 @@ Apply(rows, msg) ==
 Receive(c) ==
     /\ watch[c].wire # <<>>
     /\ LET msg == Head(watch[c].wire)
+           prev == Last(watch[c].value)
        IN watch' = [watch EXCEPT ![c].wire = Tail(@), ![c].owed = @ + 1,
-                    ![c].observed = IF msg.sample = 0 THEN @ ELSE msg.sample,
+                    ![c].observed = msg.cut,
+                    ![c].value = IF msg.sample = <<>> THEN @ ELSE Head(msg.sample),
+                    ![c].prior = IF msg.sample = <<>> THEN @ ELSE prev,
+                    ![c].gap = IF msg.sample = <<>> THEN @ ELSE
+                        Last(Head(msg.sample)) > prev + Len(Head(msg.sample).suffix),
                     ![c].applied = msg.rev, ![c].rows = Apply(@, msg)]
-    /\ UNCHANGED <<history, tomb, observation>>
+    /\ UNCHANGED <<history, tomb, samples, since>>
 
 ReturnCredit(c) ==
     /\ watch[c].owed > 0
     /\ watch' = [watch EXCEPT ![c].owed = @ - 1, ![c].credit = @ + 1]
-    /\ UNCHANGED <<history, tomb, observation>>
+    /\ UNCHANGED <<history, tomb, samples, since>>
 
 Next ==
     \/ \E k \in Keys, v \in {0, Rev + 1} : Change(k, v)
-    \/ Observe
+    \/ \E stock \in 0..2 : Observe(stock)
     \/ \E c \in Clients : Open(c) \/ Close(c) \/ Receive(c) \/ ReturnCredit(c)
     \/ Flush
 
@@ -115,22 +129,39 @@ StreamSafety ==
              /\ w.sampled \in 1..observation
              /\ w.observed \in 0..w.sampled
              /\ (w.observed = 0) = (w.applied = 0)
-             /\ (w.sampled # w.observed) =
-                (\E i \in DOMAIN w.wire : w.wire[i].sample = w.sampled)
              /\ w.sent = IF w.wire = <<>> THEN w.applied ELSE w.wire[Len(w.wire)].rev
              /\ \A i \in DOMAIN w.wire :
                     LET prev == IF i = 1 THEN w.applied ELSE w.wire[i-1].rev
                         msg == w.wire[i]
                     IN /\ msg.full = (prev = 0)
                        /\ prev <= msg.rev /\ msg.rev <= w.sent
-                       /\ prev = msg.rev => msg.sample # 0
-                       /\ msg.full => msg.sample # 0
-                       /\ msg.sample # 0 =>
-                          /\ msg.sample \in (w.observed + 1)..w.sampled
-                          /\ \A j \in 1..(i-1) : w.wire[j].sample < msg.sample
+                       /\ prev = msg.rev => msg.sample # <<>>
                        /\ DOMAIN msg.patch = Changed(prev, msg.rev)
                        /\ Apply(IF prev = 0 THEN Empty ELSE history[prev], msg)
                           = history[msg.rev]
+
+\* A valid pair of cursors must have coexisted at a single server cut.
+AtCut(rev, serial) ==
+    rev >= since[serial] /\ rev <= (IF serial = observation THEN Rev ELSE since[serial + 1])
+
+SampleCut ==
+    \A c \in Clients :
+        LET w == watch[c] IN
+        /\ w.value = IF w.observed = 0 THEN Disabled ELSE samples[w.observed]
+        /\ w.observed # 0 => AtCut(w.applied, w.observed)
+        /\ w.sampled = IF w.wire = <<>> THEN w.observed ELSE w.wire[Len(w.wire)].cut
+        /\ \A i \in DOMAIN w.wire :
+              LET prev == IF i = 1 THEN w.observed ELSE w.wire[i-1].cut
+                  msg == w.wire[i]
+              IN /\ msg.cut \in 1..w.sampled /\ prev <= msg.cut
+                 /\ AtCut(msg.rev, msg.cut)
+                 /\ msg.sample = IF prev = msg.cut THEN <<>> ELSE <<samples[msg.cut]>>
+
+GapVisible ==
+    \A c \in Clients :
+        LET w == watch[c] IN
+        w.gap = (\E n \in (w.prior + 1)..Last(w.value) :
+            \A i \in DOMAIN w.value.suffix : w.value.suffix[i] # n)
 
 \* If a sent image still contains a now-absent key, its deletion must
 \* survive even when another watcher has already received that deletion.

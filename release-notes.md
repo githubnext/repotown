@@ -8,10 +8,21 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Simulating GitHub work.** Active playbook saves now use **version 6**.
+Start a fresh simulation for older active boards; unassigned designs are
+unchanged. [Runner limits, required merge queues and review policy](skills/repotown/references/playbooks.md#runner-capacity-and-merge-queues)
+are scenario settings. In queue towns, request entry with the current head
+instead of calling `merge`, and configure checks on `merge_group`.
+Watch clients can read the optional `pipeline` replacement (Delta field 21)
+when `game.simulation.explain` enables [Delivery](skills/repotown/references/contributes.md#dashboards-and-metrics).
+
+**Town recipes.** Regenerate scanned recipes with `npm run scan` for
+[version 2](skills/repotown/references/city.md#scan-a-town-recipe). Scans now
+separate human and automated activity and include aggregate size and timing
+distributions. Recipes without `scan` still work. Imports are limited to 32 KiB.
+
 **Developer flow.** Human coding, repair and substantive review now require
-task-specific concentration. Playbook saves advance to version 5. Version 4
-loads with claims and remaining effort intact, starting without acquired
-context; old random bonus counters reset. Replace `focusPercent`, `flowPercent`
+task-specific concentration. Replace `focusPercent`, `flowPercent`
 and `recoveryMinutes` with the [new focus settings and policies](skills/repotown/references/playbooks.md#protect-developer-flow).
 Previous study results remain evidence for their recorded revisions only.
 

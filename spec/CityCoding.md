@@ -232,9 +232,12 @@ coding model.
 | --- | --- |
 | [StateByte checker](../skills/repotown/scripts/statebyte.mjs) | Checks each table separately for ambiguous events, deadlocks, unused transitions, forbidden states and example paths. It does not check the scheduler's choice of events or the composition of the tables. |
 | [CityCoding.lean](CityCoding.lean) | `testRequiresBuild` and `manualAfterBuild` check local ordering. `untouched`, `lastWriter` and `disjoint` prove file lookup laws, not display order. `fileGrowth`, `repayment` and `retryCost` prove the exact cost of new paths, that repayment cannot increase duration, and that each retry adds a full attempt. |
-| [CityCheckTime](CityCheckTime.tla) and [configuration](CityCheckTime.cfg) | One local build, test and CI run with zero or one retry. `RetryPolicy` excludes retries on build or test breaks and suites without tests. `OnlyByRequest` requires a separate NPC request to reopen a settled run. Concurrent changes may grow main, borrow or repay. `Frozen` and `Requote` check current and future deadlines. `Accounting` and `NoFeedback` check lost time and principal isolation. `Done` assumes fair progress of running attempts, not eventual recovery. The model jumps between phase boundaries; scheduler pauses and reloads are engine concerns. |
+| [CityCheckTime](CityCheckTime.tla) and [configuration](CityCheckTime.cfg) | One local build, test and CI run with zero or one retry. Each timed CI attempt queues for 0–2 time units before grant; only service counts toward debt. `RetryPolicy` excludes retries on build or test breaks and suites without tests. `OnlyByRequest` requires a separate NPC request to reopen a settled run. Concurrent changes may grow main, borrow or repay. `Frozen` and `Requote` check that grant and retry preserve the quote while new phases use current inputs. `Accounting` and `NoFeedback` check lost time and principal isolation. `Done` assumes fair grant and service, not eventual recovery. |
 | [CityCoding.tla](CityCoding.tla) and [configuration](CityCoding.cfg) | Two developers each have one job writing one of two files. Each edit chooses the first failing check or success. `Ordered` checks prerequisites and the retry bound. `Done` requires both jobs to reach submission under fair coding steps, even if neither PR ever merges. `Isolation` checks that only a matching external merge changes main. That event never changes a developer's state. |
-| [CityPlaybooks](CityPlaybooks.tla) and [CityReview](CityReview.tla) | Separate bounded models cover claim ownership, failure episodes, review, payment and supervision. |
+| [CityPlaybooks](CityPlaybooks.tla) and [CityReview](CityReview.tla) | Separate bounded models cover claim ownership, failure episodes, review, payment and supervision. Review explores all twelve route/quorum combinations and either winner of a contested seat, not the scoring formula. |
+| [CityAdoption](CityAdoption.tla) | A positive decision pins one head, not a credit. Eviction needs another explicit request; replacement revokes the pin. `Resume` preserves the pending decision in a fresh ledger. Only an observed landing can earn PR adoption credit. |
+| [CityOverlap](CityOverlap.tla) | Two pulls in either merge order, two repositories and two paths. A boolean ticket abstracts sampling. Staging, invalidation and retry cannot charge work; only a real overlapping merge can. A new episode may reuse a branch. |
+| [CityIntegration](CityIntegration.tla) | FIFO input, one competing PR run, three entries, up to one replacement and one external base change. Test [one](CityIntegration.cfg) and [two](CityIntegrationTwoSlots.cfg) slots. Each tick settles simultaneous completions before expiry; the first failure or timeout removes its tail and invalidates dependent evidence. Only the [closed two-entry case](CityIntegrationDrains.cfg) checks drainage, under weak fairness with passing builds and a timeout beyond the horizon. |
 | [Engine tests](../test/playbooks.test.mjs) | Exercise the [coding transitions](../src/engine/playbooks/coding.js) on the [simulation clock](../src/engine/playbooks/attention.js), including multiple failures, skipped checks, replay during debug, repair isolation and overlapping merges. |
 
 The formal models do not execute JavaScript or prove the sampling weights.
@@ -244,8 +247,11 @@ To reproduce from the checkout root with Lean 4, Node.js 24+ and the
 ```sh
 npm run statebyte
 lean spec/CityCoding.lean
-(cd spec && for model in CityCoding CityCheckTime; do
+(cd spec && for model in CityCoding CityCheckTime CityAdoption CityReview CityOverlap CityIntegration; do
   java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model" || exit 1
+done
+for cfg in CityIntegrationTwoSlots CityIntegrationDrains; do
+  java -Xmx512m -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup -config "$cfg.cfg" CityIntegration || exit 1
 done)
 npm run build && node --test test/statebyte.test.mjs test/playbooks.test.mjs
 ```

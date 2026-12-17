@@ -16,6 +16,7 @@ import { freeze } from "../playbooks/manifest.js";
 import { Code, CityError, portEndpoint, channel } from "./rpc.js";
 import { replayDenied, SERVICE } from "./server.js";
 import { dataOf, applyOps, diffOps, clone } from "./store.js";
+import { pipelineGap, readPipeline } from "./pipeline.js";
 import { bindTownByteChannel } from "../townbyte/stream.js";
 
 const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", deployments: "deployment", agents: "agent", memories: "memory", queues: "queue", codeScanning: "scan", advisories: "advisory" };
@@ -38,6 +39,7 @@ function connect(endpoint, options = {}) {
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
   let features = defineFeatures(), production = null, episodes = null, renderedAt = null, replay = false;
+  let pipeline = null, gap = 0;
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
   ready.catch(() => {});
@@ -91,6 +93,12 @@ function connect(endpoint, options = {}) {
 
   function onDelta(d) {
     if (!isObject(d)) throw new CityError(Code.INTERNAL, "RepoTown: invalid delta from server");
+    const hasPipeline = d.full || Object.hasOwn(d, "pipeline");
+    if (hasPipeline) {
+      const next = readPipeline(Object.hasOwn(d, "pipeline") ? d.pipeline : null);
+      gap = pipelineGap(d.full ? null : pipeline, next);
+      pipeline = next;
+    }
     let dirty = false;
     if (d.full) {
       rows.clear(); npcs.clear(); plan = null; dirty = true;
@@ -141,6 +149,10 @@ function connect(endpoint, options = {}) {
     renderedAt = null;
     if (!readyDone) { readyDone = true; resolveReady(client); }
     if (hasEpisodes) notify("episodes:changed", { type: "episodes:changed", revision });
+    if (hasPipeline) {
+      if (gap) record({ event: "pipeline:changed", message: `${gap} pipeline decisions missing` });
+      notify("pipeline:changed", { type: "pipeline:changed", revision, gap });
+    }
     if (d.dropped) record({ message: `${d.dropped} server events dropped` });
     for (const e of d.events || []) notify(e.type, Object.freeze(e));
   }
@@ -212,6 +224,8 @@ function connect(endpoint, options = {}) {
     economy: () => economy,
     episodes: () => episodes,
     get production() { return production; },
+    get pipeline() { return pipeline; },
+    get pipelineGap() { return gap; },
     resolve: ref => (ref == null || !model ? null : resolveRef(model, ref)),
     /** The visible repository state (confirmed plus predicted) as plain data. */
     data: () => clone(dataOf(visible)),

@@ -353,6 +353,29 @@ and 1 day of simulation time, plus the current range if it differs from those
 presets. Fixed-axis dashboards do not show the slider. Keep dashboards to a few stats, short
 charts and small tables.
 
+With `game.simulation.explain: true` on an active synthetic board, **Delivery**
+adds a read-only inspector above the [stock table and trends](../../../src/engine/ui/delivery.json).
+Pick a waiting PR on the map or press Enter on its row, then select **Last
+decision**. Filter the rule timeline by actor, stage or PR. Escape returns
+focus to the dock button. **Episode summary** compares opening and current
+stock with the longest waits observed by this viewer and public counter-metrics.
+A late join with no opening record is labeled **First observed**.
+
+These [SQL tables](city.md#minimap-layers) are also available to queries,
+city bars and dashboards in replicas and at recorded cuts. All three are
+empty without a public sample.
+
+| Table | Use |
+| --- | --- |
+| `pipeline` | One Town Hall row: exact town gauges and limits such as `open`, `ciQueued`, `ciRunning`, `slots`, `humanSeats` and `entries`. `runnerPressure` is percent of slots occupied. `at` is board seconds; `productionAt` is airport hours. |
+| `pipelineItems` | Sampled PRs with `id`, `repo`, `head`, `stage`, `waits`, `blocked`, `reason`, `owner`, `position`, `age` in seconds, `votes`, `humanGoal` and remaining `humanSeats`. `reviewPressure` is percent of required votes still missing. |
+| `decisions` | Recent rule and transition rows with `seq`, `target`, `actor`, `rule`, `reason`, `outcome` and signed stock changes such as `deltaCiQueued`. A change is null on reset or when the old gauge was unavailable. |
+
+Use `SELECT open, limited, omittedItems, omittedRows FROM pipeline`, not
+`COUNT(*)` on detail rows, for the town total and coverage. The **Blocked
+PRs** map locates sampled waits. Bars show runner occupancy at Town Hall
+and unmet review demand on PRs; consult **Delivery** for counts and units.
+
 For historical observations, add a separate contribution such as
 `{ "id": "open-pulls", "point": "metrics", "view": { "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", "interval": 5, "capacity": 256 } }`.
 Its query must select one scalar aggregate. Query the worker's `observations`

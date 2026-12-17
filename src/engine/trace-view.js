@@ -76,6 +76,13 @@ export function replayTrace(container, recording, options = {}) {
     slider.value = String(replay.position);
     slider.setAttribute("aria-valuetext", `${replay.time.toFixed(3)} simulation seconds`);
     status.textContent = `${replay.position + 1} / ${replay.length} · ${replay.time.toFixed(3)}s · ${replay.tracked.length} tracked`;
+    const sample = replay.pipeline;
+    if (sample) {
+      const tracked = new Set(replay.tracked), targets = sample.items.filter(item => tracked.has(item.id));
+      status.textContent += ` · Town: ${sample.stock.open ?? "—"} open PRs · Filtered targets: ${targets.length}`;
+      if (sample.limited) status.textContent += " · Partial detail";
+      if (replay.pipelineGap) status.textContent += ` · Gap: ${replay.pipelineGap} missing decisions`;
+    }
     previous.disabled = replay.position === 0;
     next.disabled = replay.position === replay.length - 1;
     events.replaceChildren(...replay.events.map(e => h("li", {}, `${e.type} ${e.target ?? e.id ?? ""}`)));

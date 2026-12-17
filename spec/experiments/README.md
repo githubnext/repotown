@@ -43,6 +43,73 @@ and any trade-off, then commit the new file. Never reuse holdout seeds to
 claim independent confirmation after tuning. Do not store player data,
 credentials, or live repository events.
 
+## Simulation extensions
+
+[`extensionDesign`](../../scripts/extension-design.mjs) returns the matched
+policies, references and 32 ordered exploratory seed strings for each
+[extension question](../simulation-extensions.md#paired-studies). Add
+`id` and `question` to that object for `record` **after** committing the
+implementation. To inspect one design without running or saving a study:
+
+```sh
+node --input-type=module -e 'import { extensionDesign } from "./scripts/extension-design.mjs"; console.log(JSON.stringify(extensionDesign("integration"), null, 2))'
+```
+
+The horizon is Monday 09:00 to Saturday 09:00, step 0.25. The default
+town starts with ten developers, 20 PRs and 24 issues. The committed
+[driver](../../scripts/extension-study.mjs) fixes the following inputs:
+
+- `integration`: build and test on PRs, merge groups and pushes, with
+  no supplied greens. `simultaneous` isolates the initial 20 CI requests
+  with no issues or payroll. Only `rerun` assigns investigators.
+  `highRiskP90` measures seconds from request to landing for heads scoring
+  at least four when requested, including later submissions. Unlanded and
+  removed requests count through the cutoff; no such requests gives null.
+- `overlap`: the fixed `shared` and `disjoint` layouts use two regions per
+  PR, no issues or payroll, and one external merge in original ID order
+  every six hours, starting after enrollment. Live arms use the same
+  alternatives. `collisionPerHead` divides collision seconds by 20.
+- `routing`: `secondsPerAgent` counts active review seconds for completed
+  verdicts on the original agent PRs only. `reviewSeconds` also includes
+  unfinished labor and work on other PRs. Votes are checked against each
+  merge's event-time opening, head and human goal.
+- `assignment`: turnover excludes the busiest **board** reviewer after
+  the first 48 hours from future bids, preserving jobs and votes. Path
+  coverage excludes that person, but concentration retains their labor.
+- `recipe`: the [synthetic fixtures](../../scripts/extension-recipe-study.mjs)
+  end on November 1 and December 1, 2026 UTC. Each has 36 pulls per size
+  band: 14 bot-first, 20 human-first and two censored. The driver maps
+  the seed to a uint32, generates 16 initial PRs, and varies the mapping,
+  timing distribution and tail cap. Quantiles use raw first responses.
+  If a generated band is empty, its seed's equal-band error is `null`.
+  Reference samples never delay offers.
+- `explanation`: an in-process Watch acknowledges every tick or one credit
+  every 20 ticks. The burst requests help on each initial PR in order,
+  marks the first PR's check failed after one tick, then applies storm
+  weather until tick eight. The driver requires a freeze, checks public
+  stock reconstruction, and compares ordered actions and final counters
+  across capture modes. `run` reports CPU microseconds per day separately
+  from deterministic measurements; machine timings cannot replay exactly.
+
+Board-only runs resume a JSON checkpoint after the first tick and again at
+each daily boundary. They compare work, decisions, the ledger, payroll,
+queue and runner identities to the uninterrupted run. Production runs replay
+from the beginning, not from the board save.
+
+For these selectors `managedMerges` is required and may be less than
+`merges`. `escapesPer100` and `affectedPer100` pool counts per 100 managed
+merges. `show` includes raw denominators, contributing pair counts and
+`null` for missing intervals. `references` can override the common
+reference per arm; unmatched input schedules are not contrasted.
+`cappedSeconds` and `cappedP90` charge the entire horizon to the unserved
+starting cohort, including abandoned PRs. `servedP50`/`servedP90` exclude
+them; `waiting` and `waitingAge` describe just the still-open remainder.
+`verdict_` columns repeat those measurements for first human verdicts.
+The delivery screen requires a favorable full interval, no fewer starting
+completions, no worse capped p90 and no higher escape rate. Check each
+question's other falsifiers separately. These screens neither establish
+equivalence nor measure player comprehension.
+
 ## Developer flow and coordination
 
 [Flow policies](2026-12-16-flow-policies.json) compares 23 arms on 16

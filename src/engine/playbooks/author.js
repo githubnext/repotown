@@ -9,7 +9,10 @@ function replaceOffer(rule, next) {
   delete rule.action.template;
   if (!FOCUS_WORK.includes(next)) delete rule.action.focus;
   if (next !== "assign") delete rule.action.assignment;
-  if (!["code", "delegate"].includes(next)) delete rule.action.strategy;
+  if (!["code", "delegate"].includes(next)) {
+    delete rule.action.strategy;
+    delete rule.action.reviewRoute;
+  }
   if (next === "chat") rule.action.template = CHAT_DEFAULT;
   if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
   if (!rule.model) return;
@@ -55,7 +58,7 @@ export function authorTiles(h, graph, change, report) {
   function queryCard(card, node) {
     const { id, query } = node.row;
     const consumer = node.uses === 1 && nodes.find(n => n.row.rule?.action.targets === id)?.row.rule;
-    const paired = consumer && !consumer.action.strategy && !query.checks;
+    const paired = consumer && !consumer.action.strategy && !query.checks && !query.authorKind;
     const choices = sourcesFor(graph, node);
     const roots = paired && Object.keys(query).every(key => key === "kind" || key === "from") ?
       ["issue", "pull", "hall"] : paired ? ["issue", "pull"] : choices.roots;
@@ -177,10 +180,17 @@ export function authorTiles(h, graph, change, report) {
       tile("score", number(`${id} priority`, rule.priority, specs.get("score").parameters, v => { rule.priority = v; })),
       tile("cooldownMinutes", line(number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
         v => { rule.cooldownMinutes = v; }), "min")));
-    if (["code", "delegate"].includes(action.id)) params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
-      if (v) action.strategy = v;
-      else delete action.strategy;
-    }, v => v ? specs.get(v).label : "Inherit strategy")));
+    if (["code", "delegate"].includes(action.id)) {
+      params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
+        if (v) action.strategy = v;
+        else delete action.strategy;
+      }, v => v ? specs.get(v).label : "Inherit strategy")));
+      const routes = specs.get("reviewRoute").parameters.values;
+      params.append(tile("reviewRoute", menu(`${id} review route`, ["", ...routes], action.reviewRoute ?? "", v => {
+        if (v) action.reviewRoute = v;
+        else delete action.reviewRoute;
+      }, v => v || "Inherit review route")));
+    }
     card.append(params);
     if (action.id === "assign") card.append(line("Prefer", menu(`${id} assignment`, ["load", "available"],
       action.assignment ?? "load", v => { action.assignment = v; }, v => v === "load" ? "Least assigned" : "Interruptible developers")));

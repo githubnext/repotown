@@ -77,21 +77,30 @@ time starts at board observation, not the historical GitHub creation date.
 
 ## Verification boundary
 
-[CityFlow](CityFlow.tla) abstracts a single developer, a finite implementation
-and at most one review, two discrete thresholds, optional decay and arbitrary
-action proposals. `Bounds` and `ActionSafety` check state and step invariants,
+[CityFlow](CityFlow.tla) abstracts a single developer, a finite implementation,
+one review with at most one cancellation and replacement, and a routine bot
+notice that may defer or interrupt once. `Eligible` distinguishes the review
+heads. `Bounds` and `ActionSafety` check state and step invariants,
 including protection override, preservation on related interactions, and
 exclusive task-specific commits. Invalid proposals must leave work and
 context unchanged. Every nonterminal state enables a scheduling action.
-`Progress` assumes weak fairness of the work scheduler and finite demand;
-acquiring flow on the other task does not discharge that obligation.
+`Progress` assumes weak fairness of the work scheduler and finite demand.
+Cancellation releases only the old head's obligation. A stale verdict
+cannot spend replacement flow; resuming implementation restores only
+its own remaining checkpoint.
 Terminal states explicitly stutter.
-TLC 1.8.0 checked 88 distinct states (345 generated) and all five temporal
+TLC 1.8.0 checked 788 distinct states (4,554 generated) and all seven temporal
 branches with deadlock checking enabled. Run from `spec`:
 
 ```sh
 java -cp /path/to/tla2tools.jar tlc2.TLC -workers 1 -cleanup CityFlow
 ```
+
+For shortest witnesses, check the negation of each predicate as a
+temporary invariant. `Eligible(Review(2)) /\ event = "stale"` reaches
+a blocked old-head verdict with the replacement still in flow.
+`head = 2 /\ Review(2) \in done /\ event = "resume" /\ level > 0`
+reaches implementation recovery with a nonempty checkpoint.
 
 This is not a refinement proof of floating-point JavaScript. Engine tests
 exercise actual remaining units, protected requests, replacement heads,

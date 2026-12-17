@@ -13,7 +13,9 @@ export const STEERING = freeze({
 export const URGENCY = { security: 6, maintenance: 2, ux: 0 };
 const bounds = {
   weeklyCoins: [200, 0, 100000], reviewCoins: [2, 0, 100], repairCoins: [4, 0, 100], codeCoins: [5, 0, 100],
-  bonusCoins: [1, 0, 100], bonusAfterHours: [12, 0, 168], requiredReviewers: [1, 1, MAX_PEOPLE],
+  bonusCoins: [1, 0, 100], bonusAfterHours: [12, 0, 168], requiredReviewers: [1, 0, MAX_PEOPLE],
+  ageStrengthPercent: [50, 0, 100], pairStrengthPercent: [0, 0, 100],
+  botDelayMinutes: [2, 1, 1440], botReadSeconds: [60, 0, 3600],
   buildMinutes: [4, 1, 1440], flakePercent: [25, 0, 99], setupMinutes: [15, 0, 480], manualMinutes: [15, 0, 480],
   conflictPercent: [30, 0, 100], codingThreshold: [70, 1, 99], reviewThreshold: [55, 1, 99],
   focusMinutes: [12, 1, 240], contextHalfLife: [90, 1, 1440], checkpointPercent: [60, 0, 100],
@@ -23,6 +25,25 @@ const bounds = {
   planningLimit: [32, 0, 1000],
   burstStrengthPercent: [50, 0, 100],
 };
+const routes = ["human", "bot", "mixed", "none"];
+const queueBounds = {
+  buildConcurrency: [2, 1, 100], minMerge: [1, 1, 100], maxMerge: [1, 1, 100],
+  fillMinutes: [0, 0, 1440], timeoutMinutes: [60, 1, 1440], agingMinutes: [120, 1, 1440],
+};
+function limits(input, bounds, at) {
+  return Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
+    [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
+}
+function mergeQueue(input) {
+  const at = "game.simulation.mergeQueue";
+  fields(input, [...Object.keys(queueBounds), "order", "autoEnter"], at);
+  const { order = "fifo", autoEnter = false } = input;
+  oneOf(order, ["fifo", "risk"], `${at}.order`);
+  if (typeof autoEnter !== "boolean") fail(`${at}.autoEnter must be a boolean`);
+  const values = limits(input, queueBounds, at);
+  if (values.minMerge > values.maxMerge) fail(`${at}.minMerge exceeds maxMerge`);
+  return { ...values, order, autoEnter };
+}
 const id = (value, at) => {
   if (typeof value !== "string" || !value.trim() || value.length > 120) fail(`${at} needs a nonempty ID of up to 120 characters`);
 };
@@ -35,7 +56,7 @@ function list(input, max, at) {
 export function workOf(input, at, pull = false) {
   if (input === undefined) return {};
   fields(input, ["domain", "regions", "priority", "strategy", "requireCI",
-    ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files"] : ["alternatives", "assigneeId", "unplaced"])], at);
+    ...(pull ? ["head", "authorId", "sponsor", "requiredReviewers", "files", "reviewRoute", "responsePlan", "closeReason"] : ["alternatives", "assigneeId", "unplaced"])], at);
   if ("assigneeId" in input) id(input.assigneeId, `${at}.assigneeId`);
   if ("unplaced" in input && input.unplaced !== true) fail(`${at}.unplaced must be true when present`);
   if ("requireCI" in input && typeof input.requireCI !== "boolean") fail(`${at}.requireCI must be a boolean`);
@@ -43,7 +64,15 @@ export function workOf(input, at, pull = false) {
   if ("domain" in input) oneOf(input.domain, DOMAINS, `${at}.domain`);
   if ("priority" in input) oneOf(input.priority, Object.keys(URGENCY), `${at}.priority`);
   for (const key of ["head", "authorId", "sponsor"]) if (key in input) id(input[key], `${at}.${key}`);
-  if ("requiredReviewers" in input) whole(input.requiredReviewers, 1, MAX_PEOPLE, `${at}.requiredReviewers`);
+  if ("requiredReviewers" in input) whole(input.requiredReviewers, 0, MAX_PEOPLE, `${at}.requiredReviewers`);
+  if ("reviewRoute" in input) oneOf(input.reviewRoute, routes, `${at}.reviewRoute`);
+  if ("closeReason" in input) oneOf(input.closeReason, ["scope", "process", "defect", "unknown"], `${at}.closeReason`);
+  if ("responsePlan" in input) {
+    if ("reviewRoute" in input) fail(`${at}.responsePlan cannot override reviewRoute`);
+    fields(input.responsePlan, ["first", "seconds"], `${at}.responsePlan`);
+    oneOf(input.responsePlan.first, ["bot", "human"], `${at}.responsePlan.first`);
+    whole(input.responsePlan.seconds, 0, 2592000, `${at}.responsePlan.seconds`);
+  }
   if ("regions" in input) {
     list(input.regions, 8, `${at}.regions`);
     if (!input.regions.length) fail(`${at}.regions cannot be empty`);
@@ -65,9 +94,18 @@ export function workOf(input, at, pull = false) {
 export function settings(input = {}) {
   const at = "game.simulation";
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
-  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "flowPercent", "focusPercent", "recoveryMinutes"], at);
-  const values = Object.fromEntries(Object.entries(bounds).map(([key, [initial, lo, hi]]) =>
-    [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
+  fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "flowPercent", "focusPercent", "recoveryMinutes",
+    "runnerSlots", "mergeQueue", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain"], at);
+  const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
+  oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
+  oneOf(agentReviewRoute, routes, `${at}.agentReviewRoute`);
+  oneOf(reviewerPolicy, ["board", "expert", "load", "balanced"], `${at}.reviewerPolicy`);
+  if (typeof explain !== "boolean") fail(`${at}.explain must be a boolean`);
+  const values = limits(input, bounds, at);
+  const pool = "runnerSlots" in input || "mergeQueue" in input;
+  const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...(pool && { runnerSlots: whole("runnerSlots" in input ? input.runnerSlots : 4, 1, 100, `${at}.runnerSlots`) }),
+    ...("mergeQueue" in input && { mergeQueue: mergeQueue(input.mergeQueue) }) };
   const { coverage = {}, developers = {}, meetings = [{ start: 600, minutes: 20 }] } = input;
   if (values.reviewStart + values.reviewMinutes > 1020) fail("Review period must finish by 17:00");
   fields(coverage, Object.keys(defects.profiles), `${at}.coverage`);
@@ -107,7 +145,7 @@ export function settings(input = {}) {
     end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
-  return freeze(structuredClone({ ...values, coverage, developers, meetings }));
+  return freeze(structuredClone({ ...values, coverage, developers, meetings, ...extensions }));
 }
 
 export function developer(config, id) {
@@ -121,6 +159,8 @@ export const competency = (person, domain) => person.skills ? person.skills[doma
 export const sizeOf = e => e.size >= 500 ? 4 : e.size >= 100 ? 2 : 1;
 export const domainOf = e => e.work?.domain ?? "ui";
 export const headOf = e => e.work?.head ?? e.branch ?? "";
+export const protectedPull = (model, e) => e?.kind === "pull" && (!e.repo || e.repo === model.name) &&
+  (!e.base || e.base === model.branch.label);
 
 export function regionsOf(seed, e) {
   if (e.work?.regions) return e.work.regions;

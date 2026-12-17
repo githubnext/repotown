@@ -22,6 +22,7 @@ export function productionHost(host, game, browser) {
   function receive(data) {
     const before = state;
     state = freeze(data.state);
+    host.sample?.(state);
     truth = data.truth;
     waiting = false;
     if (before?.health !== state.health || before?.incident?.stage !== state.incident?.stage ||
@@ -32,6 +33,7 @@ export function productionHost(host, game, browser) {
   }
   function dispose() {
     worker?.terminate();
+    if (state) host.sample?.(null);
     worker = runtime = state = truth = airport = null;
     waiting = failed = false;
     elapsed = size = serial = submitted = 0;

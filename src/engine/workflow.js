@@ -313,7 +313,7 @@ function createRunner(host) {
   host.on("entity:changed", e => {
     const now = host.model.byId.get(e.id);
     if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
-    if (e.kind === "pull" && e.changed.includes("state") && now?.state === "merged") {
+    if (e.kind === "pull" && e.changed.includes("state") && now?.state === "merged" && !e.suppressPush) {
       fire("push", e.id);
       pagesPush = !!host.model.branch.townbyte && enabled("deployments");
     }
@@ -328,7 +328,7 @@ function createRunner(host) {
   host.on("pull:reviewed", e => summonRevision(e.id, e.text, e.by));
 
   // Edits a copy of the repository state, then pushes it through the world's update so viewers and events follow.
-  function edit(fn) {
+  function edit(fn, landing = null) {
     const state = toState(host.model, false);
     fn(state);
     state.events = state.events.slice(-MAX_EVENTS);
@@ -337,7 +337,10 @@ function createRunner(host) {
       if (raw) o.raw = JSON.parse(JSON.stringify(raw));
     }
     editing = true;
-    try { host.update(state); } finally { editing = false; }
+    try {
+      if (landing) host.land(state, landing);
+      else host.update(state);
+    } finally { editing = false; }
   }
   function own(id, kind, state) {
     // Replicated buildings persist in server rows. Carrying them here would resurrect committed deletions.
@@ -555,6 +558,7 @@ function createRunner(host) {
     let merged;
     do {
       merged = false;
+      const authorized = [];
       const due = economy.due(p => {
         if (merged) return "pending";
         const e = host.model.byId.get(p.target), pull = p.output === "create-pull-request";
@@ -566,10 +570,19 @@ function createRunner(host) {
         }
         if (e.state !== "open") return "pending";
         if (!p.adopted) return "rejected";
+        if (pull && host.protected?.(e)) {
+          const pin = host.pin(e.id);
+          if (pin) authorized.push({ p, pin });
+          return "pending";
+        }
         if (pull && (!e.stack?.ready || host.permits?.(e.id, "merge") === false)) return "pending";
         if (pull) merged = true;
         return "acceptedHuman";
       });
+      for (const { p, pin } of authorized) {
+        p.authorized = pin.H;
+        host.enqueue(p.target, pin.H, "Adoption");
+      }
       if (due.length) settle(due);
     } while (merged);
   }
@@ -926,11 +939,12 @@ function createRunner(host) {
     host.emit("advisory:changed", { id: item.id, action, by });
     return true;
   }
-  function mergePull(state, pull) {
+  function mergePull(state, pull, validated = false) {
+    if (!validated && host.protected?.(host.model.byId.get(pull.id))) fail("Merge queue required");
     const review = host.model.byId.get(pull.id).sourceMerge;
     if (review) publishSource(state, pull.id, review);
     pull.state = "merged";
-    state.branch.status = host.pushStatus() ?? state.branch.status;
+    state.branch.status = host.pushStatus(pull.id) ?? state.branch.status;
     const links = host.model.byId.get(pull.id).related;
     const closes = new Set(links.filter(link => link.relation === "closes" && link.id).map(link => link.id));
     for (const issue of state.issues) {
@@ -940,19 +954,31 @@ function createRunner(host) {
       recordActivity(issue, `Closed as completed by merging ${pull.number ? `#${pull.number}` : pull.id}`);
     }
   }
+  function land(batch) {
+    edit(state => {
+      for (const { id } of batch) {
+        const row = state.pulls.find(x => x.id === id);
+        mergePull(state, row, true);
+        recordActivity(row, "Merged by merge queue");
+        say(state, `Merge queue merged ${row.title}`);
+      }
+    }, batch.map(p => p.id));
+    for (const pin of batch) host.emit("pull:merged", { ...pin, by: "Merge queue" });
+  }
   /** Merges an approved pull with all required checks passing and every floor below it merged. */
   function merge(id, by = "", expected = null) {
     const pull = pullOf(id, "merge");
     if (expected && !sameRefs(pull.sourceMerge, expected)) return false;
-    if (!pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
+    if (host.protected?.(pull) || !pull.stack?.ready || host.permits?.(pull.id, "merge") === false ||
         host.manages?.(pull.id) && economy.awaitsAdoption(pull.id)) return false;
+    const pin = host.pin?.(pull.id);
     edit(state => {
       const row = state.pulls.find(x => x.id === pull.id);
       mergePull(state, row);
       recordActivity(row, `${by || "Someone"} merged this pull request`);
       say(state, `${by ? `${by} ` : ""}merged ${pull.label}`);
     });
-    host.emit("pull:merged", { id: pull.id, by });
+    host.emit("pull:merged", { id: pull.id, by, ...pin });
     return true;
   }
   function resolveTownByte(id, expected, choices) {
@@ -990,7 +1016,7 @@ function createRunner(host) {
     host.emit("pull:ready", { id: pull.id, by });
     return true;
   }
-  function comment(id, body, by = "") {
+  function comment(id, body, by = "", bot = false) {
     const target = host.model.byId.get(id), issue = target?.kind === "issue";
     if (!issue && (target?.kind !== "pull" || !["open", "draft"].includes(target.state))) return false;
     const message = issueBody(body, "comment");
@@ -999,7 +1025,7 @@ function createRunner(host) {
       recordActivity((issue ? state.issues : state.pulls).find(x => x.id === id), `${by || "Someone"} commented`, message);
       say(state, `${by} on ${id}: ${text(message, "comment", 80)}`);
     });
-    host.emit("comment:added", { target: id, by, text: message, depth: 0 });
+    host.emit("comment:added", { target: id, by, text: message, depth: 0, ...(bot && { agent: "review-bot", delivered: true }) });
     return true;
   }
   function steer(id, body, by = "") {
@@ -1285,6 +1311,7 @@ function createRunner(host) {
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
+    land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
     forgetIssues(ids) {
       for (const id of ids) { owned.delete(id); createdBy.delete(id); }
     },

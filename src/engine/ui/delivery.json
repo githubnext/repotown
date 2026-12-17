@@ -1,0 +1,46 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.delivery",
+  "contributes": [
+    { "id": "delivery-blocked", "point": "minimap.layers", "layer": {
+      "name": "Blocked PRs", "hint": "Waiting pull requests in the public sample. See Delivery for omitted rows.",
+      "query": "SELECT title, stage AS status FROM pipelineItems WHERE blocked ORDER BY opened, id",
+      "list": true, "tones": { "blocked": "warn", "repair": "warn", "review": "warn", "ci": "run", "integration": "run" },
+      "empty": "No blocked PRs in this sample"
+    } },
+    { "id": "runners", "point": "city.bars", "view": {
+      "query": "SELECT runnerPressure AS value FROM pipeline WHERE runnerPressure IS NOT NULL",
+      "bands": [{ "min": 0, "tone": "info" }, { "min": 100, "tone": "warn" }]
+    } },
+    { "id": "reviews", "point": "city.bars", "view": {
+      "query": "SELECT reviewPressure AS value FROM pipelineItems WHERE humanSeats > 0",
+      "bands": [{ "min": 0, "tone": "warn" }]
+    } },
+    { "id": "waiting", "point": "metrics", "view": {
+      "query": "SELECT MAX(ciQueued) AS value FROM pipeline", "interval": 2, "capacity": 360
+    } },
+    { "id": "seats", "point": "metrics", "view": {
+      "query": "SELECT MAX(humanSeats) AS value FROM pipeline", "interval": 2, "capacity": 360
+    } },
+    { "id": "flow", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "Delivery", "duration": "5m",
+      "panels": [
+        { "id": "capacity", "title": "Town totals", "type": "table",
+          "targets": [{ "refId": "stock", "rawSql": "SELECT open, ciRunning, slots, ciQueued, humanSeats FROM pipeline" }],
+          "options": { "columns": [
+            { "name": "open", "label": "Open PRs" }, { "name": "ciRunning", "label": "Running" },
+            { "name": "slots", "label": "Slots" }, { "name": "ciQueued", "label": "Queued runs" },
+            { "name": "humanSeats", "label": "Reviews needed" }
+          ] }
+        },
+        { "id": "trend", "title": "Queued runs and outstanding reviews", "type": "timeseries",
+          "targets": [
+            { "refId": "runs", "rawSql": "SELECT time, value FROM observations WHERE metric = 'repotown.delivery:waiting' AND time >= :range_start AND time <= :range_end ORDER BY time" },
+            { "refId": "reviews", "rawSql": "SELECT time, value FROM observations WHERE metric = 'repotown.delivery:seats' AND time >= :range_start AND time <= :range_end ORDER BY time" }
+          ]
+        }
+      ]
+    } }
+  ]
+}

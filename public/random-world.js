@@ -1,12 +1,12 @@
 import { DOMAINS, whole, STARTERS, PM_ACTIONS } from "./engine/modules/playbooks/manifest.js";
-import { PER_REPO, readRecipe, recipe } from "./engine/modules/random-recipe.js";
+import { MAX_RECIPE_BYTES, PER_REPO, mapProfile, readRecipe, recipe, samplePull } from "./engine/modules/random-recipe.js";
 import recipes from "./engine/recipes.json" with { type: "json" };
 import { random } from "./engine/modules/util.js";
 import { issueName, pullName, safeSlug } from "./engine/modules/safe-names.js";
 import { autosave, loadOf, saveOf } from "./engine/modules/picker.js";
 import { dbName, listSaved, openSaved } from "./engine/modules/saved.js";
 
-const storage = { database: `${dbName()}:worlds` };
+const storage = { database: `${dbName()}:worlds`, maxKeyLength: MAX_RECIPE_BYTES };
 const MAP_SIZE = 9;
 
 export function randomWorld(input, first = 1) {
@@ -50,10 +50,16 @@ function repository(config, number, maxRepos) {
   });
   const data = { name: `synthetic-${root}/${safeSlug(root, number)}`, host: false, people, issues };
   if (profile) data.pulls = Array.from({ length: profile.pulls }, (_, i) => {
-    const number = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
-    return { id: `pull-${number}`, number, title: `${pullName(rng, domain)} (${number})`,
-      branch: `review/${safeSlug(seed, number)}`, base: "main",
+    const index = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
+    const pull = { id: `pull-${index}`, number: index, title: `${pullName(rng, domain)} (${index})`,
+      branch: `review/${safeSlug(seed, index)}`, base: "main",
       author: author.avatar, checks: "success", review: "pending", work: { domain, authorId: author.id } };
+    if (config.scan) {
+      const { size, first, seconds } = samplePull(config, number, pull.id);
+      if (size !== null) pull.size = size;
+      if (config.scan.gameplay.timing === "offers" && seconds !== null) pull.work.responsePlan = { first, seconds };
+    }
+    return pull;
   });
   for (let i = 0; i < teams; i++) {
     const id = i === 0 ? `pm-${number}` : `pm-${number}-${i + 1}`, team = teamName(i);
@@ -115,10 +121,42 @@ export async function openWorld(town, practice = false) {
   } };
 }
 
-export function worldDialog(theme, current, practice = false, display = new URLSearchParams()) {
+function scanDetails(config, repo) {
+  const { asOf, days, observed, gameplay } = config.scan;
+  const { bands, sampled, truncatedRepos, unknownSize, issueRate, pullRate } = observed;
+  const { all } = bands;
+  const details = document.createElement("details"), summary = document.createElement("summary");
+  summary.textContent = `Starting PRs · ${gameplay.timing === "offers" ? "Review offers" : "Reference only"} · ${days} days to ${asOf}`;
+  details.append(summary);
+  function line(text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    details.append(p);
+  }
+  if (!observed.people) line("No human creations observed.");
+  if (mapProfile(observed, config.repos).clamped) line("Starting profile adjusted to playable limits.");
+  line(truncatedRepos ? `${truncatedRepos} truncated repositories. Rates unavailable.` :
+    `Human openings per repository-day: ${issueRate.toFixed(2)} issues, ${pullRate.toFixed(2)} PRs.`);
+  line(`Sample: ${sampled} PRs, ${unknownSize} missing sizes. ${all.open} open at cutoff, ${all.closedUnmerged} closed unmerged, ${all.merge.n} merged.`);
+  line(`No response observed: ${all.noResponseOpen} still open, ${all.noResponseEnded} ended. Incomplete histories: ${all.incomplete}.`);
+  line(`Repository ${repo} · Synthetic first responses, not predictions. Upper decile simulated (cap ${gameplay.tailCap}× p90).`);
+  for (let i = 1; i <= config.profile.pulls; i++) {
+    const number = config.profile.issues + i;
+    const { band, size, pairBand, pairN, first, timingBand, n, seconds } = samplePull(config, repo, `pull-${number}`);
+    const lines = band ? `${size} lines (${band}, n=${bands[band].n})` : "size missing";
+    const source = name => name === "all" ? "all sizes fallback" : name;
+    const component = `${first || "unknown"} first (${source(pairBand)}, n=${pairN})`;
+    const delay = seconds !== null ? `${seconds}s` : "unavailable (<10 observations); standard human policy";
+    line(`#${number} · ${lines} · ${component} · ${delay}${first ? ` (${source(timingBand)}, n=${n})` : ""}`);
+  }
+  return details;
+}
+
+export function worldDialog(theme, current, practice = false, display = new URLSearchParams(), repo = 1) {
   const dialog = /** @type {HTMLDialogElement} */ (document.querySelector("#world"));
   const form = /** @type {HTMLFormElement} */ (dialog.querySelector("#world-form"));
   const previous = dialog.querySelector("#previous");
+  if (current?.scan) dialog.querySelector("header").after(scanDetails(current, repo));
   const url = (world, repo = 1) => {
     const query = new URLSearchParams(display);
     query.set("config", JSON.stringify({ world }));
@@ -169,7 +207,7 @@ export function worldDialog(theme, current, practice = false, display = new URLS
     event.preventDefault();
     try {
       const file = load.querySelector("input").files[0];
-      if (file.size > 32768) throw Error("Town recipes must be at most 32 KiB.");
+      if (file.size > MAX_RECIPE_BYTES) throw Error("Town recipes must be at most 32 KiB.");
       const world = readRecipe(await file.text());
       await listing;
       location.href = url(world);
