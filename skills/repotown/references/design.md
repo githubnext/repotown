@@ -191,6 +191,9 @@ Use a viewer at least 560 × 420 px with the `minimap` feature enabled.
 - Use [bindings and commands](city.md#ui-extensions), not JavaScript. Bind
   counts to facts or filtered aggregates; use `pick.issues` on a counter to
   open the issue picker, or `minimap.toggle` on a button to show or hide Map.
+  Counter tooltips show the current value and label on hover or focus. Use
+  `title` for a short explanation of what the counter measures; counters
+  that open a picker also show a navigation hint.
 - Use `picker` to highlight the same results as a counter. For richer
   layers, select `status` in every branch of a
   [layer query](city.md#minimap-layers); `id` is automatic. Use semantic
