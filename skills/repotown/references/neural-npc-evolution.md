@@ -6,7 +6,9 @@ manifest and governance details; [Policy.md](../../../spec/Policy.md) separates
 implemented evidence from requirements and remaining research.
 
 To reproduce observed behavior rather than maximize a simulated goal,
-[fit a playbook to repository history](policy.md#fit-a-playbook-to-repository-history).
+[fit one rule](policy.md#fit-a-playbook-to-repository-history) or
+[jointly fit interacting playbooks](policy.md#fit-multiple-playbooks-together)
+to repository history.
 
 ## What evolves
 

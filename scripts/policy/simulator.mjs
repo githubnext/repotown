@@ -80,11 +80,13 @@ export function scenario(seed, family, population, ordinal, settings = families.
   return { data, game, meta, settings };
 }
 
-function schedule(world, settings, ids, hours, playbook) {
+function schedule(world, settings, ids, hours, playbooks) {
   const board = world.playbooks, schedule = [];
   if (!ids.length) return schedule;
-  const replaced = new Set(playbook?.contributes.filter(c => c.rule).map(c => c.rule.action.id));
-  const book = replaced.has("review") ? playbook : books.get("town.review");
+  const replaced = new Map();
+  for (const playbook of playbooks) for (const { rule } of playbook.contributes)
+    if (rule) replaced.set(rule.action.id, playbook);
+  const book = replaced.get("review") ?? books.get("town.review");
   const review = (who, priority = replaced.has("review") ? undefined : 5) =>
     board.enable(book, priority === undefined ? who : who.map(id => ({ id, priority })));
   let roster = ids;
@@ -95,7 +97,7 @@ function schedule(world, settings, ids, hours, playbook) {
       const stock = books.get(`town.${id}`);
       if (!replaced.has(stock.contributes.find(c => c.rule).rule.action.id)) board.enable(stock, roster);
     }
-    if (playbook && !replaced.has("review")) board.enable(playbook, roster);
+    for (const playbook of playbooks) if (playbook !== book) board.enable(playbook, roster);
   }
   assign();
   const at = Math.min(4, hours / 4);
@@ -233,7 +235,7 @@ export function simulate(input, options = {}) {
   }
   const world = RepoTown.createWorld(data, game, { [STUDY]: decide }), board = world.playbooks;
   checkApprovals(world);
-  const scheduleRows = schedule(world, settings, meta.people, hours, options.playbook), changes = [];
+  const scheduleRows = schedule(world, settings, meta.people, hours, options.playbooks ?? []), changes = [];
   const claims = new Map();
   let claimed = 0;
   world.on("*", event => {

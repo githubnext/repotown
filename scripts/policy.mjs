@@ -14,8 +14,7 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   --campaign adds bounded SPSA + Adam optimization on separate development towns.
   campaign ID|MANIFEST.json             Optimize, freeze and run through qualification; watch with serve ID
   climb PANEL_ID TRIAL_ID ... [--reason TEXT]  Tune and rank campaigns; serve PANEL_ID for the trajectory
-  fit PLAYBOOK_ID|PLAYBOOK.json [RULE_ID] --file HISTORY.json   Fit one rule to offline repository history
-  fit-reviews --file HISTORY.json      Shorthand for fit town.review
+  fit PLAYBOOK ... --file HISTORY.json [--options CONFIG.json]   Fit all rules in one or more playbook IDs or JSON files together
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
@@ -55,17 +54,16 @@ export async function cli(args) {
   if (values.catalog && !extension) throw new Error("Expected a version 1 policy catalog");
   if (command === "experiment" && operation === "catalog") return policyCatalog(extension);
   if (command === "experiment" && operation === "template") return template(words[0], values.evolve, values.campaign);
-  if (command === "fit" || command === "fit-reviews") {
-    if (command === "fit-reviews") {
-      if (words.length) throw new Error("Expected fit-reviews --file HISTORY.json");
-      words.push("town.review");
-    }
-    if (!values.file || !words.length || words.length > 2) throw new Error("Expected fit PLAYBOOK [RULE_ID] --file HISTORY.json");
-    const { fitPlaybook } = await import("./policy/fit.mjs");
+  if (command === "fit") {
+    if (!values.file || !words.length) throw new Error("Expected fit PLAYBOOK ... --file HISTORY.json");
+    const { fitPlaybooks } = await import("./policy/fit.mjs");
     const { default: RepoTown } = await import("../src/engine/index.js");
-    const book = words[0].endsWith(".json") ? read(words[0]) : RepoTown.playbooks.find(b => b.id === words[0]);
-    if (!book) throw new Error(`Unknown playbook ${words[0]}`);
-    return fitPlaybook(read(values.file), book, words[1]);
+    function load(id) {
+      const book = id.endsWith(".json") ? read(id) : RepoTown.playbooks.find(b => b.id === id);
+      if (!book) throw new Error(`Unknown playbook ${id}`);
+      return book;
+    }
+    return fitPlaybooks(read(values.file), words.map(load), values.options ? read(values.options) : {});
   }
   if (values.file) {
     if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
