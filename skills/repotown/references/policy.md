@@ -229,15 +229,21 @@ Use `--options CONFIG.json` to override these defaults **before** fitting:
 ```json
 {
   "seedPrefix":"repository", "population":10, "minimum":1,
-  "rounds":8, "budget":16, "steps":3, "developmentSeeds":8, "holdoutSeeds":24,
-  "tolerances":{"response":5,"participation":10,"flow":4,"queue":4},
+  "rounds":8, "budget":16, "rosterBudget":8, "steps":3, "developmentSeeds":8, "holdoutSeeds":24,
+  "tolerances":{"response":5,"participation":10,"staffing":1,"flow":4,"queue":4},
   "ci":false, "simulation":{}, "model":null, "proposals":2, "disclosure":5
 }
 ```
 
-`population` caps roster slots at 64. `minimum` requires that many complete
+`population` is the maximum fitted headcount (1–64). The starting roster
+comes from the profile window; up to `rosterBudget` neighboring rosters per
+round add or remove a slot or move one between personas. Roster changes are
+scored on the same development seeds as playbook changes. `minimum` requires that many complete
 openings and non-bot first responses per action and evaluation window.
-Tolerances use percentage points for rates and items for counts. `budget` is
+Tolerances use percentage points for rates, items for flow and queues, and
+distinct contributors for staffing. Staffing compares weekly contributors
+overall and by action and persona. Weeks without full attribution omit the
+affected staffing cells; this estimates active capacity, not real team size. `budget` is
 the joint grid budget per structure per round; `steps` tunes output weights
 when books compete. The first round fits starters. Set `ci` for simulated
 CI and use `simulation` for `requiredReviewers`, `weeklyCoins`, `meetings`,
@@ -267,8 +273,9 @@ being sent back to Copilot. See **Proposed assignments** for the split
 or the reason no split was available.
 
 Omit `--human` for JSON. In the printed report directory, `report.json`
-contains the proposed books, assignments and research weights. The **private**
-`profiles.json` maps input aliases to activity and personas; delete it when
+contains the starting profile roster, fitted assignments, proposed books and
+research weights. The **private** `profiles.json` maps input aliases to activity,
+personas and initial slots, not to the fitted roster; delete it when
 no longer needed. Keep the registry and input local. Rerunning the same
 command resumes from matching trial and proposal files. Appending `through`
 windows reuses the same development cache without requesting new proposals.

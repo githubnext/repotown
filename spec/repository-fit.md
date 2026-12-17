@@ -70,7 +70,7 @@ Feed new external issues and independently submitted PRs at their recorded
 times. If fitting `code`, a linked PR produced by that action is an outcome,
 never also an arrival. If fitting only review, PR arrivals are inputs, not a
 success metric. An uncertain origin needs an explicit scope restriction, not
-a guess. Hold staffing, calendar, repository rules, Actions and starting
+a guess. Hold calendar, repository rules, Actions and starting
 backlog fixed across candidates. Advance one continuous world through bursts
 and quiet days; do not reset it at reporting boundaries or inject observed
 reviews, check conclusions, merges or future queue sizes.
@@ -111,13 +111,19 @@ over four weeks give a smoothed review share of `20.5 / 25 = 0.82`. Bind that
 slot to the reviewer bundle, not to a rule that forces 82% reviews. A single
 review by a newcomer is insufficient evidence for the same assignment.
 
-Map supported actors to stable synthetic slots within the declared roster
+Map observed actors to an initial set of synthetic slots within the declared roster
 budget. For larger populations allocate slots proportionally by persona using
 largest remainders and a fixed tie order; report pooling and lost coverage.
 Slots inherit the scenario's capabilities. Keep a private actor-to-persona
 table, but export only synthetic slots, counts and proposed bindings. Freeze
-the mapping, roster and **observed** persona labels during search so moving a
+the profile and **observed** persona labels before search so moving a
 resident cannot relabel a bad result away. Unseen actors stay unknown.
+Search the simulated roster independently: add or remove a slot, or exchange
+one persona for another, up to the population cap. Try a bounded number of
+these neighbors on the same development seeds, prioritizing persona count
+gaps. Retune the winning roster's playbooks and selectors. Keep at least one
+NPC and coverage for every fitted action. Freeze the winning roster before
+holdout; no fitted assignment identifies a real person.
 
 ## 3. Select first, generate only for a missing behavior
 
@@ -209,11 +215,16 @@ the next proposal. Report at least:
 | --- | --- | --- |
 | Response | Fraction responding before 8, 24 and 48 hours per action | Fast responses on a small subset, abandonment elsewhere |
 | Participation | Share of first responses by frozen persona per action, including unknown; busiest slot's share when mapped one-to-one | One resident doing everyone's work |
+| Staffing | Weekly distinct first responders overall and per action and persona, excluding bots | The right persona shares produced by too few people |
 | Flow | Completions and merges per week, where observable and not supplied | Good average latency but wrong throughput |
 | Queue | Daily open issues, unreviewed PRs and PRs waiting over 48 hours, including the final day | Catch-up bursts hiding persistent backlog |
 
-Use absolute percentage-point gaps for fractions and absolute item gaps for
-counts. Divide each gap by its positive, predeclared tolerance in the same
+Use absolute percentage-point gaps for fractions and absolute item or
+contributor gaps for counts. Omit a historical staffing cell when an
+unattributed non-bot response could change its count. A staffed slot that
+doesn't respond does not contribute to measured staffing; these are
+activity counts, not a census or inferred availability.
+Divide each gap by its positive, predeclared tolerance in the same
 units. For each family take the worst normalized cell; **global error** is
 the largest family error. Compare candidates by the sorted family errors,
 worst first, then mean normalized cell error, then fewer generated rules.
@@ -241,6 +252,7 @@ repeat on development history only:
         fit or reuse its synthetic selectors
         evaluate joint settings across the same development towns
         retain nondominated candidates and update the best valid town
+    score bounded roster neighbors and retune an accepted roster
     append trial evidence and the incumbent trajectory
     stop on tolerance, plateau or budget
 freeze one finalist before opening later history and fresh test seeds
@@ -248,14 +260,15 @@ report the paired comparison; do not feed it back into this search
 ```
 
 Default pilot limits: eight rounds after initialization, up to two LLM proposals per round, 16 discrete
-settings and three SPSA steps per structure per round, eight development
+settings and three SPSA steps per structure per round, eight roster
+neighbors per round, eight development
 seeds, 24 test seeds. Change search seeds by round, not the comparison towns.
 Stop when all required cells are within tolerance, or after three rounds
 without a reduction of at least `0.02` in global error from the last progress
 marker, or on budget exhaustion. Plateau and exhaustion are **not** convergence.
 Abort on engine violations or non-finite measurements. If all candidates
 miss the same queue, inspect arrivals, coverage and capacity rather than
-relaxing a repository rule or silently adding staff.
+relaxing a repository rule or increasing the declared population cap.
 
 Append one local record per trial: contract and parent hashes, round, proposal
 or rejection, manifests, slot bindings, model hashes, settings, seeds,

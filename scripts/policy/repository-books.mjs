@@ -15,7 +15,48 @@ export function starters(actions, roster) {
   const playbooks = actions.map(starter);
   const bindings = Object.fromEntries([...new Set(roster.slots)].map(group =>
     [group, playbooks.map(b => ({ id: b.id }))]));
-  return { playbooks, bindings };
+  return { slots: roster.slots, playbooks, bindings };
+}
+
+export function rosterCandidates({ structure, arm, score }, roster, config) {
+  const groups = roster.labels.filter(group => roster.groups[group] || group === "unknown");
+  const gaps = Object.fromEntries(groups.map(group => [group, Object.entries(score.gaps)
+    .filter(([id]) => id.startsWith("staffing.") && id.split(".")[2] === group)
+    .reduce((sum, [, gap]) => sum + gap, 0)]));
+  const add = [...groups].sort((a, b) => gaps[a] - gaps[b]);
+  const remove = add.filter(group => arm.slots.includes(group)).reverse();
+  function resize(base, slots, added) {
+    const bindings = Object.fromEntries([...new Set(slots)].map(group => [group,
+      base.bindings[group] ?? structure.playbooks.map(b => ({ id: b.id }))]));
+    const ids = new Set(Object.values(bindings).flat().map(b => b.id));
+    const fallback = added && !base.bindings[added] ? structure.playbooks : [];
+    const playbooks = [...new Map([...fallback, ...base.playbooks]
+      .map(book => [book.id, book])).values()].filter(book => ids.has(book.id));
+    if (structure.playbooks.some(book => !playbooks.some(b => ruleOf(b).action.id === ruleOf(book).action.id))) return null;
+    const timings = base.timings && Object.fromEntries(Object.entries(base.timings).filter(([id]) => ids.has(id)));
+    const models = base.models && { ...base.models,
+      local: Object.fromEntries(Object.keys(bindings).map(group => [group, base.models.local[group] ?? null])) };
+    return { ...base, slots, bindings, playbooks, ...(timings && { timings }), ...(models && { models }) };
+  }
+  const moves = [
+    arm.slots.length < config.population ? add.map(group => [null, group]) : [],
+    arm.slots.length > 1 ? remove.map(group => [group, null]) : [],
+    add.flatMap(to => remove.filter(from => from !== to).map(from => [from, to])),
+  ];
+  const neighbors = [];
+  for (let i = 0; moves.some(list => i < list.length) && neighbors.length < config.rosterBudget; i++) {
+    for (const list of moves) {
+      if (!list[i] || neighbors.length >= config.rosterBudget) continue;
+      const [from, to] = list[i], slots = [...arm.slots];
+      if (from) slots.splice(slots.lastIndexOf(from), 1);
+      if (to) slots.push(to);
+      slots.sort((a, b) => roster.labels.indexOf(a) - roster.labels.indexOf(b));
+      const next = resize(structure, slots, to);
+      const configured = next && resize(arm, slots, to);
+      if (configured) neighbors.push({ structure: next, arm: configured, settings: { removed: from, added: to } });
+    }
+  }
+  return neighbors;
 }
 
 export function proposalInput(incumbent, roster, config, round) {
@@ -25,6 +66,7 @@ export function proposalInput(incumbent, roster, config, round) {
   const bindings = Object.fromEntries(groups.map(group => [group, arm.bindings[group]]));
   const gaps = Object.entries(score.gaps).filter(([id]) => {
     const [family, action, group] = id.split(".");
+    if (family === "staffing") return false;
     if (family === "participation" && !groups.includes(group)) return false;
     if (family === "queue" || action === "merge") return Object.values(incumbent.support).every(s => s.contributors >= config.disclosure);
     return incumbent.support[action].contributors >= config.disclosure;
@@ -47,7 +89,7 @@ Replacement is town-wide for the same action; use the new ID in select. Only use
 Use issue for code. Optional checks:"success" on pull queries. Priority -100..100, cooldown 0..10080.` : "") };
 }
 
-export function replaceBundle(arm, proposal, input, roster) {
+export function replaceBundle(arm, proposal, input) {
   fields(proposal, ["persona", "select", "generate", "replace"], "proposal");
   const { persona, select, generate, replace } = proposal;
   if (typeof persona !== "string" || !Object.hasOwn(input.bindings, persona) || !Array.isArray(select) ||
@@ -76,23 +118,23 @@ export function replaceBundle(arm, proposal, input, roster) {
   const bindings = Object.fromEntries(Object.entries(arm.bindings).map(([group, books]) => [group,
     group === persona ? select.map(id => ({ id })) : books.map(({ id }) => ({ id: id === replace ? generate.id : id }))]));
   if (Object.values(bindings).flat().some(b => !catalog.has(b.id))) throw new Error("Unknown selected book");
-  const people = roster.slots.map((_, i) => ({ id: `slot-${i}`, avatar: "ducky", script: "idle" }));
+  const people = arm.slots.map((_, i) => ({ id: `slot-${i}`, avatar: "ducky", script: "idle" }));
   const world = RepoTown.createWorld({ name: "study/preview", people }, { simulation: {} });
   for (const book of catalog.values()) {
-    const ids = people.filter((_, i) => bindings[roster.slots[i]].some(b => b.id === book.id)).map(p => p.id);
+    const ids = people.filter((_, i) => bindings[arm.slots[i]].some(b => b.id === book.id)).map(p => p.id);
     if (!ids.length) throw new Error("Proposal drops a fitted action");
     world.playbooks.enable(book, ids);
   }
-  return { playbooks: [...catalog.values()], bindings };
+  return { slots: arm.slots, playbooks: [...catalog.values()], bindings };
 }
 
 export function priorFor(arm, panel, roster, config) {
   if (!Object.values(arm.bindings).some(books => books.length > 1)) return null;
   const training = Array.from({ length: 3 }, (_, i) => runTown("train", i, panel, roster, arm, config).run);
   const { npcSelectors, townSelector } = trainNpcSelectors(decisions(training),
-    roster.slots.map((_, i) => `slot-${i}`), config.seedPrefix, roster.slots);
+    arm.slots.map((_, i) => `slot-${i}`), config.seedPrefix, arm.slots);
   if (!townSelector.model) return null;
-  const local = Object.fromEntries(roster.slots.map((group, i) => [group, group === "unknown" ? null : npcSelectors[i].model]));
+  const local = Object.fromEntries(arm.slots.map((group, i) => [group, group === "unknown" ? null : npcSelectors[i].model]));
   return { town: townSelector.model, local, examples: townSelector.examples };
 }
 
@@ -139,7 +181,7 @@ function configure(arm, prior, settings) {
     if (models?.local[group]) models.local[group].preferences = { ...models.local[group].preferences, [action]: preference };
     return { id: variant, priority };
   })]));
-  return { playbooks: [...playbooks.values()], bindings, models, timings };
+  return { slots: arm.slots, playbooks: [...playbooks.values()], bindings, models, timings };
 }
 
 export function optimizeBooks(structure, prior, config, seed, evaluate) {
