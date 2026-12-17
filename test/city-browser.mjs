@@ -74,6 +74,10 @@ export function cityTest(name, run, previewOptions = null, timeout = 60000) {
       const loaded = waitForNavigation();
       await send("Page.navigate", { url: url.href });
       await loaded;
+      await send("Runtime.evaluate", {
+        expression: "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+        awaitPromise: true,
+      });
     }
     // Use the manual clock for a deterministic sample town without the repository islands overlay.
     await navigate("?demo&cityTime");
