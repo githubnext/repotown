@@ -15,6 +15,8 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   --campaign adds bounded SPSA + Adam optimization on separate development towns.
   campaign ID|MANIFEST.json             Optimize, freeze and run through qualification; watch with serve ID
   climb PANEL_ID TRIAL_ID ... [--reason TEXT]  Tune and rank campaigns; serve PANEL_ID for the trajectory
+  repository-fit --file HISTORY.json|REPLAY.sqlite [--options CONFIG.json] [--replay] [--registry DIR]
+  serve repository-fit [--registry DIR] [--port PORT]   Watch repository fitting on loopback
   fit PLAYBOOK ... --file HISTORY.json [--options CONFIG.json] [--frontier FILE] [--apply DIR]
   fit --town creative|TOWN.json [--file HISTORY.json]   List NPCs or fit all their enabled playbooks
   --per-npc                           Compare Per NPC, Town + NPC and Town + NPC + Shared
@@ -125,13 +127,14 @@ export async function cli(args) {
     registry: { type: "string", default: ".policy" }, json: { type: "boolean" }, human: { type: "boolean" },
     full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" }, evolve: { type: "boolean" },
     campaign: { type: "boolean" }, apply: { type: "string" }, frontier: { type: "string" }, town: { type: "string" },
-    "per-npc": { type: "boolean" },
+    "per-npc": { type: "boolean" }, replay: { type: "boolean" },
     authority: { type: "string" }, file: { type: "string" }, options: { type: "string" }, catalog: { type: "string" },
     reason: { type: "string" }, replacement: { type: "string" }, port: { type: "string" },
   } });
   const words = [...positionals], command = words.shift();
   if (!command || values.help || command === "help") return help;
   if (values.port !== undefined && command !== "serve") throw new Error("--port is for the study dashboard only");
+  if (values.replay && command !== "repository-fit") throw new Error("--replay is for repository-fit only");
   const operation = ["dataset", "experiment"].includes(command) ? words.shift() : command;
   if (values.evolve && !(command === "experiment" && operation === "template")) throw new Error("--evolve is for experiment templates only");
   if (values.campaign && (command !== "experiment" || operation !== "template" || values.evolve))
@@ -148,6 +151,31 @@ export async function cli(args) {
   if (command === "fit") return fit(words, values);
   if (values.apply !== undefined || values.frontier !== undefined || values.town !== undefined || values["per-npc"])
     throw new Error("--apply, --frontier, --town and --per-npc are for fit only");
+  if (command === "repository-fit") {
+    if (words.length || !values.file) throw new Error("Expected repository-fit --file HISTORY.json|REPLAY.sqlite");
+    const { fitRepository, repositoryInputFailed } = await import("./policy/repository-fit.mjs");
+    const { replayHistory } = await import("./policy/repository-history.mjs");
+    const root = resolve(values.registry);
+    let config, input;
+    try {
+      config = values.options ? read(values.options) : {};
+      if (values.file.endsWith(".sqlite")) {
+        input = await replayHistory(values.file, config.replay);
+        delete config.replay;
+      } else input = read(values.file);
+    } catch (error) {
+      repositoryInputFailed(root);
+      throw error;
+    }
+    const report = await fitRepository(input, config, root, { replay: values.replay });
+    if (!values.human) return report;
+    const { development, holdout } = report;
+    return [`Development: ${development.stop} after ${development.trials.length} trials`,
+      `Worst gap: ${development.best.worst} (${development.best.global.toFixed(2)} times tolerance)`,
+      `Frozen test: ${holdout.evaluation.finalist.score.global.toFixed(2)} times tolerance`,
+      `Report: ${resolve(root, "repository-fit", report.id, "report.json")}`,
+      `View: npm run policy -- serve repository-fit --registry ${JSON.stringify(root)}`].join("\n");
+  }
   if (values.file) {
     if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
       throw new Error("--file is for offline dataset inspection only");
@@ -161,7 +189,8 @@ export async function cli(args) {
     if (words.length !== 1) throw new Error("Expected serve ID|FIT.json");
     const port = values.port === undefined ? 0 : Number(values.port);
     if (!Number.isInteger(port) || port < 0 || port > 65535 || values.port === "") throw new Error("Invalid study port");
-    const { serveStudy, serveFit } = await import("./policy/live-study.mjs");
+    const { serveStudy, serveFit, serveRepositoryFit } = await import("./policy/live-study.mjs");
+    if (words[0] === "repository-fit") return (await serveRepositoryFit(resolve(values.registry), port)).url;
     if (words[0].endsWith(".json")) return (await serveFit(read(words[0]), port)).url;
     const root = resolve(values.registry), store = registry(root);
     return (await serveStudy(store, store.open(words[0]).id, root, port)).url;

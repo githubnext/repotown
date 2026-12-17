@@ -27,7 +27,7 @@ export function revision() {
   const script = new URL("./", import.meta.url), hash = createHash("sha256");
   const files = [...engineFiles.map(file => new URL(file, engineRoot)),
     ...[...readdirSync(script).filter(name => name.endsWith(".mjs")), "../policy.mjs", "../playbook-study.mjs",
-      "../tune-playbooks.mjs", "../check-approvals.mjs", "../../src/runtime/browser.mjs"].map(file => new URL(file, script))];
+      "../tune-playbooks.mjs", "../check-approvals.mjs", "../copilot-inference.mjs", "../../src/runtime/browser.mjs"].map(file => new URL(file, script))];
   for (const file of files.sort((a, b) => a.href.localeCompare(b.href)))
     hash.update(file.pathname.split("/").slice(-2).join("/")).update("\0").update(readFileSync(file)).update("\0");
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: script, encoding: "utf8" }).trim();

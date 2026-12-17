@@ -96,6 +96,14 @@ function schedule(world, settings, ids, hours, playbooks) {
         npc.playbooks.filter(b => b.id === book.id).map(b => ({ ...b, id: ids[i] })));
       board.enable(book, bindings);
     }
+    for (const { at, issues, pulls } of settings.arrivals ?? []) {
+      schedule.push({ at, type: "arrival", apply() {
+        const data = RepoTown.toState(world.model);
+        data.issues.push(...issues);
+        data.pulls.push(...pulls);
+        world.update(data);
+      } });
+    }
     return schedule;
   }
   const replaced = new Map();
@@ -255,6 +263,7 @@ export function simulate(input, options = {}) {
   const claims = new Map();
   let claimed = 0;
   world.on("*", event => {
+    if (event.type === "pull:built") options.onPull?.(event);
     if (!event.type.startsWith("playbook:")) return;
     events.push(event);
     const key = seat(event.action, event.target);
@@ -287,8 +296,11 @@ export function simulate(input, options = {}) {
   }
   const snapshots = [];
   let base = warmup ? null : snapshot(0);
+  scheduleRows.sort((a, b) => a.at - b.at);
+  let next = 0;
   for (let tick = 0; tick < hours * 4; tick++) {
-    for (const change of scheduleRows) if (tick === Math.ceil(change.at * 4)) {
+    while (next < scheduleRows.length && tick === Math.ceil(scheduleRows[next].at * 4)) {
+      const change = scheduleRows[next++];
       change.apply();
       changes.push({ time: start + tick * 900, type: change.type });
     }

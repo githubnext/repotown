@@ -905,6 +905,10 @@ together, most closely reproduces several observed response curves?**
 See the [command and input contract](../skills/repotown/references/policy.md#fit-a-playbook-to-repository-history).
 It neither estimates the benefit of faster work nor runs the V0–V20 gates.
 
+The separate [repository fitter](repository-fit.md) extends this approach
+to contributor personas, LLM-proposed playbooks and whole-town trajectories.
+It is not part of the current `fit` command.
+
 ### Why fit rules together?
 
 Delegating an issue can remove it from the coding queue. Two rules that

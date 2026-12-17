@@ -20,6 +20,10 @@ more starter IDs or JSON paths. The [search](#search-and-results) fits
 all rules together, whether they belong to one book or
 [several interacting playbooks](#fit-multiple-playbooks-together).
 
+For contributor personas, incoming work over time and whole-town convergence,
+use the separate [repository fitter](#watch-a-repository-fit). The `fit`
+command below still uses synthetic batches and does not call an LLM.
+
 To **fit and apply in one step**, put the history file first:
 
 ```sh
@@ -144,6 +148,119 @@ per town for hall actions), not a reconstruction of
 the repository's arrivals, staffing or working hours. Large gaps can reflect
 workload mismatch. This does not identify individual behavior, measure
 productivity, register a study or qualify a model.
+
+## Watch a repository fit
+
+Run `npm run build` in a source checkout. **Start the observer first**, open
+its printed loopback URL, then run the fitter in another terminal with the
+same private registry directory. Use a separate directory per concurrent run.
+
+```sh
+node scripts/policy.mjs serve repository-fit --registry .policy/local --port 0
+node scripts/policy.mjs repository-fit --file /tmp/activity.json --registry .policy/local --human
+```
+
+The read-only dashboard follows the latest fit in this directory, including
+the most recent 200 trials, all rounds, daily queue counts, worst remaining
+gap and proposed assignments. **1×** means the worst cell is right at its
+tolerance. A plateau or exhausted budget is not convergence. The later
+window stays sealed until a finalist is frozen. See [the scorecard and
+search method](../../../spec/repository-fit.md).
+
+### Activity export
+
+Supply one repository's complete UTC event streams. Here is a minimal
+review-only input with no historical PR backlog. It exercises the pipeline,
+not a representative estimate:
+
+```json
+{
+  "start": "2026-01-01T09:00:00Z", "development": "2026-01-15T09:00:00Z",
+  "split": "2026-01-19T09:00:00Z", "asOf": "2026-01-23T09:00:00Z",
+  "streams": ["pull", "review", "merge", "close"],
+  "events": [
+    {"id":"1","at":"2026-01-02T09:00:00Z","item":"p1","verb":"pull"},
+    {"id":"2","at":"2026-01-02T11:00:00Z","item":"p1","verb":"review","state":"APPROVED","actor":"a","actorKind":"human"},
+    {"id":"3","at":"2026-01-02T12:00:00Z","item":"p1","verb":"merge"},
+    {"id":"4","at":"2026-01-15T09:00:00Z","item":"p2","verb":"pull"},
+    {"id":"5","at":"2026-01-15T15:00:00Z","item":"p2","verb":"review","state":"CHANGES_REQUESTED","actor":"a","actorKind":"human"},
+    {"id":"6","at":"2026-01-19T09:00:00Z","item":"p3","verb":"pull"},
+    {"id":"7","at":"2026-01-20T11:00:00Z","item":"p3","verb":"review","state":"APPROVED","actor":"a","actorKind":"human"}
+  ]
+}
+```
+
+- Windows `[start,development)`, `[development,split)` and `[split,asOf)`
+  are for profiling, search and testing respectively. Each lasts 48 hours to
+  366 days in quarter-hour increments. Optional `through` is an array of
+  subsequent UTC window ends for measuring drift without refitting. Include
+  earlier openings and transitions to reconstruct the starting queue. On a
+  PR opened before `start`, `priorReview` can supply the known boundary
+  verdict (`approved` or `changes`) when earlier reviews aren't available.
+- Use stable, distinct item keys and source event IDs. Array order breaks
+  timestamp ties. Declare a stream only if complete. `pull` accepts `draft`;
+  `review` requires a review state as in the [review fit](#collect-review-history).
+  `close`, `merge`, `open` (including reopening or leaving draft), and `draft`
+  update observed state. `request` records an addressed opportunity for the
+  requested actor. `actorKind` is `human`, `bot` or `unknown` (default).
+  Only known humans get profiles. Supply local aliases, never names or text.
+- For a joint fit, add `"issue"` to `streams` and supply `issue` openings.
+  Each `pull` needs either `"issue":"i1"` referencing an already open issue
+  linked at creation, or `"external":true` for independent work. Only the
+  latter is supplied to the simulator. Include actual issue close events.
+  The pilot does not model subsequent ready-for-review transitions, repairs
+  or new delegation; these can leave queues unmatched.
+- Alternatively use `--file /tmp/week.sqlite --options /tmp/config.json`
+  with a [replay export](city.md#replay-a-github-window). In the options put
+  `"replay":{"town":0,"development":"...Z","split":"...Z"}` with full UTC
+  dates. The first town is index 0. The database bounds become `start` and
+  the exclusive `asOf`. Supply `replay.opened` keyed by baseline open PR IDs
+  for missing creation dates. Optional `replay.humans` and `replay.bots`
+  list known replay aliases. Others stay unknown. Replay v1 lacks dated
+  closing links, so only review fitting is supported.
+
+### Search settings and artifacts
+
+Use `--options CONFIG.json` to override these defaults **before** fitting:
+
+```json
+{
+  "seedPrefix":"repository", "population":10, "minimum":1,
+  "rounds":8, "budget":16, "steps":3, "developmentSeeds":8, "holdoutSeeds":24,
+  "tolerances":{"response":5,"participation":10,"flow":4,"queue":4},
+  "ci":false, "simulation":{}, "model":null, "proposals":2, "disclosure":5
+}
+```
+
+`population` caps roster slots at 64. `minimum` requires that many complete
+openings and non-bot first responses per action and evaluation window.
+Tolerances use percentage points for rates and items for counts. `budget` is
+the joint grid budget per structure per round; `steps` tunes output weights
+when books compete. The first round fits starters. Set `ci` for simulated
+CI and use `simulation` for `requiredReviewers`, `weeklyCoins`, `meetings`,
+`buildMinutes` or `flakePercent`. The town starts at 09:00; choose matching
+boundaries. Arrivals are offered on the next quarter-hour tick.
+
+**GitHub Copilot proposals are optional.** Leave `model` null for offline
+numerical fitting. To opt in, sign in with `gh auth login` on GitHub.com
+or set `COPILOT_GITHUB_TOKEN` or `GH_TOKEN` with Copilot access. Set
+`"model":"fusion"` or another available Copilot model ID in the options.
+The Copilot SDK opens a fresh tool-free session for each uncached proposal.
+Copilot usage may incur charges. Only aggregate development gaps, synthetic
+bindings, the catalog and diagnostics are sent with the instructions. Groups
+below `disclosure` (minimum 2) are suppressed. Insufficient support skips
+the call. Invalid proposals are recorded and rejected; provider failure
+stops the fit.
+
+Omit `--human` for JSON. In the printed report directory, `report.json`
+contains the proposed books, assignments and research weights. The **private**
+`profiles.json` maps input aliases to activity and personas; delete it when
+no longer needed. Keep the registry and input local. Rerunning the same
+command resumes from matching trial and proposal files. Appending `through`
+windows reuses the same development cache without requesting new proposals.
+Add `--replay` to
+recompute a completed run using cached LLM replies and check the report
+without contacting the provider. No command activates work.
 
 ## Fit multiple playbooks together
 

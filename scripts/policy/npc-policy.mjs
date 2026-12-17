@@ -18,20 +18,21 @@ function playbookChoice(d) {
   return { offers, indices };
 }
 
-export function trainNpcSelectors(rows, ids, seed) {
-  const bySlot = ids.map(() => []);
+export function trainNpcSelectors(rows, ids, seed, groups = ids.map((_, i) => i)) {
+  const pooled = new Map(groups.map(group => [group, []]));
   for (const d of rows) {
     const { offers, indices } = playbookChoice(d);
-    if (offers.length > 1) bySlot[d.slot].push({ ...d, offers, selected: indices[d.selected] });
+    if (offers.length > 1) pooled.get(groups[d.slot]).push({ ...d, offers, selected: indices[d.selected] });
   }
   function fit(choices, key) {
     if (!choices.length) return { examples: 0, model: null, alerts: ["no-playbook-choice"] };
     const { model, alerts } = train(choices, null, {}, `${seed}-selector-${key}`);
     return { examples: choices.length, model, alerts };
   }
+  const models = new Map([...pooled].map(([group, choices]) => [group, fit(choices, group)]));
   return {
-    npcSelectors: ids.map((id, slot) => ({ id, ...fit(bySlot[slot], slot) })),
-    townSelector: fit(bySlot.flat(), "town"),
+    npcSelectors: ids.map((id, slot) => ({ id, ...models.get(groups[slot]) })),
+    townSelector: fit([...pooled.values()].flat(), "town"),
   };
 }
 

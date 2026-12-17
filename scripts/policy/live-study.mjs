@@ -257,6 +257,11 @@ export async function serveFit(report, port = 0) {
   return serveDashboard(port, path => path === "/status" ? { historyFit } : null);
 }
 
+export async function serveRepositoryFit(root, port = 0) {
+  return serveDashboard(port, path => path === "/status" ?
+    { repositoryFit: readOptional(join(root, "repository-fit.json")) ?? { phase: "Waiting" } } : null);
+}
+
 export async function serveStudy(store, id, root, port = 0) {
   return serveDashboard(port, (path, searchParams) => {
     const panel = readOptional(membership(root, id)) ?? id;
@@ -1287,6 +1292,107 @@ function studyPage() {
     $("connection").remove();
   }
 
+  function repositoryPlot(id, labels, first, second, threshold = false) {
+    const svg = $(id), high = Math.max(1, ...first, ...second);
+    const x = i => 42 + i * 452 / Math.max(1, labels.length - 1), y = v => 168 - 148 * v / high;
+    svg.replaceChildren();
+    for (const v of [0, high / 2, high]) svg.append(
+      el("line", { class: "axis", x1: 42, x2: 494, y1: y(v), y2: y(v) }),
+      el("text", { x: 35, y: y(v) + 4, "text-anchor": "end" }, fmt(v)));
+    if (threshold) svg.append(el("line", { class: "zero", x1: 42, x2: 494, y1: y(1), y2: y(1) }));
+    const stride = Math.max(1, Math.ceil(labels.length / 6));
+    labels.forEach((v, i) => {
+      if ((labels.length - 1 - i) % stride === 0) svg.append(el("text", { x: x(i), y: 190, "text-anchor": "middle" }, v));
+    });
+    for (const [i, values] of [first, second].entries()) {
+      svg.append(el("polyline", { points: values.map((v, j) => `${x(j)},${y(v)}`).join(" "), fill: "none",
+        class: i ? "target" : "line" }));
+      const last = values.length - 1;
+      svg.append(el("circle", { cx: x(last), cy: y(values[last]), r: i ? 3 : 5, class: i ? "target" : "mark" }));
+    }
+  }
+
+  function repositoryView(s) {
+    if (!$("repo-phase")) {
+      const main = document.querySelector("main");
+      main.className = "history-fit";
+      main.replaceChildren(/** @type {HTMLTemplateElement} */ ($("repository-fit")).content.cloneNode(true));
+      document.title = "RepoTown · Repository fit";
+      write("kind", "Exploratory");
+      write("foot", "Read-only study · No assignments or neural policies are activated.");
+    }
+    const done = s.phase === "Complete", failed = s.phase === "Failed";
+    $("connection").className = `pill ${failed ? "warn" : done ? "done accent" : s.phase === "Waiting" ? "" : "live"}`;
+    $("connection").lastElementChild.textContent = s.seed ? `${s.phase} · ${s.seed}/${s.count}` : s.phase;
+    write("state", !s.id ? "Repository fit" : s.model ? "GitHub Copilot" : "Numerical");
+    write("repo-phase", s.error || (s.id ? `Study ${s.id.slice(0, 10)} · Last update ${new Date(s.updated).toLocaleTimeString()}` :
+      "Waiting for repository-fit in the same registry"));
+    if (!s.best) {
+      $("repo-results").hidden = true;
+      $("repo-facts").replaceChildren();
+      $("repo-message").className = failed ? "miss" : "";
+      write("repo-message", failed ? "Fit stopped" : "Waiting for the first simulated town");
+      return;
+    }
+    $("repo-results").hidden = false;
+    const { score } = s.best, worst = score.worst;
+    const reason = { converged: "Within tolerance", plateau: "Plateau · outside tolerance", budget: "Budget exhausted · outside tolerance" };
+    $("repo-message").className = failed || s.stop && s.stop !== "converged" ? "miss" : "";
+    write("repo-message", failed ? "Fit stopped" : s.stop ? `${reason[s.stop]} · Round ${s.round} of ${s.rounds}` : `Round ${s.round} of ${s.rounds}`);
+    $("repo-facts").replaceChildren(pill(`${s.trials} trials`), pill(`${s.towns} towns`),
+      pill(`${s.profile.slots.length} NPCs`), pill(`${s.best.examples} training choices`));
+    if (s.reused) $("repo-facts").append(pill(`${s.reused} cached`));
+    write("repo-best", `${fmt(score.global, 2)}×`);
+    write("repo-current", `${fmt(s.current.global, 2)}×`);
+    write("repo-method", { stock: "Original playbooks", grid: "Playbook settings", spsa: "Neural weights" }[s.current.method]);
+    const [family, action, part] = worst.split(".");
+    const what = { code: "Coding", review: "Review", merge: "Merges", issues: "Open issues", waiting: "Unreviewed PRs", stale: "Waiting over 48h" }[action];
+    const suffix = family === "queue" ? `day ${part}` : family === "flow" ? `week ${part}` : family === "response" ? `before ${part}h` : `${part} share`;
+    const unit = ["participation", "response"].includes(family) ? "%" : "";
+    write("repo-worst", `${what} · ${suffix}`);
+    write("repo-gap", `Observed ${fmt(s.target.cells[worst])}${unit} · ` +
+      (score.simulated[worst] === null ? "no simulated cohort" : `simulated ${fmt(score.simulated[worst])}${unit}`));
+    write("repo-test", s.evaluation ? `${fmt(s.evaluation.finalist, 2)}× · ${s.agreement ? "within tolerance" : "outside tolerance"}` :
+      failed ? "Unavailable" : s.stop ? "Evaluating" : "Sealed");
+    function table(id, headers, rows) {
+      $(id).replaceChildren(html("thead", {}, html("tr", {}, ...headers.map(h => html("th", { scope: "col" }, h)))),
+        html("tbody", {}, ...rows.map(row => html("tr", {}, ...row.map(v => html("td", {}, v))))));
+    }
+    const multiple = n => `${fmt(n, 2)}×`;
+    const draw = () => {
+      const rounds = /** @type {HTMLSelectElement} */ ($("repo-series")).value === "round";
+      const list = rounds ? [...s.trajectory] : s.recent;
+      if (rounds && list.at(-1)?.trials !== s.trials) list.push({ round: s.round, global: score.global, trials: s.trials });
+      const labels = list.map(r => String(rounds ? r.round : r.trial));
+      const first = list.map(r => rounds ? r.global : r.best);
+      const second = list.map(r => rounds ? 1 : r.global);
+      repositoryPlot("repo-curve", labels, first, second, true);
+      write("repo-series-label", rounds ? "Tolerance" : "Trial");
+      table("repo-trials", [rounds ? "Round" : "Trial", "Best", rounds ? "Tolerance" : "Trial error"],
+        labels.map((v, i) => [v, multiple(first[i]), multiple(second[i])]).reverse());
+      const metric = /** @type {HTMLSelectElement} */ ($("repo-queue")).value;
+      const keys = Object.keys(score.simulated).filter(k => k.startsWith(`queue.${metric}.`));
+      const days = keys.map(k => k.split(".").at(-1));
+      repositoryPlot("repo-queues", days, keys.map(k => score.simulated[k]), keys.map(k => s.target.cells[k]));
+      table("repo-days", ["Day", "Simulated", "Observed"], keys.map((k, i) => [days[i], fmt(score.simulated[k]), s.target.cells[k]]));
+    };
+    $("repo-issues").hidden = !s.target.support.code;
+    const queue = /** @type {HTMLSelectElement} */ ($("repo-queue"));
+    if (!s.target.support.code && queue.value === "issues") queue.value = "waiting";
+    queue.onchange = $("repo-series").onchange = draw;
+    draw();
+    table("repo-errors", ["Family", "Current", "Best town"], Object.entries(score.families).map(([k, v]) =>
+      [k, multiple(s.current.families[k]), multiple(v)]));
+    table("repo-bindings", ["Persona", "Slots", "Book · priority"], Object.keys(s.best.bindings).map(group =>
+      [group, s.profile.slots.filter(g => g === group).length, s.best.bindings[group].map(b => `${b.id} · ${b.priority ?? "base"}`).join(", ")]));
+    write("repo-proposals", s.model ? `GitHub Copilot · ${s.model} · ${s.proposals.at(-1)?.status ?? "Awaiting evidence"}` :
+      "Numerical search only · Timings, priorities and available selectors.");
+    $("repo-evaluation").hidden = !s.evaluation;
+    if (s.evaluation) table("repo-comparison", ["Frozen comparison", "Worst gap"], [
+      ...Object.entries(s.evaluation).map(([name, n]) => [name, multiple(n)]),
+      ...s.drift.map(row => [`Monitoring to ${row.end.slice(0, 10)}`, multiple(row.global)])]);
+  }
+
   let lastStatusRaw = "";
   async function poll() {
     let live = true;
@@ -1295,6 +1401,11 @@ function studyPage() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const raw = await response.text();
       const s = JSON.parse(raw), d = s.design;
+      if (s.repositoryFit) {
+        if (raw !== lastStatusRaw) repositoryView(s.repositoryFit);
+        lastStatusRaw = raw;
+        return;
+      }
       if (s.historyFit) {
         live = false;
         historyView(s.historyFit);
@@ -1402,6 +1513,7 @@ function studyPage() {
       }
       if (s.live || simDone) await town(d, simDone, totalRuns);
     } catch (error) {
+      lastStatusRaw = "";
       $("connection").className = "pill warn";
       $("connection").lastElementChild.textContent = "Reconnecting";
       console.error(error);
