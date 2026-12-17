@@ -174,10 +174,11 @@
         "title": { "$ref": "#/definitions/caption" }, "dock": { "enum": ["left", "right"] },
         "columns": { "type": "array", "minItems": 1, "maxItems": 12, "items": {
           "type": "object", "additionalProperties": false, "required": ["id", "title"],
-          "oneOf": [{ "required": ["label"] }, { "required": ["query"] }], "dependencies": { "accept": ["label"] },
+          "oneOf": [{ "required": ["label"] }, { "required": ["query"] }, { "required": ["workflow"] }], "dependencies": { "accept": ["label"] },
           "properties": {
             "id": { "$ref": "#/definitions/id" }, "title": { "type": "string", "pattern": "\\S", "maxLength": 64 },
             "label": { "anyOf": [{ "type": "null" }, { "type": "string", "maxLength": 40, "pattern": "^\\S+( \\S+)*$" }] },
+            "workflow": { "enum": ["execution", "adoption", "delivery"] },
             "query": { "type": "string", "pattern": "\\S", "maxLength": 512 },
             "accept": { "type": "string", "pattern": "\\S", "maxLength": 512 }
           }

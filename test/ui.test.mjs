@@ -24,6 +24,7 @@ test("projects reject ambiguous columns and queries that cannot identify cards",
   assert.throws(() => check(work, { ...inbox, label: "Working" }), /duplicate project label/);
   assert.throws(() => check(inbox, { ...work, label: null }), /duplicate project label/);
   assert.throws(() => check({ ...done, label: "done" }), /exactly one/);
+  assert.throws(() => check({ ...work, workflow: "execution" }), /exactly one/);
   assert.throws(() => check({ ...done, accept: done.query }), /requires label/);
   assert.throws(() => check({ ...work, accept: "SELECT id FROM pulls" }), /\.accept:.*unknown table/);
   for (const query of ["DELETE FROM issues", "SELECT id FROM people", "SELECT COUNT(*) AS id FROM issues",

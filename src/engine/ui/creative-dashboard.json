@@ -15,6 +15,14 @@
         { "id": "closed", "title": "Closed", "query": "SELECT id FROM issues WHERE state = 'closed'" }
       ]
     } },
+    { "id": "aws", "point": "projects", "view": {
+      "title": "AWs",
+      "columns": [
+        { "id": "execution", "title": "Execution", "workflow": "execution" },
+        { "id": "adoption", "title": "Adoption", "workflow": "adoption" },
+        { "id": "delivery", "title": "Delivery", "workflow": "delivery" }
+      ]
+    } },
     { "id": "issues", "point": "metrics", "view": {
       "query": "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'", "interval": 2, "capacity": 360
     } },
