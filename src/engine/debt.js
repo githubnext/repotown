@@ -37,9 +37,9 @@ export function quoteDebt(debt, item, regions, minutes, strategy = item.work?.st
   return { domain, regions, changes, charges, extra, minutes };
 }
 
-function debtMetrics(debt, item) {
+function debtMetrics(debt, item, repo) {
   let principal = 0, forecast = 0, benefit = 0;
-  for (const id of regionsOf(debt.seed, item)) {
+  for (const id of regionsOf(debt.seed, item, repo)) {
     const row = debt.regions.get(`${domainOf(item)}:${id}`);
     if (!row?.principal) continue;
     const { principal: n, touches } = row, rate = interest(debt.config, n);
@@ -154,7 +154,7 @@ export function withDebt(model, game, previous = null, consequences = null) {
     if (e.kind !== "pull") continue;
     let row = entries.get(e.id);
     if (!row) {
-      const plan = e.debtPlan ?? quoteDebt(debt, e, regionsOf(seed, e), 60 * sizeOf(e));
+      const plan = e.debtPlan ?? quoteDebt(debt, e, regionsOf(seed, e, model.name), 60 * sizeOf(e));
       row = { id: e.id, building: e.feature || e.id, plan, order: 0 };
       entries.set(e.id, row);
       deliver(row);
@@ -182,7 +182,7 @@ export function withDebt(model, game, previous = null, consequences = null) {
       item.debtEffort = 1 + plan.extra / plan.minutes;
     }
     if (e.kind === "feature" || e.kind === "pull" && !e.feature) Object.assign(item, building(e.id));
-    if (e.kind !== "feature") item.debtMetrics = debtMetrics(debt, e);
+    if (e.kind !== "feature") item.debtMetrics = debtMetrics(debt, e, model.name);
     byId.set(e.id, item);
     return item;
   });

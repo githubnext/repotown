@@ -160,8 +160,8 @@ export const sizeOf = e => e.size >= 500 ? 4 : e.size >= 100 ? 2 : 1;
 export const domainOf = e => e.work?.domain ?? "ui";
 export const headOf = e => e.work?.head ?? e.branch ?? "";
 
-export function regionsOf(seed, e) {
+export function regionsOf(seed, e, repo) {
   if (e.work?.regions) return e.work.regions;
   const pool = Array.from({ length: 12 }, (_, i) => String(i));
-  return Array.from({ length: sizeOf(e) }, (_, i) => pool.splice(draw(pool.length, seed, e.id, "region", i), 1)[0]);
+  return Array.from({ length: sizeOf(e) }, (_, i) => pool.splice(draw(pool.length, seed, e.repo || repo, e.id, "region", i), 1)[0]);
 }

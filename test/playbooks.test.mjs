@@ -694,12 +694,23 @@ test("same-seed rapid delivery wins the first deadline, continuous refactoring w
   assert.equal(rapid.debt.interest, 300);
 });
 
+test("generated file paths follow the pull's owner/repo, including cross-repository work", () => {
+  function paths(name, repo = undefined) {
+    const w = C.createWorld(data({ name, pulls: [{ id: "p", size: 500, repo }] }), game());
+    w.playbooks.enable(review, ["ducky"]);
+    return w.playbooks.inspect("p").files.map(f => f.path);
+  }
+  const local = paths("one/shared");
+  assert.notDeepEqual(paths("two/shared"), local);
+  assert.deepEqual(paths("two/shared", "one/shared"), local);
+});
+
 test("factory quotes price the same footprint into duration and AIC before applying caps", () => {
   function run(strategy, maxAic = 100) {
     const input = data({ issues: [{ id: "i", work: { regions: ["r"], strategy } }],
       agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"], maxAic } }],
       pulls: [{ id: "base", state: "merged", work: { regions: ["r"], strategy: "rapid" } }] });
-    const w = C.createWorld(input, { seed: 2 });
+    const w = C.createWorld(input, { seed: 1 });
     w.dispatch("f", "i");
     w.step();
     const until = w.workflowStatus("f").until;
@@ -1261,7 +1272,7 @@ test("weekly payroll holds survive weekends, prevent overcommit and expire rathe
 test("a factory adoption waits for the remaining human, including across a save, and does not pay for the merge", () => {
   const work = { domain: "ui", regions: ["form"] };
   const input = data({ issues: [{ id: "i", work }], agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-pull-request"] } }] });
-  const options = { seed: 2, simulation: { requiredReviewers: 2, meetings: [], flakePercent: 0 } };
+  const options = { seed: 1, simulation: { requiredReviewers: 2, meetings: [], flakePercent: 0 } };
   const w = C.createWorld(input, options);
   w.playbooks.enable(short(review), ["ducky"]);
   w.dispatch("f", "i");
@@ -1718,7 +1729,7 @@ test("debt can turn a passing required PR into a flaky red main, reproducibly af
     assert.deepEqual(json(copy.playbooks.snapshot()), json(w.playbooks.snapshot()));
     return w;
   }
-  const clean = merge(4, false), indebted = merge(4, true);
+  const clean = merge(87, false), indebted = merge(87, true);
   assert.equal(clean.model.branch.state, "success");
   assert.equal(indebted.model.branch.state, "failure");
   const { trace, stats, main } = indebted.playbooks.snapshot();
@@ -1729,7 +1740,7 @@ test("debt can turn a passing required PR into a flaky red main, reproducibly af
   assert.equal(stats.mainFlakes, 1);
   assert.equal(stats.mainTests, 1);
   assert.equal(stats.mainTestBreaks, 0);
-  assert.equal(merge(1, true).model.branch.state, "success");
+  assert.equal(merge(3, true).model.branch.state, "success");
 });
 
 test("a failed PR stays red until an assigned investigator requests a single same-head rerun", () => {

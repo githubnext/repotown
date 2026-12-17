@@ -95,7 +95,7 @@ export function calendar(ctx) {
 
 // Only reports available at planning time may influence a choice. Actual occupancy is used at merge.
 function footprint(ctx, job) {
-  const e = ctx.model.byId.get(job.target), regions = regionsOf(ctx.seed, e);
+  const e = ctx.model.byId.get(job.target), regions = regionsOf(ctx.seed, e, ctx.model.name);
   if (!e.work?.alternatives?.length || (job.action === "delegate" && draw(100, ...job.key, "briefed") >= ctx.config.briefPercent)) return regions;
   const reports = ctx.reports.filter(r => r.domain === job.domain && r.expires > ctx.now && r.to.includes(job.owner));
   const overlaps = plan => reports.filter(r => r.regions.some(v => plan.includes(v))).length;

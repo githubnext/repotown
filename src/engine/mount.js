@@ -31,7 +31,7 @@ function mount(container, options = {}) {
       islands = createIslands(h, viewer, (slot, state, live, neighborOptions = null) => {
         const neighbor = view(el, state, {
           id: `${options.id || "town"}-island-${slot}`, live, active: false, players: false,
-          game: neighborOptions?.game ?? { game: "town", seed: state?.name, features: viewer.world.plan.features }, links: !!live,
+          game: neighborOptions?.game ?? { game: "town", features: viewer.world.plan.features }, links: !!live,
           lots: neighborOptions?.lots, playbookState: neighborOptions?.playbookState, room: options.room,
           nativeFullscreen: options.nativeFullscreen, motion: options.motion, sound: options.sound,
           counters: options.counters, navigationButtons: options.navigationButtons,
