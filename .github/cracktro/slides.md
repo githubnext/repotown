@@ -3511,13 +3511,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 3, memorability 2
-fingerprint: 40633d2fd815
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 1952c8d4d755
 rubric: 1
 ranked: 2026-12-18
-why: Both frames print the full comparison matrix before the comment-only reveal.
-fix: Show the passing check first, then the shortcut-conflict comment; tuck permissions and timeouts behind Inspect. Title: Pass the tests, then ask Copilot what they missed.
+why: The courier and before-and-after ledger make the delayed comment and unchanged approval memorable, but the two departure callouts converge and exports repeat the takeaway.
+fix: Label the two couriers once they visibly separate and trim the repeated export takeaway.
 
 ### Turn a prompt and a tool into an agentic workflow {#auto-craft}
 
