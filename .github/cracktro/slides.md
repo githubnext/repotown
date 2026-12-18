@@ -36,13 +36,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 34.8
-scores: thesis 1, arc 0, focus 2, encoding 1, evidence 1, voice 2, memorability 1
-fingerprint: d8c039eb6aab
+total: 63.2
+scores: thesis 2, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 3
+fingerprint: e3d641738769
 rubric: 1
-ranked: 2026-12-15
-why: Three simultaneous pitches precede the payoff; the captured town is not loaded, leaving the mapping to narration.
-fix: “Play a GitHub repo as a living town” — progressively reveal one labeled PR as a place, a resident reviewing it, then the Play action.
+ranked: 2026-12-18
+why: The live town makes PR review tangible, but three equal promises leave no single reveal before Play; narration does not point to the review.
+fix: Spotlight Cy reviewing PR #104 before cueing Play. Title: Watch a town resident review a pull request.
 
 ### A game to play GitHub {#band-play}
 
@@ -61,13 +61,13 @@ A game to play GitHub, RepoTown, chapter
 
 #### Rank
 
-total: 47
-scores: thesis 2, arc 0, focus 2, encoding 2, evidence 1, voice 2, memorability 1
+total: 57.9
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence -, voice 2, memorability 1
 fingerprint: f1c49cc86301
 rubric: 1
-ranked: 2026-12-15
-why: A static chapter map never lands the pick–assign–decide sequence; population counts are unlabeled.
-fix: “Turn a GitHub issue into a building” — progressively reveal Pick → Assign → Review before the chapter index.
+ranked: 2026-12-18
+why: The full agenda buries the chapter's first move.
+fix: Mute global navigation and foreground find, assign and review. Title: Pick an issue plot and choose who builds it.
 
 ### A repository becomes a town you can explore, select and inspect {#play-github}
 
@@ -109,13 +109,13 @@ docs: README.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 2, focus 1, encoding 1, evidence 2, voice 2, memorability 2
+total: 74.2
+scores: thesis 3, arc 2, focus 1, encoding 3, evidence 2, voice 2, memorability 2
 fingerprint: dd4dded5a33b
 rubric: 1
-ranked: 2026-12-15
-why: The keyboard guide competes with the mappings; the capture does not show inspection.
-fix: “Click a plot twice to read its GitHub issue” — directly label Select and Inspect on one plot.
+ranked: 2026-12-18
+why: The full legend and shortcut list compete with the first click.
+fix: Highlight one issue plot before showing the legend. Title: Click an empty plot to see what needs building.
 
 ### People, Copilot agents and automation share one town, and people stay in charge {#play-residents}
 
@@ -158,13 +158,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 54.5
-scores: thesis 2, arc 1, focus 2, encoding 1, evidence 2, voice 2, memorability 2
+total: 69.7
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 5a995b577bae
 rubric: 1
-ranked: 2026-12-15
-why: The last step highlights automation rather than the approval; +1 day remains paused at zero merges in the capture.
-fix: “Watch a resident approve Copilot’s pull request” — show the same PR and reviewer before and after +1 day.
+ranked: 2026-12-18
+why: The PR counter moves before the human approval point lands.
+fix: Show a before and after from Copilot's draft to a resident's approval; define playbook when needed. Title: Copilot opens the PR; a resident decides if it ships.
 
 ### One issue becomes a merged pull request through stages you can watch and steer {#play-loop}
 
@@ -212,15 +212,15 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 2, arc 3, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: f5e64131162a
 rubric: 1
-ranked: 2026-12-15
-why: The blank town and lingering Build status undercut the Merge payoff.
-fix: “Approve the PR to light up issue #7’s building” — finish the annotated process on the lit building and closed issue.
+ranked: 2026-12-18
+why: The lit building pays off the loop; narration explains why this town merges without CI.
+fix: Spotlight one player decision per stage in the process diagram. Title: Assign an issue and watch it become a building.
 
-### Simulated towns never touch GitHub; real repos and shared play are opt-in {#play-modes}
+### Every town here is simulated; your repositories change only after you opt in {#play-modes}
 
 #### Notes
 
@@ -228,26 +228,47 @@ illustrative
 
 #### Summary
 
-RepoTown starts as a one-player simulation that never changes GitHub, including a read-only zen mode that films each story, while real repositories, shared multiplayer cities, presenter rooms and hosted sign-in are separate, opt-in modes.
+Every start in the deck is a simulation in the browser that makes no GitHub repository changes, and Zen only watches. Sharing a simulated city, a separate signed-in hosted simulation, reading a public repository and following your own through a local server are opt-in modes. Ordinary writes need single-player --city-write, whose first write in each tab asks "It's for real!"; separately, a room presenter with --city-tasks can start a Copilot cloud task, which opens no pull request, then choose Create draft PR once its branch is ready.
 
 #### Keywords
 
-levels, creative mode, config URL, zen mode, story camera, synthetic repository, public repository picker, read-only, for real mode, city-write, multiplayer, room, presenter, phones, GitHub App OAuth, single player
+ways to play, zen mode, story camera, watch only, simulated town, levels, creative mode, config URL, synthetic repository, public repository picker, read-only, city-read, for real mode, city-write, It's for real, multiplayer, room, presenter, city-tasks, hosted sign-in, GitHub App OAuth
 
 #### Captions
 
-- If I open a town and start merging pull requests, am I touching anybody's real repository?
-- No. Levels, Creative and custom scenario links are pure simulations that run in your browser, so nothing reaches GitHub.
-- So how do I get my actual project, or my friends, into the town?
-- You opt in. A public repository opens read-only, a local server can follow or act on your repository after you confirm, and other server modes host a shared city or a room full of phones.
+- If I open a town here and merge a pull request, does anything change on GitHub?
+- No. Every start here is a simulation in your browser. Zen only watches, like a camera crew, and nothing it films is saved or written to a repository.
+- Then how does my real repository, or my friends, get into a town?
+- You opt in. Friends can share a simulated city, the picker reads a public repository and a local server follows yours. Ordinary writes need --city-write, and the first in each tab asks "It's for real!"
+- And nothing else can write?
+- One separate path: with --room --city-tasks, the presenter can start a Copilot cloud task, then choose Create draft PR once its branch is ready. Phones in the room can do neither.
+- So where do I start?
+- Right here. Zen replays its opening shot: Team 1 triaging issue #5. Select Zen any time to see it again; nothing on this page changes a repository.
+
+#### Steps
+
+- Server simulations stay unchanged: --multiplayer shares a simulated city (synthetic by default), --room lets phones join the presenter city and --hosted is a separate signed-in simulation.
+- Read column: the repository picker reads a public repository anonymously; --city-read follows your repository through the server's gh. A static page cannot write.
+- Written column: --city-write makes ordinary writes, and the first in each tab asks "It's for real!". Separately, with --room --city-tasks only the presenter can start a Copilot cloud task, then choose Create draft PR once its branch is ready.
+- Release: back to Zen. Its story camera replays the opening shot, Team 1 triaging issue #5; select Zen any time to replay it. Nothing here changes GitHub.
 
 #### Reading
 
 deck
 
+#### Visualization
+
+slide-type: diagram
+techniques: table, illustration
+composition: juxtaposed
+animation: progressive-reveal
+devices: highlight, direct-labels
+continuity: From the loop a player steers in one simulated town to who may change a real repository, then to what agents may send, merge and spend.
+
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 5811f29db8b90866ce77181f53bc9b60ce93a10a 2026-12-18
+code: src/runtime/serve.mjs
 code: public/play.js
 code: public/levels.js
 code: public/examples/index.js
@@ -259,13 +280,13 @@ docs: skills/repotown/references/city-server-spec.md
 
 #### Rank
 
-total: 48.5
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 1, voice 2, memorability 1
-fingerprint: 9b7988094cfa
+total: 75.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: a219f33440c8
 rubric: 1
-ranked: 2026-12-15
-why: A five-column matrix and uncited capacity limits dominate the promise that nothing reaches GitHub.
-fix: “Try Level 1 without writing to GitHub” — show a playable start and its safety label first; make the reference optional.
+ranked: 2026-12-18
+why: Recorded and live Zen shots make simulated triage tangible and captions explain the opt-in boundary, but the peak is a small badge in a dense matrix.
+fix: Show one simulated action stopping at the GitHub boundary, separate Start cloud task from Create draft PR, and move the flag inventory to Reading.
 
 ### Agents propose; you decide what is sent, what merges and what it may spend {#play-oversight}
 
@@ -310,15 +331,15 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 47
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 1, memorability 2
+total: 62.1
+scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 8b7f4c9e575f
 rubric: 1
-ranked: 2026-12-15
-why: Five cards and eight bullets compete with the unloaded dialog; each-write copy conflicts with first-write captions.
-fix: “Ada sponsored PR #9, so Bo has to review it” — contrast blocked Ada with eligible Bo on the same PR.
+ranked: 2026-12-18
+why: Five cards and two lists compete, and the build ends on inventory instead of the promised approval.
+fix: Show the sponsor unable to review, then advance to the other reviewer's approval. Title: Copilot opens the PR, but its sponsor can't approve it.
 
-### Everything at once: a busy town stays readable at 6, 20 or 48 residents {#play-big}
+### Pin one pull request and a 48-resident crowd becomes one story you can follow {#play-big}
 
 #### Notes
 
@@ -326,49 +347,65 @@ illustrative
 
 #### Summary
 
-One generator and one seed build the synthetic town demo/metro at 6, 20 or 48 residents, with dozens of issues and pull requests, Actions runs, agentic workflows including farms, Copilot session labs, deployments and releases, on a running clock. A side readout shows live simulated totals while the slide is open.
+One generator and one seed build the synthetic town demo/metro at 6, 20 or 48 residents on a paused clock, and the backlog and agent options grow with it. The point is finding one thing in the crowd: select paging, a pull request Copilot opened with passing checks, and a ring, leader line and camera framing keep it in sight while every resident talks at once. A second pin marks the resident who walks over to review it, and the pin is still on paging when the review is received. In recorded runs with the same 7.2-minute clock steps, the review was first observed at the 14:02 step at every size; that is one run of one pull request, not a throughput result.
 
 #### Keywords
 
-scale, busy town, residents, playbooks, Copilot session, agentic workflows, farm, Actions factory, deployment airport, shipyard, releases, live totals, query API, same seed, simulated
+busy town, crowd, find one thing, pin, leader line, residents, select, follow one pull request, camera framing, Copilot pull request, review playbook, reviewer, approved, merge, paused clock, same seed, recorded runs, synthetic town, simulated
 
 #### Captions
 
-- What does it look like when everything happens at once?
-- This is one generated repository with the clock running. Residents code, review, delegate, triage and repair, beside Copilot labs, workflow farms, airports and a shipyard.
-- Does it still hold up with a big team?
-- Switch to 48 residents. Same generator, same seed, more people and a bigger backlog. The totals on the side count submissions, reviews, merges and AI Credits as they happen.
-- Are those numbers real?
-- They're simulated. They come from the town's read-only query API, and the side panel only polls while this slide is open.
+- Forty-eight residents are about to start on twenty-three issues. Once they all get talking, where am I supposed to look?
+- At one thing you choose. Select paging, a pull request Copilot opened, before the day starts. A ring pins it and the camera holds it.
+- Then the whole crowd comes out talking. Can I still find it?
+- Look for the ring and the leader line: they stay on paging, and a second pin marks the resident who walked over to review it at 10:40.
+- And it is still pinned when the review comes in?
+- Yes. By the 14:02 step the review was received, approved, and paging merged. Our six- and twenty-resident runs showed the same times, one run each, not a throughput result.
+
+#### Steps
+
+- The clock runs to 10:40: the crowd is out and talking, the ring and leader line still find paging, and a second pin labels the resident who came to review it.
+- Peak: the clock runs to 14:02 and paging is still pinned when its review is received, approved; a footnote records the 6- and 20-resident runs.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/metro generated with seed play-big at three sizes. Every count below comes from the simulation, not from GitHub."},
-  {"type":"table","caption":"Generated town per variant","columns":["Variant","Residents","Issues","Pull requests","Agentic workflows","Copilot sessions","Deployments","Releases"],"rows":[["Small","6","5","3","2","1","2","2"],["Medium","20","12","8","3","2","2","2"],["Large","48","26","17","3","2","2","2"]]},
-  {"type":"table","caption":"Live totals (simulated)","columns":["Readout","Source"],"rows":[["Simulated time","RepoTown.query state: playbooks.now"],["People and walking now","RepoTown.query npcs"],["Issues open and closed; PRs open and merged","RepoTown.query state: vitals"],["Submitted, reviewed and merged by playbooks","RepoTown.query state: playbooks.stats"],["Workflow runs and AI Credits spent of budget","RepoTown.query economy"]]}
+  {"type":"text","text":"Synthetic town demo/metro, generated with seed play-big at three sizes on a paused clock that starts Monday 09:00. Each step runs simulated time in fixed 7.2-minute slices until the followed pull request, paging (opened by Copilot, checks passing), reaches its next moment. Times are the first slice boundary at which each event was observed in the town's event log (npc:arrived at paging, pull:reviewed), not exact event times. Every count comes from the simulation, not from GitHub."},
+  {"type":"table","caption":"Following paging (recorded runs, same seed and clock steps; first observed)","columns":["Residents","Reviewer (pull:reviewed)","Reviewer at paging","Review received (approved), paging merged"],"rows":[["6","d3","Mon 10:40","Mon 14:02"],["20","d3","Mon 10:40","Mon 14:02"],["48","d27","Mon 10:40","Mon 14:02"]]},
+  {"type":"text","text":"One run of one pull request per size. It shows that you can find and follow a single pull request in a busy town; it is not a measure of how size affects review time or throughput."},
+  {"type":"table","caption":"Generated town per size at 09:00","columns":["Residents","Issues (open)","Pull requests (open)","Agentic workflows","Copilot session labs","Deployments","Releases"],"rows":[["6","5 (5)","3 (3)","2","1","2","2"],["20","12 (11)","8 (7)","3","2","2","2"],["48","26 (23)","17 (14)","3","2","2","2"]]}
 ]
+
+#### Visualization
+
+slide-type: data
+techniques: map, timeline
+composition: juxtaposed
+animation: staged-transition
+analytical-intent: temporal
+narrative-pattern: overview-to-detail
+devices: highlight, annotation, direct-labels
+continuity: From who decides what agents send and merge to finding and following one of those pull requests in a crowded town; next, the field guide to everything else on screen.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/model.js
-code: src/engine/debug.js
+verified: 81999c5d0a548bd064a63d1f607a7a88c4dc02b2 2026-12-18
 code: src/engine/playbooks/simulation.js
+code: src/engine/view.js
+code: src/engine/debug.js
 code: public/play.js
 docs: skills/repotown/references/city.md
 docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 47
-scores: thesis 1, arc 2, focus 2, encoding 1, evidence 1, voice 2, memorability 1
-fingerprint: 1dace4e3c53d
+total: 87.9
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 3
+fingerprint: c410a5e5f12c
 rubric: 1
-ranked: 2026-12-15
-why: The blank final town shows no readability benefit, and backlog also changes despite the claim that only population changes.
-fix: “Find the same Copilot lab at 20 and 48 residents” — use matched-scale small multiples and state what changes.
+ranked: 2026-12-18
+why: The empty-to-busy map makes the pin's value clear before the merge, distinguishing this slide from play-loop's issue-to-merge walkthrough.
+fix: Label times as first seen at clock steps, avoid implying all 48 residents work on the issues, and enlarge the timing caveat.
 
 ### The world of RepoTown {#band-world}
 
@@ -387,13 +424,13 @@ The world of RepoTown, RepoTown, chapter
 
 #### Rank
 
-total: 35.1
-scores: thesis 0, arc 0, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 66.7
+scores: thesis 1, arc 2, focus 2, encoding 3, evidence -, voice 3, memorability 1
 fingerprint: b806d9505858
 rubric: 1
-ranked: 2026-12-15
-why: A topic title and static index give no first move or reveal.
-fix: “Pick a building to see what it represents on GitHub” — spotlight one plot and its issue before opening the index.
+ranked: 2026-12-18
+why: The numbered cards orient readers but the heading names a section, several cards clip, and there is no standout invitation.
+fix: Use visual hierarchy to feature one entry card. Title: Start with an issue plot, then follow its pull request.
 
 ### Explore the repository one district at a time {#world-guide}
 
@@ -454,13 +491,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 2, encoding 1, evidence 3, voice 2, memorability 1
+total: 71.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: d4805d0d8831
 rubric: 1
-ranked: 2026-12-15
-why: The catalog tabs do not build a story; the blank town prevents the card-to-building reveal.
-fix: “Pick a pull request and find its construction site” — link one card, building and GitHub item before revealing other districts.
+ranked: 2026-12-18
+why: Five district tabs, a card grid, config and a Clover caveat compete with the first click.
+fix: Use progressive disclosure with one issue card centering its real plot. Title: Pick an issue card to find its plot in town.
 
 ### Every state of a work item has a look you can read from across town {#world-work}
 
@@ -523,13 +560,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 71.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
+total: 74.2
+scores: thesis 2, arc 2, focus 1, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: 97b6548c8d39
 rubric: 1
-ranked: 2026-12-15
-why: The capture stays on Draft and never shows the building change.
-fix: “Advance one PR from wireframe to lit windows” — step through the same building and hold on Merged.
+ranked: 2026-12-18
+why: The wireframe-to-lit metaphor works, but eleven alternatives compete for attention and the frame ends on draft.
+fix: Use a staged reveal of one PR through checks, approval and merge. Title: Watch one pull request go from wireframe to lit windows.
 
 ### Every inhabitant is a script or a playbook you can watch live {#world-people}
 
@@ -595,15 +632,15 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 50
-scores: thesis 1, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 43a8afdab879
 rubric: 1
-ranked: 2026-12-15
-why: Every inhabitant overstates the claim; six profiles compete without building toward an observed action.
-fix: “Follow a reviewer from idle to working” — use a match cut from Ada’s clock badge to review icon.
+ranked: 2026-12-18
+why: Six people, phase terminology and a query label compete with the live-inspection idea.
+fix: Use a guided walkthrough of one resident taking and then working on a review. Title: Follow Cy from picking up a review to doing it.
 
-### Industry is the repository's automation, built as factories, labs, farms and depots {#world-industry}
+### A green run is the start; the issue opens on arrival {#world-industry}
 
 #### Notes
 
@@ -611,62 +648,78 @@ illustrative
 
 #### Summary
 
-An encyclopedia of RepoTown's industry in one synthetic district: Actions factories, agent factories, farms, R&D labs, data centers, crate stacks, factory attachments and dispatch masts, each selectable from a card with what it is, its purpose, interaction, states and relations; three buttons run the paused clock until a courier delivers a farm's new issue, a triage crate or a repo-memory note.
+Follow one synthetic farm, a scheduled agentic workflow, through a delivery. Its run turns green while the repository still has two open issues. A courier carries the create-issue output down the street, and the third issue opens only when it arrives, 1.6 game seconds later. A green run log says the job ran; to know what changed, check where the output lands.
 
 #### Keywords
 
-Actions factory, workflow run, agent factory, agentic workflow, trigger, tools, safe outputs, farm, schedule, R&D lab, Copilot coding agent session, data center, repo memory, work queue, crate stack, courier, delivery, loading dock, intake, memory addon, orchestrator, worker, dispatch mast, AI Credits, paused clock
+farm, scheduled workflow, agentic workflow, workflow run, safe outputs, create-issue, courier, delivery, open issues, paused clock
 
 #### Captions
 
-- What are all these factories at the edge of town?
-- That's the repository's automation. A saw-tooth hall is a GitHub Actions run; a factory with an intake, roof units and loading docks is an agentic workflow, and its parts spell out the trigger, tools and safe outputs.
-- And the barn? The glass building?
-- The barn is a farm, a scheduled workflow that files issues. The glass building is an R&D lab, a Copilot coding agent session. Data centers hold repo memory, and crate stacks are work queues.
-- How does a factory's output get anywhere?
-- On foot. Each output leaves with a courier carrying a crate, and the change only lands when it arrives. Follow the farm's harvest and a new issue appears where the courier stops.
+- The automation buildings hum while residents work. What does the farm actually produce?
+- Issues, on a schedule. This run just went green, yet the repository still has two open issues.
+- So a green check doesn't mean anything changed?
+- Not yet. The issue is a crate on that courier. Follow it down the street; the count stays at two.
+- And when it reaches the empty lot?
+- The issue opens right there, and the count reads three, a gap of 1.6 game seconds when anything listing issues still saw two. So check where outputs land. Once automation hands off a change, is the service it reaches actually healthy?
+
+#### Steps
+
+- The farm's run succeeds and a courier leaves; still two open issues.
+- The courier walks toward the empty lot; the count hasn't moved.
+- The courier arrives and a third issue opens at its stop.
+- The traced route shows the gap between a green run and a landed output, when readers still see two issues.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"One synthetic town, demo/industrial-district, on a paused clock. Each card selects and centres the real building."},
-  {"type":"table","caption":"Industry entries","columns":["Building","Represents","States","Relations"],"rows":[
-    ["Actions factory","GitHub Actions workflow run (data.runs[])","queued, running, success, failure, cancelled","for the branch or a PR; a finished run fires workflow_run factories"],
-    ["Agent factory","Agentic workflow: trigger, tools, safe outputs (data.agents[].workflow)","idle, running, success, failure; at most 3 pending runs","triggered by issues, PRs, pushes, reviews, comments, runs; outputs go to issues, PRs, queues; runs cost AI Credits"],
-    ["Farm","Scheduled workflow with create-issue or create-pull-request","idle, running, success, failure; fires about every 20 game seconds (one game day)","its new issues and PRs can trigger other factories"],
-    ["R&D lab","Copilot coding agent session (agents[].lab)","pending, running, success, failure","a Copilot task agent walks in; simulated session lasts 4 game seconds"],
-    ["Data center","Repo-memory branch (data.memories[])","empty, stored, writing","repo-memory runs send a courier; the note lands in <agent>.md on arrival"],
-    ["Crate stack","Work queue (data.queues[])","waiting, empty","enqueue output adds a crate; Dispatch runs the queue's factory on the crate's target"],
-    ["Attachments","Factory parts that show its workflow","memory addon fills per successful run, up to 8","west intake = trigger, roof unit per tool, east dock per safe output, front tank or archive for memory"],
-    ["Dispatch mast","Orchestrator (mast) and worker (hopper) roles","configured capability only","arrows from flows labelled dispatch-workflow when the orchestrator is selected"]
+  {"type":"text","text":"SYNTHETIC recorded run, demo/industrial-district, seed industry, paused clock advanced in 0.05 game-second ticks. Replay the slide to recompute every value live."},
+  {"type":"table","caption":"Recorded run · game seconds","columns":["Time","Farm run","Courier","Open issues"],"rows":[
+    ["0","Not run yet","None","2"],
+    ["20.4","Run 1 failed","None","2"],
+    ["40.4","Run 2 failed","None","2"],
+    ["60.4","Run 3 succeeded","Leaves carrying create-issue","2"],
+    ["62.0","Still succeeded","Arrived; gone","3: Daily docs scout: report"]
   ]},
-  {"type":"text","text":"Follow a delivery: Farm harvest waits for the daily schedule and follows the create-issue courier to a new issue; Triage → crate dispatches the triage factory and follows the enqueue courier to the Triage inbox; Scribe → memory dispatches the changelog scribe and follows the repo-memory courier to memory/default. Couriers are agent NPCs in the engine's likeness carrying a crate with the output's sign; there are no trucks, and flows are not delivery routes. All runs and outcomes are simulated."}
+  {"type":"text","text":"A courier walks for 1.6 game seconds; its target lot is reserved but holds nothing until delivery. On GitHub, an agentic workflow's agent job finishes before a separate safe-outputs job creates the issue; the courier models that handoff. Later activity, such as triage of the new issue, is outside this slide."},
+  {"type":"table","caption":"Optional field guide · other industry buildings","columns":["Building","Represents"],"rows":[
+    ["Actions factory","GitHub Actions workflow run"],
+    ["Agent factory","Agentic workflow: trigger, tools and safe outputs"],
+    ["Farm","Scheduled workflow with create-issue or create-pull-request"],
+    ["R&D lab","Copilot coding agent session"],
+    ["Data center","Repo-memory branch; notes land when a courier arrives"],
+    ["Crate stack","Work queue fed by enqueue outputs"],
+    ["Dispatch mast","Orchestrator and worker roles"]
+  ]}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: map, timeline, big-number
+composition: juxtaposed
+animation: progressive-reveal
+continuity: Move from residents at work to the automation that ships outputs, then to the service those outputs reach.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/workflow.js
+verified: 59399e6d6004c22fc2675d586d4b73ccaca88677 2026-12-18
 code: src/engine/world.js
-code: src/engine/model.js
-code: src/engine/catalog.js
-code: src/engine/actions.js
-code: src/engine/render/buildings.js
+code: src/engine/workflow.js
 code: src/engine/view.js
 docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 50
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 2, memorability 2
-fingerprint: 7afd9aa56f84
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: dde4144abc17
 rubric: 1
-ranked: 2026-12-15
-why: Dispatch mast is highlighted, but Agent factory details remain and no delivery is shown.
-fix: “Follow a courier to see when a workflow files an issue” — animate the path from farm to courier to issue.
+ranked: 2026-12-18
+why: The dual timeline and live courier establish that a green run does not open the issue until the crate arrives. The synthetic timing is labelled; busy map icons and repeated PDF text compete slightly with the reveal.
+fix: Mute non-actor icons and label game-time units consistently. Title: A green run dispatches; the issue opens when the courier arrives.
 
-### Follow an outage through an on-call handoff {#world-airport}
+### A green deploy can still leave an outage for the next shift {#world-airport}
 
 #### Notes
 
@@ -674,60 +727,76 @@ illustrative
 
 #### Summary
 
-The deployment airport separates deployment status from simulated service health as two developers share an incident across a weekly shift change.
+Step through a synthetic outage at a RepoTown airport. The tower keeps reporting a successful deployment while the runway closes, and the incoming on-call developer inherits the same open incident. Traffic and releases recover at different times.
 
 #### Keywords
 
-runway, control tower, production, on-call rotation, telemetry, error budget, availability target, SLO, throughput, retry backlog, release freeze, emergency fix, recovery
+runway, control tower, successful deployment, service health, request traffic, on-call handoff, incident, release freeze, emergency fix, recovery
 
 #### Captions
 
-- Why is there a cross on the runway if the deployment succeeded?
-- The tower tells you the deployment finished. The runway tells you whether requests are getting through. Right now they’re all timing out.
-- Who gets the page when the shift is nearly over?
-- Aria acknowledges it. Ben takes over the same incident and ships an emergency fix while ordinary releases are on hold.
-- Can the team ship again as soon as traffic returns?
-- They wait for four good readings. In this experiment that’s enough to resume, even though the outage used more than the whole error budget.
+- The deployment went green. Would you call the service healthy and hand over the keys?
+- Not before looking at the runway. The tower records what shipped; requests are now failing. The responder sees the outage one batch later.
+- The shift just ended. Does the next responder get a fresh incident?
+- Watch the number: it’s still incident one. The new responder inherits it and can send an emergency fix even while regular releases are paused.
+- Traffic is back. Is that the all-clear to ship?
+- Not yet. In this simulation, the incident closes before the freeze lifts. The release policy waits for four healthy readings instead of trusting the first one.
+
+#### Steps
+
+- The runway closes while the deployment still shows success.
+- Aria gets paged and ordinary releases pause.
+- Aria acknowledges incident #1.
+- Ben takes over the same incident.
+- An emergency fix ships while the service is still unavailable.
+- Traffic returns before on-call sees a healthy reading.
+- Incident #1 closes while the release freeze remains.
+- Ordinary releases resume after four healthy readings.
 
 #### Reading
 
 [
-  {"type":"text","text":"One synthetic deployment airport, two developers and a fixed storm. The experimental production simulation uses seed 546. Inspect airport shows deployment and service details. Inspect owner shows the current responder’s activity and fatigue. Step advances the paused clock to the next checkpoint."},
-  {"type":"table","caption":"Simulated hours since the airport opened","columns":["Hour","What changes"],"rows":[
-    ["167","Aria has one hour left on call. All 900 requests in the latest 15-minute batch succeed."],
-    ["167.25","All 900 requests time out. The runway is crossed but the deployment still shows success."],
-    ["167.5","The failed batch reaches the responder. A critical page freezes ordinary deployments."],
-    ["167.75","Aria acknowledges the incident."],
-    ["168","Ben takes over the open incident and investigates."],
-    ["168.5","An emergency fix is serving, but requests still fail."],
-    ["169.5","Service recovers. The latest observation still shows failures."],
-    ["169.75","The incident resolves. The release freeze remains in place."],
-    ["170.5","Four healthy observations lift the freeze after three hours. The simulation recorded one fix and 8,100 failed requests."]
+  {"type":"text","text":"SYNTHETIC recorded run, demo/airfield, seed 29274. The fixed storm is pressure in the simulation, not real GitHub weather. The tower reports deployment status; the runway reflects request traffic. Replay the checkpoints in the slide or inspect the airport for live detail."},
+  {"type":"table","caption":"Recorded run · simulated hours since the airport opened","columns":["Hour","Deployment and service","Incident #1"],"rows":[
+    ["167","Deployment succeeded; service healthy.","Aria on call; no incident."],
+    ["167.25","Deployment still succeeded; 900 of 900 requests failed.","On-call has not seen the failed batch yet."],
+    ["167.5","Service unavailable.","Aria gets paged; ordinary releases pause."],
+    ["167.75","Service unavailable.","Aria acknowledges #1."],
+    ["168","Service unavailable.","Ben inherits #1 and investigates."],
+    ["168.5","One emergency fix ships; service still unavailable.","Ben works #1 while ordinary releases stay paused."],
+    ["169","Service healthy; the on-call view still shows the previous failed batch.","#1 remains open; releases stay paused."],
+    ["169.25","Service healthy.","#1 resolves; releases stay paused."],
+    ["170","Service healthy; 6,300 failed requests since the start.","Four healthy readings lift the freeze."]
   ]},
-  {"type":"text","text":"Throughput counts successful requests per second. Cumulative failures and fixes count from the start. The error budget instead tracks observed failures over a rolling week, with a 15-minute delay. The 99% availability target allows 6,048 failures in 604,800 observed requests. The 8,100 failures spent about 134% of that allowance. This policy does not freeze releases for budget exhaustion alone."}
+  {"type":"text","text":"The 6,300 failures are cumulative for this run, not the latest batch or a production benchmark. Deployment success, incident resolution and permission to resume releases answer three different questions."}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: timeline, map
+composition: juxtaposed
+animation: progressive-reveal
+continuity: Move from the automation that ships work to the service users receive, then to the links between work and releases.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 6ac53d56e09927b08c0efd62de0d246d293a3204 2026-12-18
+code: src/engine/world.js
 code: src/engine/production.js
 code: src/engine/production-host.js
-code: src/engine/telemetry.js
 code: src/engine/playbooks/on-call.js
-code: src/engine/view.js
-docs: skills/repotown/references/city.md
-docs: skills/repotown/references/contributes.md
 docs: spec/production-model.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 2, arc 2, focus 3, encoding 1, evidence 3, voice 3, memorability 2
-fingerprint: 62d7145d2acd
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 06b484118f87
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows neither the tower/runway contrast nor the handoff, only loading.
-fix: “Step the incident to see why a green deploy can still mean an outage” — annotate an event timeline with separate deploy, health and on-call rows.
+ranked: 2026-12-18
+why: The live handoff swaps avatars but leaves incident continuity to text; the PDF shows the transfer but loses the tower and runway.
+fix: Direct-label the airport in both versions: pin Incident #1 to the closed runway and move its ownership tag from Aria to Ben while the tower stays green. Title: The deploy stays green as the next shift inherits the outage.
 
 ### Related work runs along the streets, and releases sail between repositories {#world-links}
 
@@ -780,13 +849,13 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 66.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 78.8
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: d8a4e2cc5677
 rubric: 1
-ranked: 2026-12-15
-why: The last view stops at a lone harbor before the release crosses.
-fix: “Trace a blocker by road, then follow a release by boat” — progressively reveal one blocker wire and one shipment.
+ranked: 2026-12-18
+why: Selected wires and boats distinguish local and cross-repo links, but the last frame only tees up a crossing.
+fix: Use semantic zoom from one blocker to a cross-island release delivery. Title: Trace a blocker by road and a release by river.
 
 ### Move a developer without moving their work {#world-portal}
 
@@ -826,15 +895,15 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 83.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 701f977e273b
 rubric: 1
-ranked: 2026-12-15
-why: The final frame switches to a seed that has no portal.
-fix: “Teleport Ada and check which parts of her job stay behind” — compare her script, route and assignments before and after.
+ranked: 2026-12-18
+why: Moving the camera versus moving a developer is clear, but the no-portal ending displaces the route comparison.
+fix: Use before-and-after route juxtaposition and a return trip. Title: Send Ada to another island and leave her assignments behind.
 
-### Workshops are where players program the town {#world-workshop}
+### A playbook's Preview shows who would act before anything changes {#world-workshop}
 
 #### Notes
 
@@ -842,67 +911,80 @@ illustrative
 
 #### Summary
 
-Players edit shared behavior in the typed playbook editor, manage the team at Town Hall and assign books on each resident's personal grid. The slide also opens the New playbook table, an agent factory's workflow crafting table, the empty-lot build menu and a Planetarium's UI extension details.
+Workshops are the crafting tables where players program the town. The slide opens one of them, the starter playbook Review open PRs shared by two residents, and reads its Preview, the board's dry run of the residents' own choice. Its rule matches both open pull requests. Mona would review #4 for 2 coins, her best offer. Ducky's row reads Work slot occupied, and only inside the preview: nothing in town is reserved. The payoff is on the board itself: its activity still shows one entry, Enabled at 09:00, and the clock and #4 are unchanged. Opening Preview claimed no work, moved no coins and saved no edits; Save applies playbook edits. The other workshops (the + table, Town Hall, resident grids, factory tables, empty lots and Planetariums) are listed in Reading.
 
 #### Keywords
 
-crafting table, playbook board, New playbook, starter playbooks, Queries, Metrics, Rules, enabled, disabled, pinned, preview, assignees, Town Hall, Team, inventory, Apply team changes, priorities, personal crafting grid, npcEditor, lock NPC behavior, workflow editor, gh-aw, recipes, build menu, empty lot, lots.actions, lot themes, Planetarium, UI extension, contributes, Clover, extension JSON
+workshops, crafting table, playbook board, Review open PRs, town.review, Preview, matching targets, would review, Work slot occupied, review slot, changes requested, coins, dry run, nothing claimed, playbook trace, paused clock, assignees, Save playbook, New playbook, Town Hall, resident grid, npcEditor, workflow table, empty lot, Planetarium, synthetic town, simulated
 
 #### Captions
 
-- Where do players actually change how this town works?
-- In its workshops. The tables south of the plaza hold playbooks, the rules that decide which pull requests and issues residents pick up. The one with a plus sign starts a new design.
-- So one book can drive several people?
-- Yes. Open Review open PRs. Queries find work, Metrics measure it and Rules decide what to offer. Check Preview and Assignees before saving.
-- How do I add a reviewer?
-- Open Town Hall's Team tab. Shift-click a resident in the inventory, then choose Apply team changes. Pick up the new teammate and select the book. Place Review open PRs in their grid and choose Apply changes.
-- In Locked, you can still see the team, but you can't change it. Playbook tables and personal grids disappear.
-- And the factories and empty lots?
-- A factory's crafting table edits its agentic workflow as blocks. An empty lot opens a build menu for an issue, a new factory or an agent session, and a Planetarium is a building that carries a UI extension.
+- Two residents share the Review open PRs playbook. Before I change anything, can I see who would pick up a pull request?
+- Its crafting table has a Preview that runs the residents' own choice and reserves nothing. Mona would take number four, her best offer.
+- So why not Ducky?
+- Ducky's row says Work slot occupied. That's only inside the preview; out in the town, nobody has reserved anything.
+- Did opening the board start any of that?
+- No. Same clock, same single activity entry, and number four is still waiting for a review.
+- That's the point of a workshop: tune a playbook, check who it would send, and only then save your edits. Nothing in town moves while you think.
+
+#### Steps
+
+- Ducky's row reads Work slot occupied, labelled as occupied in the preview only; nothing in town is reserved.
+- Peak: Mona's and Ducky's rows stay lit beside the strip, whose board-open column fills in and matches before on every row (clock, the board's single Enabled entry, #4 still unreviewed), so opening the board changed nothing.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"One synthetic town, demo/workshop, on a paused clock. Cards select a workshop; Open calls the game's own editor for it. Variants: Editable, and Locked with game.features.npcEditor false."},
-  {"type":"table","caption":"Workshops","columns":["Workshop","Represents","How to open","States","Relations"],"rows":[
-    ["New playbook (+)","Empty table for a new resident behavior","Click it or New playbook in Buildings","always empty; absent when locked","creates an unassigned design tile; nobody works it until assigned"],
-    ["Review open PRs","Starter playbook on a crafting table","Edit Queries, Metrics and Rules; check Preview and Assignees, then Save playbook","enabled or disabled; Preview predicts choices","enabled for two residents; accepted reviews pay coins"],
-    ["team.docs","Custom JSON playbook from the URL","Same board","enabled, or disabled but still pinned","enabled for one resident"],
-    ["Repair findings","Starter on offer, not in use","Same board; Enable with assignees","disabled","one table per starter"],
-    ["Town Hall","Team roster and inventory","Drag or Shift-click between inventory and Team, then Apply team changes","read-only when locked","removing a resident also removes their assignments"],
-    ["Resident grid","A person's personal crafting grid","Pick up a teammate in Town Hall and select the book, or use Open resident grid","priorities -100 to 100; grid position does not rank","Apply changes commits that resident's books and priorities"],
-    ["Workflow table","Agent factory's agentic workflow","Click a centred factory","result slot runs it; spend and stalls shown","locked by features.editor, not npcEditor"],
-    ["Empty lot","Free land with a build menu","Click a lot or press B","free, reserved, built","Issue (renamed Plan work by an extension), Agentic workflow (10 AIC), Agent session"],
-    ["Planetarium","A building holding one UI extension","Click it for its summary and JSON","installed","seeded from data.planetariums; Clover can revise it in the SDK preview"]
+  {"type":"text","text":"One synthetic town, demo/workshop, on a paused clock that starts Monday 09:00. Mona (dev01) and Ducky (dev02) are assigned the starter playbook Review open PRs (town.review); a third resident runs a custom team.docs book. The slide opens the real crafting table with the viewer's own editPlaybooks and reads the board's Preview. Its own view of the frame zooms onto Preview and the board's activity, a slide-owned scrim, underline and label mark the rows being read, a slide-owned cover hides the raw rule id, coins and score after Mona's #4 (listed below), and a slide-owned strip under the board compares the town state before and after opening it; nothing inside the game is changed for the picture. Play shows the whole board."},
+  {"type":"table","caption":"Review open PRs Preview (board open, nothing saved)","columns":["Row","Board text","Meaning"],"rows":[
+    ["Rule","town.review/review: 2 matching targets","The open pull requests query matches #3 Fix login timeout and #4 Cache search results"],
+    ["Mona (dev01)","review #4 · town.review/review · 2 coins · score 10.08","Mona's best offer: a review pays 2 coins, reserved only if she accepts it, and the score ranks her offers (priority, fit and urgency, minus risk, plus pay per expected minute). #3 is rejected for her because changes were requested"],
+    ["Ducky (dev02)","Work slot occupied","The board's reason, inside the preview only; nothing in town is reserved. #3 is rejected for changes requested"]
   ]},
-  {"type":"text","text":"Work, coins and runs are simulated. Clover editing of a Planetarium needs the local Copilot SDK preview (live). The URL cannot pin a disabled playbook or seed assignments into a locked town."}
+  {"type":"table","caption":"Town state before and after opening the board","columns":["Field","Before","Board open"],"rows":[
+    ["Clock","Mon 09:00","Mon 09:00"],["Review open PRs activity (playbook trace)","1 entry: Enabled for Mona and Ducky at 09:00","same"],["#4 Cache search results","open · no review","open · no review"]
+  ]},
+  {"type":"text","text":"Preview arbitrates over the same cut of the board as a real decision but reserves nothing, so its rows predict choices; they are not claims, charges or saves. All work and coins are simulated."},
+  {"type":"table","caption":"Other workshops in the same town","columns":["Workshop","What it programs","How to open"],"rows":[
+    ["New playbook (+)","A new resident behavior; creates an unassigned tile","Click the + table or New playbook in Buildings"],
+    ["team.docs, Repair findings","A custom JSON book; a starter on offer but disabled","Same board; Enable with assignees"],
+    ["Town Hall and resident grids","Who is on the team; each resident's books and priorities (-100 to 100)","Town Hall's Team tab; Apply team changes, then Apply changes"],
+    ["Workflow table","An agent factory's agentic workflow as blocks","Click the factory; locked by features.editor"],
+    ["Empty lot","What to build: an issue (renamed Plan work here), an agentic workflow or an agent session","Click a lot or press B"],
+    ["Planetarium","One UI extension, here a Triage picker","Click it for its summary and JSON; Clover edits need the local Copilot SDK preview"]
+  ]},
+  {"type":"text","text":"Setting game.features.npcEditor to false hides playbook tables and personal grids and makes the board refuse changes; saved assignments keep running. The URL cannot seed assignments into a locked town."}
 ]
+
+#### Visualization
+
+slide-type: guide
+techniques: illustration, table
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, annotation, direct-labels
+continuity: From moving a developer without moving their work to reading a playbook's preview before saving it; next, every signal in town has a shape.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/playbooks/tiles.js
-code: src/engine/playbooks/manifest.js
+verified: 65924984da273b5553da8524ec3abe0db0014134 2026-12-18
 code: src/engine/playbooks/table.js
-code: src/engine/ui/team.js
+code: src/engine/playbooks/board.js
+code: src/engine/playbooks/tiles.js
 code: src/engine/view.js
-code: src/engine/model.js
-code: src/engine/ui/manifest.js
 code: public/play.js
 docs: skills/repotown/references/playbooks.md
 docs: skills/repotown/references/city.md
-docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 47
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 2, memorability 1
-fingerprint: 986552f901bb
+total: 86.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 2, memorability 3
+fingerprint: 1a4cf21cbed5
 rubric: 1
-ranked: 2026-12-15
-why: Eight choices compete, and the final Locked preview does not show a resident using the playbook.
-fix: “Give a resident a playbook and watch them pick a PR” — diagram Preview → Assign → Take review.
+ranked: 2026-12-18
+why: Mona's predicted review, Ducky's occupied slot and the unchanged town-state table build to a memorable dry-run payoff, though beat two's wording is ambiguous and the matching-target count is faint.
+fix: Reset to the seeded town when the guided beats resume after a Play edit, scope the no-claim line to the town, and keep the matching-target count readable.
 
 ### Every signal has a shape, so the town reads without colour or motion {#world-signals}
 
@@ -967,13 +1049,13 @@ docs: skills/repotown/references/design.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 77.3
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 1, voice 3, memorability 2
 fingerprint: 72014849d02f
 rubric: 1
-ranked: 2026-12-15
-why: Twelve signals and five controls compete; the last capture never shows the same signal on both sides of the motion toggle.
-fix: “Turn off motion and still spot the PR waiting for approval” — compare matched views with tape and badge unchanged.
+ranked: 2026-12-18
+why: Tape plus a badge is convincing, but the final frame doesn't establish equivalent cues in all four themes.
+fix: Use matched small multiples for the same approval tape and workflow smoke in color, grayscale and motion off. Title: Spot the approval hold with color and motion off.
 
 ### Metrics, currencies and the economy {#band-economy}
 
@@ -992,13 +1074,13 @@ Metrics, currencies and the economy, RepoTown, chapter
 
 #### Rank
 
-total: 36.4
-scores: thesis 0, arc 1, focus 1, encoding 2, evidence 1, voice 2, memorability 1
+total: 53
+scores: thesis 1, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 1
 fingerprint: 61aa45068be2
 rubric: 1
-ranked: 2026-12-15
-why: Eight equal previews are an index, not a build; 8× is not qualified as simulated.
-fix: “Spend credits, earn gems, then see what a week buys” — progressively reveal those three beats.
+ranked: 2026-12-18
+why: The cards orient readers but share equal emphasis, and the 8× teaser lacks its simulated baseline.
+fix: Use a chapter roadmap with one highlighted demo. Title: Spend, ship, and see what a week buys.
 
 ### Every agentic workflow run spends AI Credits from one monthly town budget {#eco-aic}
 
@@ -1044,13 +1126,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 84.8
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: b9107f629b5c
 rubric: 1
-ranked: 2026-12-15
-why: The guardrails compete with the first interaction.
-fix: “Run the bug fixer and watch the town wallet drop” — annotate the first debit, then reveal guardrails.
+ranked: 2026-12-18
+why: The falling wallet makes shutdown tangible, but three guardrails compete and the refill is told rather than shown.
+fix: Use progressive disclosure and show the run that takes the wallet to zero. Title: Run enough workflows and the whole town runs out of credits.
 
 ### Value is earned only when people adopt an output {#eco-value}
 
@@ -1096,13 +1178,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 60.6
-scores: thesis 1, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 13269b4c8605
 rubric: 1
-ranked: 2026-12-15
-why: The title overstates human adoption; delivery itself earns credit for some outputs.
-fix: “Run the bug fixer: it spends credits now and earns gems only if its PR merges” — show before and after Advance.
+ranked: 2026-12-18
+why: Four workflows and the efficiency chart compete with the PR-to-gems reveal; fitted adoption rates lack a sample and period.
+fix: Use a before-and-after view of one PR before offering the workflow comparison. Title: Opening the PR spends credits; merging it earns gems.
 
 ### The same workload costs about 8× more on a heavy engine with five tools {#eco-engines}
 
@@ -1148,13 +1230,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 1b6534bc218d
 rubric: 1
-ranked: 2026-12-15
-why: 8× compares two modeled configurations, not engine alone or guaranteed cost.
-fix: “Same triage, about 8× the modeled cost with Claude plus five tools” — start with a paired dot plot.
+ranked: 2026-12-18
+why: Engine and tool count both change, and the log-scale model and engine list crowd out the equal-value, different-bill reveal.
+fix: Use aligned zero-baseline bars and move the model behind Show evidence. Title: Same triage value, about eight times the credits in this simulation.
 
 ### One factory drops a burst; three factories absorb it {#eco-congestion}
 
@@ -1198,13 +1280,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 3
+total: 71.2
+scores: thesis 2, arc 3, focus 2, encoding 2, evidence 1, voice 2, memorability 3
 fingerprint: 81ccafa0df0e
 rubric: 1
-ranked: 2026-12-15
-why: The stated capacity does not reconcile with the reported drop count.
-fix: “Split nine manual triggers across three factories to avoid drops” — reconcile the counts in a nine-unit array.
+ranked: 2026-12-18
+why: One active position plus three waiting slots does not explain six drops out of nine; the per-factory line can be misread as aggregate.
+fix: Use a unit chart that reconciles running, waiting and dropped jobs. Title: Split one manual burst across three factories to keep all nine jobs.
 
 ### Weaker tests ship more hidden defects {#eco-quality}
 
@@ -1257,13 +1339,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 62.1
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: d8b7329ba154
 rubric: 1
-ranked: 2026-12-15
-why: The ledger and unrelated metric callouts crowd out escaped defects.
-fix: “Run to day 14: thin tests let more defects escape in this simulation” — reveal aligned bars for escaped defects first.
+ranked: 2026-12-18
+why: The ledger, floor health and debt bury the shipped-defect reveal; the overlapping seed ranges do not establish the narrated ordering.
+fix: Use paired dot plots by seed after showing one matched run. Title: In this run, thin tests let five defects ship; thorough tests let none.
 
 ### Shortcuts ship sooner, then every later change in that code pays interest {#eco-debt}
 
@@ -1320,13 +1402,13 @@ docs: release-notes.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 1, encoding 2, evidence 3, voice 2, memorability 3
+total: 87.9
+scores: thesis 3, arc 3, focus 1, encoding 3, evidence 3, voice 2, memorability 3
 fingerprint: 79b6a8ec0dba
 rubric: 1
-ranked: 2026-12-15
-why: Code, two towns and the ledger compete; debt accrues on later changes, not merely with time.
-fix: “Ship the shortcut today; pay for it on the next change” — compare the same job before and after debt is incurred.
+ranked: 2026-12-18
+why: Configuration, formulas and journals compete with the first-cheaper, then-costlier payoff; edits rather than time incur interest.
+fix: Use an annotated slopegraph of matched dispatches. Title: The shortcut wins today; the same job costs more a week later.
 
 ### The HUD sums the town; the map and each tile show where the problems sit {#eco-instruments}
 
@@ -1409,13 +1491,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 3, arc 2, focus 1, encoding 2, evidence 3, voice 2, memorability 2
+total: 77.3
+scores: thesis 3, arc 2, focus 1, encoding 3, evidence 2, voice 3, memorability 2
 fingerprint: 097bb7c5db27
 rubric: 1
-ranked: 2026-12-15
-why: The final reference inventory replaces the hands-on payoff.
-fix: “Follow a HUD warning to the PR that needs repair” — highlight the counter, Attention map and selected tile in sequence.
+ranked: 2026-12-18
+why: Six layers and targets dilute the counter-to-tile diagnostic path; the cluster count is slide-computed, not built in.
+fix: Use overview-to-detail zoom and show the effect of repairing PR #21. Title: Follow the town's warning to the PR you can fix.
 
 ### Same backlog, same seed: the strategy you pick decides what a week buys {#eco-strategies}
 
@@ -1468,13 +1550,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 66.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 80041a30f9a4
 rubric: 1
-ranked: 2026-12-15
-why: The main chart counts merges rather than the backlog progress the captions emphasize.
-fix: “Run one week: compare issues resolved, not just PRs merged” — compare day-seven backlog bars beside credits spent.
+ranked: 2026-12-18
+why: Merged PRs get the chart even though issues addressed matter to the result; one seed cannot establish what usually wins.
+fix: Use aligned small multiples and reveal issues addressed before spending. Title: Three strategies spend differently to clear the same backlog.
 
 ### Extending RepoTown {#band-extend}
 
@@ -1493,13 +1575,13 @@ Extending RepoTown, RepoTown, chapter
 
 #### Rank
 
-total: 53
-scores: thesis 2, arc 1, focus 2, encoding 2, evidence 1, voice 2, memorability 1
+total: 66.7
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence -, voice 3, memorability 1
 fingerprint: f5b498ec63d6
 rubric: 1
-ranked: 2026-12-15
-why: Seven equal cards offer no first move, and the 36-point claim has no provenance on the header.
-fix: “Add a merge counter, then build your own triage desk” — spotlight the first playable experiment before revealing the itinerary.
+ranked: 2026-12-18
+why: The roadmap orients, but the generic divider undersells the hands-on promise.
+fix: Progressive disclosure: preview three things players can change. Title: Keep the backlog. Change how the town works.
 
 ### One JSON manifest plugs new views into 36 points of the town {#ext-manifest}
 
@@ -1586,13 +1668,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 50
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 2, memorability 2
+total: 62.1
+scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 4df14a517c10
 rubric: 1
-ranked: 2026-12-15
-why: The route inventory and dashboard compete with the merge counter; the final frame shows neither.
-fix: “Add a merge counter that opens the exact PRs it counts” — progressively reveal stock HUD, installed manifest and matching PRs.
+ranked: 2026-12-18
+why: Code, inventory and install routes bury the payoff: one search powers three views.
+fix: Staged reveal: click the counter first, then trace it to the search and legend. Title: One search powers the list, counter and legend.
 
 ### Fix the last red check and the HUD alert disappears {#ext-hud}
 
@@ -1672,13 +1754,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 80.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 95.5
+scores: thesis 3, arc 3, focus 3, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: 00e5f49d24e5
 rubric: 1
-ranked: 2026-12-15
-why: The before/after pair lands the action title cleanly, but in full motion the right half is an empty unloaded town panel and the middle step (Open its search) changes nothing visible, so the peak happens in a dashed mock rather than the town's real HUD.
-fix: Apply the slide-patterns before/after archetype in the town itself: auto-mount the embedded town (or show a static capture of its HUD) so the live alert badge sits in the right panel and vanishes in place at the Fix step, and make Open its search visibly highlight PR #12 in the list; title: "Fix PR #12's red check and the HUD alert clears itself".
+ranked: 2026-12-18
+why: The empty badge slot lands the fix; projection is marked, but the fixture says ILLUSTRATIVE, not SYNTHETIC.
+fix: Direct labels: mark the fixture SYNTHETIC and distinguish projected from confirmed state. Title: Fix the last red check and the alert clears.
 
 ### Map layers expose what's holding up v2.0 {#ext-map}
 
@@ -1763,15 +1845,15 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 80.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 100
+scores: thesis 3, arc 3, focus 3, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 42588d38096c
 rubric: 1
-ranked: 2026-12-15
-why: The staged path and captions connect v2.0 to PR #6’s failed checks; the unloaded town and duplicated Attention reason still compete with that payoff.
-fix: “Failed checks on PR #6 hold up v2.0” — directly label PR #6 and leave the status box for the next action.
+ranked: 2026-12-18
+why: The dependency chain leads from the release to a specific PR without implying the layer fixes it.
+fix: Highlight: dim the chain when PR #6 is revealed. Title: Follow the release path to the PR with failing checks.
 
-### Search, tooltip and inspector extensions surface the facts your team triages by {#ext-inspect}
+### Extension advice on a failing PR leaves review rules unchanged {#ext-inspect}
 
 #### Notes
 
@@ -1779,72 +1861,70 @@ illustrative
 
 #### Summary
 
-A synthetic town, demo/triage-desk, holds three open issues (a bug assigned to an avatar, one assigned to Copilot, one unassigned), four pull requests that close them (#11 failing checks, #12 and #13 awaiting or with review, #14 draft), a release candidate with three assets, a dependency with a high-severity alert and an outdated one. Two variants share data and seed. Without shows the built-in searches, Buildings list, tooltips, details dialog and issue form; With extension adds one manifest, chosen by the tab. World buttons approve a pull request, fail or fix checks, publish the release and patch the dependency in the running town so each contribution follows the change.
-
-picker.views adds two saved searches that Clover lists under Browse with aliases: Needs a reviewer shows author and checks beside each pull request and shrinks when one is approved; High-risk dependencies shows severity. navigation.groups renames the keyboard Buildings list headings to Review queue, Triage and Packages, puts them first and rewrites each row from item facts. tooltip.fields adds Branch and Next step to pull request tooltips and Fixed by to issue tooltips. inspector.sections adds a Triage owner to issues ("Unassigned: pick an owner") and a Hold the review section shown only while a pull request matches the manifest's own Failing pull requests search; failing checks on #12 makes it appear. dialog.views gives the release a Ship check and Before shipping advice that change to Shipped after publishing, and gives the alerting dependency an Upgrade plan that disappears once patched. dialog.fields, dialog.users, dialog.labels, dialog.timeline and dialog.actions relabel the issue form's title and description as Goal and Done when with placeholder and guidance, move assignee and labels up, move the timeline to the end and put Save first, in both the new issue and edit issue forms.
+Two live towns load the same synthetic demo/triage-desk data and seed, each with pull request #11, Fix Safari cookie flag, inspected. Only the right-hand town loads one manifest: a picker.views saved search, Failing pull requests, and an inspector.sections section, Before you review, visible only while the inspected PR matches that search (itemInPicker). With checks failing, both inspectors report the same decision state: checks failing, review pending, PR open, Review required and Merge pull request unchanged. Only the extended inspector adds the text "Checks are failing on #11. Ask Copilot to fix them before anyone reviews." Pressing the slide's demo control, Demo: fix checks on #11, updates #11's checks to success in both running towns; the engine then hides the section because #11 has left the search, while the PR stays open and waiting for review. Demo: restore failing checks brings the advice back. The section is text only: it adds no button, check, rule or approval, and it does not fix or review the PR.
 
 Gaps:
-- No viewer API opens the Buildings list or a tooltip; the deck pins the list open with a slide-local style copying the engine's focus rule and hovers the canvas with a synthetic pointer event.
-- Releases expose their name as itemLabel but no tag fact, so release rows and searches cannot show the tag.
+- The deck's demo controls apply the fix and the restore with world.update in each town; no workflow, CI run or developer in the town runs them.
+- The official still is a labelled recording of the live run (same rows, advice before and after); live towns and Play load on the slide.
+- The other display points (saved searches with aliases, Buildings list groups, tooltip fields, dialog views and issue-form layout) are described in Reading, not demonstrated on this slide.
 
 #### Keywords
 
-extensions, contributes, picker.views, saved search, Clover, Browse, aliases, filter, secondary, navigation.groups, Buildings list, keyboard navigation, headings, row template, tooltip.fields, tooltip, hover, inspector.sections, details dialog, itemInPicker, triage owner, dialog.views, release, dependency, upgrade plan, dialog.fields, dialog.users, dialog.labels, dialog.timeline, dialog.actions, issue form, layout, placeholder, guidance
+extensions, contributes, inspector.sections, itemInPicker, picker.views, saved search, inspector, details dialog, failing checks, review, advice, demo control, matched comparison, same seed, synthetic town, manifest
 
 #### Captions
 
-- Teams triage by different facts. Can an extension change what people find and what they see when they look closer?
-- Start with search. A manifest adds saved searches to Clover's Browse list with aliases like "review queue", and each result says who wrote it and how its checks look.
-- And for people who move around with the keyboard?
-- The Buildings list can take the team's headings and order, with each row written from item facts. Hover a pull request and the tooltip adds its branch and the next step.
-- What about the details dialog?
-- Sections appear only when they matter: an owner prompt on unassigned issues, a hold note while checks fail, shipping advice until the release is out, an upgrade plan until the alert is patched.
-- And the issue form?
-- It speaks the team's template: Goal and Done when with guidance, assignee and labels first, history last, and Save up front.
+- Two towns, the same failing pull request. One has an extension installed. Can it change what you see without changing what you're allowed to do?
+- Open #11 in both. Checks failing, waiting for review, still open, identical. Only the extended inspector adds a Before you review note: ask Copilot to fix the checks first.
+- So does that advice block the review, or fix anything for you?
+- Neither. Use the slide's demo control to fix the checks: the section disappears because #11 has left the failing search. It's still open and still waiting for a reviewer.
+- Advice is useful. Could an extension go a step further and suggest the next action?
+- It can draft one. Next, an action extension prepares the message, and you still decide whether to send it.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/triage-desk: issues #4 (bug, assigned), #5 (assigned to Copilot), #6 (unassigned); PRs #11 (failing checks, closes #4), #12, #13 (approved), #14 (draft); release candidate v1.4.0-rc.1 with 3 assets; dependency demo/session-kit (high alert) and demo/csv-writer (outdated). Variants: Without and With extension (one manifest per tab)."},
-  {"type":"table","caption":"Contribution points shown on this slide","columns":["Point","What the With town adds","Interaction","Status"],"rows":[
-    ["picker.views","Needs a reviewer (author and checks per row) and High-risk dependencies (severity), with aliases in Clover Browse","Open each search; list Clover's searches; approve a PR; patch the dependency","implemented"],
-    ["navigation.groups","Review queue, Triage, Packages headings first, rows from item facts","Show the Buildings list","implemented"],
-    ["tooltip.fields","Branch and Next step on PRs; Fixed by on issues","Hover PR #11 and issue #5; fix checks","implemented"],
-    ["inspector.sections","Triage owner on issues; Hold the review on PRs in the failing search (itemInPicker)","Inspect #11, #6; fail checks on #12","implemented"],
-    ["dialog.views","Release Ship check and Before shipping; dependency Upgrade plan","Inspect release and dependency; publish; patch","implemented"],
-    ["dialog.fields","Title and description relabelled Goal and Done when with placeholder and guidance","Open new issue and edit issue #4","implemented"],
-    ["dialog.users","Assignee moved after Goal","Open the issue form","implemented"],
-    ["dialog.labels","Labels moved after Assignee","Open the issue form","implemented"],
-    ["dialog.timeline","Timeline moved to the end","Edit issue #4","implemented"],
-    ["dialog.actions","Save button first","Open the issue form","implemented"]]},
-  {"type":"table","caption":"Edit issue #4 form order","columns":["Variant","Order","Buttons"],"rows":[
-    ["Without","Title, Description, Timeline, Comment, Labels, Assignee","Cancel, Close issue, Save issue"],
-    ["With extension","Goal, Assignee, Labels, Done when, Comment, Timeline","Save issue, Cancel, Close issue"]]},
-  {"type":"code","text":"{\"version\":1,\"id\":\"demo.review-search\",\"contributes\":[{\"id\":\"needs-review\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Needs a reviewer\",\"aliases\":[\"review queue\",\"awaiting review\"],\"filter\":{\"kind\":\"pull\",\"state\":\"open\",\"review\":\"pending\"},\"secondary\":{\"template\":\"{itemAuthor} · checks {itemChecks}\"}}}]}"}
+  {"type":"text","text":"Synthetic town demo/triage-desk, loaded twice with the same data and seed. Pull request #11, Fix Safari cookie flag, starts open with failing checks and review pending; it closes issue #4. Only the With extension town loads the manifest below."},
+  {"type":"table","caption":"Inspector of PR #11, read from both running towns","columns":["Row","Without","With extension, checks failing","With extension, after the demo fix"],"rows":[
+    ["Checks","Failing, then Passing after the demo fix","Failing","Passing"],
+    ["Review","Waiting for review","Waiting for review","Waiting for review"],
+    ["Pull request","Open, not merged","Open, not merged","Open, not merged"],
+    ["Before you review","No section","Checks are failing on #11. Ask Copilot to fix them before anyone reviews.","No section"]]},
+  {"type":"text","text":"Demo: fix checks on #11 is a slide demo control, not a game or CI action: it sets #11's checks to success in both towns with world.update. The section then disappears because #11 no longer matches the Failing pull requests search. Nobody reviewed, approved or merged #11, and Demo: restore failing checks brings the advice back."},
+  {"type":"code","text":"{\"version\":1,\"id\":\"demo.review-notes\",\"contributes\":[{\"id\":\"failing-prs\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Failing pull requests\",\"filter\":{\"kind\":\"pull\",\"state\":\"open\",\"checks\":\"failure\"}}},{\"id\":\"advice\",\"point\":\"inspector.sections\",\"widget\":{\"type\":\"section\",\"label\":\"Before you review\",\"visible\":{\"itemInPicker\":\"failing-prs\"},\"value\":{\"template\":\"Checks are failing on {itemRef}. Ask {itemAuthor} to fix them before anyone reviews.\"}}}]}"},
+  {"type":"table","caption":"Other display points for the same kind of manifest (documented, not shown on this slide)","columns":["Point","What it adds"],"rows":[
+    ["picker.views","Saved searches in Clover's Browse list, with aliases and extra text per result"],
+    ["navigation.groups","Headings, order and row text for the keyboard Buildings list"],
+    ["tooltip.fields","Up to three extra facts on hover or keyboard focus, scoped by kind"],
+    ["dialog.views","Ordered rows and advice in a kind-specific details dialog, such as a release or dependency"],
+    ["dialog.fields, dialog.users, dialog.labels, dialog.timeline, dialog.actions","Labels, guidance and order of the issue form's controls"]]}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: table, small-multiples
+composition: juxtaposed
+animation: staged-transition
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: c58a1568e8dfc4faa47a7d1b4872c477fb4207fe 2026-12-18
 code: src/engine/ui/extension.schema.json
+code: src/engine/ui/manifest.js
 code: src/engine/ui/registry.js
-code: src/engine/ui/hud.json
-code: src/engine/ui/dialog.js
-code: src/engine/issue-form.js
-code: src/engine/view.js
+code: src/engine/ui/bindings.js
 docs: skills/repotown/references/contributes.md
-docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 51.5
-scores: thesis 2, arc 2, focus 1, encoding 1, evidence 1, voice 2, memorability 2
-fingerprint: ff75b492a6e1
+total: 86.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: 3cc6a4666f7c
 rubric: 1
-ranked: 2026-12-15
-why: The final frame prioritizes schema over the result, does not show the form and leaves the example unlabeled.
-fix: “Fail a check and watch the PR inspector explain why review should wait” — annotate the new hold note in a before/after pair.
+ranked: 2026-12-18
+why: A matched comparison from failing checks through a right-only note to its removal with review still pending. The inspectors are dense; the table carries most of the explanation. Synthetic and no-CI limits are visible.
+fix: Mute matching inspector fields and emphasize the advice by difference. Title: Extension advice appears only while #11 fails, and review is still required.
 
 ### Action extensions suggest the next step; the player still decides and sends {#ext-actions}
 
@@ -1915,15 +1995,15 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 3, memorability 2
+total: 66.7
+scores: thesis 3, arc 1, focus 1, encoding 2, evidence 3, voice 2, memorability 2
 fingerprint: 6a58d98194fd
 rubric: 1
-ranked: 2026-12-15
-why: Final capture shows a reviewer setting rather than an editable draft or the send boundary.
-fix: “Draft a Copilot handoff without sending it” — reveal action, editable draft and explicit Start session control.
+ranked: 2026-12-18
+why: The editable draft makes player control concrete, but seven tabs bury that moment.
+fix: Staged reveal: open the draft, edit its limits, then press Start; move other capabilities to a disclosure. Title: The extension drafts the handoff. You decide when to start.
 
-### Extensions restyle and translate the town, never by colour alone {#ext-themes}
+### Change the skin, not the signal {#ext-themes}
 
 #### Notes
 
@@ -1931,84 +2011,62 @@ illustrative
 
 #### Summary
 
-A synthetic town, demo/lantern-lane, has three open issues, four open or draft pull requests with simulated health scores and debt quotes (one with failing checks), a merged pull request, two CI runs, a running agent and two dependencies, one outdated. Two variants share the data and seed. Without shows the built-in look and language; With extension adds one manifest, chosen by the tab. Each tab also tries an inaccessible change in the running town and shows the validator's exact rejection.
+In the simulated demo/lantern-lane town, pull request #5 already has failing checks and a pending review. One extension reports that existing failure as a town alert; it does not change the check or the pull request. Four cards show that alert recorded in the live town with the same camera, in Night shift, Daylight, Dark dimmed and High contrast: the ink changes and the words stay the same. The authored beats land on Daylight, the first switch.
 
-Themes: the player chooses Night shift, Daylight, Dark dimmed or High contrast, and the town switches live. A manifest cannot set a theme, CSS or RGB colours; it only names a tone (open, ok, warn, fail, info, accent, done, agent, run, idle). The viewer resolves each tone for the active skin and lifts it to readable contrast; the side list shows the resolved tones and their contrast ratios using the product's own palette code. The demo manifest adds a failing-checks alert and an outdated-dependencies counter whose words and icons stay the same in every skin. A counter with an RGB colour is rejected.
-
-lots gives the Issues, Pull request and Actions districts a muted tone plus a grid, stripe or circuit pattern and vacant-lot scenery, and unzoned land a boardwalk with meadows, so districts differ by shape as well as colour. Buildings and rules do not change. A hex tone is rejected.
-
-brands registers a lantern mark as 24-unit path data, reused as the icon of a HUD counter and of a Legend row that explains it in words. Badge fg and bg are the only hex colours a manifest accepts, and the logo needs at least 3:1 contrast against its badge. A tester shows the ratio live and installs the chosen pair: white on blue (5.19:1) is accepted, grey on grey (1.30:1) is rejected.
-
-ui.locales adds a partial Spanish pack. Both towns request Spanish, so without the pack the town falls back to English. Buttons switch between English, built-in French and Spanish without reloading, and Settings lists the installed languages. A translation that drops a {placeholder} is rejected.
-
-Palettes adds a categorical chart (blue, vermilion, neutral by series order, at most three, values printed as text) and a Map layer on the colour-blind-safe balance scale showing the simulated minutes of technical debt each pull request would borrow (orange) or repay (blue); Map Data lists every reading as text. A fourth categorical series and a custom rainbow scale are rejected. Schema checks cannot prove WCAG conformance.
-
-Gaps:
-- Every city badge slot (avatars, engines, state signs) already has a built-in mark, and brand ids cannot be overridden, so a third-party brand's fg/bg colours are validated but never painted in the city; extension brands only appear as HUD and Legend icons.
-- A scenario can set the theme only through the page's theme flag, not inside config.
+The manifest names the semantic tone `fail`, not a colour; RepoTown chooses the ink for whichever skin the player picks. Under each crop, a bar in that skin's fail ink shows the swatch's contrast against the skin's background, with a line at 4.5:1, the minimum RepoTown lifts every UI tone ink (alerts and HUD) to; map lot and layer inks use 3:1. The ratios cover swatches only; they are not an accessibility audit of the interface. Each card names its fail ink in hex, so the dark skins can be told apart without the bars. Dark dimmed shows the lift at work: it inherits the default dark red #f85149, which reaches only 4.4:1 on that grey, so RepoTown lifts it to #f85a52 (4.7:1); a thin bar in the original colour stops just short of the line under the lifted one. The extension never had to know. Each card is also a button that applies its skin to the smaller live town; until it loads, and in stills, a labelled recorded frame stands in.
 
 #### Keywords
 
-extensions, contributes, themes, skins, Night shift, Daylight, Dark dimmed, High contrast, tones, semantic colors, contrast ratio, lots, district terrain, pattern, scenes, brands, logo contrast 3:1, ui.locales, language pack, locale fallback, Spanish, French, Settings Language, placeholders, accessible palettes, categorical, cividis, balance, colour-blind-safe, minimap.layers, Map Data, technical debt, debtDelta, WCAG, never color alone
+extensions, contributes, alerts, badge, failed checks, semantic tone, skins, Night shift, Daylight, Dark dimmed, High contrast, contrast swatch, 4.5:1 reference line, small multiples
 
 #### Captions
 
-- Can an extension give my town its own colours?
-- It can name meanings, not colours. It says "fail" or "warn", and the player's theme decides the actual shade, made readable on that background. Switch to Daylight or High contrast and the words and icons stay the same.
-- What about making districts look different?
-- Each district can get a muted tone, a paving pattern and scenery like trees or parking. The pattern means you can tell districts apart even without seeing the colour.
-- And a team logo?
-- A logo is path data, used as an icon in the HUD and the Legend. Its badge colours are the only hex colours allowed, and they need three to one contrast. Grey on grey gets rejected with the exact reason.
-- Can the town speak another language?
-- Yes. A language pack translates the built-in labels. Without it, the town falls back to English. Drop a placeholder like the draft count and the pack is refused.
-- How do charts and map layers stay readable?
-- Charts colour up to three series by order and print their values. Map layers use colour-blind-safe scales, and Map Data lists every reading as text.
+- PR five's checks were already failing. The extension only reports that failure, and its manifest says "fail", not red.
+- So who picks the red? You do. Flip your skin to Daylight and RepoTown re-inks the same words for a light background.
+- High contrast pushes the ink brighter. Dark dimmed's usual red fell short of four point five to one on its grey, so RepoTown lifted it for you.
+- Now it's your turn: tap any card and the live town re-inks while the words stay put.
+
+#### Steps
+
+- Daylight joins Night shift: a deeper red ink, same words. Each bar shows its fail swatch's contrast against a 4.5:1 line.
+- Dark dimmed and High contrast join. Dark dimmed's red fell short of the 4.5:1 line, so RepoTown lifted it.
+- Your turn: pick any card to apply its skin to the live town.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/lantern-lane: three open issues; four open or draft pull requests with simulated health and debt quotes (one failing checks); one merged pull request; two CI runs; a running agent; two dependencies (one outdated). Variants: Without and With extension (one manifest per tab), same data and seed."},
-  {"type":"table","caption":"Look and language contributions on this slide","columns":["Tab","What the With town adds","Rejected change","Status"],"rows":[
-    ["Themes","Failing-checks alert and outdated-dependencies counter using tones fail and warn; skin switch Night shift, Daylight, Dark dimmed, High contrast","Counter tone '#ff0000'","implemented"],
-    ["lots","Issues: info + grid + trees; Pull requests: done + stripes + garden, lawn; Actions: warn + circuit + parking; open land: boardwalk + meadow","Lot tone '#2da44e'","implemented"],
-    ["brands","Lantern mark (white on #0969da, 5.19:1) as HUD counter icon and Legend row","Logo #777777 on #8a8a8a (1.30:1, below 3:1)","implemented"],
-    ["ui.locales","Spanish pack for HUD counters, Legend, Map, Settings; English fallback without it","Translation dropping {drafts}","implemented"],
-    ["Palettes","Categorical chart Open PRs / merged / drafts; balance Map layer of simulated debt change per PR","Fourth categorical series; custom 'rainbow' scale","implemented, simulated"]]},
-  {"type":"table","caption":"Simulated debt change per pull request (balance scale -30 to 30 minutes)","columns":["Pull request","Minutes"],"rows":[
-    ["Cluster nearby pins","18"],["Spanish onboarding strings","-12"],["Focus ring tokens","4"],["Lazy-load map tiles","-24"],["Theme switcher (merged)","2"]]},
-  {"type":"code","text":"{\"version\":1,\"id\":\"demo.district-terrain\",\"contributes\":[{\"id\":\"issues\",\"point\":\"lots\",\"lot\":{\"district\":\"issue\",\"tone\":\"info\",\"pattern\":\"grid\",\"scenes\":[\"trees\"]}},{\"id\":\"pulls\",\"point\":\"lots\",\"lot\":{\"district\":\"pull\",\"tone\":\"done\",\"pattern\":\"stripes\",\"scenes\":[\"garden\",\"lawn\"]}},{\"id\":\"runs\",\"point\":\"lots\",\"lot\":{\"district\":\"run\",\"tone\":\"warn\",\"pattern\":\"circuit\",\"scenes\":[\"parking\"]}},{\"id\":\"open\",\"point\":\"lots\",\"lot\":{\"district\":\"open\",\"pattern\":\"boardwalk\",\"scenes\":[\"meadow\"]}}]}"}
+  {"type":"text","text":"In the simulated Lantern Lane town, PR #5 (Cluster nearby pins) already has failing checks and a pending review. The extension reports that failure as an alert; it does not change the check. In every skin the alert reads “Failing checks on an open PR: fix before merging.”"},
+  {"type":"table","caption":"Contrast of the fail swatch against its skin background (RepoTown palette; not a WCAG assessment of the interface)","columns":["Skin","Contrast"],"rows":[["Night shift","5.6:1"],["Daylight","4.9:1"],["Dark dimmed","4.7:1"],["High contrast","7.4:1"]]},
+  {"type":"code","text":"{\"type\":\"badge\",\"tone\":\"fail\",\"picker\":\"checksFailing\",\"visible\":{\"pickerCount\":\"checksFailing\",\"above\":0},\"value\":\"Failing checks on an open PR: fix before merging.\"}"},
+  {"type":"text","text":"RepoTown lifts every UI tone ink (alerts and HUD) to at least 4.5:1 against the skin background; map lot and layer inks use 3:1. In Dark dimmed the inherited default dark red #f85149 reaches only 4.4:1, so the alert uses #f85a52 instead. A functional tone must use the schema's named tones: RGB values and hex strings such as #ff0000 are not valid tones. Decorative brand badges have separate colour and contrast rules. Other contributions can pair lot tones with paving patterns or translate UI strings with locale packs."}
 ]
+
+#### Visualization
+
+slide-type: concept
+techniques: small-multiples, bar-chart, custom:recorded-crop
+composition: juxtaposed
+animation: custom:bar-grow, custom:direct-skin-switch
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 56b4791e63b7749e2a30492ae6f3e28c39936c5b 2026-12-18
 code: src/engine/ui/extension.schema.json
 code: src/engine/ui/manifest.js
-code: src/engine/ui/registry.js
-code: src/engine/ui/locales.js
-code: src/engine/ui/fr.json
-code: src/engine/ui/brands.json
-code: src/engine/ui/preview.js
+code: src/engine/ui/render.js
 code: src/engine/render/palette.js
-code: src/engine/render/atlas.js
-code: src/engine/view.js
-code: src/engine/debt.js
-code: public/examples/index.js
 docs: skills/repotown/references/contributes.md
-docs: skills/repotown/references/city.md
 docs: skills/repotown/references/branding.md
-docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 66.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 2, memorability 2
-fingerprint: b0019448bcbf
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 0921197f2b4c
 rubric: 1
-ranked: 2026-12-15
-why: The capture explains the palette without showing the same meaning survive a theme change.
-fix: “Switch themes without losing the failing-check signal” — show the same warning in matched themes.
+ranked: 2026-12-18
+why: The Daylight switch and Dark dimmed lift make the same-warning, different-ink idea stick, but repeated controls and a dense legend compete with the demo.
+fix: Reveal each contrast bar at its true length, crop recorded View buttons, and tell PDF readers to open the interactive deck to try skins.
 
 ### Stacked extensions turn the stock town into a security desk {#ext-combined}
 
@@ -2075,13 +2133,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 3, memorability 3
+total: 74.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 1021103f775f
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows neither Watchtower state and ends on live-only authoring.
-fix: “Remove the Watchtower and keep the security desk running” — compare matching frames before and after removal.
+ranked: 2026-12-18
+why: The live finale shows Stock beside the Clover checklist, leaving the security-desk payoff behind a toggle.
+fix: End with Security desk selected, then remove the Watchtower to show what stays. Title: Remove the Watchtower; the rest of the security desk keeps working.
 
 ### Programming the developers {#band-developers}
 
@@ -2100,13 +2158,13 @@ Programming the developers, RepoTown, chapter
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 61.4
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence -, voice 3, memorability 1
 fingerprint: fdac51fdb4d5
 rubric: 1
-ranked: 2026-12-15
-why: Eleven equally weighted stops offer no distinctive first move.
-fix: “Give Ducky a playbook and see what it picks” — spotlight Assign → Run → Explain.
+ranked: 2026-12-18
+why: The eleven-item agenda competes with the premise, and the divider has no distinctive hook.
+fix: Mute the agenda in the chapter divider. Title: Give residents rules for choosing work.
 
 ### Each resident is a profile plus the playbooks it holds {#dev-cast}
 
@@ -2182,13 +2240,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 62.1
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: e0f095274dc3
 rubric: 1
-ranked: 2026-12-15
-why: Cast → Verbs → Fields ends in a dense settings table instead of a resident action.
-fix: “Give a reviewer a playbook to put them on the shared board” — compare the same reviewer before and after.
+ranked: 2026-12-18
+why: Seven residents and a glossary hide the difference between capability and willingness to take work.
+fix: Progressively disclose Skills and Assigned rules for one resident, then contrast with Gus. Title: Skills qualify a resident; rules tell them what work to take.
 
 ### Nothing moves until a playbook is assigned to a resident {#dev-assign}
 
@@ -2248,13 +2306,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 68.2
+scores: thesis 2, arc 3, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 394dd146297d
 rubric: 1
-ranked: 2026-12-15
-why: The final frame ends on API and locked-level notes rather than assignment’s effect.
-fix: “Enable Mona’s review playbook to start reviewing PRs” — compare pinned-only and enabled at +1 day.
+ranked: 2026-12-18
+why: Controls and counters bury the first move. Nothing moves overstates the result because the clock can still advance.
+fix: Use a matched before and after with Mona's rule off and on. Title: Enable a review rule to put Mona to work.
 
 ### Waypoint puts backlog issues on the map {#dev-planning}
 
@@ -2300,13 +2358,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 89.4
+scores: thesis 3, arc 3, focus 3, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 78fa715bab04
 rubric: 1
-ranked: 2026-12-15
-why: The capture doesn’t show the place-then-claim state change.
-fix: “Put an issue on the map without assigning it” — progressively reveal backlog → lot → Ducky’s claim with Assignee: None visible.
+ranked: 2026-12-18
+why: The interaction separates placing an issue, assigning it, and claiming its work.
+fix: Highlight Location then Coding claim while Assignee stays None. Title: Waypoint places the issue; Ducky chooses the work.
 
 ### Ducky gets one retry before submission {#dev-coding}
 
@@ -2352,13 +2410,13 @@ docs: spec/CityCoding.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 81.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 805f3484b688
 rubric: 1
-ranked: 2026-12-15
-why: The capture leaves the retry path in prose and arrows.
-fix: “Ducky rebuilds after a failed test, then retries once” — annotate the retry loop and mark submission as the end of local work.
+ranked: 2026-12-18
+why: The printed explanation reveals the player-driven retry before failure.
+fix: Reveal the Test-to-Edit arrow and single retry limit when the test fails. Title: When a test fails, Ducky edits before retrying.
 
 ### Play the pull request before you merge {#dev-townbyte}
 
@@ -2406,13 +2464,13 @@ docs: skills/repotown/references/townbyte-spec.md
 
 #### Rank
 
-total: 89.4
-scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+total: 100
+scores: thesis 3, arc 3, focus 3, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: d9e8f5c2a7e7
 rubric: 1
-ranked: 2026-12-15
-why: Repeating the same move makes the PR testable; the capture shows the setup but neither outcome.
-fix: “Catch the drop on the PR before you merge it” — retain main and PR outcomes side by side, then reveal the diff.
+ranked: 2026-12-18
+why: Repeating one move on main and the PR turns a miss into a catch and shows who proposed the fix.
+fix: Keep the starting position matched and reveal the speed change after the catch. Title: Catch the drop on the PR before you merge it.
 
 ### A resident takes the offer with the highest score, and every term is a dial {#dev-priorities}
 
@@ -2476,13 +2534,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 74.2
+scores: thesis 2, arc 2, focus 1, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: 57deb4deb520
 rubric: 1
-ranked: 2026-12-15
-why: The title overpromises; dials, formula and breakdown bury the review overtaking coding offers.
-fix: “Raise review priority and Ducky picks the small PR” — use aligned bars to track that offer from third to first.
+ranked: 2026-12-18
+why: Six controls, the formula and a breakdown compete before the first move; not every term is a visible dial.
+fix: Use a ranked-bar reveal for one review-priority adjustment. Title: Raise review priority and watch Ducky change jobs.
 
 ### Same four people, different roles: compare what each team ships {#dev-compare}
 
@@ -2532,13 +2590,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 57.6
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 1, voice 2, memorability 2
+total: 72.7
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 1, memorability 3
 fingerprint: 168f4429ed19
 rubric: 1
-ranked: 2026-12-15
-why: Unloaded panes crowd the comparison; the loading table presents 0% idle without elapsed time.
-fix: “In this run, one reviewer becomes the bottleneck” — compare week-one merges and review backlog; use Not run before results.
+ranked: 2026-12-18
+why: Day 7 confirms specialists led in both merges (4/10) and idle time (23%); patterned bars distinguish idle time, but captions name the wrong merge leader.
+fix: Use aligned bars for merges and idle time and sync the captions. Title: Specialists merged the most and idled the most in this run.
 
 ### A playbook's queries decide what a resident may take; the engine says why it won't {#dev-rules}
 
@@ -2602,13 +2660,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 74.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 1e8a40a33fa2
 rubric: 1
-ranked: 2026-12-15
-why: Manifest, controls, schema and raw diff compete with the filtered-out versus refused distinction.
-fix: “Filter an issue out—or see why Ducky won’t take it” — progressively reveal the verdicts changed by one query.
+ranked: 2026-12-18
+why: The form, six rows and grammar bury the distinction between excluded and unqualified.
+fix: Use a before-and-after table to highlight one issue that disappears and one that remains ineligible. Title: See whether Ducky's rule skipped an issue or the engine refused it.
 
 ### Every choice a resident makes can be explained, and replayed exactly {#dev-explain}
 
@@ -2676,15 +2734,15 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 1, memorability 2
-fingerprint: 87b5a5558d2c
+total: 68.2
+scores: thesis 2, arc 2, focus 1, encoding 3, evidence 2, voice 1, memorability 3
+fingerprint: 6b7d2ab831a6
 rubric: 1
-ranked: 2026-12-15
-why: Caption and event timestamps disagree; the timeline hides the selected event and one run cannot show replay equality.
-fix: “See why Cy declined the review, then replay the decision” — pin the correctly timed event and align original and replay.
+ranked: 2026-12-18
+why: The live trace and fingerprint 7b3fb98d confirm 10/10 decisions matched, not the 16 narrated. The inspector and controls compete with the result.
+fix: Show one choice and its reason, then spotlight the match and read the count from the run. Title: Replay the same seed and match all 10 decisions.
 
-### Briefings share what everyone is changing, and cost the focus time they take {#dev-meetings}
+### Twice-daily briefings cost 35 more person-hours for the same eight merges {#dev-meetings}
 
 #### Notes
 
@@ -2692,64 +2750,75 @@ illustrative
 
 #### Summary
 
-When a town's playbook simulation has meetings, the Playbooks district gets a Meeting room: residents walk there in the first quarter of each briefing, stand at the table, and walk back in the last quarter, so the walks never delay work. The room's details and board.room() show the schedule, the current session and who is present. The same seed with a different meetings list shows the trade-off: briefings share pull request footprints that residents use to reroute their plans, but they take person-hours and break flow, and long twice-daily briefings merge fewer pull requests.
+A synthetic town with the default meeting schedule gets a Meeting room in its Playbooks district. On a paused clock, all six residents stand at its table during the 10:00 briefing, and the model counts the whole briefing, walks included, as meeting time. Replaying the same seed and twenty issues from Monday 09:00 to Friday 17:00 under three schedules, twice-daily 45-minute briefings spent 45 person-hours against the default's 10, and both merged eight pull requests; with no briefings, seven merged. It is one seed and one simulated week, not a general result.
 
 #### Keywords
 
-meetings, briefing, Meeting room, meeting:room, RepoTown.MEETING_ROOM, board.room(), schedule, Now, Briefing until, Attending, At the table, walk to the room, walk back, first quarter, last quarter, game.simulation.meetings, start, minutes, teams, default 10:00 20 minutes, paused clock, cityTime, advanceTime, meetingSeconds, flowSeconds, flowBreaks, rerouted, collisions, merges, reports, footprints, regions, alternatives, same seed, throughput, playbooks
+meetings, briefing, Meeting room, meeting:room, board.room(), game.simulation.meetings, default 10:00 20 minutes, twice daily, person-hours, meetingSeconds, merges, flowBreaks, rerouted, collisions, footprints, same seed, paused clock, cityTime, synthetic week, dot plot
 
 #### Captions
 
-- It's Monday, nine o'clock, and the clock is paused. Six residents hold the Code, Review and Repair playbooks. Next to the tables there's a new lot: the Meeting room.
-- It's only there because this town has meetings. The default is one twenty-minute briefing at ten. Advance to the briefing, and everyone heads over; the room's sign switches from a calendar to a discussion.
-- And during it?
-- All six stand at the table. The room's details list the schedule, briefing until 10:20, and who's attending. In the last quarter they walk back, so the walk never eats into work time.
-- So what do they get out of it?
-- Reports about what everyone's pull requests touch. In the week-long run, four plans were rerouted around reported changes; with no meetings, none were.
-- And the cost?
-- Switch to two forty-five-minute briefings a day. Same seed, same issues: forty-five person-hours in briefings, nearly twice the flow breaks, and ten merges instead of thirteen. Every number here is simulated.
+- Monday, nine o'clock, clock paused. Six residents share Code, Review and Repair. What's that new lot beside the playbook tables?
+- The Meeting room. It's there because this town has briefings, by default twenty minutes at ten. Step forward and all six stand at its table.
+- What does the simulation charge for that?
+- The whole briefing, walks included: six people times twenty minutes, two person-hours a day. Over one synthetic week, ten.
+- And if we meet twice a day, forty-five minutes each?
+- Same seed, same twenty issues: forty-five person-hours. That's thirty-five more than the default, and both schedules merged the same eight pull requests.
+- So briefings are pure cost?
+- Not proven. They share what each pull request touches; with none, seven merged. One seed can't settle it. Next, build the playbook that decides who takes the work.
+
+#### Steps
+
+- Advance the paused clock to the first briefing (Mon 10:09): all six residents stand at the Meeting room table, briefing until 10:20.
+- Briefing person-hours over the week: None 0, Default 10, Twice daily 45.
+- Pull requests merged: None 7, Default 8, Twice daily 8 — 35 more person-hours for the same eight merges.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/meetings, seed dev-meetings, paused clock (cityTime) starting Monday 09:00. Six residents (Ada, Bo, Cy, Dee, Eli, Fay; one team, ui 80 and api 80) hold town.code, town.review and town.repair. Twenty open issues alternate ui and api and touch a form or sidebar region, with the other region as an equal-size alternative. requiredReviewers 1. All values are simulated."},
-  {"type":"table","caption":"Stepping through the first default briefing (live town)","columns":["Step","Clock","Room details: Now","Residents"],"rows":[
+  {"type":"text","text":"SYNTHETIC. Town demo/meetings, seed dev-meetings, paused clock (cityTime) from Monday 09:00. Six residents (Ada, Bo, Cy, Dee, Eli, Fay; one team, ui 80 and api 80) hold town.code, town.review and town.repair. Twenty open issues alternate ui and api and touch a form or sidebar region, with the other region as an equal-size alternative. requiredReviewers 1."},
+  {"type":"table","caption":"The first default briefing in the live town","columns":["Step","Clock","Room: Now","Residents"],"rows":[
     ["Start","Mon 09:00","Free","all six elsewhere"],
-    ["Advance to the briefing","Mon 10:02","Briefing until Mon 10:20","all six walking to the room"],
-    ["During","Mon 10:09","Briefing until Mon 10:20","all six at the table"],
-    ["Walking back","Mon 10:16","Briefing until Mon 10:20","four walking back; two interrupted mid-trip stay until it ends"],
-    ["After","Mon 10:21","Free","the two resume their trips, the rest are at their lots"]
+    ["Briefing","Mon 10:09","Briefing until Mon 10:20","all six at the table"]
   ]},
-  {"type":"code","text":"board.room() during the briefing → {\"meetings\":[{\"start\":600,\"minutes\":20}],\"now\":36576,\"session\":{\"end\":37200,\"people\":[\"ada\",\"bo\",\"cy\",\"dee\",\"eli\",\"fay\"],\"present\":[\"ada\",\"bo\",\"cy\",\"dee\",\"eli\",\"fay\"]}}"},
+  {"type":"text","text":"Residents walk to the room in the first quarter of a briefing and back in the last quarter. The model counts the whole briefing, walks included, as meeting time: 6 people × 20 minutes = 2.0 person-hours a day. In the animation some residents can still be walking after the briefing ends; that does not change the counted time."},
   {"type":"code","text":"Default: \"game\": { \"simulation\": { } } (meetings omitted, default [{ \"start\": 600, \"minutes\": 20 }])\nTwice daily: \"game\": { \"simulation\": { \"meetings\": [{ \"start\": 600, \"minutes\": 45 }, { \"start\": 900, \"minutes\": 45 }] } }\nNone: \"game\": { \"simulation\": { \"meetings\": [] } }"},
-  {"type":"table","caption":"Same seed and workload, Monday 09:00 to Friday 17:00 (person-hours)","columns":["Schedule","In briefings","In flow","Flow breaks","Rerouted","Merged","Collisions"],"rows":[
-    ["Default (10:00, 20 min)","10.0 h","78.3 h","19","4","13","2"],
-    ["Twice daily (10:00, 15:00, 45 min)","45.0 h","62.8 h","37","2","10","2"],
-    ["None (control)","0.0 h","97.2 h","10","0","13","2"]
-  ]}
+  {"type":"table","caption":"Same seed and workload, Monday 09:00 to Friday 17:00 (person-hours; one synthetic run)","columns":["Schedule","In briefings","In flow","Flow breaks","Rerouted","Merged","Collisions"],"rows":[
+    ["Default (10:00, 20 min)","10.0 h","124.7 h","21","2","8","2"],
+    ["Twice daily (10:00, 15:00, 45 min)","45.0 h","117.9 h","50","2","8","2"],
+    ["None (control)","0.0 h","117.3 h","16","0","7","3"]
+  ]},
+  {"type":"text","text":"Rerouted counts plans changed to avoid footprints reported at a briefing. The slide replays all three weeks in the page and compares them with this recording. Differences of one merge in a single seed are not evidence of an effect."}
 ]
+
+#### Visualization
+
+slide-type: data
+techniques: dot-plot, small-multiples, map
+composition: juxtaposed
+animation: progressive-reveal
+analytical-intent: comparison
+narrative-pattern: contrast
+continuity: Follows replayable decisions with a cost you can count in one room, then hands off to building the playbook that decides who takes the work.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 4a324070703e80ab81b372628216c231ddec4148 2026-12-18
 code: src/engine/playbooks/simulation.js
 code: src/engine/playbooks/attention.js
 code: src/engine/playbooks/settings.js
-code: src/engine/playbooks/table.js
 code: src/engine/world.js
-code: src/engine/catalog.js
 docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 1, memorability 2
-fingerprint: 3844002b53d8
+total: 84.8
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 3
+fingerprint: 818c7ad5ee3b
 rubric: 1
-ranked: 2026-12-15
-why: Room state and JSON bury the trade-off; four narrated reroutes do not match either table row.
-fix: “In this run, briefings reroute work but leave less time in flow” — compare aligned bars against the no-meeting control.
+ranked: 2026-12-18
+why: The empty-to-full table makes person-hours tangible and the aligned plots make the eight-merge tie easy to see, but the headline gives away the payoff and the chart omits the matched workload.
+fix: Reveal the finding on the Merges step and label the plots with the matched workload: same seed, six residents, 20 issues.
 
 ### Build a playbook from typed tiles and preview who takes the work {#dev-editing}
 
@@ -2805,13 +2874,13 @@ docs: skills/repotown/references/playbook-tiles.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 888f731b8ca9
 rubric: 1
-ranked: 2026-12-15
-why: The title promises assignment, but the preview shows matching PRs; controls and the Locked variant obscure the trial.
-fix: “Preview which failing PRs qualify before anyone starts work” — hold 2/5 fixed and annotate the moving threshold line.
+ranked: 2026-12-18
+why: The live Rules editor shows two matching PRs at 25% without saving or assigning work. The eight-item checklist buries the preview of what qualifies.
+fix: Show the 25% to 40% threshold edit and highlight the preview dropping from two matches to zero. Title: Preview which failing PRs qualify before assigning the rule.
 
 ### Modeling developer communities {#band-communities}
 
@@ -2830,13 +2899,13 @@ Modeling developer communities, RepoTown, chapter
 
 #### Rank
 
-total: 42.1
-scores: thesis 0, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 70.2
+scores: thesis 1, arc 2, focus 2, encoding 3, evidence -, voice 3, memorability 2
 fingerprint: fffe28ee3ad3
 rubric: 1
-ranked: 2026-12-15
-why: A topic title and ten equal cards obscure the first stop.
-fix: “Run a town, then change one rule” — feature one playable town and group research as optional.
+ranked: 2026-12-18
+why: The title names a topic rather than promising an experience, and several preview cards clip their titles.
+fix: Use short card labels in a section map with one highlighted first stop. Title: Run a town, then change one rule.
 
 ### Give 64 residents their own playbooks and watch community-level patterns emerge {#com-population}
 
@@ -2887,13 +2956,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 72.7
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 5d1b337761e6
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows the roster and clock controls but no sampled shift from coding to reviewing.
-fix: “Run one day and watch coding give way to review” — annotate the first crossover on a time series.
+ranked: 2026-12-18
+why: Six roles, two charts and timing diagnostics compete with the first click; the stage is still loading in the sample.
+fix: Foreground Run 1 week and annotate the coding-to-review crossover. Title: Run a week and watch coding give way to review.
 
 ### Split 250 developers across 20 repositories {#com-recipes}
 
@@ -2940,13 +3009,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 63.6
-scores: thesis 1, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 3
+total: 83.3
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 79e0193dff66
 rubric: 1
-ranked: 2026-12-15
-why: The heading describes the largest recipe while the settled frame shows the two-repo Review rush.
-fix: “Explore 20 repos one island at a time” → “Try 10 PRs with just three reviewers per repo” — label the active recipe and use state-specific titles.
+ranked: 2026-12-18
+why: The authored 3/3 step contrasts a new profile after browsing repositories, but the 250-developer headline persists into the separate Review rush profile.
+fix: Use a focus-and-context map with a profile-specific title and callout for the first review claim. Title: Pick an island and watch its repository come to life.
 
 ### Turn a community question into a seeded, repeatable experiment {#com-experiment}
 
@@ -2999,13 +3068,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 53
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 1
+total: 63.6
+scores: thesis 2, arc 1, focus 1, encoding 2, evidence 3, voice 3, memorability 2
 fingerprint: 26ed1a71d0cb
 rubric: 1
-ranked: 2026-12-15
-why: The question about two approvals gets buried under controls and JSON.
-fix: “Make two approvals your first experiment” — progressively reveal Required reviews → Apply → Run.
+ranked: 2026-12-18
+why: Sliders, field names, JSON and four plots appear at once rather than guiding the first experiment.
+fix: Reveal Required reviews, Apply and Run first. Title: Change the approval rule and run your own town.
 
 ### Change one parameter, keep the seed, and compare two communities side by side {#com-ab}
 
@@ -3053,15 +3122,15 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 1, voice 3, memorability 2
+total: 92.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
 fingerprint: e8a26bc58c9c
 rubric: 1
-ranked: 2026-12-15
-why: The selected treatment disagrees with the A/B labels and baseline before the run.
-fix: “Run twin towns, then see if the gap repeats” — directly label matched panes and keep titles in sync with the selector.
+ranked: 2026-12-18
+why: One changed input, synchronized runs and paired seeds make the comparison interpretable.
+fix: Foreground the merged-PR gap in annotated small multiples before showing secondary outcomes. Title: Replay the same town with one extra approval.
 
-### Every draw is seeded and inspectable; arrivals and calibration are still open {#com-stats}
+### One seed, many review times {#com-stats}
 
 #### Notes
 
@@ -3069,76 +3138,60 @@ illustrative
 
 #### Summary
 
-A two-column inventory of RepoTown's statistical models: nine implemented models, each with its distribution or formula and file evidence (seeded mulberry32 RNG with keyed playbook draws, discrete delay and work distributions, CI flakes, defect injection and detection, normal floor health, log-normal AI Credit costs, the 1 − (1 − p)^k overlap-conflict law, deterministic argmax task choice with seeded preference noise, and productivity through skills, proficiency and flow), next to research directions tagged as a product gap (no work-arrival process) or proposed (calibration, WIP and queue distributions, population-level variation, sensitivity sweeps). A real synthetic town with 36 residents runs on a paused clock and records the on-shift hours from claim to completion of every review and code job, drawn as two histograms with the model's work values marked; seeds 1 to 3 rerun it with different draws. The histograms are simulated output of the model, not empirical data.
+The same seed replays the same town, not the same duration for every review. Three markers show the review model's possible starting work estimates (2, 3 or 7 hours). The next step reveals the synthetic Seed 1 histogram after five working days: 104 reviews finished, with a median of 5.2 on-shift hours. Several took much longer. Replay Seed 1 or try another seed in the playable town. The chart measures claim to finish, not time waiting for a reviewer, and leaves out unfinished reviews.
 
 #### Keywords
 
-statistical model, stochastic simulation, seeded RNG, mulberry32, keyed draws, reproducibility, replay, discrete distribution, weighted choice, start delay, work hours, effort, PR size multiplier, CI flake, geometric retries, defect injection, test reach, assertion, reviewer detection, floor health, normal distribution, log-normal, AI Credits cost, adoption lag, overlap conflict, collision probability, conflictPercent, task selection, argmax, utility score, preference offset, skills, proficiency, flow, work arrivals, Poisson arrivals, calibration, WIP, queue length, population variation, sensitivity analysis, histogram, censoring, simulated
+seeded replay, pull request review, assumed work, start delay, pace, on-shift hours, histogram, right censoring, synthetic simulation
 
 #### Captions
 
-- When residents take hours to finish a review, is that hard-coded or random?
-- Random, but reproducible. Every draw comes from a seeded generator, keyed to the decision it belongs to, so the same seed replays the same town exactly.
-- What are they actually drawing from?
-- Small weighted distributions mostly. A review takes two, three or seven hours, coding three, six or eighteen, with fifty, thirty-five, fifteen weights. Costs are log-normal, floor health is normal, conflicts follow one minus one minus p to the k.
-- And the histogram on the right?
-- That's a real town run: thirty-six residents, a paused clock, and every finished job's on-shift hours. It's what the model produces, not data about real developers.
-- What's missing?
-- New work never arrives on its own, and only the AI Credits model is fitted to real GitHub runs. Calibration, queue distributions and sensitivity sweeps are research directions.
+- If we replay the same town, does every review take the same amount of time?
+- The seed repeats the draws, but different reviews can draw different work estimates. Those three triangles mark the starting estimates, not the finish times.
+- Let's reveal five days. Why are there bars so far to the right of the triangles?
+- Reviews can pause or start late, and residents don't all work at the same pace. Those bars show time on the clock after a resident claims a review.
+- So where do the reviews that haven't finished go?
+- They stay out of this chart. That's different from counting the queue. Next, let's see what happens when work arrives faster than reviewers can finish it.
+
+#### Steps
+
+- Reveal the recorded Seed 1 histogram: 104 reviews finished in five working days; the median time from claim to finish was 5.2 on-shift hours.
 
 #### Reading
 
-
 [
-  {"type":"table","caption":"Implemented stochastic models (tags: implemented, simulated)","columns":["Model","Distribution or formula","Evidence"],"rows":[
-    ["Seeded RNG","mulberry32 seeded by hash(seed); separate world, aic, quality and actions streams; playbook draws are keyed draw(n, key) with rejection sampling, no shared stream","src/engine/util.js, src/engine/playbooks/manifest.js, src/engine/world.js"],
-    ["Start delay and work","Human code work {3, 6, 18} h, review {2, 3, 7} h with weights 50/35/15, times PR size multiplier 1/2/4; start delay {0, 2, 8} h 50/35/15; agent work {30, 60, 120} min 25/50/25; frozen at acceptance","src/engine/playbooks/manifest.js, src/engine/playbooks/attention.js"],
-    ["CI and flakes","buildMinutes 4; each attempt flakes with flakePercent 25, so attempts are Geometric(0.75)","src/engine/playbooks/attention.js, src/engine/playbooks/settings.js"],
-    ["Defects","Q = competency + {-12, 0, +12} (20/60/20); per behavior P(fault) = (100 - Q)/200; test detection reach x assertion; review detection competency x factor","src/engine/playbooks/quality.js"],
-    ["Floor health","Normal(mean, spread) clamped 5-100; e.g. copilot N(78, 12), claude N(80, 10), mona N(86, 8)","src/engine/quality.js"],
-    ["AI Credits cost and adoption","cost = exp(ln median + sigma Z), sigma 0.6 (events) to 1.2 (schedule); 14% failures at 0.36x; cap 250; fitted to 219 gh-aw runs. Adoption Bernoulli (PR 79%) with log-normal lag (median 2 h)","src/engine/economy.js"],
-    ["Overlap conflicts","P = 1 - (1 - p)^k with p = conflictPercent/100 = 0.30 and k shared regions; rework {4, 8, 16} h 50/35/15","src/engine/playbooks/simulation.js"],
-    ["Task choice","Deterministic argmax of exact score ratio; only noise is a seeded preference offset {-3, 0, +3} 20/60/20; ties: older work, seat, rule","src/engine/playbooks/board.js"],
-    ["Productivity","skills 0-100 per domain (omitted map: 60 + U{0..35}); flow entry chance focusPercent 45 +/-15 every 30 uninterrupted minutes, 1.5x progress; proficiency sets steering minutes and clarification chance","src/engine/playbooks/settings.js, src/engine/playbooks/attention.js"]
-  ]},
-  {"type":"table","caption":"Research directions","columns":["Direction","Status","Current state"],"rows":[
-    ["Work arrivals","gap","No arrival process; the backlog is fixed when the town loads"],
-    ["Calibration","proposed","Only AI Credits and adoption are fitted to GitHub data; playbook durations are synthetic assumptions"],
-    ["WIP and queue distributions","proposed","Counters and snapshots only; no distribution outputs"],
-    ["Population-level variation","proposed","Developer profiles are set per resident; none sampled from a population"],
-    ["Sensitivity analysis","proposed","Docs show a 16-seed paired study; no parameter sweep in town"]
-  ]},
-  {"type":"text","text":"Demo town demo/stats-lab: 36 residents (22 with town.review, 14 with town.code and town.repair), skills in ui and api 60-95, mixed proficiency, 120 open size-40 pull requests by copilot with green checks, 60 open issues, weeklyCoins 3000, no meetings, paused clock (cityTime). Run advances it in two-hour steps on shift. Each claimed job is matched to its completion and measured in on-shift hours (09:00-17:00, Monday-Friday)."},
-  {"type":"table","caption":"Example simulated output, seed 1, five working days (values vary by seed)","columns":["Job","Completed","Median on-shift hours","p90 on-shift hours"],"rows":[["Review","125","5.0","10.5"],["Code","60","5.8","13.9"]]},
-  {"type":"text","text":"Chart: two histograms stacked, Review jobs (solid light bars) and Code jobs (hatched bars), 1-hour bins from 0 to 24+, each titled with n, median and p90 and a y maximum label; triangles under the x axis mark the model's work values (2, 3, 7 h and 3, 6, 18 h). 28 jobs were still open at the end of the example run and are excluded."}
+  {"type":"text","text":"SYNTHETIC recorded run, Seed 1, five simulated working days. The histogram counts 104 completed reviews in hourly bins. The largest bins are 3 to under 4 hours (27 reviews) and 4 to under 5 hours (25); the median is 5.2 hours. The last occupied bin in this run is 20 to under 21 hours. These are outputs of the RepoTown model, not measurements of developers."},
+  {"type":"text","text":"Triangles at 2, 3 and 7 hours show the default review work draw, not elapsed time. The weights are 50%, 35% and 15%. The model also draws a start delay (0, 2 or 8 hours) and adjusts effort and pace. Seeded draws match on replay when the setup and inputs match; changing seeds can change both the draws and the fixture's developer profiles."},
+  {"type":"text","text":"Replay the example by selecting Seed 1 and running five working days without intervening in the town. The fixed starting backlog is 120 pull requests and 60 issues for 36 residents, including 22 assigned to review. A review counts only if it finishes by the cutoff. The measure runs from claim to completion during 09:00–17:00, Monday through Friday; it excludes time before claim and does not describe reviews still open at the cutoff."}
 ]
+
+#### Visualization
+
+slide-type: data
+techniques: histogram, map
+composition: juxtaposed
+animation: progressive-reveal
+analytical-intent: distribution
+narrative-pattern: contrast, reveal
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/util.js
-code: src/engine/world.js
-code: src/engine/economy.js
-code: src/engine/quality.js
-code: src/engine/actions.js
+verified: 762e627ca91c17618ba70111e83d8cd0cd6be6dd 2026-12-18
+code: public/cracktro/deck/com-stats.js
 code: src/engine/playbooks/manifest.js
 code: src/engine/playbooks/attention.js
-code: src/engine/playbooks/board.js
-code: src/engine/playbooks/quality.js
-code: src/engine/playbooks/settings.js
 code: src/engine/playbooks/simulation.js
 docs: skills/repotown/references/playbooks.md
-docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
-fingerprint: 5cdf3cd03936
+total: 83.3
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: 2b6498e26873
 rubric: 1
-ranked: 2026-12-15
-why: Model and research inventories compete with the comparison between assumed work and simulated completion.
-fix: “Replay a seed, then compare how long reviews take” — annotate matched duration histograms.
+ranked: 2026-12-18
+why: The synthetic histogram makes the long tail memorable against three starting estimates. Captions bridge to queue bottlenecks. Seed is unexplained on-slide, and the unloaded town competes for attention.
+fix: Use progressive reveal: explain the seed controls as replay choices. Title: In one town replay, some reviews outlast every starting estimate.
 
 ### Too few reviewers and the review queue grows {#com-bottleneck}
 
@@ -3190,13 +3243,13 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 78.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 9682dc80bf7d
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows setup rather than trajectory and clips the wait-estimate caveat.
-fix: “Move coders to review and watch whether the queue drains” — annotate Wednesday on an aligned time series and keep the caveat visible.
+ranked: 2026-12-18
+why: The reassignment gives the queue a turning point, and opened versus merged explains backlog growth.
+fix: Annotate Wednesday's reassignment and the first day merges exceed openings. Title: Move coders to review and watch whether the queue drains.
 
 ### Broaden skills to share the workload {#com-specialization}
 
@@ -3240,13 +3293,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 3, voice 3, memorability 2
+total: 77.3
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 3
 fingerprint: 8fb42b8f3a13
 rubric: 1
-ranked: 2026-12-15
-why: Twenty-four equal rows bury the database cohort and clip its last row.
-fix: “Let the database crew pick up API work” — compare aligned bars by specialty before exposing individual rows.
+ranked: 2026-12-18
+why: The 24-row table hides the group of specialists with nothing eligible to pick up.
+fix: Accentuate the database group in aligned dot plots by specialty. Title: Open API work to the database crew.
 
 ### Payroll limits which jobs residents can start {#com-budget}
 
@@ -3293,13 +3346,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 78e6d86a991a
 rubric: 1
-ranked: 2026-12-15
-why: The ledger shows placeholders rather than coin movement.
-fix: “Run out of coins and still ship a PR” — trace one job’s coins from Free to Held to Paid.
+ranked: 2026-12-18
+why: The reader has to reconstruct how an empty payroll can stop new claims without interrupting reserved work.
+fix: Follow one payment from free to held to paid in a transaction timeline. Title: Run out of coins without stopping work already claimed.
 
 ### Let two residents compete for one review seat {#com-formal}
 
@@ -3344,13 +3397,13 @@ config: spec/CityReview.cfg
 
 #### Rank
 
-total: 72.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+total: 89.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 4a055bcff0fd
 rubric: 1
-ranked: 2026-12-15
-why: No payroll is selected while the subtitle describes a funded setup; neither outcome appears.
-fix: “Give two reviewers enough coins, but only one seat” — progressively reveal the funded state transitions, then label the unfunded replay.
+ranked: 2026-12-18
+why: The single seat and unfunded replay make both safety and progress tangible; terms arrive too early.
+fix: Progressively reveal Ada claiming, Bo blocked and neither funded. Title: Two reviewers can race, but only one gets the seat.
 
 ### Test whether merge conflicts slow delivery {#com-study}
 
@@ -3395,13 +3448,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 74.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 78.8
+scores: thesis 2, arc 2, focus 3, encoding 2, evidence 3, voice 3, memorability 2
 fingerprint: 47c2ebfa432b
 rubric: 1
-ranked: 2026-12-15
-why: The capture does not show a per-seed result.
-fix: “Replay the same PRs with merge conflicts turned on” — show paired dots on a shared merge axis and label open PRs at cutoff.
+ranked: 2026-12-18
+why: The paired method is clear, but the distinctive unfinished-PR insight stays in prose.
+fix: Show merges as paired dots and unfinished work with an open marker. Title: Replay the same PRs with conflicts turned on.
 
 ### Programming automation {#band-automation}
 
@@ -3420,15 +3473,15 @@ Programming automation, RepoTown, chapter
 
 #### Rank
 
-total: 42.1
-scores: thesis 0, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 66.7
+scores: thesis 1, arc 2, focus 2, encoding 3, evidence -, voice 2, memorability 2
 fingerprint: 58bb950e2872
 rubric: 1
-ranked: 2026-12-15
-why: The heading labels the topic; the static chapter map lacks a starting move.
-fix: “Build a factory and follow its first delivery” — progressively spotlight Craft → Run → Deliver, then reveal the full chapter index.
+ranked: 2026-12-18
+why: The chapter map orients but does not tell newcomers that a factory is a workflow they can run.
+fix: Spotlight the first playable PR card and mute the rest of the roadmap. Title: Run two workflows on one pull request.
 
-### Compare two factories on the same pull request {#auto-factory}
+### The check starts green; Copilot adds one comment, not an approval {#auto-factory}
 
 #### Notes
 
@@ -3436,42 +3489,74 @@ illustrative
 
 #### Summary
 
-Players can inspect how GitHub Actions follows a job sequence while an agentic workflow pairs a prompt with tools and allowed outputs.
+Synthetic pull request #18 already has a green Shortcut checks run, set when the town loads. Pressing Run dispatches the Keyboard review agentic workflow once: Copilot with a shortcut-conflict prompt; add-comment is its only write to the pull request, and repo-memory notes go to the memory/shortcuts branch. The run succeeds, a courier carries the comment across the town, and one comment event lands on #18. The check and the review do not change. A passing check and a workflow comment are different outcomes, and neither approves the pull request.
 
 #### Keywords
 
-automation, runner, Ubuntu, Copilot, dependencies, needs, repo memory, safe outputs, keyboard shortcut
+agentic workflow, GitHub Actions, check run, safe outputs, add-comment, workflow dispatch, pull request review, Copilot, keyboard shortcut, paused clock
 
 #### Captions
 
-- The tests passed. Why send this shortcut to another factory?
-- The tests check what we thought to cover. We can also ask Copilot to look for key combinations that clash and suggest a check for the reviewer.
-- Can it change the code?
-- Not with this setup. The only output we gave it is a comment.
+- This pull request's check starts green; the demo set it that way and never runs it. So what is left for a factory to do?
+- Run a different kind of factory. Keyboard review gives Copilot a prompt about clashing shortcuts, and its only write to the pull request is a comment.
+- Its run just went green. Is the comment on the pull request yet?
+- Not yet. It rides a courier and lands a moment later. Follow it across town to the pull request: only the comment count moves; the check stays put.
+- So a green check plus one comment event means it's approved?
+- No. They're different outcomes, and neither approves. The agent could only comment on the pull request because that's all we allowed. So what lets a factory produce a comment but not a review?
+
+#### Steps
+
+- Run dispatches Keyboard review; the agent starts working while the check stays green.
+- The run succeeds; one courier leaves with add-comment for PR #18 and another with a repo-memory note for memory/shortcuts. PR #18 still has no comment.
+- The add-comment courier reaches PR #18 in the town and the Comments row changes to one; the Check row is unchanged.
+- A green check and a Copilot comment still leave the approval empty: an Approval row appears, empty, because the comment couldn't fill it and the check was green before Run.
 
 #### Reading
 
-
 [
-  {"type":"table","caption":"Two simulated factories for pull request #18, a new search shortcut","columns":["Setting","Shortcut checks: GitHub Actions","Keyboard review: agentic workflow"],"rows":[["Input","Pull request code","Pull request and a prompt to check for shortcut conflicts"],["Runner or engine","Ubuntu","Copilot"],["Tools","Node.js and npm","GitHub and repo memory"],["Output","Pass or fail","A permitted pull request comment"],["Settings","Read contents, 10-minute timeout","Read pull requests and contents, 5-minute timeout"],["Dependencies","Test requires Lint to pass","Repo memory uses the memory/shortcuts branch"]]}
+  {"type":"text","text":"SYNTHETIC recorded run, demo/shortcuts, seed shortcuts, paused clock. The Shortcut checks run is green when the town loads; this demo never executes it. Pressing Run dispatches Keyboard review once; replay the slide to recompute every time live."},
+  {"type":"table","caption":"Recorded run · game seconds after Run","columns":["Time","Keyboard review","PR #18 check","PR #18 comments","PR #18 review"],"rows":[
+    ["Before","Idle","Success (set at load)","0","None"],
+    ["0.0","Dispatched, running","Success","0","None"],
+    ["4.5","Succeeded; couriers leave with add-comment for PR #18 and repo-memory for memory/shortcuts","Success","0","None"],
+    ["6.1","Succeeded","Success","1 (event only; no text simulated)","None"]
+  ]},
+  {"type":"text","text":"The engine records the comment as an event on the pull request; it carries no text or verdict and does not approve, request changes or change the check. On GitHub, an agentic workflow's safe-outputs job posts the comment after the agent job finishes; the courier models that handoff. add-comment is its only write to PR #18. At 4.5 the run also sends a separate repo-memory courier toward the memory/shortcuts branch; it is still on its way at 6.1, and its note never touches PR #18."},
+  {"type":"table","caption":"Optional configuration · the two simulated factories","columns":["Setting","Shortcut checks: GitHub Actions","Keyboard review: agentic workflow"],"rows":[
+    ["Trigger","pull_request, workflow_dispatch","pull_request (dispatched by hand here)"],
+    ["Runner or engine","Ubuntu","Copilot"],
+    ["Tools","Node.js and npm","GitHub and repo memory"],
+    ["Output","Pass or fail","add-comment only on the PR; repo-memory notes on its own branch"],
+    ["Permissions","Read contents, 10-minute timeout","Read pull requests and contents, 5-minute timeout"],
+    ["Dependencies","Test needs Lint to pass","Repo memory uses the memory/shortcuts branch"]
+  ]}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: table, map, timeline
+composition: juxtaposed
+animation: progressive-reveal
+continuity: Answer the band's question with a factory you can run, then ask what lets a factory comment but not review, which the crafting table answers next.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-docs: skills/repotown/references/city.md
-code: src/engine/actions.js
+verified: 1bf837fee6cdf18379bf95af820fdf4c9802464c 2026-12-18
 code: src/engine/workflow.js
+code: src/engine/world.js
+code: src/engine/actions.js
+docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 3, memorability 2
-fingerprint: 40633d2fd815
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 1952c8d4d755
 rubric: 1
-ranked: 2026-12-15
-why: Both steps retain the seven-row table; comment-only permission lands in narration rather than visually.
-fix: “Run the tests, then let Copilot flag shortcut conflicts” — reveal pass/fail and then the comment-only output side by side.
+ranked: 2026-12-18
+why: The courier and before-and-after ledger make the delayed comment and unchanged approval memorable, but the two departure callouts converge and exports repeat the takeaway.
+fix: Label the two couriers once they visibly separate and trim the repeated export takeaway.
 
 ### Turn a prompt and a tool into an agentic workflow {#auto-craft}
 
@@ -3512,13 +3597,13 @@ code: src/engine/workflow.js
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: e75d20f22f44
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows instructions and an empty preview rather than the prompt-only change.
-fix: “Change the prompt without swapping the GitHub tool” — compare Markdown previews before and after the edit.
+ranked: 2026-12-18
+why: Static instructions compete with the payoff before the player places a block.
+fix: Reveal instructions when needed and highlight only the changed prompt in a diff. Title: Change the prompt without changing the GitHub tool.
 
 ### Start a check by hand or let the clock do it {#auto-triggers}
 
@@ -3559,13 +3644,13 @@ code: src/engine/economy.js
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 1ab31860434e
 rubric: 1
-ranked: 2026-12-15
-why: Two trigger catalogs compete with the experiment, and zeroed counters do not trace the handoff.
-fix: “Run either check and watch the new issue start Triage” — highlight each chosen path in a converging flow diagram.
+ranked: 2026-12-18
+why: Two event inventories and a counter table obscure the second factory's effect.
+fix: Use a converging flow diagram and reveal manual and scheduled paths in turn. Title: Start a check two ways; watch both reports reach Triage.
 
 ### Follow two couriers from one factory run {#auto-outputs}
 
@@ -3610,9 +3695,9 @@ total: 68.2
 scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: e64d252e9588
 rubric: 1
-ranked: 2026-12-15
-why: Two reference cards compete with the controls for the delivery reveal.
-fix: “Watch the run finish before its couriers deliver” — use an annotated timeline for success, label delivery and PR delivery.
+ranked: 2026-12-18
+why: A green run with no label is a memorable puzzle; the product-gap inventory dilutes the two deliveries.
+fix: Use a timeline showing run success followed by the label and linked PR at separate arrivals. Title: The run finishes before its couriers deliver.
 
 ### Dispatch a crate to start the worker {#auto-chains}
 
@@ -3656,13 +3741,13 @@ code: src/engine/world.js
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 3
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: b76c8f490e2b
 rubric: 1
-ranked: 2026-12-15
-why: The seven-order challenge competes with the first handoff.
-fix: “Dispatch the crate—the arrow won’t start the worker” — use motion as state change before revealing the challenge.
+ranked: 2026-12-18
+why: A connected but idle worker gives the slide a point; the stress test interrupts it.
+fix: Highlight the route when Dispatch is pressed, then reveal the stress test after the first linked PR. Title: A connection routes the crate; Dispatch starts the job.
 
 ### A tighter limit delays work, not just spending {#auto-economics}
 
@@ -3703,13 +3788,13 @@ code: src/engine/economy.js
 
 #### Rank
 
-total: 66.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 2, memorability 2
+total: 72.7
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 1, memorability 3
 fingerprint: 8711cd6370d4
 rubric: 1
-ranked: 2026-12-15
-why: The captured panes show neither the early lead nor the later catch-up.
-fix: “Lower the daily limit and watch fixes arrive later” — use aligned small multiples for queue, spending and value.
+ranked: 2026-12-18
+why: Day 1 shows three of four runs waiting, not half. Day 5 queues clear with 20 versus 30 Value and 29.59 versus 28.80 credits; captions say Value caught up. The synthetic data label says SIMULATED.
+fix: Use aligned small multiples on a shared day axis and sync captions to spending and Value. Title: The lower cap delayed work and saved no credits over five days.
 
 ### Give the factory’s fix a second reviewer {#auto-mixed}
 
@@ -3759,9 +3844,9 @@ total: 78.8
 scores: thesis 2, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: b72973bbd637
 rubric: 1
-ranked: 2026-12-15
-why: Filing, waiting and assigning Sam tell a clear story; the capture stops before the merge.
-fix: “Give Sam the playbook to unlock the merge” — progressively reveal the stalled approval, Sam’s vote and the linked issue closing.
+ranked: 2026-12-18
+why: Waiting is a false lead and assigning Sam demonstrates the rule; the lot disappearing is release, not peak.
+fix: Highlight the second approval after Sam uses the same instructions. Title: Assign Sam: waiting won't earn a second approval.
 
 ### Do two workflow reviews mean fewer weak merges? {#review-quality}
 
@@ -3816,13 +3901,13 @@ code: src/engine/world.js
 
 #### Rank
 
-total: 80.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 87.9
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 3, memorability 2
 fingerprint: 6e2d0f53869a
 rubric: 1
-ranked: 2026-12-16
-why: The live chart reveals a clearly qualified finding at completion; the town views and right-hand readouts still divide attention.
-fix: Use contrast on one shared axis and direct-label the final difference: author repairs after workflow feedback led to six fewer weak merges in this run.
+ranked: 2026-12-18
+why: Matched towns establish the comparison; first dots teach the 85 threshold, later merges build the distributions and 12 versus 5 lands before Restart. The first contrast doesn't establish repair causality, and the chart says ILLUSTRATIVE, not SYNTHETIC.
+fix: Mark the first contrast as one merge per town, then spotlight the final counts under SYNTHETIC · ONE SEED. Title: Town B merges fewer weak PRs when the model assumes one repair attempt.
 
 ### Learning to play {#band-learn}
 
@@ -3841,13 +3926,13 @@ Learning to play, RepoTown, chapter
 
 #### Rank
 
-total: 54.4
-scores: thesis 1, arc 1, focus 3, encoding 2, evidence -, voice 2, memorability 1
+total: 56.1
+scores: thesis 1, arc 2, focus 2, encoding 2, evidence -, voice 2, memorability 1
 fingerprint: ae5885ad1128
 rubric: 1
-ranked: 2026-12-15
-why: The heading names the topic; four equal stops obscure the first playable move.
-fix: “Start with a Copilot handoff, then take the controls in Creative” — spotlight the first playable mission.
+ranked: 2026-12-18
+why: The generic heading and contents list obscure the transition from guided practice to Creative.
+fix: Highlight the path from first merge to Creative on the roadmap. Title: Start with a guided merge, then run your own town.
 
 ### Hand off your first task to Copilot {#learn-first}
 
@@ -3887,13 +3972,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 2
+total: 74.2
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 1, voice 1, memorability 3
 fingerprint: 30a7a0fb7e5b
 rubric: 1
-ranked: 2026-12-15
-why: The visible goal says Draw a paddle, contradicting the poem-generator mission.
-fix: “Pick a lot and send Copilot a poem-generator brief” — align the embedded mission and highlight the matching lot and assignment.
+ranked: 2026-12-18
+why: The town shows the paddle PR merged and Level 1 complete. Captions promise a poem and say Mona reviews; slide status still waits for the town at completion.
+fix: Reveal the live brief, approval, merge and play status in order. Title: Approve Copilot's paddle PR, then play the merged game.
 
 ### Unlock the next lesson with one merge {#learn-levels}
 
@@ -3933,13 +4018,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 74.2
-scores: thesis 3, arc 1, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 80.3
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
 fingerprint: 92826925488e
 rubric: 1
-ranked: 2026-12-15
-why: The ladder shows the order, but the campaign pane does not show the unlock.
-fix: “Merge the Pages PR to unlock the poetry workflow” — compare the same campaign menu before and after the merge.
+ranked: 2026-12-18
+why: The order is clear but both recorded states show the same roadmap rather than spotlighting the unlock.
+fix: Use a before-and-after view of the campaign menu around the Pages merge. Title: Merge the Pages PR to unlock the poetry workflow.
 
 ### Inspect the workflow after the merge {#learn-advanced}
 
@@ -3985,12 +4070,12 @@ docs: skills/repotown/references/design.md
 #### Rank
 
 total: 72.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+scores: thesis 2, arc 3, focus 2, encoding 2, evidence 2, voice 1, memorability 3
 fingerprint: ccea6e17a055
 rubric: 1
-ranked: 2026-12-15
-why: The capture is still waiting for the merge; it does not show the idle workflow output.
-fix: “Merge the workflow now; run it later to propose new lines” — reveal the workflow file, trigger, and separate PR in sequence.
+ranked: 2026-12-18
+why: Level 3 completes and the inspector shows an idle manually triggered paddle-game workflow. No follow-up PR is shown, and the poetry example doesn't match.
+fix: Compare the merged PR and idle workflow side by side; label Create pull request as configured output, not an observed result. Title: Merge the workflow without running it.
 
 ### Give Kit a job when Poet files an issue {#learn-creative}
 
@@ -4036,13 +4121,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 68.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: b2d8ab331a98
 rubric: 1
-ranked: 2026-12-15
-why: The frame shows idle Kit and no issues or PRs, not the contrast between trials.
-fix: “File an issue with Poet, then see whether Kit picks it up” — compare outcomes with and without Kit’s playbook.
+ranked: 2026-12-18
+why: Setup jargon crowds the payoff: Poet filed one issue, Kit reported Target no longer open and no PR was created. The no-playbook comparison is unverified and gets no credit.
+fix: Show Poet's delivery and Kit's outcome separately, leaving the control pending until observed. Title: File an issue with Poet, then check what Kit does.
 
 ### Meet Clover {#band-clover}
 
@@ -4061,13 +4146,13 @@ Meet Clover, RepoTown, chapter
 
 #### Rank
 
-total: 54.4
-scores: thesis 1, arc 1, focus 3, encoding 2, evidence -, voice 2, memorability 1
+total: 70.2
+scores: thesis 1, arc 3, focus 2, encoding 2, evidence -, voice 3, memorability 2
 fingerprint: 717de8cd95ab
 rubric: 1
-ranked: 2026-12-15
-why: Four equal cards read as a static menu with no standout entry.
-fix: “Open Clover to find your first issue” — use accent-and-mute to spotlight the first playable task.
+ranked: 2026-12-18
+why: Meet Clover introduces a name, not what players can do; the chapter map builds from finding work to deciding what stays.
+fix: Foreground the four Clover stops and mute the global index. Title: Find work with Clover. You decide what changes.
 
 ### Find your way around a new town with Clover {#clover-meet}
 
@@ -4109,13 +4194,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 57.6
-scores: thesis 2, arc 2, focus 2, encoding 1, evidence 2, voice 2, memorability 1
-fingerprint: dc26db8f1cf7
+total: 75.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 35e7b0155ffa
 rubric: 1
-ranked: 2026-12-15
-why: The command cards describe the actions, but the captured console shows no response or discovery.
-fix: “Find open issues without signing in” — use progressive disclosure from the slash menu to the Browse match count.
+ranked: 2026-12-18
+why: The open issue count reads like a third command rather than the payoff.
+fix: Show Play and the slash menu first, then reveal the open issue count. Title: Find open issues without asking a model.
 
 ### Trace a failing check to the fix it delays {#clover-understand}
 
@@ -4159,13 +4244,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 3, memorability 2
-fingerprint: 16aac4804114
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+fingerprint: 78af678de31d
 rubric: 1
-ranked: 2026-12-15
-why: The failed check’s link to double-booking must be discovered through play or narration.
-fix: “Follow a red check to the double-booked seat” — use a three-node causal chain from check to PR to customer issue.
+ranked: 2026-12-18
+why: Following the failed check to the linked issue shows why the double-booking bug persists.
+fix: Carry one highlight from the failed check to its linked issue. Title: A failed check holds up the double-booking fix.
 
 ### Trace a blocked pull request to a missing briefing {#clover-webmcp}
 
@@ -4208,13 +4293,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: d30866d6e166
 rubric: 1
-ranked: 2026-12-15
-why: The captured team toggle shows neither Bea’s to-do result nor why the blocked count stays at one.
-fix: “Switch teams to see what unlocks Bea’s review” — use small multiples for Bea’s to-do and the blocked count.
+ranked: 2026-12-18
+why: The team toggle shows the briefing rejection become a review offer while the blocked count stays one. The small HUD and inspector bury the contrast. Verified page diagnostics, not WebMCP.
+fix: Align Bea's review status and the blocked count for both team settings. Title: Bea can take the review before the PR is unblocked.
 
 ### Clover can propose a search. You decide what stays. {#clover-sdk}
 
@@ -4258,15 +4343,15 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 3, memorability 2
-fingerprint: 7c5ae4850ecd
+total: 71.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 2106b306fae9
 rubric: 1
-ranked: 2026-12-15
-why: Disabled controls hide the payoff; live-mode commands and raw JSON compete with it.
-fix: “Preview a review inbox before you keep it” — reveal the matching PR first, then approve or undo; leave JSON optional.
+ranked: 2026-12-18
+why: The SDK inventory and full JSON bury the decision despite clear narration about the hand-written demo.
+fix: Lead with the puzzle and preview result; disclose JSON separately, then show Approve and Undo. Title: Preview a proposed search before you keep it.
 
-### Play GitHub {#finale}
+### Pick Ada’s next task. See which PR waits. {#finale}
 
 #### Notes
 
@@ -4274,7 +4359,7 @@ illustrative
 
 #### Summary
 
-Switch one developer’s playbook in the same seeded town to see which pull request gets attention and which waits.
+Replay one synthetic morning with two assignments for Ada. Investigating #101 leaves its checks failing and #102 awaiting review. Reviewing #102 lets Developers merge it, while #101 still needs a fix.
 
 #### Keywords
 
@@ -4282,31 +4367,40 @@ finale, replay, triage, investigation, failing checks, review, simulation, Clove
 
 #### Captions
 
-- The timetable is broken, but the platform update is ready. Where would you send our only developer?
-- I’d investigate the timetable first. That still leaves someone waiting for a review.
-- What if we tried the other way around?
-- We can replay the same morning with a different rule. That gives us a question to ask real teams, not an answer about them.
+- Two pull requests are open. Ada can chase down the broken timetable or review the platform update. Where would you send her?
+- Chase down the timetable and you’ll learn what failed, but you haven’t fixed it. The platform update is still waiting for a review.
+- Let’s put Ada on the platform update and start the same morning over. What gets through this time?
+- Ada approves the update, then the town’s Developers merge it. The timetable still needs a fix. That’s a trade-off in this town, not a prescription for yours.
 
 #### Reading
 
 [
-  {"type":"text","text":"Ada has two open pull requests to choose from. Investigate sends her to the failing timetable checks on #101. It reports the failure without fixing it. Review sends her to the platform update on #102, whose checks passed. Switching playbooks restarts the same synthetic town."},
-  {"type":"text","text":"The simulation is not empirical evidence about real teams. Live Clover chat requires the Copilot SDK."}
+  {"type":"text","text":"In the synthetic Night Train town, both pull requests start open and awaiting review: #101, Fix the midnight timetable, has failing checks; #102, Show accessible platforms, has passing checks. Each choice restarts the same morning with one assignment for Ada."},
+  {"type":"text","text":"Investigate #101: Ada investigates without fixing the checks. #101 stays open with its checks failing, and #102 is still waiting for review."},
+  {"type":"text","text":"Review #102: Ada approves the platform update. The town’s Developers then merge it. #101 stays open with its checks failing, waiting for a fix. Approval did not itself merge the PR."},
+  {"type":"text","text":"Take another turn from the Play GitHub band. The simulation is not empirical evidence about real teams. Live Clover chat requires the Copilot SDK."}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: custom:paired-status-cards, table
+composition: panels
+animation: progressive-reveal
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 3c9c0557931a03d21b2a66cf32c631bc953e52d0 2026-12-18
 docs: skills/repotown/references/playbooks.md
 docs: skills/repotown/references/city.md
-code: public/play.js
+code: src/engine/playbooks/simulation.js
 
 #### Rank
 
-total: 60.6
-scores: thesis 2, arc 2, focus 1, encoding 1, evidence 3, voice 2, memorability 2
-fingerprint: 5821c9234cd6
+total: 86.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 98f5730db55e
 rubric: 1
-ranked: 2026-12-15
-why: Nine onward links compete with Play, and the final frame shows a playbook selection but no comparison outcome.
-fix: Use small multiples: “Replay Ada’s morning to see which PR waits.” Lead with Play, compare same-seed outcomes in aligned rows, and reveal onward links last.
+ranked: 2026-12-18
+why: The paired replays clearly show a familiar tradeoff. The title invites rather than concludes; repeated outcome text and competing controls still divide attention.
+fix: Use prediction-and-reveal: keep the invitation first, narrate the recap, then reveal “Reviewing #102 clears its path to merge; #101 still needs a fix.”
