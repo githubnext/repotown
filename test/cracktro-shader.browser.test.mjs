@@ -15,6 +15,7 @@ cityTest("slide shaders draw a capturable frame and leave the fallback in place"
       uniform float u_time;
       uniform vec2 u_tint;
       void main() {
+        if (u_time > 0.75) discard;
         gl_FragColor = vec4(u_tint.x, u_time, u_resolution.x / 1024.0, u_tint.y);
       }
     `;
@@ -34,6 +35,10 @@ cityTest("slide shaders draw a capturable frame and leave the fallback in place"
       const color = [...snapshot.getImageData(0, 0, 1, 1).data];
       bitmap.close();
       const size = [canvas.width, canvas.height];
+      layer.draw(1);
+      snapshot.clearRect(0, 0, 1, 1);
+      snapshot.drawImage(canvas, 0, 0);
+      const cleared = [...snapshot.getImageData(0, 0, 1, 1).data];
       layer.dispose();
 
       w.fetch = async () => new Response("not a shader");
@@ -46,7 +51,7 @@ cityTest("slide shaders draw a capturable frame and leave the fallback in place"
         return type === "webgl" ? null : getContext.call(this, type, options);
       };
       return {
-        color, size, compileError,
+        color, cleared, size, compileError,
         unavailable: await loadShaderLayer(host, shaderUrl) === null,
         children: [...host.children].map(element => element.textContent),
       };
@@ -58,6 +63,7 @@ cityTest("slide shaders draw a capturable frame and leave the fallback in place"
     }
   });
   assert.deepEqual(result.color, [64, 128, 255, 255]);
+  assert.deepEqual(result.cleared, [0, 0, 0, 0]);
   assert.deepEqual(result.size, [1024, 64]);
   assert.match(result.compileError, /Slide shader \/cracktro\/test\.frag/);
   assert.equal(result.unavailable, true);

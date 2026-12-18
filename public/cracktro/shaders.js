@@ -84,9 +84,10 @@ export async function loadShaderLayer(host, source, { signal } = {}) {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
       gl.viewport(0, 0, w, h);
+      for (const [name, value] of Object.entries(uniforms)) uniform(name, value);
       uniform("u_resolution", [w, h]);
       uniform("u_time", time);
-      for (const [name, value] of Object.entries(uniforms)) uniform(name, value);
+      gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose,
