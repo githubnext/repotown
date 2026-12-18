@@ -39,6 +39,7 @@ they don't install changes or start playback.
 | --- | --- |
 | `/scene-design Follow a PR from developer to reviewer and PM` | Plan a sequence with reusable roles and timing. |
 | `/scene-layout Keep the PR and reviewer visible even when close` | Choose fixed or automatic splits, pane layouts and transitions. |
+| `/scene-graphics Introduce both reviewers with a byline in each pane` | Author [broadcast graphics](contributes.md#broadcast-graphics), customize templates and check the compiler's reading budget. |
 | `/scene-repair My middle shot only shows one person` | Diagnose the selected Planetarium or a supplied scene and suggest a correction. |
 
 ## Copilot SDK commands

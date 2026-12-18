@@ -5,9 +5,9 @@ import { validateDashboards } from "./dashboard-validation.mjs";
 const pickers = hud.contributes.filter(c => c.point === "picker.views");
 const picks = new Set(pickers.map(c => `pick.${c.id}`));
 
-/** Validates a proposed Planetarium contributes array and returns picker name warnings. */
+/** Validate without installing, keeping executable scene bindings out of MCP results. */
 export async function validateProposal(contributes) {
-  const { manifest, dashboards, metrics } = validate({ version: 1, id: "clover.planetarium", contributes }, picks);
+  const { manifest, dashboards, metrics, cutScenes } = validate({ version: 1, id: "clover.planetarium", contributes }, picks);
   await validateDashboards(manifest.id, dashboards, metrics);
   const warnings = [];
   const names = new Map();
@@ -24,7 +24,18 @@ export async function validateProposal(contributes) {
   for (const [index, entry] of manifest.contributes.entries()) {
     if (entry.point === "picker.views") register(entry.id, entry.view, `extension.contributes[${index}].view`);
   }
-  return warnings;
+  if (!cutScenes.length) return { warnings };
+  const timing = cutScenes.map(({ id, analysis }) => ({
+    id,
+    analysis: analysis.map(({ at, authoredAt, graphics }, shot) => ({
+      at, authoredAt,
+      graphics: graphics.map(({ required, available, warnings: issues }, index) => {
+        for (const issue of issues) warnings.push(`${id}.scenes[${shot}].graphics[${index}]: ${issue}`);
+        return { required, available, warnings: issues };
+      }),
+    })),
+  }));
+  return { warnings, cutScenes: timing };
 }
 
 export const contributesSchema = {
@@ -38,18 +49,17 @@ export const contributesSchema = {
 export function validateExtensionTool(name) {
   return {
     name, title: "Validate a RepoTown extension",
-    description: "Check a complete Planetarium contributes array against RepoTown's extension schema, dashboard SQL and picker names. Returns {valid, error, warnings}. Nothing is proposed or installed.",
+    description: "Check a complete Planetarium contributes array against RepoTown's extension schema, dashboard SQL and picker names. Returns {valid, error, warnings} and cutScenes[].analysis with resolved shot times and graphic reading budgets when present. Nothing is proposed or installed.",
     inputSchema: contributesSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
   };
 }
 
-/** @returns {Promise<{valid: boolean, error?: string, warnings: string[]}>} */
 export async function checkExtension(contributes) {
   if (!Array.isArray(contributes) || !contributes.length)
     return { valid: false, error: "Expected a non-empty contributes array.", warnings: [] };
   try {
-    return { valid: true, warnings: await validateProposal(contributes) };
+    return { valid: true, ...await validateProposal(contributes) };
   } catch (error) {
     return { valid: false, error: error instanceof Error ? error.message : String(error), warnings: [] };
   }

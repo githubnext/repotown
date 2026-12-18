@@ -157,7 +157,7 @@ cityTest("Canvas Clover sees installed cut scenes outside the selected Planetari
     for (let i = 0; i < 120 && !chat.textContent.includes("Scenes:"); i++) await new Promise(requestAnimationFrame);
     return { skills, reply: chat.textContent };
   });
-  assert.deepEqual(answer.skills.sort(), ["/scene-design", "/scene-layout", "/scene-repair"]);
+  assert.deepEqual(answer.skills.sort(), ["/scene-design", "/scene-graphics", "/scene-layout", "/scene-repair"]);
   assert.match(answer.reply, /Scenes: cinema:tour \(cinema tour: pr\), studio:tour \(studio tour: pr\)/);
 }, async () => ({ copilotCanvas: {
   ...createCanvasBridge(),

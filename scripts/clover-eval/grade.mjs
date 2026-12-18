@@ -32,6 +32,24 @@ export function verifyBehavior(testCase, contributes, data = fixture(testCase)) 
   }
   if (point === "scenario") return true;
   if (!entry) return false;
+  if (point === "city.cutSceneGraphics") {
+    const held = testCase.split === "holdout";
+    const scene = entries.find(c => c.point === "city.cutScenes" && c.view.title === label);
+    if (!scene || entry.view.layout !== (held ? "card" : "strap") ||
+      scene.view.pacing !== "auto" || scene.view.reading?.wpm !== 180) return false;
+    const [intro, next] = scene.view.scenes;
+    if (intro.target !== "$worker" || next?.target !== "$project" || next.at !== 1) return false;
+    const compiled = validateSample(contributes).cutScenes.find(s => s.id === `${data.approved.id}:${scene.id}`);
+    return data.tables[source].slice(0, 2).every(({ id }, i) => {
+      const worker = `worker-${i}`;
+      const { analysis } = compiled.bind({ worker, project: id });
+      return analysis[0].graphics.some(({ item }) => item.template === entry.id && item.headline === worker &&
+        item.secondary === (held ? "Reviewer" : "Developer")) &&
+        analysis[1].graphics.some(({ item }) => item.template === "location" && item.headline === label) &&
+        analysis[1].at > analysis[1].authoredAt && analysis.every(shot =>
+          shot.graphics.every(g => g.item.duration === undefined && !g.warnings.length));
+    });
+  }
   if (point === "city.cutScenes") {
     const scene = validateSample(contributes).cutScenes.find(s => s.id === `${data.approved.id}:${entry.id}`);
     const subject = testCase.split === "holdout" ? "pr" : "ticket";
@@ -40,7 +58,7 @@ export function verifyBehavior(testCase, contributes, data = fixture(testCase)) 
       const developer = `developer-${i}`, pm = `pm-${i}`;
       const edit = scene.bind({ [subject]: id, developer, pm });
       const locate = ref => ({ x: ref === developer ? 100 : 0, z: 0 });
-      const frames = entry.view.scenes.map(({ at }) => edit(at, true, 1, locate));
+      const frames = edit.analysis.map(({ at }) => edit(at, true, 1, locate));
       const shots = frames.map(frame => frame.map(p => p.target).sort());
       if (frames[1]?.length === 2 && !frames[1][0].split) {
         const [[x, y, w, h], [u, v, a, b]] = frames[1].map(p => p.rect);

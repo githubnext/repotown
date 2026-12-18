@@ -1,0 +1,112 @@
+{
+  "data": {
+    "name": "station/dispatch",
+    "issues": [{ "id": "clock", "number": 1, "title": "The station clock is slow" }],
+    "pulls": [
+      { "id": "sync", "number": 2, "title": "Synchronize departures", "state": "open", "review": "pending", "closes": "clock" },
+      { "id": "display", "number": 3, "title": "Refresh platform signs", "state": "open", "review": "pending" },
+      { "id": "alarm", "number": 4, "title": "Warn on clock drift", "state": "open", "review": "pending" }
+    ],
+    "agents": [{ "id": "patch", "name": "Patch", "engine": "copilot" }],
+    "deployments": [{ "id": "site", "environment": "production", "status": "failure" }],
+    "people": [
+      { "id": "dev", "label": "Jo", "avatar": "ducky", "visits": ["clock", "sync", "patch"] },
+      { "id": "lead", "label": "Sam", "avatar": "mona", "visits": ["display", "alarm", "sync"] }
+    ]
+  },
+  "extensions": [{
+    "version": 1, "id": "dispatch", "contributes": [
+      { "id": "field-note", "point": "city.cutSceneGraphics", "view": {
+        "fields": ["eyebrow", "headline", "secondary"], "layout": "strap", "material": "paper",
+        "enter": "reveal", "exit": "slide", "size": 26, "placement": "bottom-right", "minimumHold": 3
+      } },
+      { "id": "cast", "point": "city.cutScenes", "view": {
+        "title": "01 / The morning shift", "pacing": "auto", "defaults": { "developer": "dev", "name": "Jo", "agent": "patch" },
+        "scenes": [
+          { "at": 0, "target": "$developer", "graphics": [
+            { "template": "character", "icon": "person", "eyebrow": "Dispatch / Engineering", "headline": "$name", "secondary": "Developer, station systems" }
+          ] },
+          { "at": 3, "target": "$agent", "graphics": [
+            { "template": "lower-third", "eyebrow": "Dispatch / Automation", "headline": "Patch", "secondary": "Coding agent", "tone": "agent" }
+          ] }
+        ]
+      } },
+      { "id": "factions", "point": "city.cutScenes", "view": {
+        "title": "02 / Two sides of the gate", "pacing": "auto", "scenes": [
+          { "at": 0, "target": "dev", "graphics": [
+            { "template": "faction", "eyebrow": "Platform team", "headline": "The builders", "secondary": "Turn reports into patches.", "body": "Their next stop is the review queue." }
+          ] },
+          { "at": 3, "target": "lead", "graphics": [
+            { "template": "faction", "eyebrow": "Maintainers", "headline": "The reviewers", "secondary": "Look for risks before changes land.", "tone": "info" }
+          ] },
+          { "at": 6, "targets": ["dev", "lead"], "split": 0, "graphics": [
+            { "template": "comparison", "eyebrow": "One codebase", "headline": "Propose a fix", "secondary": "Test the idea" }
+          ] }
+        ]
+      } },
+      { "id": "journey", "point": "city.cutScenes", "view": {
+        "title": "03 / The path to main", "pacing": "auto", "defaults": { "pr": "sync" }, "scenes": [
+          { "at": 0, "targets": ["dev", "$pr"], "graphics": [
+            { "template": "lower-third", "icon": "pull", "eyebrow": "Implementation", "headline": "A clock out of step", "secondary": "The patch aligns departure times." }
+          ] },
+          { "at": 3, "targets": ["$pr", "lead"], "split": 0, "transition": { "type": "cut" }, "graphics": [
+            { "template": "field-note", "eyebrow": "Review", "headline": "What if the clock drifts again?" }
+          ] },
+          { "at": 6, "target": "branch", "graphics": [
+            { "template": "headline", "eyebrow": "Merge", "headline": "The final decision", "secondary": "Only a merge puts the proposed change on main." }
+          ] }
+        ]
+      } },
+      { "id": "backlog", "point": "city.cutScenes", "view": {
+        "title": "04 / A line forms", "pacing": "auto", "scenes": [
+          { "at": 0, "targets": ["sync", "display", "alarm"], "graphics": [
+            { "template": "context", "icon": "clock", "eyebrow": "Review queue", "headline": "Waiting for a second look", "body": "When proposals arrive faster than reviewers can respond, even small changes wait." }
+          ] },
+          { "at": 4, "target": "lead", "graphics": [
+            { "template": "field-note", "headline": "Watch the reviewer", "secondary": "Which change gets attention first?" }
+          ] }
+        ]
+      } },
+      { "id": "incident", "point": "city.cutScenes", "view": {
+        "title": "05 / Trouble at the station", "pacing": "auto", "scenes": [
+          { "at": 0, "target": "site", "graphics": [
+            { "template": "event", "icon": "alert", "tone": "danger", "eyebrow": "Incident / Production", "headline": "Deployment failed", "secondary": "Is the previous version still serving traffic?" }
+          ] },
+          { "at": 4, "target": "site", "transition": { "type": "cut" }, "graphics": [
+            { "template": "context", "headline": "Watch the flights", "body": "The airport represents the deployment. Aircraft show traffic, not deployment status." }
+          ] }
+        ]
+      } },
+      { "id": "wall", "point": "city.cutScenes", "view": {
+        "title": "06 / Meanwhile", "pacing": "auto", "scenes": [
+          { "at": 0, "targets": ["dev", "lead"], "split": 0, "graphics": [
+            { "template": "pane", "pane": "subject-1", "headline": "Jo", "secondary": "Engineering" },
+            { "template": "pane", "pane": "subject-2", "headline": "Sam", "secondary": "Review", "tone": "info" }
+          ] },
+          { "at": 3, "targets": ["sync", "dev", "lead"], "graphics": [
+            { "template": "pane", "pane": "subject-1", "headline": "The patch", "secondary": "Synchronize departures" },
+            { "template": "pane", "pane": "subject-2", "headline": "Engineering" },
+            { "template": "pane", "pane": "subject-3", "headline": "Review", "tone": "info" }
+          ] }
+        ]
+      } },
+      { "id": "pace", "point": "city.cutScenes", "view": {
+        "title": "07 / Time to look", "pacing": "auto", "reading": { "observation": 1 }, "scenes": [
+          { "at": 0, "target": "branch", "graphics": [{ "template": "location", "icon": "pin", "headline": "Station / Dispatch" }] },
+          { "at": 1, "target": "clock", "graphics": [
+            { "template": "context", "eyebrow": "Field guide", "headline": "Read the streets", "body": "Follow a developer from an issue to a pull request. The walk connects a reported problem to a proposed solution." }
+          ] },
+          { "at": 2, "target": "dev" }
+        ]
+      } },
+      { "id": "tracking", "point": "city.cutScenes", "view": {
+        "title": "08 / Crossing paths", "pacing": "auto", "scenes": [
+          { "at": 0, "targets": ["lead", "dev"], "graphics": [
+            { "template": "field-note", "subject": "dev", "placement": "auto", "eyebrow": "Street camera", "headline": "Two routes through town", "secondary": "Watch the frame divide as the team separates.", "duration": 16 }
+          ] }
+        ]
+      } }
+    ]
+  }],
+  "view": { "mosaic": { "cutScene": "dispatch:cast" } }
+}

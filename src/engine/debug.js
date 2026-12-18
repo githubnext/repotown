@@ -7,7 +7,7 @@ import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "ui", "navigation", "actions", "chat", "screenshot", "tile",
-  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport"]);
+  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -175,7 +175,7 @@ function read(entry, q) {
   if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
   if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -240,6 +240,11 @@ function read(entry, q) {
       return { city: entry.id, time: r3(world.time), frame: world.frame, selected: entry.selected(), editing: entry.editing(),
         ...entry.navigation(), ...entry.interaction(offset, limit), oldest: entry.history[0]?.seq ?? null,
         ...page(steps.reverse().map(row => ({ ...row }))) };
+    }
+    case "mosaic": {
+      const edit = entry.mosaic?.();
+      return { city: entry.id, active: !!edit, graphics: edit?.graphics ?? [],
+        timeline: structuredClone(page(edit?.timeline ?? [])) };
     }
     case "ui": {
       if (!entry.ui) bad(`UI unavailable for city ${entry.id}`);

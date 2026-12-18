@@ -1,5 +1,6 @@
 import { flight, minimumJerk } from "./cinematography.js";
 import { fail } from "./util.js";
+import { pace } from "./broadcast.js";
 
 function fields(value, allowed, path) {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail(`${path}: expected an object`);
@@ -153,17 +154,17 @@ function resolveScene(scene, locate) {
   return { ...scene, views, frame: splitViews(views, scene.split) };
 }
 
-// Only whole target references are parameters. Camera data and pane IDs stay literal.
-export function defineCutScene({ title, defaults = {}, ...spec }) {
+// Whole target and text slots can be recast. Camera data and pane IDs stay literal.
+export function defineCutScene({ title, defaults = {}, ...spec }, templates = undefined) {
   const names = new Set();
-  compileMosaic(spec, (ref, path) => {
+  const preview = compileMosaic(spec, (ref, path) => {
     if (!ref.trimStart().startsWith("$") && !/[{}]/.test(ref)) return;
     if (!/^\$[a-z][a-zA-Z0-9_-]{0,62}$/.test(ref)) {
       const name = /^\{([a-z][a-zA-Z0-9_-]{0,62})\}$/.exec(ref)?.[1] ?? "projectManager";
       fail(`${path}: invalid cut scene parameter ${ref}; use $${name} (lowercase first letter, then up to 62 letters, digits, _ or -; no spaces or braces)`);
     }
     names.add(ref.slice(1));
-  });
+  }, templates);
   const parameters = [...names];
   fields(defaults, parameters, "cut scene defaults");
   function reference(ref, path) {
@@ -171,7 +172,7 @@ export function defineCutScene({ title, defaults = {}, ...spec }) {
       fail(`${path}: expected a literal tile or NPC reference such as #2 or mona, not a parameter`);
   }
   for (const [name, ref] of Object.entries(defaults)) reference(ref, `cut scene defaults.${name}`);
-  function bind(args = {}) {
+  function bind(args = {}, reading = {}) {
     fields(args, parameters, "cut scene arguments");
     const values = { ...defaults, ...args };
     for (const name of parameters) {
@@ -180,25 +181,32 @@ export function defineCutScene({ title, defaults = {}, ...spec }) {
     }
     const target = ref => ref?.startsWith("$") ? values[ref.slice(1)] : ref;
     const scenes = spec.scenes.map(scene => {
+      if (scene.graphics) scene = { ...scene, graphics: scene.graphics.map(item => {
+        const bound = { ...item };
+        for (const key of ["subject", "eyebrow", "headline", "secondary", "body"]) if (item[key]) bound[key] = target(item[key]);
+        return bound;
+      }) };
       if (scene.targets) return { ...scene, targets: scene.targets.map(target) };
       if (scene.target) return { ...scene, target: target(scene.target) };
       return { ...scene, panes: scene.panes.map(p => p.target ? { ...p, target: target(p.target) } : p) };
     });
-    return compileMosaic({ ...spec, scenes });
+    return compileMosaic({ ...spec, scenes, reading: { ...spec.reading, ...reading } }, undefined, templates);
   }
-  return { title, parameters, defaults, bind };
+  const analysis = parameters.length && parameters.every(name => Object.hasOwn(defaults, name)) ?
+    bind().analysis : preview.analysis;
+  return { title, parameters, defaults, bind, analysis, wpm: spec.reading?.wpm ?? 150 };
 }
 
 // Static flights compile once. Live flights resolve only their two endpoints at the current world instant.
-export function compileMosaic(spec, checkTarget = undefined) {
-  fields(spec, ["scenes", "gutter"], "mosaic");
+export function compileMosaic(spec, checkTarget = undefined, templates = undefined) {
+  fields(spec, ["scenes", "gutter", "reading", "pacing"], "mosaic");
   const { gutter = 6 } = spec;
   if (!Number.isFinite(gutter) || gutter < 0 || gutter > 64) fail("mosaic.gutter: expected 0-64 CSS pixels");
   if (!Array.isArray(spec.scenes) || !spec.scenes.length || spec.scenes.length > 256) fail("mosaic: expected 1-256 scenes");
   const scenes = [], targets = new Set();
   for (const [i, input] of spec.scenes.entries()) {
     const path = `mosaic.scenes[${i}]`, previous = scenes.at(-1);
-    fields(input, ["at", "panes", "transition", "split", "target", "targets", "layout"], path);
+    fields(input, ["at", "panes", "transition", "split", "target", "targets", "layout", "graphics"], path);
     const { at, transition } = input;
     let { panes, split } = input;
     if (input.target !== undefined || input.targets !== undefined) {
@@ -267,5 +275,6 @@ export function compileMosaic(spec, checkTarget = undefined) {
     // Reveal a new composition without squeezing either image into the moving mask.
     return [...previous.frame.map(p => ({ ...p, left: t })), ...frame.map(p => ({ ...p, right: t }))];
   }
-  return Object.assign(sample, { gutter, targets });
+  const analysis = pace(spec, scenes, targets, checkTarget, templates);
+  return Object.assign(sample, { gutter, targets, analysis });
 }

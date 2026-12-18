@@ -25,6 +25,7 @@ import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
 import { GUIDES, createRig, measure, smoothDamp } from "./cinematography.js";
 import { compileMosaic } from "./mosaic.js";
+import { broadcastRenderer, titleArea } from "./render/broadcast.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
@@ -938,13 +939,15 @@ function view(container, input, options = {}, surface = {}) {
   // ----- zen mode: the director picks a beat, the rig films it (see director.js and cinematography.js) -----
   const director = zen && !mosaic && !cue ? createDirector(world) : null, rig = createRig(), footage = [];
   let mosaicStart = 0, heldTime = null, cutScenes = [], playingScene = null;
+  const broadcast = broadcastRenderer();
   const stopScene = h("button", { type: "button", class: "ccity-stop-scene", hidden: true, onclick: stopCutScene }, "Stop cut scene");
   map.append(stopScene);
-  function playCutScene(id, args) {
+  function playCutScene(id, args, reading = {}) {
     const scene = cutScenes.find(entry => entry.id === id);
     if (!scene) fail(`Unknown cut scene: ${id}`);
-    const edit = scene.bind(args);
+    const edit = scene.bind(args, reading);
     mosaicTargets = locateTargets(edit);
+    broadcast.reset();
     playingScene = scene;
     mosaic = edit;
     cover.inert = true;
@@ -964,6 +967,7 @@ function view(container, input, options = {}, surface = {}) {
     cover.inert = false;
     mosaic = null;
     mosaicTargets.clear();
+    broadcast.reset();
     heldTime = null;
     host.classList.toggle("ccity-zen", zen);
     stopScene.hidden = true;
@@ -972,26 +976,27 @@ function view(container, input, options = {}, surface = {}) {
   }
   const mosaicTime = now => heldTime ?? Math.max(0, now - mosaicStart);
   function mosaicFrame(now, still, preview = false) {
-    return mosaic(mosaicTime(now), still, canvas.height / canvas.width, ref => {
-      const anchor = mosaicTargets.get(ref);
-      const tracked = preview ? { ...anchor } : anchor;
-      if (tracked.time === now) return tracked;
-      const at = tracked.person ? world.npc(tracked.id) : lotOf(tracked.id);
-      // Hold the last framing while an actor is offstage, rather than jumping to the origin.
-      if (!at) return tracked;
-      const dt = tracked.time == null ? 0 : now - tracked.time;
-      tracked.time = now;
-      const pos = tracked.person ? walkerPosition(at, still ? 1 : world.alpha) : at;
-      if (still || dt <= 0) {
-        tracked.x = pos.x; tracked.z = pos.z; tracked.vx = tracked.vz = 0;
-      } else {
-        [tracked.x, tracked.vx] = smoothDamp(tracked.x, pos.x, tracked.vx, 0.25, dt);
-        [tracked.z, tracked.vz] = smoothDamp(tracked.z, pos.z, tracked.vz, 0.25, dt);
-      }
-      const e = model.byId.get(tracked.id);
-      tracked.y = tracked.person ? 0.3 : e ? heightOf(e, at) / 2 : 0;
-      return tracked;
-    });
+    return mosaic(mosaicTime(now), still, canvas.height / canvas.width, ref => trackTarget(ref, now, still, preview));
+  }
+  function trackTarget(ref, now, still, preview) {
+    const anchor = mosaicTargets.get(ref);
+    const tracked = preview ? { ...anchor } : anchor;
+    if (tracked.time === now) return tracked;
+    const at = tracked.person ? world.npc(tracked.id) : lotOf(tracked.id);
+    // Hold the last framing while an actor is offstage, rather than jumping to the origin.
+    if (!at) return tracked;
+    const dt = tracked.time == null ? 0 : now - tracked.time;
+    tracked.time = now;
+    const pos = tracked.person ? walkerPosition(at, still ? 1 : world.alpha) : at;
+    if (still || dt <= 0) {
+      tracked.x = pos.x; tracked.z = pos.z; tracked.vx = tracked.vz = 0;
+    } else {
+      [tracked.x, tracked.vx] = smoothDamp(tracked.x, pos.x, tracked.vx, 0.25, dt);
+      [tracked.z, tracked.vz] = smoothDamp(tracked.z, pos.z, tracked.vz, 0.25, dt);
+    }
+    const e = model.byId.get(tracked.id);
+    tracked.y = tracked.person ? 0.3 : e ? heightOf(e, at) / 2 : 0;
+    return tracked;
   }
   let take = null, filmedAt = 0, baseYaw = null, overview = null, solo = false;
   function filmStory(now) {
@@ -1630,6 +1635,11 @@ function view(container, input, options = {}, surface = {}) {
   }
   function drawMosaic(now, still, night) {
     const saved = { ...camera }, fullWidth = width, fullHeight = height;
+    const time = mosaicTime(now), shotInfo = mosaic.analysis.findLast(s => s.at <= time);
+    const active = shotInfo.graphics.length && shotInfo.graphics.filter(g => time >= g.start && time < g.end);
+    const filming = active && active.length > 0;
+    const panes = filming && [], subjects = filming && [];
+    const refs = filming && new Set([...shotInfo.subjects, ...active.map(g => g.item.subject)]);
     const ctx = labels.getContext("2d"), gpu = gl && !gl.isContextLost() ? gl : null;
     // Split odd device pixels consistently and leave at least one pixel for tiny panes.
     function inset(start, end, size, gap) {
@@ -1646,7 +1656,7 @@ function view(container, input, options = {}, surface = {}) {
       gpu.enable(gpu.SCISSOR_TEST);
     }
     try {
-      for (const { rect, camera: shot, split, gutterScale = 1, left = 0, right = 1 } of mosaicFrame(now, still)) {
+      for (const { id, rect, camera: shot, split, gutterScale = 1, left = 0, right = 1 } of mosaicFrame(now, still)) {
         const gap = Math.round(mosaic.gutter * ratio * gutterScale);
         // Round shared edges, not widths, so adjacent panes meet even at fractional display scales.
         const [x, y, w, h] = rect;
@@ -1668,6 +1678,20 @@ function view(container, input, options = {}, surface = {}) {
         if (split) {
           const offset = split.side * split.amount / (4 * Math.hypot(nx / width, ny / height));
           Object.assign(camera, ground(basis(), width / 2 - nx * offset, height / 2 - ny * offset));
+        }
+        if (filming) {
+          panes.push(titleArea(id, px / ratio, py / ratio, width, height, split, gap / ratio));
+          const b = basis();
+          for (const ref of refs) {
+            if (!ref) continue;
+            const at = trackTarget(ref, now, still, false);
+            const p = project(b, at.x, at.y, at.z);
+            if (p.x < 0 || p.x > width || p.y < 0 || p.y > height ||
+                split && split.side * ((p.x - width / 2) * nx + (p.y - height / 2) * ny) < 0) continue;
+            const rx = Math.max(14, camera.k * (at.person ? 0.28 : 0.72));
+            const ry = Math.max(18, camera.k * (at.y + 0.25));
+            subjects.push({ x: px / ratio + p.x - rx, y: py / ratio + p.y - ry, w: 2 * rx, h: 2 * ry });
+          }
         }
         gpu?.viewport(px, canvas.height - bottom, end - px, bottom - py);
         gpu?.scissor(lo, canvas.height - bottom, hi - lo, bottom - py);
@@ -1704,6 +1728,14 @@ function view(container, input, options = {}, surface = {}) {
       if (gpu) gpu.disable(gpu.SCISSOR_TEST);
       width = fullWidth; height = fullHeight; Object.assign(camera, saved);
       bars = allBars; triangles = total;
+    }
+    if (!filming) broadcast.reset();
+    else if (ctx) {
+      ctx.save();
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      broadcast.draw(ctx, time, still, { x: 0, y: 0, w: width, h: height, inset: Math.max(12, Math.min(width, height) * 0.05) },
+        panes, subjects, active);
+      ctx.restore();
     }
   }
   function drawPane(now, still, night, px = 0, py = 0, preserve = false) {
@@ -2839,16 +2871,21 @@ function view(container, input, options = {}, surface = {}) {
     if (extension) {
       const scenes = cutScenes.filter(scene => scene.id.startsWith(`${e.id}:`)).map(scene => {
         const inputs = scene.parameters.map(name => h("input", { type: "text", name,
-          value: Object.hasOwn(scene.defaults, name) ? scene.defaults[name] : "", placeholder: "Tile or NPC reference" }));
+          value: Object.hasOwn(scene.defaults, name) ? scene.defaults[name] : "", placeholder: "Reference or caption text" }));
+        const speed = scene.analysis.some(shot => shot.graphics.length) && h("input", {
+          type: "number", min: 30, max: 400, value: scene.wpm, step: "any",
+        });
         const error = h("span", { role: "alert" });
         const play = h("button", { type: "button", class: "ccity-session", onclick() {
           try {
-            playCutScene(scene.id, Object.fromEntries(inputs.map(input => [input.name, input.value.trim()])));
+            playCutScene(scene.id, Object.fromEntries(inputs.map(input => [input.name, input.value.trim()])),
+              speed ? { wpm: speed.valueAsNumber } : {});
             details.close();
             stopScene.focus();
           } catch (err) { error.textContent = err.message; }
         } }, `Play ${scene.title}`);
-        return h("div", { class: "ccity-memory-files" }, inputs.map(input => h("label", {}, input.name, " ", input)), play, error);
+        return h("div", { class: "ccity-memory-files" }, inputs.map(input => h("label", {}, input.name, " ", input)),
+          speed && h("label", {}, "Reading speed (words/min) ", speed), play, error);
       });
       const button = !readOnly && planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
@@ -4148,8 +4185,12 @@ function view(container, input, options = {}, surface = {}) {
     },
     get mosaic() { return mosaic && {
       state: () => structuredClone(mosaicFrame(clock(), reducedMotion(), true)),
+      analysis: () => structuredClone(mosaic.analysis),
+      graphics: broadcast.inspect,
+      debugGraphics(value = true) { broadcast.debug(value); schedule(); },
       seek(seconds) {
         if (!Number.isFinite(seconds) || seconds < 0) fail("mosaic.seek: expected nonnegative seconds");
+        broadcast.reset();
         heldTime = seconds; schedule();
       },
       play() {
@@ -4350,6 +4391,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
+    mosaic: () => mosaic && { timeline: mosaic.analysis, graphics: broadcast.inspect() },
     tile: q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
       T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q),
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?
