@@ -30,13 +30,14 @@ import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
 import { CSS, mix, hex } from "./render/style.js";
 import { categorical, INK, readable, semanticColors, tones } from "./render/palette.js";
-import { buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale } from "./render/mesh.js";
+import { buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale, pyramid } from "./render/mesh.js";
 import { SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { program, meshProgram } from "./render/webgl.js";
 import { releaseBoat, drawBoat, dependencyVoyage, drawRain, lightning } from "./render/buildings.js";
 import { terrainContext, tileResolver } from "./render/tiles.js";
 import { tileSample } from "./render/tile-sample.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
+import { FACTIONS, factionHues, factionOfDistrict, factionTheme } from "./render/factions.js";
 import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
@@ -668,7 +669,8 @@ function view(container, input, options = {}, surface = {}) {
     t.road = rgb(token("--city-road"), hex(mix(bg, fg, light ? 0.16 : 0.12)));
     t.building = rgb(token("--city-building"), hex(mix(bg, fg, light ? 0.3 : 0.22)));
     t.roof = rgb(token("--city-roof"), hex(mix(t.building, light ? [0, 0, 0] : fg, 0.18)));
-    t.park = rgb(token("--city-park"), hex(mix(t.ground, colors.ok, light ? 0.1 : 0.075)));
+    t.park = rgb(token("--city-park"), hex(mix(t.ground, colors.ok, light ? 0.06 : 0.045)));
+    t.factions = factionHues(token, rgb, forcedColors?.matches);
     t.mono = token("--mono") || "ui-monospace, SFMono-Regular, Menlo, monospace";
     t.sans = token("--sans") || "system-ui, sans-serif";
     return t;
@@ -1192,6 +1194,24 @@ function view(container, input, options = {}, surface = {}) {
       cityLayers.build(ctx, model, plan, selected, signals);
     }
   }
+  function streetLamp(g, lamp, x, z, bulb, banner, post) {
+    const ALWAYS = -1000;
+    // A pennant in the faction's hue hangs from the post toward the street.
+    box(g, x - 0.012, 0.2, z + 0.025, x + 0.012, 0.34, z + 0.13, banner, ALWAYS);
+    if (lamp === "beacon") {
+      box(g, x - 0.06, 0.38, z - 0.06, x + 0.06, 0.48, z + 0.06, bulb, ALWAYS);
+      pyramid(g, x, z, 0.075, 0.48, 0.58, post, ALWAYS);
+    } else if (lamp === "shade") {
+      box(g, x - 0.04, 0.38, z - 0.04, x + 0.04, 0.44, z + 0.04, bulb, ALWAYS);
+      box(g, x - 0.1, 0.44, z - 0.1, x + 0.1, 0.47, z + 0.1, post, ALWAYS);
+    } else if (lamp === "spire") {
+      box(g, x - 0.05, 0.38, z - 0.05, x + 0.05, 0.5, z + 0.05, bulb, ALWAYS);
+      pyramid(g, x, z, 0.04, 0.5, 0.66, bulb, ALWAYS);
+    } else {
+      box(g, x - 0.07, 0.38, z - 0.07, x + 0.07, 0.52, z + 0.07, bulb, ALWAYS);
+      box(g, x - 0.08, 0.52, z - 0.08, x + 0.08, 0.55, z + 0.08, post, ALWAYS);
+    }
+  }
   function buildTown(model, plan, staticSolid, staticAlpha, staticLines, c, tiles) {
     const local = tiles === localTiles, { tileFor, lotStyles } = tiles;
     const T = theme, e = extent(plan), ALWAYS = -1000;
@@ -1210,13 +1230,17 @@ function view(container, input, options = {}, surface = {}) {
     // Continue the shore road under routes to berths that extend past the town grid.
     if (plan.river && plan.river.x0 < e.x0 - 1) flat(staticSolid, plan.river.x0, plan.river.bank, e.x0, e.z0 + 0.5, 0, c(T.road), ALWAYS);
     if (plan.river && plan.river.x1 > e.x1 + 1 && !plan.river.docks.length) flat(staticSolid, e.x1, plan.river.bank, plan.river.x1, e.z0 + 0.5, 0, c(T.road), ALWAYS);
-    const post = c(T.roof), bulb = c(T.building, 1, -1), pool = c(T.road, 1, -0.32), edge = c(T.road);
+    const post = c(T.roof), edge = c(T.road);
     for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
       const block = plan.blocks.get(keyOf(bx, bz)), terrain = plan.terrain.get(keyOf(bx, bz));
       if (block ? !block.slots.some(id => plan.lots.get(id)?.airport) : (bx + bz) % 2 === 0) {
         const x = roadAt(bx) + 0.32, z = roadAt(bz) + 0.32;
+        // Each faction lights its streets in its own hue, with its own lamp head and banner.
+        const faction = factionOfDistrict(block?.kind), hue = faction && T.factions?.[faction];
+        const bulb = c(hue ? mix(hue, T.building, 0.25) : T.building, 1, -1), pool = c(hue ? mix(T.road, hue, 0.16) : T.road, 1, -0.32);
         box(staticSolid, x - 0.025, 0, z - 0.025, x + 0.025, 0.38, z + 0.025, post, ALWAYS);
-        box(staticSolid, x - 0.07, 0.38, z - 0.07, x + 0.07, 0.52, z + 0.07, bulb, ALWAYS);
+        if (hue) streetLamp(staticSolid, FACTIONS[faction].lamp, x, z, bulb, c(hue), post);
+        else box(staticSolid, x - 0.07, 0.38, z - 0.07, x + 0.07, 0.52, z + 0.07, bulb, ALWAYS);
         // Fade the light to the road color at the edge of each intersection.
         for (let i = 0; i < 12; i++) {
           staticSolid.v(x, 0.002, z, 0, 1, 0, pool, ALWAYS);
@@ -1248,7 +1272,7 @@ function view(container, input, options = {}, surface = {}) {
         const owner = track && block?.slots[slot];
         if (owner) mark(staticSolid, owner);
         if (!block) lotCtx.tile(terrain ?? "open", x, z, r);
-        else if (style) drawDistrictLot(lotCtx, style, x, z, r, !!block?.slots[slot]);
+        else if (style) drawDistrictLot(lotCtx, style, x, z, r, !!block?.slots[slot], block.kind);
         else drawFreeLot(lotCtx, x, z, r);
         if (owner) mark(staticSolid, null);
       }
@@ -1260,7 +1284,7 @@ function view(container, input, options = {}, surface = {}) {
       const color = local && townLayer ? townLayer.color(entity.id, T) : c;
       const start = staticSolid.count;
       if (track) { mark(staticSolid, entity.id); mark(staticLines, entity.id); mark(staticAlpha, entity.id); }
-      tileFor(entity).draw({ T, solid: staticSolid, lines: staticLines, alpha: staticAlpha, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
+      tileFor(entity).draw({ T: factionTheme(T, entity.kind), solid: staticSolid, lines: staticLines, alpha: staticAlpha, c: color, stateColor, sailing: local && voyages.has(entity.id) }, entity, lot, t0);
       if (track) mark(staticAlpha, null);
       if (local && staticSolid.count > start) buildingRanges.set(entity.id, { start, end: staticSolid.count });
       // A fully lit, opaque key above the roof stays legible even at zero tint
@@ -1809,9 +1833,17 @@ function view(container, input, options = {}, surface = {}) {
       const text = name.toUpperCase().split("").join("\u2009");
       const reach = radius * 1.15 + BADGE_RADIUS, half = ctx.measureText(text).width / 2;
       if (obstacles.some(o => Math.abs(o.x - p.x) < half + reach && Math.abs(o.y - p.y) < reach + 6)) continue;
-      ctx.save(); ctx.fillStyle = hex(T.muted);
+      // The district's name in its faction's hue, with the faction's name beneath it.
+      const faction = factionOfDistrict(d.kind), hue = faction && T.factions?.[faction];
+      ctx.save(); ctx.fillStyle = hex(hue ? readable(hue, T.bg) : T.muted);
       ctx.strokeStyle = bg; ctx.lineWidth = 3; ctx.strokeText(text, p.x, p.y);
-      ctx.fillText(text, p.x, p.y); ctx.restore();
+      ctx.fillText(text, p.x, p.y);
+      if (hue && camera.k >= 32) {
+        const size = clamp(camera.k * 0.16, 8, 10), guild = FACTIONS[faction].name.toUpperCase();
+        ctx.font = `500 ${size}px ${T.mono}`; ctx.fillStyle = hex(T.muted);
+        ctx.strokeText(guild, p.x, p.y + size + 3); ctx.fillText(guild, p.x, p.y + size + 3);
+      }
+      ctx.restore();
     }
     const drawIcon = (icon, x, y, size, color) => {
       ctx.save(); ctx.translate(x, y); ctx.scale(size / 24, size / 24); ctx.fillStyle = color;
@@ -3519,7 +3551,7 @@ function view(container, input, options = {}, surface = {}) {
       returnFocus = doc.activeElement;
       const cs = win.getComputedStyle(host);
       overlay = h("div", { class: "ccity-fs", role: "dialog", "aria-modal": "true", "aria-label": `${label}, full screen` });
-      for (const token of ["--ui-bg", "--ui-fg", "--ui-hi", "--ui-line", "--ui-accent", "--sans", "--mono", "--city-bg", "--city-fg", "--city-line", "--city-ground", "--city-road", "--city-building", "--city-roof", "--city-park", ...tones.map(k => `--city-${k}`)]) {
+      for (const token of ["--ui-bg", "--ui-fg", "--ui-hi", "--ui-line", "--ui-accent", "--sans", "--mono", "--city-bg", "--city-fg", "--city-line", "--city-ground", "--city-road", "--city-building", "--city-roof", "--city-park", ...tones.map(k => `--city-${k}`), ...Object.keys(FACTIONS).map(k => `--city-faction-${k}`)]) {
         const value = cs.getPropertyValue(token); if (value) overlay.style.setProperty(token, value);
       }
       marker = doc.createComment("repotown-city"); host.before(marker);

@@ -5244,8 +5244,32 @@ Override per game or skin with these variables:
 
 The defaults are GitHub Primer state colours: green open, purple merged or
 closed, red failing, amber running and gray draft. Buildings carry the matching
-Octicon. Terrain and empty lots use muted tints so buildings and their status
-icons stand out in both light and dark themes.
+Octicon. Terrain stays quiet: most vacant lots are plain lawn with sparse
+trees, so buildings and their status icons stand out in both light and dark
+themes.
+
+### Factions
+
+Each GitHub product area is a faction with its own Wider Spectrum hue. The
+hue tints walls, roofs, district paving, street lamps, pennants and district
+labels; state colours and Octicons keep their meaning. `render/factions.js`
+owns the mapping.
+
+| Faction | Product | Districts and buildings | District lamp |
+| --- | --- | --- | --- |
+| Commons | GitHub | Town Hall, `playbook`, meeting rooms | lantern |
+| Surveyors | Issues and Projects | `issue` | beacon |
+| Masons | Pull requests | `pull`, feature branches | lantern |
+| Forgewrights | Actions | `run`, bank | shade |
+| Conclave | Copilot | `agent`, memory, planetarium | spire |
+| Wardens | Advanced Security | `scan`, `advisory` | none |
+| Aviators | Deployments | `deployment` | spire |
+| Mariners | Packages and Dependabot | `dependency`, releases | beacon |
+| Quartermasters | Merge queue | `queue` | shade |
+
+Override a hue with `--city-faction-<id>`, for example
+`--city-faction-forgewrights`. Forced colours drop faction tints and use the
+system palette.
 
 Night shift, Daylight, Dark dimmed and High contrast share these tokens.
 The viewer adjusts semantic inks toward black or white for contrast on the
