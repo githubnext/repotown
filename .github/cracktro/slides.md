@@ -2784,13 +2784,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 60.6
-scores: thesis 3, arc 2, focus 1, encoding 2, evidence 1, voice 1, memorability 2
-fingerprint: 3844002b53d8
+total: 84.8
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 3
+fingerprint: 818c7ad5ee3b
 rubric: 1
 ranked: 2026-12-18
-why: Captions say four reroutes and 13 versus 10 merges; the table shows two default reroutes and eight merges in both briefing schedules.
-fix: Use aligned dot plots for hours and merges after one room interaction; sync narration to the actual run. Title: Longer briefings spent more staff-hours and landed no more PRs in this run.
+why: The empty-to-full table makes person-hours tangible and the aligned plots make the eight-merge tie easy to see, but the headline gives away the payoff and the chart omits the matched workload.
+fix: Reveal the finding on the Merges step and label the plots with the matched workload: same seed, six residents, 20 issues.
 
 ### Build a playbook from typed tiles and preview who takes the work {#dev-editing}
 
