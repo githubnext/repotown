@@ -57,12 +57,14 @@ window.CracktroDeck.slide({
     .s-play-big .s-pb-mute[hidden] { display: none; }
     .s-play-big .s-pb-pin { position: absolute; z-index: 0; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
     .s-play-big .s-pb-pin[hidden] { display: none; }
-    .s-play-big .s-pb-pin::before { content: ""; position: absolute; left: -34px; top: -34px; width: 60px; height: 60px; border: 4px solid #3fb950; border-radius: 50%;
-      box-shadow: 0 0 0 3px #0d1117; }
-    .s-play-big .s-pb-pin span { position: absolute; left: -2px; bottom: 44px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; white-space: nowrap;
-      border: 3px solid #3fb950; background: #0d1117; color: #f0f6fc; font: 700 22px/1.2 var(--sans); }
-    .s-play-big .s-pb-pin.who::before { left: -24px; top: -24px; width: 40px; height: 40px; border-color: #f0f6fc; }
-    .s-play-big .s-pb-pin.who span { bottom: auto; top: 30px; border-color: #f0f6fc; font-size: 20px; }
+    .s-play-big .s-pb-pin::before { content: ""; position: absolute; left: -42px; top: -42px; width: 74px; height: 74px; border: 5px solid #3fb950; border-radius: 50%;
+      box-shadow: 0 0 0 3px #0d1117, 0 0 0 6px #f0f6fc, 0 0 0 9px #0d1117; }
+    .s-play-big .s-pb-pin::after { content: ""; position: absolute; left: -3px; top: -104px; width: 6px; height: 56px; background: #3fb950; box-shadow: 0 0 0 3px #0d1117; }
+    .s-play-big .s-pb-pin span { position: absolute; left: 0; bottom: 104px; transform: translateX(-50%); padding: 6px 14px; border-radius: 8px; white-space: nowrap;
+      border: 3px solid #3fb950; outline: 3px solid #0d1117; background: #0d1117; color: #f0f6fc; font: 700 24px/1.2 var(--sans); }
+    .s-play-big .s-pb-pin.who::before { left: -24px; top: -24px; width: 40px; height: 40px; border: 4px solid #f0f6fc; box-shadow: 0 0 0 3px #0d1117; }
+    .s-play-big .s-pb-pin.who::after { display: none; }
+    .s-play-big .s-pb-pin.who span { bottom: auto; top: 30px; border-color: #f0f6fc; outline: none; font-size: 20px; }
   `,
   build: (k) => {
     const { h, s, town, slide, tags, button } = k;
@@ -114,6 +116,8 @@ window.CracktroDeck.slide({
       return `${issues.filter(x => x.state !== "closed").length} open issues · ${pulls.filter(x => x.state !== "merged").length} open PRs`;
     };
     // Recorded with this slide's fixed clock slices (7.2 simulated minutes each; loopback preview, full motion, Chrome).
+    // Columns: residents, reviewer (pull:reviewed by), reviewer at paging, review received (approved) and merged.
+    // Times are the first step boundary at which the event was observed, not exact event times.
     const SAME = [["6", "d3", "10:40", "14:02"], ["20", "d3", "10:40", "14:02"], ["48", "d27", "10:40", "14:02"]];
     const PR = "paging";
 
@@ -123,22 +127,25 @@ window.CracktroDeck.slide({
 
     // ----- Beats -----
     const BEATS = [
-      { title: "09:00 · one pull request in the crowd",
-        what: () => ["The day has not started: the backlog waits and no one is out yet. Select one thing: ", h("b", {}, "paging"),
-          ", a pull request Copilot opened. Checks pass; nobody has reviewed it."] },
-      { title: "10:40 · a reviewer arrives",
-        what: () => ["The clock runs. A resident on the ", h("b", {}, "Review open PRs"), " playbook walks through the crowd to paging and says so."] },
-      { title: "14:02 · approved and merged",
-        what: () => ["The review lands ", h("b", {}, "approved"), " and paging merges. ",
-          stillMode ? "" : "Switch size above and step again to compare."] },
+      { title: "09:00 · pin paging before the crowd",
+        what: () => ["No one is out yet. Select ", h("b", {}, "paging"), ", a pull request Copilot opened with passing checks; the town selects it and a ring pins it."] },
+      { title: "10:40 · find it in the crowd",
+        what: n => [`${SIZES[n]} residents are out and talking. The ring and leader line still point at `, h("b", {}, "paging"),
+          "; a second pin marks the resident who walked over to review it."] },
+      { title: "14:02 · still pinned when the review lands",
+        what: () => stillMode
+          ? ["The pin held ", h("b", {}, "paging"), " at every step from 09:00: its review was received, approved, and it merged."]
+          : ["The pin held ", h("b", {}, "paging"), " at every step from 09:00: its review was received, approved, and it merged. Switch size to walk it again."] },
     ];
     const TOTAL = BEATS.length - 1;
+    const LEDE = "One synthetic town on a paused clock. Each step runs time until the pinned pull request's next moment.";
+    const STILL_LEDE = "Recorded in one synthetic town on a paused clock: three moments of one pinned pull request.";
 
     // ----- Time axis: 09:00 to 15:00, positions proportional to simulated minutes -----
     const X0 = 24, X1 = 496, M0 = 540, M1 = 900;
     const xOf = m => X0 + (Math.min(Math.max(m, M0), M1) - M0) / (M1 - M0) * (X1 - X0);
-    const MARKS = [{ beat: 0, at: 540, label: "select", anchor: "start", dx: -8 }, { beat: 1, at: 640, label: "reviewer arrives", anchor: "start", dx: -8 },
-      { beat: 2, at: 842, label: "approved · merged", anchor: "middle", dx: 0 }];
+    const MARKS = [{ beat: 0, at: 540, label: "select", anchor: "start", dx: -8 }, { beat: 1, at: 640, label: "reviewer at paging", anchor: "start", dx: -8 },
+      { beat: 2, at: 842, label: "review received", anchor: "middle", dx: 0 }];
     const marks = MARKS.map(m => {
       const c = s("circle", { cx: 0, cy: 70, r: 9 }), label = s("text", { x: 0, y: 48, "text-anchor": m.anchor }, m.label);
       const time = s("text", { class: "tick", x: 0, y: 104, "text-anchor": "middle" });
@@ -166,25 +173,24 @@ window.CracktroDeck.slide({
     const townLine = h("p", { class: "s-pb-town" });
     const beat = h("div", { class: "s-pb-beat" });
     const dd = () => h("dd", {}, "–");
-    const pr = { author: dd(), checks: dd(), review: dd(), state: dd(), clock: dd() };
+    const pr = { review: dd(), state: dd(), clock: dd() };
     const prCard = h("dl", { class: "s-pb-pr", "aria-label": "Live state of pull request paging, simulated", "aria-live": "polite" },
-      [["Author", pr.author], ["Checks", pr.checks], ["Review", pr.review], ["State", pr.state], ["Clock", pr.clock]].map(([k, v]) => [h("dt", {}, k), v]));
+      [["Review", pr.review], ["State", pr.state], ["Clock", pr.clock]].map(([k, v]) => [h("dt", {}, k), v]));
     const same = h("p", { class: "s-pb-same", hidden: "" },
-      "Also recorded at 6 and 20 residents: reviewer ", h("b", {}, SAME[0][1]), ", same ", SAME[0][2], " arrival and ",
-      h("b", {}, SAME[0][3]), " merge. One run each, not a throughput result.");
+      "6 and 20 residents: reviewer ", h("b", {}, SAME[0][1]), ", same first-observed times (", SAME[0][2], ", ", h("b", {}, SAME[0][3]),
+      "). One run each, not a throughput result.");
     const prev = button("Back", null, { "aria-label": "Back one beat (replays the town from 09:00)", onclick: () => onPrev() });
     const next = button("Next", "play", { class: "rt-btn rt-primary", "aria-label": "Advance to the next beat for pull request paging", onclick: () => onNext() });
 
     // ----- Stage: the live town with a labelled recorded frame until it is live -----
     // Real frames captured from this slide's live 48-resident town (1140×670, dark, full motion) at three beats.
     const FRAMES = [["play-big-start.webp", "09:00 · paging selected"], ["play-big-review.webp", "10:40 · reviewer at paging"],
-      ["play-big-merged.webp", "14:02 · paging approved and merged"]];
+      ["play-big-merged.webp", "14:02 · review received, paging merged"]];
     const frameFor = i => FRAMES[i];
     const img = h("img", { alt: "", width: "1140", height: "670", decoding: "async" });
     const src = h("span", { class: "s-pb-src" });
     const snap = h("p", { class: "s-pb-snap" });
-    const recMute = h("i", { class: "s-pb-mute", hidden: "", style: "inset: 0; --x: 46%; --y: 47%" });
-    const recorded = h("div", { class: "s-pb-rec", role: "img" }, img, recMute, src, snap);
+    const recorded = h("div", { class: "s-pb-rec", role: "img" }, img, src, snap);
     // Slide-owned pins track the town's own projection of paging and its reviewer.
     const pinLabel = h("span", {}), whoLabel = h("span", {});
     const pin = h("div", { class: "s-pb-pin", hidden: "", "aria-hidden": "true" }, pinLabel);
@@ -206,46 +212,58 @@ window.CracktroDeck.slide({
       const [file, what] = frameFor(target);
       img.hidden = !large;
       snap.hidden = large;
-      recMute.hidden = !(large && target === TOTAL);
       if (large) {
         const href = new URL(`assets/${file}`, document.baseURI).href;
         if (img.src !== href) img.src = href;
       }
-      src.textContent = large ? `Recorded frame · 48 residents · ${what}` : `Loading · ${SIZES[size]} residents`;
+      src.textContent = !large ? `Loading · ${SIZES[size]} residents` : stillMode ? `Final recorded beat · 48 residents · ${what}` : `Recorded frame · 48 residents · ${what}`;
       snap.textContent = large ? "" : `The live ${NAMES[size].toLowerCase()} town is starting at 09:00 with ${backlog(size)}.`;
       recorded.setAttribute("aria-label", large
         ? `Recorded frame from this slide's live 48-resident town: ${what}. Simulated.`
         : `The ${SIZES[size]}-resident town is loading. Simulated.`);
     }
+    let lastLive = null;
     function setLive(x) {
       live = x && !stillMode;
       recorded.hidden = live;
-      if (!live) { pin.hidden = who.hidden = mute.hidden = true; paintRecorded(); }
+      if (!live) { pin.hidden = who.hidden = mute.hidden = true; paintRecorded(); paintCard(); }
+      else if (lastLive) paintPr(...lastLive);
+    }
+    // The card always describes what the stage shows: the recorded run's beat, a loading town, or the live town.
+    function paintCard() {
+      if (live) return;
+      prCard.setAttribute("aria-label", size === LARGE || stillMode ? "Recorded state of pull request paging, simulated" : "Pull request paging, town loading");
+      if (size === LARGE || stillMode) return recordedPr();
+      for (const k of Object.keys(pr)) pr[k].textContent = "…";
+      pr.clock.textContent = "replaying from 09:00";
+      clockLine.setAttribute("x1", xOf(M0)); clockLine.setAttribute("x2", xOf(M0));
     }
     function render() {
       const b = BEATS[target];
-      beat.replaceChildren(h("h3", {}, `▶ ${target + 1}/${BEATS.length} ${b.title}`), h("p", {}, ...b.what(stillMode ? LARGE : size)));
+      beat.replaceChildren(h("h3", {}, stillMode ? `Final recorded beat · ${b.title}` : `▶ ${target + 1}/${BEATS.length} ${b.title}`),
+        h("p", {}, ...b.what(stillMode ? LARGE : size)));
       marks.forEach(m => m.g.setAttribute("class", `mark${m.beat === target ? " now" : m.beat < target ? " done" : ""}`));
-      axis.setAttribute("aria-label", `Simulated clock window from Monday 09:00 to 15:00: select paging at ${hm(marks[0].at)}, reviewer arrives ${hm(marks[1].at)}, approved and merged ${hm(marks[2].at)}. Now: ${b.title}.`);
+      axis.setAttribute("aria-label", `Simulated clock window from Monday 09:00 to 15:00, times first observed at 7.2-minute steps: select paging at ${hm(marks[0].at)}, reviewer at paging ${hm(marks[1].at)}, review received ${hm(marks[2].at)}. Now: ${b.title}.`);
       same.hidden = target < TOTAL;
       prev.disabled = target === 0;
       next.disabled = target === TOTAL;
       const i = stillMode ? LARGE : size;
       townLine.replaceChildren(h("b", {}, `${SIZES[i]} residents`), ` · ${backlog(i)} at 09:00`);
-      if (!live) paintRecorded();
+      paintRecorded();
+      if (!live) paintCard();
     }
     function paintPr(p, now) {
-      pr.author.textContent = p?.author === "copilot" ? "Copilot" : p?.author || "–";
-      pr.checks.textContent = p ? (p.checks === "success" ? "✓ passing" : p.checks || "none") : "–";
       pr.review.textContent = p ? (p.review === "approved" ? `✓ approved${reviewer ? ` by ${reviewer}` : ""}` : reviewer ? `in review by ${reviewer}` : "none yet") : "–";
       pr.state.textContent = p?.state ?? "–";
       pr.clock.textContent = now == null ? "–" : `Mon ${hm(now / 60)}`;
       clockLine.setAttribute("x1", xOf(now == null ? M0 : now / 60)); clockLine.setAttribute("x2", xOf(now == null ? M0 : now / 60));
     }
-    function stillPr() {
-      reviewer = SAME[LARGE][1];
+    function recordedPr() {
+      const by = SAME[LARGE][1], keep = reviewer;
+      reviewer = target >= 1 ? by : "";
       paintPr({ author: "copilot", checks: "success", review: target >= TOTAL ? "approved" : "", state: target >= TOTAL ? "merged" : "open" },
-        marks[target].at * 60);
+        MARKS[target].at * 60);
+      reviewer = keep;
     }
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -253,13 +271,16 @@ window.CracktroDeck.slide({
     const pull = v => v.world.model.entities.find(e => e.id === PR) ?? null;
     const now = w => w.RepoTown.query("town", "state").playbooks?.now ?? null;
     const arrival = w => events(w, "npc:arrived").find(e => e.lot === PR && /^d\d+$/.test(e.id));
-    const REACHED = [() => true, (v, w) => !!arrival(w), v => pull(v)?.state === "merged"];
+    const received = w => events(w, "pull:reviewed").find(e => e.id === PR);
+    const REACHED = [() => true, (v, w) => !!arrival(w), (v, w) => !!received(w)];
     function readout(v, w) {
-      const a = arrival(w);
+      const a = arrival(w), r = received(w);
       if (a) reviewer = a.id;
+      if (r?.by) reviewer = r.by;
       const n = now(w);
       if (a && !marks[1].fixed) { marks[1].fixed = true; placeMark(marks[1], n / 60); }
-      paintPr(pull(v), n);
+      lastLive = [pull(v), n];
+      if (live) paintPr(...lastLive);
     }
     // A replaced or unloaded town page has no live city: stop quietly, a new page restarts the replay.
     const alive = (g, w) => g === gen_ && on && !stillMode && t.win() === w;
@@ -267,14 +288,20 @@ window.CracktroDeck.slide({
       await t.run(async (v, w) => {
         if (!alive(g, w)) return;
         for (let n = 0; n < 600 && alive(g, w) && !REACHED[i](v, w); n++) {
-          const before = pull(v)?.state;
           w.RepoTown.advanceTime("town", { game: 0.1 });
           if (i === 1 && arrival(w) && !marks[1].fixed) { marks[1].fixed = true; placeMark(marks[1], now(w) / 60); }
-          if (i === 2 && before !== "merged" && pull(v)?.state === "merged") placeMark(marks[2], now(w) / 60);
-          if (!fast) { readout(v, w); await sleep(40); }
+          if (i === 2 && received(w)) placeMark(marks[2], now(w) / 60);
+          if (!fast) { readout(v, w); running(true); await sleep(40); }
         }
         if (alive(g, w)) readout(v, w);
+        running(false);
       });
+    }
+    // While the live clock runs toward a beat, the heading says so instead of claiming the beat's time.
+    function running(on) {
+      const hd = beat.querySelector("h3");
+      if (hd) hd.textContent = on && live ? `▶ ${target + 1}/${BEATS.length} clock running to ${BEATS[target].title.slice(0, 5)}…` : stillMode
+        ? `Final recorded beat · ${BEATS[target].title}` : `▶ ${target + 1}/${BEATS.length} ${BEATS[target].title}`;
     }
     // Camera framing only: the town's own selection follows paging.
     const frame = () => t.el.querySelector("iframe");
@@ -285,7 +312,7 @@ window.CracktroDeck.slide({
       if (userAt > at || before === frame() || document.activeElement !== frame()) return;
       before?.isConnected && before !== document.body ? before.focus() : frame().blur();
     };
-    const PINS = ["paging · Copilot's PR", "paging · in review", "paging · approved · merged"];
+    const PINS = ["paging · pinned", "paging · found", "paging · approved · merged"];
     function track() {
       if (!live) { pin.hidden = who.hidden = mute.hidden = true; return; }
       const f = frame(), v = t.win()?.town?.viewer;
@@ -313,9 +340,10 @@ window.CracktroDeck.slide({
         if (!alive(g, w)) return;
         const i = shown;
         v.select(PR);
-        // Beat 0 frames the whole town (as RepoTown fits it); later beats frame paging and its reviewer.
+        // Beat 0 frames the whole town; 10:40 frames paging in the crowd; 14:02 closes in on paging and its reviewer.
         if (i === 0) v.fitEntities([...v.world.plan.lots.keys()].slice(0, 500));
-        else { v.fitEntities([PR, ...(reviewer ? [reviewer] : [])]); v.zoom(0.5); }
+        else if (i === 1) { v.fitEntities([PR, ...(reviewer ? [reviewer] : [])]); v.zoom(0.5); }
+        else { v.fitEntities([PR, ...(reviewer ? [reviewer] : [])]); v.zoom(0.8); }
         readout(v, w);
         pinLabel.textContent = PINS[i];
         whoLabel.textContent = `${reviewer} · reviewer`;
@@ -346,9 +374,9 @@ window.CracktroDeck.slide({
     }
     // Any new town page (size switch, Back, toolbar Reset) starts at 09:00: show the recorded frame, then replay to the beat.
     function restart() {
-      gen_++; busy = null; shown = 0; reviewer = "";
+      gen_++; busy = null; shown = 0; reviewer = ""; lastLive = null;
       marks[1].fixed = false; placeMark(marks[1], 640); placeMark(marks[2], 842);
-      setLive(false); paintPr({ author: "copilot", checks: "success", state: "open" }, M0 * 60);
+      setLive(false);
       work();
     }
     new MutationObserver(records => {
@@ -357,6 +385,7 @@ window.CracktroDeck.slide({
     function chooseSize(i) {
       const changed = i !== size;
       size = i;
+      if (changed) target = 0;
       sizeBtns.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
       render();
       if (changed) t.setVariant(variant(i));
@@ -375,7 +404,7 @@ window.CracktroDeck.slide({
       group: "play",
       kicker: "A game to play GitHub",
       title: "Pin one pull request and a 48-resident crowd becomes one story you can follow",
-      lede: "One synthetic town on a paused clock. Each step runs time to the next moment for one pull request.",
+      lede: LEDE,
       side: [
         tags("implemented", "simulated"),
         h("div", { class: "s-pb-sizes", role: "group", "aria-label": "Town size" }, "Residents", ...sizeBtns),
@@ -391,12 +420,13 @@ window.CracktroDeck.slide({
       enter(dir) {
         on = true; stillMode = false; t.el.hidden = false;
         sl.el.classList.remove("s-pb-static");
+        lede.textContent = LEDE;
         target = dir < 0 ? TOTAL : 0;
         if (size !== LARGE) chooseSize(LARGE);
         render(); restart();
       },
       leave: () => { on = false; gen_++; busy = null; },
-      notes: "What: Synthetic town demo/metro, one generator and seed at 6, 20 or 48 residents, on a paused clock. The slide opens on the whole town with paging selected: a pull request Copilot opened, checks passing, no review yet.\nWhy: A busy town is readable when you choose what to follow. The pins track paging and its reviewer: a resident on the review playbook arrives at 10:40, approves at 14:02, and paging merges.\nWhen: Step to the merge, the peak, then switch sizes: the recorded table shows the same pull request landing at 14:02 at each size in one seeded run, not a throughput result. Next: the field guide to everything else on screen.",
+      notes: "What: Synthetic town demo/metro, one generator and seed at 6, 20 or 48 residents, on a paused clock. Before the day starts, select paging, a pull request Copilot opened with passing checks; a ring pins it.\nWhy: In a crowd you find things by choosing what to follow. At 10:40 everyone is out talking and the ring and leader line still find paging, with a second pin on the resident who came to review it.\nWhen: At the 14:02 step paging is still pinned when its review is received, approved. The 6- and 20-resident runs showed the same first-observed times: one seeded run each, not a throughput result. Next: the field guide to everything else on screen.",
       extra: {
         stepNav: true,
         steps: () => [target, TOTAL],
@@ -409,12 +439,14 @@ window.CracktroDeck.slide({
           target = TOTAL; t.el.hidden = true;
           live = false; recorded.hidden = false; pin.hidden = who.hidden = mute.hidden = true;
           placeMark(marks[1], 640); placeMark(marks[2], 842);
-          render(); stillPr(); paintRecorded();
+          lede.textContent = STILL_LEDE;
+          render(); paintRecorded();
           try { await img.decode(); } catch { /* the label still names the recorded frame */ }
         },
       },
     });
     sl.el.classList.add("s-play-big");
+    const lede = sl.el.querySelector(":scope > header > p");
     render();
     return sl;
   },
