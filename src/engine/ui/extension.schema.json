@@ -332,9 +332,10 @@
     "lotAction": {
       "type": "object", "additionalProperties": false, "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["issue", "agent", "task"] }, "order": { "type": "number" },
+        "kind": { "enum": ["issue", "agent", "run", "task"] }, "order": { "type": "number" },
         "label": { "$ref": "#/definitions/caption" }, "aboutLabel": { "$ref": "#/definitions/caption" },
-        "icon": { "type": "string" }, "hint": { "$ref": "#/definitions/caption" }, "cloudHint": { "$ref": "#/definitions/caption" }
+        "icon": { "type": "string" }, "hint": { "$ref": "#/definitions/caption" }, "liveHint": { "$ref": "#/definitions/caption" },
+        "cloudHint": { "$ref": "#/definitions/caption" }
       }
     },
     "navigationGroup": {
@@ -344,7 +345,7 @@
         "row": { "$ref": "#/definitions/caption" }
       }
     },
-    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "advisory", "memory", "queue", "planetarium", "playbook"] },
+    "buildingKind": { "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "advisory", "memory", "bank", "queue", "planetarium", "playbook"] },
     "dialogView": {
       "type": "object", "additionalProperties": false, "required": ["target", "rows"],
       "properties": {
@@ -448,12 +449,12 @@
     "field": {
       "enum": [
         "hallName", "issuesEnabled", "pullsEnabled", "featuresEnabled", "runsEnabled", "agentsEnabled",
-        "dependenciesEnabled", "codeScanningEnabled", "advisoriesEnabled", "queuesEnabled", "deploymentsEnabled", "releasesEnabled", "memoriesEnabled",
+        "dependenciesEnabled", "codeScanningEnabled", "advisoriesEnabled", "queuesEnabled", "deploymentsEnabled", "releasesEnabled", "memoriesEnabled", "secretsEnabled",
         "peopleEnabled", "canEditIssues", "actionsHint", "agentHint", "canBuild", "simulatedSessions", "cloudSessions",
         "openIssues", "closedIssues", "openPulls", "drafts", "pulls", "merged", "blocked", "features",
         "debt", "debtInterest", "debtBorrowed", "debtRepaid",
         "running", "failing", "queued", "deployments", "releases", "activeAgents", "agents", "dependencies",
-        "outdated", "alerts", "scans", "openScans", "advisories", "openAdvisories", "memories", "people", "queues", "waiting", "economy", "spending", "runs", "wallet", "budget",
+        "outdated", "alerts", "scans", "openScans", "advisories", "openAdvisories", "memories", "secrets", "variables", "people", "queues", "waiting", "economy", "spending", "runs", "wallet", "budget",
         "low", "broken", "stalled", "day", "days", "dayLength", "month", "value", "live", "liveMode",
         "liveTime", "liveHint", "liveError", "warning", "minimapOpen", "minimapLayer", "rest", "restRemaining", "restLimit", "restReset",
         "restLow", "graphql", "graphqlRemaining", "graphqlLimit", "graphqlReset", "graphqlLow",

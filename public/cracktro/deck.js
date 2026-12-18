@@ -751,7 +751,19 @@
     },
   });
 
-  window.CracktroDeck.create({
+  window.CracktroDeck.load({
+    content: () => window.CracktroCaptions,
+    parse(captions, { modules }) {
+      if (!captions?.reading) throw new Error("Missing generated Cracktro metadata in captions.js.");
+      const order = Object.keys(captions.reading).filter(id => !id.startsWith("band-"));
+      const undocumented = modules.filter(id => !Object.hasOwn(captions.reading, id));
+      if (undocumented.length) throw new Error(`Missing generated metadata for slides: ${undocumented.join(", ")}.`);
+      const unloaded = order.filter(id => !modules.includes(id));
+      if (unloaded.length) throw new Error(`Missing slide scripts for: ${unloaded.join(", ")}.`);
+      // Organize slides writes the script order before captions.js is regenerated.
+      if (document.querySelector('meta[name="cracktro-slide-placement"]')) return { captions };
+      return { order, captions };
+    },
     sound,
     scheme: "dark",
     width: 1920,
@@ -769,7 +781,6 @@
         { family: "Monaspace Neon", src: 'url("fonts/MonaspaceNeonVF.woff") format("woff")', weight: "200 800", display: "block" },
       ],
     },
-    captions: window.CracktroCaptions,
     voice: window.CracktroVoice,
-  });
+  }).catch(error => console.error("Could not start the RepoTown deck.", error));
 })();

@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { backBar, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
+import { backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -55,7 +55,7 @@ import { deploysPages } from "./actions.js";
 import { runDetails } from "./run-log.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
-import { createDrafts, liveProfile } from "./live-table.js";
+import { createDrafts, liveProfile, STARTERS } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog, sessionStatus } from "./task-dialog.js";
@@ -87,6 +87,7 @@ const WORK_PHASE = { preparing: "Preparing", concentrating: "Focusing on", inter
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", answering: "Answering Copilot about", verify: "Verifying" };
 const BADGE_RADIUS = 9;
+const DISPATCH_HEIGHT = 0.96;
 const SETTLED_SIGNS = new Set(["pull:merged", "issue:closed"]), SETTLED_SIGN_ZOOM = 60;
 const BADGE_OFFSETS = [[0.8, 0.8], [-0.8, 0.8], [0, 1.15], [1.15, 0], [-1.15, 0]];
 
@@ -228,8 +229,10 @@ function view(container, input, options = {}, surface = {}) {
   const liveTasks = options.sessions !== false && live?.tasks;
   const lotAction = localActions() && features.issues !== false && typeof world.fileIssue === "function" ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
+  // New workflow files a live city crafts on an empty lot, by id, until Propose adds them in a pull request.
+  const created = new Map();
   const tableEnv = {
-    h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
+    h, world, octicon, readOnly: !!live && !drafts, entity: id => created.get(id) ?? world.model.byId.get(id), tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
     models: options.modelsKey ? async () => {
       const res = await win.fetch("/.repotown/models", { mode: "same-origin", redirect: "error", cache: "no-store",
@@ -286,6 +289,23 @@ function view(container, input, options = {}, surface = {}) {
   const playbookTable = catalog ? createPlaybookTable(bookEnv) : null;
   const residentTable = catalog ? createResidentTable(bookEnv) : null;
   const tables = [agentTable, actionsTable, queueTable, residentTable, playbookTable].filter(Boolean);
+  // A live city that can write builds by crafting a new workflow file; a draft left unproposed reopens on the next build.
+  const liveBuild = !!drafts && !!(agentTable || actionsTable);
+  function craftNew(kind) {
+    const t = kind === "agent" ? agentTable : kind === "run" ? actionsTable : null;
+    if (!t) return false;
+    const id = `new-${kind}`;
+    if (!created.has(id)) {
+      const known = new Set(world.model.entities.map(e => drafts.has(e.id) && drafts.get(e.id).path).filter(Boolean));
+      drafts.create(id, kind, STARTERS[kind], { branch: model.branch.label, name: kind === "agent" ? "agent" : "ci", taken: path => known.has(path) });
+      const e = kind === "agent" ? { id, kind, label: "New agentic workflow", engine: "copilot", state: "new", farm: false }
+        : { id, kind, label: "New Actions workflow", state: "new", workflow: { runsOn: "ubuntu-latest" } };
+      // The header names the file the draft will add, which follows its prompt heading or name:.
+      created.set(id, Object.defineProperty(e, "ref", { enumerable: true, get: () => drafts.get(id)?.path.split("/").pop() }));
+    }
+    for (const other of tables) if (other !== t) other.close();
+    return t.open(id);
+  }
   // A live table opens once its workflow file arrived from GitHub; a draft with changes opens at once.
   let loading = null;
   function loadDraft(id, t) {
@@ -1266,12 +1286,9 @@ function view(container, input, options = {}, surface = {}) {
     fx.c = c;
     markDynamic(null);
     // Show only the selected factory's dispatch links, with an arrow toward each receiver.
-    if (!islands?.overview && entityOf(selected)?.dispatchRole) for (const { from, to, label } of model.flows) {
-      if (label !== "dispatch-workflow" || (from !== selected && to !== selected)) continue;
-      const a = lotOf(from), d = lotOf(to);
-      if (a?.kind !== "agent" || d?.kind !== "agent") continue;
+    for (const { a, d } of dispatchLinks()) {
       const dx = d.x - a.x, dz = d.z - a.z, scale = 0.12 / Math.hypot(dx, dz);
-      const point = t => [a.x + dx * t, 0.96, a.z + dz * t + 0.11];
+      const point = t => [a.x + dx * t, DISPATCH_HEIGHT, a.z + dz * t + 0.11];
       const col = c(T.accent, 1, 1), tip = point(0.65), [x, y, z] = point(0.65 - scale);
       beam(dynSolid, point(0), point(1), 0.025, col, ALWAYS);
       for (const side of [-0.6, 0.6]) beam(dynSolid, [x + side * dz * scale, y, z - side * dx * scale], tip, 0.035, col, ALWAYS);
@@ -1580,6 +1597,16 @@ function view(container, input, options = {}, surface = {}) {
     }
     ctx.restore();
   }
+  function dispatchLinks() {
+    if (islands?.overview || !entityOf(selected)?.dispatchRole) return [];
+    const links = [];
+    for (const { from, to, label } of model.flows) {
+      if (label !== "dispatch-workflow" || (from !== selected && to !== selected)) continue;
+      const a = lotOf(from), d = lotOf(to);
+      if (a?.kind === "agent" && d?.kind === "agent") links.push({ from, to, a, d });
+    }
+    return links;
+  }
   function drawLabels(b, still) {
     const ctx = labels.getContext("2d");
     bars = [];
@@ -1742,6 +1769,14 @@ function view(container, input, options = {}, surface = {}) {
       tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === highlightedSelection() ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
     const production = world.production, airport = production && airportId();
+    // Name the factory at the other end of each configured dispatch link, so the line reads as a capability, not a run.
+    for (const { from, to } of dispatchLinks()) {
+      const outgoing = from === selected, id = outgoing ? to : from, e = model.byId.get(id), lot = lotOf(id);
+      const top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
+      const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
+      filter(id);
+      tag(short(`${outgoing ? "Dispatch target" : "Dispatcher"}: ${e.label}`, 44), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(T.accent), false, "workflow");
+    }
     const tagged = new Set(chat ? [...live.tasks.map(t => t.id), hovered, selected] : [hovered, selected]);
     if (airport && (camera.k >= 100 || production.incident || production.freeze)) tagged.add(airport);
     for (const id of tagged) {
@@ -1888,6 +1923,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.threat) s += ", safe outputs blocked by threat detection";
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
+    if (e.kind === "bank") s += `, ${e.secrets.length} secret${e.secrets.length === 1 ? "" : "s"}, ${e.variables.length} variable${e.variables.length === 1 ? "" : "s"}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
     if (e.kind === "deployment") s += `, ${message("airport.name")}`;
     if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
@@ -1941,7 +1977,7 @@ function view(container, input, options = {}, surface = {}) {
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
-      build: !live && !!(filing || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
+      build: live ? liveBuild : !!(filing || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
     }));
     hud.rows();
     for (const [key, vital] of Object.entries(VITALS)) {
@@ -2157,8 +2193,31 @@ function view(container, input, options = {}, surface = {}) {
         h("summary", {}, octicon("file-code", "currentColor"), f.path),
         h("pre", { tabIndex: 0 }, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
   }
+  // GitHub's Settings > Secrets and variables > Actions page: one tab per store, listing names. Secret values are
+  // write-only on GitHub, so only variables show a value.
+  let bankTabsId = 0;
+  function bankTabs(e) {
+    const prefix = `ccity-bank-${++bankTabsId}`;
+    const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Secrets and variables" }), panels = [];
+    const updated = x => x.updatedAt ? h("span", { class: "ccity-bank-updated" }, `Updated ${x.updatedAt.slice(0, 10)}`) : null;
+    const tab = (id, icon, label, items, empty, row) => {
+      tabs.append(h("button", { type: "button", id: `${prefix}-${id}`, role: "tab", "data-control": `bank.${id}` },
+        octicon(icon, "currentColor"), label, h("span", { class: "ccity-bank-count" }, String(items.length))));
+      panels.push(h("div", { id: `${prefix}-${id}-panel`, role: "tabpanel", tabIndex: 0, class: "ccity-bank-panel" },
+        items.length ? h("ul", { class: "ccity-bank-list", "aria-label": label }, ...items.map(row)) : h("p", { class: "ccity-memory-empty" }, empty)));
+    };
+    tab("secrets", "lock", "Secrets", e.secrets, "This repository has no secrets.",
+      x => h("li", {}, h("code", {}, x.name), h("span", { class: "ccity-bank-value", "aria-label": "Value hidden" }, "\u2022\u2022\u2022\u2022\u2022\u2022"), updated(x)));
+    tab("variables", "code", "Variables", e.variables, "This repository has no variables.",
+      x => h("li", {}, h("code", {}, x.name), h("code", { class: "ccity-bank-value" }, x.value || "(empty)"), updated(x)));
+    bindTabs(tabs, panels)(0);
+    return h("section", { class: "ccity-bank" }, tabs, ...panels,
+      h("p", { class: "ccity-bank-note" }, "Secret values are encrypted and never shown. Workflows read them as ",
+        h("code", {}, "${{ secrets.NAME }}"), " and variables as ", h("code", {}, "${{ vars.NAME }}"), "."));
+  }
   function itemRef(e) {
     if (e.kind === "hall") return e.label;
+    if (e.kind === "bank") return "Settings";
     if (e.kind === "memory") return e.branch;
     if (e.kind === "playbook" && e.playbookId) return e.playbookId;
     if (e.ref) return e.ref;
@@ -2573,6 +2632,7 @@ function view(container, input, options = {}, surface = {}) {
     if (world.replay && options.resolveReplayItem && (work || e.kind === "release" || e.kind === "feature"))
       content.append(replayDetails(h, details, () => options.resolveReplayItem(e.id)));
     if (e.kind === "memory") details.append(fileList(e));
+    if (e.kind === "bank") details.append(bankTabs(e));
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
@@ -2928,14 +2988,16 @@ function view(container, input, options = {}, surface = {}) {
   });
   on(canvas, "wheel", e => { e.preventDefault(); const p = position(e); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025), p.x, p.y); }, { passive: false });
   // ----- building on empty lots -----
-  // A live city files issues in the issues district (I), since GitHub has no lots.
-  const kindsHere = lot => chat ? ["task"] : live ? [] : [
+  // A live city in write mode lets the player file an issue or propose a new workflow from any empty lot; GitHub has no
+  // lots, so the poll places what GitHub creates. The presenter of a cloud room starts tasks instead.
+  const liveKinds = lot => [...(lot.kinds.includes("issue") ? ["issue"] : []), ...(agentTable ? ["agent"] : []), ...(actionsTable ? ["run"] : [])];
+  const kindsHere = lot => chat ? ["task"] : live ? (liveBuild ? liveKinds(lot) : []) : [
     ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(simChat ? ["task"] : []),
   ];
   const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);
   /** The free lot under the screen point that something can be built on, or null. */
   function freeLot(x, y) {
-    if (!permit && !agentTable && !chat && !simChat && !lotAction) return null;
+    if (!permit && !agentTable && !chat && !simChat && !lotAction && !liveBuild) return null;
     const g = ground(basis(), x, y), lot = lotAt(plan, g.x, g.z);
     return buildable(lot) ? lot : null;
   }
@@ -3000,9 +3062,9 @@ function view(container, input, options = {}, surface = {}) {
   }
   function renderBuildItems(kinds) {
     const about = selected && world.model.byId.get(selected);
-    const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, cloudHint, icon }) => {
+    const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, liveHint, cloudHint, icon }) => {
       const text = aboutLabel && about && about.kind !== "hall" ? aboutLabel.replaceAll("{label}", () => about.label) : label;
-      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || hint },
+      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || live && liveHint || hint },
         octicon(icon, "currentColor"), h("span", {}, text),
         kind === "agent" && ledger && world.game?.economy?.build ? [" ", metric("build", world.game.economy.build)] : null);
       on(b, "click", () => build(kind));
@@ -3024,6 +3086,7 @@ function view(container, input, options = {}, surface = {}) {
     closeBuild(kind === "task");
     if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
     if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
+    if (live) { if (!liveBuild) return false; permit?.close(false); return craftNew(kind); }
     if (kind !== "agent" || !agentTable) return false;
     let id;
     try { id = world.addWorkflow({}, { lot }); } catch (err) { announceText(String(err.message).replace(/^RepoTown: (addWorkflow: )?/, "")); canvas.focus({ preventScroll: true }); return false; }
@@ -3178,7 +3241,7 @@ function view(container, input, options = {}, surface = {}) {
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
     if (canEditPlaybooks(e)) return editPlaybooks(e.id);
-    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e) || simulatorTarget(e) || publishedPages(e)) { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || e?.kind === "bank" || e?.kind === "planetarium" || opensDetails(e) || simulatorTarget(e) || publishedPages(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);
@@ -3240,11 +3303,25 @@ function view(container, input, options = {}, surface = {}) {
   // Propose: commits the draft to a new city/ branch and opens a pull request; the draft then starts over from it.
   async function proposeLive(e) {
     const d = drafts.get(e.id);
+    if (d.created) return proposeNew(e, d);
     const r = await writeLive(`open a pull request that changes ${d.path}`, { type: "workflow.edit", id: e.id, sha: d.sha, head: d.head, content: drafts.text(e.id) });
     if (!r) return "";
     drafts.saved(e.id);
     sound?.ui("dispatch", { ok: true });
     const line = `Opened ${model.byId.get(r.id)?.ref || "a pull request"} with your changes to ${d.path}${r.compiled ? ` and its compiled ${r.compiled.split("/").pop()}` : ""}.`;
+    announceText(line);
+    return line;
+  }
+  // Propose on a new file adds it on a new city/ branch; the pull request replaces the table on the lot.
+  async function proposeNew(e, d) {
+    const r = await writeLive(`open a pull request adding ${d.path}`, { type: "workflow.create", path: d.path, content: drafts.text(e.id) });
+    if (!r) return "";
+    drafts.saved(e.id); created.delete(e.id);
+    editor?.close();
+    sound?.ui("build", { id: r.id });
+    sync();
+    if (model.byId.has(r.id)) select(r.id, true);
+    const line = `Opened ${model.byId.get(r.id)?.ref || "a pull request"} adding ${d.path}${r.compiled ? ` and its compiled ${r.compiled.split("/").pop()}` : ""}.`;
     announceText(line);
     return line;
   }
@@ -3371,7 +3448,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (e.key === "]") step(1);
     else if (e.key === "[") step(-1);
     else if (e.key.toLowerCase() === "i" && filing) fileAbout(selected);
-    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
+    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction || liveBuild)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
     else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();

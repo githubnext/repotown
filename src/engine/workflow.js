@@ -177,7 +177,7 @@ function toState(model, includeDebt = true) {
     ...(model.branch.files && { files: model.branch.files.map(f => ({ ...f })) }),
     ...(model.branch.townbyte && { townbyte: model.branch.townbyte }) };
   const out = { name: model.name, host: model.host || false, branch,
-    features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
+    features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], secrets: [], variables: [], queues: [], planetariums: [], people: [], flows: model.flows.map(f => ({ ...f })), events: model.events.map(e => ({ ...e })) };
   if (model.stars != null) out.stars = model.stars;
   if (includeDebt && (model.debt || model.savedDebt)) {
     const { config, seed, entries } = model.debt ?? model.savedDebt;
@@ -200,6 +200,7 @@ function toState(model, includeDebt = true) {
       ...(e.sessionHistory?.length ? { sessionHistory: e.sessionHistory.map(turn => ({ ...turn })) } : {}), ...base });
     // A data center only agents imply (no files) re-derives from them, so it is not stored.
     else if (e.kind === "memory") { if (e.declared || e.files.length) out.memories.push({ id: e.id, files: e.files.map(f => ({ ...f })), ...base }); }
+    else if (e.kind === "bank") { out.secrets = e.secrets.map(x => ({ ...x })); out.variables = e.variables.map(x => ({ ...x })); }
     else if (e.kind === "queue") out.queues.push({ id: e.id, name: e.label, ...pick(e, ["agent"]), items: e.items.map(item => ({ ...item })) });
     else if (e.kind === "dependency") out.dependencies.push({ id: e.id, name: e.label, state: e.state,
       ...pick(e, ["ecosystem", "upstream", "upstreamOwnerId", "version", "latest", "severity"]), ...base });

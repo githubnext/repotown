@@ -1301,6 +1301,8 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
+  secrets: [{ name, updatedAt }],         // Actions repository secrets: names only, never values; see "Secrets bank"
+  variables: [{ name, value, updatedAt }], // Actions repository variables
   people: [{ id, avatar: "mona" | "ducky" | "waypoint" | "tusk" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
@@ -1950,7 +1952,8 @@ In GitHub towns, an **orchestrator** has a branching signal mast and declares
 `workflows` targets and workflows with nonempty `on.workflow_dispatch.inputs`
 are **workers** with receiving hoppers. Orchestrator takes precedence.
 Connected factories settle together where zoning, pins and existing lots allow.
-Select a factory to see arrows toward its targets; inspect it for names.
+Select a factory to see arrows toward its targets. The factory at the other
+end of each line is labelled **Dispatch target** or **Dispatcher**.
 These are configured capabilities, not observed runs. They never start work.
 Synthetic towns can set `dispatchRole: "orchestrator"` or `"worker"` on agents
 and supply directed `flows` with `label: "dispatch-workflow"` and `active: false`.
@@ -2023,6 +2026,27 @@ files; the others re-derive from their agents. `toMarkdown` exports a
 `memoryBranch` as `branch-name:`, and a real workflow's `branch-name:` reads
 back into `memoryBranch` but stays as written in the crafting table.
 `summarize` counts `memories`.
+
+#### Secrets bank
+
+A repository's GitHub Actions secrets and variables are one concrete bank vault
+in the Actions district, with id `actions:secrets`. It has a bermed bunker
+with a round vault door. Each secret lights a blue deposit box on its east wall
+and each variable lights a green box on its west wall, up to eight each. The bank appears
+only when `secrets[]` or `variables[]` is non-empty. Its state is `stored`.
+
+Names follow GitHub's rules. They have letters, digits and underscores, do not
+start with a digit or `GITHUB_`, and are stored uppercase. A duplicate name is
+an error. GitHub never returns a secret's value, so a `secrets[]` entry with a
+`value` is an error. Variables keep their `value` (up to 4,000 characters).
+There are up to 100 secrets and 500 variables. `updatedAt` is optional.
+
+Opening the bank shows **Secrets** and **Variables** tabs (arrow keys switch
+tabs). Secrets list masked names and update dates. Variables list names and
+values. The title links to `/settings/secrets/actions`. A live town reads
+`/actions/secrets` and `/actions/variables`. These need admin access, and a town
+without it shows no bank. `summarize` counts `secrets` and `variables`, the
+`secrets` feature switch hides the bank, and the minimap table is `banks`.
 
 The world simulates the workflows; the semantics are kept simple for now:
 
@@ -3488,7 +3512,7 @@ analytics worker, not in minimap or city-bar queries.
 | Table | Rows |
 | --- | --- |
 | `entities` | Every building |
-| `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind. With an active board, `halls` includes `cleanMerges`, `teamValue`, `features` and `meanIssueLead` (seconds). |
+| `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories`, `banks` | The buildings of one kind. With an active board, `halls` includes `cleanMerges`, `teamValue`, `features` and `meanIssueLead` (seconds). |
 | `playbooks` | One row per local playbook tile, including the empty table (`playbookId` is `null`) |
 | `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone`. Active developers also expose [task-specific flow and coordination metrics](playbooks.md#protect-developer-flow). |
 | `repairs` | [Simulated PR diagnostics](contributes.md#inspect-simulated-pr-repairs) for open and retired PRs: quality, finding counts, effort, waiting times, revisions, escapes and debt. No individual defect records. |
@@ -4010,7 +4034,7 @@ is either an id or an object of data options:
 `game.features` configures the whole world, including viewers and connected
 clients. `RepoTown.features` lists switch IDs and display names:
 `issues`, `pulls`, `features` (stacked constructions), `runs`, `agents`,
-`dependencies`, `codeScanning`, `advisories`, `queues`, `deployments`, `releases`, `memories`, `people`,
+`dependencies`, `codeScanning`, `advisories`, `secrets`, `queues`, `deployments`, `releases`, `memories`, `people`,
 `editor`, `npcEditor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
 `clover` and `economy`. Unknown IDs and non-boolean values are errors.
 
@@ -4208,7 +4232,7 @@ in Quake and Source:
   `avatar` and `label` instead.
 
 Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
-`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `codeScanning/<id>`, `advisories/<id>` (replay driver only), `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `codeScanning/<id>`, `advisories/<id>` (replay driver only), `memories/<branch>`, `secrets/<name>`, `variables/<name>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
 | --- | --- |
@@ -4519,12 +4543,14 @@ real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 The **Copilot app canvas** opens in `--city-write` mode for the `origin`
 of the session's working directory. It ignores repository overrides such as
 `GH_REPO`. Sign in with `gh` on the session host. The first write in the tab
-requires confirmation and runs as that account. Without an `origin` on
-GitHub.com or the configured GitHub host, the canvas opens a simulation.
+requires confirmation and runs as that account. That signed-in player can
+build on empty lots: file an issue or propose a new agentic or Actions
+workflow (see [Building new workflows](#building-new-workflows)). Without an
+`origin` on GitHub.com or the configured GitHub host, the canvas opens a simulation.
 
 ```sh
 node src/runtime/serve.mjs --city-read              # follow the repository, read only
-node src/runtime/serve.mjs --city-write             # also star, file, edit, run, merge and propose workflow edits
+node src/runtime/serve.mjs --city-write             # also star, file, edit, run, merge and propose new or edited workflows
 node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
 ```
 
@@ -4608,7 +4634,7 @@ The mapping follows the [data](#data) model, and logins never reach the page:
   real GitHub page (`O`, or the toolbar's GitHub link). The live chip in
   the vital signs shows the mode and the local time of the last poll.
 - Nothing is simulated: workflows never fire and assigned issues summon no
-  coding agent. Building on lots is off. People still walk.
+  coding agent. Building on lots is off in `--city-read`. People still walk.
 - Clicking an agent factory or an Actions run opens its crafting table. With
   `--city-write` the table edits the real workflow file (see
   [Editing real workflows](#editing-real-workflows)). With `--city-read` it
@@ -4647,6 +4673,10 @@ With `--city-write`, and only then:
 - Clicking an agent factory or an Actions run (or `Enter` on it) opens its
   crafting table on the real workflow file. **Propose** opens a pull request
   with the changes (see [Editing real workflows](#editing-real-workflows)).
+- Clicking an empty lot (or `B`) opens the build menu: **Issue** opens the
+  permit, and **Agentic workflow** or **Actions workflow** opens the crafting
+  table on a new workflow file to propose (see [Building new workflows](#building-new-workflows)).
+  GitHub has no lots, so the next poll places what GitHub creates.
 
 The first write in a browser tab asks first: an **It's for real!** dialog
 names the action and the repository. **Cancel** is focused, and Escape cancels.
@@ -4684,7 +4714,7 @@ Before each `gh` write the server asserts its invariants (`checkWrite` in
   `ref` and `sha`) or to commit a file under `.github/workflows/` to it
   (`PUT repos/<repo>/contents/<path>` with `message`, base64 `content`, the
   file's `sha` and the `branch`), each field once and on one line. A new file
-  has no `sha`. Only a `.lock.yml` may take its content from a file
+  has no `sha`, so GitHub refuses it if the file already exists on the branch. Only a `.lock.yml` may take its content from a file
   (`--field=content=@<path>`), and only from the folder the server compiled
   it in
 
@@ -4757,6 +4787,27 @@ run `gh aw compile` on the branch.
 reader for the YAML workflow files use, not a general YAML parser: anything
 it doesn't understand is kept as written. `src/engine/live-table.js` holds
 the drafts and adapts the two table profiles.
+
+### Building new workflows
+
+With `--city-write`, including the Copilot app canvas, the build menu on an
+empty lot offers **Agentic workflow** and **Actions workflow** (unless the
+town turns off `agents` or `runs`). Each opens the same crafting table as an
+existing workflow (see [Editing real workflows](#editing-real-workflows)),
+loaded with a starter file: a gh-aw workflow that comments on new issues, or
+an Actions workflow with a `workflow_dispatch` job. Craft its blocks and
+choose **Propose**. The file is named after the prompt's first heading
+(agentic, `.md`) or the workflow's `name:` (Actions, `.yml`) in
+`.github/workflows/`; the table's status line shows the path. Closing the
+table keeps the draft, and the next build of that kind reopens it. The result
+slot stays off until the pull request is merged.
+
+After **It's for real!** the server (`workflow.create`) reads the default
+branch's head commit and refuses with 409 if the file already exists there.
+It then compiles an agentic workflow as for an edit, creates a new
+`city/<name>-<time>` branch, commits the file (and its `.lock.yml`) and opens
+a pull request titled "Add the <file> workflow". The city selects the pull
+request; nothing runs until someone merges it.
 
 ## Repo picker
 

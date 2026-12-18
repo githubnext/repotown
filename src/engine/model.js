@@ -13,10 +13,12 @@ import { readDebt, readQuote } from "./debt.js";
 import { siteUrl, isPages, deploymentState } from "./deployments.js";
 import { trackSources } from "./townbyte/history.js";
 import { changedLines } from "./townbyte/merge.js";
-import { STATES, SEVERITIES, SCAN_SEVERITIES, CVE_STATES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
+import { STATES, SEVERITIES, SCAN_SEVERITIES, CVE_STATES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, AVATARS, HALL, BANK, MAX_SECRETS, MAX_VARIABLES, MAX_VARIABLE_VALUE, KINDS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE } from "./catalog.js";
 
 // Floor heights: a feature building has a lobby, then one floor per pull request, slightly taller for bigger changes.
 const LOBBY = 0.1;
+// GitHub Actions secret and variable names.
+const ACTIONS_NAME = /^[A-Z_][A-Z0-9_]{0,199}$/;
 // GitHub advisory identifiers: GHSA ids use a restricted alphabet; CVE ids have a year and at least four digits.
 const GHSA = /^GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}$/;
 const CVE = /^CVE-\d{4}-\d{4,}$/;
@@ -369,6 +371,26 @@ function normalize(input, previous = null) {
     centers.get(branch).agents.push(e.id);
   }
   for (const c of centers.values()) c.state = c.agents.some(id => byId.get(id).state === "running") ? "writing" : c.files.length ? "stored" : "empty";
+  // Actions secrets and variables: one bank vault in the Actions district, listed under Settings. GitHub stores names
+  // in upper case and never returns a secret's value, so a secret is only a name; a variable keeps its value.
+  const bankList = (key, max, value) => {
+    const seen = new Set();
+    if (list(key).length > max) fail(`more than ${max} ${key}`);
+    return list(key).map((o, i) => {
+      const where = `${key}[${i}]`;
+      if (!o || typeof o !== "object") fail(`${where} must be an object`);
+      const name = String(o.name ?? "").trim().toUpperCase();
+      if (!ACTIONS_NAME.test(name) || name.startsWith("GITHUB_")) fail(`${where}: name must be letters, digits or underscores, not start with a digit or GITHUB_`);
+      if (seen.has(name)) fail(`duplicate ${key.slice(0, -1)} ${name}`);
+      seen.add(name);
+      if (!value && "value" in o) fail(`secret ${name}: GitHub never returns secret values; store only the name`);
+      if (value && typeof o.value !== "string") fail(`variable ${name}: value must be text`);
+      return { name, ...(value && { value: o.value.replace(/\r\n?/g, "\n").slice(0, MAX_VARIABLE_VALUE) }),
+        ...(o.updatedAt != null && { updatedAt: text(o.updatedAt, `${where} updatedAt`, 40) }) };
+    });
+  };
+  const secrets = bankList("secrets", MAX_SECRETS, false), variables = bankList("variables", MAX_VARIABLES, true);
+  if (secrets.length || variables.length) add({ id: BANK, kind: "bank", label: "Secrets and variables", state: "stored", secrets, variables, url: "", number: 0, repo: "" });
   list("queues").forEach((o, i) => {
     const id = idOf(o, `queues[${i}]`), where = `queue ${id}`, seen = new Set();
     if (o.items != null && !Array.isArray(o.items)) fail(`${where} items must be an array`);
@@ -508,7 +530,7 @@ export function filterModel(model, enabled) {
 
 /** Counts for the HUD and the screen-reader summary. */
 function summarize(model) {
-  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, advisories: 0, openAdvisories: 0, memories: 0, people: model.people.length };
+  const s = { openIssues: 0, closedIssues: 0, openPulls: 0, drafts: 0, merged: 0, blocked: 0, features: 0, running: 0, failing: 0, queued: 0, deployments: 0, releases: 0, activeAgents: 0, agents: 0, dependencies: 0, outdated: 0, alerts: 0, scans: 0, openScans: 0, advisories: 0, openAdvisories: 0, memories: 0, secrets: 0, variables: 0, people: model.people.length };
   for (const e of model.entities) {
     if (e.kind === "issue") s[e.state === "open" ? "openIssues" : "closedIssues"]++;
     else if (e.kind === "pull") { if (e.state === "open") s.openPulls++; else if (e.state === "draft") s.drafts++; else if (e.state === "merged") s.merged++; if (e.stack?.blocked) s.blocked++; }
@@ -518,6 +540,7 @@ function summarize(model) {
     else if (e.kind === "run") { if (e.state === "running") s.running++; else if (e.state === "failure") s.failing++; else if (e.state === "queued") s.queued++; }
     else if (e.kind === "agent") { s.agents++; if (e.state === "running") s.activeAgents++; }
     else if (e.kind === "memory") s.memories++;
+    else if (e.kind === "bank") { s.secrets = e.secrets.length; s.variables = e.variables.length; }
     else if (e.kind === "scan") { s.scans++; if (e.state === "open") s.openScans++; }
     else if (e.kind === "advisory") { s.advisories++; if (e.state === "triage" || e.state === "draft") s.openAdvisories++; }
     else if (e.kind === "dependency") { s.dependencies++; if (e.state === "outdated") s.outdated++; else if (e.state === "alert") s.alerts++; }

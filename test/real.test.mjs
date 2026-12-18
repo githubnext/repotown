@@ -56,6 +56,8 @@ function fakeGh(raw = fixture()) {
       if (!raw.codeScanning) throw new Error("HTTP 403: Resource not accessible by integration");
       return JSON.stringify(raw.codeScanning);
     }
+    if (a === "api" && b.startsWith(`repos/${REPO}/actions/secrets?`) && raw.secrets) return JSON.stringify(raw.secrets);
+    if (a === "api" && b.startsWith(`repos/${REPO}/actions/variables?`) && raw.variables) return JSON.stringify(raw.variables);
     if (a === "api" && /\/contents\//.test(b)) {
       const path = b.split("/contents/")[1].split("?")[0];
       return JSON.stringify(path in raw.files ? { type: "file", sha: BLOB, content: Buffer.from(raw.files[path]).toString("base64") } : {});
@@ -194,6 +196,20 @@ test("personal notifications stay outside the town, respect rooms and survive a 
   assert.deepEqual(city.state().notifications, { ...first.notifications, unavailable: true });
   assert.equal(city.state().error, "");
   assert.equal(city.state().version, first.version);
+});
+
+test("live Actions secrets and variables fill the bank by name, and towns without admin access show none", async () => {
+  const gh = fakeGh({ ...fixture(),
+    secrets: { total_count: 2, secrets: [{ name: "NPM_TOKEN", updated_at: "2026-01-02T00:00:00Z" }, { name: "bad name" }] },
+    variables: { total_count: 1, variables: [{ name: "REGION", value: "eu-west", updated_at: "2026-01-03T00:00:00Z" }] } });
+  const city = createRealCity({ repo: REPO, run: gh.run });
+  await city.poll();
+  assert.deepEqual([city.state().data.secrets, city.state().data.variables], [
+    [{ name: "NPM_TOKEN", updatedAt: "2026-01-02T00:00:00Z" }], [{ name: "REGION", value: "eu-west", updatedAt: "2026-01-03T00:00:00Z" }]]);
+  assert.equal(C.createWorld(city.state().data, { seed: 1 }).model.byId.get("actions:secrets").secrets.length, 1);
+  const denied = createRealCity({ repo: REPO, run: fakeGh().run });
+  await denied.poll();
+  assert.deepEqual([denied.state().data.secrets, denied.state().data.variables], [undefined, undefined]);
 });
 
 test("live code scanning alerts become hazard plots, and towns without access show none", async () => {
@@ -1022,6 +1038,54 @@ test("workflow.edit reads a workflow file, then proposes the edited file on a ci
   ]) assert.throws(() => plan(action), { status, message }, JSON.stringify(action).slice(0, 80));
   const dynamic = { ...fixture(), workflows: [{ id: 10, name: "CI", path: "dynamic/copilot", state: "active" }] };
   assert.equal(toCityData(dynamic).dispatch.get("run-100").source, undefined, "only files in .github/workflows");
+});
+
+test("workflow.create proposes a new agentic or Actions workflow file on a city/ branch as a pull request", async () => {
+  const compiles = [], dirs = [];
+  const compile = async (path, text) => {
+    compiles.push([path, text]);
+    const dir = await mkdtemp(COMPILE_PREFIX), file = join(dir, "lock.b64");
+    dirs.push(dir);
+    await writeFile(file, Buffer.from("name: Greet\n").toString("base64"));
+    return { lock: "name: Greet\n", file, dispose: () => rm(dir, { recursive: true, force: true }) };
+  };
+  const gh = fakeGh(), city = createRealCity({ mode: "write", repo: REPO, run: gh.run, compile, now: () => 1e12 });
+  const content = "---\non: issues\n---\n# Greet\n", branch = `city/greet-${(1e12).toString(36)}`;
+  const out = await city.act({ type: "workflow.create", path: ".github/workflows/greet.md", content });
+  assert.equal(out.id, "pull-8");
+  assert.equal(out.compiled, ".github/workflows/greet.lock.yml");
+  assert.deepEqual(compiles, [[".github/workflows/greet.md", content]]);
+  assert.ok(gh.calls.some(c => c[1] === `repos/octo/city/git/ref/heads/main`), "starts from the default branch's head");
+  assert.equal(existsSync(dirs[0]), false);
+  const [ref, put, lockPut, pr] = gh.writes();
+  assert.deepEqual(ref, ["api", "--method=POST", "repos/octo/city/git/refs", `--raw-field=ref=refs/heads/${branch}`, `--raw-field=sha=${HEAD}`]);
+  assert.deepEqual(put, ["api", "--method=PUT", "repos/octo/city/contents/.github/workflows/greet.md", "--raw-field=message=Add greet.md in the city",
+    `--raw-field=content=${Buffer.from(content).toString("base64")}`, `--raw-field=branch=${branch}`], "a new file has no sha");
+  assert.equal(lockPut[2], "repos/octo/city/contents/.github/workflows/greet.lock.yml");
+  assert.deepEqual(pr.slice(0, 6), ["pr", "create", "--repo=octo/city", "--base=main", `--head=${branch}`, "--title=Add the greet.md workflow"]);
+
+  const actions = fakeGh(), plain = createRealCity({ mode: "write", repo: REPO, run: actions.run, compile, now: () => 1e12 });
+  assert.equal((await plain.act({ type: "workflow.create", path: ".github/workflows/nightly.yml", content: "on: workflow_dispatch\n" })).id, "pull-8");
+  assert.deepEqual(actions.writes().map(c => c.slice(0, 3)), [["api", "--method=POST", "repos/octo/city/git/refs"],
+    ["api", "--method=PUT", "repos/octo/city/contents/.github/workflows/nightly.yml"], ["pr", "create", "--repo=octo/city"]], "an Actions workflow needs no compile");
+  assert.equal(compiles.length, 1);
+
+  const taken = fakeGh();
+  await assert.rejects(createRealCity({ mode: "write", repo: REPO, run: taken.run, compile }).act({ type: "workflow.create", path: ".github/workflows/triage.md", content }),
+    { status: 409, message: /already exists/ });
+  assert.deepEqual(taken.writes(), [], "an existing file is never replaced");
+  await assert.rejects(createRealCity({ mode: "read", repo: REPO, run: fakeGh().run }).act({ type: "workflow.create", path: ".github/workflows/x.yml", content: "on: push\n" }), { status: 403 });
+
+  const plan = action => planAction(action, { repo: REPO, snapshot: snapshotOf(fixture()), now: () => 1 });
+  const create = { type: "workflow.create", path: ".github/workflows/x.yml", head: HEAD, content: "on: push\n" };
+  checkWrite({ mode: "write", room: false, repo: REPO, snapshot: { data: {}, issues: new Map(), pulls: new Map() }, steps: plan(create) });
+  for (const [action, message] of [
+    [{ ...create, path: ".github/workflows/x.lock.yml" }, /path must/],
+    [{ ...create, path: ".github/workflows/sub/x.yml" }, /path must/],
+    [{ ...create, path: "README.md" }, /path must/],
+    [{ ...create, head: "main" }, /head must be/],
+    [{ ...create, content: " " }, /content must be/],
+  ]) assert.throws(() => plan(action), { status: 400, message }, JSON.stringify(action).slice(0, 80));
 });
 
 test("ghAwCompiler compiles an edit in place in the checkout, then puts the checkout back as it was", { skip: process.platform === "win32" && "needs a POSIX shell" }, async () => {

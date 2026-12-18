@@ -66,7 +66,7 @@ function timestamp(value) {
   return ms;
 }
 
-function classify(user) {
+export function classify(user) {
   if (user == null) return "unknown";
   const { id, type, login } = user;
   requireData(typeof user === "object" && !Array.isArray(user) &&

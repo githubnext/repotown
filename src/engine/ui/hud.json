@@ -77,8 +77,9 @@
     { "id": "lot.deployment", "point": "lots", "lot": { "district": "deployment", "tone": "idle", "pattern": "checkerboard", "scenes": ["lawn", "meadow"] } },
     { "id": "lot.dependency", "point": "lots", "lot": { "district": "dependency", "tone": "done", "pattern": "boardwalk", "scenes": ["trees", "meadow"] } },
     { "id": "lot.playbook", "point": "lots", "lot": { "district": "playbook", "tone": "accent", "pattern": "plain", "scenes": ["garden", "lawn"] } },
-    { "id": "build.issue", "point": "lots.actions", "view": { "kind": "issue", "order": 10, "label": "Issue", "aboutLabel": "Issue about {label}", "icon": "issue-opened", "hint": "Stake out a zoned plot and file an issue" } },
-    { "id": "build.agent", "point": "lots.actions", "view": { "kind": "agent", "order": 20, "label": "Agentic workflow", "icon": "workflow", "hint": "Build an agent factory and open its crafting table" } },
+    { "id": "build.issue", "point": "lots.actions", "view": { "kind": "issue", "order": 10, "label": "Issue", "aboutLabel": "Issue about {label}", "icon": "issue-opened", "hint": "Stake out a zoned plot and file an issue", "liveHint": "File an issue on GitHub" } },
+    { "id": "build.agent", "point": "lots.actions", "view": { "kind": "agent", "order": 20, "label": "Agentic workflow", "icon": "workflow", "hint": "Build an agent factory and open its crafting table", "liveHint": "Craft a new gh-aw workflow and propose it in a pull request" } },
+    { "id": "build.run", "point": "lots.actions", "view": { "kind": "run", "order": 25, "label": "Actions workflow", "icon": "play", "hint": "Craft a new GitHub Actions workflow and propose it in a pull request" } },
     { "id": "build.task", "point": "lots.actions", "view": { "kind": "task", "order": 30, "label": "Agent session", "icon": "copilot", "hint": "Start a simulated Copilot session", "cloudHint": "Start a Copilot cloud session without opening a PR" } },
     { "id": "nav.hall", "point": "navigation.groups", "view": { "kind": "hall", "order": 10 } },
     { "id": "nav.feature", "point": "navigation.groups", "view": { "kind": "feature", "heading": "Features", "order": 20 } },
@@ -89,6 +90,7 @@
     { "id": "nav.release", "point": "navigation.groups", "view": { "kind": "release", "order": 70 } },
     { "id": "nav.agent", "point": "navigation.groups", "view": { "kind": "agent", "order": 80 } },
     { "id": "nav.memory", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Repo memory", "order": 90 } },
+    { "id": "nav.bank", "point": "navigation.groups", "view": { "kind": "bank", "heading": "Secrets and variables", "order": 92 } },
     { "id": "nav.planetarium", "point": "navigation.groups", "view": { "kind": "planetarium", "heading": "Planetariums", "order": 95 } },
     { "id": "nav.queue", "point": "navigation.groups", "view": { "kind": "queue", "heading": "Work queues", "order": 100 } },
     { "id": "nav.dependency", "point": "navigation.groups", "view": { "kind": "dependency", "heading": "Dependencies", "order": 110 } },
@@ -364,6 +366,10 @@
     { "id": "legend.memories", "point": "legend.items", "item": {
       "visible": { "field": "memoriesEnabled" }, "markers": [{ "icon": "database", "tone": "info" }],
       "value": "Data center: repo memory stored on a workflow's memory branch"
+    }},
+    { "id": "legend.secrets", "point": "legend.items", "item": {
+      "visible": { "field": "secretsEnabled" }, "markers": [{ "icon": "lock", "tone": "info" }],
+      "value": "Bank vault: Actions secrets and variables (a blue deposit box per secret, a green one per variable)"
     }},
     { "id": "legend.queues", "point": "legend.items", "item": {
       "visible": { "field": "queuesEnabled" }, "markers": [{ "icon": "stack", "tone": "warn" }],

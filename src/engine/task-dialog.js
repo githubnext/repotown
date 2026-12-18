@@ -189,6 +189,14 @@ function initialPrompt(item, live = null) {
     const ref = number ? `${repo}#${number}` : `${JSON.stringify(label)} in ${repo}`;
     return `Work on ${kind === "issue" ? "issue" : "pull request"} ${ref}.`;
   }
+  if (kind === "bank") {
+    const names = list => list?.length ? list.map(x => x.name).join(", ") : "none";
+    return [
+      `Review the GitHub Actions secrets and variables in ${repo}. Find workflows that reference missing names and names no workflow uses.`,
+      `Secrets: ${names(item.secrets)}`,
+      `Variables: ${names(item.variables)}`,
+    ].join("\n");
+  }
   const subject = {
     hall: "CI on the default branch", run: "Actions run", deployment: "deployment to", feature: "feature",
     release: "release", queue: "work queue", memory: "repo memory branch", person: "work assigned to", agent: "agent session", playbook: "local playbook",

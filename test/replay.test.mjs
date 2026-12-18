@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { inflateRawSync } from "node:zlib";
 import { mine, serve, warp } from "../scripts/replay.mjs";
 import { replayHistory } from "../scripts/policy/repository-history.mjs";
-import { itemReader } from "../scripts/replay-github.mjs";
+import { itemReader, mineRepository } from "../scripts/replay-github.mjs";
 import { joinCity } from "../src/engine/net/join.js";
 import { channel } from "../src/engine/net/rpc.js";
 import { definePlaybook, REPLAY_BOOKS } from "../src/engine/playbooks/manifest.js";
@@ -77,6 +77,16 @@ async function fixture(args) {
   };
   return JSON.stringify(data[path] ?? []);
 }
+
+test("optional replay observations exclude carry-in, self reviews and identifying data", async () => {
+  const { observations } = await mineRepository("octo/example", since, since + 86400000,
+    { run: fixture, warn: assert.fail, tasks: [], empirical: true });
+  assert.deepEqual(observations.daily, [{ issues: 0, pulls: 1, merges: 1, backlog: 0 }]);
+  assert.deepEqual(observations.latency, []);
+  assert.equal(observations.ci.failureRate, 1);
+  assert.equal(observations.ci.runs[1].retries, 1);
+  assert.doesNotMatch(JSON.stringify(observations), /not-for-export|private|octo/);
+});
 
 test("repository fitting reads only the selected replay town's dated PR activity", async t => {
   const file = destination(t);

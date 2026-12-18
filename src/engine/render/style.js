@@ -454,6 +454,15 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-memory-files summary{cursor:pointer;font:600 13px/1.5 var(--mono,ui-monospace,monospace);display:flex;align-items:center;gap:6px}
 .ccity-memory-files pre{margin:6px 0 0;padding:10px 12px;max-height:40dvh;overflow:auto;white-space:pre-wrap;border-radius:8px;background:var(--_cc-line);font:12px/1.5 var(--mono,ui-monospace,monospace)}
 .ccity-memory-empty{color:var(--_cc-muted);margin-top:16px}
+.ccity-bank{margin-top:16px;display:grid;gap:8px}
+.ccity-bank-count{min-width:20px;padding:0 6px;border-radius:2em;background:var(--_cc-line);font-size:12px;line-height:18px;text-align:center}
+.ccity-bank-list{list-style:none;margin:0;padding:0;border:1px solid var(--_cc-line);border-radius:8px;max-height:45dvh;overflow:auto}
+.ccity-bank-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:8px 12px;border-top:1px solid var(--_cc-line)}
+.ccity-bank-list li:first-child{border-top:0}
+.ccity-bank-list code{font:600 13px/1.5 var(--mono,ui-monospace,monospace);overflow-wrap:anywhere}
+.ccity-bank-list .ccity-bank-value{flex:1;min-width:0;font-weight:400;color:var(--_cc-muted);white-space:pre-wrap}
+.ccity-bank-updated,.ccity-bank-note{color:var(--_cc-muted);font-size:12px}
+.ccity-bank-note{margin:0}.ccity-bank-note code{white-space:nowrap;font:12px var(--mono,ui-monospace,monospace)}
 .ccity-sr,.ccity-notice-status,.ccity-byte-led strong{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ccity-sr:focus-within,.ccity-nogl .ccity-sr{z-index:5;inset:auto 10px 10px;width:calc(100% - 20px);height:auto;max-height:55%;overflow:auto;clip-path:none;white-space:normal;padding:6px;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:12px}
 .ccity-sr button{display:block;width:100%;text-align:left;margin:2px 0}.ccity-sr h3{margin:4px 6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--_cc-muted)}
