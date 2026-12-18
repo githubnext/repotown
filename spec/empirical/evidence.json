@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "study": {
+    "source": "cohort.json#/source",
+    "collected": "cohort.json#/collected",
+    "collector": "../../scripts/empirical/collect.mjs",
+    "observations": "../../scripts/empirical/observations.mjs",
+    "runner": "../../scripts/playbook-study.mjs",
+    "benchmark": "../../scripts/empirical/benchmark.mjs",
+    "design": "results.json#/design",
+    "population": "cohort.json#/windows",
+    "observationWindow": "Five days per repository window, Monday through Friday; see start, end and split on each row.",
+    "estimator": "../../scripts/empirical/calibration.mjs",
+    "method": "Joint bounded integer search: seeded random exploration and coordinate refinement. Minimize the mean of daily Wasserstein distances for issues, pulls, merges and backlog, each divided by one plus its training mean.",
+    "uncertainty": "Range among sampled points within 5% of the observed loss span above the minimum, not a confidence interval.",
+    "calibration": "results.json#/calibration",
+    "validation": "results.json#/validation",
+    "validationArm": "calibrated",
+    "validator": "../../scripts/empirical/validation.mjs",
+    "limitations": "Public creation cohorts omit carry-in backlog; review details are sampled and open PRs are censored. Daily calibration distributions discard order. Multiple mechanisms can compensate for each other; these whole-town results do not establish transfer to other populations."
+  },
+  "parameters": {
+    "issuesPerWeek": {
+      "model": "community",
+      "status": "inferred",
+      "method": "Fit the mean number of outside issue arrivals per seven simulated days jointly with PR arrivals and reviewer capacity.",
+      "estimate": "results.json#/calibration/parameters/issuesPerWeek",
+      "uncertainty": "results.json#/calibration/uncertainty/ranges/issuesPerWeek",
+      "limitations": "A weekday count does not identify weekend intensity or distinguish outside reports from resident work."
+    },
+    "pullsPerWeek": {
+      "model": "community",
+      "status": "inferred",
+      "method": "Fit the mean number of outside PR arrivals per seven simulated days jointly with issue arrivals and reviewer capacity.",
+      "estimate": "results.json#/calibration/parameters/pullsPerWeek",
+      "uncertainty": "results.json#/calibration/uncertainty/ranges/pullsPerWeek",
+      "limitations": "Resident coding can also open PRs. Total openings alone do not identify the outside share."
+    },
+    "reviewers": {
+      "model": "review",
+      "status": "inferred",
+      "method": "Fit the number of residents assigned town.review jointly with both arrival rates.",
+      "estimate": "results.json#/calibration/parameters/reviewers",
+      "uncertainty": "results.json#/calibration/uncertainty/ranges/reviewers",
+      "limitations": "The roster prefix changes reviewer identities as well as capacity. This is neither a measured headcount nor a required approval count."
+    }
+  },
+  "submodels": {
+    "community": {
+      "status": "assumed",
+      "source": "../community-model.md",
+      "implementation": "../../src/engine/playbooks/community.js",
+      "method": "Use separate homogeneous Poisson arrivals for issues and PRs. Draw newcomers or returning contributors and track patience and outcomes.",
+      "uncertainty": "Only the two rates have fitted ranges; interarrival shape, return and patience rules are unestimated.",
+      "limitations": "Constant rates omit time zones, bursts and weekly cycles. Matching volumes does not validate retention."
+    },
+    "coding": {
+      "status": "pedagogical",
+      "source": "../CityCoding.md",
+      "implementation": "../../src/engine/playbooks/coding.js",
+      "method": "Use the task state machine for issue claims, edits and handoff; do not fit individual work histories.",
+      "uncertainty": "No estimated effort or skill distribution.",
+      "limitations": "Simulated edits and local checks are abstractions, not measurements of labor or quality."
+    },
+    "review": {
+      "status": "assumed",
+      "source": "../CityReview.tla",
+      "implementation": "../../src/engine/playbooks/review-path.js",
+      "method": "Apply configured review routes and current-head votes; vary only the town.review roster in calibration.",
+      "uncertainty": "Roster range only; routing, duration and decision rules are not fitted.",
+      "limitations": "Merge and backlog counts cannot separate reviewer availability from review difficulty or check delays."
+    },
+    "ci": {
+      "status": "assumed",
+      "source": "../CityCheckTime.tla",
+      "implementation": "../../src/engine/actions.js",
+      "method": "Use configured workflow steps and check requirements rather than fitting workflow histories.",
+      "uncertainty": "No estimated run-time or failure probabilities.",
+      "limitations": "A modeled check need not resemble the repository's actual suite, runner contention or retry policy."
+    },
+    "merge": {
+      "status": "assumed",
+      "source": "../../skills/repotown/references/playbooks.md",
+      "implementation": "../../src/engine/playbooks/simulation.js",
+      "method": "Apply configured gates and playbook actions to eligible PRs; do not replay recorded merges.",
+      "uncertainty": "No separately estimated merge propensity or delay.",
+      "limitations": "Similar daily merge counts can conceal different selection, waiting times and unresolved work."
+    }
+  }
+}

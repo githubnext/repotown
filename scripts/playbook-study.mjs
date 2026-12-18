@@ -53,9 +53,9 @@ export function studyWorkload(fixed = false, issueCount = 24) {
   return structuredClone({ developers, people, pulls, issues });
 }
 
-export function run(seed, options = {}, trace = null) {
+export function run(seed, options = {}, trace = null, observe = null) {
   if (extensions.includes(options.experiment)) return runExtension(seed, options, studyWorkload, trace);
-  const { fixed, agents = true, reviewPriority, delayedReviewers, experiment, distributed, debt, quality,
+  const { fixed, agents = true, reviewPriority, reviewers, delayedReviewers, experiment, distributed, debt, quality,
     runs = [{ id: "ci", status: "success" }], triage, placement, ...policy } = options;
   assert(placement == null || placement === "preplaced" || placement === "backlog", "Unknown issue placement");
   const warmup = experiment === "scheduled" || experiment === "live";
@@ -94,7 +94,8 @@ export function run(seed, options = {}, trace = null) {
   if (experiment !== "scheduled") checkApprovals(world);
   const enableReviews = ids => board.enable(books.get("town.review"), reviewPriority == null ?
     ids : ids.map(id => ({ id, priority: reviewPriority })));
-  enableReviews(delayedReviewers ? ["ada"] : roster);
+  if (reviewers !== undefined) assert(Number.isInteger(reviewers) && reviewers > 0 && reviewers <= roster.length);
+  enableReviews(delayedReviewers ? ["ada"] : roster.slice(0, reviewers));
   if (triage) board.enable(triage, roster);
   for (const id of ["town.repair", "town.code", ...(agents ? ["town.delegate"] : [])]) board.enable(books.get(id), roster);
   const placed = new Set();
@@ -159,9 +160,19 @@ export function run(seed, options = {}, trace = null) {
     }
   }
   let firstDayReviews, firstDaySubmissions, idleWithOffers = 0, payrollBlocked = 0;
+  let ticks = 0, built = 0, closed = 0, filed = 0;
+  const community = board.settings.community;
+  if (observe || community) world.on("*", event => {
+    if (event.type === "pull:built") built++;
+    if (event.type === "pull:closed") closed++;
+    if (event.type === "issue:filed") filed++;
+    // Delivery is one step behind the action, including the final drain below.
+    if (ticks) observe?.(event, (ticks - 1) * 24 / day);
+  });
   for (let d = 0; d < 5; d++) {
     for (let i = 0; i < day; i++) {
       world.step();
+      ticks++;
       if (experiment) {
         sampleEpisodes();
         // Force the same external merge schedule before reviewers can change any heads.
@@ -195,10 +206,10 @@ export function run(seed, options = {}, trace = null) {
   const { reviews, repairs, submissions, collisions, rerouted, calls, managedMerges, defectiveMerges } = stats;
   const merges = stats.merges - (warmup ? warm.length : 0);
   const { principal, interest } = world.model.debt ?? { principal: 0, interest: 0 };
-  assert.equal(merges + open, pulls.length + submissions);
   // World events are delivered at the start of the following step. Freeze all
   // counters above before draining the final tick's events.
   world.step();
+  assert.equal(merges + open + closed, pulls.length + (community ? built : submissions));
   assert.deepEqual(world.errors, []);
   assert.equal(placed.size, placement === "backlog" ? issues.length : 0);
   assert.equal(availableCoins, available);
@@ -232,7 +243,8 @@ export function run(seed, options = {}, trace = null) {
   }
   const waits = [...first.values()], served = summarize(waits), unreviewed = pulls.length - first.size;
   const horizon = (now - start) / HOUR;
-  return { seed, metrics: { firstDayReviews, reviews, repairs, submissions, merges, open, unsubmitted: issues.length - submissions,
+  return { seed, metrics: { firstDayReviews, reviews, repairs, submissions, merges, open,
+    unsubmitted: issues.length + filed - (community ? built : submissions),
     ...(placement && { firstDaySubmissions }),
     paid, reserved, available, exhaustedHours, collisions, rerouted, calls, cancelled, revisits, flowBreaks: stats.flowBreaks,
     reviewers: byReviewer.size, busiestShare: reviews ? Math.max(...byReviewer.values()) / reviews : null, recoveryHours,

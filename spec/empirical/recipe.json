@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "runner": "playbook-study",
+  "parameters": {
+    "issuesPerWeek": 0,
+    "pullsPerWeek": 0,
+    "reviewers": 7
+  },
+  "policy": {
+    "community": {
+      "issuesPerWeek": 0,
+      "pullsPerWeek": 0
+    },
+    "reviewers": 7
+  }
+}
