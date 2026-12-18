@@ -1974,7 +1974,7 @@ ranked: 2026-12-18
 why: The editable draft makes player control concrete, but seven tabs bury that moment.
 fix: Staged reveal: open the draft, edit its limits, then press Start; move other capabilities to a disclosure. Title: The extension drafts the handoff. You decide when to start.
 
-### Extensions restyle and translate the town, never by colour alone {#ext-themes}
+### Switch the skin. Keep the warning. {#ext-themes}
 
 #### Notes
 
@@ -1982,74 +1982,53 @@ illustrative
 
 #### Summary
 
-A synthetic town, demo/lantern-lane, has three open issues, four open or draft pull requests with simulated health scores and debt quotes (one with failing checks), a merged pull request, two CI runs, a running agent and two dependencies, one outdated. Two variants share the data and seed. Without shows the built-in look and language; With extension adds one manifest, chosen by the tab. Each tab also tries an inaccessible change in the running town and shows the validator's exact rejection.
+One extension adds an alert badge for failing checks in the simulated demo/lantern-lane town. Pull request #5 starts open, with failing checks and review pending. Compare the same message in Night shift, Daylight, Dark dimmed and High contrast, then pick a row to apply that skin to the live town without changing the pull request.
 
-Themes: the player chooses Night shift, Daylight, Dark dimmed or High contrast, and the town switches live. A manifest cannot set a theme, CSS or RGB colours; it only names a tone (open, ok, warn, fail, info, accent, done, agent, run, idle). The viewer resolves each tone for the active skin and lifts it to readable contrast; the side list shows the resolved tones and their contrast ratios using the product's own palette code. The demo manifest adds a failing-checks alert and an outdated-dependencies counter whose words and icons stay the same in every skin. A counter with an RGB colour is rejected.
-
-lots gives the Issues, Pull request and Actions districts a muted tone plus a grid, stripe or circuit pattern and vacant-lot scenery, and unzoned land a boardwalk with meadows, so districts differ by shape as well as colour. Buildings and rules do not change. A hex tone is rejected.
-
-brands registers a lantern mark as 24-unit path data, reused as the icon of a HUD counter and of a Legend row that explains it in words. Badge fg and bg are the only hex colours a manifest accepts, and the logo needs at least 3:1 contrast against its badge. A tester shows the ratio live and installs the chosen pair: white on blue (5.19:1) is accepted, grey on grey (1.30:1) is rejected.
-
-ui.locales adds a partial Spanish pack. Both towns request Spanish, so without the pack the town falls back to English. Buttons switch between English, built-in French and Spanish without reloading, and Settings lists the installed languages. A translation that drops a {placeholder} is rejected.
-
-Palettes adds a categorical chart (blue, vermilion, neutral by series order, at most three, values printed as text) and a Map layer on the colour-blind-safe balance scale showing the simulated minutes of technical debt each pull request would borrow (orange) or repay (blue); Map Data lists every reading as text. A fourth categorical series and a custom rainbow scale are rejected. Schema checks cannot prove WCAG conformance.
-
-Gaps:
-- Every city badge slot (avatars, engines, state signs) already has a built-in mark, and brand ids cannot be overridden, so a third-party brand's fg/bg colours are validated but never painted in the city; extension brands only appear as HUD and Legend icons.
-- A scenario can set the theme only through the page's theme flag, not inside config.
+The manifest requests the semantic tone `fail`, not a colour; RepoTown chooses its ink for the active skin. The comparison quotes the live alert; the repeated cross is a slide annotation, not part of the town badge. Ratios compare the product's `fail` swatch against each skin's background; they do not measure the whole interface. A labelled recording of the Night shift town stands in until the live town is ready.
 
 #### Keywords
 
-extensions, contributes, themes, skins, Night shift, Daylight, Dark dimmed, High contrast, tones, semantic colors, contrast ratio, lots, district terrain, pattern, scenes, brands, logo contrast 3:1, ui.locales, language pack, locale fallback, Spanish, French, Settings Language, placeholders, accessible palettes, categorical, cividis, balance, colour-blind-safe, minimap.layers, Map Data, technical debt, debtDelta, WCAG, never color alone
+extensions, contributes, alerts, badge, failed checks, semantic tone, Night shift, Daylight, Dark dimmed, High contrast, contrast swatch
 
 #### Captions
 
-- Can an extension give my town its own colours?
-- It can name meanings, not colours. It says "fail" or "warn", and the player's theme decides the actual shade, made readable on that background. Switch to Daylight or High contrast and the words and icons stay the same.
-- What about making districts look different?
-- Each district can get a muted tone, a paving pattern and scenery like trees or parking. The pattern means you can tell districts apart even without seeing the colour.
-- And a team logo?
-- A logo is path data, used as an icon in the HUD and the Legend. Its badge colours are the only hex colours allowed, and they need three to one contrast. Grey on grey gets rejected with the exact reason.
-- Can the town speak another language?
-- Yes. A language pack translates the built-in labels. Without it, the town falls back to English. Drop a placeholder like the draft count and the pack is refused.
-- How do charts and map layers stay readable?
-- Charts colour up to three series by order and print their values. Map layers use colour-blind-safe scales, and Map Data lists every reading as text.
+- I switch from Night shift to Daylight. Does the extension need a second alert for the light background?
+- Nope. It gives RepoTown one job: mark this check as failing. RepoTown picks the ink. In Daylight the red gets darker, but the words don't budge.
+- So I can tell what to do even if the colours look the same to me?
+- Exactly. The message says to fix the check before merging. Skin changes don't touch the pull request. The numbers here compare the inks with their backgrounds, not the whole town.
+
+#### Steps
+
+- Switch to Daylight: the ink darkens and the alert says the same thing.
+- Add Dark dimmed and High contrast: all four skins give the same instruction.
+- Reveal the swatch ratios and their scope; the manifest still only names `fail`.
 
 #### Reading
 
 
 [
-  {"type":"text","text":"Synthetic town demo/lantern-lane: three open issues; four open or draft pull requests with simulated health and debt quotes (one failing checks); one merged pull request; two CI runs; a running agent; two dependencies (one outdated). Variants: Without and With extension (one manifest per tab), same data and seed."},
-  {"type":"table","caption":"Look and language contributions on this slide","columns":["Tab","What the With town adds","Rejected change","Status"],"rows":[
-    ["Themes","Failing-checks alert and outdated-dependencies counter using tones fail and warn; skin switch Night shift, Daylight, Dark dimmed, High contrast","Counter tone '#ff0000'","implemented"],
-    ["lots","Issues: info + grid + trees; Pull requests: done + stripes + garden, lawn; Actions: warn + circuit + parking; open land: boardwalk + meadow","Lot tone '#2da44e'","implemented"],
-    ["brands","Lantern mark (white on #0969da, 5.19:1) as HUD counter icon and Legend row","Logo #777777 on #8a8a8a (1.30:1, below 3:1)","implemented"],
-    ["ui.locales","Spanish pack for HUD counters, Legend, Map, Settings; English fallback without it","Translation dropping {drafts}","implemented"],
-    ["Palettes","Categorical chart Open PRs / merged / drafts; balance Map layer of simulated debt change per PR","Fourth categorical series; custom 'rainbow' scale","implemented, simulated"]]},
-  {"type":"table","caption":"Simulated debt change per pull request (balance scale -30 to 30 minutes)","columns":["Pull request","Minutes"],"rows":[
-    ["Cluster nearby pins","18"],["Spanish onboarding strings","-12"],["Focus ring tokens","4"],["Lazy-load map tiles","-24"],["Theme switcher (merged)","2"]]},
-  {"type":"code","text":"{\"version\":1,\"id\":\"demo.district-terrain\",\"contributes\":[{\"id\":\"issues\",\"point\":\"lots\",\"lot\":{\"district\":\"issue\",\"tone\":\"info\",\"pattern\":\"grid\",\"scenes\":[\"trees\"]}},{\"id\":\"pulls\",\"point\":\"lots\",\"lot\":{\"district\":\"pull\",\"tone\":\"done\",\"pattern\":\"stripes\",\"scenes\":[\"garden\",\"lawn\"]}},{\"id\":\"runs\",\"point\":\"lots\",\"lot\":{\"district\":\"run\",\"tone\":\"warn\",\"pattern\":\"circuit\",\"scenes\":[\"parking\"]}},{\"id\":\"open\",\"point\":\"lots\",\"lot\":{\"district\":\"open\",\"pattern\":\"boardwalk\",\"scenes\":[\"meadow\"]}}]}"}
+  {"type":"text","text":"In the simulated Lantern Lane town, PR #5 (Cluster nearby pins) starts open with failing checks and pending review. Each skin leaves the alert wording unchanged: “Failing checks on an open PR: fix before merging.”"},
+  {"type":"table","caption":"Contrast of the fail swatch against its skin background (RepoTown palette; not a WCAG assessment of the interface)","columns":["Skin","Contrast"],"rows":[["Night shift","5.6:1"],["Daylight","4.9:1"],["Dark dimmed","4.7:1"],["High contrast","7.4:1"]]},
+  {"type":"code","text":"{\"type\":\"badge\",\"tone\":\"fail\",\"picker\":\"checksFailing\",\"visible\":{\"pickerCount\":\"checksFailing\",\"above\":0},\"value\":\"Failing checks on an open PR: fix before merging.\"}"},
+  {"type":"text","text":"A functional tone must use the schema's named tones: RGB values and hex strings such as #ff0000 are not valid tones. Decorative brand badges have separate colour and contrast rules. Other contributions can pair lot tones with paving patterns or translate UI strings with locale packs."}
 ]
+
+#### Visualization
+
+slide-type: concept
+techniques: custom:semantic-swatch
+composition: custom:small-multiples-beside-live-demo
+animation: custom:direct-skin-switch
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: ebccb11eb1895a799adbf3af25801501ba6fc54d 2026-12-18
 code: src/engine/ui/extension.schema.json
 code: src/engine/ui/manifest.js
-code: src/engine/ui/registry.js
-code: src/engine/ui/locales.js
-code: src/engine/ui/fr.json
-code: src/engine/ui/brands.json
-code: src/engine/ui/preview.js
+code: src/engine/ui/render.js
 code: src/engine/render/palette.js
-code: src/engine/render/atlas.js
-code: src/engine/view.js
-code: src/engine/debt.js
-code: public/examples/index.js
 docs: skills/repotown/references/contributes.md
-docs: skills/repotown/references/city.md
 docs: skills/repotown/references/branding.md
-docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
