@@ -1,32 +1,57 @@
 window.CracktroDeck.slide({
   id: "dev-meetings",
+  scope: true,
   css: `
-    .rt.rt-narrow.s-dev-meetings .rt-body { grid-template-columns: 930px 1fr; gap: 28px; }
-    .s-dev-meetings .rt-side { gap: 10px; }
+    .s-dev-meetings .rt-body { grid-template-columns: 1fr; }
+    .s-dev-meetings .s-dm-stage { display: grid; grid-template-columns: minmax(0, 1fr) 780px; gap: 32px; min-height: 0; }
+    .s-dev-meetings .s-dm-left { display: grid; min-height: 0; min-width: 0; }
+    .s-dev-meetings .rt-town[hidden], .s-dev-meetings .s-dm-recorded[hidden] { display: none; }
+    .s-dev-meetings .s-dm-right { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
     .s-dev-meetings .s-dm-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
-    .s-dev-meetings .rt-btn { font-size: 18px; padding: 6px 12px; }
-    .s-dev-meetings .s-dm-h { margin: 0; color: var(--rt-muted); font: 600 18px/1.3 var(--mono); }
-    .s-dev-meetings .s-dm-clock { color: var(--rt-fg); font: 600 18px/1.3 var(--mono); }
-    .s-dev-meetings .s-dm-live { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0; padding: 6px 12px;
-      border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel); font: 400 18px/1.3 var(--sans); }
-    .s-dev-meetings .s-dm-live dt { color: var(--rt-muted); font: 600 18px/1.3 var(--mono); white-space: nowrap; }
-    .s-dev-meetings .s-dm-live dd { margin: 0; color: var(--rt-fg); }
-    .s-dev-meetings .rt-code { padding: 6px 12px; font: 500 18px/1.3 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .s-dev-meetings .s-dm-room { min-height: 3.9em; }
-    .s-dev-meetings .rt-table { font-size: 18px; }
-    .s-dev-meetings .rt-table th, .s-dev-meetings .rt-table td { padding: 3px 8px; line-height: 1.28; white-space: nowrap; }
-    .s-dev-meetings .rt-table thead th { text-transform: none; letter-spacing: 0; }
-    .s-dev-meetings .rt-table tbody th { color: var(--rt-fg); font: 600 18px/1.28 var(--sans); text-transform: none; letter-spacing: 0; }
-    .s-dev-meetings .rt-table td { font-family: var(--mono); text-align: right; }
-    .s-dev-meetings .rt-table tr[aria-current="true"] th, .s-dev-meetings .rt-table tr[aria-current="true"] td { background: var(--rt-panel); }
-    .s-dev-meetings .s-dm-note { margin: 0; color: var(--rt-muted); font: 400 18px/1.35 var(--sans); }
+    .s-dev-meetings .s-dm-clock { color: var(--rt-fg); font: 600 20px/1.3 var(--mono); }
+    .s-dev-meetings .rt-btn { font-size: 19px; padding: 6px 12px; }
+    .s-dev-meetings .s-dm-room { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; padding: 10px 14px;
+      border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel); font: 400 20px/1.3 var(--sans); }
+    .s-dev-meetings .s-dm-room dt { color: var(--rt-muted); font: 600 19px/1.3 var(--mono); white-space: nowrap; }
+    .s-dev-meetings .s-dm-room dd { margin: 0; color: var(--rt-fg); }
+    .s-dev-meetings .s-dm-room dd b { color: var(--rt-accent, var(--rt-green)); }
+    .s-dev-meetings figure { margin: 0; display: grid; gap: 6px; }
+    .s-dev-meetings .s-dm-src { color: var(--rt-muted); font: 500 18px/1.3 var(--mono); }
+    .s-dev-meetings .s-dm-chart { width: 100%; height: auto; display: block; overflow: visible; }
+    .s-dev-meetings .s-dm-chart text { fill: var(--rt-fg); font: 500 19px var(--sans); }
+    .s-dev-meetings .s-dm-chart .s-dm-h { font: 700 20px var(--sans); }
+    .s-dev-meetings .s-dm-chart .s-dm-tick { fill: var(--rt-muted); font: 500 16px var(--mono); }
+    .s-dev-meetings .s-dm-chart .s-dm-val { font: 700 19px var(--mono); }
+    .s-dev-meetings .s-dm-chart .s-dm-muted { fill: var(--rt-muted); }
+    .s-dev-meetings .s-dm-chart .s-dm-peak { fill: var(--rt-accent, var(--rt-green)); font: 700 20px var(--sans);
+      paint-order: stroke; stroke: var(--rt-panel-2); stroke-width: 6px; stroke-linejoin: round; }
+    .s-dev-meetings .s-dm-chart .s-dm-grid { stroke: var(--rt-line); stroke-width: 1.5; }
+    .s-dev-meetings .s-dm-chart .s-dm-stem { stroke: var(--rt-muted); stroke-width: 5; stroke-linecap: round; }
+    .s-dev-meetings .s-dm-chart .s-dm-dot { fill: var(--rt-panel-2); stroke: var(--rt-fg); stroke-width: 4; }
+    .s-dev-meetings .s-dm-chart .s-dm-on .s-dm-stem { stroke: var(--rt-accent, var(--rt-green)); }
+    .s-dev-meetings .s-dm-chart .s-dm-on .s-dm-dot { fill: var(--rt-accent, var(--rt-green)); stroke: var(--rt-accent, var(--rt-green)); }
+    .s-dev-meetings .s-dm-chart .s-dm-bracket { fill: none; stroke: var(--rt-accent, var(--rt-green)); stroke-width: 2.5; }
+    .s-dev-meetings .s-dm-chart .s-dm-panel { transition: opacity .4s ease; }
+    .s-dev-meetings .s-dm-chart .s-dm-panel[data-off] { opacity: .28; }
+    .s-dev-meetings .cr-still .s-dm-panel, .s-dev-meetings.cr-still .s-dm-panel { transition: none; }
+    @media (prefers-reduced-motion: reduce) { .s-dev-meetings .s-dm-chart .s-dm-panel { transition: none; } }
+    .s-dev-meetings .s-dm-note { margin: 0; color: var(--rt-muted); font: 400 19px/1.35 var(--sans); }
     .s-dev-meetings .s-dm-note b { color: var(--rt-fg); }
+    .s-dev-meetings .s-dm-recorded { display: grid; align-content: center; justify-items: center; gap: 22px; padding: 28px;
+      border: 2px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel-2); }
+    .s-dev-meetings .s-dm-sign { padding: 8px 18px; border: 2px solid var(--rt-accent, var(--rt-green)); border-radius: 10px;
+      color: var(--rt-fg); font: 700 24px/1.2 var(--mono); }
+    .s-dev-meetings .s-dm-table { display: grid; grid-template-columns: repeat(3, 150px); gap: 16px 22px; justify-items: center; }
+    .s-dev-meetings .s-dm-board { grid-column: 1 / -1; width: 100%; height: 96px; border-radius: 48px; background: var(--rt-panel);
+      border: 2px solid var(--rt-line); display: grid; place-content: center; color: var(--rt-muted); font: 600 20px/1 var(--sans); }
+    .s-dev-meetings .s-dm-seat { padding: 8px 18px; border: 2px solid var(--rt-fg); border-radius: 999px; color: var(--rt-fg); font: 600 22px/1.2 var(--sans); }
   `,
   build: (k) => {
-    const { h, town, slide, tags, button, table } = k;
+    const { h, s, town, slide, tags, button, stepper } = k;
 
     const SEED = "dev-meetings";
     const DAY = 86400, HOUR = 3600, GAME = DAY / 20, MON9 = 9 * HOUR, FRI17 = 4 * DAY + 17 * HOUR;
+    const DURING = 10 * HOUR + 10 * 60;
     const PEOPLE = [["ada", "Ada"], ["bo", "Bo"], ["cy", "Cy"], ["dee", "Dee"], ["eli", "Eli"], ["fay", "Fay"]]
       .map(([id, label], i) => ({ id, avatar: i % 2 ? "ducky" : "mona", label, script: "idle" }));
     const IDS = PEOPLE.map(p => p.id), NAME = Object.fromEntries(PEOPLE.map(p => [p.id, p.label]));
@@ -37,7 +62,7 @@ window.CracktroDeck.slide({
       "Inline form errors", "Retry idempotent requests", "Sidebar badges misaligned", "Expose a health endpoint",
       "Autosave the profile form", "Sort the members API", "Sidebar scroll jumps", "Trim API error messages",
     ];
-    // Two regions per domain so overlapping pull requests are possible and briefings can steer around them.
+    // Two regions per domain so overlapping pull requests are possible and briefing reports can steer plans around them.
     const ISSUES = TITLES.map((title, i) => {
       const [a, b] = i % 4 < 2 ? ["form", "sidebar"] : ["sidebar", "form"];
       return { id: `i${i + 1}`, number: 21 + i, title, state: "open", labels: ["bug"],
@@ -46,175 +71,203 @@ window.CracktroDeck.slide({
     const developers = Object.fromEntries(IDS.map(id => [id, { skills: { ui: 80, api: 80 }, team: "web" }]));
     const VERBS = ["code", "review", "repair"];
     const SCHEDULES = [
-      { key: "default", label: "Default · 10:00, 20 min", short: "Default", meetings: undefined },
-      { key: "twice", label: "Twice daily · 45 min", short: "Twice daily, 45 min",
-        meetings: [{ start: 600, minutes: 45 }, { start: 900, minutes: 45 }] },
-      { key: "none", label: "None", short: "None (control)", meetings: [] },
+      { key: "default", label: "Default", sub: "10:00 · 20 min", meetings: undefined },
+      { key: "twice", label: "Twice daily", sub: "10:00, 15:00 · 45 min", meetings: [{ start: 600, minutes: 45 }, { start: 900, minutes: 45 }] },
+      { key: "none", label: "None", sub: "control", meetings: [] },
     ];
-    const gameOf = s => ({ game: "town", seed: SEED, simulation: { requiredReviewers: 1, developers, ...(s.meetings && { meetings: s.meetings }) } });
+    // Recorded with this slide's engine replay (same seed, Mon 09:00 → Fri 17:00); the live page recomputes and compares.
+    const RECORD = {
+      default: { meetingSeconds: 36000, merges: 8, flowBreaks: 21, rerouted: 2, collisions: 2 },
+      twice: { meetingSeconds: 162000, merges: 8, flowBreaks: 50, rerouted: 2, collisions: 2 },
+      none: { meetingSeconds: 0, merges: 7, flowBreaks: 16, rerouted: 0, collisions: 3 },
+    };
+    const gameOf = sc => ({ game: "town", seed: SEED, simulation: { requiredReviewers: 1, developers, ...(sc.meetings && { meetings: sc.meetings }) } });
     const DATA = { name: "demo/meetings", branch: { name: "main", status: "success" }, issues: ISSUES, people: PEOPLE };
-    const configOf = s => ({
-      data: DATA, game: gameOf(s),
-      playbooks: VERBS.map(v => ({ manifest: `town.${v}`, developers: IDS })),
-      view: { sound: false, minimap: false, motion: false },
-    });
-    const LIVE = SCHEDULES.slice(0, 2);
     const t = town({
-      title: "demo/meetings", flags: ["cityTime"],
-      variants: LIVE.map(s => ({ label: s.label, flags: ["cityTime"], config: configOf(s) })),
-      hint: "Paused clock, Monday 09:00. Six residents hold Code, Review and Repair. Same seed in both variants.",
-      onVariant: i => { variant = i; stage = -1; renderConfig(); renderTable(); setTimeout(() => init(), 0); },
+      title: "demo/meetings · Meeting room", flags: ["cityTime"],
+      config: { data: DATA, game: gameOf(SCHEDULES[0]), playbooks: VERBS.map(v => ({ manifest: `town.${v}`, developers: IDS })),
+        view: { sound: false, minimap: false, motion: false } },
+      hint: "Paused clock from Monday 09:00, default schedule. Play focuses the town; Shift+Esc returns.",
     });
-    let variant = 0, stage = -1;
 
     const pad = n => String(n).padStart(2, "0");
-    const clock = s => `${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Math.floor(s / DAY) % 7]} ${pad(Math.floor(s % DAY / HOUR))}:${pad(Math.floor(s % HOUR / 60))}`;
+    const clock = sec => `${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][Math.floor(sec / DAY) % 7]} ${pad(Math.floor(sec % DAY / HOUR))}:${pad(Math.floor(sec % HOUR / 60))}`;
     const names = ids => ids.map(id => NAME[id] ?? id).join(", ") || "nobody";
-    const ph = s => (s / HOUR).toFixed(1);
-    // Person-seconds on duty (weekdays 09:00-17:00) from Monday 09:00 until now.
-    const onDuty = now => {
-      let total = 0;
-      for (let d = 0; d * DAY < now; d++) if (d % 7 < 5) total += Math.max(0, Math.min(now, d * DAY + 17 * HOUR) - (d * DAY + 9 * HOUR));
-      return total * IDS.length;
-    };
 
-    // ----- Briefing steps (times from the first briefing of the live schedule) -----
-    const STEPS = [
-      { label: "Advance to the briefing", at: (m, walk) => 60 * m.start + walk / 2, say: "first quarter: walking to the room" },
-      { label: "During", at: m => 60 * m.start + 30 * m.minutes, say: "at the table" },
-      { label: "Walking back", at: (m, walk) => 60 * (m.start + m.minutes) - walk / 2, say: "last quarter: walking back" },
-      { label: "After", at: m => 60 * (m.start + m.minutes) + 120, say: "briefing over" },
-    ];
-    const first = () => (LIVE[variant].meetings ?? [{ start: 600, minutes: 20 }])[0];
-    const target = i => { const m = first(), walk = Math.floor(60 * m.minutes / 4); return STEPS[i].at(m, walk); };
-    const stepBtns = STEPS.map((s, i) => button(s.label, null, { "aria-pressed": "false", onclick: () => go(i) }));
-    const labelSteps = () => stepBtns.forEach((b, i) => {
-      b.setAttribute("aria-label", `${STEPS[i].label}: advance the paused clock to ${clock(target(i))}, ${STEPS[i].say}, and inspect the meeting room`);
-      b.setAttribute("aria-pressed", String(i === stage));
-    });
-
-    const clockEl = h("span", { class: "s-dm-clock", "aria-live": "polite" }, "Loading…");
-    const live = h("dl", { class: "s-dm-live", "aria-live": "polite", "aria-label": "Meeting room status" });
-    const roomCode = h("pre", { class: "rt-code s-dm-room", tabindex: "0", "aria-label": "board.room() readout" });
-    const timeEl = h("p", { class: "s-dm-note", "aria-live": "polite" });
-    const configCode = h("pre", { class: "rt-code", tabindex: "0", "aria-label": "Meetings configuration of the live town" });
-
-    function renderConfig() {
-      const s = LIVE[variant];
-      configCode.textContent = s.meetings
-        ? `"game": { "simulation": { "meetings": ${JSON.stringify(s.meetings).replaceAll(",", ", ").replaceAll(":", ": ")} } }`
-        : `"game": { "simulation": { } }   // meetings omitted → default [{ "start": 600, "minutes": 20 }]`;
-      labelSteps();
-    }
-
-    function read(v) {
-      const board = v.world.playbooks, room = board.room(), stats = board.snapshot()?.stats ?? {};
-      const where = Object.fromEntries(v.world.npcs.map(n => [n.id, n.lot]));
-      const present = room.session?.present ?? [];
-      const walking = IDS.filter(id => where[id] == null), table = IDS.filter(id => where[id] === "meeting:room");
-      const elsewhere = IDS.filter(id => where[id] != null && where[id] !== "meeting:room");
-      clockEl.textContent = `${clock(room.now)} · seed “${SEED}”`;
-      const sched = room.meetings.map(m => `Weekdays ${pad(Math.floor(m.start / 60))}:${pad(m.start % 60)}, ${m.minutes} min`).join("; ");
-      live.replaceChildren(...[
-        ["Schedule", sched || "No meetings"],
-        ["Now", room.session ? `Briefing until ${clock(room.session.end)}` : "Free"],
-        ["In the room", room.session ? names(present.filter(id => table.includes(id))) : "nobody"],
-        ["Walking", names(walking)],
-        ["Elsewhere", names(elsewhere)],
+    // ----- Room readout (live town, or the recorded frame in exports) -----
+    const clockEl = h("span", { class: "s-dm-clock", "aria-live": "polite" }, "Mon 09:00 · seed “dev-meetings”");
+    const room = h("dl", { class: "s-dm-room", "aria-live": "polite", "aria-label": "Meeting room, from board.room()" });
+    function readout(now, session, table) {
+      clockEl.textContent = `${clock(now)} · seed “${SEED}”`;
+      room.replaceChildren(...[
+        ["Now", session ? `Briefing until ${clock(session.end)}` : "Free · next briefing Mon 10:00"],
+        ["At the table", session ? `${table.length} of 6 · ${names(table)}` : "nobody yet"],
+        ["Counted", h("span", {}, "6 × 20 min = ", h("b", {}, "2.0 person-hours"), " a day, walks included")],
       ].flatMap(([a, b]) => [h("dt", {}, a), h("dd", {}, b)]));
-      roomCode.textContent = `board.room() → ${JSON.stringify(room)}`;
-      const duty = onDuty(room.now);
-      timeEl.replaceChildren(h("b", {}, "Since Mon 09:00 "), `(person-hours): on duty ${ph(duty)} · in briefings ${ph(stats.meetingSeconds ?? 0)}`,
-        ` · in flow ${ph(stats.flowSeconds ?? 0)} · flow breaks ${stats.flowBreaks ?? 0}`);
+    }
+    const recordedFrame = () => readout(10 * HOUR + 9 * 60, { end: 10 * HOUR + 20 * 60 }, IDS);
+    readout(MON9, null, [], 0);
+
+    // ----- Week chart: aligned lollipops, briefing person-hours then merged pull requests -----
+    let results = null, live = false, mismatch = false;
+    const chart = s("svg", { class: "s-dm-chart", viewBox: "0 0 780 340", role: "img" });
+    const src = h("span", { class: "s-dm-src" });
+    const L = 228, R = 640, ROW = 36, TOP = 32;
+    function panel(y0, title, scale, ticks, value, fmt, on, extra) {
+      const x = v => L + (R - L) * v / scale;
+      const g = s("g", { class: "s-dm-panel", ...(!on && { "data-off": "" }) },
+        s("text", { class: "s-dm-h", x: 0, y: y0 }, title));
+      for (const tk of ticks) g.append(s("line", { class: "s-dm-grid", x1: x(tk), x2: x(tk), y1: y0 + 14, y2: y0 + TOP + 2 * ROW + 12 }),
+        s("text", { class: "s-dm-tick", x: x(tk), y: y0 + TOP + 2 * ROW + 34, "text-anchor": "middle" }, String(tk)));
+      SCHEDULES.forEach((sc, i) => {
+        const y = y0 + TOP + i * ROW, v = on ? value(sc.key) : null;
+        const row = s("g", { class: sc.key === "twice" ? "s-dm-on" : "" },
+          s("text", { x: 0, y: y + 7 }, sc.label),
+          s("text", { class: "s-dm-tick", x: L - 22, y: y + 6, "text-anchor": "end" }, sc.sub.split(" · ")[1] ?? sc.sub));
+        if (v != null) row.append(s("line", { class: "s-dm-stem", x1: L, x2: x(v), y1: y, y2: y }),
+          s("circle", { class: "s-dm-dot", cx: x(v), cy: y, r: 9 }),
+          s("text", { class: `s-dm-val${sc.key === "none" ? " s-dm-muted" : ""}`, x: x(v) + 18, y: y + 7 }, fmt(v)));
+        g.append(row);
+      });
+      if (on && extra) g.append(...extra(x, y0));
+      return g;
+    }
+    function draw(step) {
+      const data = results ?? RECORD;
+      const hours = key => data[key].meetingSeconds / HOUR, merged = key => data[key].merges;
+      const extraHours = hours("twice") - hours("default"), same = merged("twice") === merged("default");
+      src.textContent = `SYNTHETIC · one seed · Mon 09:00 → Fri 17:00 · ${live ? mismatch ? "live replay, differs" : "replayed live: matches" : "recorded run"}`;
+      const top = panel(20, "Person-hours in briefings", 50, [0, 10, 20, 30, 40, 50], hours, v => `${v.toFixed(1)} h`, step >= 2,
+        (x, y0) => [s("path", { class: "s-dm-bracket", d: `M${x(hours("default"))} ${y0 + TOP + 12} V${y0 + TOP + ROW + 10}`, "stroke-dasharray": "5 5" }),
+          s("text", { class: "s-dm-peak", x: x(hours("default")) + 14, y: y0 + TOP + ROW + 26 },
+            `+${extraHours.toFixed(0)} person-hours`)]);
+      const bottom = panel(190, "Pull requests merged", 10, [0, 2, 4, 6, 8, 10], merged, v => String(v), step >= 3,
+        (x, y0) => same ? [s("path", { class: "s-dm-bracket", d: `M${R + 46} ${y0 + TOP} h8 V${y0 + TOP + ROW} h-8` }),
+          s("text", { class: "s-dm-peak", x: R + 64, y: y0 + TOP + ROW / 2 + 7 }, "same")] : []);
+      chart.replaceChildren(top, bottom);
+      if (step < 2) src.textContent = "SYNTHETIC · next: replay Mon 09:00 → Fri 17:00 under each schedule";
+      const sum = sc => `${sc.label} ${hours(sc.key).toFixed(1)} person-hours in briefings, ${merged(sc.key)} merged`;
+      chart.setAttribute("aria-label", `${src.textContent}. ${step < 2 ? "Not yet revealed." : SCHEDULES.map(sum).join("; ")}.`);
     }
 
-    let details = true;
-    const detailsBtn = button("Room details", null, { "aria-pressed": "true",
-      "aria-label": "Room details: open the meeting room's details in the town after each step; turn off to watch the residents at the table",
-      onclick: () => { details = !details; detailsBtn.setAttribute("aria-pressed", String(details)); t.run(v => inspectRoom(v)); } });
+    // ----- Live town: Mon 09:00, then the first default briefing -----
+    let gen = 0, stillMode = false;
     function inspectRoom(v) {
       if (!v.model.byId.get("meeting:room")) return;
-      v.select("meeting:room"); v.focus("meeting:room");
-      if (details) v.inspect("meeting:room"); else v.closeInspector?.();
+      v.closeInspector?.();
+      v.select("meeting:room");
+      try { v.fitEntities(["meeting:room"]); } catch { v.focus("meeting:room"); }
     }
-    function init() {
-      return t.run(v => { inspectRoom(v); read(v); labelSteps(); });
+    function read(v) {
+      if (stillMode) return;
+      const r = v.world.playbooks.room();
+      const where = Object.fromEntries(v.world.npcs.map(n => [n.id, n.lot]));
+      const table = (r.session?.present ?? []).filter(id => where[id] === "meeting:room");
+      readout(r.now, r.session, table);
     }
-    async function go(i) {
-      stage = i;
-      labelSteps();
-      const goal = target(i);
+    async function goTown(i) {
+      const g = ++gen, goal = i === 0 ? MON9 : DURING;
       const now = await t.run(v => v.world.playbooks.room().now);
-      if (stage !== i) return;
-      if (now > goal) t.reset();
+      if (g !== gen || now == null) return;
+      if (now > goal) { t.reset(); await t.viewer(); if (g !== gen) return; }
       await t.run((v, w) => {
-        if (stage !== i) return;
+        if (g !== gen) return;
         let left = (goal - v.world.playbooks.room().now) / GAME;
         while (left > 1e-6) { const d = Math.min(left, 3600); w.RepoTown.advanceTime("town", { game: d }); left -= d; }
         inspectRoom(v); read(v);
       });
     }
 
-    // ----- Same seed, same workload, Monday to Friday: headless engine runs inside the town's page -----
-    const results = new Map();
-    const thead = ["Schedule", "Briefings", "Flow", "Breaks", "Rerouted", "Merged", "Collisions"];
-    const tableWrap = h("div", {});
-    const status = h("p", { class: "s-dm-note", role: "status" }, "");
-    function renderTable() {
-      const rows = SCHEDULES.map(s => {
-        const r = results.get(s.key);
-        const cells = r ? [`${ph(r.meetingSeconds)} h`, `${ph(r.flowSeconds)} h`, r.flowBreaks, r.rerouted, r.merges, r.collisions] : ["…", "…", "…", "…", "…", "…"];
-        return [LIVE[variant] === s ? `▶ ${s.short}` : s.short, ...cells];
-      });
-      const tb = table(thead, rows);
-      tb.setAttribute("aria-label", "Monday 09:00 to Friday 17:00, same seed and workload; person-hours in briefings and in flow, flow breaks, plans rerouted around reported changes, pull requests merged and reconciliation collisions");
-      [...tb.tBodies[0].rows].forEach((tr, i) => tr.setAttribute("aria-current", String(LIVE[variant] === SCHEDULES[i])));
-      tableWrap.replaceChildren(tb);
-    }
-    async function compare() {
-      if (results.size === SCHEDULES.length) return;
-      status.textContent = "Running Monday to Friday for each schedule on the same seed…";
-      for (const s of SCHEDULES) {
-        if (results.has(s.key)) continue;
+    // Same seed, same workload, Monday to Friday: headless engine runs inside the town's page.
+    async function replayWeek() {
+      if (results) return;
+      const out = {};
+      for (const sc of SCHEDULES) {
         await new Promise(r => setTimeout(r, 30));
         const r = await t.run((v, w) => {
           const J = x => w.JSON.parse(JSON.stringify(x));
-          const world = w.RepoTown.createWorld(J(DATA), J(gameOf(s)));
+          const world = w.RepoTown.createWorld(J(DATA), J(gameOf(sc)));
           for (const verb of VERBS) world.playbooks.enable(w.RepoTown.playbooks.find(b => b.id === `town.${verb}`), J(IDS));
           let n = 0;
           while (world.playbooks.snapshot().now < FRI17 && n++ < 20000) world.step();
           return JSON.parse(JSON.stringify(world.playbooks.snapshot().stats));
         });
-        results.set(s.key, r);
-        renderTable();
+        if (!r || stillMode) return;
+        out[sc.key] = r;
       }
-      status.textContent = "Mon 09:00 → Fri 17:00 · 6 residents · 20 issues · person-hours. Same seed; only the meetings list differs.";
+      results = out;
+      live = true;
+      mismatch = SCHEDULES.some(sc => ["meetingSeconds", "merges"].some(f => out[sc.key][f] !== RECORD[sc.key][f]));
+      draw(steps.current());
     }
 
-    renderConfig(); renderTable();
-    const sl = slide({
+    const LABELS = ["Mon 09:00", "Briefing", "Cost", "Merges"];
+    const stepBtns = LABELS.slice(1).map((label, i) => button(label, null, { "aria-pressed": "false",
+      "aria-label": `${label}: show step ${i + 1} of 3`, onclick: () => jump(i + 1) }));
+    function jump(n) {
+      while (steps.current() < n && steps.onNext());
+      while (steps.current() > n && steps.onPrev());
+    }
+    const DESCRIBE = [
+      "Advance the paused clock to the first briefing (Mon 10:09): all six residents stand at the Meeting room table, briefing until 10:20.",
+      "Briefing person-hours over the week: None 0, Default 10, Twice daily 45.",
+      "Pull requests merged: None 7, Default 8, Twice daily 8 — 35 more person-hours for the same eight merges.",
+    ];
+    const left = h("div", { class: "s-dm-left" }, t.el,
+      h("div", { class: "s-dm-recorded", hidden: "", role: "img",
+        "aria-label": "Recorded frame from the live town at Mon 10:09: Ada, Bo, Cy, Dee, Eli and Fay stand at the Meeting room table; briefing until Mon 10:20." },
+        h("span", { class: "s-dm-src" }, "Recorded from the live town · Mon 10:09 · default schedule"),
+        h("div", { class: "s-dm-sign" }, "Meeting room · Briefing until Mon 10:20"),
+        h("div", { class: "s-dm-table" },
+          ...IDS.slice(0, 3).map(id => h("span", { class: "s-dm-seat" }, NAME[id])),
+          h("div", { class: "s-dm-board" }, "table"),
+          ...IDS.slice(3).map(id => h("span", { class: "s-dm-seat" }, NAME[id])))));
+    const recorded = left.lastChild;
+    const right = h("div", { class: "s-dm-right" },
+      h("div", { class: "s-dm-row" }, tags("simulated"), clockEl),
+      h("div", { class: "s-dm-row", role: "group", "aria-label": "Steps" }, ...stepBtns),
+      room,
+      h("figure", {}, src, chart),
+      h("p", { class: "s-dm-note" }, h("b", {}, "One seed, one week: "), "not a general result. Other metrics are in Reading."));
+    const stage = h("div", { class: "s-dm-stage" }, left, right);
+    const steps = stepper(3, { el: stage, describe: DESCRIBE, onStep: (i, n, { instant }) => {
+      stepBtns.forEach((b, j) => b.setAttribute("aria-pressed", String(j + 1 === i)));
+      draw(i);
+      // The readout shows the recorded briefing frame at once; the live town replaces it when it gets there.
+      if (i === 0) readout(MON9, null, []); else recordedFrame();
+      if (!instant && !stillMode) goTown(Math.min(i, 1));
+    } });
+
+    function settle() {
+      stillMode = true;
+      gen++;
+      t.el.hidden = true;
+      recorded.hidden = false;
+      recordedFrame();
+      steps.still();
+    }
+    addEventListener("cracktro:slide", e => { if (e.detail.id === "dev-meetings" && e.detail.exporting) settle(); });
+
+    const out = slide({
       group: "developers",
       kicker: "Programming the developers · meetings",
-      title: "Briefings share what everyone is changing, and cost the focus time they take",
-      lede: "Step a paused clock through a briefing, then compare schedules on the same seed.",
-      layout: "narrow",
-      side: [
-        h("div", { class: "s-dm-row" }, tags("implemented", "simulated"), clockEl),
-        h("div", { class: "s-dm-row", role: "group", "aria-label": "Step through the first briefing" }, ...stepBtns, detailsBtn),
-        live, roomCode, timeEl, configCode,
-        h("p", { class: "s-dm-h" }, "Same seed, Mon–Fri · person-hours · ▶ = live variant"),
-        tableWrap, status,
-        h("p", { class: "s-dm-note" }, h("b", {}, "Walks"), " fill the first and last quarter of a briefing, so they never delay work. ",
-          h("b", {}, "Rerouted"), " counts plans changed to avoid footprints reported at a briefing."),
-      ],
+      title: "Twice-daily briefings cost 35 more person-hours for the same eight merges",
+      lede: "Step into one briefing, then compare a synthetic week under three schedules.",
+      layout: "wide",
       towns: [t],
-      stateButtons: () => stepBtns,
-      restoreOverview: () => t.show(t.index),
-      enter: () => { stage = -1; renderConfig(); init().then(() => compare()); },
-      leave: () => { stage = -1; },
-      notes: "Synthetic town demo/meetings with a paused clock on Monday at 09:00. Six residents on one team hold the Code, Review and Repair starter playbooks; twenty open issues alternate between the ui and api domains and touch either a form or a sidebar region, with the other region as an equal-size alternative. Because the meetings list is not empty, the Playbooks district has a Meeting room lot. The step buttons advance the clock to the first briefing and open the room's details. While residents walk in, the details say Briefing until 10:20; during the briefing all six stand at the table; in the last quarter they walk back to their previous lots, and afterwards the room is Free again. The walks happen inside the briefing, so they never delay work. The readout shows board.room() with the schedule, the current time and the session's attendees and who is present, plus person-hours on duty, in briefings and in flow. The second variant uses two 45-minute briefings a day. The table runs the same seed and workload from Monday to Friday for the default schedule, the twice-daily schedule and no meetings: briefings take person-hours and break flow, so the twice-daily team merges fewer pull requests; briefings also share pull request footprints that residents can use to avoid overlaps. All values are simulated.",
+      stage,
+      enter: dir => {
+        stillMode = false; gen++;
+        t.el.hidden = false; recorded.hidden = true;
+        readout(MON9, null, [], 0);
+        steps.enter(dir);
+        t.viewer().then(() => replayWeek());
+      },
+      leave: () => { gen++; },
+      extra: { stepNav: true, steps: steps.steps, onNext: steps.onNext, onPrev: steps.onPrev, describe: steps.describe, still: settle },
+      notes: "What: A synthetic town, seed dev-meetings, six residents on Code, Review and Repair. The default schedule has one 20-minute briefing at 10:00; the Meeting room shows all six at the table, and the model counts the whole briefing, walks included, as meeting time.\nWhy: Same seed, Monday 09:00 to Friday 17:00: twice-daily 45-minute briefings spent 45 person-hours against the default's 10, and both merged eight pull requests; with no briefings, seven merged. One seed, one week, all simulated, so it is not a general result.\nWhen: Step to the briefing, reveal the hours, then the merges. Next: build the playbook that decides who takes the work.",
     });
-    sl.el.classList.add("s-dev-meetings");
-    return sl;
+    out.el.classList.add("s-dev-meetings");
+    return out;
   },
 });

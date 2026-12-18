@@ -2714,7 +2714,7 @@ ranked: 2026-12-18
 why: The live trace and fingerprint 7b3fb98d confirm 10/10 decisions matched, not the 16 narrated. The inspector and controls compete with the result.
 fix: Show one choice and its reason, then spotlight the match and read the count from the run. Title: Replay the same seed and match all 10 decisions.
 
-### Briefings share what everyone is changing, and cost the focus time they take {#dev-meetings}
+### Twice-daily briefings cost 35 more person-hours for the same eight merges {#dev-meetings}
 
 #### Notes
 
@@ -2722,53 +2722,64 @@ illustrative
 
 #### Summary
 
-When a town's playbook simulation has meetings, the Playbooks district gets a Meeting room: residents walk there in the first quarter of each briefing, stand at the table, and walk back in the last quarter, so the walks never delay work. The room's details and board.room() show the schedule, the current session and who is present. The same seed with a different meetings list shows the trade-off: briefings share pull request footprints that residents use to reroute their plans, but they take person-hours and break flow, and long twice-daily briefings merge fewer pull requests.
+A synthetic town with the default meeting schedule gets a Meeting room in its Playbooks district. On a paused clock, all six residents stand at its table during the 10:00 briefing, and the model counts the whole briefing, walks included, as meeting time. Replaying the same seed and twenty issues from Monday 09:00 to Friday 17:00 under three schedules, twice-daily 45-minute briefings spent 45 person-hours against the default's 10, and both merged eight pull requests; with no briefings, seven merged. It is one seed and one simulated week, not a general result.
 
 #### Keywords
 
-meetings, briefing, Meeting room, meeting:room, RepoTown.MEETING_ROOM, board.room(), schedule, Now, Briefing until, Attending, At the table, walk to the room, walk back, first quarter, last quarter, game.simulation.meetings, start, minutes, teams, default 10:00 20 minutes, paused clock, cityTime, advanceTime, meetingSeconds, flowSeconds, flowBreaks, rerouted, collisions, merges, reports, footprints, regions, alternatives, same seed, throughput, playbooks
+meetings, briefing, Meeting room, meeting:room, board.room(), game.simulation.meetings, default 10:00 20 minutes, twice daily, person-hours, meetingSeconds, merges, flowBreaks, rerouted, collisions, footprints, same seed, paused clock, cityTime, synthetic week, dot plot
 
 #### Captions
 
-- It's Monday, nine o'clock, and the clock is paused. Six residents hold the Code, Review and Repair playbooks. Next to the tables there's a new lot: the Meeting room.
-- It's only there because this town has meetings. The default is one twenty-minute briefing at ten. Advance to the briefing, and everyone heads over; the room's sign switches from a calendar to a discussion.
-- And during it?
-- All six stand at the table. The room's details list the schedule, briefing until 10:20, and who's attending. In the last quarter they walk back, so the walk never eats into work time.
-- So what do they get out of it?
-- Reports about what everyone's pull requests touch. In the week-long run, four plans were rerouted around reported changes; with no meetings, none were.
-- And the cost?
-- Switch to two forty-five-minute briefings a day. Same seed, same issues: forty-five person-hours in briefings, nearly twice the flow breaks, and ten merges instead of thirteen. Every number here is simulated.
+- Monday, nine o'clock, clock paused. Six residents share Code, Review and Repair. What's that new lot beside the playbook tables?
+- The Meeting room. It's there because this town has briefings, by default twenty minutes at ten. Step forward and all six stand at its table.
+- What does the simulation charge for that?
+- The whole briefing, walks included: six people times twenty minutes, two person-hours a day. Over one synthetic week, ten.
+- And if we meet twice a day, forty-five minutes each?
+- Same seed, same twenty issues: forty-five person-hours. That's thirty-five more than the default, and both schedules merged the same eight pull requests.
+- So briefings are pure cost?
+- Not proven. They share what each pull request touches; with none, seven merged. One seed can't settle it. Next, build the playbook that decides who takes the work.
+
+#### Steps
+
+- Advance the paused clock to the first briefing (Mon 10:09): all six residents stand at the Meeting room table, briefing until 10:20.
+- Briefing person-hours over the week: None 0, Default 10, Twice daily 45.
+- Pull requests merged: None 7, Default 8, Twice daily 8 — 35 more person-hours for the same eight merges.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/meetings, seed dev-meetings, paused clock (cityTime) starting Monday 09:00. Six residents (Ada, Bo, Cy, Dee, Eli, Fay; one team, ui 80 and api 80) hold town.code, town.review and town.repair. Twenty open issues alternate ui and api and touch a form or sidebar region, with the other region as an equal-size alternative. requiredReviewers 1. All values are simulated."},
-  {"type":"table","caption":"Stepping through the first default briefing (live town)","columns":["Step","Clock","Room details: Now","Residents"],"rows":[
+  {"type":"text","text":"SYNTHETIC. Town demo/meetings, seed dev-meetings, paused clock (cityTime) from Monday 09:00. Six residents (Ada, Bo, Cy, Dee, Eli, Fay; one team, ui 80 and api 80) hold town.code, town.review and town.repair. Twenty open issues alternate ui and api and touch a form or sidebar region, with the other region as an equal-size alternative. requiredReviewers 1."},
+  {"type":"table","caption":"The first default briefing in the live town","columns":["Step","Clock","Room: Now","Residents"],"rows":[
     ["Start","Mon 09:00","Free","all six elsewhere"],
-    ["Advance to the briefing","Mon 10:02","Briefing until Mon 10:20","all six walking to the room"],
-    ["During","Mon 10:09","Briefing until Mon 10:20","all six at the table"],
-    ["Walking back","Mon 10:16","Briefing until Mon 10:20","four walking back; two interrupted mid-trip stay until it ends"],
-    ["After","Mon 10:21","Free","the two resume their trips, the rest are at their lots"]
+    ["Briefing","Mon 10:09","Briefing until Mon 10:20","all six at the table"]
   ]},
-  {"type":"code","text":"board.room() during the briefing → {\"meetings\":[{\"start\":600,\"minutes\":20}],\"now\":36576,\"session\":{\"end\":37200,\"people\":[\"ada\",\"bo\",\"cy\",\"dee\",\"eli\",\"fay\"],\"present\":[\"ada\",\"bo\",\"cy\",\"dee\",\"eli\",\"fay\"]}}"},
+  {"type":"text","text":"Residents walk to the room in the first quarter of a briefing and back in the last quarter. The model counts the whole briefing, walks included, as meeting time: 6 people × 20 minutes = 2.0 person-hours a day. In the animation some residents can still be walking after the briefing ends; that does not change the counted time."},
   {"type":"code","text":"Default: \"game\": { \"simulation\": { } } (meetings omitted, default [{ \"start\": 600, \"minutes\": 20 }])\nTwice daily: \"game\": { \"simulation\": { \"meetings\": [{ \"start\": 600, \"minutes\": 45 }, { \"start\": 900, \"minutes\": 45 }] } }\nNone: \"game\": { \"simulation\": { \"meetings\": [] } }"},
-  {"type":"table","caption":"Same seed and workload, Monday 09:00 to Friday 17:00 (person-hours)","columns":["Schedule","In briefings","In flow","Flow breaks","Rerouted","Merged","Collisions"],"rows":[
-    ["Default (10:00, 20 min)","10.0 h","78.3 h","19","4","13","2"],
-    ["Twice daily (10:00, 15:00, 45 min)","45.0 h","62.8 h","37","2","10","2"],
-    ["None (control)","0.0 h","97.2 h","10","0","13","2"]
-  ]}
+  {"type":"table","caption":"Same seed and workload, Monday 09:00 to Friday 17:00 (person-hours; one synthetic run)","columns":["Schedule","In briefings","In flow","Flow breaks","Rerouted","Merged","Collisions"],"rows":[
+    ["Default (10:00, 20 min)","10.0 h","124.7 h","21","2","8","2"],
+    ["Twice daily (10:00, 15:00, 45 min)","45.0 h","117.9 h","50","2","8","2"],
+    ["None (control)","0.0 h","117.3 h","16","0","7","3"]
+  ]},
+  {"type":"text","text":"Rerouted counts plans changed to avoid footprints reported at a briefing. The slide replays all three weeks in the page and compares them with this recording. Differences of one merge in a single seed are not evidence of an effect."}
 ]
+
+#### Visualization
+
+slide-type: data
+techniques: dot-plot, small-multiples, map
+composition: juxtaposed
+animation: progressive-reveal
+analytical-intent: comparison
+narrative-pattern: contrast
+continuity: Follows replayable decisions with a cost you can count in one room, then hands off to building the playbook that decides who takes the work.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 4a324070703e80ab81b372628216c231ddec4148 2026-12-18
 code: src/engine/playbooks/simulation.js
 code: src/engine/playbooks/attention.js
 code: src/engine/playbooks/settings.js
-code: src/engine/playbooks/table.js
 code: src/engine/world.js
-code: src/engine/catalog.js
 docs: skills/repotown/references/playbooks.md
 
 #### Rank

@@ -45,7 +45,7 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "dev-compare":["d029d588",65.686],
   "dev-rules":["9b39fd91",72.023],
   "dev-explain":["3ac5b13a",72.89],
-  "dev-meetings":["a3a0add7",62.192],
+  "dev-meetings":["ce656279",53.256],
   "dev-editing":["7fbb9e55",50.808],
   "band-communities":["2b72be1c",7.83],
   "com-population":["ec144cb8",61.877],
