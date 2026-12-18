@@ -165,10 +165,10 @@ export function playbookProfile(env, show, close) {
         `${source} \u00b7 Local simulation only`);
     } else about.textContent = draft.book ? `${label(draft.book)} \u00b7 Local simulation only` : "Local simulation only";
 
-    disable.hidden = !draft.book || !installed?.enabled;
+    disable.hidden = env.locked || !draft.book || !installed?.enabled;
     disable.disabled = !same;
     disable.title = disable.disabled ? "Save or close your edits before disabling" : "Stop new claims. Accepted work will finish.";
-    save.hidden = false;
+    save.hidden = !!env.locked;
     save.disabled = !!error || !!same;
     const caption = creating ? "Create playbook" : "Save playbook";
     if (save.textContent !== caption) save.replaceChildren(octicon(creating ? "plus" : "pencil", "currentColor"), caption);
@@ -265,6 +265,7 @@ export function playbookProfile(env, show, close) {
     name.select();
   }
   function commit(action) {
+    if (env.locked) return;
     const book = draft.book;
     try {
       if (action === "disable") board.disable(key);
@@ -314,7 +315,7 @@ export function playbookProfile(env, show, close) {
 
 export function createPlaybookTable(env) {
   const profile = playbookProfile(env, show, () => table.close());
-  const table = createEditor({ ...env, readOnly: false, onClose() { profile.reset(); env.onClose(); } }, profile);
+  const table = createEditor({ ...env, readOnly: !!env.locked, onClose() { profile.reset(); env.onClose(); } }, profile);
   table.el.classList.add("ccity-pb");
   function show(id, tab) {
     if (!table.open(id, tab)) return false;
@@ -337,7 +338,7 @@ export function createPlaybookTable(env) {
 
 const bookId = key => key.slice("playbook:".length);
 
-export function residentProfile({ world, h, face, catalog }) {
+export function residentProfile({ world, h, face, catalog, readOnly }) {
   const board = world.playbooks;
   const priorities = h("div", { class: "ccity-wf-fields" });
   const prediction = h("span"), error = h("span", { role: "alert" });
@@ -422,7 +423,7 @@ export function residentProfile({ world, h, face, catalog }) {
             const book = catalog.entries.get(id).manifest, rules = book.contributes.filter(c => c.rule);
             const input = h("input", { type: "number", min: -100, max: 100, step: 1, value: spec.priorities.get(id) ?? "",
               placeholder: rules.length === 1 ? String(firstRule(book).priority) : "Default",
-              "aria-label": `Personal priority for ${id}`, "data-key": `priority:${id}` });
+              "aria-label": `Personal priority for ${id}`, "data-key": `priority:${id}`, readOnly: !!readOnly });
             input.addEventListener("input", () => {
               const values = new Map(draft.priorities);
               if (!input.value && !input.validity.badInput) values.delete(id);

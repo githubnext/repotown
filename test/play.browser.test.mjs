@@ -72,6 +72,33 @@ cityTest("Zen mode hides the HUD and films stories with a caption", async ({ eva
   assert.equal(await evaluate(({ town, document }) => !!town.viewer.director && !document.querySelector(".ccity-hud")?.getClientRects().length), true);
 });
 
+cityTest("?readonly keeps inspection but turns off every control that changes the town", async ({ evaluate, navigate }) => {
+  const probe = async ({ town, document }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const agent = v.world.model.entities.find(e => e.kind === "agent" && !e.lab);
+    const person = v.world.playbooks.roster()[0];
+    const result = {
+      hud: !!document.querySelector(".ccity-hud")?.getClientRects().length,
+      newIssue: !!v.newIssue(), build: !!v.buildMenu(),
+    };
+    v.closeIssue?.(); v.closeEditor?.();
+    result.workflow = !!v.editWorkflow(agent.id);
+    result.workflowLocked = document.querySelector(".ccity-wf:not([hidden])")?.dataset.readonly === "true";
+    v.closeEditor();
+    result.resident = !!v.editPlaybooks(person);
+    result.residentLocked = document.querySelector(".ccity-wf:not([hidden])")?.dataset.readonly === "true";
+    v.closeEditor();
+    return result;
+  };
+  await navigate("?practice&creative&readonly");
+  assert.deepEqual(await evaluate(probe), { hud: true, newIssue: false, build: false,
+    workflow: true, workflowLocked: true, resident: true, residentLocked: true });
+  await navigate("?practice&creative");
+  assert.deepEqual(await evaluate(probe), { hud: true, newIssue: true, build: true,
+    workflow: true, workflowLocked: false, resident: true, residentLocked: false });
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));

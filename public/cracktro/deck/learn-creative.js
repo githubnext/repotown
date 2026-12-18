@@ -6,7 +6,7 @@ window.CracktroDeck.slide({
     .s-learn-creative .rt-btn:disabled { color: var(--rt-muted); cursor: default; }
   `,
   build: ({ h, town, slide, tags, button }) => {
-    const t = town({
+    const t = town({ edit: true,
       title: "demo/rhyme · Creative mode",
       flags: ["creative"],
       config: {

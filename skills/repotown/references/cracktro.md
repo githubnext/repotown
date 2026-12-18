@@ -55,8 +55,14 @@ window.CracktroDeck.slide({
 Pass `config` or `level` to `town()`. Pass `towns` to `slide()` for automatic
 iframe cleanup.
 
+**Towns are read only.** `town()` loads every town with `?readonly`, so
+readers inspect it and only the slide's script changes it (`run((v, w) => ...)`
+with `world` calls). Pass `edit: true` to `town()`, or to one variant, only when
+the reader or the script must use the town's own controls: levels, Creative,
+the build menu, issue forms, crafting or playbook edits, reviews or dispatch.
+
 **Favor zen mode.** Pass `zen: true` to `town()` unless the reader must play
-in the town (select, assign, edit). Zen hides RepoTown's HUD and lets its
+in the town (select, inspect, edit). Zen hides RepoTown's HUD and lets its
 story camera follow each issue to merge, so the slide tells the story. The
 slide script can still drive the world (`run((v, w) => ...)`, `advanceTime`
 with `cityTime`). Give a zen slide one shared slide control, such as a single

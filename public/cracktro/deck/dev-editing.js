@@ -34,7 +34,7 @@ window.CracktroDeck.slide({
     const simulation = { meetings: [], developers: { ducky: { skills: { ui: 85, api: 80 } }, mona: { skills: { api: 85, db: 80 } } } };
     const editable = { data, game: { game: "town", seed: "dev-editing", simulation }, view: { motion: false, sound: false, minimap: false } };
     const locked = { ...editable, game: { ...editable.game, features: { npcEditor: false } } };
-    const t = town({
+    const t = town({ edit: true,
       title: data.name,
       variants: [{ label: "Editable", config: editable, flags: ["cityTime"] },
         { label: "Locked", config: locked, flags: ["cityTime"] }],

@@ -99,9 +99,9 @@ window.CracktroDeck.slide({
     // Recorded from each start in this deck (practice mode, full motion, loopback preview).
     const VARIANTS = [
       { label: "Zen", zen: true, name: "Zen · synthetic-1/sunny-grove-1" },
-      { label: "Level 1", level: "poem-generator", name: "Level 1 · octo/three-in-a-row",
+      { label: "Level 1", edit: true, level: "poem-generator", name: "Level 1 · octo/three-in-a-row",
         rec: "A guided level: one resident and Mona's goal to follow" },
-      { label: "Creative", flags: ["creative"], name: "Creative · octo-org/hello-city",
+      { label: "Creative", edit: true, flags: ["creative"], name: "Creative · octo-org/hello-city",
         rec: "A bundled sample: 9 open issues, 6 open pull requests, 3 residents" },
       { label: "?config=", config: harbor, name: "?config= · demo/harbor",
         rec: "Synthetic repository JSON from the link: 2 issues, PR #5 with failing CI" },

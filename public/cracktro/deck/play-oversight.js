@@ -42,7 +42,7 @@ window.CracktroDeck.slide({
       playbooks: [{ manifest: "town.review", developers: ["dev01", "dev02"] }],
       view: { select: "p1" },
     };
-    const t = town({ title: "demo/ferry", config, flags: ["cityTime"],
+    const t = town({ edit: true, title: "demo/ferry", config, flags: ["cityTime"],
       hint: "Clock paused: nothing happens until you advance it. Each card opens the real dialog for that decision." });
 
     const clear = (v, w) => {
