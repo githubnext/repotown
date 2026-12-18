@@ -8,8 +8,10 @@ window.CracktroDeck.slide({
       --rt-panel-2: light-dark(#fff, #0d1117); --rt-green: light-dark(#116329, #7ee787);
       --rt-blue: light-dark(#0969da, #79c0ff); --wa-outage: light-dark(#953800, #ffa657);
       --rt-accent: var(--rt-green);
+      background: var(--rt-panel-2);
     }
-    .s-world-airport .rt-head .cr-lede, .s-world-airport .rt-head p { color: var(--rt-fg); }
+    .s-world-airport .cr-head h2, .s-world-airport .cr-head .cr-lede { color: var(--rt-fg); }
+    .s-world-airport .cr-head .kicker { color: var(--rt-green); }
     .s-world-airport .rt-body { grid-template-columns: 620px minmax(0, 1fr); gap: 30px; }
     .s-world-airport .rt-side { gap: 14px; padding: 5px; font-size: 24px; }
     .s-world-airport .wa-log { display: grid; gap: 12px; }
@@ -182,10 +184,10 @@ window.CracktroDeck.slide({
           });
         }
         if (token !== generation || w !== t.win()) return;
-        v.select("airport");
-        if (loading) v.fitEntities(["airport"]);
-        else v.focus("airport");
         const { production: p } = w.RepoTown.query("town", "production");
+        const crew = p.incident?.stage === "investigating" ? config.game.production.order : [p.owner];
+        v.select("airport");
+        v.fitEntities(["airport", ...crew.filter(id => v.locate(id))]);
         const [title, detail, phase] = describe(p);
         board({ deployment: v.model.byId.get("airport").state === "success" ? "Succeeded" : "Not successful",
           health: p.health[0].toUpperCase() + p.health.slice(1), progress: `Step ${target + 1} of ${checkpoints.length} · hour ${p.at}`,
