@@ -338,7 +338,8 @@ here are sample NPCs, not inferred assignments.
 ```
 
 Use the full [mosaic syntax](city.md#camera-mosaics), including transitions
-and explicit panes. Only whole `target`, `targets` entries and pane targets
+and explicit panes. Three to eight targets automatically form a wall; set
+the scene's `layout` to choose its principal and secondary slots. Only whole `target`, `targets` entries and pane targets
 starting with `$` bind parameters. Names start with a lowercase ASCII
 letter, followed by up to 62 letters, digits, underscores or hyphens.
 Use names without `$` in `args` and optional `defaults`. Each must resolve

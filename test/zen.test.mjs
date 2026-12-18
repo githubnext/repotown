@@ -45,10 +45,68 @@ test("mosaic subjects glide between live endpoints and split or reunite without 
 
 test("mosaic rejects missing or ambiguous subjects and conflicting coordinates", () => {
   const compile = scene => compileMosaic({ scenes: [{ at: 0, ...scene }] });
-  for (const scene of [{ target: "" }, { targets: [] }, { targets: ["a", "a"] }, { targets: ["a", "b", "c"] },
+  for (const scene of [{ target: "" }, { targets: [] }, { targets: ["a", "a"] },
+    { targets: Array.from({ length: 9 }, (_, i) => `${i}`) },
     { target: "a", panes: [] }, { target: "a", targets: ["b"] }, { panes: [{ target: "a", camera: { x: 2 } }] }])
     assert.throws(() => compile(scene), /mosaic/);
   assert.throws(() => compile({ target: "missing" })(0), /no position for missing/);
+});
+
+test("target walls allocate configurable slots and follow every live subject", () => {
+  const positions = { a: { x: 1, z: 0 }, b: { x: 2, z: 0 }, c: { x: 3, z: 0 }, d: { x: 4, z: 0 } };
+  const sample = compileMosaic({ scenes: [{ at: 0, targets: ["a", "b", "c", "d"],
+    layout: { principal: 2, principalWidth: 0.6, slots: [3, 0, 1] } }] });
+  const frame = () => sample(0, false, 1, ref => positions[ref]);
+  assert.deepEqual(frame().map(p => p.rect), [[0.6, 1 / 3, 0.4, 1 / 3], [0.6, 2 / 3, 0.4, 1 / 3],
+    [0, 0, 0.6, 1], [0.6, 0, 0.4, 1 / 3]]);
+  positions.c.x = 9;
+  assert.equal(frame()[2].camera.x, 9);
+  for (let n = 3; n <= 8; n++) {
+    const targets = Array.from({ length: n }, (_, i) => `${i}`);
+    const views = compileMosaic({ scenes: [{ at: 0, targets }] })(0, false, 1, () => ({ x: 0, z: 0 }));
+    assert.equal(views.length, n);
+    assert.deepEqual(views[0].rect, [0, 0, 2 / 3, 1]);
+    assert.ok(Math.abs(views.reduce((sum, p) => sum + p.rect[2] * p.rect[3], 0) - 1) < 1e-9);
+  }
+  for (const layout of [{ principal: 3 }, { principalWidth: 0 }, { slots: [1, 1] },
+    { slots: [0, 1] }, { slots: [1] }, { slots: [1, 3] }, { other: true }])
+    assert.throws(() => compileMosaic({ scenes: [{ at: 0, targets: ["a", "b", "c"], layout }] }), /layout/);
+  assert.throws(() => compileMosaic({ scenes: [{ at: 0, targets: ["a", "b"], layout: {} }] }), /layout/);
+});
+
+test("walls smoothly open, change target count and close, with cuts for reduced motion", () => {
+  const sample = compileMosaic({ scenes: [
+    { at: 0, target: "a" }, { at: 2, targets: ["a", "b", "c"] },
+    { at: 5, targets: ["a", "b"] }, { at: 8, targets: ["a", "b", "c", "d"] },
+    { at: 11, target: "a" },
+  ] });
+  const positions = { a: { x: 0, z: 0 }, b: { x: 20, z: 0 }, c: { x: 40, z: 0 }, d: { x: 60, z: 0 } };
+  const frame = (time, still = false) => sample(time, still, 1, ref => positions[ref]);
+  assert.equal(frame(2).length, 1);
+  assert.equal(frame(3)[0].gutterScale, 0.5);
+  assert.equal(frame(4).length, 3);
+  assert.equal(frame(6)[0].left, 0.5);
+  assert.equal(frame(6).at(-1).right, 0.5);
+  assert.equal(frame(9)[0].left, 0.5);
+  assert.equal(frame(10).length, 4);
+  assert.equal(frame(12)[0].gutterScale, 0.5);
+  assert.equal(frame(13).length, 1);
+  assert.equal(frame(8, true).length, 4);
+});
+
+test("reordering wall slots wipes instead of moving panes through one another", () => {
+  const targets = ["a", "b", "c"], locate = () => ({ x: 0, z: 0 });
+  const sample = compileMosaic({ scenes: [
+    { at: 0, targets },
+    { at: 2, targets, layout: { principal: 2, slots: [1, 0] } },
+    { at: 5, targets, layout: { principal: 2, slots: [1, 0], principalWidth: 0.5 } },
+    { at: 8, targets, transition: { type: "cut" } },
+  ] });
+  assert.equal(sample(3, false, 1, locate)[0].left, 0.5);
+  assert.equal(sample(6, false, 1, locate)[2].rect[2], (2 / 3 + 0.5) / 2);
+  assert.equal(sample(8, false, 1, locate).length, 3);
+  assert.throws(() => compileMosaic({ scenes: [{ at: 0, targets },
+    { at: 2, targets, layout: { principal: 1 }, transition: { type: "fly", duration: 1 } }] }), /fly requires/);
 });
 
 test("automatic splits share a nearby shot, ease apart and turn with screen direction", () => {

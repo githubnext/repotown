@@ -301,12 +301,34 @@ town hall. No camera positions, pane IDs or transitions are needed.
 ```
 
 Use a positioned tile ID, NPC ID or GitHub reference from the town, not a
-display name. `target` tracks one subject. `targets` accepts one or two
-IDs or references, including a tile and an NPC together. Nearby subjects
+display name. `target` tracks one subject. `targets` accepts one to eight
+distinct IDs or references, including tiles and NPCs together. Two nearby subjects
 share the frame. As they separate, a slanted divider opens and rotates
 with them, then closes when they reunite. Tracking continues while the
 edit is held with `seek`. All subjects must have positions at startup;
 if one disappears, the camera holds its last position until it returns.
+
+Three or more targets form a box wall: the principal view fills the left
+side, and secondary views fill ordered slots from top to bottom on the right.
+The layout fills the canvas rather than optimizing for 16:9 or square panes.
+By default the first target is principal, occupying two thirds of the width,
+and the remaining targets keep their order. Override these per scene:
+
+```json
+{ "at": 5, "targets": ["$pr", "$developer", "$reviewer"],
+  "layout": { "principal": 2, "principalWidth": 0.6, "slots": [1, 0] } }
+```
+
+`principal` is a zero-based target index. `principalWidth` is a fraction
+strictly between 0 and 1. `slots` lists every secondary target index exactly
+once, in top-to-bottom order. Omit any of these to use its default. Use
+literal references in a direct mosaic and `$` parameters in a cut scene.
+The wall follows all targets live. Opening from or closing to a single shot
+flies between the shot and the wall; incompatible multi-pane compositions,
+including the two-target split, use a smooth two-second wipe by default.
+Reordering wall slots also wipes, so panes do not cross or cover one another.
+Set the incoming scene's `transition` to a `wipe` with a custom duration or
+to `cut`; compatible compositions also support `fly`. Reduced motion cuts.
 
 For more control, use `panes` **instead** of scene targets. For example,
 `{"at":0,"panes":[{"target":"m","camera":{"w":6,"pitch":35}}]}`
