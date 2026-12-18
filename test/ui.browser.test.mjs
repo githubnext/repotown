@@ -1054,6 +1054,28 @@ cityTest("Ticker extensions render events; the bundled HUD has no default ticker
   });
 });
 
+cityTest("HUD numbers animate only changed readings, independently of economy coins", async ({ evaluate, send }) => {
+  const update = async ({ town, RepoTown }) => {
+    const v = town.viewer;
+    const numbers = ["aic", "operational-value", "issue-opened"].map(icon =>
+      v.el.querySelector(`[data-counter-icon="${icon}"] b`));
+    const before = numbers.map(node => node.textContent);
+    v.world.dispatch("aw-docs");
+    RepoTown.advanceTime("town", { game: 8 });
+    await v.ui.ready;
+    return numbers.map((node, i) => [node.textContent !== before[i], node.getAnimations().length]);
+  };
+  assert.deepEqual(await evaluate(update), [[true, 0], [true, 0], [false, 0]]);
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  assert.deepEqual(await evaluate(update), [[true, 1], [true, 1], [false, 0]]);
+  assert.equal(await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/issues", issues: [{ id: "one", title: "One" }] });
+    await v.ui.ready;
+    return v.el.querySelector('[data-counter-icon="issue-opened"] b').getAnimations().length;
+  }), 1);
+});
+
 cityTest("read-only trend counters record distinct values and describe their accessible chart", async ({ evaluate }) => {
   const result = await evaluate(async ({ town }) => {
     const v = town.viewer;

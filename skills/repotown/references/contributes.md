@@ -996,6 +996,10 @@ the action. Manifests cannot supply URLs or callbacks.
 
 ## Add a trend counter
 
+HUD numbers briefly lift and settle when they change. This works for plain
+counts and formatted totals such as `3/5`, independently of economy coins.
+Reduced motion keeps the immediate text update without the animation.
+
 Opt a top-level HUD counter into a bounded history of its numeric value:
 
 ```json

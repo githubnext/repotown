@@ -21,7 +21,7 @@ function trendBars(h, series, ink, className) {
   })));
 }
 
-export function renderer({ doc, h, face, octicon, swatch, color, category, commands, legendItems, minimap, details, fields, sections, actions, browse, message }) {
+export function renderer({ doc, h, face, octicon, swatch, color, category, commands, legendItems, minimap, details, fields, sections, actions, browse, message, updateNumberLabel }) {
   function icon(name, tone) {
     if (name === "people") return h("span", { class: "ccity-icons" }, face("mona"), face("ducky"));
     if (!Object.hasOwn(paths, name)) return octicon(name, tone);
@@ -128,7 +128,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         const complete = !!action?.complete;
         item.classList.toggle("complete", complete);
         item.style.borderColor = tone ? ink : "";
-        count.textContent = action?.progress ?? value ?? "";
+        updateNumberLabel(count, action?.progress ?? value);
         count.hidden = !count.textContent;
         caption.textContent = action?.heading ?? label;
         status.textContent = action?.status ?? title;
@@ -221,11 +221,12 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         const name = action.icon ?? widget.icon;
         const text = action.label ?? label;
         el.classList.toggle("ccity-bar-icon", !!name && !text && command !== "settings");
-        el.replaceChildren(...(name ? [icon(name, ink)] : []), String(text));
         if (command === "github.notifications") {
           el.setAttribute("aria-expanded", String(action.expanded));
-          if (action.count) el.append(h("span", { "aria-hidden": "true" }, action.count));
+          count ??= h("span", { "aria-hidden": "true" });
+          updateNumberLabel(count, action.count);
         }
+        el.replaceChildren(...(name ? [icon(name, ink)] : []), String(text), ...(count && action.count ? [count] : []));
         el.title = action.title || title || (shortcuts[command] ? shortcutHint(command, message(command)) : text || (link ? "" : command));
         el.setAttribute("aria-label", el.title);
       } else if (type === "counter") {
@@ -295,8 +296,8 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
           el.prepend(mark);
           previousInk = ink;
         }
-        if (count.textContent !== String(value)) count.textContent = value;
-        if (caption.textContent !== String(label)) caption.textContent = label;
+        updateNumberLabel(count, value);
+        updateNumberLabel(caption, label);
         // Like a city builder's resource bar, a warning or nonzero failure tints the count instead of shouting in text.
         count.style.color = highlight || tone === "fail" && !/^0(\/|$)/.test(String(value)) ? ink : "";
         if (!widget.icon) el.style.borderColor = tone ? ink : "";
@@ -309,12 +310,12 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         item.title = title;
         caption.style.color = ink;
         item.classList.toggle("ccity-live-error", !alert && tone === "fail");
-        if (caption.textContent !== String(value)) caption.textContent = value;
+        updateNumberLabel(caption, value);
       } else {
         item ??= h("span", { class: "ccity-chip", ...role });
         item.title = title;
         item.style.borderColor = tone ? ink : "";
-        if (type === "text") item.textContent = value;
+        if (type === "text") updateNumberLabel(item, value);
         if (type === "icon") item.replaceChildren(icon(widget.icon, ink), h("span", { class: "ccity-sr" }, String(label)));
         if (type === "progress") {
           const bar = h("progress", { "aria-label": label });

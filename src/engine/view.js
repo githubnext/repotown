@@ -469,6 +469,7 @@ function view(container, input, options = {}, surface = {}) {
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
   const daylight = h("span", { class: "ccity-chip ccity-daylight" });
+  const dayCount = h("b");
   const foot = h("div", { class: "ccity-foot" }, daylight);
   const dashboardDock = h("div", { class: "ccity-dashboard-dock", role: "group", "aria-label": "Dashboards and projects" });
   foot.append(dashboardDock);
@@ -1589,6 +1590,20 @@ function view(container, input, options = {}, surface = {}) {
     render();
   }
   // The day/night chip doubles as the game calendar: an icon for the period and the day of the month.
+  function updateNumberLabel(node, value) {
+    const previous = node.textContent, next = String(value ?? "");
+    if (previous === next) return;
+    node.textContent = next;
+    if (!previous || !active || doc.hidden || reducedMotion() || !node.isConnected) return;
+    const numbers = text => text.match(/\p{Nd}+/gu)?.join("/");
+    const digits = numbers(next);
+    if (!digits || digits === numbers(previous) || node.getAnimations().length) return;
+    node.animate([
+      { transform: "none" },
+      { transform: "translateY(-2px) scale(1.08)", offset: 0.35 },
+      { transform: "none" },
+    ], { duration: 240, easing: "ease-out" });
+  }
   function renderDaylight() {
     const period = daylight.dataset.period;
     if (!period) return;
@@ -1596,9 +1611,10 @@ function view(container, input, options = {}, surface = {}) {
     const name = [message(`settings.lighting.${period}`), ...(wet ? [message(`weather.${sky}`)] : [])].join(" · ");
     const calendar = ledger ? renderTemplate(message("economy.calendar"), ledger) : "";
     daylight.title = calendar ? `${name}. ${calendar}` : name;
+    updateNumberLabel(dayCount, ledger ? `${ledger.day}/${ledger.days}` : "");
     daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"),
       ...(wet ? [octicon(sky === "storm" ? "zap" : "cloud", "currentColor")] : []),
-      h("span", { class: "ccity-daylight-name" }, name), ...(ledger ? [h("b", {}, `${ledger.day}/${ledger.days}`)] : []));
+      h("span", { class: "ccity-daylight-name" }, name), ...(ledger ? [dayCount] : []));
   }
   function updateLighting() {
     const phase = ((world.time + world.alpha * world.game.step) / DAY + 1e-9) % 1;
@@ -3895,7 +3911,7 @@ function view(container, input, options = {}, surface = {}) {
     return analyticsRunning;
   }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog, pull: review }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
-    counters: options.counters, navigationButtons: options.navigationButtons,
+    counters: options.counters, navigationButtons: options.navigationButtons, updateNumberLabel,
     analyticsChanged(enabled) {
       analyticsEnabled = enabled;
       if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));
