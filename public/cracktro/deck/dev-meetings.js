@@ -164,13 +164,13 @@ window.CracktroDeck.slide({
     }
 
     // ----- Live town: Mon 09:00, then the first default briefing -----
-    let gen = 0, stillMode = false, liveAt = -1;
+    let gen = 0, stillMode = false, liveAt = -1, pending = false, on = false;
 
+    // Claim announcements from 09:00 are still showing at 10:09; a wider frame keeps them above the room's sign.
     function inspectRoom(v) {
       if (!v.model.byId.get("meeting:room")) return;
       v.closeInspector?.();
-      v.select("meeting:room");
-      try { v.fitEntities(["meeting:room"]); } catch { v.focus("meeting:room"); }
+      try { v.fitEntities(["meeting:room"]); v.zoom(0.45); } catch { v.focus("meeting:room"); }
     }
     function read(v) {
       if (stillMode || liveAt !== want()) return;
@@ -181,16 +181,15 @@ window.CracktroDeck.slide({
     }
     async function goTown(i) {
       const g = ++gen, goal = i === 0 ? MON9 : DURING;
+      pending = true;
       const now = await t.run(v => v.world.playbooks.room().now);
       if (g !== gen || now == null) return;
       if (now > goal) { liveAt = -1; t.reset(); await t.viewer(); if (g !== gen) return; }
       await t.run((v, w) => {
         if (g !== gen) return;
+        pending = false;
         let left = (goal - v.world.playbooks.room().now) / GAME;
         while (left > 1e-6) { const d = Math.min(left, 3600); w.RepoTown.advanceTime("town", { game: d }); left -= d; }
-        // Claim announcements from 09:00 linger on a paused clock and cover the room's sign; they are display-only.
-        if (i) for (const n of v.world.npcs) if (n.lot === "meeting:room") n.speech = null;
-        w.RepoTown.advanceTime("town", { game: 0 });
         inspectRoom(v);
         liveAt = i;
         show();
@@ -279,6 +278,15 @@ window.CracktroDeck.slide({
       show();
     }
     addEventListener("cracktro:slide", e => { if (e.detail.id === "dev-meetings" && e.detail.exporting) settle(); });
+    // Toolbar Reset or any other reload swaps the iframe: the new world starts at Mon 09:00, so drop the live step
+    // and show the recorded room until the new town reaches the selected step again.
+    new MutationObserver(records => {
+      if (!records.some(r => [...r.addedNodes].some(n => n.nodeName === "IFRAME"))) return;
+      const resync = liveAt !== -1 || pending;
+      liveAt = -1; pending = false; gen++;
+      show();
+      if (on && !stillMode && resync) t.viewer().then(() => { if (on && !stillMode && liveAt === -1 && !pending) goTown(want()); });
+    }).observe(t.el, { childList: true, subtree: true });
 
     const out = slide({
       group: "developers",
@@ -289,13 +297,13 @@ window.CracktroDeck.slide({
       towns: [t],
       stage,
       enter: dir => {
-        stillMode = false; gen++; liveAt = -1;
+        stillMode = false; gen++; liveAt = -1; pending = false; on = true;
         t.el.hidden = false;
         delete left.dataset.still;
         steps.enter(dir);
         t.viewer().then(() => replayWeek());
       },
-      leave: () => { gen++; },
+      leave: () => { gen++; on = false; },
       extra: { stepNav: true, steps: steps.steps, onNext: steps.onNext, onPrev: steps.onPrev, describe: steps.describe, still: settle },
       notes: "What: A synthetic town, seed dev-meetings, six residents on Code, Review and Repair. The default schedule has one 20-minute briefing at 10:00; the Meeting room shows all six at the table, and the model counts the whole briefing, walks included, as meeting time.\nWhy: Same seed, Monday 09:00 to Friday 17:00: twice-daily 45-minute briefings spent 45 person-hours against the default's 10, and both merged eight pull requests; with no briefings, seven merged. One seed, one week, all simulated, so it is not a general result.\nWhen: Step to the briefing, reveal the hours, then the merges. Next: build the playbook that decides who takes the work.",
     });
