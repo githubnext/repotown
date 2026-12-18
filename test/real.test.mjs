@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { format } from "node:util";
 import { CITY_PREFIX, COMPILE_PREFIX, EPISODE_INTERVAL, LIMITS, ghAwCompiler, TRIGGER_TTL, checksOf, checkWrite, cityTriggers, createRealCity, labelsIn, planAction, toCityData, traced, triggersOf } from "../src/server/real.mjs";
 import C from "../public/engine/city.js";
@@ -532,6 +533,102 @@ async function serve(city) {
   const base = `http://127.0.0.1:${tcpAddress(server).port}${CITY_PREFIX}`;
   return { base, close: () => new Promise(r => server.close(r)) };
 }
+
+test("live readers share one poll and receive Git, issue and PR changes through city row operations", async t => {
+  const raw = fixture(), gh = fakeGh(raw);
+  let head = HEAD, active = 0, peak = 0;
+  const city = createRealCity({ repo: REPO, interval: 1000, run: async args => {
+    peak = Math.max(++active, peak);
+    try {
+      await Promise.resolve();
+      if (args[1]?.includes("/git/ref/heads/")) return JSON.stringify({ object: { sha: head } });
+      return await gh.run(args);
+    } finally { active--; }
+  } });
+  const { base, close } = await serve(city);
+  const packets = [];
+  const clients = [0, 1].map(() => live({ base: new URL(base).origin, token: city.token, fetch: async (url, init) => {
+    const response = await fetch(url, init);
+    if (url.includes("?since=")) packets.push(await response.clone().json());
+    return response;
+  } }));
+  t.after(() => { for (const client of clients) client.stop(); return close(); });
+  await Promise.all(clients.map(client => client.start().ready));
+  assert.equal(clients[0].data.branch.head, HEAD);
+  head = "d".repeat(40);
+  raw.issues[0].title = "Updated parser";
+  raw.pulls[0].state = "MERGED";
+  await t.waitFor(() => assert.ok(clients.every(c => c.version === 2)), { timeout: 5000 });
+  for (const client of clients) {
+    const model = C.normalize(client.data);
+    assert.equal(C.toState(model).branch.head, head);
+    assert.equal(model.byId.get("issue-1").label, "Updated parser");
+    assert.equal(model.byId.get("pull-4").state, "merged");
+  }
+  assert.equal(gh.calls.filter(args => args[1] === "rate_limit").length, 2);
+  assert.ok(peak <= 4);
+  assert.equal(packets.length, 2);
+  for (const packet of packets) {
+    assert.equal(packet.data, undefined);
+    assert.ok(packet.delta.ops.some(op => op.key === "branch"));
+  }
+  for (const client of clients) client.stop();
+  await delay(1100);
+  assert.equal(gh.calls.filter(args => args[1] === "rate_limit").length, 2, "no scheduled poll without a reader");
+  raw.issues.pop();
+  await city.poll();
+  raw.issues[0].title = "Latest parser";
+  await city.poll();
+  const returning = clients[0].start();
+  await t.waitFor(() => assert.equal(returning.version, 4));
+  assert.equal(packets.at(-1).data.issues.length, 2, "a reader missing multiple versions gets a snapshot");
+  assert.equal(returning.data.issues[0].title, "Latest parser");
+});
+
+test("poll settings require authorization, respect Retry-After and keep the last good document", async t => {
+  let time = 0, limited = false;
+  const raw = fixture(), gh = fakeGh(raw);
+  const city = createRealCity({ repo: REPO, now: () => time, run: async args => {
+    if (limited && args[1]?.includes("/releases?")) {
+      assert.ok(args.includes("--include"));
+      throw Object.assign(new Error("HTTP 429"), { quota: { status: 429, retryAfter: "90" } });
+    }
+    return gh.run(args);
+  } });
+  const { base, close } = await serve(city);
+  t.after(close);
+  const origin = new URL(base).origin;
+  const client = live({ token: city.token, base: origin });
+  const denied = await fetch(`${base}polling`, { method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: false, interval: 5000 }) });
+  assert.equal(denied.status, 401);
+  await assert.rejects(client.setPolling(true, 4999), /interval/);
+  await assert.rejects(client.setPolling(false, 3600001), /interval/);
+  assert.equal(gh.calls.length, 0);
+  await client.refresh();
+  await client.setPolling(false, 5000);
+  const calls = gh.calls.length;
+  time = 30000;
+  await client.refresh();
+  assert.equal(gh.calls.length, calls);
+  limited = true;
+  raw.issues[0].title = "Changed";
+  await client.setPolling(true, 5000);
+  await client.refresh();
+  assert.match(client.error, /paused/);
+  assert.equal(client.data.issues[0].title, "Fix the parser");
+  const paused = gh.calls.length;
+  limited = false;
+  time += 89999;
+  await client.setPolling(true, 15000);
+  await client.refresh();
+  assert.equal(gh.calls.length, paused);
+  time++;
+  await client.refresh();
+  assert.equal(client.data.issues[0].title, "Changed");
+  assert.equal(client.error, "");
+  assert.deepEqual(gh.writes(), []);
+});
 
 test("authenticated polls mine gh-aw traits in the background, cache complete samples and recover from failure", async t => {
   const raw = fixture(), gh = fakeGh(raw);

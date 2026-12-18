@@ -173,6 +173,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== "" && o[k
 /** Turns a normalized model back into a repository state that normalize() accepts: the world edits it this way. */
 function toState(model, includeDebt = true) {
   const branch = { name: model.branch.label, status: model.branch.state, ...pick(model.branch, ["url", "requireCI"]),
+    ...(model.branch.head && { head: model.branch.head }),
     ...(model.branch.files && { files: model.branch.files.map(f => ({ ...f })) }),
     ...(model.branch.townbyte && { townbyte: model.branch.townbyte }) };
   const out = { name: model.name, host: model.host || false, branch,

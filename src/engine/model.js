@@ -197,8 +197,10 @@ function normalize(input, previous = null) {
   const branch = input.branch ?? {};
   if (typeof branch !== "object") fail("branch must be an object");
   if ("requireCI" in branch && typeof branch.requireCI !== "boolean") fail("branch.requireCI must be a boolean");
+  if ("head" in branch && (typeof branch.head !== "string" || !/^[0-9a-f]{40}$/.test(branch.head))) fail("branch.head must be a commit SHA");
   add({ id: HALL, kind: "hall", label: text(branch.name, "branch.name", 80) || "main", state: oneOf(branch.status ?? "pending", BRANCH_STATES, "branch.status"),
     ...("requireCI" in branch && { requireCI: branch.requireCI }),
+    ...("head" in branch && { head: branch.head }),
     ...(branch.files != null ? { files: branchFiles(branch.files, "branch", true) } : {}), url: link(branch.url, "branch.url"), number: 0, repo: "" });
   list("features").forEach((o, i) => {
     const id = idOf(o, `features[${i}]`), where = `feature ${id}`;

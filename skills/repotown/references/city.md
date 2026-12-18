@@ -4579,11 +4579,17 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   for this repository. **Reset** then **Apply filter** restores hidden threads
   without undoing dismissals. **Cancel** or Escape discards edits.
 - `--city-interval <seconds>` (5 to 3600, default 30) sets how often the server
-  polls: issues and pull requests (the newest 50 and 40), Actions runs, deployments, releases, workflows
-  and labels. It also reads the triggers (`on:`) of each shown Actions run's
+  polls: the default branch and its commit SHA (`branch.head` when available),
+  stars, issues and pull requests (the newest 50 and 40), Actions runs,
+  deployments, releases, code scanning alerts, workflows and labels.
+  It also reads the triggers (`on:`) of each shown Actions run's
   workflow file with `gh workflow view <id> --yaml`, at most once every 10
-  minutes per workflow. The browser asks for state every 5 seconds. Only
-  an authorized request can trigger a scheduled refresh when it is due.
+  minutes per workflow. **Settings → Preferences → Refresh GitHub data** changes
+  the interval or turns automatic refresh off for the running preview, including
+  a live Copilot app canvas. Off keeps the last snapshot and still allows
+  updates after explicit writes. Restarting the preview restores the launch interval.
+  The server schedules reads only while an authenticated viewer requests state.
+  Viewers share each poll and receive changed rows or a replacement snapshot.
   For [Episodes](#related-work), the server can also read `gh aw` info
   and usage artifacts in the background at most once every five minutes.
 - Before each repository poll, `gh api rate_limit` checks REST (core requests)
@@ -4591,7 +4597,9 @@ node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
   budget, with its reset time on hover. At 10% or less in either, the HUD
   warns and the server waits four intervals or until reset, whichever
   comes first. At zero, even post-write refreshes pause until reset; the last
-  snapshot stays visible. The state API, live client and `viewer.world` expose
+  snapshot stays visible. The server limits concurrent repository reads to
+  four and honors GitHub's `Retry-After` on throttled API requests.
+  The state API, live client and `viewer.world` expose
   `rateLimits` with `rest` and `graphql` entries (`remaining`, `limit`, `reset`
   in Unix seconds, `low`). Missing readings retain the last sample until its
   reset; with neither available, `rateLimits` is `null`.

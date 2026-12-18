@@ -107,6 +107,20 @@ export function createSettings(dialog, game, apply, options = {}) {
   }
   const general = category("general", OCTICONS.gear);
   row(general, "language", language);
+  const polling = h("select", { id: "polling" });
+  const pollingError = h("small", { role: "alert" });
+  row(general, "polling", polling);
+  rows.get("polling").el.firstChild.append(pollingError);
+  let unsubscribePolling;
+  dialog.addEventListener("close", () => unsubscribePolling?.());
+  polling.onchange = async () => {
+    const live = viewer.live, value = Number(polling.value);
+    polling.disabled = true;
+    pollingError.textContent = "";
+    try { await live.setPolling(value !== 0, value || live.polling.interval); }
+    catch (e) { pollingError.textContent = e.message; }
+    finally { polling.disabled = false; render(); }
+  };
   row(general, "lighting", lighting);
   rows.get("lighting").label.id = "lighting-label";
   row(general, "issueLabels", issueLabelsToggle);
@@ -142,6 +156,7 @@ export function createSettings(dialog, game, apply, options = {}) {
       tab.tabIndex = selected ? 0 : -1;
     }
     for (const { tab, el, label, hint, input } of rows.values()) {
+      if (!el.parentNode) continue;
       const creative = input === hall || input.hasAttribute("data-feature");
       el.hidden = query ? ![tab.textContent, label.textContent, hint.textContent, creative ? heading.textContent : ""]
         .some(text => text.toLowerCase().includes(query)) : tab.dataset.tab !== active;
@@ -204,6 +219,17 @@ export function createSettings(dialog, game, apply, options = {}) {
         if (game) place(control, label, hint);
       } else if (control === "issueLabels") {
         place(control, label, hint, showIssueLabels);
+      } else if (control === "polling") {
+        const settings = viewer.live?.polling;
+        if (!settings) { rows.get(control).el.remove(); continue; }
+        const intervals = new Set([5000, 15000, 30000, 60000, 120000, 300000, 600000, 1800000, 3600000, settings.interval]);
+        const seconds = new Intl.NumberFormat(ui.locale, { style: "unit", unit: "second" });
+        const minutes = new Intl.NumberFormat(ui.locale, { style: "unit", unit: "minute" });
+        polling.replaceChildren(h("option", { value: "0" }, t("settings.off")),
+          ...[...intervals].sort((a, b) => a - b).map(value => h("option", { value },
+            value % 60000 ? seconds.format(value / 1000) : minutes.format(value / 60000))));
+        polling.value = String(settings.enabled ? settings.interval : 0);
+        place(control, label, hint);
       } else if (control === "keyboardHints") {
         if (keyboardHints) place(control, label, hint, showKeyboardHints);
       } else {
@@ -289,7 +315,16 @@ export function createSettings(dialog, game, apply, options = {}) {
     town.ui.setLocale(town.ui.locales.includes(preference) ? preference : defaults.get(town));
     viewer = town;
     town.setCommand("settings", {
-      run() { viewer = town; search.value = ""; refresh(); dialog.showModal(); },
+      run() {
+        viewer = town;
+        search.value = "";
+        refresh();
+        dialog.showModal();
+        unsubscribePolling?.();
+        if (town.live?.polling) unsubscribePolling = town.live.on(({ polling: settings }) => {
+          if (!polling.disabled && polling.value !== String(settings.enabled ? settings.interval : 0)) render();
+        });
+      },
       refresh() { if (viewer === town && dialog.open) refresh(); },
     });
     refresh();
