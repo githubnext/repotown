@@ -3,7 +3,7 @@ import { test } from "node:test";
 import C from "../public/engine/city.js";
 import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
 import { architecture } from "../src/engine/render/architecture.js";
-import { STRUCTURES, EFFECTS, airportFlight, dependencyVoyage, drawRain, lightning, releaseBoat } from "../src/engine/render/buildings.js";
+import { STRUCTURES, EFFECTS, ALWAYS, airportFlight, dependencyVoyage, drawRain, lightning, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { terrainContext, tileResolver } from "../src/engine/render/tiles.js";
 import { validate } from "../src/engine/ui/manifest.js";
@@ -12,6 +12,7 @@ import { LOT_SCENES, lotSceneOf, drawFreeLot, drawDistrictLot } from "../src/eng
 import { ENGINES, KINDS } from "../src/engine/catalog.js";
 import hud from "../src/engine/ui/hud.json" with { type: "json" };
 import { ATLAS_SLOTS, signOf } from "../src/engine/render/atlas.js";
+import { MOTION_TRAIL, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 import { AIRPORT, heightOf, lotAt, roadAt } from "../src/engine/layout.js";
 import { expandSlots, islandLayout, shippingLanes, sailingPosition, renderBudget } from "../src/engine/islands.js";
 import { visibleTowns } from "../src/engine/render/islands.js";
@@ -385,6 +386,39 @@ test("airport traffic ignores deployment status and uses throughput only at the 
   assert.deepEqual(draw(0, rain), draw(0, { ...rain, time: 103 }));
   assert.notDeepEqual(draw(0, rain), draw(0, { ...rain, at: 0.25 }));
   assert.ok(draw(0, storm).length > draw(0, outage).length);
+});
+
+test("moving aircraft exhaust and boat wakes select the motion-trail shader materials", () => {
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] });
+  const c = (rgb, alpha = 1, glow = 0) => [...rgb, alpha, glow];
+  const hasTrail = (mesh, material) => {
+    const glows = [...mesh.view()].filter((_, i) => i % STRIDE === 10);
+    return glows.some(glow => glow >= material && glow < material + 1);
+  };
+  let exhaust = false;
+  for (let time = 0; time <= 8 && !exhaust; time += 0.1) {
+    const alpha = buffer();
+    EFFECTS.deployment({ T, solid: buffer(), alpha, c, production: null, airport: null, flight: 0, still: false, time },
+      { id: "moving-plane", state: "success" }, { x: 0, z: 0 }, ALWAYS);
+    exhaust = hasTrail(alpha, MOTION_TRAIL);
+  }
+  assert.ok(exhaust, "aircraft exhaust uses the animated trail material");
+
+  for (const [still, material] of [[false, MOTION_TRAIL], [true, MOTION_TRAIL_STILL]]) {
+    const alpha = buffer();
+    STRUCTURES.dependency({
+      T, solid: buffer(), alpha, c, time: still ? 0 : 1, still, stateColor: () => [0.4, 0.5, 0.6],
+    }, { id: "moving-boat", kind: "dependency", state: "healthy" },
+    { x: 0, z: 0, angle: -Math.PI / 2, wake: 1 });
+    assert.ok(hasTrail(alpha, material), `boat wake uses ${still ? "stationary" : "animated"} trail material`);
+  }
+
+  const factoryAlpha = buffer();
+  EFFECTS.agent({
+    T, solid: buffer(), alpha: factoryAlpha, c, stateColor: () => [0.4, 0.5, 0.6],
+    sprite() {}, basis: { right: [1, 0, 0] }, time: 2, still: false,
+  }, { id: "running-factory", state: "running" }, { x: 0, z: 0 }, ALWAYS);
+  assert.ok(hasTrail(factoryAlpha, MOTION_TRAIL), "running factory cargo uses the animated trail material");
 });
 
 test("town rain falls with game time, stands still with reduced motion and leaves the airport shower to tile previews", () => {

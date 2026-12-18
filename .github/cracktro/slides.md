@@ -1246,11 +1246,11 @@ illustrative
 
 #### Summary
 
-One synthetic town with nine open issues and three identical Issue triage factories on manual dispatch. One button reloads the town and fires nine runs at once at a single factory: it runs one job at a time and queues at most three, so six triggers are dropped. The other reloads the same town and spreads the same nine runs over all three factories: nothing is dropped and throughput triples. The slide steps the paused clock and plots runs waiting in the queues over game time, with accepted, dropped, finished, drain time and throughput readouts. All outcomes are simulated.
+One synthetic town with nine open issues and three identical Issue triage factories on manual dispatch. One button reloads the town and fires nine runs at once at a single factory: it runs one job at a time and queues at most three, so six triggers are dropped. The other reloads the same town and spreads the same nine runs over all three factories: nothing is dropped and throughput triples. An SVG dispatch board shows one tile per trigger, queued, running, finished or refused as the engine reports it. The city highlights running factories with their X-ray scanners. The slide steps the paused clock and plots runs waiting in the queues over game time, with accepted, dropped, finished, drain time and throughput readouts. All outcomes are simulated.
 
 #### Keywords
 
-queue, congestion, waiting work, dropped triggers, queue full, concurrency, capacity, throughput, agent factory, workflow_dispatch, burst, run queue, simulated, gh-aw
+queue, congestion, waiting work, dropped triggers, queue full, concurrency, capacity, throughput, agent factory, workflow_dispatch, burst, run queue, simulated, gh-aw, dispatch board
 
 #### Captions
 

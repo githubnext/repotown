@@ -49,6 +49,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   [design guide](references/design.md) and [engine manual](references/city.md).
   See [GitHub branding](references/branding.md) for visuals and
   [rooms](references/room.md) for multiplayer.
+- **Edit or verify a city shader:** follow the
+  [shader guide](references/shaders.md) for built-in materials, F* proofs,
+  WebGL pixel checks, and in-town previews.
 - **Report what got in the way:** follow the
   [reflection guide](references/reflection.md) to send actionable, anonymized
   feedback to RepoTown.

@@ -6,6 +6,9 @@ import { LOBBY } from "../model.js";
 import { architecture, dome, sphere } from "./architecture.js";
 import { box, flat, quad, tri, gable, pyramid, edges, ring, bar, beam, placed } from "./mesh.js";
 import { mix } from "./style.js";
+import {
+  FACTORY_SCAN, FACTORY_SCAN_STILL, MOTION_TRAIL, MOTION_TRAIL_STILL,
+} from "./materials.js";
 import { AIRPORT, BERTH } from "../layout.js";
 import { HALLS } from "../map.js";
 import { ATLAS_SLOTS, signOf } from "./atlas.js";
@@ -138,10 +141,10 @@ function tunnel(ctx, bx, z, t0) {
   quarantine(ctx, bx + qx, z + qz, t0);
   bar(g, bx + 0.1, z - 0.05, bx + 0.12, z - 0.2, 0.012, 0.13, 0.15, c(T.warn, 1, 0.4), t0);
 }
-// The X-ray glow, brighter and pulsing while the workflow runs, with the scanned crate as a bright ghost.
+// The X-ray sweeps while the workflow runs, with the scanned crate as a bright ghost.
 function xrayField({ T, alpha: a, c, time, still }, x, z, scan, running, t0) {
-  const on = running ? (still ? 0.8 : 0.6 + 0.4 * Math.sin(time * 6)) : 0.3;
-  box(a, x + scan.x0, scan.y0, z - scan.w, x + scan.x1, scan.y1, z + scan.w, c(T.info, 0.22 * on, 1), t0);
+  const field = running ? c(T.info, 0.32, still ? FACTORY_SCAN_STILL : FACTORY_SCAN) : c(T.info, 0.066, 1);
+  box(a, x + scan.x0, scan.y0, z - scan.w, x + scan.x1, scan.y1, z + scan.w, field, t0);
   if (!running) return;
   const p = still ? 0.5 : (time * 0.5) % 1, cx = x + scan.x0 + 0.03 + p * (scan.x1 - scan.x0 - 0.06);
   box(a, cx - 0.035, 0.12, z - 0.035, cx + 0.035, 0.19, z + 0.035, c(mix(T.info, WHITE, 0.6), 0.55, 1), t0);
@@ -761,16 +764,17 @@ export function drawRain(ctx, { x0, x1, z0, z1 }, weather, bolt = false) {
     from = to;
   }
 }
-function engineSmoke({ alpha, c, T }, lot, phase, t0) {
+function engineSmoke({ alpha, c, T, still }, lot, phase, t0) {
   const t = phase % 1;
   if (t < 0.15 || t >= 0.75) return;
   const smoke = mix(T.fg, T.bg, 0.25), frame = t * 120;
+  const trail = still ? MOTION_TRAIL_STILL : MOTION_TRAIL;
   for (let i = 0; i < 6; i++) {
     const sample = Math.floor(frame) - i, age = (frame - sample) / 6, emitted = sample / 120;
     if (emitted < 0.15 || emitted >= 0.7) continue;
     const g = planeMesh(alpha, lot, airportFlight(emitted));
     const x = -0.16 - age * 0.18, y = 0.04 + 0.1 * age, r = 0.03 + 0.055 * age;
-    const color = c(smoke, 0.38 * (1 - age), 0.3);
+    const color = c(smoke, 0.38 * (1 - age), trail + i / 6);
     for (const z of [-engineOffset, engineOffset]) {
       box(g, x - r, y - r, z - r, x + r, y + r, z + r, color, t0);
     }
@@ -788,20 +792,27 @@ function releaseBoat({ docks, launch, x1, z1 }, elapsed, first = 0) {
     z: z1 - 0.52 - 0.72 * turn * (2 - turn), wake: turn, opacity: Math.min(1, 9 - t) };
 }
 
-function drawBoat({ T, solid, alpha, c, stateColor }, e, { x, z, wake, opacity }) {
+function drawBoat({ T, solid, alpha, c, stateColor, still }, e, { x, z, wake, opacity }) {
   const g = opacity < 1 ? alpha : solid, t0 = ALWAYS;
   const paint = c(stateColor(e), opacity, 0.3), hull = c(mix(T.road, T.bg, 0.4), opacity);
-  const white = c(mix(T.building, [1, 1, 1], 0.85), opacity), deck = c(T.roof, opacity);
+  const whiteTone = mix(T.building, [1, 1, 1], 0.85), white = c(whiteTone, opacity), deck = c(T.roof, opacity);
   box(g, x - 0.62, 0, z - 0.3, x + 0.37, 0.2, z + 0.3, hull, t0, deck);
   const bow = [x + 0.68, 0.2, z], keel = [x + 0.55, 0, z];
   tri(g, [x + 0.37, 0.2, z - 0.3], bow, [x + 0.37, 0.2, z + 0.3], deck, t0);
+  const trail = still ? MOTION_TRAIL_STILL : MOTION_TRAIL;
   for (const side of [-0.3, 0.3]) {
     quad(g, [x + 0.37, 0, z + side], keel, bow, [x + 0.37, 0.2, z + side], hull, t0, [x, 0, z]);
     box(g, x - 0.62, 0.14, z + side - 0.01, x + 0.37, 0.2, z + side + 0.01, paint, t0);
     if (wake) {
       const length = e.kind === "dependency" ? 0.75 : 1.3;
-      tri(alpha, [x + 0.25, 0.01, z + side], [x - (length - 0.35), 0.01, z + side * 1.3],
-        [x - length, 0.01, z + side * 2], c(white, 0.6 * wake * opacity), t0);
+      for (let i = 0; i < 6; i++) {
+        const p0 = i / 6, p1 = (i + 1) / 6;
+        const x0 = x + 0.25 - (length - 0.25) * p0, x1 = x + 0.25 - (length - 0.25) * p1;
+        const inner0 = z + side * (1 + 0.3 * p0), inner1 = z + side * (1 + 0.3 * p1);
+        const outer0 = z + side * (1 + p0), outer1 = z + side * (1 + p1);
+        quad(alpha, [x0, 0.01, inner0], [x1, 0.01, inner1], [x1, 0.01, outer1], [x0, 0.01, outer0],
+          c(whiteTone, 0.6 * wake * opacity, trail + p0), t0);
+      }
     }
   }
   box(g, x - 0.56, 0.2, z - 0.23, x - 0.26, 0.47, z + 0.23, white, t0);
@@ -992,7 +1003,13 @@ const EFFECTS = {
       // Work items leave the greenhouse on the belt and pass through the X-ray on their way to the docks.
       for (let i = 0; i < 3; i++) {
         const p = (time * 0.35 + i / 3 + seed) % 1, px = ax + 0.36 + p * (bx - ax - 0.12);
-        box(solid, px - 0.03, 0.12, z - 0.03, px + 0.03, 0.18, z + 0.03, c(mix(T.agent, e.farm ? [0.93, 0.78, 0.36] : T.building, 0.35), 1, 0.5), t0);
+        const cargo = mix(T.agent, e.farm ? [0.93, 0.78, 0.36] : T.building, 0.35);
+        box(solid, px - 0.03, 0.12, z - 0.03, px + 0.03, 0.18, z + 0.03, c(cargo, 1, 0.5), t0);
+        for (let j = 0; j < 3; j++) {
+          const p0 = j / 3, p1 = (j + 1) / 3;
+          flat(alpha, px - 0.04 - 0.18 * p1, z - 0.04, px - 0.04 - 0.18 * p0, z + 0.04, 0.121,
+            c(cargo, 0.34 * (1 - p0), MOTION_TRAIL + p0), t0);
+        }
       }
       const p = (time * 0.6 + seed) % 1, rx = 0.94 + p * 0.3, rz = 0.44 + p * 0.3;
       for (const [x0, z0, x1, z1] of [[x - rx, z - rz, x + rx, z - rz + 0.04], [x - rx, z + rz - 0.04, x + rx, z + rz], [x - rx, z - rz, x - rx + 0.04, z + rz], [x + rx - 0.04, z - rz, x + rx, z + rz]]) flat(alpha, x0, z0, x1, z1, 0.03, c(T.agent, 0.5 * (1 - p), 1), ALWAYS);

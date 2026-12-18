@@ -9,7 +9,7 @@ social-description: A playable tour of RepoTown, the game where repositories bec
 people: mascots
 engines: workflow
 visualization: editorial
-release: v0.6.0
+release: v0.7.0
 ---
 
 # Cracktro deck layout

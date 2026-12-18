@@ -1941,6 +1941,19 @@ workflow runs, crates ride a conveyor out of the greenhouse through an X-ray
 machine to the loading docks. A status mast between the tiles carries the
 state light and the status Octicon. R&D labs stay 1x1.
 
+Running factories and farms show a moving X-ray sweep on the city mesh. With
+reduced motion, the scan pattern stays still; the workflow still runs normally.
+The sweep is a built-in material in `src/engine/render/materials.js`, not a
+workflow output or a shader supplied by a tile contribution.
+
+Run `fstar.exe spec/FactoryScan.fst` from the checkout root to verify the scan
+math with F* (verified with version 2026.12.06). The model proves that the
+scan's alpha multiplier stays between 0.3 and 1, the shader never increases
+the mesh's scan opacity above 0.32, and reduced motion removes time from the
+scan phase. This is an exact-real model of the GLSL, not a proof of GPU
+precision or the full renderer. The city browser test compares actual WebGL
+alpha samples against the modeled formula.
+
 A **factory** has a steel and glass lab with tools on a rooftop rack, and a
 cargo X-ray gantry with a control booth. City draws a **farm**, a scheduled
 improver, when `on: "schedule"` has `create-issue` or
