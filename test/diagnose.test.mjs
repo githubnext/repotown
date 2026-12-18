@@ -405,7 +405,7 @@ test("tile diagnostics preview drafts without installation and follow scoped ove
 test("UI queries discover custom owners and page each filtered list without known IDs", browserOptions, async t => {
   const { send, js, navigate } = await page(t);
   await mockWebMcp(send);
-  await navigate("/public/");
+  await navigate("/public/?cityTime");
   await js(window => {
     window.query = window.webMcpTools.get("repotown_city_query");
     const ui = window.town.viewer.ui;
