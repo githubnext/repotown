@@ -3061,7 +3061,7 @@ ranked: 2026-12-15
 why: The selected treatment disagrees with the A/B labels and baseline before the run.
 fix: “Run twin towns, then see if the gap repeats” — directly label matched panes and keep titles in sync with the selector.
 
-### Every draw is seeded and inspectable; arrivals and calibration are still open {#com-stats}
+### One seed, many review times {#com-stats}
 
 #### Notes
 
@@ -3069,66 +3069,50 @@ illustrative
 
 #### Summary
 
-A two-column inventory of RepoTown's statistical models: nine implemented models, each with its distribution or formula and file evidence (seeded mulberry32 RNG with keyed playbook draws, discrete delay and work distributions, CI flakes, defect injection and detection, normal floor health, log-normal AI Credit costs, the 1 − (1 − p)^k overlap-conflict law, deterministic argmax task choice with seeded preference noise, and productivity through skills, proficiency and flow), next to research directions tagged as a product gap (no work-arrival process) or proposed (calibration, WIP and queue distributions, population-level variation, sensitivity sweeps). A real synthetic town with 36 residents runs on a paused clock and records the on-shift hours from claim to completion of every review and code job, drawn as two histograms with the model's work values marked; seeds 1 to 3 rerun it with different draws. The histograms are simulated output of the model, not empirical data.
+The same seed replays the same town, not the same duration for every review. Three markers show the review model's possible starting work estimates (2, 3 or 7 hours). The next step reveals the synthetic Seed 1 histogram after five working days: 104 reviews finished, with a median of 5.2 on-shift hours. Several took much longer. Replay Seed 1 or try another seed in the playable town. The chart measures claim to finish, not time waiting for a reviewer, and leaves out unfinished reviews.
 
 #### Keywords
 
-statistical model, stochastic simulation, seeded RNG, mulberry32, keyed draws, reproducibility, replay, discrete distribution, weighted choice, start delay, work hours, effort, PR size multiplier, CI flake, geometric retries, defect injection, test reach, assertion, reviewer detection, floor health, normal distribution, log-normal, AI Credits cost, adoption lag, overlap conflict, collision probability, conflictPercent, task selection, argmax, utility score, preference offset, skills, proficiency, flow, work arrivals, Poisson arrivals, calibration, WIP, queue length, population variation, sensitivity analysis, histogram, censoring, simulated
+seeded replay, pull request review, assumed work, start delay, pace, on-shift hours, histogram, right censoring, synthetic simulation
 
 #### Captions
 
-- When residents take hours to finish a review, is that hard-coded or random?
-- Random, but reproducible. Every draw comes from a seeded generator, keyed to the decision it belongs to, so the same seed replays the same town exactly.
-- What are they actually drawing from?
-- Small weighted distributions mostly. A review takes two, three or seven hours, coding three, six or eighteen, with fifty, thirty-five, fifteen weights. Costs are log-normal, floor health is normal, conflicts follow one minus one minus p to the k.
-- And the histogram on the right?
-- That's a real town run: thirty-six residents, a paused clock, and every finished job's on-shift hours. It's what the model produces, not data about real developers.
-- What's missing?
-- New work never arrives on its own, and only the AI Credits model is fitted to real GitHub runs. Calibration, queue distributions and sensitivity sweeps are research directions.
+- If we replay the same town, does every review take the same amount of time?
+- The seed repeats the draws, but different reviews can draw different work estimates. Those three triangles mark the starting estimates, not the finish times.
+- Let's reveal five days. Why are there bars so far to the right of the triangles?
+- Reviews can pause or start late, and residents don't all work at the same pace. Those bars show time on the clock after a resident claims a review.
+- So where do the reviews that haven't finished go?
+- They stay out of this chart. That's different from counting the queue. Next, let's see what happens when work arrives faster than reviewers can finish it.
+
+#### Steps
+
+- Reveal the recorded Seed 1 histogram: 104 reviews finished in five working days; the median time from claim to finish was 5.2 on-shift hours.
 
 #### Reading
 
-
 [
-  {"type":"table","caption":"Implemented stochastic models (tags: implemented, simulated)","columns":["Model","Distribution or formula","Evidence"],"rows":[
-    ["Seeded RNG","mulberry32 seeded by hash(seed); separate world, aic, quality and actions streams; playbook draws are keyed draw(n, key) with rejection sampling, no shared stream","src/engine/util.js, src/engine/playbooks/manifest.js, src/engine/world.js"],
-    ["Start delay and work","Human code work {3, 6, 18} h, review {2, 3, 7} h with weights 50/35/15, times PR size multiplier 1/2/4; start delay {0, 2, 8} h 50/35/15; agent work {30, 60, 120} min 25/50/25; frozen at acceptance","src/engine/playbooks/manifest.js, src/engine/playbooks/attention.js"],
-    ["CI and flakes","buildMinutes 4; each attempt flakes with flakePercent 25, so attempts are Geometric(0.75)","src/engine/playbooks/attention.js, src/engine/playbooks/settings.js"],
-    ["Defects","Q = competency + {-12, 0, +12} (20/60/20); per behavior P(fault) = (100 - Q)/200; test detection reach x assertion; review detection competency x factor","src/engine/playbooks/quality.js"],
-    ["Floor health","Normal(mean, spread) clamped 5-100; e.g. copilot N(78, 12), claude N(80, 10), mona N(86, 8)","src/engine/quality.js"],
-    ["AI Credits cost and adoption","cost = exp(ln median + sigma Z), sigma 0.6 (events) to 1.2 (schedule); 14% failures at 0.36x; cap 250; fitted to 219 gh-aw runs. Adoption Bernoulli (PR 79%) with log-normal lag (median 2 h)","src/engine/economy.js"],
-    ["Overlap conflicts","P = 1 - (1 - p)^k with p = conflictPercent/100 = 0.30 and k shared regions; rework {4, 8, 16} h 50/35/15","src/engine/playbooks/simulation.js"],
-    ["Task choice","Deterministic argmax of exact score ratio; only noise is a seeded preference offset {-3, 0, +3} 20/60/20; ties: older work, seat, rule","src/engine/playbooks/board.js"],
-    ["Productivity","skills 0-100 per domain (omitted map: 60 + U{0..35}); flow entry chance focusPercent 45 +/-15 every 30 uninterrupted minutes, 1.5x progress; proficiency sets steering minutes and clarification chance","src/engine/playbooks/settings.js, src/engine/playbooks/attention.js"]
-  ]},
-  {"type":"table","caption":"Research directions","columns":["Direction","Status","Current state"],"rows":[
-    ["Work arrivals","gap","No arrival process; the backlog is fixed when the town loads"],
-    ["Calibration","proposed","Only AI Credits and adoption are fitted to GitHub data; playbook durations are synthetic assumptions"],
-    ["WIP and queue distributions","proposed","Counters and snapshots only; no distribution outputs"],
-    ["Population-level variation","proposed","Developer profiles are set per resident; none sampled from a population"],
-    ["Sensitivity analysis","proposed","Docs show a 16-seed paired study; no parameter sweep in town"]
-  ]},
-  {"type":"text","text":"Demo town demo/stats-lab: 36 residents (22 with town.review, 14 with town.code and town.repair), skills in ui and api 60-95, mixed proficiency, 120 open size-40 pull requests by copilot with green checks, 60 open issues, weeklyCoins 3000, no meetings, paused clock (cityTime). Run advances it in two-hour steps on shift. Each claimed job is matched to its completion and measured in on-shift hours (09:00-17:00, Monday-Friday)."},
-  {"type":"table","caption":"Example simulated output, seed 1, five working days (values vary by seed)","columns":["Job","Completed","Median on-shift hours","p90 on-shift hours"],"rows":[["Review","125","5.0","10.5"],["Code","60","5.8","13.9"]]},
-  {"type":"text","text":"Chart: two histograms stacked, Review jobs (solid light bars) and Code jobs (hatched bars), 1-hour bins from 0 to 24+, each titled with n, median and p90 and a y maximum label; triangles under the x axis mark the model's work values (2, 3, 7 h and 3, 6, 18 h). 28 jobs were still open at the end of the example run and are excluded."}
+  {"type":"text","text":"SYNTHETIC recorded run, Seed 1, five simulated working days. The histogram counts 104 completed reviews in hourly bins. The largest bins are 3 to under 4 hours (27 reviews) and 4 to under 5 hours (25); the median is 5.2 hours. The last occupied bin in this run is 20 to under 21 hours. These are outputs of the RepoTown model, not measurements of developers."},
+  {"type":"text","text":"Triangles at 2, 3 and 7 hours show the default review work draw, not elapsed time. The weights are 50%, 35% and 15%. The model also draws a start delay (0, 2 or 8 hours) and adjusts effort and pace. Seeded draws match on replay when the setup and inputs match; changing seeds can change both the draws and the fixture's developer profiles."},
+  {"type":"text","text":"Replay the example by selecting Seed 1 and running five working days without intervening in the town. The fixed starting backlog is 120 pull requests and 60 issues for 36 residents, including 22 assigned to review. A review counts only if it finishes by the cutoff. The measure runs from claim to completion during 09:00–17:00, Monday through Friday; it excludes time before claim and does not describe reviews still open at the cutoff."}
 ]
+
+#### Visualization
+
+slide-type: data
+techniques: histogram, map
+composition: juxtaposed
+animation: progressive-reveal
+analytical-intent: distribution
+narrative-pattern: contrast, reveal
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/util.js
-code: src/engine/world.js
-code: src/engine/economy.js
-code: src/engine/quality.js
-code: src/engine/actions.js
+verified: 762e627ca91c17618ba70111e83d8cd0cd6be6dd 2026-12-18
+code: public/cracktro/deck/com-stats.js
 code: src/engine/playbooks/manifest.js
 code: src/engine/playbooks/attention.js
-code: src/engine/playbooks/board.js
-code: src/engine/playbooks/quality.js
-code: src/engine/playbooks/settings.js
 code: src/engine/playbooks/simulation.js
 docs: skills/repotown/references/playbooks.md
-docs: skills/repotown/references/city.md
 
 #### Rank
 
