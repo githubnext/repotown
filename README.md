@@ -11,15 +11,35 @@ visit the published site, or a Shipyard dock to read release notes and
 watch a cargo boat sail downriver. Along the same bank, docked boats carry
 dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
-[![Explore RepoTown, an isometric city of pull requests, issue lots, and factories](screenshots/repotown.png)](https://githubnext.github.io/repotown/)
+[![Explore RepoTown, an isometric city of pull requests, issue lots, factories, a river dock and an airport](screenshots/repotown.png)](https://githubnext.github.io/repotown/)
 
 ## Your first day in town
 
-Choose **Level 1: Draw a paddle** to build **Three in a Row**, a TownByte
-mini-game. Press **B**, assign the task to Copilot, then play the pull
-request and approve it. Professor Tusk merges it. Open Town Hall to play `main`
-before adding a GitHub Pages workflow. Later levels add falling drops,
-paddle controls and scoring. This browser remembers completed levels.
+Choose **Tutorial** to start Level 1 of 8 and build **Three in a Row**, a
+TownByte mini-game about catching drops. Professor Tusk walks you through
+each step. Pick an outlined tile to draft an issue, choose **Copilot** under
+**Assignee**, then choose **File issue**. Copilot's pull request rises on the
+lot as a building.
+
+<img src="screenshots/tutorial-issue.png" alt="Professor Tusk guides the player while they file a Draw a paddle issue assigned to Copilot" width="100%">
+
+Open the pull request and play it in the **Simulator** before you approve.
+Professor Tusk merges it. Open Town Hall to play `main`. Later levels publish
+the game with a GitHub Pages Action, add an agentic workflow, then ask
+Copilot for falling drops, arrow-key controls and scoring. The last two levels
+propose triage and audit agents that leave decisions to a maintainer. This
+browser remembers completed levels.
+
+<table>
+  <tr>
+    <td width="37%"><img src="screenshots/townbyte-pull-request.png" alt="A Draw a paddle pull request running in the TownByte simulator with a paddle at the bottom of the screen"></td>
+    <td width="63%"><img src="screenshots/promptbyte.png" alt="The PromptByte crafting table with When and Do blocks, a game loop and a live preview"></td>
+  </tr>
+  <tr>
+    <td><sub>Play a pull request before you approve it.</sub></td>
+    <td><sub>Craft rules for the game loop at the PromptByte table.</sub></td>
+  </tr>
+</table>
 
 Open the [PromptByte crafting table](skills/repotown/references/townbyte-spec.md#promptbyte-crafting-table)
 below the Simulator. Place **When** and **Do** blocks in the grid, then
@@ -27,9 +47,10 @@ take the result to add a rule to the game loop. Play your local draft and
 download `main.tb` without changing the PR.
 
 Drag to explore, scroll to zoom, and select a building to see what's happening
-inside. Choose **Creative mode** for the full town with all tools and no
-level goals. Pick an empty lot to build. The starting town is a simulation.
-Nothing you do there changes GitHub.
+inside. Choose **Creative** for the full town with all tools and no level
+goals, **All levels** to jump ahead, or **Random town** to generate a new one.
+Pick an empty lot to build. The starting town is a simulation. Nothing you do
+there changes GitHub.
 
 For a guided tour, [follow a dark mode bug from report to merge](https://githubnext.github.io/repotown/?story).
 Click **Next step** to see Copilot pick up the issue and watch the factory
@@ -37,7 +58,19 @@ run checks on the fix.
 
 ## Where to next?
 
+<table>
+  <tr>
+    <td width="62%"><img src="screenshots/islands.png" alt="A repository island with cargo boats along the river, an airport and empty water lots for more towns"></td>
+    <td width="38%"><img src="screenshots/pull-request-review.png" alt="A pull request dialog by Ducky with running checks, a pending review, related work and a Review changes button"></td>
+  </tr>
+  <tr>
+    <td><sub>Add repository islands and follow cargo between them.</sub></td>
+    <td><sub>Review pull requests with familiar GitHub controls.</sub></td>
+  </tr>
+</table>
+
 - [Design NPC behavior](skills/repotown/references/playbooks.md) · In Creative, start a playbook at the **+** crafting table. Select Ducky or Mona to assign it, then inspect their work.
+- **Study how teams ship.** Try [runner limits and merge queues](skills/repotown/references/playbooks.md#runner-capacity-and-merge-queues), [developer focus](skills/repotown/references/playbooks.md#protect-developer-flow), [simulated technical debt](skills/repotown/references/playbooks.md#manage-technical-debt) or an [outside community](skills/repotown/references/playbooks.md#model-an-outside-community), then follow waiting pull requests on the [Delivery dashboard](skills/repotown/references/contributes.md#dashboards-and-metrics).
 - **Trace related work.** Open **Layers** in the camera toolbar to follow connections along town streets, or inspect an issue or PR to follow its links. [Episodes](skills/repotown/references/city.md#related-work) groups connected work in synthetic towns and tracks factory handoffs in simulations and live previews. [Add a custom layer](skills/repotown/references/contributes.md#connect-buildings-with-city-layers).
 - [Explore repository islands](https://githubnext.github.io/repotown/?islands) · Drop a GitHub URL on an empty tile or add a simulated town. Follow cargo boats between islands, press **Q** / **E** to switch towns, or **G** to see the map.
 - [Build a skyline](https://githubnext.github.io/repotown/?build) · Stack pull requests into feature towers, one floor at a time.
