@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.2.0
+
 **Simulating GitHub work.** Active playbook saves now use **version 7**.
 Start a fresh simulation for older active boards; unassigned designs are
 unchanged. [Runner limits, required merge queues and review policy](skills/repotown/references/playbooks.md#runner-capacity-and-merge-queues)
