@@ -20,7 +20,7 @@ export function town(hallName, features, capabilities) {
     featuresEnabled: features.features !== false, runsEnabled: features.runs !== false, agentsEnabled: features.agents !== false,
     dependenciesEnabled: features.dependencies !== false, codeScanningEnabled: features.codeScanning !== false, advisoriesEnabled: features.advisories !== false, queuesEnabled: features.queues !== false,
     deploymentsEnabled: features.deployments !== false, releasesEnabled: features.releases !== false,
-    memoriesEnabled: features.memories !== false, peopleEnabled: features.people !== false,
+    memoriesEnabled: features.memories !== false, secretsEnabled: features.secrets !== false, peopleEnabled: features.people !== false,
     canEditIssues: !!editIssues, canBuild: !!build, simulatedSessions: !!simulatedSessions, cloudSessions: !!cloudSessions,
     actionsHint: actions ? workflowHint || " (click to craft and dispatch its workflow)" : "",
     agentHint: agents ? workflowHint || " (click to edit)" : "",

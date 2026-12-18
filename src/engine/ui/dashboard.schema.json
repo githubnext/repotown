@@ -13,7 +13,7 @@
     "dock": { "enum": ["left", "right"] },
     "context": {
       "description": "Only mount the dashboard when an item of this kind is selected.",
-      "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "advisory", "memory", "queue", "planetarium", "playbook", "portal", "person", "session", "lab"]
+      "enum": ["hall", "issue", "pull", "feature", "run", "deployment", "release", "agent", "dependency", "scan", "advisory", "memory", "bank", "queue", "planetarium", "playbook", "portal", "person", "session", "lab"]
     },
     "variables": {
       "type": "array", "maxItems": 16,
