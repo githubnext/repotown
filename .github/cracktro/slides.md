@@ -3816,13 +3816,13 @@ code: src/engine/world.js
 
 #### Rank
 
-total: 80.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 87.9
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 3, memorability 2
 fingerprint: 6e2d0f53869a
 rubric: 1
-ranked: 2026-12-16
-why: The live chart reveals a clearly qualified finding at completion; the town views and right-hand readouts still divide attention.
-fix: Use contrast on one shared axis and direct-label the final difference: author repairs after workflow feedback led to six fewer weak merges in this run.
+ranked: 2026-12-18
+why: Matched towns establish the comparison; first dots teach the 85 threshold, later merges build the distributions and 12 versus 5 lands before Restart. The first contrast doesn't establish repair causality, and the chart says ILLUSTRATIVE, not SYNTHETIC.
+fix: Mark the first contrast as one merge per town, then spotlight the final counts under SYNTHETIC · ONE SEED. Title: Town B merges fewer weak PRs when the model assumes one repair attempt.
 
 ### Learning to play {#band-learn}
 
@@ -3887,13 +3887,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 2
+total: 74.2
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 1, voice 1, memorability 3
 fingerprint: 30a7a0fb7e5b
 rubric: 1
-ranked: 2026-12-15
-why: The visible goal says Draw a paddle, contradicting the poem-generator mission.
-fix: “Pick a lot and send Copilot a poem-generator brief” — align the embedded mission and highlight the matching lot and assignment.
+ranked: 2026-12-18
+why: The town shows the paddle PR merged and Level 1 complete. Captions promise a poem and say Mona reviews; slide status still waits for the town at completion.
+fix: Reveal the live brief, approval, merge and play status in order. Title: Approve Copilot's paddle PR, then play the merged game.
 
 ### Unlock the next lesson with one merge {#learn-levels}
 
@@ -3985,12 +3985,12 @@ docs: skills/repotown/references/design.md
 #### Rank
 
 total: 72.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+scores: thesis 2, arc 3, focus 2, encoding 2, evidence 2, voice 1, memorability 3
 fingerprint: ccea6e17a055
 rubric: 1
-ranked: 2026-12-15
-why: The capture is still waiting for the merge; it does not show the idle workflow output.
-fix: “Merge the workflow now; run it later to propose new lines” — reveal the workflow file, trigger, and separate PR in sequence.
+ranked: 2026-12-18
+why: Level 3 completes and the inspector shows an idle manually triggered paddle-game workflow. No follow-up PR is shown, and the poetry example doesn't match.
+fix: Compare the merged PR and idle workflow side by side; label Create pull request as configured output, not an observed result. Title: Merge the workflow without running it.
 
 ### Give Kit a job when Poet files an issue {#learn-creative}
 
@@ -4036,13 +4036,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 68.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: b2d8ab331a98
 rubric: 1
-ranked: 2026-12-15
-why: The frame shows idle Kit and no issues or PRs, not the contrast between trials.
-fix: “File an issue with Poet, then see whether Kit picks it up” — compare outcomes with and without Kit’s playbook.
+ranked: 2026-12-18
+why: Setup jargon crowds the payoff: Poet filed one issue, Kit reported Target no longer open and no PR was created. The no-playbook comparison is unverified and gets no credit.
+fix: Show Poet's delivery and Kit's outcome separately, leaving the control pending until observed. Title: File an issue with Poet, then check what Kit does.
 
 ### Meet Clover {#band-clover}
 
