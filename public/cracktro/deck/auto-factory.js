@@ -279,6 +279,16 @@ window.CracktroDeck.slide({
       seek(target, true);
     }, true);
 
+    function settle() {
+      generation++;
+      stopWaiting();
+      index = last;
+      archived();
+      controls.hidden = true;
+    }
+    // Exports (PDF, capture, video) take the recorded ledger at once instead of waiting on a cold town.
+    addEventListener("cracktro:slide", e => { if (e.detail.id === "auto-factory" && e.detail.exporting) settle(); });
+
     archived();
     const out = slide({
       group: "automation",
@@ -311,13 +321,7 @@ window.CracktroDeck.slide({
           if (!busy) restart(index - 1);
           return true;
         },
-        still() {
-          generation++;
-          stopWaiting();
-          index = last;
-          archived();
-          controls.hidden = true;
-        },
+        still: settle,
       },
       notes: "What: Pull request #18 already has a green check; Run dispatches the Keyboard review agentic workflow once, and its single add-comment output lands on the pull request.\nWhy: A passing check and a workflow comment are different outcomes. The agent's allowed outputs decide what it can change, and neither outcome approves the pull request.\nWhen: Press Run, follow the comment until it lands, then compare the Check, Comments and Review rows.",
     });
