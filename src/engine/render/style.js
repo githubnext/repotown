@@ -40,10 +40,14 @@ const CSS = `
 .ccity-dashboard{position:absolute;z-index:4;inset:var(--_cc-dock-top,10px) 10px auto auto;width:min(296px,calc(100% - 20px));height:auto;max-width:none;max-height:calc(100% - var(--_cc-dock-top,10px) - var(--_cc-dock-bottom,10px));margin:0;padding:6px 8px 8px;border:1px solid var(--_cc-line);border-radius:12px;background:color-mix(in srgb,var(--_cc-bg) 55%,transparent);backdrop-filter:blur(4px);box-shadow:0 8px 24px color-mix(in srgb,#010409 40%,transparent);color:var(--_cc-fg);overflow:auto;overscroll-behavior:contain;font:12px/1.4 var(--sans,system-ui,sans-serif);font-variant-ligatures:none;scrollbar-width:thin}
 .ccity-dashboard[open]{display:flex;flex-direction:column}.ccity-dashboard>*{flex:none}
 .ccity-dashboard[data-side=left]{inset:var(--_cc-dock-top,10px) auto auto 10px}
+.ccity-dashboard[data-full-size]{position:fixed;z-index:8;inset:10px;width:auto;height:auto;max-height:none;translate:none!important;background:var(--_cc-bg);backdrop-filter:none}
 .ccity-dashboard[data-collapsed]{width:auto;max-width:min(296px,calc(100% - 20px));padding:6px 10px}
 .ccity-dashboard[data-collapsed]>:not(header){display:none}
 .ccity-dashboard>header{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .ccity-dashboard:not([data-collapsed])>header{padding-bottom:6px}
+.ccity-dashboard[data-full-size]>header{position:sticky;top:-6px;z-index:2;background:inherit}
+.ccity .ccity-dashboard-size{display:grid;place-items:center;flex:none;padding:4px;min-width:28px;min-height:28px;border-radius:6px}
+.ccity-dashboard:is(.ccity-project,[data-collapsed]) .ccity-dashboard-size{display:none}
 .ccity-dashboard h2,.ccity-dashboard h3{margin:0;font-variant-ligatures:none}
 .ccity-dashboard h2{min-width:0;overflow:hidden;font:inherit}
 .ccity-dashboard .ccity-dashboard-toggle{display:block;max-width:100%;min-height:0;min-width:0;padding:0;border:0;border-radius:6px;background:none;box-shadow:none;color:var(--_cc-muted);font:600 11px/1.4 var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
@@ -110,6 +114,7 @@ const CSS = `
 .ccity-dashboard-plot{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:stretch;gap:6px}
 .ccity-dashboard-plot-area{position:relative;min-width:0}
 .ccity-dashboard-plot-svg{display:block;width:100%;height:64px;overflow:visible}
+.ccity-dashboard[data-full-size] .ccity-dashboard-plot-svg{height:clamp(128px,28dvh,320px)}
 .ccity-dashboard-gridline{stroke:var(--_cc-line);stroke-width:.35;vector-effect:non-scaling-stroke}
 .ccity-dashboard-line{stroke:var(--_cc-chart);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .ccity-dashboard-point{fill:var(--_cc-bg);stroke:var(--_cc-chart);stroke-width:1.2;vector-effect:non-scaling-stroke}

@@ -664,6 +664,37 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "+", text: "+", code: "Equal" });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "+", code: "Equal" });
   assert.ok(await evaluate(({ town }) => town.viewer.camera().zoom) > docked.zoom, "town keys still work while docked");
+  const fullSize = await evaluate(async ({ town, frames2 }) => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), button = dialog.querySelector(".ccity-dashboard-size");
+    const chart = dialog.querySelector(".ccity-dashboard-plot-svg");
+    const compactChartHeight = chart.getBoundingClientRect().height;
+    button.click();
+    await frames2();
+    const rect = dialog.getBoundingClientRect();
+    const viewport = { width: innerWidth, height: innerHeight };
+    const fullChartHeight = chart.getBoundingClientRect().height;
+    const buttonLabel = button.getAttribute("aria-label");
+    const full = dialog.hasAttribute("data-full-size");
+    button.click();
+    await frames2();
+    return { full, fullRect: [rect.left, rect.top, rect.right, rect.bottom],
+      viewport, compactChartHeight, fullChartHeight, buttonLabel, restored: !dialog.hasAttribute("data-full-size") };
+  });
+  assert.deepEqual(fullSize.fullRect, [10, 10, fullSize.viewport.width - 10, fullSize.viewport.height - 10]);
+  assert.ok(fullSize.fullChartHeight > fullSize.compactChartHeight);
+  assert.equal(fullSize.buttonLabel, "Restore docked dashboard");
+  assert.deepEqual([fullSize.full, fullSize.restored], [true, true]);
+  await evaluate(({ town }) => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), size = dialog.querySelector(".ccity-dashboard-size");
+    size.click();
+    size.focus();
+  });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.deepEqual(await evaluate(({ town }) => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+    return [dialog.open, dialog.hasAttribute("data-full-size"), dialog.querySelector(".ccity-dashboard-size") === document.activeElement];
+  }), [true, false, true]);
   const toggled = await evaluate(async ({ town, frames2, location }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard"), toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
     const expandedWidth = dialog.getBoundingClientRect().width;
