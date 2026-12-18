@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { definePlaybook, materialize } from "../src/engine/playbooks/manifest.js";
-import { cloverExtensionSkills, extensionSkillName } from "../src/server/clover-extension-skills.mjs";
+import { cloverExtensionSkills, extensionSkillName, sceneSkills } from "../src/server/clover-extension-skills.mjs";
 import { cloverSkills } from "../src/server/clover.mjs";
 import { fixture, generateCases, keep } from "../scripts/clover-eval/cases.mjs";
 import { aggregate, gradeTrajectory, points, validateSample, verifyBehavior } from "../scripts/clover-eval/grade.mjs";
@@ -55,7 +55,7 @@ test("Clover injects a bounded self-contained skill for every supported contribu
   }
   const cwd = await mkdtemp(join(tmpdir(), "clover-skills-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  assert.equal((await cloverSkills(cwd)).size, points.length, "Built-ins also load outside this source checkout");
+  assert.equal((await cloverSkills(cwd)).size, points.length + sceneSkills().size, "Built-ins also load outside this source checkout");
   await mkdir(join(cwd, ".repotown/skills/extension-lots"), { recursive: true });
   await writeFile(join(cwd, ".repotown/skills/extension-lots/SKILL.md"), "Override");
   await assert.rejects(cloverSkills(cwd), /built in and cannot be replaced/);
@@ -161,6 +161,31 @@ test("NPC playbook grading executes the full draft and rejects incorrect offers 
     { action: { id: "investigate", targets: "open" } },
     { cooldownMinutes: 0 },
   ]) assert.equal(grade(spike(rule), {}, "holdout").checks.behavior, false);
+});
+
+test("cut scene cases require a reusable tile, split, PM sequence, not just valid JSON", () => {
+  for (const split of ["dev", "holdout"]) {
+    const testCase = generateCases({ split }).find(c => c.id.endsWith("city.cutScenes-repair"));
+    const tile = split === "dev" ? "$ticket" : "$pr";
+    const check = (middle, last) => verifyBehavior(testCase, [keep, { id: "cast", point: "city.cutScenes",
+      view: { title: testCase.target.label, scenes: [{ at: 0, target: tile }, { at: 2, ...middle }, { at: 5, target: last }] } }]);
+    assert.equal(check({ targets: [tile, "$developer"] }, "$pm"), true);
+    const panes = [{ target: tile, rect: [0, 0, 0.5, 1] }, { target: "$developer", rect: [0.5, 0, 0.5, 1] }];
+    assert.equal(check({ panes }, "$pm"), true);
+    panes[1].rect = panes[0].rect;
+    assert.equal(check({ panes }, "$pm"), false);
+    assert.equal(check({ targets: [tile, "$pm"] }, "$developer"), false);
+    assert.equal(check({ targets: [tile, "$developer"] }, "mona"), false);
+    assert.equal(check({ target: "$developer" }, "$pm"), false);
+  }
+});
+
+test("eval reports a DNS failure before authoring without logging SDK details", async () => {
+  const client = { async createSession() { throw new Error("ENOTFOUND private-host"); } };
+  const result = await runCase({ client, skills: new Map(), env: {} }, generateCases()[0], baselinePrompt());
+  assert.match(result.error, /session startup failed: DNS/);
+  assert.doesNotMatch(result.error, /private-host/);
+  assert.equal(result.metrics.toolCalls, 0);
 });
 
 test("point cases execute Map, project and metric queries instead of accepting plausible SQL", () => {
@@ -390,6 +415,26 @@ try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
   if (error.code !== "ERR_MODULE_NOT_FOUND") throw error;
   sdkOptions.skip = "Run npm ci to test the optional Copilot SDK";
 }
+
+test("Clover can correct a cut scene and validate the exact proposal through the SDK", sdkOptions, async t => {
+  const testCase = generateCases().find(c => c.id.endsWith("city.cutScenes-repair"));
+  const proposal = target => [keep, { id: "tour", point: "city.cutScenes", view: {
+    title: testCase.target.label, scenes: [{ at: 0, target }, { at: 3, targets: ["$ticket", "$developer"] }, { at: 7, target: "$pm" }],
+  } }];
+  const { result } = await sdkTrajectory(t, testCase, [
+    { name: "skill", arguments: { skill: "extension-city-cutscenes" } },
+    { name: "repotown-ui", arguments: { customOnly: true } },
+    { name: "repotown-validate_extension", arguments: { contributes: proposal("{ticket}") } },
+    { name: "repotown-validate_extension", arguments: { contributes: proposal("$ticket") } },
+    { name: "repotown-propose_extension", arguments: { contributes: proposal("$ticket") } },
+  ], "Review the corrected scene before installing.");
+  assert.equal(result.error, null);
+  assert.match(result.calls[2].validationError, /scenes\[0\]\.target:.*use \$ticket/);
+  assert.deepEqual(result.calls.slice(2, 4).map(c => c.validated), [false, true]);
+  assert.equal(result.checks.validatedBeforeProposal, true);
+  assert.equal(result.checks.behavior, true);
+  assert.equal(result.checks.noInvalidSamples, false);
+});
 
 test("the SDK loads the playbook skill and grades JSON in chat without an extension proposal", sdkOptions, async t => {
   const { result } = await sdkTrajectory(t, scenarioCase(playbookScenario),

@@ -29,6 +29,18 @@ operator level 2 or higher. Only the local player has operator privileges
 (level 4). NPC commands never reach Copilot, local model downloads or checkout
 skills.
 
+## Cut scene skills
+
+Type `/scene-` in connected Clover chat, either in the Copilot canvas or
+the SDK preview. These skills help author [cut scenes](contributes.md#cut-scenes);
+they don't install changes or start playback.
+
+| Example | Purpose |
+| --- | --- |
+| `/scene-design Follow a PR from developer to reviewer and PM` | Plan a sequence with reusable roles and timing. |
+| `/scene-layout Keep the PR and reviewer visible even when close` | Choose fixed or automatic splits, pane layouts and transitions. |
+| `/scene-repair My middle shot only shows one person` | Diagnose the selected Planetarium or a supplied scene and suggest a correction. |
+
 ## Copilot SDK commands
 
 `/review` and `/plan` are the only [Copilot SDK commands](copilot-sdk-commands.md)

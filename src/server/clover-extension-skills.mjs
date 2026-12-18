@@ -1,9 +1,15 @@
 import schema from "../engine/ui/extension.schema.json" with { type: "json" };
 import dashboardSchema from "../engine/ui/dashboard.schema.json" with { type: "json" };
 
-export const extensionSkillName = point => `extension-${point.replaceAll(".", "-")}`;
+export const extensionSkillName = point => `extension-${point.replaceAll(".", "-").toLowerCase()}`;
 
 export const recipes = {
+  "city.cutScenes": `Design reusable camera mosaics, not scripted outcomes. Inspect the town for real PR and NPC refs before proposing defaults.
+Example: {"id":"handoff","point":"city.cutScenes","view":{"title":"Follow a PR","scenes":[{"at":0,"target":"$pr"},{"at":3,"targets":["$pr","$worker"]},{"at":7,"target":"$pm"}]}}.
+Start at zero seconds and increase at without overlapping transitions. Choose one of target, targets (up to two, auto split), or panes with target and [x,y,width,height] rect in 0-1 units. Left half: [0,0,0.5,1]. After the first shot use {"type":"cut"} or fly/wipe with a positive duration in seconds.
+Use whole $name targets, never {name} or a separate parameters array. Use $projectManager, not $project manager. Optional view.defaults maps names without $ to literal IDs. Leave roles with unknown IDs unbound.
+Trace the requested shots with two different casts before submitting. If validation fails, repair the reported field, preserve unrelated entries, and resubmit the complete array for validation. When using tools, wait for valid:true before proposing that exact array.
+The player opens the Planetarium, fills in references and presses Play. List installed scenes from ui contributions with point city.cutScenes.`,
   "hud.widgets": 'Use a live binding, never a sample count. Example: {"id":"inbox","point":"hud.widgets","widget":{"type":"text","value":{"template":"Inbox: {openIssues}"}}}. Use {openPulls} for open non-draft PRs, {merged} for merged PRs and {failing} for failed workflow runs. Ask the player to compare the readout with the live list, not a fixed number that may have changed. A trend uses a counter with value.field and trend.samples.',
   alerts: 'Only widget.type "badge" is supported at alerts. Use hud.widgets for plain text. For a Map all-clear message, set layer.empty on minimap.layers instead of adding another widget.',
   dashboards: 'Use TownSignal, not Grafana. A stat selects one numeric value; tables list displayed columns as options.columns [{"name":"id","label":"PR"}], where name is a selected SQL column and label its heading. Example: {"id":"triage","point":"dashboards","view":{"apiVersion":"repotown.dev/v1alpha2","title":"Triage","panels":[{"id":"open","title":"Open PRs","type":"stat","targets":[{"refId":"A","rawSql":"SELECT COUNT(*) AS value FROM pulls WHERE state = \'open\'"}]}]}}. For backlog over time, load extension-metrics too and pair a scalar sampled metric with a timeseries. Query SELECT time, value FROM observations WHERE metric = \'clover.planetarium:METRIC-ID\' AND time >= :range_start AND time <= :range_end ORDER BY time; use the approved extension ID when revising. Set duration to a bounded simulation window such as 5m.',
@@ -34,6 +40,38 @@ Use semantic tones and accessible labels, not custom CSS, scripts or theme overr
 In PR filters and SQL, state "open" already excludes drafts. Drafts have state "draft"; there is no draft boolean column. The ready filter means merge-ready, not non-draft.
 Give a concrete post-installation check without repeating the independent review summary.
 `;
+
+const sceneGuides = {
+  "scene-design": {
+    description: "Storyboard a reusable cut scene with live PR, issue and NPC roles.",
+    body: `Start with the operation the player wants to understand. If missing, ask which handoff to film.
+Open on the work item, show who is involved, then finish on the next decision. For a PR review, try $pr at 0s, [$pr,$reviewer] at 3s, $pm at 7s and $pr at 11s. Adapt the roles to the request.
+Keep recurring subjects on the same parameter. Use literal defaults only for known town references. Do not infer work assignments, wait for a merge, or promise event triggers. Give one concrete way to recast and check the scene in the Planetarium.`,
+  },
+  "scene-layout": {
+    description: "Compose split screens, pane layouts and camera transitions for a cut scene.",
+    body: `Choose framing by intent. Two targets automatically share a shot when nearby; use "split":0 for a persistent left/right comparison or 90 for top/bottom.
+For three subjects use {"at":0,"panes":[{"id":"work","target":"$pr","rect":[0,0,0.6,1]},{"id":"dev","target":"$developer","rect":[0.6,0,0.4,0.5]},{"id":"lead","target":"$pm","rect":[0.6,0.5,0.4,0.5]}]}.
+Never combine rect and split. Keep pane IDs and order stable for a fly. For incompatible layouts use a cut or wipe. Leave time to read each shot and make each still frame understandable with reduced motion. Preserve existing roles and timing unless the requested layout requires a change.`,
+  },
+  "scene-repair": {
+    description: "Diagnose and fix cut scene JSON, framing and missing target errors.",
+    body: `Use the supplied scene or the selected Planetarium. If neither is available, ask for the scene and the failing shot.
+Separate syntax from playback. Check each reported path, whole $name slots, literal defaults, first shot at zero, increasing times, transition end times, distinct targets and normalized rectangles. For missing actors, check the actual town reference instead of inventing an ID. For a disappearing split, check whether automatic framing joined nearby actors.
+Preserve unrelated entries and stable IDs. Explain the smallest correction and how to replay the affected shot. If asked only for a diagnosis, do not propose an edit.`,
+  },
+};
+
+// Canvas sampling has no SDK skill loader. Only these built-in guides can be selected there.
+export function sceneSkills(canvas = false) {
+  return new Map(Object.entries(sceneGuides).map(([name, { description, body }]) => [name, `---
+name: ${name}
+description: ${description}
+---
+
+${body}
+${canvas ? "" : `${shared}\n${recipes["city.cutScenes"]}`}`]));
+}
 
 /** Generate self-contained declarations: the SDK receives no checkout paths or scripts. */
 export function cloverExtensionSkills() {

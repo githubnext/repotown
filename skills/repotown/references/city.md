@@ -276,6 +276,9 @@ Mosaics use Zen's read-only presentation in **one town**, replacing the
 automatic story camera and repository island map. All panes share one
 simulation, clock and snapshot.
 
+For reusable edits with named tile and NPC roles, contribute a
+[cut scene](contributes.md#cut-scenes) and cue it by `extension:id`.
+
 #### Follow a tile or NPC
 
 Start with **subjects, not coordinates**. In the sample town, frame issue

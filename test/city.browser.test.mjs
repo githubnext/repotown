@@ -5,6 +5,25 @@ import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest, pageEvaluator } from "./city-browser.mjs";
 import { MOTION_TRAIL, MOTION_TRAIL_SPEED, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 
+cityTest("a story can cue an installed cut scene, seek it and recast without remounting", async ({ navigate, evaluate }) => {
+  const extensions = [{ version: 1, id: "film", contributes: [{ id: "tour", point: "city.cutScenes",
+    view: { title: "A tour", scenes: [{ at: 0, target: "$tile" }, { at: 2, target: "$npc" }], defaults: { tile: "#1" } } }] }];
+  const mosaic = { cutScene: "film:tour", args: { npc: "m" } };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ extensions, view: { mosaic } }))}`);
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer;
+    const first = v.mosaic.state()[0].target;
+    v.mosaic.seek(5);
+    const second = v.mosaic.state()[0].target;
+    let error;
+    try { v.cutScenes.play("film:tour", { npc: "missing" }); } catch (err) { error = err.message; }
+    const kept = v.mosaic.state()[0].target;
+    v.cutScenes.play("film:tour", { npc: "d" });
+    v.mosaic.seek(5);
+    return [first, second, error, kept, v.mosaic.state()[0].target];
+  }), ["#1", "m", "RepoTown: mosaic: no positioned tile or NPC for missing", "m", "d"]);
+});
+
 cityTest("mosaic resolves issue tiles and follows moving NPCs while the edit is held", async ({ navigate, evaluate, send }) => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   const mosaic = { scenes: [{ at: 0, target: "#1" }, { at: 2, target: "m" }, { at: 5, targets: ["m", "d"] }] };

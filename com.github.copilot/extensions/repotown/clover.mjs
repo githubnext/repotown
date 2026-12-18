@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { canvasCloverSystemPrompt } from "../../../src/server/clover-prompts.mjs";
 import { checkExtension, extensionReviewPrompt } from "../../../src/server/clover-proposal.mjs";
-import { cloverExtensionSkills, extensionSkillName } from "../../../src/server/clover-extension-skills.mjs";
+import { cloverExtensionSkills, extensionSkillName, sceneSkills } from "../../../src/server/clover-extension-skills.mjs";
 
 const PROPOSAL = /```repotown-extension[^\n]*\n([\s\S]*?)```/g;
 const RETRIES = 2;
+const guides = sceneSkills(true);
 let skills;
 
 // Sampling cannot load skills, so a failed proposal gets each point's schema for the repair.
@@ -34,12 +35,19 @@ export function appClover(session, promptContributions = []) {
     const text = value => ({ type: "text", text: value });
     return {
         async send(prompt, town, queryUi) {
-            const ui = queryUi && await queryUi({ customOnly: true, limit: 1 });
+            const guide = guides.get(/^\/(\S+)/.exec(prompt)?.[1]);
+            const instructions = guide ? `${systemPrompt}\n\nSelected scene skill:\n${guide}` : systemPrompt;
+            const ui = queryUi && await queryUi({ customOnly: true, match: "city.cutScenes", limit: 100 });
             const context = ui && !ui.error ? { points: ui.points, approved: ui.approved ?? null } : undefined;
+            if (context && Array.isArray(ui.contributions?.items)) {
+                context.cutScenes = ui.contributions.items.filter(c => c.point === "city.cutScenes")
+                    .map(({ extension, id, title, parameters }) => ({ id: `${extension}:${id}`, title, parameters }));
+                context.moreMatches = ui.contributions.total > ui.contributions.items.length;
+            }
             const messages = [...history, { role: "user", content: text(JSON.stringify({ question: prompt, town, ui: context })) }];
             let answer, contributes, proposed, warnings = [];
             for (let attempt = 0; ; attempt++) {
-                const reply = await sample(systemPrompt, messages);
+                const reply = await sample(instructions, messages);
                 const blocks = [...reply.matchAll(PROPOSAL)];
                 answer = reply.replace(PROPOSAL, "").trim();
                 if (!blocks.length) { contributes = undefined; break; }

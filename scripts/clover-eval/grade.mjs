@@ -32,6 +32,23 @@ export function verifyBehavior(testCase, contributes, data = fixture(testCase)) 
   }
   if (point === "scenario") return true;
   if (!entry) return false;
+  if (point === "city.cutScenes") {
+    const scene = validateSample(contributes).cutScenes.find(s => s.id === `${data.approved.id}:${entry.id}`);
+    const subject = testCase.split === "holdout" ? "pr" : "ticket";
+    if (scene.title !== label || !isDeepStrictEqual([...scene.parameters].sort(), [subject, "developer", "pm"].sort())) return false;
+    return data.tables[source].slice(0, 2).every(({ id }, i) => {
+      const developer = `developer-${i}`, pm = `pm-${i}`;
+      const edit = scene.bind({ [subject]: id, developer, pm });
+      const locate = ref => ({ x: ref === developer ? 100 : 0, z: 0 });
+      const frames = entry.view.scenes.map(({ at }) => edit(at, true, 1, locate));
+      const shots = frames.map(frame => frame.map(p => p.target).sort());
+      if (frames[1]?.length === 2 && !frames[1][0].split) {
+        const [[x, y, w, h], [u, v, a, b]] = frames[1].map(p => p.rect);
+        if (x + w > u && u + a > x && y + h > v && v + b > y) return false;
+      }
+      return isDeepStrictEqual(shots, [[id], [id, developer].sort(), [pm]]);
+    });
+  }
   if (point === "lots") return entry.lot.district === (testCase.split === "holdout" ? "pull" : "issue") &&
     entry.lot.tone === (testCase.split === "holdout" ? "warn" : "info") && entry.lot.pattern === (testCase.split === "holdout" ? "stripes" : "grid");
   if (point === "dialog.labels") return entry.dialog.target === "issue" && entry.dialog.control === "labels" && entry.dialog.order === order;

@@ -115,8 +115,10 @@ let tooltipId = 0;
 function view(container, input, options = {}, surface = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
   // Zen mode: a read-only town without controls, filmed by the story director.
-  const mosaic = options.mosaic === undefined ? null : compileMosaic(options.mosaic);
-  const zen = !!options.zen || !!mosaic;
+  const cue = options.mosaic?.cutScene !== undefined ? options.mosaic : null;
+  if (cue && Object.keys(cue).some(key => !["cutScene", "args"].includes(key))) fail("mosaic: expected only cutScene and args");
+  let mosaic = options.mosaic === undefined || cue ? null : compileMosaic(options.mosaic);
+  const zen = !!options.zen || !!mosaic || !!cue;
   // Read only: players watch and inspect, but no control files, edits, crafts, runs or reviews anything.
   // Scripts holding the world (an embedding slide, a test) can still drive it.
   const readOnly = zen || !!options.readOnly;
@@ -152,13 +154,17 @@ function view(container, input, options = {}, surface = {}) {
     if (features[key] === false || key === "sessions" && features.agents === false || key === "players" && features.people === false) options[key] = false;
   }
   let source = world.model, model = source, plan = world.plan, islands = null;
-  const mosaicTargets = new Map();
-  for (const ref of mosaic?.targets ?? []) {
-    const e = resolveRef(model, ref), person = e?.kind === "person";
-    const at = person ? features.people !== false && world.npc(e.id) : e && plan.lots.get(e.id);
-    if (!at) fail(`mosaic: no positioned tile or NPC for ${ref}`);
-    mosaicTargets.set(ref, { id: e.id, person, x: at.x, z: at.z, vx: 0, vz: 0, time: null });
+  function locateTargets(edit) {
+    const targets = new Map();
+    for (const ref of edit?.targets ?? []) {
+      const e = resolveRef(model, ref), person = e?.kind === "person";
+      const at = person ? features.people !== false && world.npc(e.id) : e && plan.lots.get(e.id);
+      if (!at) fail(`mosaic: no positioned tile or NPC for ${ref}`);
+      targets.set(ref, { id: e.id, person, x: at.x, z: at.z, vx: 0, vz: 0, time: null });
+    }
+    return targets;
   }
+  let mosaicTargets = locateTargets(mosaic);
   const sound = options.sound === false ? null : createSound(defineSound(options.sound ?? true), {
     audio: options.audio, timer: win,
     // Cues about a building pan towards where it stands on screen.
@@ -928,8 +934,40 @@ function view(container, input, options = {}, surface = {}) {
     if (still || Math.abs(zoom) > 0.015) camera.k *= Math.exp(zoom * (still ? 1 : 1 - Math.exp(-dt * (zoom < 0 ? 12 : 5))));
   }
   // ----- zen mode: the director picks a beat, the rig films it (see director.js and cinematography.js) -----
-  const director = zen && !mosaic ? createDirector(world) : null, rig = createRig(), footage = [];
-  let mosaicStart = 0, heldTime = null;
+  const director = zen && !mosaic && !cue ? createDirector(world) : null, rig = createRig(), footage = [];
+  let mosaicStart = 0, heldTime = null, cutScenes = [], playingScene = null;
+  const stopScene = h("button", { type: "button", class: "ccity-stop-scene", hidden: true, onclick: stopCutScene }, "Stop cut scene");
+  map.append(stopScene);
+  function playCutScene(id, args) {
+    const scene = cutScenes.find(entry => entry.id === id);
+    if (!scene) fail(`Unknown cut scene: ${id}`);
+    const edit = scene.bind(args);
+    mosaicTargets = locateTargets(edit);
+    playingScene = scene;
+    mosaic = edit;
+    cover.inert = true;
+    mosaicStart = clock();
+    heldTime = null;
+    host.classList.add("ccity-zen");
+    if (zenCaption) zenCaption.el.hidden = true;
+    if (!zen) {
+      stopScene.hidden = false;
+      stopScene.focus();
+    }
+    schedule();
+  }
+  function stopCutScene() {
+    if (!playingScene) return;
+    playingScene = null;
+    cover.inert = false;
+    mosaic = null;
+    mosaicTargets.clear();
+    heldTime = null;
+    host.classList.toggle("ccity-zen", zen);
+    stopScene.hidden = true;
+    if (zenCaption) zenCaption.el.hidden = !take;
+    schedule();
+  }
   const mosaicTime = now => heldTime ?? Math.max(0, now - mosaicStart);
   function mosaicFrame(now, still, preview = false) {
     return mosaic(mosaicTime(now), still, canvas.height / canvas.width, ref => {
@@ -1647,7 +1685,7 @@ function view(container, input, options = {}, surface = {}) {
   function drawPane(now, still, night, px = 0, py = 0, preserve = false) {
     // Billboards and resident spacing depend on this pane's camera.
     const glow = buildDynamic(simTime, still);
-    if (director && !islands?.overview && width > 1 && height > 1) filmStory(now);
+    if (!mosaic && director && !islands?.overview && width > 1 && height > 1) filmStory(now);
     else if (!mosaic && following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
     const b = basis();
     if (gl && !gl.isContextLost()) {
@@ -2767,9 +2805,22 @@ function view(container, input, options = {}, surface = {}) {
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
+      const scenes = cutScenes.filter(scene => scene.id.startsWith(`${e.id}:`)).map(scene => {
+        const inputs = scene.parameters.map(name => h("input", { type: "text", name,
+          value: Object.hasOwn(scene.defaults, name) ? scene.defaults[name] : "", placeholder: "Tile or NPC reference" }));
+        const error = h("span", { role: "alert" });
+        const play = h("button", { type: "button", class: "ccity-session", onclick() {
+          try {
+            playCutScene(scene.id, Object.fromEntries(inputs.map(input => [input.name, input.value.trim()])));
+            details.close();
+            stopScene.focus();
+          } catch (err) { error.textContent = err.message; }
+        } }, `Play ${scene.title}`);
+        return h("div", { class: "ccity-memory-files" }, inputs.map(input => h("label", {}, input.name, " ", input)), play, error);
+      });
       const button = !readOnly && planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
-      details.append(h("div", { class: "ccity-memory-files" }, extension.summary,
+      details.append(h("div", { class: "ccity-memory-files" }, extension.summary, scenes,
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
     }
     if (canEditPlaybooks(e)) {
@@ -3497,8 +3548,9 @@ function view(container, input, options = {}, surface = {}) {
       else if (!realBox.contains(e.target)) e.preventDefault();
       return;
     }
+    if (mosaic && !zen && e.key === "Escape") { e.preventDefault(); stopCutScene(); return; }
     // Zen mode is read only: only full screen remains.
-    if (zen) {
+    if (zen || mosaic) {
       if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fullscreen(!isFullscreen()); }
       else if (e.key === "Escape" && isFullscreen()) { e.preventDefault(); fullscreen(false); }
       return;
@@ -3813,6 +3865,10 @@ function view(container, input, options = {}, surface = {}) {
     },
     lotsChanged(styles) { localTiles.lotStyles = styles; surface.invalidateTiles?.(); },
     tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); },
+    cutScenesChanged(scenes) {
+      cutScenes = scenes;
+      if (playingScene && !scenes.includes(playingScene)) stopCutScene();
+    },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     deliveryHost: { world, model: () => model, message: key => message(key), selected: () => selected,
@@ -4054,7 +4110,11 @@ function view(container, input, options = {}, surface = {}) {
     get world() { return world; },
     // Manual clocks draw on demand, so an operator's sky needs its own repaint.
     setWeather(weather) { world.setWeather(weather); schedule(); return true; },
-    mosaic: mosaic && {
+    cutScenes: {
+      list: () => cutScenes.map(({ id, title, parameters, defaults }) => structuredClone({ id, title, parameters, defaults })),
+      play: playCutScene, stop: stopCutScene,
+    },
+    get mosaic() { return mosaic && {
       state: () => structuredClone(mosaicFrame(clock(), reducedMotion(), true)),
       seek(seconds) {
         if (!Number.isFinite(seconds) || seconds < 0) fail("mosaic.seek: expected nonnegative seconds");
@@ -4064,7 +4124,7 @@ function view(container, input, options = {}, surface = {}) {
         if (heldTime !== null) mosaicStart = clock() - heldTime;
         heldTime = null; schedule();
       },
-    },
+    }; },
     /** Zen mode's story director and camera: the current shot and stories, and cinematography metrics of the footage. */
     director: director && {
       state: () => ({ shot: take, stories: director.stories() }),
@@ -4282,6 +4342,7 @@ function view(container, input, options = {}, surface = {}) {
       }
     }
     planetariums.sync();
+    if (cue) playCutScene(cue.cutScene, cue.args);
     if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);
     minimap?.start();
     syncPlayers();
