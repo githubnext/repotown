@@ -1,0 +1,198 @@
+{
+  "data": {
+    "name": "example/findings",
+    "host": false,
+    "issues": [
+      {
+        "id": "f1",
+        "title": "Public feedback exposes a recovery phrase",
+        "state": "closed",
+        "labels": [
+          "high",
+          "api"
+        ]
+      },
+      {
+        "id": "f2",
+        "title": "Customer account can list all users",
+        "state": "closed",
+        "labels": [
+          "high",
+          "auth"
+        ]
+      },
+      {
+        "id": "f3",
+        "title": "Product search SQL injection",
+        "state": "closed",
+        "labels": [
+          "high",
+          "injection"
+        ]
+      },
+      {
+        "id": "f4",
+        "title": "Configuration exposes security answers",
+        "state": "closed",
+        "labels": [
+          "medium",
+          "api"
+        ]
+      },
+      {
+        "id": "f5",
+        "title": "Customer token reads admin profile",
+        "state": "closed",
+        "labels": [
+          "medium",
+          "auth"
+        ]
+      },
+      {
+        "id": "f6",
+        "title": "Confidential document is public",
+        "state": "closed",
+        "labels": [
+          "medium",
+          "ftp"
+        ]
+      },
+      {
+        "id": "f7",
+        "title": "Null byte bypasses FTP filter",
+        "state": "closed",
+        "labels": [
+          "medium",
+          "ftp"
+        ]
+      },
+      {
+        "id": "f8",
+        "title": "Anonymous access to a confidential file",
+        "state": "closed",
+        "labels": [
+          "low",
+          "ftp"
+        ]
+      },
+      {
+        "id": "f9",
+        "title": "Version endpoint leaks a stack trace",
+        "state": "closed",
+        "labels": [
+          "low",
+          "api"
+        ]
+      },
+      {
+        "id": "f10",
+        "title": "POST reveals internal paths",
+        "state": "open",
+        "labels": [
+          "low",
+          "api"
+        ]
+      }
+    ]
+  },
+  "game": "build",
+  "extensions": [
+    {
+      "version": 1,
+      "id": "findings",
+      "contributes": [
+        {
+          "id": "verdicts",
+          "point": "dashboards",
+          "view": {
+            "apiVersion": "repotown.dev/v1alpha2",
+            "title": "Findings & verifier verdicts",
+            "description": "Closed issues are verified findings; open issues await the verifier.",
+            "panels": [
+              {
+                "id": "verified",
+                "title": "Verified",
+                "type": "stat",
+                "options": {
+                  "unit": "findings",
+                  "decimals": 0,
+                  "progress": {
+                    "maxField": "total",
+                    "tone": "fail",
+                    "thresholds": [
+                      {
+                        "min": 50,
+                        "tone": "warn"
+                      },
+                      {
+                        "min": 80,
+                        "tone": "ok"
+                      }
+                    ]
+                  }
+                },
+                "targets": [
+                  {
+                    "refId": "verified",
+                    "rawSql": "SELECT SUM(CASE WHEN state = 'closed' THEN 1 ELSE 0 END) AS value, COUNT(*) AS total FROM issues"
+                  }
+                ]
+              },
+              {
+                "id": "pending",
+                "title": "Pending",
+                "type": "stat",
+                "options": {
+                  "unit": "findings",
+                  "decimals": 0
+                },
+                "targets": [
+                  {
+                    "refId": "pending",
+                    "rawSql": "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'"
+                  }
+                ]
+              },
+              {
+                "id": "findings",
+                "title": "Findings",
+                "type": "table",
+                "options": {
+                  "columns": [
+                    {
+                      "name": "status",
+                      "label": "Status",
+                      "labels": {
+                        "VERIFIED": "ok",
+                        "PENDING": "run"
+                      }
+                    },
+                    {
+                      "name": "labels",
+                      "label": "Labels",
+                      "labels": {
+                        "high": "warn",
+                        "medium": "run",
+                        "low": "info"
+                      }
+                    },
+                    {
+                      "name": "title",
+                      "label": "Title"
+                    }
+                  ]
+                },
+                "targets": [
+                  {
+                    "refId": "findings",
+                    "rawSql": "SELECT CASE WHEN state = 'closed' THEN 'VERIFIED' ELSE 'PENDING' END AS status, labels, title FROM issues ORDER BY status DESC"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

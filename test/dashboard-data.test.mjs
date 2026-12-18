@@ -26,6 +26,26 @@ test("stat and table datasets include formatted values and missing data", () => 
   assert.match(preparePanel(panel("bad", "stat"), [result("open", [{ n: 1 }], ["n"])], range).error, /does not select column value/);
 });
 
+test("label columns carry their tone map to the renderer", () => {
+  const labels = { VERIFIED: "ok", HIGH: "warn" };
+  const table = preparePanel(panel("findings", "table", { columns: [
+    { name: "status", label: "Status", labels }, { name: "tags", label: "Labels", labels: {} }, { name: "title", label: "Title" },
+  ] }), [result("findings", [{ status: "VERIFIED", tags: ["bug", "p1"], title: ["a", "b"] }], ["status", "tags", "title"])], range);
+  assert.deepEqual(table.tables[0].columns, [{ name: "status", label: "Status", labels },
+    { name: "tags", label: "Labels", labels: {} }, { name: "title", label: "Title" }]);
+  assert.deepEqual(table.tables[0].rows, [["VERIFIED", ["bug", "p1"], "a,b"]]);
+});
+
+test("progress stats report value over max with the threshold tone", () => {
+  const progress = { maxField: "total", tone: "ok", thresholds: [{ min: 50, tone: "warn" }, { min: 90, tone: "fail" }] };
+  const stat = (value, total) => preparePanel(panel("load", "stat", { unit: "PRs", progress }),
+    [result("load", [{ value, total }], ["value", "total"])], range).values[0];
+  assert.deepEqual([stat(3, 10).text, stat(3, 10).progress], ["3 / 10 PRs", { percent: 30, tone: "ok" }]);
+  assert.deepEqual(stat(6, 10).progress, { percent: 60, tone: "warn" });
+  assert.deepEqual(stat(12, 10).progress, { percent: 100, tone: "fail" });
+  assert.deepEqual(stat(0, 0).progress, { percent: null, tone: "ok" });
+});
+
 test("time series share a domain, sort points and preserve missing observations", () => {
   const data = preparePanel(panel("trend", "timeseries", { seriesField: "team", unit: "PRs" }), [
     result("throughput", [

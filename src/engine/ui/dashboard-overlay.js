@@ -162,15 +162,30 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       h("div", {}, h("span", {}, data.domain.start), h("span", {}, data.domain.end)));
     return h("div", { class: "ccity-dashboard-chart", "data-series": String(seriesNames.length) }, plot, axis, legend);
   }
+  // Label columns map displayed text to a semantic tone, like GitHub issue labels.
+  function cellNode({ labels }, cell) {
+    const label = text => h("span", { class: "ccity-dashboard-label", "data-tone": Object.hasOwn(labels, text) ? labels[text] : "idle" }, text);
+    if (Array.isArray(cell)) return h("span", { class: "ccity-dashboard-labels" }, cell.map(label));
+    if (!labels || (cell === "No data" && !Object.hasOwn(labels, cell))) return cell;
+    return label(cell);
+  }
+  function progressBar({ value, max, text, progress: { percent, tone } }) {
+    const bar = h("span", { class: "ccity-dashboard-progress", role: "progressbar", "data-tone": tone,
+      "aria-valuemin": "0", "aria-valuemax": String(max ?? 0), "aria-valuetext": text,
+      ...(percent !== null && { "aria-valuenow": String(value) }) }, h("span", {}));
+    bar.firstElementChild.style.width = `${percent ?? 0}%`;
+    return bar;
+  }
   function renderPanel(data) {
     if (data.error) return h("p", { role: "alert" }, data.error);
     if (data.kind === "stat") return h("div", { class: "ccity-dashboard-stats" },
-      data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query))));
+      data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query),
+        ...(value.progress ? [progressBar(value)] : []))));
     if (data.kind === "timeseries") return chart(data);
     return h("div", {}, data.tables.map(table => h("div", { class: "ccity-dashboard-table" },
       h("table", {}, h("caption", {}, table.query),
         h("thead", {}, h("tr", {}, table.columns.map(column => h("th", { scope: "col" }, column.label)))),
-        h("tbody", {}, table.rows.map(row => h("tr", {}, row.map(cell => h("td", {}, cell)))))))));
+        h("tbody", {}, table.rows.map(row => h("tr", {}, row.map((cell, index) => h("td", {}, cellNode(table.columns[index], cell))))))))));
   }
   function render(snapshot) {
     const key = `${snapshot.dashboard ?? ""}@${snapshot.definitionRevision ?? ""}`;

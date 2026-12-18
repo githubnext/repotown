@@ -167,6 +167,25 @@ cityTest("dashboard toggles remain visible in repository overview", async ({ eva
   }), [true, true, true]);
 });
 
+cityTest("dashboard label columns and progress stats render semantic tones", async ({ evaluate, navigate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/findings-dashboard.json", import.meta.url), "utf8"));
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
+  const labels = await evaluate(async ({ town, requestAnimationFrame }) => {
+    const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const el = town.viewer.el;
+    for (let i = 0; i < 120 && !el.querySelector('[data-dashboard="findings:verdicts"]'); i++) await frames2();
+    el.querySelector('[data-dashboard="findings:verdicts"]').click();
+    for (let i = 0; i < 120 && !el.querySelector(".ccity-dashboard-label"); i++) await frames2();
+    const row = [...el.querySelectorAll('[data-panel="findings"] tbody tr')].find(tr => tr.textContent.includes("POST reveals"));
+    const pill = row.querySelector(".ccity-dashboard-label");
+    const bar = el.querySelector('[data-panel="verified"] [role="progressbar"]');
+    return { progress: [bar.dataset.tone, bar.getAttribute("aria-valuetext"), bar.firstElementChild.style.width],
+      cells: [...row.querySelectorAll(".ccity-dashboard-label")].map(node => `${node.textContent}:${node.dataset.tone}`),
+      colored: getComputedStyle(pill).color !== getComputedStyle(row).color };
+  });
+  assert.deepEqual(labels, { progress: ["ok", "9 / 10 findings", "90%"], cells: ["PENDING:run", "low:info", "api:idle"], colored: true });
+});
+
 cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, frames2 }) => {
     const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);
