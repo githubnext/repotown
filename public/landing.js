@@ -263,7 +263,7 @@ if (preview.room) await import("./engine/room.js");
   });
   root.addEventListener("keydown", event => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const list = [...buttons, soundButton].filter(button => button.checkVisibility());
+    const list = /** @type {HTMLButtonElement[]} */ ([...root.querySelectorAll(".landing-menu button")]).filter(button => button.checkVisibility());
     const index = list.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
     list[(index + (event.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]?.focus();
     event.preventDefault();

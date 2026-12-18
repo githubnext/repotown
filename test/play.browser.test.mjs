@@ -116,23 +116,24 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
 });
 
 cityTest("The title tour loops, pauses and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
+  await onNewDocument(send, window => {
+    window.tourTime = 0;
+    window.performance.now = () => window.tourTime;
+  });
   await navigate();
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 667, deviceScaleFactor: 1, mobile: true });
-  const result = await evaluate(async ({ town, document, performance }) => {
+  const result = await evaluate(async window => {
+    const { town, document } = window;
     while (!document.querySelector(".landing-tour:not([hidden])")) await new Promise(resolve => setTimeout(resolve, 50));
-    const viewer = town.viewer, caption = document.querySelector(".landing-tour");
-    const button = caption.querySelector("button");
-    const original = performance.now.bind(performance);
-    let offset = 0;
-    Object.defineProperty(performance, "now", { configurable: true, value: () => original() + offset });
+    const viewer = town.viewer, button = document.querySelector(".landing-menu button.landing-tour");
     const advance = async seconds => {
-      offset += seconds * 1000;
+      window.tourTime += seconds * 1000;
       await new Promise(resolve => setTimeout(resolve, 250));
-      return [caption.querySelector("[data-tour-title]").textContent, viewer.mosaic.state()[0].target];
+      return viewer.mosaic.state()[0].target;
     };
-    const initial = [caption.querySelector("[data-tour-title]").textContent, viewer.mosaic.state()[0].target];
-    const box = caption.getBoundingClientRect();
-    const layout = box.top >= 0 && box.bottom <= document.querySelector(".landing-panel").getBoundingClientRect().top;
+    const initial = viewer.mosaic.state()[0].target;
+    const messages = document.querySelectorAll("#landing aside, #landing [data-tour-title]").length +
+      viewer.mosaic.analysis().flatMap(shot => shot.graphics).length;
     const issue = await advance(9);
     button.click();
     const paused = await advance(16);
@@ -140,19 +141,16 @@ cityTest("The title tour loops, pauses and stops when the player enters the menu
     const pull = await advance(8);
     const loop = await advance(48);
     document.querySelector('[data-choice="levels"]').click();
-    const stopped = viewer.mosaic === null && caption.hidden;
-    delete performance.now;
-    return { initial, issue, paused, pull, loop, stopped, layout };
+    const stopped = viewer.mosaic === null && button.hidden;
+    return { initial, issue, paused, pull, loop, stopped, messages };
   });
-  assert.deepEqual(result.initial, ["Welcome to RepoTown", "branch"]);
-  assert.equal(result.issue[0], "Start with an issue");
-  assert.match(result.issue[1], /^issue-/);
-  assert.deepEqual(result.paused, result.issue);
-  assert.equal(result.pull[0], "Build and review");
-  assert.match(result.pull[1], /^pull-/);
-  assert.deepEqual(result.loop, result.initial);
+  assert.equal(result.initial, "branch");
+  assert.match(result.issue, /^issue-/);
+  assert.equal(result.paused, result.issue);
+  assert.match(result.pull, /^pull-/);
+  assert.equal(result.loop, result.initial);
   assert.equal(result.stopped, true);
-  assert.equal(result.layout, true);
+  assert.equal(result.messages, 0);
 });
 
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
