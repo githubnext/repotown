@@ -132,6 +132,28 @@ cityTest("optional economy coins travel from the factory to their matching count
         Math.hypot(end.e - box.x - box.width / 2, end.f - box.y - box.height / 2) < 1;
     });
   }), [true, true]);
+  assert.deepEqual(await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const counters = ["aic", "operational-value"].map(icon => v.el.querySelector(`[data-counter-icon="${icon}"]`));
+    const reels = counters.map(counter => counter.querySelector(".ccity-reel"));
+    const cycles = reels.map(reel => reel.getAnimations({ subtree: true })[0]);
+    const before = reels.map(reel => getComputedStyle(reel, "::before").content);
+    const states = () => cycles.map(cycle => cycle.playState);
+    const held = states();
+    const coins = [...v.el.querySelectorAll(".ccity-economy-coin")];
+    const arrivals = [];
+    for (const [i, counter] of counters.entries()) {
+      const coin = coins.find(node => node.innerHTML === counter.querySelector("svg").innerHTML);
+      const flight = coin.getAnimations()[0];
+      const arrived = new Promise(resolve => flight.addEventListener("finish", resolve, { once: true }));
+      flight.finish();
+      await arrived;
+      arrivals.push(states());
+      await cycles[i].finished;
+    }
+    return { before, held, arrivals };
+  }), { before: ['"2000"', '"0"'], held: ["paused", "paused"], arrivals: [["running", "paused"], ["finished", "running"]] });
   await evaluate(toggle);
   await navigate("?demo&cityTime");
   assert.equal(await evaluate(run), 0, "disabled coins stay off");

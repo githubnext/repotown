@@ -69,7 +69,8 @@ doesn't change assigned labels or template defaults. Embeds can call
 Turn on **Preferences → Animate economy coins** to see a factory send a
 coin to AIC when it spends credits or to Value when an output earns Value.
 The browser remembers this opt-in. Reduced motion skips the flights, and
-busy factories share one flight per counter without changing the totals.
+busy factories share one flight per counter. The number counts to the latest
+total when its coin arrives. Without a flight, counting starts immediately.
 Embeds can call `viewer.setEconomyCoins(true)` or pass `false` to turn it off.
 Tutorial instructions name what to choose or open, not keys. Turn on
 **Preferences → Show keyboard hints** in a lesson to add shortcuts such as B

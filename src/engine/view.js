@@ -1589,9 +1589,16 @@ function view(container, input, options = {}, surface = {}) {
     win.cancelAnimationFrame(frame);
     render();
   }
+  const flights = new Map();
   function updateNumberLabel(node, value) {
-    const previous = node.textContent, next = String(value ?? "");
-    if (previous === next) return;
+    const next = String(value ?? "");
+    if (node.textContent === next) return;
+    const flight = flights.get(node.parentElement);
+    const previous = flight?.previous ?? node.textContent;
+    if (flight) {
+      for (const cycle of flight.cycles) cycle.cancel();
+      flight.cycles.length = 0;
+    }
     node.textContent = next;
     if (!previous || !active || doc.hidden || reducedMotion() || !node.isConnected) return;
     const before = previous.match(/\d+/g), after = [...next.matchAll(/\d+/g)];
@@ -1618,6 +1625,10 @@ function view(container, input, options = {}, surface = {}) {
     for (const { reel, slot, frames, steps } of cycles) {
       const cycle = reel.animate(frames, { pseudoElement: "::before", duration: 100 + steps * 28 });
       cycle.onfinish = cycle.oncancel = () => slot.replaceWith(slot.textContent);
+      if (flight) {
+        cycle.pause();
+        flight.cycles.push(cycle);
+      }
     }
   }
   // The day/night chip doubles as the game calendar: an icon for the period and the day of the month.
@@ -4145,18 +4156,22 @@ function view(container, input, options = {}, surface = {}) {
   refreshLive();
   if (active) live?.start();
   let economyCoins = false;
-  const flights = new Map();
   function clearCoins() {
-    for (const flight of flights.values()) flight.cancel();
+    for (const { animation, cycles } of flights.values()) {
+      animation.cancel();
+      for (const cycle of cycles) cycle.finish();
+    }
     flights.clear();
   }
   if (systemReduced) on(systemReduced, "change", clearCoins);
   listeners.push(clearCoins);
   function flyCoin(id, icon) {
-    if (!economyCoins || !active || reducedMotion() || doc.hidden || flights.has(icon) || islands?.overview) return;
+    if (!economyCoins || !active || reducedMotion() || doc.hidden || islands?.overview) return;
     const from = api.locate(id);
     if (!from || from.x < 0 || from.x > width || from.y < 0 || from.y > height) return;
-    const target = head.querySelector(`[data-counter-icon="${icon}"] > svg`);
+    const counter = head.querySelector(`[data-counter-icon="${icon}"]`);
+    if (!counter || flights.has(counter)) return;
+    const target = counter.querySelector("svg");
     if (!target?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
     const end = target.getBoundingClientRect(), bounds = map.getBoundingClientRect();
     if (!end.width || !bounds.width || !bounds.height) return;
@@ -4166,17 +4181,20 @@ function view(container, input, options = {}, surface = {}) {
     coin.setAttribute("class", "ccity-economy-coin");
     map.append(coin);
     const pose = (x, y, scale) => `translate(${x}px,${y}px) scale(${scale})`;
-    const flight = coin.animate([
+    const animation = coin.animate([
       { transform: pose(from.x, from.y, 0.6), opacity: 0 },
       { offset: 0.12, opacity: 0.9 },
       { transform: pose((from.x + x) / 2, (from.y + y) / 2 - 32, 1) },
       { offset: 0.88, opacity: 0.9 },
       { transform: pose(x, y, 0.8), opacity: 0 },
     ], { duration: 680, easing: "ease-in-out" });
-    flights.set(icon, flight);
-    flight.onfinish = flight.oncancel = () => {
+    const flight = { animation, previous: counter.querySelector("b").textContent, cycles: [] };
+    flights.set(counter, flight);
+    animation.onfinish = animation.oncancel = () => {
       coin.remove();
-      if (flights.get(icon) === flight) flights.delete(icon);
+      if (flights.get(counter) !== flight) return;
+      flights.delete(counter);
+      for (const cycle of flight.cycles) cycle.play();
     };
   }
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
