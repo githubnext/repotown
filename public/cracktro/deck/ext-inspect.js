@@ -175,7 +175,24 @@ window.CracktroDeck.slide({
       if (performance.now() > frameUntil && keys.every((k, i) => k === framed[i])) return;
       framed = keys;
       for (const d of dialogs) if (!d.ownerDocument.getElementById("xi-room")) d.ownerDocument.head.append(Object.assign(d.ownerDocument.createElement("style"),
-        { id: "xi-room", textContent: "dialog.ccity-details[open] > .ccity-review{margin-top:var(--xi-room,0px)}" }));
+        { id: "xi-room", textContent: "dialog.ccity-details[open] > .ccity-review{margin-top:var(--xi-room,0px);box-shadow:0 24px 0 var(--_cc-bg)}" }));
+      // Leave the advice's height blank above Review required in the inspector without it, so Related work
+      // and the Review required rows line up at the Peak; the gap closes once the advice is gone.
+      const merges = dialogs.map(d => {
+        const m = d.querySelector(".ccity-merge");
+        if (!m) return null;
+        m.dataset.xiBase ??= String(parseFloat(getComputedStyle(m).marginTop) || 0);
+        const y = m.getBoundingClientRect().top - d.getBoundingClientRect().top + d.scrollTop - (parseFloat(m.dataset.xiGap) || 0);
+        return { m, y };
+      });
+      if (merges.every(Boolean)) {
+        const target = Math.max(...merges.map(x => x.y));
+        for (const { m, y } of merges) {
+          const gap = Math.round(target - y);
+          m.dataset.xiGap = String(gap);
+          m.style.marginTop = gap ? `${+m.dataset.xiBase + gap}px` : "";
+        }
+      }
       const geo = dialogs.map(d => {
         const top = d.getBoundingClientRect().top;
         const bar = d.querySelector(".ccity-back-bar")?.getBoundingClientRect().bottom - top || 0;
