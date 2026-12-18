@@ -399,13 +399,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
-fingerprint: 1dace4e3c53d
+total: 87.9
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 3
+fingerprint: c410a5e5f12c
 rubric: 1
 ranked: 2026-12-18
-why: Overlapping bubbles and competing counters undercut the readability claim; 48 residents versus 49 people is unexplained.
-fix: Use matched camera and time small multiples and highlight one review route. Title: Grow the town from 6 to 48 residents and follow one review.
+why: The empty-to-busy map makes the pin's value clear before the merge, distinguishing this slide from play-loop's issue-to-merge walkthrough.
+fix: Label times as first seen at clock steps, avoid implying all 48 residents work on the issues, and enlarge the timing caveat.
 
 ### The world of RepoTown {#band-world}
 
