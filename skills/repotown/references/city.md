@@ -268,6 +268,16 @@ drift on screen, jerk, yaw rate, shot count, average and shortest shot length,
 the safe-area fraction and the mean distance from the frame centre. The debug
 `summary()` includes the current `zen` shot.
 
+### Read-only mode
+
+Open `?readonly` (or pass `readOnly: true` to `RepoTown.view` or
+`RepoTown.mount`) to keep the HUD and inspectors but disable every control
+that changes the town. Players can select, inspect, follow residents and run
+the clock. They can't file or edit issues, use the build menu, start sessions,
+review, merge, run workflows or dispatch crates. Crafting tables and playbook
+grids open read only. The page that holds the world can still drive it with
+`world` calls. Zen mode is always read only.
+
 ### Import a GitHub backlog for simulation
 
 In a source checkout with authenticated `gh`, import open issues and pull

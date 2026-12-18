@@ -128,7 +128,7 @@ window.CracktroDeck.slide({
     const out = h("p", { class: "s-xa-out", role: "status", "aria-live": "polite" }, "");
     function say(text, kind) { out.className = `s-xa-out ${kind || ""}`; out.textContent = text; }
     const withExt = () => t.index === 1;
-    const t = town({ title: "demo/ship-desk", variants, initial: 1, hint: "",
+    const t = town({ edit: true, title: "demo/ship-desk", variants, initial: 1, hint: "",
       onVariant: i => {
         for (const v of variants) v.config.data = clone(world);
         say(i ? `With ${MANIFESTS[current].id}: same data and seed, one manifest added.` : "Without: RepoTown's built-in actions, clicks, drafts and tables only; same data and seed.", "ok");

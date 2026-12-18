@@ -10,7 +10,7 @@ window.CracktroDeck.slide({
     .s-learn-first .s-learn-first-status { font: 600 22px/1.4 var(--mono); }
   `,
   build: ({ h, town, slide, tags }) => {
-    const t = town({ title: "Level 1 · Build a poem generator", level: "poem-generator",
+    const t = town({ edit: true, title: "Level 1 · Build a poem generator", level: "poem-generator",
       hint: "Play focuses the town. Press B to choose a tile once Mona arrives. Shift+Esc returns to the slides." });
     const steps = [
       ["Pick a spot", "Select an outlined tile or use Choose nearest tile on Mona’s goal card."],

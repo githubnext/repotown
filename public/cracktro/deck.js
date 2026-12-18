@@ -305,10 +305,12 @@
     const code = (text, attrs = {}) => h("pre", { class: "rt-code", tabindex: "0", ...attrs }, text);
 
     /** The page URL for a scenario. `config` is RepoTown's ?config= object; `level` a tutorial level id; `flags` other params.
-     * `zen` watches the town read only while RepoTown's story camera follows each issue to its merge. */
-    function url({ config, level, flags = [], theme, navigationButtons = false, zen = false } = {}) {
+     * `zen` watches the town read only while RepoTown's story camera follows each issue to its merge.
+     * Towns are read only (?readonly) unless `edit` is set: readers inspect, the slide's script drives the world. */
+    function url({ config, level, flags = [], theme, navigationButtons = false, zen = false, edit = false } = {}) {
       const q = ["practice"];
       if (zen) q.push("zen");
+      else if (!edit) q.push("readonly");
       const { id } = current();
       q.push(`counters=${slideCounters[id] ?? sectionCounters[id.split("-")[0]] ?? "issues,pulls"}`);
       if (!navigationButtons) q.push("navigationButtons=0");
@@ -340,7 +342,8 @@
 
     /**
      * A real, lazily loaded RepoTown in an iframe.
-     * opts: { title, config | level | flags, zen, variants: [{ label, config|level|flags, zen }], minimal, slideControls, hint, delay, onPlay(playing) }
+     * opts: { title, config | level | flags, zen, edit, variants: [{ label, config|level|flags, zen, edit }], minimal, slideControls, hint, delay, onPlay(playing) }
+     * Set `edit: true` only when the reader or the slide must use the town's own controls to file, edit, craft, run or assign.
      * Returns { el, enter, leave, reset, resetButton, show(i), viewer(): Promise<viewer>, run(fn), win() }.
      */
     function town(opts) {
@@ -398,7 +401,7 @@
         const v = variants[index];
         const enabled = v.districts ?? fieldGuide[current().id];
         const config = enabled && !v.config.world ? fieldConfig(v.config, enabled) : v.config;
-        return { ...v, config, flags: quiet ? [...(v.flags ?? []), "minimal"] : v.flags };
+        return { ...v, edit: v.edit ?? opts.edit, config, flags: quiet ? [...(v.flags ?? []), "minimal"] : v.flags };
       }
       const visible = () => !document.body.classList.contains("cracktro-reading");
       function focusTown() {

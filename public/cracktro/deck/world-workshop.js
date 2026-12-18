@@ -80,7 +80,7 @@ window.CracktroDeck.slide({
       ],
       view: { motion: false, sound: false },
     };
-    const t = town({ title: "demo/workshop", config, flags: ["cityTime"], minimal: true,
+    const t = town({ edit: true, title: "demo/workshop", config, flags: ["cityTime"], minimal: true,
       hint: "Clock paused. Steps open the real playbook board; Play shows the whole board, Shift+Esc returns." });
 
     // ----- Beats: one board, three things to read on it. `marks` name the board rows a beat rings. -----

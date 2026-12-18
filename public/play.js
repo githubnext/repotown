@@ -616,6 +616,8 @@ window.citySim = citySim;
         ...(window.frameElement?.hasAttribute("data-repotown-silent") && { sound: false }),
         ...(counters !== null && { counters: counters ? counters.split(",") : [] }),
         ...(navigation !== null && { navigationButtons: navigation === "1" }),
+        // ?readonly lets the player watch and inspect the town without changing it.
+        ...(params.has("readonly") && { readOnly: true }),
         onIsland(viewer) { worldSession?.flush(); showTrace(viewer); },
         savedPlanetariums: !practice && (session ? clover && "shared" : !generated && !("playlist" in options) && (active?.id || "town")),
         extensionFiles: clover && (async body => {

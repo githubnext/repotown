@@ -128,7 +128,7 @@ window.CracktroDeck.slide({
     const slotA = h("div", { class: "s-xc-slot" }), slotB = h("div", { class: "s-xc-slot" });
     const say = (text, kind) => { out.className = `s-xc-out ${kind || ""}`; out.textContent = text; };
     const text = n => (n?.textContent || "").replace(/\s+/g, " ").trim();
-    const t = town({ title: "demo/security-desk", variants, initial: 1, hint: "",
+    const t = town({ edit: true, title: "demo/security-desk", variants, initial: 1, hint: "",
       onVariant: i => {
         for (const x of TILES) installed[x.id] = true;
         syncTiles();

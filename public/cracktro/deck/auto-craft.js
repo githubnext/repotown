@@ -6,7 +6,7 @@ window.CracktroDeck.slide({
     .s-auto-craft .rt-facts dd { margin: 0; overflow-wrap: anywhere; }
   `,
   build: ({ h, town, slide, tags, facts }) => {
-    const t = town({
+    const t = town({ edit: true,
       title: "demo/issue-notes · #8 Clock skips noon",
       config: {
         data: { name: "demo/issue-notes", issues: [{ id: "clock", number: 8, title: "Clock skips noon" }] },

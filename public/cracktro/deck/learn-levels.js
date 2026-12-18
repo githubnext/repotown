@@ -12,7 +12,7 @@ window.CracktroDeck.slide({
     .s-learn-levels .rt-side .rt-note { font-size: 22px; }
   `,
   build: ({ h, town, slide, tags }) => {
-    const t = town({
+    const t = town({ edit: true,
       title: "Campaign practice",
       variants: [{ label: "Fresh menu" }, { label: "Try Level 2", level: "pages-action" }],
       hint: "Try Level 2 → Play. Wait for Mona, press B and assign. After the merge, open RepoTown at bottom right. Shift+Esc returns.",

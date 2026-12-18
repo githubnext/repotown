@@ -115,6 +115,9 @@ function view(container, input, options = {}, surface = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
   // Zen mode: a read-only town without controls, filmed by the story director.
   const zen = !!options.zen;
+  // Read only: players watch and inspect, but no control files, edits, crafts, runs or reviews anything.
+  // Scripts holding the world (an embedding slide, a test) can still drive it.
+  const readOnly = zen || !!options.readOnly;
   if (zen) options = { ...options, issues: false, editor: false, sessions: false, minimap: false, links: false, players: false, navigationButtons: false, lotAction: null };
   const locale = canonicalLocale(options.locale ?? win.navigator?.language ?? "en");
   const room = sharedRoom(options.room), inRoom = () => roomActive(room);
@@ -222,17 +225,18 @@ function view(container, input, options = {}, surface = {}) {
   // Propose opens a pull request with them. A read-only live city opens both read only: its workflows change on GitHub,
   // so the tables show the city's view of each workflow and link to the real one.
   const writing = live?.mode === "write" && !inRoom();
-  const localActions = () => !observed && !world.replicated && !inRoom() && !options.playlist;
+  const localActions = () => !readOnly && !observed && !world.replicated && !inRoom() && !options.playlist;
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
   const editing = !world.replay && options.editor !== false && typeof world.setWorkflow === "function";
-  const simulateTasks = options.sessions !== false && !observed && typeof world.startSession === "function";
+  const simulateTasks = options.sessions !== false && !observed && !readOnly && typeof world.startSession === "function";
   const liveTasks = options.sessions !== false && live?.tasks;
   const lotAction = localActions() && features.issues !== false && typeof world.fileIssue === "function" ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
   // New workflow files a live city crafts on an empty lot, by id, until Propose adds them in a pull request.
   const created = new Map();
   const tableEnv = {
-    h, world, octicon, readOnly: !!live && !drafts, entity: id => created.get(id) ?? world.model.byId.get(id), tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
+    h, world, octicon, readOnly: readOnly || !!live && !drafts, locked: readOnly,
+    ...(readOnly && { lockNote: "Read only: you can inspect this town but not change it" }), entity: id => created.get(id) ?? world.model.byId.get(id), tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
     models: options.modelsKey ? async () => {
       const res = await win.fetch("/.repotown/models", { mode: "same-origin", redirect: "error", cache: "no-store",
@@ -261,7 +265,7 @@ function view(container, input, options = {}, surface = {}) {
   const table = profile => createEditor(tableEnv, drafts ? liveProfile(profile, drafts, { run: e => runLive(e), save: e => proposeLive(e) }) : profile);
   const agentTable = editing && features.agents !== false ? table(AGENT) : null;
   const actionsTable = editing && features.runs !== false && (drafts || typeof world.setActions === "function") ? table(ACTIONS) : null;
-  const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: observed || typeof world.dispatchWork !== "function" }) : null;
+  const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: readOnly || observed || typeof world.dispatchWork !== "function" }) : null;
   const catalog = board && npcEditor ? createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
   if (catalog) ({ model, plan } = catalog.project(null));
   // The board's meeting room is a local lot like the playbook tables; its state follows the current briefing.
@@ -342,7 +346,7 @@ function view(container, input, options = {}, surface = {}) {
   // Hovering a free lot highlights it and clicking it opens the build menu. An issue opens the permit (I opens it
   // about the selection), filled in and a plot is zoned on that lot.
   // Clicking an issue's plot reopens the permit to edit it.
-  const filing = !world.replay && options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
+  const filing = !world.replay && !readOnly && options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
@@ -1944,7 +1948,7 @@ function view(container, input, options = {}, surface = {}) {
     const label = count === 1 ? "Star" : "Stars";
     const total = `${count.toLocaleString()} ${label.toLowerCase()}`;
     const action = starred ? "Unstar" : "Star";
-    starButton.disabled = live ? live.mode !== "write" || inRoom() || typeof starred !== "boolean" : !!(options.playlist || observed);
+    starButton.disabled = live ? live.mode !== "write" || inRoom() || typeof starred !== "boolean" : !!(options.playlist || observed || readOnly);
     starButton.setAttribute("aria-pressed", String(!!starred));
     starButton.setAttribute("aria-disabled", String(starButton.disabled || starring));
     starButton.title = starButton.disabled ? `${total} (read only)` : `${action} ${model.name}${live ? " on GitHub" : " in this simulation"}: ${total}`;
@@ -2616,7 +2620,7 @@ function view(container, input, options = {}, surface = {}) {
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
-    if (!observed && !zen && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
+    if (!observed && !readOnly && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
       const edit = h("button", { type: "button", class: "ccity-pb-launch", "data-control": "promptbyte.edit",
         onclick() {
           const item = model.byId.get(e.id), original = gameSource(item), repo = model.name;
@@ -2636,7 +2640,7 @@ function view(container, input, options = {}, surface = {}) {
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
-      const button = planetariums.edit && h("button", { class: "ccity-session", type: "button",
+      const button = !readOnly && planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
       details.append(h("div", { class: "ccity-memory-files" }, extension.summary,
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
@@ -2644,6 +2648,7 @@ function view(container, input, options = {}, surface = {}) {
     if (canEditPlaybooks(e)) {
       if (e.playbookId) details.append(renderPlaybook(h, catalog.entries.get(e.playbookId).manifest));
       const open = h("button", { type: "button", "data-control": "playbooks" }, octicon("book", "currentColor"),
+        readOnly ? (e.kind === "person" ? "View playbooks" : "View playbook") :
         e.kind === "person" ? "Edit playbooks" : e.playbookId ? "Edit playbook" : "New playbook");
       open.addEventListener("click", () => editPlaybooks(e.id));
       details.append(open);
@@ -2652,7 +2657,7 @@ function view(container, input, options = {}, surface = {}) {
     if (review?.merge && e.kind === "pull") content.append(review.merge);
     content.append(inspectorActions, actions);
     if (content !== details) {
-      hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable, editPlaybooks, sync, pickIcon, who },
+      hall = inspectorTabs({ ...tableEnv, prefix: tooltip.id, inspectorLabel: KIND_NAMES[e.kind], editable: !!residentTable && !readOnly, editPlaybooks, sync, pickIcon, who },
         content, e.kind === "hall", features.people !== false, simulator, files);
       details.append(hall.tabs, ...hall.panels);
     }
@@ -2673,7 +2678,7 @@ function view(container, input, options = {}, surface = {}) {
     return hall;
   }
   function canEditPlaybooks(e) {
-    return !!playbookTable && (e?.kind === "playbook" || e?.kind === "person" && residentTable.canEdit(e.id));
+    return !!playbookTable && (e?.kind === "playbook" && (!readOnly || !!e.playbookId) || e?.kind === "person" && residentTable.canEdit(e.id));
   }
   function editPlaybooks(ref) {
     if (!catalog) return false;
@@ -2991,7 +2996,7 @@ function view(container, input, options = {}, surface = {}) {
   // A live city in write mode lets the player file an issue or propose a new workflow from any empty lot; GitHub has no
   // lots, so the poll places what GitHub creates. The presenter of a cloud room starts tasks instead.
   const liveKinds = lot => [...(lot.kinds.includes("issue") ? ["issue"] : []), ...(agentTable ? ["agent"] : []), ...(actionsTable ? ["run"] : [])];
-  const kindsHere = lot => chat ? ["task"] : live ? (liveBuild ? liveKinds(lot) : []) : [
+  const kindsHere = lot => readOnly ? [] : chat ? ["task"] : live ? (liveBuild ? liveKinds(lot) : []) : [
     ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(simChat ? ["task"] : []),
   ];
   const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);

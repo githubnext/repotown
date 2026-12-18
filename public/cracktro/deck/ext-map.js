@@ -179,7 +179,7 @@ window.CracktroDeck.slide({
     }
 
     // ---------- Four steps that follow the path in the running town ----------
-    const t = town({ title: "demo/release-train", variants, hint: "demo/release-train · Click the town to play; Shift+Esc returns to the slides." });
+    const t = town({ edit: true, title: "demo/release-train", variants, hint: "demo/release-train · Click the town to play; Shift+Esc returns to the slides." });
     const wireBox = (w, id) => w.document.querySelector(`input[data-layer="demo.release-paths:${id}"]`);
     function setWires(w, on) {
       for (const id of ["path", "shipping", "candidate", "agents"]) {

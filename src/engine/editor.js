@@ -205,7 +205,7 @@ const AGENT = {
 
 /**
  * env: { h, octicon(name, color), tone(name) => css colour, world, branch() => name, onChange(entity), onOpen(entity), onDispatch(ok),
- *   onClose(), onEditWithAgent(entity), readOnly, tableHeader }. profile: the table's stations and blocks.
+ *   onClose(), onEditWithAgent(entity), readOnly, lockNote, tableHeader }. profile: the table's stations and blocks.
  *   A readOnly table shows the workflow without changing or running it: no inventory, recipes or search,
  *   locked settings and an inert result slot. A profile that edits a real file (see live-table.js) also has
  *   exporter.kept(entity), the parts of the file kept as
@@ -243,7 +243,7 @@ function createEditor(env, profile = AGENT) {
   const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Crafting stations" });
   const status = h("span", { class: "ccity-wf-status", role: "status", "aria-live": "polite" });
   const cursor = h("div", { class: "ccity-wf-cursor", "aria-hidden": "true", hidden: true });
-  const lock = readOnly ? h("p", { class: "ccity-wf-lock" }, octicon("lock", "currentColor"), h("span", {}, "Read only: the city's view of this workflow, which changes on GitHub")) : null;
+  const lock = readOnly ? h("p", { class: "ccity-wf-lock" }, octicon("lock", "currentColor"), h("span", {}, env.lockNote ?? "Read only: the city's view of this workflow, which changes on GitHub")) : null;
   const agentButton = profile.kind === "agent" && env.onEditWithAgent
     ? h("button", { type: "button", class: "ccity-wf-agent", "data-act": "edit-agent", "aria-haspopup": "dialog" }, octicon("copilot", "currentColor"), "Edit with an Agent")
     : null;

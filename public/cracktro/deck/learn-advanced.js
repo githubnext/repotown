@@ -7,7 +7,7 @@ window.CracktroDeck.slide({
     .s-learn-advanced .rt-btn:disabled { color: var(--rt-muted); cursor: default; border-color: var(--rt-line); }
   `,
   build: ({ h, town, slide, tags, button, facts }) => {
-    const t = town({
+    const t = town({ edit: true,
       title: "Level 3 · Add an Agentic Workflow",
       level: "poem-workflow",
       hint: "Play → wait for Mona → press B → Assign to Copilot. Shift+Esc returns to the slide. Reset restarts Level 3.",
