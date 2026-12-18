@@ -130,8 +130,8 @@ const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
 ```
 
 Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
-from 0 to 100, and workload 1 or 2. The only other setting accepted alongside
-`world` is [`view.renderBudget`](#repository-islands).
+from 0 to 100, and workload 1 or 2. Alongside `world`, you can set
+[`view.renderBudget`](#repository-islands) or [`view.mosaic`](#camera-mosaics).
 Each generated repository also includes one program manager per developer
 team (one team per six developers, rounded up), in addition to the requested
 developer count. PMs run [planning and placement playbooks](playbooks.md#program-managers).
@@ -267,6 +267,167 @@ and tracking flow in frame widths per second against the 1/7 limit, subject
 drift on screen, jerk, yaw rate, shot count, average and shortest shot length,
 the safe-area fraction and the mean distance from the frame centre. The debug
 `summary()` includes the current `zen` shot.
+
+### Camera mosaics
+
+Give `RepoTown.mount` or `RepoTown.view` a `mosaic` option, or encode a
+whole example below as `?config=` JSON.
+Mosaics use Zen's read-only presentation in **one town**, replacing the
+automatic story camera and repository island map. All panes share one
+simulation, clock and snapshot.
+
+#### Follow a tile or NPC
+
+Start with **subjects, not coordinates**. In the sample town, frame issue
+`#1`, follow Mona (`m`), bring Ducky (`d`) into the shot, then return to
+town hall. No camera positions, pane IDs or transitions are needed.
+
+```json
+{
+  "view": {
+    "mosaic": {
+      "scenes": [
+        { "at": 0, "target": "#1" },
+        { "at": 2, "target": "m" },
+        { "at": 5, "targets": ["m", "d"] },
+        { "at": 12, "target": "branch" }
+      ]
+    }
+  }
+}
+```
+
+Use a positioned tile ID, NPC ID or GitHub reference from the town, not a
+display name. `target` tracks one subject. `targets` accepts one or two
+IDs or references, including a tile and an NPC together. Nearby subjects
+share the frame. As they separate, a slanted divider opens and rotates
+with them, then closes when they reunite. Tracking continues while the
+edit is held with `seek`. All subjects must have positions at startup;
+if one disappears, the camera holds its last position until it returns.
+
+For more control, use `panes` **instead** of scene targets. For example,
+`{"at":0,"panes":[{"target":"m","camera":{"w":6,"pitch":35}}]}`
+frames Mona more closely. A target supplies `x` and `z`; omit them.
+The default width is 9. Two targeted panes without rectangles split
+automatically unless you specify an angle.
+
+#### Compose cameras by hand
+
+This example establishes the town, reveals two simultaneous views,
+then gives the left side more space as it pushes in.
+
+```json
+{
+  "view": {
+    "mosaic": {
+      "gutter": 6,
+      "scenes": [
+        { "at": 0, "panes": [
+          { "id": "wide", "camera": { "x": 0, "z": 0, "w": 28 } }
+        ] },
+        { "at": 4, "panes": [
+          { "id": "west", "rect": [0, 0, 0.5, 1], "camera": { "x": -3, "z": 0, "w": 10 } },
+          { "id": "east", "rect": [0.5, 0, 0.5, 1], "camera": { "x": 3, "z": 0, "w": 10 } }
+        ] },
+        { "at": 8, "transition": { "type": "fly", "duration": 3 }, "panes": [
+          { "id": "west", "rect": [0, 0, 0.7, 1], "camera": { "x": -3, "z": 1, "w": 7, "yaw": 60, "pitch": 35 } },
+          { "id": "east", "rect": [0.7, 0, 0.3, 1], "camera": { "x": 3, "z": 0, "w": 6 } }
+        ] }
+      ]
+    }
+  }
+}
+```
+
+- Use 1–256 scenes. `at` is the **start** of the incoming edit in viewer
+  seconds, not game seconds. Start at zero, then increase without overlapping
+  transitions. The last composition holds. By default, a full view splits
+  smoothly into adjoining tiles or a slanted pair and rejoins the same way.
+  Target changes and compatible multi-pane scenes also glide into place. These moves take
+  two seconds or less if the next cue arrives sooner. The cameras move
+  without fading the screen. Other changes cut. Use `"transition":{"type":"cut"}`
+  for an immediate switch; reduced motion always cuts at the cue.
+- Give 1–8 panes unique nonempty string IDs (optional for targeted panes).
+  `rect` is `[left, top, width, height]`
+  in fractions of the canvas, inside `[0, 1]`, defaulting to the full frame.
+  Later panes paint over earlier ones for picture-in-picture.
+- `mosaic.gutter` sets the space between adjacent panes in CSS pixels
+  (0–64, default 6). Each interior edge contributes half the gap. The
+  divider follows the theme and moving panes, with no outer frame. Use
+  `0` for edge-to-edge shots.
+- `x` and `z` centre a ground point (each within ±10,000; inspect
+  `viewer.layout.lots.get(id)` for a building). `w` is the horizontal span
+  in world units (1–10,000), not pixels. Smaller means closer. Angles are
+  degrees: `yaw` defaults to 45 (−360 to 360), `pitch` to 30 (5 to 90).
+- For [parallel action and continuity](https://open.library.okstate.edu/introfilmtv/part/editing/),
+  keep subjects on consistent sides of the frame. Use `fly` with the same
+  IDs in the same order to move the divider and cameras together. The rig
+  eases in and out, takes the short turn and pulls back on long moves.
+  Scale `w` with pane width to keep a subject the same size, as on the right
+  above. Prefer splitting and rejoining the live view to fading out the
+  whole screen. For unrelated shots, a [lateral wipe](https://filmglossary.ccnmtl.columbia.edu/term/wipe/)
+  (`"transition":{"type":"wipe","duration":1}`) reveals the incoming
+  composition from the left without stretching it.
+  Explicit `fly` and `wipe` edits require a positive `duration` in seconds
+  after the first scene. A `fly` between one shot and rectangular tiles
+  requires the tiles to fill the canvas without overlapping.
+
+Playback starts automatically. `viewer.mosaic.seek(5)` holds the edit at
+mid-split, `viewer.mosaic.state()` returns the sampled panes (including
+normalized `left` or `right` clip edges during wipes), and `viewer.snapshot()`
+captures the composite. `viewer.mosaic.play()` resumes from the hold. Seeking
+does not rewind or pause the town. For repeatable footage use `?cityTime`
+and advance [manual time](#debugging) in wall seconds instead.
+
+#### Slanted split screen
+
+For two moving cameras, set `split` on the scene instead of giving the
+panes `rect`s. This example starts together, follows two targets apart,
+rotates the divider as they change direction, and returns to one shot:
+
+```json
+{
+  "view": {
+    "mosaic": {
+      "gutter": 8,
+      "scenes": [
+        { "at": 0, "panes": [
+          { "id": "town", "camera": { "x": 0, "z": 0, "w": 18 } }
+        ] },
+        { "at": 1, "split": "auto", "transition": { "type": "fly", "duration": 3 }, "panes": [
+          { "id": "west", "camera": { "x": -4, "z": 0, "w": 10 } },
+          { "id": "east", "camera": { "x": 4, "z": 0, "w": 10 } }
+        ] },
+        { "at": 5, "split": "auto", "transition": { "type": "fly", "duration": 3 }, "panes": [
+          { "id": "west", "camera": { "x": 0, "z": 4, "w": 10 } },
+          { "id": "east", "camera": { "x": 0, "z": -4, "w": 10 } }
+        ] },
+        { "at": 9, "transition": { "type": "fly", "duration": 3 }, "panes": [
+          { "id": "town", "camera": { "x": 0, "z": 0, "w": 18 } }
+        ] }
+      ]
+    }
+  }
+}
+```
+
+`"auto"` uses the projected distance between the **camera centres**, which
+can follow live subjects or use authored coordinates. At up to a quarter of the shared frame width,
+both targets share one camera. From a quarter to half a frame, the cameras
+and gutter ease apart. The divider stays perpendicular to the line between
+the targets. `w` describes the full canvas width, so the scene doesn't
+stretch as the divider rotates.
+
+To time the opening or closing yourself, use `fly` between a single full-frame
+shot and a split. Both cameras start together or land together. The gutter grows
+from zero or shrinks to zero over the same duration. A return to the same
+shot retraces the opening, so the sequence can run back and forth.
+
+For a choreographed split, replace both `"auto"` values with angles such as
+`30` and `-30` (degrees clockwise from vertical, −360 to 360). At `0` the
+first camera is on the left; at `90` it's on top. `fly` takes the shorter
+turn. Keep the same two IDs in order between splits. Use a cut or `wipe`
+to switch between automatic and numeric angles or to a rectangular grid.
 
 ### Read-only mode
 
@@ -2774,7 +2935,7 @@ call `attach(world)` and then `active(true)`.
 
   - `sound` (the [sound](#sound) player, or `null`) and `setSound(on)`.
 
-  Its options are `label`, `motion: false`, `active`, `assets`,
+  Its options are `label`, `motion: false`, [`mosaic`](#camera-mosaics), `active`, `assets`,
   `renderer: "none"`, `select`, `focus`, `screen`, `inset`, `onSelect`, `links`,
   `editor: false` (hide all crafting tables), `playbooks: false` (no local
   [playbook board or tables](#npc-playbooks)), `onWorkflow(agent, spec)`,

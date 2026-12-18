@@ -12,6 +12,8 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   Use the deck's runtime, not the downloader below.
 - **Run or embed a released game:** use the [runtime guide](references/runtime.md)
   and the downloader below.
+- **Film a town:** author a [camera mosaic](references/city.md#camera-mosaics)
+  for synchronized split screens, animated reframing and scene changes.
 - **Use Clover chat commands:** see the
   [chat command reference](references/chat-command.md) for local commands and permissions.
 - **Design a level or campaign:** follow the [level design recipe](references/design.md#design-a-campaign-level).
