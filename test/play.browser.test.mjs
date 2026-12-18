@@ -115,6 +115,46 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
   }), [["false", true, null], ["true", false, "on"], ["false", true, "off"]]);
 });
 
+cityTest("The title tour loops, pauses and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
+  await navigate();
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 667, deviceScaleFactor: 1, mobile: true });
+  const result = await evaluate(async ({ town, document, performance }) => {
+    while (!document.querySelector(".landing-tour:not([hidden])")) await new Promise(resolve => setTimeout(resolve, 50));
+    const viewer = town.viewer, caption = document.querySelector(".landing-tour");
+    const button = caption.querySelector("button");
+    const original = performance.now.bind(performance);
+    let offset = 0;
+    Object.defineProperty(performance, "now", { configurable: true, value: () => original() + offset });
+    const advance = async seconds => {
+      offset += seconds * 1000;
+      await new Promise(resolve => setTimeout(resolve, 250));
+      return [caption.querySelector("[data-tour-title]").textContent, viewer.mosaic.state()[0].target];
+    };
+    const initial = [caption.querySelector("[data-tour-title]").textContent, viewer.mosaic.state()[0].target];
+    const box = caption.getBoundingClientRect();
+    const layout = box.top >= 0 && box.bottom <= document.querySelector(".landing-panel").getBoundingClientRect().top;
+    const issue = await advance(9);
+    button.click();
+    const paused = await advance(16);
+    button.click();
+    const pull = await advance(8);
+    const loop = await advance(48);
+    document.querySelector('[data-choice="levels"]').click();
+    const stopped = viewer.mosaic === null && caption.hidden;
+    delete performance.now;
+    return { initial, issue, paused, pull, loop, stopped, layout };
+  });
+  assert.deepEqual(result.initial, ["Welcome to RepoTown", "branch"]);
+  assert.equal(result.issue[0], "Start with an issue");
+  assert.match(result.issue[1], /^issue-/);
+  assert.deepEqual(result.paused, result.issue);
+  assert.equal(result.pull[0], "Build and review");
+  assert.match(result.pull[1], /^pull-/);
+  assert.deepEqual(result.loop, result.initial);
+  assert.equal(result.stopped, true);
+  assert.equal(result.layout, true);
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));

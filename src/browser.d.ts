@@ -20,6 +20,7 @@ declare global {
         soundOn?: boolean;
         sound?(on: boolean): boolean;
       }): void;
+      tour(start: () => () => void): void;
       dismiss(): void;
     };
   }

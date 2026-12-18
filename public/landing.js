@@ -25,7 +25,7 @@ if (preview.room) await import("./engine/room.js");
 (() => {
   const root = document.getElementById("landing");
   const html = document.documentElement;
-  const off = { boot() {}, ready() {}, dismiss() {} };
+  const off = { boot() {}, ready() {}, tour() {}, dismiss() {} };
   const params = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.slice(1));
   const view = params.get("canvas-view"), code = params.get("canvas-launch");
   async function launchCanvas() {
@@ -225,7 +225,7 @@ if (preview.room) await import("./engine/room.js");
   }, true);
 
   const buttons = /** @type {HTMLButtonElement[]} */ ([...root.querySelectorAll("button[data-choice]")]);
-  let info = null, pending = null;
+  let info = null, pending = null, stopTour = null;
   function choose(choice, button) {
     if (done) return;
     if (choice === "creative") {
@@ -273,6 +273,7 @@ if (preview.room) await import("./engine/room.js");
   function dismiss() {
     if (done) return;
     done = true;
+    stopTour?.();
     clearInterval(pulse);
     observer?.disconnect();
     removeEventListener("hashchange", dismiss);
@@ -312,6 +313,12 @@ if (preview.room) await import("./engine/room.js");
       const focused = buttons.includes(/** @type {HTMLButtonElement} */ (document.activeElement));
       if (pending) choose(pending, buttons.find(button => button.dataset.choice === pending));
       else if (!focused) buttons[0].focus({ preventScroll: true });
+    },
+    tour(start) {
+      if (done || !menu) return;
+      const focused = document.activeElement;
+      stopTour = start();
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
     },
     dismiss,
   };
