@@ -1950,7 +1950,8 @@ In GitHub towns, an **orchestrator** has a branching signal mast and declares
 `workflows` targets and workflows with nonempty `on.workflow_dispatch.inputs`
 are **workers** with receiving hoppers. Orchestrator takes precedence.
 Connected factories settle together where zoning, pins and existing lots allow.
-Select a factory to see arrows toward its targets; inspect it for names.
+Select a factory to see arrows toward its targets. The factory at the other
+end of each line is labelled **Dispatch target** or **Dispatcher**.
 These are configured capabilities, not observed runs. They never start work.
 Synthetic towns can set `dispatchRole: "orchestrator"` or `"worker"` on agents
 and supply directed `flows` with `label: "dispatch-workflow"` and `active: false`.

@@ -87,6 +87,7 @@ const WORK_PHASE = { preparing: "Preparing", concentrating: "Focusing on", inter
   edit: "Editing", build: "Building", test: "Running tests for", debug: "Debugging", use: "Manually testing",
   brief: "Briefing agent on", answering: "Answering Copilot about", verify: "Verifying" };
 const BADGE_RADIUS = 9;
+const DISPATCH_HEIGHT = 0.96;
 const SETTLED_SIGNS = new Set(["pull:merged", "issue:closed"]), SETTLED_SIGN_ZOOM = 60;
 const BADGE_OFFSETS = [[0.8, 0.8], [-0.8, 0.8], [0, 1.15], [1.15, 0], [-1.15, 0]];
 
@@ -1266,12 +1267,9 @@ function view(container, input, options = {}, surface = {}) {
     fx.c = c;
     markDynamic(null);
     // Show only the selected factory's dispatch links, with an arrow toward each receiver.
-    if (!islands?.overview && entityOf(selected)?.dispatchRole) for (const { from, to, label } of model.flows) {
-      if (label !== "dispatch-workflow" || (from !== selected && to !== selected)) continue;
-      const a = lotOf(from), d = lotOf(to);
-      if (a?.kind !== "agent" || d?.kind !== "agent") continue;
+    for (const { a, d } of dispatchLinks()) {
       const dx = d.x - a.x, dz = d.z - a.z, scale = 0.12 / Math.hypot(dx, dz);
-      const point = t => [a.x + dx * t, 0.96, a.z + dz * t + 0.11];
+      const point = t => [a.x + dx * t, DISPATCH_HEIGHT, a.z + dz * t + 0.11];
       const col = c(T.accent, 1, 1), tip = point(0.65), [x, y, z] = point(0.65 - scale);
       beam(dynSolid, point(0), point(1), 0.025, col, ALWAYS);
       for (const side of [-0.6, 0.6]) beam(dynSolid, [x + side * dz * scale, y, z - side * dx * scale], tip, 0.035, col, ALWAYS);
@@ -1580,6 +1578,16 @@ function view(container, input, options = {}, surface = {}) {
     }
     ctx.restore();
   }
+  function dispatchLinks() {
+    if (islands?.overview || !entityOf(selected)?.dispatchRole) return [];
+    const links = [];
+    for (const { from, to, label } of model.flows) {
+      if (label !== "dispatch-workflow" || (from !== selected && to !== selected)) continue;
+      const a = lotOf(from), d = lotOf(to);
+      if (a?.kind === "agent" && d?.kind === "agent") links.push({ from, to, a, d });
+    }
+    return links;
+  }
   function drawLabels(b, still) {
     const ctx = labels.getContext("2d");
     bars = [];
@@ -1742,6 +1750,14 @@ function view(container, input, options = {}, surface = {}) {
       tag(short(e.label, 34), top.x, top.y - 14, hex(e.id === highlightedSelection() ? T.accent : T.muted), false, SIGNS[signOf(e)]?.[0]);
     }
     const production = world.production, airport = production && airportId();
+    // Name the factory at the other end of each configured dispatch link, so the line reads as a capability, not a run.
+    for (const { from, to } of dispatchLinks()) {
+      const outgoing = from === selected, id = outgoing ? to : from, e = model.byId.get(id), lot = lotOf(id);
+      const top = project(b, lot.x + signShift(e), signHeight(e), lot.z);
+      const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
+      filter(id);
+      tag(short(`${outgoing ? "Dispatch target" : "Dispatcher"}: ${e.label}`, 44), top.x, top.y - radius - 14 - (values.has(id) ? 10 : 0), hex(T.accent), false, "workflow");
+    }
     const tagged = new Set(chat ? [...live.tasks.map(t => t.id), hovered, selected] : [hovered, selected]);
     if (airport && (camera.k >= 100 || production.incident || production.freeze)) tagged.add(airport);
     for (const id of tagged) {
