@@ -24,6 +24,7 @@ import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
 import { GUIDES, createRig, measure } from "./cinematography.js";
+import { compileMosaic } from "./mosaic.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
 import { relationLabels } from "./related.js";
@@ -114,7 +115,8 @@ let tooltipId = 0;
 function view(container, input, options = {}, surface = {}) {
   const doc = container.ownerDocument, win = doc.defaultView || root, h = elements(doc);
   // Zen mode: a read-only town without controls, filmed by the story director.
-  const zen = !!options.zen;
+  const mosaic = options.mosaic === undefined ? null : compileMosaic(options.mosaic);
+  const zen = !!options.zen || !!mosaic;
   // Read only: players watch and inspect, but no control files, edits, crafts, runs or reviews anything.
   // Scripts holding the world (an embedding slide, a test) can still drive it.
   const readOnly = zen || !!options.readOnly;
@@ -919,7 +921,9 @@ function view(container, input, options = {}, surface = {}) {
     if (still || Math.abs(zoom) > 0.015) camera.k *= Math.exp(zoom * (still ? 1 : 1 - Math.exp(-dt * (zoom < 0 ? 12 : 5))));
   }
   // ----- zen mode: the director picks a beat, the rig films it (see director.js and cinematography.js) -----
-  const director = zen ? createDirector(world) : null, rig = createRig(), footage = [];
+  const director = zen && !mosaic ? createDirector(world) : null, rig = createRig(), footage = [];
+  let mosaicStart = 0, heldTime = null;
+  const mosaicTime = now => heldTime ?? Math.max(0, now - mosaicStart);
   let take = null, filmedAt = 0, baseYaw = null, overview = null, solo = false;
   function filmStory(now) {
     const dt = filmedAt ? Math.min(0.1, now - filmedAt) : 0;
@@ -1525,13 +1529,59 @@ function view(container, input, options = {}, surface = {}) {
       if (!trip.at) { voyages.delete(id); staticDirty = true; }
     }
     if (staticDirty) { buildStatic(); if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false; }
+    const night = Math.max(updateLighting(), overcast(simTime, still));
+    if (mosaic) return drawMosaic(now, still, night);
+    drawPane(now, still, night);
+  }
+  function drawMosaic(now, still, night) {
+    const saved = { ...camera }, fullWidth = width, fullHeight = height;
+    const ctx = labels.getContext("2d"), gpu = gl && !gl.isContextLost() ? gl : null;
+    const allBars = [];
+    let total = 0;
+    ctx?.resetTransform();
+    ctx?.clearRect(0, 0, labels.width, labels.height);
+    if (gpu) {
+      gpu.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1);
+      gpu.clear(gpu.COLOR_BUFFER_BIT);
+      gpu.enable(gpu.SCISSOR_TEST);
+    }
+    try {
+      for (const { rect, camera: shot, left = 0, right = 1 } of mosaic(mosaicTime(now), still)) {
+        // Round shared edges, not widths, so adjacent panes meet even at fractional display scales.
+        const [x, y, w, h] = rect;
+        const px = Math.round(x * canvas.width), py = Math.round(y * canvas.height);
+        const end = Math.round((x + w) * canvas.width), bottom = Math.round((y + h) * canvas.height);
+        const lo = Math.max(px, Math.round(left * canvas.width)), hi = Math.min(end, Math.round(right * canvas.width));
+        if (hi <= lo || bottom <= py) continue;
+        width = (end - px) / ratio; height = (bottom - py) / ratio;
+        Object.assign(camera, { x: shot.x, z: shot.z, k: width / shot.w, yaw: shot.yaw * Math.PI / 180, pitch: shot.pitch * Math.PI / 180 });
+        gpu?.viewport(px, canvas.height - bottom, end - px, bottom - py);
+        gpu?.scissor(lo, canvas.height - bottom, hi - lo, bottom - py);
+        ctx?.save();
+        try {
+          ctx?.beginPath(); ctx?.rect(lo, py, hi - lo, bottom - py); ctx?.clip();
+          drawPane(now, still, night, px, py);
+          total += triangles;
+          for (const bar of bars) {
+            const bx = px + bar.x * ratio, by = py + bar.y * ratio;
+            if (bx >= lo && bx < hi && by >= py && by < bottom) allBars.push({ ...bar, x: bx / ratio, y: by / ratio });
+          }
+        } finally { ctx?.restore(); }
+      }
+    } finally {
+      if (gpu) gpu.disable(gpu.SCISSOR_TEST);
+      width = fullWidth; height = fullHeight; Object.assign(camera, saved);
+      bars = allBars; triangles = total;
+    }
+  }
+  function drawPane(now, still, night, px = 0, py = 0) {
+    // Billboards and resident spacing depend on this pane's camera.
     const glow = buildDynamic(simTime, still);
     if (director && !islands?.overview && width > 1 && height > 1) filmStory(now);
-    else if (following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
-    const night = Math.max(updateLighting(), overcast(simTime, still));
+    else if (!mosaic && following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
     const b = basis();
     if (gl && !gl.isContextLost()) {
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      if (!mosaic) gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
       const background = islands ? baseColor(seaColor(theme)).slice(0, 3).map(channel => channel * waterLight) : theme.bg;
       const sky = strength ? mix(background, Array(3).fill(dot(background, [0.2126, 0.7152, 0.0722])), strength) : background;
@@ -1562,7 +1612,7 @@ function view(container, input, options = {}, surface = {}) {
       gl.depthMask(true);
       triangles = (staticSolid.count + staticAlpha.count + dynSolid.count + dynAlpha.count + spriteCount) / 3;
     }
-    drawLabels(b, still);
+    drawLabels(b, still, px, py);
     islands?.draw((x, z) => project(b, x, 0, z), width, height, camera.k);
     minimap?.draw();
   }
@@ -1611,7 +1661,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     return links;
   }
-  function drawLabels(b, still) {
+  function drawLabels(b, still, px, py) {
     const ctx = labels.getContext("2d");
     bars = [];
     if (!ctx) return;
@@ -1622,7 +1672,7 @@ function view(container, input, options = {}, surface = {}) {
     };
     ctx.filter = "none";
     filter(null);
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
+    ctx.setTransform(ratio, 0, 0, ratio, px, py); ctx.clearRect(0, 0, width, height);
     if (islands) {
       const tile = islandPointer && islandAt(islandPointer);
       canvas.classList.toggle("ccity-island-hit", !!tile);
@@ -3927,6 +3977,17 @@ function view(container, input, options = {}, surface = {}) {
     get world() { return world; },
     // Manual clocks draw on demand, so an operator's sky needs its own repaint.
     setWeather(weather) { world.setWeather(weather); schedule(); return true; },
+    mosaic: mosaic && {
+      state: () => structuredClone(mosaic(mosaicTime(clock()), reducedMotion())),
+      seek(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) fail("mosaic.seek: expected nonnegative seconds");
+        heldTime = seconds; schedule();
+      },
+      play() {
+        if (heldTime !== null) mosaicStart = clock() - heldTime;
+        heldTime = null; schedule();
+      },
+    },
     /** Zen mode's story director and camera: the current shot and stories, and cinematography metrics of the footage. */
     director: director && {
       state: () => ({ shot: take, stories: director.stories() }),

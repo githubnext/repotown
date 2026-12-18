@@ -27,7 +27,7 @@ function mount(container, options = {}) {
     viewer = view(el, client ? null : data, { ...options, live: client, world: client ? undefined : options.world,
       label: options.title ?? options.label, lots: lots ?? options.lots, playbookState }, surface);
     const maxRepos = viewer.world.game?.maxRepos ?? (options.islands ? Infinity : 1);
-    const allowIslands = viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
+    const allowIslands = !options.mosaic && viewer.world.plan.features?.islands !== false && (options.islands ?? !sharedRoom(options.room));
     if (allowIslands && maxRepos > 1 && !options.world && !options.playlist && (!client || picker)) {
       islands = createIslands(h, viewer, (slot, state, live, neighborOptions = null) => {
         const neighbor = view(el, state, {

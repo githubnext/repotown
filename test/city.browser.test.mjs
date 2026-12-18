@@ -5,6 +5,45 @@ import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest, pageEvaluator } from "./city-browser.mjs";
 import { MOTION_TRAIL, MOTION_TRAIL_SPEED, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 
+cityTest("mosaic wipes reveal the new camera without rescaling either half or advancing the town", async ({ navigate, evaluate, send }) => {
+  const mosaic = { scenes: [
+    { at: 0, panes: [{ id: "wide", camera: { x: 0, z: 0, w: 28 } }] },
+    { at: 2, transition: { type: "wipe", duration: 2 }, panes: [
+      { id: "a", rect: [0, 0, 0.5, 1], camera: { x: -3, z: 0, w: 10 } },
+      { id: "b", rect: [0.5, 0, 0.5, 1], camera: { x: 3, z: 0, w: 10, yaw: 90 } },
+    ] },
+  ] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ view: { mosaic } }))}`);
+  assert.equal(await evaluate(({ town }) => {
+    const v = town.viewer;
+    v.mosaic.seek(3);
+    return v.mosaic.state().length;
+  }), 2);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const result = await evaluate(async ({ town, document, RepoTown }) => {
+    const v = town.viewer;
+    v.mosaic.seek(0);
+    v.mosaic.play();
+    RepoTown.advanceTime(v.debugId, { wall: 3 });
+    const frame = v.world.frame, boundary = v.mosaic.state()[0].left;
+    const sample = async time => {
+      v.mosaic.seek(time);
+      const image = new Image();
+      image.src = v.snapshot(); await image.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.canvas.width = image.width / 2; ctx.canvas.height = image.height;
+      return [0, 1].map(i => {
+        ctx.drawImage(image, -i * ctx.canvas.width, 0);
+        return ctx.canvas.toDataURL();
+      });
+    };
+    const before = await sample(0), during = await sample(3), after = await sample(4);
+    return [v.stats().renderer, boundary, v.world.frame === frame, before[0] !== after[0], before[1] !== after[1],
+      after[0] !== after[1], during[0] === after[0], during[1] === before[1]];
+  });
+  assert.deepEqual(result, ["webgl", 0.5, true, true, true, true, true, true]);
+});
+
 test("cityTest and browser evaluation reject script strings before contacting Chrome", async () => {
   // @ts-expect-error Verify the runtime guard for untyped callers.
   assert.throws(() => cityTest("invalid", "document.title"), TypeError);

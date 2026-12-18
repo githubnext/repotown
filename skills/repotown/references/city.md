@@ -130,8 +130,8 @@ const search = "?" + new URLSearchParams({ config: JSON.stringify({ world }) });
 ```
 
 Use integers: an unsigned 32-bit seed, positive safe integer size, percentages
-from 0 to 100, and workload 1 or 2. The only other setting accepted alongside
-`world` is [`view.renderBudget`](#repository-islands).
+from 0 to 100, and workload 1 or 2. Alongside `world`, you can set
+[`view.renderBudget`](#repository-islands) or [`view.mosaic`](#camera-mosaics).
 Each generated repository also includes one program manager per developer
 team (one team per six developers, rounded up), in addition to the requested
 developer count. PMs run [planning and placement playbooks](playbooks.md#program-managers).
@@ -267,6 +267,64 @@ and tracking flow in frame widths per second against the 1/7 limit, subject
 drift on screen, jerk, yaw rate, shot count, average and shortest shot length,
 the safe-area fraction and the mean distance from the frame centre. The debug
 `summary()` includes the current `zen` shot.
+
+### Camera mosaics
+
+Give `RepoTown.mount` or `RepoTown.view` a `mosaic` option, or encode this
+whole example as `?config=` JSON. It establishes the town, reveals two
+simultaneous views, then gives the left side more space as it pushes in.
+Mosaics use Zen's read-only presentation in **one town**, replacing the
+automatic story camera and repository island map. All panes share one
+simulation, clock and snapshot.
+
+```json
+{
+  "view": {
+    "mosaic": {
+      "scenes": [
+        { "at": 0, "panes": [
+          { "id": "wide", "camera": { "x": 0, "z": 0, "w": 28 } }
+        ] },
+        { "at": 4, "transition": { "type": "wipe", "duration": 1 }, "panes": [
+          { "id": "west", "rect": [0, 0, 0.5, 1], "camera": { "x": -3, "z": 0, "w": 10 } },
+          { "id": "east", "rect": [0.5, 0, 0.5, 1], "camera": { "x": 3, "z": 0, "w": 10 } }
+        ] },
+        { "at": 8, "transition": { "type": "fly", "duration": 3 }, "panes": [
+          { "id": "west", "rect": [0, 0, 0.7, 1], "camera": { "x": -3, "z": 1, "w": 7, "yaw": 60, "pitch": 35 } },
+          { "id": "east", "rect": [0.7, 0, 0.3, 1], "camera": { "x": 3, "z": 0, "w": 6 } }
+        ] }
+      ]
+    }
+  }
+}
+```
+
+- Use 1–256 scenes. `at` is the **start** of the incoming edit in viewer
+  seconds, not game seconds. Start at zero, then increase without overlapping
+  transitions. The last composition holds. Omit `transition` for a cut;
+  reduced motion cuts at the same timestamps.
+- Give 1–8 panes unique nonempty string IDs. `rect` is `[left, top, width, height]`
+  in fractions of the canvas, inside `[0, 1]`, defaulting to the full frame.
+  Later panes paint over earlier ones for picture-in-picture.
+- `x` and `z` centre a ground point (each within ±10,000; inspect
+  `viewer.layout.lots.get(id)` for a building). `w` is the horizontal span
+  in world units (1–10,000), not pixels. Smaller means closer. Angles are
+  degrees: `yaw` defaults to 45 (−360 to 360), `pitch` to 30 (5 to 90).
+- For [parallel action and continuity](https://open.library.okstate.edu/introfilmtv/part/editing/),
+  keep subjects on consistent sides of the frame. Use `fly` with the same
+  IDs in the same order to move the divider and cameras together. The rig
+  eases in and out, takes the short turn and pulls back on long moves.
+  Scale `w` with pane width to keep a subject the same size, as on the right
+  above. For a change of place or pane count, a [lateral wipe](https://filmglossary.ccnmtl.columbia.edu/term/wipe/)
+  reveals the incoming composition from the left without stretching it.
+  Both edits require a positive `duration` in seconds after the first scene.
+
+Playback starts automatically. `viewer.mosaic.seek(4.5)` holds the edit at
+mid-wipe, `viewer.mosaic.state()` returns the sampled panes (including
+normalized `left` or `right` clip edges during wipes), and `viewer.snapshot()`
+captures the composite. `viewer.mosaic.play()` resumes from the hold. Seeking
+does not rewind or pause the town. For repeatable footage use `?cityTime`
+and advance [manual time](#debugging) in wall seconds instead.
 
 ### Read-only mode
 
@@ -2773,7 +2831,7 @@ call `attach(world)` and then `active(true)`.
 
   - `sound` (the [sound](#sound) player, or `null`) and `setSound(on)`.
 
-  Its options are `label`, `motion: false`, `active`, `assets`,
+  Its options are `label`, `motion: false`, [`mosaic`](#camera-mosaics), `active`, `assets`,
   `renderer: "none"`, `select`, `focus`, `screen`, `inset`, `onSelect`, `links`,
   `editor: false` (hide all crafting tables), `playbooks: false` (no local
   [playbook board or tables](#npc-playbooks)), `onWorkflow(agent, spec)`,

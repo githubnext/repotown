@@ -4,6 +4,38 @@ import C from "../public/engine/city.js";
 import { enableStarters, randomWorld } from "../public/random-world.js";
 import { GUIDES, createRig, flight, measure, minimumJerk } from "../src/engine/cinematography.js";
 import { SHOT, createDirector } from "../src/engine/director.js";
+import { compileMosaic } from "../src/engine/mosaic.js";
+
+test("mosaic flights preserve screen direction, ease the split and seek without history", () => {
+  const split = (edge, x, yaw) => [
+    { id: "a", rect: [0, 0, edge, 1], camera: { x, z: 0, w: 8, yaw } },
+    { id: "b", rect: [edge, 0, 1 - edge, 1], camera: { x: 10, z: 0, w: 4 } },
+  ];
+  const sample = compileMosaic({ scenes: [
+    { at: 0, panes: split(0.25, 0, 350) },
+    { at: 2, panes: split(0.75, 30, 10), transition: { type: "fly", duration: 2 } },
+  ] });
+  const [a, b] = sample(3);
+  assert.equal(a.rect[2], 0.5);
+  assert.equal(b.rect[0], a.rect[2]);
+  assert.equal(a.camera.yaw, 360);
+  assert.ok(Math.abs(a.camera.x - 15) < 1e-6 && a.camera.w > 8);
+  assert.deepEqual(sample(2, true), sample(4));
+  assert.deepEqual(sample(1), sample(0));
+  assert.deepEqual(sample(3), [a, b]);
+});
+
+test("mosaic rejects ambiguous timelines, unsafe cameras and invalid layouts before rendering", () => {
+  const p = { id: "a", camera: { x: 0, z: 0, w: 10 } };
+  const first = { at: 0, panes: [p] };
+  const next = { at: 1, panes: [p], transition: { type: "fly", duration: 2 } };
+  for (const scenes of [
+    [], [next], [first, next, { ...first, at: 2 }], [first, { ...next, panes: [{ ...p, id: "b" }] }],
+    [{ ...first, panes: [p, p] }], [{ ...first, panes: Array(9).fill(p) }],
+    [{ ...first, panes: [{ ...p, rect: [0.5, 0, 1, 1] }] }],
+    ...[NaN, 0, Infinity].map(w => [{ ...first, panes: [{ ...p, camera: { ...p.camera, w } }] }]),
+  ]) assert.throws(() => compileMosaic({ scenes }), /mosaic/);
+});
 
 const FPS = 60;
 // Runs the rig against goal(t) and samples it the way the view does, with the goal as the subject.

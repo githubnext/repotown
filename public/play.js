@@ -177,7 +177,7 @@ window.citySim = citySim;
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     if (Object.hasOwn(config, "world")) checkRecipeSize(configText);
     // ?zen watches a town read only while the camera follows its stories; ?zen=7 picks the random town's seed.
-    const zen = params.has("zen");
+    const zen = params.has("zen") || config.view?.mosaic !== undefined;
     const repoNumber = Number(params.get("repo") ?? 1);
     const generated = Object.hasOwn(config, "world") ? randomWorld(config.world, repoNumber) :
       zen && !configured ? randomWorld({ seed: Number(params.get("zen")) || 1, repos: 1, size: 8, affinity: 50, experience: 50, workload: 2 }, 1) : null;
@@ -208,7 +208,7 @@ window.citySim = citySim;
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
     for (const [key, value] of Object.entries(initialView)) {
-      if (key === "renderBudget") continue;
+      if (key === "renderBudget" || key === "mosaic") continue;
       if (generated) throw new Error(`Unknown world view option: ${key}`);
       if (key === "minimap" || key === "counters" || key === "navigationButtons") continue;
       if (key === "motion" || key === "sound" || key === "editor") {
