@@ -28,6 +28,10 @@ window.CracktroDeck.slide({
       border: 3px solid var(--rt-accent, var(--rt-green)); border-radius: 14px; background: var(--rt-panel-2); color: var(--rt-fg); }
     .s-play-modes .s-pm-stamp b { font: 800 30px/1.1 var(--sans); }
     .s-play-modes .s-pm-stamp span { color: var(--rt-accent, var(--rt-green)); font: 700 22px/1.2 var(--sans); }
+    .s-play-modes .s-pm-cue { position: absolute; left: 3.6%; top: 88.2%; width: 32.4%; height: 6.8%; border: 3px solid var(--rt-accent, var(--rt-green)); border-radius: 8px; }
+    .s-play-modes .s-pm-cue[hidden], .s-play-modes .s-pm-cue-label[hidden] { display: none; }
+    .s-play-modes .s-pm-cue-label { position: absolute; left: 3.6%; bottom: 13.4%; padding: 6px 12px; border-radius: 8px; background: var(--rt-panel-2);
+      border: 2px solid var(--rt-accent, var(--rt-green)); color: var(--rt-fg); font: 700 24px/1.2 var(--sans); white-space: nowrap; }
     .s-play-modes .s-pm-third { grid-row: 2; align-self: center; justify-self: start; display: grid; gap: 4px; padding: 12px 18px; border-radius: 10px; background: var(--rt-panel); border-left: 6px solid var(--rt-muted); }
     .s-play-modes .s-pm-third[hidden] { display: none; }
     .s-play-modes .s-pm-third small { color: var(--rt-muted); font: 600 18px/1.25 var(--sans); }
@@ -52,6 +56,12 @@ window.CracktroDeck.slide({
     .s-play-modes .s-pm-gate { justify-self: start; padding: 3px 10px; border: 2px solid var(--rt-fg); border-radius: 8px; color: var(--rt-fg); font: 800 20px/1.2 var(--sans); white-space: nowrap; transform: rotate(-2deg); transition: color .35s ease, border-color .35s ease, box-shadow .35s ease; }
     .s-play-modes .s-pm-peak .s-pm-gate { border-color: var(--rt-accent, var(--rt-green)); color: var(--rt-accent, var(--rt-green)); box-shadow: 0 0 0 3px var(--rt-accent, var(--rt-green)); }
     .s-play-modes .s-pm-past .s-pm-stamp { border-color: var(--rt-line); }
+    .s-play-modes .s-pm-past .s-pm-cue, .s-play-modes .s-pm-past .s-pm-cue-label { border-color: var(--rt-muted); }
+    .s-play-modes .s-pm-release .s-pm-cue, .s-play-modes .s-pm-release .s-pm-cue-label, .s-play-modes .s-pm-release .s-pm-stamp { border-color: var(--rt-accent, var(--rt-green)); }
+    .s-play-modes .s-pm-release .s-pm-stamp span { color: var(--rt-accent, var(--rt-green)); }
+    .s-play-modes .s-pm-past.s-pm-release .s-pm-cell[data-on]:not([data-now]) > * { opacity: .8; }
+    .s-play-modes .s-pm-past .s-pm-cell[data-on]:not([data-now]) { border-color: var(--rt-line); background: transparent; }
+    .s-play-modes .s-pm-past .s-pm-cell[data-on]:not([data-now]) > * { opacity: .55; }
     .s-play-modes .s-pm-past .s-pm-pin { color: var(--rt-muted); }
     .s-play-modes .s-pm-past .s-pm-starts .rt-btn[aria-pressed="true"] { background: var(--rt-panel-2); border-color: var(--rt-fg); color: var(--rt-fg); }
     .s-play-modes .s-pm-past .s-pm-stamp span { color: var(--rt-muted); }
@@ -106,12 +116,15 @@ window.CracktroDeck.slide({
     const zenImg = h("img", { src: new URL("assets/play-modes-zen.webp", document.baseURI).href, alt: "", width: "1092", height: "810", decoding: "async" });
     const stampTop = h("b", {}), thirdSmall = h("small", {}), thirdLine = h("b", {});
     const third = h("div", { class: "s-pm-third" }, thirdSmall, thirdLine);
-    const recorded = h("div", { class: "s-pm-rec", role: "img" }, zenImg, recSrc, third,
+    // Slide-owned cue over the frame's own lower third, which is too small to read from the room.
+    const cue = h("div", { class: "s-pm-cue" });
+    const cueLabel = h("div", { class: "s-pm-cue-label" }, "↓ Team 1 triages issue #5 · watch only");
+    const recorded = h("div", { class: "s-pm-rec", role: "img" }, zenImg, cue, cueLabel, recSrc, third,
       h("div", { class: "s-pm-stamp" }, stampTop, h("span", {}, "No GitHub repository changes")));
     function paintRecorded() {
       const v = VARIANTS[t.index];
       const zen = t.index === 0;
-      zenImg.hidden = !zen;
+      zenImg.hidden = cue.hidden = cueLabel.hidden = !zen;
       third.hidden = zen;
       recSrc.textContent = zen ? "Recorded Zen frame · synthetic-1/sunny-grove-1" : `Text-only snapshot · ${v.label} start`;
       stampTop.textContent = zen ? "◉ Watch only" : "▶ Playable";
@@ -133,12 +146,12 @@ window.CracktroDeck.slide({
     const CELLS = {
       deck: cell(h("span", { class: "s-pm-pin" }, "▶ This deck"),
         h("div", { class: "s-pm-starts", role: "group", "aria-label": "Simulated starts" }, ...startBtns)),
-      picker: cell(mode("?picker", "reads a public repo")),
+      picker: cell(mode("?picker", "public repo")),
       noWrite: cell(h("span", { class: "s-pm-none" }, "— not from a static page")),
-      shared: cell(mode("--multiplayer", "shared simulated city"), mode("--room", "phones join"), mode("--hosted", "separate signed-in simulation")),
-      read: cell(mode("--city-read", "follows your repo")),
-      write: cell(mode("--city-write", "issues, merges, runs"), h("span", { class: "s-pm-gate" }, "“It's for real!”"),
-        h("small", { class: "s-pm-sep" }, "Separate path:"), h("div", {}, h("code", {}, "--room"), h("br"), h("code", {}, "--city-tasks"), h("br"), "presenter's cloud tasks, draft PRs")),
+      shared: cell(mode("--multiplayer", "shared city"), mode("--room", "phones join"), mode("--hosted", "separate sign-in")),
+      read: cell(mode("--city-read", "your repo")),
+      write: cell(mode("--city-write", "first ordinary write per tab:"), h("span", { class: "s-pm-gate" }, "“It's for real!”"),
+        h("small", { class: "s-pm-sep" }, "Separate path:"), h("div", {}, h("code", {}, "--room"), h("br"), h("code", {}, "--city-tasks"), h("br"), "presenter starts a task, then Create draft PR")),
     };
     const grid = h("div", { class: "s-pm-grid", role: "table", "aria-label": "Where you play, and what happens to GitHub repositories" },
       h("span", {}), h("span", { class: "s-pm-axis" }, "GitHub repositories →"),
@@ -146,12 +159,14 @@ window.CracktroDeck.slide({
       h("span", { class: "s-pm-row", role: "rowheader" }, "In your browser"), CELLS.deck, CELLS.picker, CELLS.noWrite,
       h("span", { class: "s-pm-row", role: "rowheader" }, "With a server you run"), CELLS.shared, CELLS.read, CELLS.write);
 
-    const REVEAL = [["deck"], ["shared"], ["picker", "read", "noWrite"], ["write"]];
-    const NOW = [["deck"], ["shared"], ["picker", "read"], ["write"]];
+    const REVEAL = [["deck"], ["shared"], ["picker", "read", "noWrite"], ["write"], []];
+    const NOW = [["deck"], ["shared"], ["picker", "read"], ["write"], []];
+    const PEAK = 3, RELEASE = 4;
     const DESCRIBE = [
       "Server simulations stay unchanged: --multiplayer shares a simulated city (synthetic by default), --room lets phones join the presenter city and --hosted is a separate signed-in simulation.",
       "Read column: the repository picker reads a public repository anonymously; --city-read follows your repository through the server's gh. A static page cannot write.",
-      "Written column: --city-write makes ordinary writes, and the first in each tab asks “It's for real!”. Separately, --room --city-tasks lets only the presenter start Copilot cloud tasks that open draft PRs.",
+      "Written column: --city-write makes ordinary writes, and the first in each tab asks “It's for real!”. Separately, with --room --city-tasks only the presenter can start a Copilot cloud task, then choose Create draft PR once its branch is ready.",
+      "Release: back to the town. Press Play on Zen and watch Team 1 triage issue #5; nothing you do here changes GitHub.",
     ];
 
     // ----- Live state -----
@@ -191,9 +206,10 @@ window.CracktroDeck.slide({
     }).observe(t.el, { childList: true, subtree: true });
 
     const stage = h("div", { class: "s-pm-stage" }, left, h("div", { class: "s-pm-right" }, grid));
-    const steps = stepper(3, { el: stage, describe: DESCRIBE, onStep: i => {
+    const steps = stepper(RELEASE, { el: stage, describe: DESCRIBE, onStep: i => {
       const shown = REVEAL.slice(0, i + 1).flat();
-      stage.classList.toggle("s-pm-peak", i === REVEAL.length - 1);
+      stage.classList.toggle("s-pm-peak", i === PEAK);
+      stage.classList.toggle("s-pm-release", i === RELEASE);
       stage.classList.toggle("s-pm-past", i > 0);
       for (const [key, el] of Object.entries(CELLS)) {
         el.toggleAttribute("data-on", shown.includes(key));
@@ -244,7 +260,7 @@ window.CracktroDeck.slide({
               ["--city-read (local server)", "One", "Read: follows the repository through the server's gh", "Server's gh account"],
               ["--city-write (local server)", "One", "Written: star, file and edit issues, run workflows, merge PRs, propose workflow edits; the first ordinary write in each tab asks “It's for real!”", "Server's gh account"],
               ["--multiplayer (server)", "Shared, default cap 16 browsers", "Unchanged: one simulated city on the server; a small synthetic town by default, or repository data JSON from --multiplayer-data", "Join link"],
-              ["--room (server)", "Presenter plus phones, default cap 500", "Unchanged for phones. Separate write path: with --city-tasks only the presenter may start Copilot cloud tasks that open draft PRs", "Join code; presenter's gh for cloud tasks"],
+              ["--room (server)", "Presenter plus phones, default cap 500", "Unchanged for phones. Separate write path: with --city-tasks only the presenter may start a Copilot cloud task (no PR yet), then choose Create draft PR once its branch is ready", "Join code; presenter's gh for cloud tasks"],
               ["--hosted (server)", "Allowlisted users; not shared play (no multiplayer or rooms)", "Unchanged: a separate signed-in simulation with no live writes or presenter controls", "GitHub App OAuth and allowlist"],
             ] },
           ],
