@@ -89,6 +89,7 @@
     { "id": "nav.release", "point": "navigation.groups", "view": { "kind": "release", "order": 70 } },
     { "id": "nav.agent", "point": "navigation.groups", "view": { "kind": "agent", "order": 80 } },
     { "id": "nav.memory", "point": "navigation.groups", "view": { "kind": "memory", "heading": "Repo memory", "order": 90 } },
+    { "id": "nav.bank", "point": "navigation.groups", "view": { "kind": "bank", "heading": "Secrets and variables", "order": 92 } },
     { "id": "nav.planetarium", "point": "navigation.groups", "view": { "kind": "planetarium", "heading": "Planetariums", "order": 95 } },
     { "id": "nav.queue", "point": "navigation.groups", "view": { "kind": "queue", "heading": "Work queues", "order": 100 } },
     { "id": "nav.dependency", "point": "navigation.groups", "view": { "kind": "dependency", "heading": "Dependencies", "order": 110 } },
@@ -364,6 +365,10 @@
     { "id": "legend.memories", "point": "legend.items", "item": {
       "visible": { "field": "memoriesEnabled" }, "markers": [{ "icon": "database", "tone": "info" }],
       "value": "Data center: repo memory stored on a workflow's memory branch"
+    }},
+    { "id": "legend.secrets", "point": "legend.items", "item": {
+      "visible": { "field": "secretsEnabled" }, "markers": [{ "icon": "lock", "tone": "info" }],
+      "value": "Bank vault: Actions secrets and variables (a blue deposit box per secret, a green one per variable)"
     }},
     { "id": "legend.queues", "point": "legend.items", "item": {
       "visible": { "field": "queuesEnabled" }, "markers": [{ "icon": "stack", "tone": "warn" }],

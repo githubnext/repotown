@@ -56,6 +56,8 @@ function fakeGh(raw = fixture()) {
       if (!raw.codeScanning) throw new Error("HTTP 403: Resource not accessible by integration");
       return JSON.stringify(raw.codeScanning);
     }
+    if (a === "api" && b.startsWith(`repos/${REPO}/actions/secrets?`) && raw.secrets) return JSON.stringify(raw.secrets);
+    if (a === "api" && b.startsWith(`repos/${REPO}/actions/variables?`) && raw.variables) return JSON.stringify(raw.variables);
     if (a === "api" && /\/contents\//.test(b)) {
       const path = b.split("/contents/")[1].split("?")[0];
       return JSON.stringify(path in raw.files ? { type: "file", sha: BLOB, content: Buffer.from(raw.files[path]).toString("base64") } : {});
@@ -194,6 +196,20 @@ test("personal notifications stay outside the town, respect rooms and survive a 
   assert.deepEqual(city.state().notifications, { ...first.notifications, unavailable: true });
   assert.equal(city.state().error, "");
   assert.equal(city.state().version, first.version);
+});
+
+test("live Actions secrets and variables fill the bank by name, and towns without admin access show none", async () => {
+  const gh = fakeGh({ ...fixture(),
+    secrets: { total_count: 2, secrets: [{ name: "NPM_TOKEN", updated_at: "2026-01-02T00:00:00Z" }, { name: "bad name" }] },
+    variables: { total_count: 1, variables: [{ name: "REGION", value: "eu-west", updated_at: "2026-01-03T00:00:00Z" }] } });
+  const city = createRealCity({ repo: REPO, run: gh.run });
+  await city.poll();
+  assert.deepEqual([city.state().data.secrets, city.state().data.variables], [
+    [{ name: "NPM_TOKEN", updatedAt: "2026-01-02T00:00:00Z" }], [{ name: "REGION", value: "eu-west", updatedAt: "2026-01-03T00:00:00Z" }]]);
+  assert.equal(C.createWorld(city.state().data, { seed: 1 }).model.byId.get("actions:secrets").secrets.length, 1);
+  const denied = createRealCity({ repo: REPO, run: fakeGh().run });
+  await denied.poll();
+  assert.deepEqual([denied.state().data.secrets, denied.state().data.variables], [undefined, undefined]);
 });
 
 test("live code scanning alerts become hazard plots, and towns without access show none", async () => {

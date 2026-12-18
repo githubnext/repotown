@@ -172,6 +172,17 @@ function threatAlarm({ T, solid: g, alpha: a, c, sprite, time, still }, x, z, sc
 const MEMORY = { tank: { x: 0.15, z: -0.3, r: 0.085, y0: 0.06, y1: 0.5 }, archive: { x0: -0.14, x1: 0.03, z0: 0.32, z1: 0.41, base: 0.09, step: 0.045, rail: 0.08 } };
 const hasTool = (wf, tool) => wf.tools.includes(tool);
 const memoryLevel = e => Math.max(0, Math.min(MAX_MEMORY, e.memory || 0)) / MAX_MEMORY;
+// The bank vault's walls (half width and depth), base and roof heights, and its deposit boxes per wall.
+const BANK_VAULT = { w: 0.32, d: 0.28, y0: 0.04, y1: 0.42, boxes: 8 };
+// A flat disc or annulus (r0 > 0) facing +z at depth z, centred on (x, y); center orients its normal.
+function disc(g, x, y, z, r0, r1, col, born, center, n = 20) {
+  const at = (r, i) => [x + Math.cos(i / n * 2 * Math.PI) * r, y + Math.sin(i / n * 2 * Math.PI) * r, z];
+  for (let i = 0; i < n; i++) {
+    if (r0 > 0) quad(g, at(r0, i), at(r1, i), at(r1, i + 1), at(r0, i + 1), col, born, center);
+    else tri(g, [x, y, z], at(r1, i), at(r1, i + 1), col, born, center);
+  }
+}
+
 function memory(ctx, e, lot, wf, wall, t0) {
   const { T, solid: g, lines, c } = ctx, x = lot.x, z = lot.z, shell = c(mix(T.roof, T.fg, 0.12)), fluid = c(mix(T.info, wall, 0.15), 1, 0.55);
   if (hasTool(wf, "cache-memory")) {
@@ -547,6 +558,38 @@ const STRUCTURES = {
       box(g, rx - 0.022, y - 0.018, rz - 0.022, rx + 0.022, y + 0.018, rz + 0.022, c(T.info, 1, 0.6), t0);
     }
     edges(lines, x + d.x0, d.y0, z + d.z0, x + d.x1, d.y1, z + d.z1, c(mix(T.line, T.bg, 0.3)), t0);
+  },
+  // The Actions secrets and variables bank: a low concrete bunker with a round vault door. A deposit box lights per
+  // secret on the east wall and a ledger lamp per variable on the west wall; values never leave the vault.
+  bank({ T, solid: g, lines, c }, e, { x, z }, t0) {
+    const b = BANK_VAULT, concrete = mix(T.building, T.road, 0.45), steel = mix(T.fg, T.bg, 0.5), dark = c(mix(T.bg, T.fg, 0.12));
+    box(g, x - 0.44, 0, z - 0.4, x + 0.44, b.y0, z + 0.4, c(mix(T.road, T.fg, 0.08)), t0);
+    // A sloped earth berm against the back wall, then the walls and a thick roof slab.
+    const back = z - b.d;
+    quad(g, [x - b.w, b.y1 - 0.06, back], [x + b.w, b.y1 - 0.06, back], [x + b.w, b.y0, back - 0.1], [x - b.w, b.y0, back - 0.1], c(mix(T.park, T.road, 0.35)), t0, [x, b.y0, z]);
+    box(g, x - b.w, b.y0, z - b.d, x + b.w, b.y1, z + b.d, c(concrete), t0, c(T.roof));
+    box(g, x - b.w - 0.03, b.y1, z - b.d - 0.03, x + b.w + 0.03, b.y1 + 0.06, z + b.d + 0.03, c(mix(concrete, T.fg, 0.08)), t0, c(T.roof));
+    // The vault door: a recessed portal, a steel rim, the door and its locking wheel.
+    const front = z + b.d, cy = b.y0 + 0.15, at = [x, cy, front - 1];
+    box(g, x - 0.19, b.y0, front, x + 0.19, b.y1 - 0.02, front + 0.03, c(mix(concrete, T.bg, 0.25)), t0);
+    disc(g, x, cy, front + 0.032, 0.115, 0.15, c(steel), t0, at);
+    disc(g, x, cy, front + 0.036, 0, 0.115, e.state === "stored" ? c(mix(T.info, steel, 0.55)) : c(mix(steel, T.bg, 0.3)), t0, at);
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI / 3, dx = Math.cos(a) * 0.075, dy = Math.sin(a) * 0.075;
+      beam(g, [x - dx, cy - dy, front + 0.045], [x + dx, cy + dy, front + 0.045], 0.014, dark, t0);
+    }
+    disc(g, x, cy, front + 0.052, 0, 0.022, c(steel), t0, at);
+    // A status lamp over the door: lit when the vault holds anything.
+    box(g, x - 0.03, b.y1 - 0.06, front + 0.03, x + 0.03, b.y1 - 0.02, front + 0.05, e.state === "stored" ? c(T.info, 1, 0.8) : dark, t0);
+    const lights = (count, wx, tone) => {
+      for (let i = 0; i < b.boxes; i++) {
+        const col = i % 4, row = Math.floor(i / 4), zz = z - 0.2 + col * 0.11, yy = b.y0 + 0.06 + row * 0.1, lit = i < count;
+        box(g, wx - 0.008, yy, zz, wx + 0.008, yy + 0.07, zz + 0.08, lit ? c(tone, 1, 0.5) : dark, t0);
+      }
+    };
+    lights(e.secrets.length, x + b.w, T.info);
+    lights(e.variables.length, x - b.w, T.accent);
+    edges(lines, x - b.w, b.y0, z - b.d, x + b.w, b.y1, z + b.d, c(mix(T.line, T.bg, 0.3)), t0);
   },
   dependency(ctx, e, lot) {
     const { x, z } = lot, { T, solid, c } = ctx;

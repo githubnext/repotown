@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { backBar, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
+import { backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -1904,6 +1904,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.threat) s += ", safe outputs blocked by threat detection";
     if (e.kind === "agent" && e.workflow.tools.some(t => MEMORY_TOOLS.includes(t))) s += `, memory ${e.memory} of ${MAX_MEMORY}`;
     if (e.kind === "memory") s += `, ${e.files.length} file${e.files.length === 1 ? "" : "s"}${e.agents.length ? `, written by ${e.agents.length} workflow${e.agents.length === 1 ? "" : "s"}` : ""}`;
+    if (e.kind === "bank") s += `, ${e.secrets.length} secret${e.secrets.length === 1 ? "" : "s"}, ${e.variables.length} variable${e.variables.length === 1 ? "" : "s"}`;
     if (e.kind === "queue") s += `, ${e.count} items`;
     if (e.kind === "deployment") s += `, ${message("airport.name")}`;
     if (e.kind === "scan") s += `${e.severity ? `, ${e.severity} severity` : ""}${e.rule ? `, ${e.tool} rule ${e.rule}` : ""}${e.path ? ` in ${e.path}${e.line ? `:${e.line}` : ""}` : ""}`;
@@ -2173,8 +2174,31 @@ function view(container, input, options = {}, surface = {}) {
         h("summary", {}, octicon("file-code", "currentColor"), f.path),
         h("pre", { tabIndex: 0 }, f.content ? fileContents(h, f.path, f.content) : "(empty)"))));
   }
+  // GitHub's Settings > Secrets and variables > Actions page: one tab per store, listing names. Secret values are
+  // write-only on GitHub, so only variables show a value.
+  let bankTabsId = 0;
+  function bankTabs(e) {
+    const prefix = `ccity-bank-${++bankTabsId}`;
+    const tabs = h("div", { class: "ccity-wf-tabs", role: "tablist", "aria-label": "Secrets and variables" }), panels = [];
+    const updated = x => x.updatedAt ? h("span", { class: "ccity-bank-updated" }, `Updated ${x.updatedAt.slice(0, 10)}`) : null;
+    const tab = (id, icon, label, items, empty, row) => {
+      tabs.append(h("button", { type: "button", id: `${prefix}-${id}`, role: "tab", "data-control": `bank.${id}` },
+        octicon(icon, "currentColor"), label, h("span", { class: "ccity-bank-count" }, String(items.length))));
+      panels.push(h("div", { id: `${prefix}-${id}-panel`, role: "tabpanel", tabIndex: 0, class: "ccity-bank-panel" },
+        items.length ? h("ul", { class: "ccity-bank-list", "aria-label": label }, ...items.map(row)) : h("p", { class: "ccity-memory-empty" }, empty)));
+    };
+    tab("secrets", "lock", "Secrets", e.secrets, "This repository has no secrets.",
+      x => h("li", {}, h("code", {}, x.name), h("span", { class: "ccity-bank-value", "aria-label": "Value hidden" }, "\u2022\u2022\u2022\u2022\u2022\u2022"), updated(x)));
+    tab("variables", "code", "Variables", e.variables, "This repository has no variables.",
+      x => h("li", {}, h("code", {}, x.name), h("code", { class: "ccity-bank-value" }, x.value || "(empty)"), updated(x)));
+    bindTabs(tabs, panels)(0);
+    return h("section", { class: "ccity-bank" }, tabs, ...panels,
+      h("p", { class: "ccity-bank-note" }, "Secret values are encrypted and never shown. Workflows read them as ",
+        h("code", {}, "${{ secrets.NAME }}"), " and variables as ", h("code", {}, "${{ vars.NAME }}"), "."));
+  }
   function itemRef(e) {
     if (e.kind === "hall") return e.label;
+    if (e.kind === "bank") return "Settings";
     if (e.kind === "memory") return e.branch;
     if (e.kind === "playbook" && e.playbookId) return e.playbookId;
     if (e.ref) return e.ref;
@@ -2589,6 +2613,7 @@ function view(container, input, options = {}, surface = {}) {
     if (world.replay && options.resolveReplayItem && (work || e.kind === "release" || e.kind === "feature"))
       content.append(replayDetails(h, details, () => options.resolveReplayItem(e.id)));
     if (e.kind === "memory") details.append(fileList(e));
+    if (e.kind === "bank") details.append(bankTabs(e));
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
@@ -3194,7 +3219,7 @@ function view(container, input, options = {}, surface = {}) {
   // content pane for a repo-memory data center. Returns whether one opened.
   function edit(e) {
     if (canEditPlaybooks(e)) return editPlaybooks(e.id);
-    if (e?.kind === "memory" || e?.kind === "planetarium" || opensDetails(e) || simulatorTarget(e) || publishedPages(e)) { closePick(false); showDetails(e); return true; }
+    if (e?.kind === "memory" || e?.kind === "bank" || e?.kind === "planetarium" || opensDetails(e) || simulatorTarget(e) || publishedPages(e)) { closePick(false); showDetails(e); return true; }
     if (chat && e?.lab) { closePick(false); editor?.close(); return chat.open(null, e.id); }
     if (simChat && e?.sessionPrompt) {
       closeBuild(false); closePick(false); editor?.close(); permit?.close(false);

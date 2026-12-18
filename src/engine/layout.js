@@ -60,7 +60,7 @@ function layout(model, previous, map, wanted, features = previous?.features) {
     let block = null;
     for (const ref of refs) {
       const e = resolveRef(model, ref);
-      if (!e || e.work?.unplaced || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "scan" || e.kind === "advisory" || e.kind === "planetarium") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
+      if (!e || e.work?.unplaced || e.kind === "dependency" || !(KINDS.includes(e.kind) || e.kind === "feature" || e.kind === "memory" || e.kind === "bank" || e.kind === "scan" || e.kind === "advisory" || e.kind === "planetarium") || floorOf(e) || pinnedIds.has(e.id) || (block && block.kind !== zoneOf(e.kind))) continue;
       if (e.kind === "deployment") {
         if (airportPins.has(e.id)) continue;
         airportPins.set(e.id, { bx, bz });
@@ -358,6 +358,7 @@ function heightOf(e, lot = null) {
   if (e.kind === "agent") return e.lab ? 1.15 : 0.8;
   if (e.kind === "dependency") return 0.8;
   if (e.kind === "memory") return 0.55;
+  if (e.kind === "bank") return 0.5;
   if (e.kind === "planetarium") return 0.76;
   if (e.kind === "playbook") return e.state === "empty" ? 0.42 : 0.55;
   if (e.kind === "meeting") return 0.36;

@@ -61,6 +61,7 @@ function urlOf(e, host, repo) {
     if (/^[a-z0-9-]+$/i.test(owner) && !/^\.{1,2}$/.test(project)) return `https://${domain}/${project.toLowerCase() === domain ? "" : `${project}/`}`;
   }
   if (e.kind === "advisory") return e.ghsa ? `${base}/security/advisories/${e.ghsa}` : "";
+  if (e.kind === "bank") return `${base}/settings/secrets/actions`;
   if (e.kind === "hall" || e.kind === "memory") return e.label ? `${base}/tree/${e.label.split("/").map(encodeURIComponent).join("/")}` : base;
   if (!e.number) return "";
   return `${base}/${e.kind === "issue" ? "issues" : e.kind === "pull" ? "pull" : e.kind === "dependency" ? "security/dependabot" : e.kind === "scan" ? "security/code-scanning" : "actions/runs"}/${e.number}`;
@@ -84,6 +85,7 @@ function refOf(e, repo) {
 function linkOf(model, e) {
   if (!e || e.kind === "playbook" || e.kind === "meeting" || e.kind === "portal") return null;
   if (e.kind === "deployment" && e.url) return { url: e.url, text: "View site", title: `${e.label} site`, exact: true };
+  if (e.kind === "bank" && e.url) return { url: e.url, text: "Settings", title: "Actions secrets and variables settings", exact: true };
   if (e.url) return { url: e.url, text: e.ref || (e.kind === "hall" ? e.label : "GitHub"), title: e.ref || e.label, exact: true };
   const repo = e.repo || model.repo;
   if (!model.host || !repo) return null;

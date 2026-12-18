@@ -1301,6 +1301,8 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
   memories: [{ id,                        // a repo-memory branch such as "memory/default": a data center
                files: [{ path, content }], // up to 16 files, content up to 4,000 characters each
                number, repo, url }],      // optional; see "Repo memory data centers"
+  secrets: [{ name, updatedAt }],         // Actions repository secrets: names only, never values; see "Secrets bank"
+  variables: [{ name, value, updatedAt }], // Actions repository variables
   people: [{ id, avatar: "mona" | "ducky" | "waypoint" | "tusk" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
@@ -2024,6 +2026,27 @@ files; the others re-derive from their agents. `toMarkdown` exports a
 `memoryBranch` as `branch-name:`, and a real workflow's `branch-name:` reads
 back into `memoryBranch` but stays as written in the crafting table.
 `summarize` counts `memories`.
+
+#### Secrets bank
+
+A repository's GitHub Actions secrets and variables are one concrete bank vault
+in the Actions district, with id `actions:secrets`. It has a bermed bunker
+with a round vault door. Each secret lights a blue deposit box on its east wall
+and each variable lights a green box on its west wall, up to eight each. The bank appears
+only when `secrets[]` or `variables[]` is non-empty. Its state is `stored`.
+
+Names follow GitHub's rules. They have letters, digits and underscores, do not
+start with a digit or `GITHUB_`, and are stored uppercase. A duplicate name is
+an error. GitHub never returns a secret's value, so a `secrets[]` entry with a
+`value` is an error. Variables keep their `value` (up to 4,000 characters).
+There are up to 100 secrets and 500 variables. `updatedAt` is optional.
+
+Opening the bank shows **Secrets** and **Variables** tabs (arrow keys switch
+tabs). Secrets list masked names and update dates. Variables list names and
+values. The title links to `/settings/secrets/actions`. A live town reads
+`/actions/secrets` and `/actions/variables`. These need admin access, and a town
+without it shows no bank. `summarize` counts `secrets` and `variables`, the
+`secrets` feature switch hides the bank, and the minimap table is `banks`.
 
 The world simulates the workflows; the semantics are kept simple for now:
 
@@ -3489,7 +3512,7 @@ analytics worker, not in minimap or city-bar queries.
 | Table | Rows |
 | --- | --- |
 | `entities` | Every building |
-| `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind. With an active board, `halls` includes `cleanMerges`, `teamValue`, `features` and `meanIssueLead` (seconds). |
+| `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories`, `banks` | The buildings of one kind. With an active board, `halls` includes `cleanMerges`, `teamValue`, `features` and `meanIssueLead` (seconds). |
 | `playbooks` | One row per local playbook tile, including the empty table (`playbookId` is `null`) |
 | `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone`. Active developers also expose [task-specific flow and coordination metrics](playbooks.md#protect-developer-flow). |
 | `repairs` | [Simulated PR diagnostics](contributes.md#inspect-simulated-pr-repairs) for open and retired PRs: quality, finding counts, effort, waiting times, revisions, escapes and debt. No individual defect records. |
@@ -4011,7 +4034,7 @@ is either an id or an object of data options:
 `game.features` configures the whole world, including viewers and connected
 clients. `RepoTown.features` lists switch IDs and display names:
 `issues`, `pulls`, `features` (stacked constructions), `runs`, `agents`,
-`dependencies`, `codeScanning`, `advisories`, `queues`, `deployments`, `releases`, `memories`, `people`,
+`dependencies`, `codeScanning`, `advisories`, `secrets`, `queues`, `deployments`, `releases`, `memories`, `people`,
 `editor`, `npcEditor`, `sessions`, `minimap`, `links`, `sound`, `motion`, `islands`,
 `clover` and `economy`. Unknown IDs and non-boolean values are errors.
 
@@ -4209,7 +4232,7 @@ in Quake and Source:
   `avatar` and `label` instead.
 
 Ops, by row key (`repo`, `branch`, `events`, `features/<id>`, `issues/<id>`, `pulls/<id>`,
-`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `codeScanning/<id>`, `advisories/<id>` (replay driver only), `memories/<branch>`, `people/<id>` or `flows/<from>><to>`):
+`runs/<id>`, `deployments/<id>`, `releases/<id>`, `agents/<id>`, `queues/<id>`, `dependencies/<id>`, `codeScanning/<id>`, `advisories/<id>` (replay driver only), `memories/<branch>`, `secrets/<name>`, `variables/<name>`, `people/<id>` or `flows/<from>><to>`):
 
 | Op | Effect |
 | --- | --- |

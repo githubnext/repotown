@@ -406,8 +406,20 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
   const data = { name: repo, host, stars: raw.repo?.stargazerCount, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}`,
     ...(raw.head && { head: raw.head }) },
     issues: cityIssues, pulls: cityPulls, runs: cityRuns, deployments: cityDeployments(raw), releases: cityReleases(raw.releases),
-    ...(raw.codeScanning ? { codeScanning: cityCodeScanning(raw.codeScanning) } : {}), agents: cityAgents, people, events };
+    ...(raw.codeScanning ? { codeScanning: cityCodeScanning(raw.codeScanning) } : {}), ...citySecrets(raw), agents: cityAgents, people, events };
   return { data, dispatch, branch };
+}
+
+const SECRETS_PATH = "/actions/secrets?per_page=100", VARIABLES_PATH = "/actions/variables?per_page=100";
+// Actions secrets and variables need admin access; GitHub never returns secret values.
+const ACTIONS_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,199}$/;
+const actionsNames = list => (Array.isArray(list) ? list : []).filter(x => ACTIONS_NAME.test(x?.name ?? "") && !/^GITHUB_/i.test(x.name));
+const updatedOf = x => typeof x.updated_at === "string" ? { updatedAt: x.updated_at.slice(0, 40) } : {};
+function citySecrets(raw) {
+  return {
+    ...(raw.secrets ? { secrets: actionsNames(raw.secrets.secrets).map(x => ({ name: x.name, ...updatedOf(x) })) } : {}),
+    ...(raw.variables ? { variables: actionsNames(raw.variables.variables).map(x => ({ name: x.name, value: String(x.value ?? ""), ...updatedOf(x) })) } : {}),
+  };
 }
 
 // ----- writes ------------------------------------------------------------------------------------------------------
@@ -735,7 +747,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     const optionalRead = async path => {
       try {
         const response = await pollJson(["api", `repos/${repo}${path}`]);
-        if (path !== "/pages" && !Array.isArray(response)) throw new Error("expected a list");
+        if (!["/pages", SECRETS_PATH, VARIABLES_PATH].includes(path) && !Array.isArray(response)) throw new Error("expected a list");
         return response;
       }
       catch (e) { debug.poll("data unavailable for %s: %s", path, e.message); return null; }
@@ -772,9 +784,11 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       readDeployments(optionalRead, null),
       optionalRead(RELEASES_PATH),
       optionalRead(CODE_SCANNING_PATH),
+      optionalRead(SECRETS_PATH),
+      optionalRead(VARIABLES_PATH),
       inbox(),
     ]);
-    const [info, issues, pulls, runs, workflows, labels, sites, releases, codeScanning] = results.map(result => {
+    const [info, issues, pulls, runs, workflows, labels, sites, releases, codeScanning, secrets, variables] = results.map(result => {
       if (result.status === "rejected") throw result.reason;
       return result.value;
     });
@@ -810,7 +824,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     const [triggers, head] = await Promise.all([triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId)), branchHead(), issueLinks()]);
     if (now() < retryAt) throw new Error("GitHub API throttled; polling paused");
     await labs?.poll(pulls);
-    return { repo: info, head, login, issues, pulls, runs, workflows, labels, triggers, ...sites, releases, codeScanning };
+    return { repo: info, head, login, issues, pulls, runs, workflows, labels, triggers, ...sites, releases, codeScanning, secrets, variables };
   }
   // Serialize layout changes with presenter actions: a poll must not fill a
   // selected lot while GitHub is starting its task, or race a PR conversion.
