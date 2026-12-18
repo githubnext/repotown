@@ -1,6 +1,6 @@
 import { clamp } from "../util.js";
 
-const handles = ".ccity-minimap>summary,.ccity-legend>summary,.ccity-dashboard>header,.ccity-goal>header,.ccity-notifications>header";
+const handles = ".ccity-minimap>summary,.ccity-legend>summary,.ccity-dashboard:not([data-full-size])>header,.ccity-goal>header,.ccity-notifications>header";
 
 function snap(value, limit, neighbors) {
   let result = value, distance = 12;
@@ -23,6 +23,7 @@ export function panelDrag(host, map, foot, on) {
 
   // Keep the original flex slots so moving one panel doesn't shift the other controls.
   function place(panel, position, bounds, sx, sy) {
+    if (panel.hasAttribute("data-full-size")) return;
     const rect = panel.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const { right, bottom } = limits(panel);

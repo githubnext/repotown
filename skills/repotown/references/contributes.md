@@ -413,10 +413,12 @@ contains a filter, stat panels, a time series and tables.
 IDs are namespaced as `extension-id:contribution-id`; an extension may
 contribute multiple dashboards. SQL runs in the UI worker, not in the renderer.
 
-Dashboards always open as compact graphs docked beside the town, like the
-minimap, so the player can keep panning, zooming and selecting. There is no
-full-screen view. Consecutive stats sit in pairs and other panels span the column, in
-array order; charts stay short and panel descriptions appear
+Dashboards open as compact graphs docked beside the town, like the
+minimap, so the player can keep panning, zooming and selecting. Use the
+full-size icon in the dashboard header to fill the screen. Select the restore
+icon or press Escape to return to the dock without changing filters.
+Consecutive stats sit in pairs and other panels span the column, in
+array order; charts are taller at full size and panel descriptions appear
 as tooltips. The title is a disclosure toggle, like the minimap's, that
 collapses the dashboard to its title and expands it again. Each dashboard has a
 named HUD toggle on its `dock` side (`"left"` or `"right"`, the default).
