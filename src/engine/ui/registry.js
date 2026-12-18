@@ -363,6 +363,7 @@ export function createUI(host) {
     }
     if (lotsChanged) host.lotsChanged(lots);
     if (previous?.tiles.length || next?.tiles.length) host.tilesChanged([...extensions.values()].flatMap(ext => ext.tiles));
+    if (previous?.cutScenes.length || next?.cutScenes.length) host.cutScenesChanged([...extensions.values()].flatMap(ext => ext.cutScenes));
     if (changeLocale || previous?.cityLayers.length || next?.cityLayers.length) {
       host.cityLayers.replace([...extensions.values()].flatMap(ext => ext.cityLayers), message);
     }
@@ -774,8 +775,13 @@ export function createUI(host) {
     get interactions() { return interactions; },
     diagnostics() {
       const contributions = [], pickers = [], owners = new Map();
-      for (const { manifest, snapshots } of extensions.values()) {
+      for (const { manifest, snapshots, cutScenes } of extensions.values()) {
         for (const { id, point, action } of manifest.contributes) {
+          if (point === "city.cutScenes") {
+            const { title, parameters } = cutScenes.find(scene => scene.id === `${manifest.id}:${id}`);
+            contributions.push({ extension: manifest.id, id, point, title, parameters: [...parameters], mounted: true });
+            continue;
+          }
           if (action) {
             const { command, placements } = action;
             contributions.push({ extension: manifest.id, id, point, command, placements: [...placements],

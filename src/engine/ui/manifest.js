@@ -3,6 +3,7 @@ import { CHECKS, REVIEWS, SCAN_SEVERITIES, SEVERITIES, STATES } from "../catalog
 import { pullStatus } from "../model.js";
 import { OCTICONS } from "../octicons.js";
 import { defineLayer, TABLES } from "../minimap.js";
+import { defineCutScene } from "../mosaic.js";
 import { compile } from "../query.js";
 import { defineActions } from "../actions.js";
 import { defineWorkflow } from "../workflow.js";
@@ -208,7 +209,7 @@ function validateManifest(input, picks) {
   const dialogs = new Map(), lots = new Map(), recipes = [], tabs = new Map();
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], cityLayers = [], tiles = [], locales = new Map(), settings = new Map();
-  const dashboards = [], metrics = [], projects = [];
+  const dashboards = [], metrics = [], projects = [], cutScenes = [];
   let attention, queueCards, projection;
   const interactions = {};
   for (const [index, { id, point, brand, view, action, interaction, lot }] of manifest.contributes.entries()) {
@@ -411,6 +412,12 @@ function validateManifest(input, picks) {
       projects.push({ ...view, id: `${manifest.id}:${id}`, columns, labels, ...(when && { whenCompiled: when }) });
       continue;
     }
+    if (point === "city.cutScenes") {
+      try { cutScenes.push({ id: `${manifest.id}:${id}`, ...defineCutScene(view) }); }
+      catch (error) { throw new TypeError(`${path}.view: ${error.message}`); }
+      nodes++;
+      continue;
+    }
     if (point === "city.tiles") {
       check(!tiles.some(t => t.kind === view.kind && t.state === view.state && t.ref === view.ref), `${path}.view: duplicate tile selector`);
       tiles.push({ ...compileTile(view, `${path}.view`), extension: manifest.id, id });
@@ -557,5 +564,5 @@ function validateManifest(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects };
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects, cutScenes };
 }

@@ -267,6 +267,7 @@ payload. Combine entries only when the player needs both behaviors.
 | See where work is on the existing Map | `minimap.layers` | `layer` with `name` and either `picker` or a [map query](city.md#minimap-layers) |
 | Trace relationships on town streets | `city.layers` | [Layer](#connect-buildings-with-city-layers) with a name and relation types, a flow label or explicit connections |
 | Replace a building or terrain mesh | `city.tiles` | [Tile geometry](tiles.md) with `view.kind` and WebGL `draws` |
+| Film a repeatable handoff | `city.cutScenes` | [Camera mosaic with named targets](#cut-scenes) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
@@ -290,6 +291,67 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+### Cut scenes
+
+Ask Clover: “Design a cut scene that follows a PR, splits to show its
+developer, then visits the PM. Let me choose the three subjects.” Review
+the proposal, install it, then open the Planetarium, fill in the references
+and press **Play**. **Stop cut scene** or Escape returns to the town.
+Ask “List my cut scene extensions and their parameters” to discover them.
+Installation alone never starts playback.
+
+Here is a complete `?config=` example for the sample town. For a Cracktro
+embedded story, pass the same object as the town's `config`. The actors
+here are sample NPCs, not inferred assignments.
+
+```json
+{
+  "extensions": [{
+    "version": 1, "id": "film",
+    "contributes": [{
+      "id": "handoff", "point": "city.cutScenes",
+      "view": {
+        "title": "Follow a PR",
+        "defaults": { "pm": "d" },
+        "scenes": [
+          { "at": 0, "target": "$pr" },
+          { "at": 3, "targets": ["$pr", "$developer"] },
+          { "at": 7, "target": "$pm" },
+          { "at": 11, "target": "$pr" }
+        ]
+      }
+    }]
+  }],
+  "view": { "mosaic": {
+    "cutScene": "film:handoff", "args": { "pr": "#2", "developer": "m" }
+  } }
+}
+```
+
+Use the full [mosaic syntax](city.md#camera-mosaics), including transitions
+and explicit panes. Only whole `target`, `targets` entries and pane targets
+starting with `$` bind parameters. Names start with a lowercase ASCII
+letter, followed by up to 62 letters, digits, underscores or hyphens.
+Use names without `$` in `args` and optional `defaults`. Each must resolve
+to a positioned tile or visible NPC at playback. Literal references also work.
+Times are seconds, not repository events: the camera follows live subjects
+without assigning work or changing the PR.
+
+For direct `RepoTown.mount`, pass `extensions` and `mosaic` at the top
+level. To cue a scene later instead, omit `mosaic` and use the existing
+viewer from a story step:
+
+```js
+viewer.cutScenes.list(); // id, title, parameters and defaults
+viewer.cutScenes.play("film:handoff", { pr: "fix", developer: "m", pm: "d" });
+viewer.mosaic.seek(6); // hold the edit, not the town
+viewer.mosaic.play();  // resume
+viewer.cutScenes.stop();
+```
+
+The last shot holds until stopped or replaced. Reloading or removing the
+owning extension stops the edit. A failed cue leaves the current shot intact.
 
 ### Project boards
 

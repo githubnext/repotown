@@ -14,6 +14,24 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("cut scenes bind only target slots and validate both the template and resolved edit", () => {
+  const check = (scenes, defaults = {}) => validate(manifest({ id: "story", point: "city.cutScenes",
+    view: { title: "Follow work", scenes, defaults } }), new Set()).cutScenes[0];
+  const scenes = [{ at: 0, target: "$pr" }, { at: 2, targets: ["$pr", "$worker"] },
+    { at: 5, panes: [{ id: "$pr", target: "$pm" }] }];
+  const scene = check(scenes, { pm: "lead" });
+  const edit = scene.bind({ pr: "#7", worker: "dev" });
+  assert.deepEqual([...edit.targets], ["#7", "dev", "lead"]);
+  assert.equal(edit(5, true, 1, () => ({ x: 0, z: 0 }))[0].id, "$pr");
+  assert.deepEqual([...scene.bind({ pr: "#9", worker: "dev", pm: "boss" }).targets], ["#9", "dev", "boss"]);
+  assert.throws(() => scene.bind({ pr: "#7" }), /worker/);
+  assert.throws(() => scene.bind({ extra: "oops" }), /unknown field/);
+  assert.throws(() => scene.bind({ pr: "same", worker: "same" }), /distinct targets/);
+  assert.throws(() => check(scenes, { typo: "lead" }), /unknown field/);
+  assert.throws(() => check([{ at: 0, target: "$bad name" }]), /parameter/);
+  assert.throws(() => check([{ at: 1, target: "$pr" }]), /start at zero/);
+});
+
 test("projects reject ambiguous columns and queries that cannot identify cards", () => {
   const check = (...columns) => validate(manifest({ id: "board", point: "projects", view: { title: "Work", columns } }), new Set());
   const inbox = { id: "inbox", title: "Inbox", label: null };

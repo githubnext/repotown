@@ -20,6 +20,7 @@ function requests(held, label) {
     "minimap.attention": `Make failing buildings stand out on the Map using a fail tone and the reason "${label}".`,
     lots: `Style ${held ? "pull" : "issue"} district terrain with ${held ? "warn stripes" : "info grid"}. Do not replace building meshes.`,
     "city.tiles": `Propose a simple triangular alternate trees mesh using an ok tone. Keep the existing lot size.`,
+    "city.cutScenes": `Design a reusable cut scene named "${label}" that follows a ${held ? "PR" : "ticket"} tile, splits to include a developer, then follows the PM. Let me fill in all three references.`,
     "dialog.labels": `Move the existing issue label selector to order ${held ? 13 : 7}. Do not create GitHub labels.`,
     "picker.views": `Add a saved search headed "${label}" showing only ${subject}.`,
     projects: `Add a project board titled "${label}" with one read-only query column showing ${subject}.`,

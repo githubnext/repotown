@@ -130,6 +130,33 @@ function resolveScene(scene, locate) {
   return { ...scene, views, frame: splitViews(views, scene.split) };
 }
 
+// Only whole target references are parameters. Camera data and pane IDs stay literal.
+export function defineCutScene({ title, defaults = {}, ...spec }) {
+  const parameters = [];
+  for (const ref of compileMosaic(spec).targets) {
+    if (!ref.startsWith("$")) continue;
+    if (!/^\$[a-z][a-zA-Z0-9_-]{0,62}$/.test(ref)) fail(`invalid cut scene parameter ${ref}`);
+    parameters.push(ref.slice(1));
+  }
+  fields(defaults, parameters, "cut scene defaults");
+  function bind(args = {}) {
+    fields(args, parameters, "cut scene arguments");
+    const values = { ...defaults, ...args };
+    for (const name of parameters) {
+      if (!Object.hasOwn(values, name) || typeof values[name] !== "string" || !values[name].trim())
+        fail(`cut scene: expected a tile or NPC reference for ${name}`);
+    }
+    const target = ref => ref?.startsWith("$") ? values[ref.slice(1)] : ref;
+    const scenes = spec.scenes.map(scene => {
+      if (scene.targets) return { ...scene, targets: scene.targets.map(target) };
+      if (scene.target) return { ...scene, target: target(scene.target) };
+      return { ...scene, panes: scene.panes.map(p => p.target ? { ...p, target: target(p.target) } : p) };
+    });
+    return compileMosaic({ ...spec, scenes });
+  }
+  return { title, parameters, defaults, bind };
+}
+
 // Static flights compile once. Live flights resolve only their two endpoints at the current world instant.
 export function compileMosaic(spec) {
   fields(spec, ["scenes", "gutter"], "mosaic");

@@ -3,6 +3,30 @@ import { readFile } from "node:fs/promises";
 import { cityTest } from "./city-browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 
+cityTest("Planetarium cut scenes are discoverable, playable and stoppable without changing the PR", async ({ navigate, evaluate }) => {
+  const data = { name: "local/film", pulls: [{ id: "patch", title: "Fix", state: "draft" }],
+    planetariums: [{ id: "north", name: "Cinema", contributes: [{ id: "watch", point: "city.cutScenes",
+      view: { title: "Watch PR", scenes: [{ at: 0, target: "$pr" }] } }] }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data }))}`);
+  assert.deepEqual(await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer;
+    const listing = RepoTown.query("town", { what: "ui", customOnly: true, match: "city.cutScenes" }).contributions.items;
+    v.inspect("north");
+    const dialog = v.el.querySelector(".ccity-details[open]");
+    dialog.querySelector('input[name="pr"]').value = "patch";
+    dialog.querySelector(".ccity-memory-files button").click();
+    v.snapshot();
+    const target = v.mosaic.state()[0].target;
+    v.el.querySelector(".ccity-stop-scene").click();
+    const result = [listing[0].title, v.cutScenes.list()[0].id, target, v.mosaic, v.world.model.byId.get("patch").state];
+    v.cutScenes.play("north:watch", { pr: "patch" });
+    const state = RepoTown.toState(v.world.model);
+    state.planetariums = [];
+    v.update(state);
+    return [...result, v.mosaic, v.cutScenes.list()];
+  }), ["Watch PR", "north:watch", "patch", null, "draft", null, []]);
+});
+
 cityTest("project queries follow issues and PRs, guard moves and survive failed reloads", async ({ evaluate }) => {
   const result = await evaluate(({ town, RepoTown, document }) => {
     const v = town.viewer;
@@ -2211,7 +2235,7 @@ cityTest("saved searches share results with counters and Clover across updates, 
     return out;
   });
   assert.deepEqual(result, {
-    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles"],
+    points: ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles", "city.cutScenes"],
     drafts: ["draft"], reviews: ["open0"], updated: ["2", ["open0", "open1"], "failed"],
     retained: [true, true, "failed", ["open0", "open1"]],
     duplicate: [{ id: "other", contribution: "failed", reason: "duplicate", path: "extension.contributes[0].id" }, true, "failed"],
