@@ -1536,6 +1536,12 @@ function view(container, input, options = {}, surface = {}) {
   function drawMosaic(now, still, night) {
     const saved = { ...camera }, fullWidth = width, fullHeight = height;
     const ctx = labels.getContext("2d"), gpu = gl && !gl.isContextLost() ? gl : null;
+    const gap = Math.round(mosaic.gutter * ratio);
+    // Split odd device pixels consistently and leave at least one pixel for tiny panes.
+    function inset(start, end, size) {
+      const half = Math.min(gap, end - start - 1) / 2;
+      return [start === 0 ? start : start + Math.ceil(half), end === size ? end : end - Math.floor(half)];
+    }
     const allBars = [];
     let total = 0;
     ctx?.resetTransform();
@@ -1549,10 +1555,18 @@ function view(container, input, options = {}, surface = {}) {
       for (const { rect, camera: shot, left = 0, right = 1 } of mosaic(mosaicTime(now), still)) {
         // Round shared edges, not widths, so adjacent panes meet even at fractional display scales.
         const [x, y, w, h] = rect;
-        const px = Math.round(x * canvas.width), py = Math.round(y * canvas.height);
-        const end = Math.round((x + w) * canvas.width), bottom = Math.round((y + h) * canvas.height);
-        const lo = Math.max(px, Math.round(left * canvas.width)), hi = Math.min(end, Math.round(right * canvas.width));
-        if (hi <= lo || bottom <= py) continue;
+        const x0 = Math.round(x * canvas.width), y0 = Math.round(y * canvas.height);
+        const x1 = Math.round((x + w) * canvas.width), y1 = Math.round((y + h) * canvas.height);
+        const maskLeft = Math.max(x0, Math.round(left * canvas.width)), maskRight = Math.min(x1, Math.round(right * canvas.width));
+        if (maskRight <= maskLeft || y1 <= y0) continue;
+        const [px, end] = inset(x0, x1, canvas.width), [py, bottom] = inset(y0, y1, canvas.height);
+        const lo = Math.max(px, maskLeft), hi = Math.min(end, maskRight);
+        // Paint beneath the labels so an inset also separates from an overlapping shot.
+        if (ctx && gap) {
+          ctx.fillStyle = hex(theme.line);
+          ctx.fillRect(maskLeft, y0, maskRight - maskLeft, y1 - y0);
+        }
+        if (hi <= lo) continue;
         width = (end - px) / ratio; height = (bottom - py) / ratio;
         Object.assign(camera, { x: shot.x, z: shot.z, k: width / shot.w, yaw: shot.yaw * Math.PI / 180, pitch: shot.pitch * Math.PI / 180 });
         gpu?.viewport(px, canvas.height - bottom, end - px, bottom - py);

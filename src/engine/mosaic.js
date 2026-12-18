@@ -32,7 +32,9 @@ function move(from, to) {
 
 // Compile once. Sampling is independent of frame rate and previous samples, including backwards seeks.
 export function compileMosaic(spec) {
-  fields(spec, ["scenes"], "mosaic");
+  fields(spec, ["scenes", "gutter"], "mosaic");
+  const { gutter = 6 } = spec;
+  if (!Number.isFinite(gutter) || gutter < 0 || gutter > 64) fail("mosaic.gutter: expected 0-64 CSS pixels");
   if (!Array.isArray(spec.scenes) || !spec.scenes.length || spec.scenes.length > 256) fail("mosaic: expected 1-256 scenes");
   const scenes = [];
   for (const [i, scene] of spec.scenes.entries()) {
@@ -58,7 +60,7 @@ export function compileMosaic(spec) {
     }
     scenes.push({ at, end: at + duration, views, moves });
   }
-  return (time, still = false) => {
+  function sample(time, still = false) {
     const i = scenes.findLastIndex(scene => scene.at <= time);
     const { at, end, views, moves } = scenes[i];
     if (still || time >= end) return views;
@@ -66,5 +68,6 @@ export function compileMosaic(spec) {
     if (moves) return moves.map(sample => sample(t));
     // Reveal a new composition without squeezing either image into the moving mask.
     return [...scenes[i - 1].views.map(p => ({ ...p, left: t })), ...views.map(p => ({ ...p, right: t }))];
-  };
+  }
+  return Object.assign(sample, { gutter });
 }

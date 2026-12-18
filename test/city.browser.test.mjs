@@ -38,10 +38,13 @@ cityTest("mosaic wipes reveal the new camera without rescaling either half or ad
       });
     };
     const before = await sample(0), during = await sample(3), after = await sample(4);
-    return [v.stats().renderer, boundary, v.world.frame === frame, before[0] !== after[0], before[1] !== after[1],
+    const labels = v.el.querySelector(".ccity-labels");
+    const pixels = labels.getContext("2d").getImageData(0, 0, labels.width, 1).data;
+    const divider = Array.from(pixels).filter((alpha, i) => i % 4 === 3 && alpha === 255).length;
+    return [v.stats().renderer, boundary, divider, v.world.frame === frame, before[0] !== after[0], before[1] !== after[1],
       after[0] !== after[1], during[0] === after[0], during[1] === before[1]];
   });
-  assert.deepEqual(result, ["webgl", 0.5, true, true, true, true, true, true]);
+  assert.deepEqual(result, ["webgl", 0.5, 12, true, true, true, true, true, true]);
 });
 
 test("cityTest and browser evaluation reject script strings before contacting Chrome", async () => {

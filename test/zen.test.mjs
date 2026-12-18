@@ -28,6 +28,7 @@ test("mosaic flights preserve screen direction, ease the split and seek without 
 test("mosaic rejects ambiguous timelines, unsafe cameras and invalid layouts before rendering", () => {
   const p = { id: "a", camera: { x: 0, z: 0, w: 10 } };
   const first = { at: 0, panes: [p] };
+  for (const gutter of [-1, 65, "6", null]) assert.throws(() => compileMosaic({ scenes: [first], gutter }), /mosaic.gutter/);
   const next = { at: 1, panes: [p], transition: { type: "fly", duration: 2 } };
   for (const scenes of [
     [], [next], [first, next, { ...first, at: 2 }], [first, { ...next, panes: [{ ...p, id: "b" }] }],

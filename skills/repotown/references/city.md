@@ -281,6 +281,7 @@ simulation, clock and snapshot.
 {
   "view": {
     "mosaic": {
+      "gutter": 6,
       "scenes": [
         { "at": 0, "panes": [
           { "id": "wide", "camera": { "x": 0, "z": 0, "w": 28 } }
@@ -306,6 +307,10 @@ simulation, clock and snapshot.
 - Give 1–8 panes unique nonempty string IDs. `rect` is `[left, top, width, height]`
   in fractions of the canvas, inside `[0, 1]`, defaulting to the full frame.
   Later panes paint over earlier ones for picture-in-picture.
+- `mosaic.gutter` sets the space between adjacent panes in CSS pixels
+  (0–64, default 6). Each interior edge contributes half the gap. The
+  divider follows the theme and moving panes, with no outer frame. Use
+  `0` for edge-to-edge shots.
 - `x` and `z` centre a ground point (each within ±10,000; inspect
   `viewer.layout.lots.get(id)` for a building). `w` is the horizontal span
   in world units (1–10,000), not pixels. Smaller means closer. Angles are
