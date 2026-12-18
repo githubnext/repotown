@@ -515,7 +515,7 @@ window.citySim = citySim;
           random: () => document.getElementById("generate").click(),
           ...(viewer.sound && { soundOn: !viewer.sound.muted, sound: on => viewer.setSound(on) }),
         });
-        viewer.ui.ready.then(() => landing?.tour(() => startTitleTour(viewer, document.getElementById("landing"))))
+        viewer.ui.ready.then(() => landing?.tour(() => startTitleTour(viewer)))
           .catch(error => console.error("Title tour could not start:", error));
         return;
       }
