@@ -3114,6 +3114,16 @@ code: src/engine/playbooks/attention.js
 code: src/engine/playbooks/simulation.js
 docs: skills/repotown/references/playbooks.md
 
+#### Rank
+
+total: 83.3
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: 2b6498e26873
+rubric: 1
+ranked: 2026-12-18
+why: The synthetic histogram makes the long tail memorable against three starting estimates. Captions bridge to queue bottlenecks. Seed is unexplained on-slide, and the unloaded town competes for attention.
+fix: Use progressive reveal: explain the seed controls as replay choices. Title: In one town replay, some reviews outlast every starting estimate.
+
 ### Too few reviewers and the review queue grows {#com-bottleneck}
 
 #### Notes
