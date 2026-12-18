@@ -220,7 +220,7 @@ ranked: 2026-12-18
 why: The lit building pays off the loop; narration explains why this town merges without CI.
 fix: Spotlight one player decision per stage in the process diagram. Title: Assign an issue and watch it become a building.
 
-### Simulated towns never touch GitHub; real repos and shared play are opt-in {#play-modes}
+### Every town here is simulated; your repositories change only after you opt in {#play-modes}
 
 #### Notes
 
@@ -228,26 +228,42 @@ illustrative
 
 #### Summary
 
-RepoTown starts as a one-player simulation that never changes GitHub, including a read-only zen mode that films each story, while real repositories, shared multiplayer cities, presenter rooms and hosted sign-in are separate, opt-in modes.
+Every start in the deck is a simulation in the browser that makes no GitHub repository changes, and Zen only watches. Reading a public repository, following your own through a local server and sharing a simulated city are separate, opt-in modes; real writes need --city-write and ask "It's for real!" first.
 
 #### Keywords
 
-levels, creative mode, config URL, zen mode, story camera, synthetic repository, public repository picker, read-only, for real mode, city-write, multiplayer, room, presenter, phones, GitHub App OAuth, single player
+ways to play, zen mode, story camera, watch only, simulated town, levels, creative mode, config URL, synthetic repository, public repository picker, read-only, city-read, for real mode, city-write, It's for real, multiplayer, room, presenter, city-tasks, hosted sign-in, GitHub App OAuth
 
 #### Captions
 
-- If I open a town and start merging pull requests, am I touching anybody's real repository?
-- No. Levels, Creative and custom scenario links are pure simulations that run in your browser, so nothing reaches GitHub.
-- So how do I get my actual project, or my friends, into the town?
-- You opt in. A public repository opens read-only, a local server can follow or act on your repository after you confirm, and other server modes host a shared city or a room full of phones.
+- If I open a town here and merge a pull request, does anything change on GitHub?
+- No. Every start here is a simulation in your browser. Zen only watches, like a camera crew, and nothing it films is saved or written to a repository.
+- Then how does my real repository, or my friends, get into a town?
+- You opt in. Friends can share a simulated city, the picker reads a public repository and a local server follows yours. Writing needs --city-write, and the first write asks "It's for real!"
+
+#### Steps
+
+- Shared play stays unchanged: --multiplayer, --room and --hosted run simulated cities on a server you run.
+- Read column: the repository picker reads a public repository anonymously; --city-read follows your repository through the server's gh. A static page cannot write.
+- Written column: --city-write changes a repository and its first write in a tab asks "It's for real!"; with --room --city-tasks only the presenter opens draft PRs.
 
 #### Reading
 
 deck
 
+#### Visualization
+
+slide-type: diagram
+techniques: table, illustration
+composition: juxtaposed
+animation: progressive-reveal
+devices: highlight, direct-labels
+continuity: From the loop a player steers in one simulated town to who may change a real repository, then to what agents may send, merge and spend.
+
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 5811f29db8b90866ce77181f53bc9b60ce93a10a 2026-12-18
+code: src/runtime/serve.mjs
 code: public/play.js
 code: public/levels.js
 code: public/examples/index.js
