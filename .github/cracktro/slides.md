@@ -228,7 +228,7 @@ illustrative
 
 #### Summary
 
-Every start in the deck is a simulation in the browser that makes no GitHub repository changes, and Zen only watches. Sharing a simulated city, a separate signed-in hosted simulation, reading a public repository and following your own through a local server are opt-in modes. Ordinary writes need --city-write, whose first write in each tab asks "It's for real!"; separately, a room presenter with --city-tasks can start a Copilot cloud task, which opens no pull request, then choose Create draft PR once its branch is ready.
+Every start in the deck is a simulation in the browser that makes no GitHub repository changes, and Zen only watches. Sharing a simulated city, a separate signed-in hosted simulation, reading a public repository and following your own through a local server are opt-in modes. Ordinary writes need single-player --city-write, whose first write in each tab asks "It's for real!"; separately, a room presenter with --city-tasks can start a Copilot cloud task, which opens no pull request, then choose Create draft PR once its branch is ready.
 
 #### Keywords
 
@@ -243,14 +243,14 @@ ways to play, zen mode, story camera, watch only, simulated town, levels, creati
 - And nothing else can write?
 - One separate path: with --room --city-tasks, the presenter can start a Copilot cloud task, then choose Create draft PR once its branch is ready. Phones in the room can do neither.
 - So where do I start?
-- Right here. Press Play on Zen and watch Team 1 triage issue #5. Nothing you do on this page changes GitHub.
+- Right here. Zen replays its opening shot: Team 1 triaging issue #5. Select Zen any time to see it again; nothing on this page changes a repository.
 
 #### Steps
 
 - Server simulations stay unchanged: --multiplayer shares a simulated city (synthetic by default), --room lets phones join the presenter city and --hosted is a separate signed-in simulation.
 - Read column: the repository picker reads a public repository anonymously; --city-read follows your repository through the server's gh. A static page cannot write.
 - Written column: --city-write makes ordinary writes, and the first in each tab asks "It's for real!". Separately, with --room --city-tasks only the presenter can start a Copilot cloud task, then choose Create draft PR once its branch is ready.
-- Release: back to the town. Press Play on Zen and watch Team 1 triage issue #5; nothing you do here changes GitHub.
+- Release: back to Zen. Its story camera replays the opening shot, Team 1 triaging issue #5; select Zen any time to replay it. Nothing here changes GitHub.
 
 #### Reading
 
