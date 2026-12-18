@@ -14,7 +14,9 @@ window.CracktroDeck.slide({
     .s-finale .rt-side { gap: 14px; padding: 4px; overflow: auto; }
     .s-finale .rt-bar { flex-wrap: wrap; }
     .s-finale .rt-hint { display: flex; align-items: center; gap: 12px; }
-    .s-finale .rt-btn[aria-pressed="true"] { background: var(--rt-green); color: light-dark(#0d1117, #fff); border-color: var(--rt-green); }
+    .s-finale .finale-controls .rt-btn[aria-pressed="true"] {
+      background: var(--rt-fg); color: var(--rt-panel-2); border-color: var(--rt-fg); font-weight: 750;
+    }
     .s-finale .rt-btn:focus-visible, .s-finale summary:focus-visible { outline: 3px solid var(--rt-blue); outline-offset: 3px; }
     .s-finale .finale-controls { display: flex; flex-wrap: wrap; gap: 10px; }
     .s-finale .finale-live-label, .s-finale .finale-record-label { color: var(--rt-muted); font: 700 18px/1.3 var(--mono); text-transform: uppercase; }
