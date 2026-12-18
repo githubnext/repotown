@@ -3450,7 +3450,7 @@ illustrative
 
 #### Summary
 
-Synthetic pull request #18 already has a green Shortcut checks run, set when the town loads. Pressing Run dispatches the Keyboard review agentic workflow once: Copilot with a shortcut-conflict prompt and a single allowed output, add-comment. The run succeeds, a courier carries the comment, and one comment event lands on #18. The check and the review do not change. A passing check and a workflow comment are different outcomes, and neither approves the pull request.
+Synthetic pull request #18 already has a green Shortcut checks run, set when the town loads. Pressing Run dispatches the Keyboard review agentic workflow once: Copilot with a shortcut-conflict prompt; add-comment is its only write to the pull request, and repo-memory notes go to the memory/shortcuts branch. The run succeeds, a courier carries the comment across the town, and one comment event lands on #18. The check and the review do not change. A passing check and a workflow comment are different outcomes, and neither approves the pull request.
 
 #### Keywords
 
@@ -3459,18 +3459,18 @@ agentic workflow, GitHub Actions, check run, safe outputs, add-comment, workflow
 #### Captions
 
 - The tests on this pull request already passed. So what is left for a factory to do?
-- Run a different kind of factory. Keyboard review gives Copilot a prompt about clashing shortcuts and exactly one allowed output, a comment.
+- Run a different kind of factory. Keyboard review gives Copilot a prompt about clashing shortcuts, and its only write to the pull request is a comment.
 - Its run just went green. Is the comment on the pull request yet?
-- Not yet. It rides a courier and lands a moment later. Watch the ledger: only the comment count moves; the check stays put.
+- Not yet. It rides a courier and lands a moment later. Follow it across town to the pull request: only the comment count moves; the check stays put.
 - So a green check plus a helpful comment means it's approved?
-- No. They're different outcomes, and neither approves. The agent could only comment because that's all we allowed. So what lets a factory produce a comment but not a review?
+- No. They're different outcomes, and neither approves. The agent could only comment on the pull request because that's all we allowed. So what lets a factory produce a comment but not a review?
 
 #### Steps
 
 - Run dispatches Keyboard review; the agent starts working while the check stays green.
-- The run succeeds and a courier leaves with add-comment; PR #18 still has no comment.
-- The courier arrives and the Comments row changes to one; the Check row is unchanged.
-- An Approval row appears, still empty: the comment couldn't fill it and the check was green before Run.
+- The run succeeds; one courier leaves with add-comment for PR #18 and another with a repo-memory note for memory/shortcuts. PR #18 still has no comment.
+- The add-comment courier reaches PR #18 in the town and the Comments row changes to one; the Check row is unchanged.
+- A green check and a Copilot comment still leave the approval empty: an Approval row appears, empty, because the comment couldn't fill it and the check was green before Run.
 
 #### Reading
 
@@ -3479,10 +3479,10 @@ agentic workflow, GitHub Actions, check run, safe outputs, add-comment, workflow
   {"type":"table","caption":"Recorded run · game seconds after Run","columns":["Time","Keyboard review","PR #18 check","PR #18 comments","PR #18 review"],"rows":[
     ["Before","Idle","Success (set at load)","0","None"],
     ["0.0","Dispatched, running","Success","0","None"],
-    ["4.5","Succeeded; courier leaves with add-comment","Success","0","None"],
+    ["4.5","Succeeded; couriers leave with add-comment for PR #18 and repo-memory for memory/shortcuts","Success","0","None"],
     ["6.1","Succeeded","Success","1 (event only; no text simulated)","None"]
   ]},
-  {"type":"text","text":"The engine records the comment as an event on the pull request; it carries no text or verdict and does not approve, request changes or change the check. On GitHub, an agentic workflow's safe-outputs job posts the comment after the agent job finishes; the courier models that handoff. Its only way to write to this PR is add-comment. At 4.5 the run also sends a separate repo-memory courier toward the memory/shortcuts branch; it is still on its way at 6.1, and its note never touches PR #18."},
+  {"type":"text","text":"The engine records the comment as an event on the pull request; it carries no text or verdict and does not approve, request changes or change the check. On GitHub, an agentic workflow's safe-outputs job posts the comment after the agent job finishes; the courier models that handoff. add-comment is its only write to PR #18. At 4.5 the run also sends a separate repo-memory courier toward the memory/shortcuts branch; it is still on its way at 6.1, and its note never touches PR #18."},
   {"type":"table","caption":"Optional configuration · the two simulated factories","columns":["Setting","Shortcut checks: GitHub Actions","Keyboard review: agentic workflow"],"rows":[
     ["Trigger","pull_request, workflow_dispatch","pull_request (dispatched by hand here)"],
     ["Runner or engine","Ubuntu","Copilot"],
