@@ -1775,6 +1775,51 @@ cityTest("slide URLs focus the live HUD without disabling keyboard navigation", 
   }
 });
 
+cityTest("Cracktro orders registered slides by generated metadata and reports mismatches", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate(({ location }) => location.origin + "/cracktro/index.html");
+  await onNewDocument(send, window => {
+    if (window.location.pathname !== "/cracktro/index.html") return;
+    let captions;
+    Object.defineProperty(window, "CracktroCaptions", {
+      get: () => captions,
+      set(data) {
+        if (window.location.search === "?missing") {
+          delete data.reading["play-github"];
+        } else {
+          const { "play-github": github, "play-residents": residents, ...rest } = data.reading;
+          const entries = Object.entries(rest);
+          const afterBand = entries.findIndex(([id]) => id === "band-play") + 1;
+          entries.splice(afterBand, 0, ["play-residents", residents], ["play-github", github]);
+          data.reading = Object.fromEntries(entries);
+        }
+        if (window.location.search === "?organized") {
+          const meta = window.document.createElement("meta");
+          meta.name = "cracktro-slide-placement";
+          meta.content = "%7B%7D";
+          window.document.head.append(meta);
+        }
+        captions = data;
+      },
+    });
+    window.addEventListener("cracktro:error", event => { window.deckError = event.detail.error.message; });
+  });
+  async function open(path) {
+    const loaded = waitForNavigation();
+    await send("Page.navigate", { url: base + path });
+    await loaded;
+  }
+  const order = () => evaluate(({ CracktroDeck }) => CracktroDeck.deck().slides.slice(0, 4).map(s => s.id));
+  await open("#title");
+  assert.deepEqual(await order(), ["title", "band-play", "play-residents", "play-github"]);
+  await open("?organized#title");
+  assert.deepEqual(await order(), ["title", "band-play", "play-github", "play-residents"]);
+
+  await open("?missing");
+  assert.deepEqual(await evaluate(({ CracktroDeck, deckError, document }) => [
+    !CracktroDeck.deck(), deckError, document.querySelector("#cracktro-loader").dataset.state,
+  ]), [true, "Missing generated metadata for slides: play-github.", "error"]);
+});
+
 cityTest("the deck's landing Play link opens the standalone game without the preview scenario", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();

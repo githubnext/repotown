@@ -195,6 +195,7 @@
           var mo = p("motion");
           if (mo != null ? /^(0|off|false|no)$/i.test(mo) : localStorage.getItem(q("aw-motion")) === "off") l.dataset.motion = "off";
         } catch (e) {}
+        addEventListener("cracktro:error", function () { l.dataset.state = "error"; });
         addEventListener("load", function () {
           var d = window.CracktroDeck;
           if (l.isConnected && !(d && d.deck && d.deck())) l.dataset.state = "error";
