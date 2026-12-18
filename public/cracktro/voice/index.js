@@ -31,7 +31,7 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "ext-manifest":["c74faec6",70.676],
   "ext-hud":["c0edd3e5",53.09],
   "ext-map":["fa977208",52.975],
-  "ext-inspect":["5129c101",46.337],
+  "ext-inspect":["7742cc65",48.452],
   "ext-actions":["4b4c57b7",51.218],
   "ext-themes":["81d93491",70.499],
   "ext-combined":["7afba8fd",57.382],
