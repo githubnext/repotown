@@ -19,7 +19,8 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
   on(({ sessionId: id, method, params }) => {
     if (id !== sessionId || method !== "Page.screencastFrame" || !streaming) return;
     void send("Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
-    push(params.data, clock + performance.now() - segment);
+    // This runs in the CDP pipe's data handler, where a throw would crash the process; past the cap, drop frames.
+    try { push(params.data, clock + performance.now() - segment); } catch { /* capped */ }
   });
   function push(data, t) {
     t = Math.round(t);
@@ -75,12 +76,15 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       }
       await pause();
       const count = Math.max(1, Math.round(seconds * fps)), wall = speed / fps;
-      for (let i = 0; i < count; i++) {
-        await evaluate(send, `RepoTown.advanceTime(${JSON.stringify(city)}, { wall: ${wall} })`);
-        push(await capture(), clock);
-        clock += step;
+      try {
+        for (let i = 0; i < count; i++) {
+          await evaluate(send, `RepoTown.advanceTime(${JSON.stringify(city)}, { wall: ${wall} })`);
+          push(await capture(), clock);
+          clock += step;
+        }
+      } finally {
+        if (stream) await resume();
       }
-      if (stream) await resume();
       return { frames: frames.length, seconds: Math.round(clock) / 1000 };
     },
     /** Stop recording and return the encoded WebM. */
