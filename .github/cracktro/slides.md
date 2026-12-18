@@ -280,13 +280,13 @@ docs: skills/repotown/references/city-server-spec.md
 
 #### Rank
 
-total: 60.6
-scores: thesis 3, arc 2, focus 1, encoding 2, evidence 1, voice 2, memorability 1
-fingerprint: 6811f208e7c5
+total: 75.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: a219f33440c8
 rubric: 1
 ranked: 2026-12-18
-why: Step 3 lands on the highlighted Zen row and a synthetic town triaging issue #5. The dense matrix buries it and the device limits are unsourced.
-fix: Enlarge the issue #5 triage callout and note Watch only, No GitHub changes; move the mode matrix to a reference panel. Title: Watch an issue move without touching GitHub.
+why: Recorded and live Zen shots make simulated triage tangible and captions explain the opt-in boundary, but the peak is a small badge in a dense matrix.
+fix: Show one simulated action stopping at the GitHub boundary, separate Start cloud task from Create draft PR, and move the flag inventory to Reading.
 
 ### Agents propose; you decide what is sent, what merges and what it may spend {#play-oversight}
 
