@@ -98,6 +98,67 @@ cityTest("workflow dashboard buttons follow the selection and open to that workf
   });
 });
 
+cityTest("optional economy coins travel from the factory to their matching counters", async ({ evaluate, send, navigate }) => {
+  const run = async ({ town, RepoTown }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    v.world.dispatch("aw-docs");
+    v.world.dispatch("aw-docs");
+    RepoTown.advanceTime("town", { game: 22 });
+    const coins = v.el.querySelectorAll(".ccity-economy-coin");
+    for (const coin of coins) coin.getAnimations()[0].pause();
+    return coins.length;
+  };
+  const toggle = ({ document }) => {
+    document.querySelector("button.settings").click();
+    document.querySelector('[data-setting="economyCoins"] button').click();
+    document.querySelector("#settings").close();
+  };
+  await evaluate(toggle);
+  assert.equal(await evaluate(run), 0, "reduced motion suppresses coins");
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  await navigate("?demo&cityTime");
+  assert.equal(await evaluate(run), 2, "the preference persists and repeated charges coalesce");
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer, source = v.locate("aw-docs");
+    const coins = [...v.el.querySelectorAll(".ccity-economy-coin")];
+    return ["aic", "operational-value"].map(icon => {
+      const target = v.el.querySelector(`[data-counter-icon="${icon}"] svg`);
+      const coin = coins.find(node => node.innerHTML === target.innerHTML);
+      const box = target.getBoundingClientRect();
+      const frames = coin.getAnimations()[0].effect.getKeyframes();
+      const start = new DOMMatrix(frames[0].transform), end = new DOMMatrix(frames.at(-1).transform);
+      return Math.hypot(start.e - source.x, start.f - source.y) < 1 &&
+        Math.hypot(end.e - box.x - box.width / 2, end.f - box.y - box.height / 2) < 1;
+    });
+  }), [true, true]);
+  assert.deepEqual(await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const counters = ["aic", "operational-value"].map(icon => v.el.querySelector(`[data-counter-icon="${icon}"]`));
+    const reels = counters.map(counter => counter.querySelector(".ccity-reel"));
+    const cycles = reels.map(reel => reel.getAnimations({ subtree: true })[0]);
+    const before = reels.map(reel => getComputedStyle(reel, "::before").content);
+    const states = () => cycles.map(cycle => cycle.playState);
+    const held = states();
+    const coins = [...v.el.querySelectorAll(".ccity-economy-coin")];
+    const arrivals = [];
+    for (const [i, counter] of counters.entries()) {
+      const coin = coins.find(node => node.innerHTML === counter.querySelector("svg").innerHTML);
+      const flight = coin.getAnimations()[0];
+      const arrived = new Promise(resolve => flight.addEventListener("finish", resolve, { once: true }));
+      flight.finish();
+      await arrived;
+      arrivals.push(states());
+      await cycles[i].finished;
+    }
+    return { before, held, arrivals };
+  }), { before: ['"2000"', '"0"'], held: ["paused", "paused"], arrivals: [["running", "paused"], ["finished", "running"]] });
+  await evaluate(toggle);
+  await navigate("?demo&cityTime");
+  assert.equal(await evaluate(run), 0, "disabled coins stay off");
+});
+
 cityTest("workflow costs and adopted Value stay current across the table, tooltip and details", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, id = "aw-docs", charges = [];

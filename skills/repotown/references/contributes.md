@@ -936,7 +936,8 @@ control. For example, move Music to the top and explain why it is silent:
 }
 ```
 
-Preferences contains `language`, `lighting`, `issueLabels` (the label picker
+Preferences contains `language`, `lighting`, `economyCoins` (optional flights
+to the AIC and Value counters), `issueLabels` (the label picker
 in new and existing issues), `polling` (only in a live Node preview or live
 Copilot canvas) and, in lessons, `keyboardHints`. Audio contains `sound`, `music` and
 `effects`. In Creative, `townHall` appears in Town and `features` controls
@@ -994,6 +995,11 @@ full-width button while retaining link behavior. Calling
 the action. Manifests cannot supply URLs or callbacks.
 
 ## Add a trend counter
+
+HUD numbers count up or down in place when they change, skipping intermediate
+values on large jumps to keep the animation short. This works for plain
+counts and formatted totals such as `3/5`, independently of economy coins.
+Reduced motion keeps the immediate text update without the animation.
 
 Opt a top-level HUD counter into a bounded history of its numeric value:
 

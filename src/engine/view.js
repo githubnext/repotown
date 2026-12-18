@@ -469,6 +469,7 @@ function view(container, input, options = {}, surface = {}) {
   const pickItems = h("div", { class: "ccity-pick-items" });
   const pickMenu = h("div", { class: "ccity-build ccity-pick", role: "dialog", "aria-labelledby": pickHead.id, hidden: true }, pickHead, pickFilter, pickItems);
   const daylight = h("span", { class: "ccity-chip ccity-daylight" });
+  const dayCount = h("b");
   const foot = h("div", { class: "ccity-foot" }, daylight);
   const dashboardDock = h("div", { class: "ccity-dashboard-dock", role: "group", "aria-label": "Dashboards and projects" });
   foot.append(dashboardDock);
@@ -1588,6 +1589,48 @@ function view(container, input, options = {}, surface = {}) {
     win.cancelAnimationFrame(frame);
     render();
   }
+  const flights = new Map();
+  function updateNumberLabel(node, value) {
+    const next = String(value ?? "");
+    if (node.textContent === next) return;
+    const flight = flights.get(node.parentElement);
+    const previous = flight?.previous ?? node.textContent;
+    if (flight) {
+      for (const cycle of flight.cycles) cycle.cancel();
+      flight.cycles.length = 0;
+    }
+    node.textContent = next;
+    if (!previous || !active || doc.hidden || reducedMotion() || !node.isConnected) return;
+    const before = previous.match(/\d+/g), after = [...next.matchAll(/\d+/g)];
+    if (!before || before.length !== after.length) return;
+    // Reserve the final width and expose only the real reading to assistive technology.
+    const parts = [], cycles = [];
+    let offset = 0;
+    for (const [i, match] of after.entries()) {
+      const start = Number(before[i]), end = Number(match[0]);
+      if (start === end || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) continue;
+      const steps = Math.min(10, Math.abs(end - start));
+      const frames = Array.from({ length: steps + 1 }, (_, n) => {
+        const reading = String(Math.round(start + (end - start) * n / steps));
+        return { content: `"${match[0].startsWith("0") ? reading.padStart(match[0].length, "0") : reading}"` };
+      });
+      const reel = h("span", { class: "ccity-reel", "aria-hidden": "true", "data-final": match[0] });
+      const slot = h("span", { class: "ccity-number" }, h("span", {}, match[0]), reel);
+      parts.push(next.slice(offset, match.index), slot);
+      offset = match.index + match[0].length;
+      cycles.push({ reel, slot, frames, steps });
+    }
+    if (!parts.length) return;
+    node.replaceChildren(...parts, next.slice(offset));
+    for (const { reel, slot, frames, steps } of cycles) {
+      const cycle = reel.animate(frames, { pseudoElement: "::before", duration: 100 + steps * 28 });
+      cycle.onfinish = cycle.oncancel = () => slot.replaceWith(slot.textContent);
+      if (flight) {
+        cycle.pause();
+        flight.cycles.push(cycle);
+      }
+    }
+  }
   // The day/night chip doubles as the game calendar: an icon for the period and the day of the month.
   function renderDaylight() {
     const period = daylight.dataset.period;
@@ -1596,9 +1639,10 @@ function view(container, input, options = {}, surface = {}) {
     const name = [message(`settings.lighting.${period}`), ...(wet ? [message(`weather.${sky}`)] : [])].join(" · ");
     const calendar = ledger ? renderTemplate(message("economy.calendar"), ledger) : "";
     daylight.title = calendar ? `${name}. ${calendar}` : name;
+    updateNumberLabel(dayCount, ledger ? `${ledger.day}/${ledger.days}` : "");
     daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"),
       ...(wet ? [octicon(sky === "storm" ? "zap" : "cloud", "currentColor")] : []),
-      h("span", { class: "ccity-daylight-name" }, name), ...(ledger ? [h("b", {}, `${ledger.day}/${ledger.days}`)] : []));
+      h("span", { class: "ccity-daylight-name" }, name), ...(ledger ? [dayCount] : []));
   }
   function updateLighting() {
     const phase = ((world.time + world.alpha * world.game.step) / DAY + 1e-9) % 1;
@@ -3895,7 +3939,7 @@ function view(container, input, options = {}, surface = {}) {
     return analyticsRunning;
   }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog, pull: review }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
-    counters: options.counters, navigationButtons: options.navigationButtons,
+    counters: options.counters, navigationButtons: options.navigationButtons, updateNumberLabel,
     analyticsChanged(enabled) {
       analyticsEnabled = enabled;
       if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));
@@ -4111,11 +4155,55 @@ function view(container, input, options = {}, surface = {}) {
   });
   refreshLive();
   if (active) live?.start();
+  let economyCoins = false;
+  function clearCoins() {
+    for (const { animation, cycles } of flights.values()) {
+      animation.cancel();
+      for (const cycle of cycles) cycle.finish();
+    }
+    flights.clear();
+  }
+  if (systemReduced) on(systemReduced, "change", clearCoins);
+  listeners.push(clearCoins);
+  function flyCoin(id, icon) {
+    if (!economyCoins || !active || reducedMotion() || doc.hidden || islands?.overview) return;
+    const from = api.locate(id);
+    if (!from || from.x < 0 || from.x > width || from.y < 0 || from.y > height) return;
+    const counter = head.querySelector(`[data-counter-icon="${icon}"]`);
+    if (!counter || flights.has(counter)) return;
+    const target = counter.querySelector("svg");
+    if (!target?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
+    const end = target.getBoundingClientRect(), bounds = map.getBoundingClientRect();
+    if (!end.width || !bounds.width || !bounds.height) return;
+    const x = (end.left + end.width / 2 - bounds.left) * width / bounds.width;
+    const y = (end.top + end.height / 2 - bounds.top) * height / bounds.height;
+    const coin = target.cloneNode(true);
+    coin.setAttribute("class", "ccity-economy-coin");
+    map.append(coin);
+    const pose = (x, y, scale) => `translate(${x}px,${y}px) scale(${scale})`;
+    const animation = coin.animate([
+      { transform: pose(from.x, from.y, 0.6), opacity: 0 },
+      { offset: 0.12, opacity: 0.9 },
+      { transform: pose((from.x + x) / 2, (from.y + y) / 2 - 32, 1) },
+      { offset: 0.88, opacity: 0.9 },
+      { transform: pose(x, y, 0.8), opacity: 0 },
+    ], { duration: 680, easing: "ease-in-out" });
+    const flight = { animation, previous: counter.querySelector("b").textContent, cycles: [] };
+    flights.set(counter, flight);
+    animation.onfinish = animation.oncancel = () => {
+      coin.remove();
+      if (flights.get(counter) !== flight) return;
+      flights.delete(counter);
+      for (const cycle of flight.cycles) cycle.play();
+    };
+  }
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
   const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken", "workflow:delivered"]
     .map(type => world.on(type, event => {
       if (destroyed) return;
       refreshEconomy();
+      if (type === "economy:charged" && event.aic > 0) flyCoin(event.id, "aic");
+      if (type === "economy:value" && event.value > 0) flyCoin(event.id, "operational-value");
       if (type === "workflow:delivered" || type === "economy:value") dashboardView.refreshProject();
       const affected = id => id && (id === event.id || id === event.agent || id === event.target || type === "economy:month" || id === HALL);
       if (tooltipTarget && affected(tooltipItem)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
@@ -4235,6 +4323,10 @@ function view(container, input, options = {}, surface = {}) {
      */
     newIssue: ref => fileAbout(ref ?? null),
     setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
+    setEconomyCoins(enabled) {
+      economyCoins = enabled;
+      if (!enabled) clearCoins();
+    },
     /** Opens the issue permit to edit an issue (an id or GitHub reference); returns false for other buildings or replicas. */
     editIssue: ref => { const e = resolveRef(model, ref); return editingIssues && e?.kind === "issue" && edit(e); },
     /** The id of the issue the permit is editing, or null. */
@@ -4340,7 +4432,7 @@ function view(container, input, options = {}, surface = {}) {
       if (canvas.parentNode !== cover) claimSurface();
       active = true; simulator?.refresh(); syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
     },
-    cancel() { active = false; gameEditor?.close(); simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
+    cancel() { active = false; clearCoins(); gameEditor?.close(); simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;
       active = false;

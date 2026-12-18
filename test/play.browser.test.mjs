@@ -2916,7 +2916,7 @@ cityTest("Settings tabs filter by category and search returns one list across ta
     const empty = [visible(), d.querySelector("[role=status]").innerText];
     find("");
     return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
-  }), [["language", "lighting", "issueLabels"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+  }), [["language", "lighting", "economyCoins", "issueLabels"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
     [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
 });
 

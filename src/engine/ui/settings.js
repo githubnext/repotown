@@ -4,6 +4,7 @@ import { OCTICONS, octiconSvg } from "../octicons.js";
 const storageKey = "repotown-language";
 const lightingKey = "repotown-lighting";
 const issueLabelsKey = "repotown-issue-labels";
+const economyCoinsKey = "repotown-economy-coins";
 const keyboardHintsKey = "repotown-keyboard-hints";
 const featureGroups = [
   { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
@@ -85,6 +86,10 @@ export function createSettings(dialog, game, apply, options = {}) {
   }
   const toggle = () => h("button", { type: "button", class: "switch" }, h("span"), h("i"));
   const issueLabelsToggle = toggle();
+  const economyCoinsToggle = toggle();
+  let showEconomyCoins = false;
+  try { showEconomyCoins = localStorage.getItem(economyCoinsKey) === "shown"; }
+  catch { console.warn("Economy coin preference unavailable in this browser."); }
   let showIssueLabels = true;
   try { showIssueLabels = localStorage.getItem(issueLabelsKey) !== "hidden"; }
   catch { console.warn("Issue label preference unavailable in this browser."); }
@@ -124,6 +129,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   row(general, "lighting", lighting);
   rows.get("lighting").label.id = "lighting-label";
   row(general, "issueLabels", issueLabelsToggle);
+  row(general, "economyCoins", economyCoinsToggle);
   if (keyboardHints) row(general, "keyboardHints", keyboardHintsToggle);
   const audio = category("audio", OCTICONS.unmute);
   row(audio, "sound", soundToggle);
@@ -217,6 +223,8 @@ export function createSettings(dialog, game, apply, options = {}) {
         }
       } else if (control === "townHall") {
         if (game) place(control, label, hint);
+      } else if (control === "economyCoins") {
+        place(control, label, hint, showEconomyCoins);
       } else if (control === "issueLabels") {
         place(control, label, hint, showIssueLabels);
       } else if (control === "polling") {
@@ -277,6 +285,15 @@ export function createSettings(dialog, game, apply, options = {}) {
     try { localStorage.setItem(lightingKey, lightingMode); }
     catch { console.warn("Lighting preference cannot be saved in this browser."); }
   };
+  economyCoinsToggle.onclick = () => {
+    showEconomyCoins = !showEconomyCoins;
+    viewer.setEconomyCoins(showEconomyCoins);
+    try {
+      if (showEconomyCoins) localStorage.setItem(economyCoinsKey, "shown");
+      else localStorage.removeItem(economyCoinsKey);
+    } catch { console.warn("Economy coin preference cannot be saved in this browser."); }
+    render();
+  };
   issueLabelsToggle.onclick = () => {
     showIssueLabels = !showIssueLabels;
     viewer.setIssueLabelsVisible(showIssueLabels);
@@ -311,6 +328,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   return town => {
     town.setLighting(lightingMode);
     town.setIssueLabelsVisible(showIssueLabels);
+    town.setEconomyCoins(showEconomyCoins);
     if (!defaults.has(town)) defaults.set(town, town.ui.locale);
     town.ui.setLocale(town.ui.locales.includes(preference) ? preference : defaults.get(town));
     viewer = town;
