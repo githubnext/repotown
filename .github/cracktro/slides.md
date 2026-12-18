@@ -228,7 +228,7 @@ illustrative
 
 #### Summary
 
-Every start in the deck is a simulation in the browser that makes no GitHub repository changes, and Zen only watches. Reading a public repository, following your own through a local server and sharing a simulated city are separate, opt-in modes; real writes need --city-write and ask "It's for real!" first.
+Every start in the deck is a simulation in the browser that makes no GitHub repository changes, and Zen only watches. Sharing a simulated city, a separate signed-in hosted simulation, reading a public repository and following your own through a local server are opt-in modes. Ordinary writes need --city-write, whose first write in each tab asks "It's for real!"; separately, a room presenter with --city-tasks can start Copilot cloud tasks that open draft pull requests.
 
 #### Keywords
 
@@ -239,13 +239,15 @@ ways to play, zen mode, story camera, watch only, simulated town, levels, creati
 - If I open a town here and merge a pull request, does anything change on GitHub?
 - No. Every start here is a simulation in your browser. Zen only watches, like a camera crew, and nothing it films is saved or written to a repository.
 - Then how does my real repository, or my friends, get into a town?
-- You opt in. Friends can share a simulated city, the picker reads a public repository and a local server follows yours. Writing needs --city-write, and the first write asks "It's for real!"
+- You opt in. Friends can share a simulated city, the picker reads a public repository and a local server follows yours. Ordinary writes need --city-write, and the first in each tab asks "It's for real!"
+- And nothing else can write?
+- One separate path: a room presenter with --city-tasks can start Copilot cloud tasks that open draft pull requests. Phones in the room cannot start them.
 
 #### Steps
 
-- Shared play stays unchanged: --multiplayer, --room and --hosted run simulated cities on a server you run.
+- Server simulations stay unchanged: --multiplayer shares a simulated city (synthetic by default), --room lets phones join the presenter city and --hosted is a separate signed-in simulation.
 - Read column: the repository picker reads a public repository anonymously; --city-read follows your repository through the server's gh. A static page cannot write.
-- Written column: --city-write changes a repository and its first write in a tab asks "It's for real!"; with --room --city-tasks only the presenter opens draft PRs.
+- Written column: --city-write makes ordinary writes, and the first in each tab asks "It's for real!". Separately, --room --city-tasks lets only the presenter start Copilot cloud tasks that open draft PRs.
 
 #### Reading
 
