@@ -5,6 +5,8 @@
 // Deltas coalesce for slow clients (credit-based flow control) instead of queueing, and the server always wins:
 // a transaction that no longer applies to the current state is rejected whole, and clients roll it back.
 import { createWorld, defineGame, GAME_SECONDS_PER_SECOND } from "../world.js";
+import { normalize } from "../model.js";
+import { protectedPull } from "../playbooks/settings.js";
 import { toState } from "../workflow.js";
 import { mapInput } from "../map.js";
 import { Code, CityError, serve as rpcServe } from "./rpc.js";
@@ -67,6 +69,7 @@ function createServer(data, gameInput, options = {}) {
   }
   syncLots();
   world.on("*", event => {
+    if (event.type === "pipeline:changed") return; // Replica notification belongs to the delivered cut, not the event ring.
     let json;
     try { json = JSON.stringify(event); } catch { return; }
     if (!json || json.length > MAX_EVENT_CHARS) return;
@@ -109,6 +112,29 @@ function createServer(data, gameInput, options = {}) {
     commit(writes);
   }
 
+  // Check net writes, including put and recursive patch removals, before publishing any part of the batch.
+  function checkPolicy(writes, next) {
+    const queue = game.simulation.mergeQueue;
+    let candidate;
+    for (const [key, value] of writes) {
+      if (value === null) continue;
+      const old = rows.get(key)?.value;
+      const policy = key === "branch" ? old.requireCI !== value.requireCI :
+        (key.startsWith("pulls/") || key.startsWith("issues/")) &&
+        ["requiredReviewers", "reviewRoute", "responsePlan", "requireCI"].some(k => !same(old?.work?.[k], value.work?.[k]));
+      if (policy || (queue && (key === "branch" || key === "repo") && old.name !== value.name))
+        throw new CityError(Code.PERMISSION_DENIED, `RepoTown: ${key} policy is controlled by the scenario`);
+      if (!queue || !key.startsWith("pulls/")) continue;
+      candidate ??= normalize(next);
+      const before = world.model.byId.get(value.id), after = candidate.byId.get(value.id);
+      if (!protectedPull(world.model, before) && !protectedPull(candidate, after)) continue;
+      if (before?.kind === "pull" && (before.base !== after.base || before.repo !== after.repo))
+        throw new CityError(Code.PERMISSION_DENIED, `RepoTown: ${key} cannot change protected base`);
+      if (value.state === "merged" && old?.state !== "merged")
+        throw new CityError(Code.PERMISSION_DENIED, `RepoTown: ${key} must merge through the merge queue`);
+    }
+  }
+
   /** Applies one client transaction atomically. Returns { seq, revision }; throws a CityError when it is rejected. */
   function transact(request = {}) {
     const id = clientIdOf(request.clientId), seq = request.seq;
@@ -124,6 +150,7 @@ function createServer(data, gameInput, options = {}) {
       // world.update validates the whole next state (normalize, script names) before it changes anything.
       const next = dataOf(overlay(entries(), writes));
       if (world.model.branch.townbyte) next.branch = { ...next.branch, townbyte: world.model.branch.townbyte };
+      if (!replay) checkPolicy(writes, next);
       world.update(next);
       const history = world.model.branch.townbyte;
       if (history && (writes.has("branch") || !same(history, rows.get("branch")?.value.townbyte))) {
@@ -146,9 +173,10 @@ function createServer(data, gameInput, options = {}) {
       npcs.set(n.id, { json: JSON.stringify(rec), rec });
     }
     const economy = world.economy();
-    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, weather: world.weather ?? null, episodes: world.episodes?.() ?? null, changes: new Map(), movements: new Map() };
+    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, weather: world.weather ?? null, episodes: world.episodes?.() ?? null,
+      pipeline: world.pipeline ?? null, changes: new Map(), movements: new Map() };
   }
-  function delta(w, { npcs, economy, economyKey, production, weather, episodes, changes, movements }) {
+  function delta(w, { npcs, economy, economyKey, production, weather, episodes, pipeline, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
     if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval,
@@ -171,6 +199,7 @@ function createServer(data, gameInput, options = {}) {
     if (full || production !== w.production) { out.production = production; w.production = production; changed = true; }
     if (full || weather !== w.weather) { out.weather = weather; w.weather = weather; changed = true; }
     if (full || episodes !== w.episodes) { out.episodes = episodes; w.episodes = episodes; changed = true; }
+    if (full || pipeline?.serial !== w.pipeline) { out.pipeline = pipeline; w.pipeline = pipeline?.serial; changed = true; }
     // Watchers caught up on the same flush share their previous NPC sample, even when nobody moved.
     if (!movements.has(w.npcs)) {
       const moved = [], gone = [];

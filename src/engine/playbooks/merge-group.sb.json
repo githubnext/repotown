@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../skills/repotown/scripts/statebyte.schema.json",
+  "name": "MergeGroup",
+  "start": "requested",
+  "end": ["landed", "evicted", "cancelled"],
+  "vars": { "started": [false, true], "passed": [false, true] },
+  "transitions": [
+    { "from": "requested", "on": "missing", "to": "missing" },
+    { "from": "requested", "on": "queue", "to": "queued" },
+    { "from": "queued", "on": "grant", "to": "running", "set": { "started": true } },
+    { "from": "running", "on": "pass", "to": "green", "set": { "passed": true } },
+    { "from": "green", "on": "commit", "to": "landed" },
+    { "from": "running", "on": "fail", "to": "evicted" },
+    { "from": "missing", "on": "timeout", "to": "evicted" },
+    { "from": "queued", "on": "timeout", "to": "evicted" },
+    { "from": "running", "on": "timeout", "to": "evicted" },
+    { "from": "requested", "on": "invalidate", "to": "cancelled" },
+    { "from": "missing", "on": "invalidate", "to": "cancelled" },
+    { "from": "queued", "on": "invalidate", "to": "cancelled" },
+    { "from": "running", "on": "invalidate", "to": "cancelled" },
+    { "from": "green", "on": "invalidate", "to": "cancelled" }
+  ],
+  "never": [{ "state": "green", "started": false }, { "state": "landed", "passed": false }],
+  "reach": [{ "state": "evicted", "started": false }, { "state": "evicted", "started": true },
+    { "state": "cancelled", "passed": true }, { "state": "landed" }]
+}

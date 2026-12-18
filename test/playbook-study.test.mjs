@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contrast, run, scorecard } from "../scripts/playbook-study.mjs";
+import { contrast, run, scorecard, studyWorkload } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
-import { pack, unpack } from "../scripts/experiments.mjs";
+import { pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
+import { checkApprovals } from "../scripts/check-approvals.mjs";
+import { deliveryScreen, extensionDesign, extensions, horizon } from "../scripts/extension-design.mjs";
+import { checkCut, cohort } from "../scripts/extension-study.mjs";
+import { fixture, recipeWorkload } from "../scripts/extension-recipe-study.mjs";
 import { mergeInterval, recipe } from "../scripts/explore-delegation.mjs";
 import { behaviorPlan, behaviorReport } from "../scripts/explore-behaviors.mjs";
 import flow from "../spec/experiments/2026-12-14-flow.json" with { type: "json" };
@@ -121,6 +125,146 @@ test("the experiment reader rejects incompatible formats and incomplete series",
   const broken = structuredClone(flow);
   broken.measurements.treatment.merges.pop();
   assert.throws(() => unpack(broken), /treatment.merges/);
+});
+
+test("study approval evidence follows the event head and current goal, including zero", () => {
+  const handlers = {};
+  checkApprovals({ on: (type, handler) => { handlers[type] = handler; } });
+  const pin = { id: "p", H: ["opening", "first"], humanGoal: 1 };
+  const approve = by => handlers["pull:reviewed"]({ ...pin, verdict: "approved", by });
+  const merge = changes => handlers["pull:merged"]({ ...pin, ...changes });
+  approve("a");
+  approve("a");
+  assert.throws(() => merge({ humanGoal: 2 }), /without required reviews/);
+  assert.throws(() => merge({ H: ["opening", "repair"] }), /without required reviews/);
+  assert.throws(() => merge({ H: ["reopened", "first"] }), /without required reviews/);
+  approve("b");
+  merge({ humanGoal: 2 });
+  merge({ H: ["other", ""], humanGoal: 0 });
+  assert.throws(() => merge({ H: undefined }), /missing review head/);
+});
+
+test("all extension selectors retain raw observations and pool only managed delivery", () => {
+  for (const experiment of extensions) {
+    const { seeds, policies, reference } = extensionDesign(experiment);
+    const arm = (counts, escaped) => counts.map((managedMerges, i) =>
+      ({ seed: seeds[i], metrics: { merges: 10, managedMerges, escaped: escaped[i], defectiveMerges: escaped[i], wait: i ? null : 5 } }));
+    const record = pack({ id: flow.id, question: flow.question, commit: flow.commit, node: flow.node, seeds: seeds.slice(0, 2),
+      policies: { a: policies[reference], b: policies[reference] }, reference: "a" },
+    { a: arm([1, 9], [1, 0]), b: arm([2, 3], [0, 1]) });
+    const { means, comparisons } = show(record);
+    assert.equal(means.a.escapesPer100, 10);
+    assert.equal(means.b.affectedPer100, 20);
+    assert.equal(comparisons.b.escapesPer100.delta, 10);
+    assert.deepEqual(comparisons.b.escapesPer100.denominators, [10, 5]);
+    assert.deepEqual(comparisons.b.wait, { n: 1, delta: 0, ci95: null });
+    assert.deepEqual(pack(record, unpack(record)), record);
+    record.measurements.b.managedMerges[0] = 11;
+    assert.throws(() => unpack(record), /managedMerges/);
+  }
+});
+
+test("capped cohorts keep abandoned work but do not count it as still waiting", () => {
+  const stats = cohort(["a", "b", "c"], new Map([["a", horizon.start + 5]]), new Set(["b"]), horizon.start + 20);
+  assert.deepEqual(stats, { served: 1, unserved: 2, waiting: 1, abandoned: 1, waitingAge: 20,
+    cappedSeconds: 15, cappedP90: 20, servedP50: 5, servedP90: 5 });
+  const comparison = { cappedSeconds: { ci95: [-5, -1] }, served: { delta: 0 },
+    cappedP90: { delta: 0 }, escapesPer100: { delta: null } };
+  assert.equal(deliveryScreen("integration", comparison), "inconclusive");
+  assert.equal(deliveryScreen("integration", { ...comparison, escapesPer100: { delta: 1 } }), "trade-off");
+});
+
+test("cut accounting includes partially served runners, removals and outstanding reservations", () => {
+  const saved = { payroll: { issued: 5, available: 0, paid: 3, reserved: 2, expired: 0 }, ledger: {}, now: 15,
+    items: [["p", { ci: { serial: 1, start: 12, kind: "pr" } }]], jobs: [["a", { pay: 2 }]],
+    integration: { requests: [{}], queue: [], groups: [], stats: { requested: 3, removed: 1, landed: 1 } } };
+  const pr = { requested: 3, completed: 1, cancelled: 1, running: 1, queued: 0, service: 10, wasted: 4, seconds: 17 };
+  const cut = () => checkCut(saved, { error: null, runners: { pr } });
+  cut();
+  pr.seconds--;
+  assert.throws(cut, assert.AssertionError);
+  pr.seconds++;
+  saved.integration.stats.landed++;
+  assert.throws(cut, assert.AssertionError);
+});
+
+test("synthetic recipe uses pooled event quantiles and repeats size tickets across offer arms", () => {
+  const { responses, observed } = fixture();
+  assert.equal(observed.sampled, 108);
+  assert.equal(responses.all.n, 102);
+  assert.equal(responses.all.p50, 4320);
+  assert.equal(observed.bands.small.merge.p90, null);
+  const reference = recipeWorkload("recipe", studyWorkload, {});
+  const offers = recipeWorkload("recipe", studyWorkload, { timing: "offers" });
+  assert.deepEqual(reference.metrics, offers.metrics);
+  assert.equal(reference.pulls.length, 16);
+  assert.deepEqual(offers.pulls.map(p => [p.id, p.size]), reference.pulls.map(p => [p.id, p.size]));
+  assert(offers.pulls.every(p => p.work.responsePlan) && reference.pulls.every(p => !p.work.responsePlan));
+});
+
+test("extension replay reproduces a paired smoke run and rejects changed cells", () => {
+  const { policies: { simultaneous, simultaneous2 } } = extensionDesign("integration");
+  const metadata = { id: flow.id, question: flow.question, commit: flow.commit, node: flow.node,
+    policies: { simultaneous, simultaneous2 }, reference: "simultaneous", seeds: ["smoke"] };
+  const record = pack(metadata, simulate(metadata));
+  assert.equal(show(record).means.simultaneous.escapesPer100, null);
+  assert(show(record).comparisons.simultaneous2.runnerWait.delta > 0);
+  replay(record);
+  record.measurements.simultaneous2.runnerWait[0]++;
+  assert.throws(() => replay(record), /simultaneous2 \/ smoke changed/);
+});
+
+test("high-risk delay follows frozen requests, including new submissions, through landing or the cutoff", () => {
+  const { seeds, policies } = extensionDesign("integration"), trace = [];
+  const { metrics } = run(seeds[2], policies.risk30, trace);
+  const requests = trace.filter(e => e.type === "merge_queue:requested" && e.risk >= 4);
+  assert.ok(requests.some(e => !studyWorkload().pulls.some(p => p.id === e.id)));
+  const waits = requests.map(r => {
+    const end = trace.find(e => ["playbook:merged", "merge_queue:removed"].includes(e.type) &&
+      e.H[0] === r.H[0] && e.H[1] === r.H[1] && (e.time ?? e.at) >= r.at);
+    return (end?.time ?? horizon.start + horizon.seconds) - r.at;
+  }).sort((a, b) => a - b);
+  assert.equal(metrics.highRiskRequests, requests.length);
+  assert.equal(metrics.highRiskP90, waits[Math.ceil(.9 * waits.length) - 1]);
+});
+
+test("an absent assignment feature matches board policy; turnover stops only future bids", () => {
+  const { board, boardTurnover } = extensionDesign("assignment").policies;
+  const trace = [], turnover = [];
+  const control = run("smoke", { experiment: "assignment" }, trace);
+  assert.deepEqual(control, run("smoke", board));
+  run("smoke", boardTurnover, turnover);
+  const cut = horizon.start + 48 * 3600;
+  const early = trace.filter(e => e.type === "playbook:completed" && e.action === "review" && e.time < cut);
+  const counts = new Map();
+  for (const e of early) counts.set(e.owner, 1 + (counts.get(e.owner) ?? 0));
+  const [busiest] = [...counts.keys()].sort().sort((a, b) => counts.get(b) - counts.get(a));
+  assert.deepEqual(turnover.filter(e => e.time < cut), trace.filter(e => e.time < cut));
+  assert(!turnover.some(e => e.type === "playbook:claimed" && e.time >= cut && e.owner === busiest));
+});
+
+test("bot routing at zero protection does not count human-authored work as agent review labor", () => {
+  const { human0, bot0 } = extensionDesign("routing").policies;
+  const { human, bot } = simulate({ policies: { human: human0, bot: bot0 }, seeds: ["smoke"] });
+  assert(human[0].metrics.agentSeconds > 0);
+  assert.equal(bot[0].metrics.agentSeconds, 0);
+  assert(bot[0].metrics.reviewSeconds > 0 && bot[0].metrics.botPosts > 0);
+});
+
+test("disjoint paths stay collision-free under the same scripted twenty-head sequence", () => {
+  const { disjointAge50, sharedAge50 } = extensionDesign("overlap").policies;
+  const { separate, shared } = simulate({ policies: { separate: disjointAge50, shared: sharedAge50 }, seeds: ["smoke"] });
+  assert.equal(separate[0].metrics.served, shared[0].metrics.served);
+  assert.equal(separate[0].metrics.collisionSeconds, 0);
+  assert(shared[0].metrics.collisionSeconds > 0);
+});
+
+test("a slow Watch loses marked rows but not authoritative actions", () => {
+  const { off, on, slow } = extensionDesign("explanation").policies;
+  const rows = simulate({ policies: { off, on, slow }, seeds: ["smoke"] });
+  assert.equal(rows.off[0].metrics.samples, 0);
+  assert(rows.on[0].metrics.samples > rows.slow[0].metrics.samples);
+  assert(rows.slow[0].metrics.missingRows > 0);
 });
 
 test("delegation exploration changes only access to agents and keeps batches independent", () => {

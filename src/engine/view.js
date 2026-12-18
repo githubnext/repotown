@@ -20,6 +20,7 @@ import { DAY } from "./economy.js";
 import { flightAt } from "./production.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
+import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
 import { GUIDES, createRig, measure } from "./cinematography.js";
@@ -39,7 +40,7 @@ import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createCityDatabase, createMinimap, failing, buildingTone as toneOf } from "./minimap.js";
+import { createCityDatabase, createMinimap, failing, buildingTone as toneOf, pipelineRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -468,6 +469,7 @@ function view(container, input, options = {}, surface = {}) {
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
+    pipeline: () => world.pipeline,
     repairs: () => board?.repairs() ?? [],
     flow: id => {
       const focus = world.npc(id)?.memory?.focus;
@@ -1423,6 +1425,7 @@ function view(container, input, options = {}, surface = {}) {
       advanceTowns(dt);
     }
     lastTick = now;
+    refreshPipeline();
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
@@ -2358,14 +2361,19 @@ function view(container, input, options = {}, surface = {}) {
       announceText(`${{ comment: "Commented on", approve: "Approved", requestChanges: "Requested changes on" }[action]} ${pull?.ref || pull?.label || id}.`);
     });
     return ok;
-  }, options.merge !== false && typeof world.merge === "function" ? id => {
+  }, options.merge !== false && typeof world.merge === "function" ? (id, queue) => {
     if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    if (queue) {
+      const ok = queue.queued ? world.removeFromMergeQueue(id, queue.H) : world.addToMergeQueue(id, queue.H);
+      if (ok) refreshDetails?.();
+      return ok;
+    }
     const ok = world.merge(id, "You");
     sync();
     const pull = model.byId.get(id), issue = relatedItem(pull, "closes");
     if (ok) announceText(`Merged ${pull.ref || pull.label}${issue?.state === "closed" ? ` and closed ${issue.ref || issue.label}` : ""}.`);
     return ok;
-  } : null) : null;
+  } : null, world.queueStatus) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
@@ -2484,6 +2492,8 @@ function view(container, input, options = {}, surface = {}) {
     } : null;
     refreshWork = !activity ? renderRun : () => {
       const item = e.kind === "meeting" ? e : world.model.byId.get(e.id);
+      // Admission and check timeouts can change the command without changing a repository row.
+      if (item?.kind === "pull" && localActions() && world.queueStatus?.(item.id)) review?.render(item);
       const rows = item && hasPlaybook ? playbookDetails(world, item) : [];
       if (item && (item.kind === "person" || item.kind === "deployment")) rows.push(...productionDetails(item));
       activity.hidden = !rows.length;
@@ -2774,6 +2784,7 @@ function view(container, input, options = {}, surface = {}) {
       if (cityLayers.active) staticDirty = true;
     }
     selected = id;
+    dashboardView?.refreshDelivery(true);
     browser.refresh();
     refreshLink();
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
@@ -2805,9 +2816,10 @@ function view(container, input, options = {}, surface = {}) {
     beacon = { id: e.id, at: clock() };
     schedule();
   }
-  // The middle of the widest part of the view that the open crafting table or permit leaves free, in canvas pixels.
+  // The middle of the widest part of the view that the open panels leave free, in canvas pixels.
   function clearSpot() {
     const centre = { x: townSpace().center, y: height / 2 }, panels = [...(editor?.id ? [editor.el] : []), ...(permit?.isOpen ? [permit.el] : [])];
+    if (dashboardView?.deliveryDock) panels.push(dashboardView.deliveryDock);
     if (!panels.length) return centre;
     const c = canvas.getBoundingClientRect(), scale = c.width / (canvas.clientWidth || c.width) || 1;
     let box = null;
@@ -3470,7 +3482,16 @@ function view(container, input, options = {}, surface = {}) {
     setBell: action => hud.command("github.notifications", action),
     inspect(id) { select(id, true); showDetails(model.byId.get(id)); },
   }) : null;
-  let message, numbers;
+  let message, numbers, deliveryExtension, deliveryHistory, lastPipeline = null;
+  function refreshPipeline() {
+    const sample = world.pipeline ?? null;
+    if (sample === lastPipeline) return;
+    lastPipeline = sample;
+    deliveryHistory = observeDelivery(deliveryHistory, sample);
+    if (sample && !deliveryExtension) deliveryExtension = hud.ui.install(deliveryManifest(message));
+    hud.rows();
+    dashboardView.refreshDelivery();
+  }
   function localeChanged(translate, language) {
     message = translate;
     review?.localize(translate);
@@ -3486,8 +3507,12 @@ function view(container, input, options = {}, surface = {}) {
     if (minimap) {
       minimap.listButton.textContent = message("map.list");
     }
+    deliveryExtension?.ready.then(() => {
+      if (!destroyed && message === translate) return deliveryExtension.reload(deliveryManifest(translate));
+    }).catch(error => console.warn("RepoTown delivery:", error.message));
     refreshMapList();
   }
+  let analyticsPipeline = null;
   let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
   // Projects with a when query show their toggle only while it matches an item in this town, after the
   // unconditional boards so they never displace them.
@@ -3513,20 +3538,22 @@ function view(container, input, options = {}, surface = {}) {
   function feedAnalytics(force = false) {
     if (destroyed || (!force && !analyticsEnabled && !dashboardView?.contextActive)) return Promise.resolve();
     const version = world.version ?? world.revision ?? 0;
-    if (!force && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
+    const pipeline = world.pipeline ?? null;
+    if (!force && pipeline === analyticsPipeline && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
     if (analyticsRunning) {
-      if (!force) return analyticsRunning;
-      analyticsQueued ??= analyticsRunning.then(() => feedAnalytics(true)).finally(() => { analyticsQueued = null; });
+      if (!force && pipeline === analyticsPipeline) return analyticsRunning;
+      analyticsQueued ??= analyticsRunning.finally(() => { analyticsQueued = null; }).then(() => feedAnalytics(true));
       return analyticsQueued;
     }
     const time = world.time, previousTime = analyticsLatestTime;
+    analyticsPipeline = pipeline;
     analyticsLatestTime = time;
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
     const reset = previousTime >= 0 && time < previousTime;
     const workflowRuns = world.workflowRuns;
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
-      frame: world.frame, worldVersion: version,
+      frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
       repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force,
@@ -3579,6 +3606,8 @@ function view(container, input, options = {}, surface = {}) {
     tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
+    deliveryHost: { world, model: () => model, message: key => message(key), selected: () => selected,
+      focus: id => select(id, true), history: () => deliveryHistory },
     projectHost: {
       model: () => model, database: () => database(hud.attentionRules), sync, icon: pickIcon, octicon,
       running: item => observed || !world.workflowStatus ? item.state === "running" : world.workflowStatus(item.id).running,
@@ -3715,6 +3744,7 @@ function view(container, input, options = {}, surface = {}) {
     seedBirths(before);
     syncOwnerPhotos();
     if (selected && !model.byId.has(selected)) { selected = null; greeting = null; navigate("select", null); }
+    if (world.pipeline && world.pipeline === lastPipeline) dashboardView.refreshDelivery();
     selectDashboardItem(model.byId.get(selected));
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
@@ -3730,6 +3760,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!destroyed && cityLayers.syncEpisodes()) { staticDirty = true; schedule(); }
   }
   unsync.push(world.on("episodes:changed", refreshEpisodes));
+  unsync.push(world.on("pipeline:changed", schedule));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {
     notifications?.update(inRoom() ? null : live.notifications, townChanged);
@@ -4022,6 +4053,7 @@ function view(container, input, options = {}, surface = {}) {
     }
   }
   try {
+    refreshPipeline();
     for (const extension of options.extensions ?? []) {
       try { hud.ui.install(extension); }
       catch (err) {

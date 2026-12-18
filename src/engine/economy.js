@@ -252,20 +252,27 @@ function createEconomy(host, settings, rng) {
       spent: round(spent), value, runs, failures, broken, pending: pending.length, targetValue: Object.fromEntries(targetValue),
       adoption: adoption(totals), factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
   }
-  const awaitsAdoption = id => pending.some(p => p.target === id && p.output === "create-pull-request");
+  const awaitsAdoption = (id, head = null) => pending.some(p => p.target === id && p.output === "create-pull-request" &&
+    (!head || !p.authorized || !p.authorized.every((part, i) => part === head[i])));
+  const revoke = id => {
+    for (const p of pending) if (p.target === id) delete p.authorized;
+  };
   const saveAdoptions = () => pending.filter(p => p.output === "create-pull-request")
-    .map(({ agent, target, adopted, due }) => ({ agent, target, adopted, remaining: Math.max(0, due - host.time) }));
+    .map(({ agent, target, adopted, due, authorized }) => ({ agent, target, adopted, remaining: Math.max(0, due - host.time),
+      ...(authorized && { authorized: [...authorized] }) }));
   function restoreAdoptions(entries) {
-    for (const { agent, target, adopted, remaining } of entries) {
+    for (const { agent, target, adopted, remaining, authorized } of entries) {
       if (typeof target !== "string" || typeof agent !== "string" || typeof adopted !== "boolean" ||
+          authorized && (!adopted || remaining || !Array.isArray(authorized) || authorized.length !== 2 ||
+            authorized.some(part => typeof part !== "string")) ||
           !Number.isFinite(remaining) || remaining < 0 || remaining > MAX_LAG || awaitsAdoption(target)) fail("Invalid saved adoption");
       const output = "create-pull-request";
-      pending.push({ agent, target, adopted, output, local: recordDelivery(agent), due: host.time + remaining });
+      pending.push({ agent, target, adopted, authorized, output, local: recordDelivery(agent), due: host.time + remaining });
     }
   }
   return { get on() { return !!settings; }, get broken() { return broken; }, get pending() { return pending.length; },
     settings, clock, check, quote, charge, pay, deliver, due, forget, factoryStatus, snapshot,
-    awaitsAdoption, saveAdoptions, restoreAdoptions };
+    awaitsAdoption, saveAdoptions, restoreAdoptions, revoke };
 }
 
 export { COST, VALUE, DAY, DAYS, DEFAULTS, credits, defineEconomy, guardrail, sampleRun, sampleAdoption, createEconomy };

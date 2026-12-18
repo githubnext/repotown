@@ -61,9 +61,10 @@ npm run scan -- --days 14 --seed 42 -o town.json owner/repo-a owner/repo-b
 ```
 
 In **Random town**, select the JSON file under **Town recipe** and choose
-**Open town from file**. The read-only scan pools up to 30 days of activity
-to estimate staffing, open issues, pull requests and NPC playbook assignments.
-The file contains only numeric settings, not source names or content.
+**Open town from file**. The read-only scan pools up to 30 days of human
+openings and samples PR sizes and response times. The dated recipe contains
+aggregate statistics and synthetic settings, not source names or content.
+Review the aggregates before sharing the file or town URL.
 See [sampling and role estimates](skills/repotown/references/city.md#scan-a-town-recipe).
 
 To simulate a repository's actual open backlog instead, run

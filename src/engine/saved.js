@@ -16,9 +16,9 @@ const deploymentOf = (location = root.location) => {
 /** The IndexedDB database name for this deployment: options.database, or "repotown-city:<deployment>". */
 const dbName = (options = {}) => (options.database ? String(options.database) : `${PREFIX}:${deploymentOf(options.location)}`);
 
-const repoName = repo => {
+const repoName = (repo, maxKeyLength = 200) => {
   const name = String(repo ?? "").trim();
-  if (!name || name.length > 200 || name.includes("#")) throw new Error("a saved city needs a repository name");
+  if (!name || name.length > maxKeyLength || name.includes("#")) throw new Error("a saved city needs a repository name");
   return name;
 };
 
@@ -59,10 +59,11 @@ const keysOf = db => db.run("readonly", s => s.getAllKeys()).then(keys => keys.f
 /**
  * Opens a repository's saved city in the deployment's database: resolves { name, repo, get(key), put(key, value),
  * delete(key), clear(), close() } (all async; values are cloned as JSON), or null without IndexedDB.
- * options: { indexedDB (replaces the browser's factory), database (replaces the deployment's database name), location }.
+ * Options: { indexedDB (replaces the browser's factory), database (replaces the deployment's database name), location,
+ * maxKeyLength (defaults to 200; the synthetic towns database uses longer normalized recipe keys) }.
  */
 async function openSaved(repo, options = {}) {
-  const name = repoName(repo), db = await connect(options);
+  const name = repoName(repo, options.maxKeyLength), db = await connect(options);
   if (!db) return null;
   const key = k => `${name}#${k}`;
   return {

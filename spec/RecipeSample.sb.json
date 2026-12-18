@@ -1,0 +1,51 @@
+{
+  "$schema": "../skills/repotown/scripts/statebyte.schema.json",
+  "name": "RecipeSample",
+  "start": "collecting",
+  "end": ["emitted", "stopped"],
+  "vars": {
+    "human": [false, true],
+    "counted": [false, true],
+    "truncated": [false, true],
+    "rate": [false, true],
+    "aborted": [false, true]
+  },
+  "transitions": [
+    { "from": "collecting", "on": "human", "to": "classified", "set": { "human": true, "counted": true } },
+    { "from": "collecting", "on": "automation", "to": "botOnly" },
+    { "from": "collecting", "on": "unknown", "to": "classified" },
+    { "from": "collecting", "on": "finish", "to": "empty" },
+    { "from": "collecting", "on": "quota", "to": "stopped", "set": { "aborted": true } },
+    { "from": "collecting", "on": "error", "to": "stopped", "set": { "aborted": true } },
+    { "from": "botOnly", "on": "finish", "to": "complete" },
+    { "from": "botOnly", "on": "truncate", "to": "capped", "set": { "truncated": true } },
+    { "from": "botOnly", "on": "quota", "to": "stopped", "set": { "aborted": true } },
+    { "from": "botOnly", "on": "error", "to": "stopped", "set": { "aborted": true } },
+    { "from": "classified", "on": "finish", "to": "complete" },
+    { "from": "classified", "on": "truncate", "to": "capped", "set": { "truncated": true } },
+    { "from": "classified", "on": "quota", "to": "stopped", "set": { "aborted": true } },
+    { "from": "classified", "on": "error", "to": "stopped", "set": { "aborted": true } },
+    { "from": "capped", "on": "finish", "to": "complete" },
+    { "from": "capped", "on": "quota", "to": "stopped", "set": { "aborted": true } },
+    { "from": "capped", "on": "error", "to": "stopped", "set": { "aborted": true } },
+    { "from": "empty", "on": "validate", "to": "validated", "set": { "rate": true } },
+    { "from": "empty", "on": "error", "to": "stopped", "set": { "aborted": true } },
+    { "from": "complete", "on": "validate", "when": { "truncated": false }, "to": "validated", "set": { "rate": true } },
+    { "from": "complete", "on": "validate", "when": { "truncated": true }, "to": "validated" },
+    { "from": "complete", "on": "error", "to": "stopped", "set": { "aborted": true } },
+    { "from": "validated", "on": "emit", "to": "emitted" }
+  ],
+  "never": [
+    { "counted": true, "human": false },
+    { "rate": true, "truncated": true },
+    { "state": "emitted", "aborted": true },
+    { "state": "emitted", "rate": false, "truncated": false }
+  ],
+  "reach": [
+    { "state": "botOnly", "counted": false },
+    { "state": "empty", "counted": false },
+    { "state": "emitted", "truncated": true, "rate": false },
+    { "state": "emitted", "human": true, "counted": true, "rate": true },
+    { "state": "stopped", "aborted": true }
+  ]
+}

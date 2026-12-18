@@ -8,6 +8,23 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Simulating GitHub work.** Active playbook saves now use **version 7**.
+Start a fresh simulation for older active boards; unassigned designs are
+unchanged. [Runner limits, required merge queues and review policy](skills/repotown/references/playbooks.md#runner-capacity-and-merge-queues)
+are scenario settings. In queue towns, request entry with the current head
+instead of calling `merge`, and configure checks on `merge_group`.
+Watch clients can read the optional `pipeline` replacement (Delta field 21)
+when `game.simulation.explain` enables [Delivery](skills/repotown/references/contributes.md#dashboards-and-metrics).
+
+**Town recipes.** Regenerate scanned recipes with `npm run scan` for
+[version 2](skills/repotown/references/city.md#scan-a-town-recipe). Scans now
+separate human and automated activity and include aggregate size and timing
+distributions. Recipes without `scan` still work. Imports are limited to 32 KiB.
+
+**Developer flow.** Human coding, repair and substantive review now require
+task-specific concentration. Replace `focusPercent`, `flowPercent` and
+`recoveryMinutes` with the [new focus settings and policies](skills/repotown/references/playbooks.md#protect-developer-flow).
+
 **Hosted OpenTelemetry.** Update alerts for interrupted requests to use
 `error.type=connection_aborted` instead of the synthetic HTTP status `499`.
 The server now reports a status only if it sent response headers.
@@ -34,12 +51,10 @@ the new workload because the old clock did not track per-finding progress.
 Historical effort is not inferred. Re-run studies before comparing policies
 with the new model; keep old observations as historical baselines.
 
-**Developer flow.** Human coding, repair and substantive review now require
-task-specific concentration. Version 5 added persisted cognition. Version 4
-loads with claims and remaining effort intact, starting without acquired
-context; old random bonus counters reset. Replace `focusPercent`, `flowPercent`
-and `recoveryMinutes` with the [new focus settings and policies](skills/repotown/references/playbooks.md#protect-developer-flow).
-Previous study results remain evidence for their recorded revisions only.
+**Developer flow.** Version 5 added persisted cognition. Version 4 loads with
+claims and remaining effort intact, starting without acquired context; old
+random bonus counters reset. Previous study results remain evidence for their
+recorded revisions only.
 
 **NPC claim broadcasts.** Residents announce issue and PR claims in
 speech bubbles without filling Clover's chat log. Nearby residents can

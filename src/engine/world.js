@@ -16,8 +16,9 @@ import { DAY, defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
 import { defineDebt, withDebt } from "./debt.js";
 import { createPlaybooks } from "./playbooks/simulation.js";
+import { validateTree } from "./playbooks/integration.js";
 import { STUDY } from "./playbooks/decision.js";
-import { domainOf, headOf, HOUR, settings, sizeOf } from "./playbooks/settings.js";
+import { domainOf, headOf, HOUR, protectedPull, settings, sizeOf } from "./playbooks/settings.js";
 import { concentrationRate, levelAt } from "./playbooks/flow.js";
 import { defineProduction } from "./playbooks/on-call.js";
 import { productionHost } from "./production-host.js";
@@ -109,14 +110,21 @@ function createWorld(state, gameInput, options = {}) {
   const game = defineGame(gameInput ?? {});
   const observed = options.live || options.replay;
   const simulateChanges = !observed && !options.history;
+  const simulation = options.playbookState?.config ? settings(options.playbookState.config) : game.simulation;
+  const queued = simulateChanges && !!simulation.mergeQueue;
+  const pooled = simulateChanges && !!simulation.runnerSlots;
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
   let sources = randomSources(model, game.seed);
-  if (simulateChanges) model = withPullCI(model);
+  if (queued) validateTree(model);
+  if (simulateChanges && !pooled) model = withPullCI(model);
   const simulateDebt = simulateChanges && game.features.pulls && game.debt;
   if (simulateDebt) model = withDebt(model, game);
   const saved = isObject(options.lots) ? new Map(Object.entries(options.lots).filter(([, l]) => isObject(l))) : undefined;
   const simulated = !observed && (options.replicated ? options.playbooks === true : options.playbooks !== false) &&
     game.features.people && game.features.pulls;
+  if (queued && !simulated) fail("Merge queue requires an authoritative playbook board");
+  if (simulateChanges && options[STUDY] && simulation.reviewerPolicy !== "board")
+    fail("Reviewer arbitration cannot be combined with a study intervention");
   // Residents attend scheduled briefings in a meeting room beside the playbook tables.
   let meets = simulated && (game.simulation.meetings.length > 0 ||
     options.playbookState?.books?.some(b => b.manifest?.contributes?.some(c => ["meeting", "standup"].includes(c.rule?.action?.id))));
@@ -560,9 +568,11 @@ function createWorld(state, gameInput, options = {}) {
       update({ ...model, entities, byId });
     };
   }
+  let landing = null;
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
-    if (simulateChanges) next = withPullCI(next, playbooks?.active ? null : model);
+    if (queued) validateTree(next);
+    if (simulateChanges && !pooled) next = withPullCI(next, playbooks?.active ? null : model);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
     if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
@@ -591,7 +601,9 @@ function createWorld(state, gameInput, options = {}) {
       const old = before.byId.get(e.id);
       if (!old || old.kind !== e.kind) { if (old && old.kind !== "person") emit("entity:removed", { id: e.id, kind: old.kind }); emit("entity:added", { id: e.id, kind: e.kind }); continue; }
       const changed = fieldsOf(e).filter(k => e[k] !== old[k]);
-      if (changed.length) emit("entity:changed", { id: e.id, kind: e.kind, changed, previous: Object.fromEntries(changed.map(k => [k, old[k]])) });
+      if (changed.length) emit("entity:changed", { id: e.id, kind: e.kind, changed,
+        ...(landing?.includes(e.id) && e.id !== landing.at(-1) && { suppressPush: true }),
+        previous: Object.fromEntries(changed.map(k => [k, old[k]])) });
       if (simulateChanges && becameReady(before, next, e)) workflows.readyForReview(e.id);
     }
     for (const e of before.entities) if (!next.byId.has(e.id)) emit("entity:removed", { id: e.id, kind: e.kind });
@@ -625,7 +637,7 @@ function createWorld(state, gameInput, options = {}) {
       const seat = n.seated && plan.lots.get(n.seated);
       if (seat) { n.x = n.px = seat.x; n.z = n.pz = seat.z; } else n.seated = null;
     }
-    playbooks?.observe(before, model);
+    playbooks?.observe(before, model, landing);
     production?.sync(before, model);
     return world;
   }
@@ -740,6 +752,7 @@ function createWorld(state, gameInput, options = {}) {
     get live() { return !!options?.live; },
     get replay() { return !!options.replay; },
     get playbooks() { return playbooks?.api ?? null; },
+    get pipeline() { return playbooks?.pipeline ?? null; },
     get production() { return production?.state ?? null; },
     productionTruth: () => production?.truth() ?? null,
     // Production simulates its own weather as external stress, so the town shows the airport's sky while it runs.
@@ -780,6 +793,9 @@ function createWorld(state, gameInput, options = {}) {
     requestChanges: (id, by, body) => workflows.review(id, "changes", by, body),
     repair: (id, producer = "mona", by) => workflows.repair(id, producer, by),
     merge: (id, by, expected = null) => workflows.merge(id, by, expected),
+    queueStatus: id => queued && protectedPull(model, model.byId.get(id)) ? playbooks.queueStatus(id) : null,
+    addToMergeQueue: (id, head, by = "You") => queued && playbooks.enqueue(id, head, by, true),
+    removeFromMergeQueue: (id, head, by = "You") => queued && playbooks.remove(id, head, by),
     resolveTownByte: (id, expected, choices) => workflows.resolveTownByte(id, expected, choices),
     upgrade: (id, by) => workflows.upgrade(id, by),
     advisory: (id, action, by) => workflows.advisory(id, action, by),
@@ -798,13 +814,20 @@ function createWorld(state, gameInput, options = {}) {
   const economy = createEconomy({ get time() { return time; }, emit }, game.economy, () => sources.economy());
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
     get frame() { return frame; }, step: dt, update, emit, on, economy,
+    protected: e => queued && protectedPull(model, e),
+    pin: id => playbooks?.pinHead(id),
+    enqueue: (id, head, by) => playbooks?.enqueue(id, head, by, false),
+    land(state, ids) {
+      landing = ids;
+      try { update(state); } finally { landing = null; }
+    },
     recordWorkflowRun(run) {
       workflowRuns = Object.freeze([...workflowRuns.slice(-511), Object.freeze({ ...run, id: ++workflowRunId, time })]);
     },
     capture: () => production?.build(model),
     deploy: (success, artifact) => production?.submit(model, success, artifact),
     permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
-    pushStatus: () => playbooks?.pushStatus(),
+    pushStatus: id => !queued || protectedPull(model, model.byId.get(id)) ? playbooks?.pushStatus() : undefined,
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
     quality: game.quality, get seed() { return sources.seed; }, random: () => sources.quality(), actionsRandom: () => sources.actions(),
@@ -818,6 +841,7 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
+    sample: state => playbooks?.production(state),
     get seed() { return sources.seed; },
     reliability: id => playbooks?.reliability(id) ?? options.playbookState?.outcomes?.find(row => row.id === id)?.reliability,
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
@@ -886,11 +910,34 @@ function createWorld(state, gameInput, options = {}) {
         Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });
         r.walk = walk;
       },
-      publish: workflows.publish, saveWork: workflows.saveWork, resumeWork: workflows.resumeWork, canSubmit: workflows.canSubmit,
+      publish: workflows.publish, canSubmit: workflows.canSubmit,
+      saveWork() {
+        return { ...workflows.saveWork(), closures: [...expires].map(([id, deadline]) => [id, deadline - time]) };
+      },
+      resumeWork(saved) {
+        // Expiry changes the lots available to new work and can wake the assignment board.
+        if (!Array.isArray(saved?.closures) || saved.closures.length !== expires.size) fail("Invalid saved issue deadlines");
+        const deadlines = new Map();
+        let prior = 0;
+        for (const row of saved.closures) {
+          if (!Array.isArray(row) || row.length !== 2) fail("Invalid saved issue deadline");
+          const [id, remaining] = row;
+          if (!expires.has(id) || deadlines.has(id) || !Number.isFinite(remaining) ||
+              remaining <= 0 || remaining < prior || remaining > retention + 1e-9) fail("Invalid saved issue deadline");
+          deadlines.set(id, time + remaining);
+          prior = remaining;
+        }
+        expires.clear();
+        for (const [id, deadline] of deadlines) expires.set(id, deadline);
+        workflows.resumeWork(saved);
+      },
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       closeIssue: (id, by) => workflows.editIssue(id, { state: "closed", closeReason: "completed" }, by),
       fileIssue: (issue, by, options) => workflows.file(issue, by, options),
       awaitsAdoption: economy.awaitsAdoption,
+      revoke: economy.revoke, land: workflows.land, postReview: workflows.postReview,
+      gateChanged() { version++; },
+      get production() { return production?.state ?? null; },
       editing: id => [...npcs.values()].some(n => n.memory.editing === id),
       markReady: workflows.markReady,
       submit: (id, producer, by, work, checks, debtPlan, size, body, state) => workflows.code(id, producer, by, {

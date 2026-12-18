@@ -308,13 +308,16 @@ the simulation does not call Decisions for import classifications.
 In a source checkout with authenticated `gh`, run:
 
 ```sh
-node scripts/scan-town.mjs --days 14 --seed 42 -o town.json owner/one owner/two
+npm run scan -- --days 14 --seed 42 --output town.json owner/one owner/two
 ```
 
-Omit `-o` for JSON on stdout or `--seed` for a random seed. Choose **Random
+Omit `--output` (`-o`) for JSON on stdout (use `npm run --silent scan`).
+Omit `--seed` for a random unsigned 32-bit seed. Choose **Random
 town → Town recipe**, select the file, then **Open town from file**. Selecting
 a file alone does not start work. Change `world.seed` for a different town
-with the same profile. This is a starting recipe, not a saved game.
+with the same observations. The UTF-8 JSON file is limited to 32 KiB.
+The URL contains the starting recipe, not progress. **Previous towns** opens
+the matching local save. Loading never contacts the source repositories.
 
 For a preloaded option, place the same JSON file directly in `recipes/`
 in the source checkout and run `npm run build`. The build validates and
@@ -323,26 +326,71 @@ as the label. Choose **Random town → Built-in recipes → Open town**.
 Both **Backlog sprint** and **Review rush** are synthetic examples. Recipe
 names and settings ship with the game, so keep private files outside the folder.
 
-The scanner samples issues and PRs **created** in the last 1–30 days
-(default 30), including closed items when estimating participation. It reads
-the combined GitHub issues endpoint serially, newest first, up to five
-100-item pages per distinct repository. It warns on truncation, stops before
-another request when GitHub reports 50 or fewer remaining, and does not retry
-rate-limit errors or write a partial recipe.
+**What the scanner reads.** Version 2 counts issues and PRs **created**
+in the last 1–30 calendar days (default 30) through one UTC `world.scan.asOf`
+cutoff, inclusive. Each repository counts once, regardless of casing. Open
+counts are the state at read of these recent creations, **not** the standing
+backlog or an atomic historical snapshot. The scanner reads up to five
+100-item pages per repository, newest first. A potentially truncated window
+keeps the observed counts but sets both pooled rates to `null`. Otherwise
+the rates are human creations, including closed work, divided by repository-days
+including quiet repositories. They are comparison targets, not an arrival model.
 
-Only pooled numeric settings are exported. The generator creates as many
-islands as distinct inputs, with no association to individual sources.
-Each gets the mean number of distinct human authors per repo (2–16 NPCs).
-Instead of `workload`, `world.profile` sets the rounded mean open `issues`
-(0–32) and `pulls` (0–16) per island, keeping at least one of each observed
-open kind. A quiet sample can start empty. `reviewers` assigns the built-in
-review playbook using mean human PR author count, from two to the team size.
+The scanner checks core quota before starting and reserves 50 requests.
+Missing quota, malformed data, permission or API errors stop the scan before
+writing. For up to 20 seeded, ranked human PRs per repository, it reads
+details, issue comments, review comments and submitted reviews. Each response
+list has the same five-page limit. A capped list excludes **all** response
+observations for that PR but retains its size and merge outcome.
 
-Copilot-authored PR share estimates `affinity` (delegate vs. code playbooks).
-The share of human PR authors with multiple submissions estimates `experience`.
-Both round to five percentage points and default to zero without submissions.
-These are simulation proxies, not measurements of individual skill or usage.
-All NPCs retain the triage and repair playbooks.
+**Who counts.** `world.scan.observed.activity` separates Copilot logins
+even on User accounts, other Bot accounts or `[bot]` logins, humans (User
+with a numeric ID), and unknowns. This heuristic cannot detect assisted
+humans. Only human work sets staffing, open counts and the PR sample.
+The file exports aggregates, not source names, identities, raw events or
+content. Small samples can still be identifying. Review before sharing a
+file, preset or URL.
+
+**Reading the sample.** `observed.bands` groups changes at read by additions
+plus deletions: `small` (0–99), `medium` (100–499), `large` (500+) and
+`all` (including missing sizes). `lines` counts known sizes. Timings are
+whole seconds from opening through the first of merge, terminal close or
+cutoff. `botFirst` (including Copilot) and `humanFirst` split first identifiable
+non-author responses. `firstHuman` includes humans responding after a bot;
+`firstReview` is the first human submitted review. `merge` measures time to
+merge. Each series reports `n` and nearest-rank p50, p75 and p90, or null
+quantiles when empty. No response is not zero seconds. See the separate
+open (right-censored), closed unmerged, no-response and incomplete counts.
+These conditional observations are not survival estimates or reviewer effort.
+Short windows, reopening, missing off-platform reviews, truncation and the
+choice of active repositories limit comparisons.
+
+**How the town starts.** A scan requires `world.profile`, not `workload`.
+Hand-authored towns can still use either without `scan`. Each synthetic
+island gets the rounded mean number of distinct human authors per repository
+(2–16 developers). A person active in two repositories counts twice.
+`issues` (0–32) and `pulls` (0–16) are rounded mean open counts; a quiet
+sample can start empty. `reviewers` assigns the review playbook to the mean
+number of human PR authors, bounded from two to team size. The floor is for
+playability. `affinity` is Copilot's share of human plus Copilot PRs;
+`experience` is the share of human PR authors with multiple submissions.
+Both round to five percentage points, defaulting to zero without submissions.
+These are gameplay proxies, not measurements of individual skill or usage.
+
+Open **Random town → Starting PRs** to inspect the sample and synthetic
+comparisons. `world.scan.gameplay` defaults to
+`{"mapping":"profile-v2","timing":"reference","tailCap":2}`. Starting PRs
+draw a size band by known frequency and interpolate within its quantiles.
+Without known sizes, size stays unspecified. First-responder mix and the
+selected timing each require ten observations; they fall back independently
+to all sizes, then to unavailable. The upper decile is synthetic: `tailCap`
+of 1, 2 or 4 multiplies p90 within size or time limits.
+
+`reference` does not change scheduling. To try delayed initial review offers,
+set `timing` to `offers`. A human-first draw delays eligibility; a bot-first
+draw schedules a bot comment before human offers. Missing timing leaves
+standard human policy in place. Actual reviews may come later or never.
+Neither mode draws a merge, supplies human approval or reduces protection.
 
 ### Replay a GitHub window
 
@@ -3446,6 +3494,7 @@ analytics worker, not in minimap or city-bar queries.
 | `repairs` | [Simulated PR diagnostics](contributes.md#inspect-simulated-pr-repairs) for open and retired PRs: quality, finding counts, effort, waiting times, revisions, escapes and debt. No individual defect records. |
 | `engineers` | Production developers: `people` rows with `onCall`, `activity`, `fatigue`, `restHours`, `efficiency`, `nightPages`, `contextSwitches` and time spent on operations, recovery and features |
 | `production` | Town service at the first deployment: `health`, `weather`, `version`, `quality`, `debt`, `owner`, `remainingHours`, `budget`, `frozen`, ordinary `pending` count and active `incident`, `severity`, `stage` |
+| `pipeline`, `pipelineItems`, `decisions` | [Delivery](contributes.md#dashboards-and-metrics): exact town gauges at Town Hall, sampled pulls and recent decision deltas when the board publishes explanations |
 | `telemetry` | Current traffic at the same lot, including `requests`, `failed`, `throughput`, `availability`, `latency` and `backlog` |
 | `incidents`, `alerts` | Public history at that lot; `incident` identifies an incident, `name` identifies an alert; `resolved IS NULL` finds open records |
 
@@ -3782,6 +3831,16 @@ nearby events or later unrelated actions by the same NPC are not automatically
 treated as consequences. Only entities present at the selected time are shown.
 Town Hall and the recorded street layout remain as navigation context.
 
+When a synthetic board is explaining decisions, every frame includes its
+public `pipeline` sample. Replay queries use that frame's sample, never
+the current town. The **Town** count is exact across the whole town;
+**Filtered targets** counts the available PR details in the tracked slice.
+**Partial detail** means lists were trimmed. A **Gap** reports decisions
+missing between recorded cuts (including unavailable history at the first
+cut), independently of live event loss. `replay.pipeline` is read-only and
+`replay.pipelineGap` exposes the count on seek. Imported GitHub events
+have no simulated decision history.
+
 The API requires a world with `onStep` and `on` (not a worker replica).
 `interval` samples otherwise quiet ticks (default 0.5 simulation seconds);
 ticks with delivered events are also captured. `maxFrames` includes the
@@ -4106,8 +4165,12 @@ On `world.playbooks`:
   tracks changes to declarations and bindings, not the running clock.
 - `save()` returns `null` on an untouched board. Before first activation
   it saves pinned designs as `unassigned`, while `snapshot()` stays `null`.
-  After activation it saves the running board. Resume with the corresponding
+  After activation it saves the running board (version 7), including
+  [review, runner and queue state](playbooks.md#runner-capacity-and-merge-queues)
+  and remaining closed-issue lifetimes. Resume with the corresponding
   data, game and `{ lots, playbookState }` in `createWorld`'s third argument.
+  For production, replay the initial input and commands in order instead:
+  the board does not checkpoint the airport worker.
   Version 6 loads v4 and v5 boards, retaining existing findings and assigning
   them work without inferring past effort. It also restores cognition from v5.
   See [Repo picker](#repo-picker) for browser persistence.

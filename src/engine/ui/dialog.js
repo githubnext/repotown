@@ -258,12 +258,12 @@ function mergeState(item) {
   return "unavailable";
 }
 
-export function pullReview(h, octicon, prefix, submit, merge = null) {
+export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus = null) {
   const open = h("button", { type: "button", "data-control": "pull.reviewChanges", "aria-haspopup": "dialog" });
   const mergeStatus = h("small", { id: `${prefix}-merge-status`, class: "ccity-merge-status", hidden: true });
   const mergeButton = h("button", { type: "button", "data-control": "pull.merge", "aria-describedby": mergeStatus.id, hidden: true });
   const mergeBox = h("div", { class: "ccity-merge", hidden: true }, mergeStatus, mergeButton);
-  let mergeKey = "", agent = "";
+  let mergeKey = "", agent = "", queue = null;
   const heading = h("h3", { id: `${prefix}-review-title` });
   const input = h("textarea", { rows: 4, maxLength: MAX_BODY, autofocus: true, "data-control": "pull.review" });
   const help = h("small", { id: `${prefix}-review-help`, hidden: true });
@@ -311,7 +311,7 @@ export function pullReview(h, octicon, prefix, submit, merge = null) {
     draft.textContent = message("review.draft");
     cancel.textContent = message("review.cancel");
     send.textContent = message("review.submit");
-    mergeButton.textContent = message("merge.button");
+    mergeButton.textContent = message(!queue ? "merge.button" : queue.queued ? "merge.remove" : "merge.add");
     mergeStatus.textContent = mergeKey ? message(`merge.${mergeKey}`) : "";
   }
   function clearError() {
@@ -337,7 +337,7 @@ export function pullReview(h, octicon, prefix, submit, merge = null) {
   cancel.onclick = () => dialog.close();
   mergeButton.onclick = () => {
     if (!id || mergeButton.hidden || mergeButton.disabled || !form.closest("dialog[open]")) return;
-    if (merge(id)) return;
+    if (merge(id, queue)) return;
     mergeKey = "unavailable";
     captions();
   };
@@ -397,9 +397,12 @@ export function pullReview(h, octicon, prefix, submit, merge = null) {
       agent = ENGINES.includes(item.author) ? item.author : "";
       const merging = !!merge && item.state === "open";
       const lost = mergeButton.ownerDocument.activeElement === mergeButton && !merging;
-      mergeKey = merging ? mergeState(item) : "";
+      queue = merging && queueStatus?.(id);
+      mergeKey = !merging ? "" : !queue ? mergeState(item) : !queue.H ? "assignment" :
+        queue.queued ? (queue.reason === "Missing merge_group checks" ? "missing" : "queued") :
+          queue.ready ? "eligible" : item.stack.ready ? "unavailable" : mergeState(item);
       mergeButton.hidden = mergeStatus.hidden = mergeBox.hidden = !merging;
-      mergeButton.disabled = mergeKey !== "ready";
+      mergeButton.disabled = queue ? !queue.queued && !queue.ready : mergeKey !== "ready";
       mergeBox.dataset.state = mergeKey;
       captions();
       form.hidden = history.hidden && open.hidden;

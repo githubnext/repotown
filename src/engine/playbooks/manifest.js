@@ -1,6 +1,6 @@
 // Portable playbooks describe observations and permitted work, never people or money.
 import { fail, isObject, oneOf, random } from "../util.js";
-import { CHECKS, MAX_PEOPLE } from "../catalog.js";
+import { AVATARS, CHECKS, ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { decideTarget, OFFER, offerTrigger, queryTrigger, repairTrigger } from "./townbyte.js";
 
 export const MAX_BOOKS = 32, MAX_BYTES = 32768;
@@ -46,6 +46,9 @@ export const CHAT_TEMPLATES = Object.freeze({
 export const validateChat = template => oneOf(template, Object.keys(CHAT_TEMPLATES), "Chat template");
 export const DOMAINS = ["ui", "api", "db", "ops", "ci", "test", "a11y", "release"];
 export const STRATEGIES = ["standard", "rapid", "refactor"];
+export const REVIEW_ROUTES = Object.freeze(["human", "bot", "mixed", "none"]);
+export const AUTHOR_KINDS = Object.freeze(["human", "agent", "unknown"]);
+const authorKind = e => ENGINES.includes(e.author) ? "agent" : AVATARS.includes(e.author) || e.work?.authorId ? "human" : "unknown";
 export const REPAIR_POLICIES = Object.freeze(["adaptive", "immediate", "deferred", "batched", "senior", "agent", "rewrite"]);
 // These observations depend on the resident and clock, not just the repository ID set.
 const flags = ["pending", "blocking", "assigned", "codingFlow", "reviewFlow", "currentCodingFlow", "currentReviewFlow", "urgent", "boundary", "related",
@@ -188,13 +191,14 @@ function graph(rows, replay = false) {
     visiting.add(id);
     let kind;
     if (query) {
-      fields(query, ["kind", "from", "state", "checks", "domain", "priority", "minDebt", "minForecast"], id);
+      fields(query, ["kind", "from", "state", "checks", "authorKind", "domain", "priority", "minDebt", "minForecast"], id);
       if (("from" in query) === ("kind" in query)) fail(`${id} needs either kind or from`);
       kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue", "hall"], `${id}.kind`);
       if (kind === "hall" && Object.keys(query).some(key => key !== "kind" && key !== "from"))
         fail(`${id}: town hall queries do not support work filters`);
       if ("state" in query) oneOf(query.state, kind === "pull" ? ["open", "draft"] : replay ? ["open", "closed"] : ["open"], `${id}.state`);
       if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
+      if ("authorKind" in query) oneOf(query.authorKind, kind === "pull" ? AUTHOR_KINDS : [], `${id}.authorKind`);
       if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
       if ("priority" in query) oneOf(query.priority, ["security", "maintenance", "ux"], `${id}.priority`);
       for (const key of ["minDebt", "minForecast"]) if (key in query) whole(query[key], 1, 1000000, `${id}.${key}`);
@@ -206,7 +210,7 @@ function graph(rows, replay = false) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte", "fit"], id);
-      fields(rule.action, ["id", "targets", "strategy", "draft", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "draft", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
         fail(`${id}.action.draft requires a boolean on code or delegate`);
@@ -231,6 +235,7 @@ function graph(rows, replay = false) {
         }
       } else if ("meeting" in rule.action) fail(`${id}.action.meeting requires a meeting action`);
       if ("strategy" in rule.action) oneOf(rule.action.strategy, ["code", "delegate"].includes(action) ? STRATEGIES : [], `${id}.action.strategy`);
+      if ("reviewRoute" in rule.action) oneOf(rule.action.reviewRoute, ["code", "delegate"].includes(action) ? REVIEW_ROUTES : [], `${id}.action.reviewRoute`);
       const target = replay ? transitions[action].kind : ACTION_TARGETS[action];
       if (ref(rule.action.targets, "query", `${id}.action.targets`) !== target) fail(`${id} needs ${target} targets`);
       if ("when" in rule) {
@@ -435,8 +440,9 @@ export function materialize(manifest, model, intelligence = null) {
       if (query.from && !dirty.has(query.from) && Object.keys(query).length === 1) continue;
       const set = sets.get(name);
       const include = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) && match(entity);
-      if (include === set.has(id)) continue;
-      if (include) set.add(id); else set.delete(id);
+      const selected = include && (!query.authorKind || authorKind(entity) === query.authorKind);
+      if (selected === set.has(id)) continue;
+      if (selected) set.add(id); else set.delete(id);
       dirty.add(name);
       changed = true;
     }

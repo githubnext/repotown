@@ -2,14 +2,20 @@ import assert from "node:assert/strict";
 
 export function checkApprovals(world) {
   const votes = new Map();
-  world.on("pull:reviewed", ({ id, by, verdict }) => {
+  function head({ id, H, humanGoal }) {
+    assert(Array.isArray(H) && H.length === 2 && H.every(part => typeof part === "string"), `${id} missing review head`);
+    assert(Number.isSafeInteger(humanGoal) && humanGoal >= 0, `${id} missing review goal`);
+    return JSON.stringify(H);
+  }
+  world.on("pull:reviewed", event => {
+    const { by, verdict } = event, key = head(event);
     if (verdict !== "approved") return;
-    if (!votes.has(id)) votes.set(id, new Set());
-    votes.get(id).add(by);
+    if (!votes.has(key)) votes.set(key, new Set());
+    votes.get(key).add(by);
   });
-  world.on("pull:repaired", ({ id }) => votes.delete(id));
-  world.on("pull:merged", ({ id }) => {
-    assert.ok(votes.get(id)?.size >= world.game.simulation.requiredReviewers, `${id} merged without required reviews`);
-    votes.delete(id);
+  world.on("pull:merged", event => {
+    const key = head(event);
+    assert.ok((votes.get(key)?.size ?? 0) >= event.humanGoal, `${event.id} merged without required reviews`);
+    votes.delete(key);
   });
 }

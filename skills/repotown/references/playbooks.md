@@ -570,7 +570,7 @@ and conflict costs, or the supervisor's expected interaction time. It is
 not the sampled duration or wall time. Scores below `minimumScore` (default
 0) can leave a developer idle. The engine compares ratios exactly, not the
 rounded UI. Equal scores prefer older work, then seat and rule IDs. Residents
-choose in stable ID order. An earlier ID can repeatedly win; there is no
+choose in stable ID order by default. An earlier ID can repeatedly win; there is no
 fairness scheduler. Inspect `status(id).todo`, `rejected` and the winning
 claim's `parts`, `alternatives` and `when` to distinguish a poor offer from
 an impossible one.
@@ -872,6 +872,15 @@ reconciliation per revision pair: 4, 8 or 16 hours with weights 50/35/15.
 It can interrupt a review or block an already approved head. This is separate
 from a feature stack's dependency order. Meetings never directly discount `p`.
 
+Set `game.simulation.conflictModel` to `"pair"` instead of the default
+`"region"` to draw once for shared regions in the **same repository and
+domain**. More shared paths and older branches raise the odds. Set
+`ageStrengthPercent` (default 50) or `pairStrengthPercent` (default 0)
+from 0 to 100 to vary the age and author-pair effects. These are experiment
+settings, not evidence about an author. Only a real merge adds rework.
+`board.save().overlaps` groups exposures, hits and seconds by author
+pairing, shared region count and age band.
+
 ## Protect developer flow
 
 Select a developer to see **Focus**, their task, level, required threshold,
@@ -1061,7 +1070,8 @@ PR and push CI add the same overhead to `buildMinutes * 60` once for build and
 once for automated tests, only for the checks present. With three files
 and 90 minutes owed, a four-minute build-and-test run takes 306 seconds.
 Repaying that debt brings the next run down to 246 seconds. Each local
-phase and CI run locks its duration at start, including CI retries.
+phase locks its duration at start. CI locks its duration when requested,
+before any runner wait, and keeps the same quote on retry.
 
 `board.snapshot().ciSeconds` estimates the next run and `build` reports
 its speed band. `stats.ciDebtSeconds` totals completed CI time above a
@@ -1097,6 +1107,81 @@ Without a blocking check, an otherwise approved change can carry a broken
 file onto main. A required failure on a modeled file can trigger a separate
 repair task; the inspector identifies the failed step.
 
+### Runner capacity and merge queues
+
+Use these `game.simulation` settings in a synthetic town with an active
+playbook board. Omit both for direct merges and unlimited runners.
+
+```json
+{
+  "runnerSlots": 2,
+  "mergeQueue": {
+    "buildConcurrency": 2, "minMerge": 2, "maxMerge": 4,
+    "fillMinutes": 10, "timeoutMinutes": 60, "autoEnter": false
+  },
+  "explain": true
+}
+```
+
+Each timed PR, delegated pre-submission, merge group or push suite takes
+one slot. `runnerSlots` accepts 1–100 and defaults to four with a queue.
+Waiting runs have no start or due time. `board.snapshot().runners` separates
+queued, running, completed and cancelled attempts, including wasted service.
+Local checks, manual dispatch and deployment do not use these slots.
+
+`mergeQueue: {}` protects the home repository's default branch, even before
+the first assignment. Use **Add to merge queue** on a ready PR or pass
+`world.queueStatus(id).H` to `world.addToMergeQueue(id, H)`. This requests
+validation, not a merge. `autoEnter: true` lets the board request ready
+managed heads. Use **Remove from queue** or `world.removeFromMergeQueue(id, H)`
+to withdraw. Removal, failure or timeout requires a new explicit request.
+Adoption can authorize a request but earns value only on landing.
+Queue towns model one working tree. PRs targeting another repository or
+base can merge directly, but cannot carry file changes or claim repairs.
+
+Configure a run such as `{"id":"ci","workflow":{"on":["pull_request","merge_group","push"],"jobs":["build","test"]}}`.
+Each group validates the ordered prefix through its last PR. Missing
+`merge_group` coverage waits for timeout, not for a runner. Build credits
+(`buildConcurrency`, default 2) include that wait and runner wait. A failed
+prefix loses its last PR; later prefixes rebuild. Source changes go through
+alone. Green prefixes land up to `maxMerge` once `minMerge` is reached
+or the fill timer expires. Both limits default to one, fill to zero minutes
+and timeout to 60 minutes. A batch produces one push.
+
+FIFO is the default. Experimental `order: "risk"` inside `mergeQueue`
+prefers lower scores based on size, conflicts and revisions at request.
+After `agingMinutes` (default 120), waiting requests take precedence in
+arrival order. Neither mode reorders an admitted prefix. Inspect
+`board.snapshot().integration` or enable the read-only
+[Delivery panel](contributes.md#dashboards-and-metrics) with `explain`.
+
+### Review routes and assignment
+
+`requiredReviewers` is the scenario's human quorum (0–64, default 1).
+A pull's `work.requiredReviewers` overrides it. `work.reviewRoute` or a
+`code`/`delegate` action's `reviewRoute` requests additional work:
+`human` requires at least one human verdict, `bot` requests one advisory
+comment, `mixed` requests both, and `none` adds nothing. The default is
+`human`; `agentReviewRoute` changes it for engine authors. No route lowers
+the quorum. Zero required votes is an exemption, not an approval. The pull
+and its feature's blocked-floor count reflect that exemption. Returning a
+pull to draft or removing it from the town does not count as closing it
+unmerged; only an observed transition from open or draft to closed does.
+
+Bot and human work can overlap. `botDelayMinutes` defaults to 2 and
+`botReadSeconds` to 60 (zero disables the interruption). A bot never
+votes, earns review pay or finds hidden defects. A [recipe](city.md#scan-a-town-recipe)
+can instead supply an initial `work.responsePlan` with `first` and `seconds`.
+It delays offers, not completed reviews, and does not apply after repair.
+Use `board.inspect(id)` to distinguish the route, goal and actual votes.
+
+`reviewerPolicy: "board"` keeps resident order. For contested review
+seats, `"expert"` favors skill and recent path familiarity, `"load"`
+prefers fewer recent verdicts and current jobs, and `"balanced"` also
+rewards spreading knowledge of paths with one reviewer. The history
+window is seven days. Losing bidders can try another offer without
+reserving pay. Eligibility, author exclusions, focus and budget still apply.
+
 ### Flaky tests on main
 
 `simulation.flakePercent` is the baseline chance that an automated test
@@ -1115,15 +1200,17 @@ the repository still has a PR test workflow. No rerun for an imported
 status, diagnosed file break, test finding or a second failure in the
 same episode. A rerun costs a full attempt, keeps the original file
 checks, risk and duration, and does not resample coverage or change votes.
-`stats.retries` counts requests that actually started a rerun.
+`stats.retries` counts requested reruns, including those waiting for a slot.
 
 A broken build skips tests. A deterministic test break fails on the first
 attempt, even at 99% flake risk. An active board
 starts a separate `push` run on merge if the workflow subscribes to it.
 It checks all of main, using the post-merge debt and a fresh seeded draw.
 The first result is visible at Town Hall without automatic retries. A
-newer push supersedes an unfinished one. No push workflow means no new
-branch result. A flake changes neither the PR verdict nor the files.
+newer push supersedes an unfinished one. With a merge queue, a merge into
+another base neither starts nor rerolls the default branch's check.
+No push workflow means no new branch result. A flake changes neither
+the PR verdict nor the files.
 
 `board.snapshot().flakePercent` estimates the next PR's risk. `mainCI`
 shows the active push, including its fixed risk and deadline. Look for

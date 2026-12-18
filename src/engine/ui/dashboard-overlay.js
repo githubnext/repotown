@@ -1,13 +1,14 @@
 import { projectBoard } from "./project.js";
+import { DELIVERY, deliveryPanel } from "./delivery.js";
 
 const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"], [2592000, "Last month"]];
 
 // Dashboards and projects share one non-modal dock. Dashboard snapshots come
 // from the worker; project cards track the viewer's editable model.
-export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null }) {
+export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null, deliveryHost = null }) {
   const win = doc.defaultView;
   const buttons = new Map();
-  let projects = new Map(), board = null;
+  let projects = new Map(), board = null, delivery = null;
   let dashboards = [], item = null;
   // The title is the collapse toggle, with the same disclosure marker as the minimap's summary.
   const title = h("span", { id: `${dialogId}-title` });
@@ -236,6 +237,10 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     panels.scrollLeft = 0;
     const project = projects.get(id);
     dialog.classList.toggle("ccity-project", !!project);
+    delivery?.el.remove();
+    delivery = id === DELIVERY && deliveryHost ? deliveryPanel({ h, doc, host: deliveryHost }) : null;
+    dialog.classList.toggle("ccity-delivery", !!delivery);
+    if (delivery) filters.before(delivery.el);
     toggle.dataset.control = project ? "projects.toggle" : "dashboards.toggle";
     panels.className = project ? "ccity-project-columns" : "ccity-dashboard-grid";
     if (project) {
@@ -332,7 +337,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     dockTo(button.dataset.side);
     collapse(restore && initialKind === "dashboard" && initialCollapsed);
     present();
-    return configure(restore);
+    const configured = configure(restore);
+    if (delivery && !restore) toggle.focus({ preventScroll: true });
+    return configured;
   }
   function dismissed() {
     if (!selected || dialog.open || destroyed) return;
@@ -341,6 +348,8 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     resized?.disconnect();
     buttons.get(selected)?.setAttribute("aria-pressed", "false");
     selected = "";
+    delivery?.el.remove();
+    delivery = null;
     if (board) {
       board = null;
       panels.replaceChildren();
@@ -417,6 +426,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
   dialog.addEventListener("close", dismissed);
   return {
     get open() { return dialog.open; },
+    get deliveryDock() { return delivery && dialog.open && !collapsed ? dialog : null; },
     get contextActive() { return dialog.open && !collapsed && !!buttons.get(selected)?.dataset.context; },
     contains(node) { return dialog.open && dialog.contains(node); },
     selectItem(next) {
@@ -445,6 +455,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     },
     refreshProject() {
       if (board && dialog.open) board.refresh();
+    },
+    refreshDelivery(reveal = false) {
+      if (delivery && dialog.open) delivery.refresh(reveal);
     },
     changed() {
       const listToken = ++listSerial, token = ++serial;

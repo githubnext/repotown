@@ -3,6 +3,7 @@ import { HALL } from "./catalog.js";
 import { filterModel } from "./model.js";
 import { compile, rows } from "./query.js";
 import { createCityDatabase, TABLES } from "./minimap.js";
+import { pipelineGap, readPipeline } from "./net/pipeline.js";
 
 const DEFAULT_QUERY = "SELECT id FROM entities";
 
@@ -19,10 +20,12 @@ function sliceOptions(input = {}) {
 }
 
 function capture(world, events) {
-  return structuredClone({
+  const cut = structuredClone({
     time: world.time, frame: world.frame, version: world.version, model: world.model, plan: world.plan,
     npcs: world.npcs, events, errors: world.errors, production: world.production ?? null, weather: world.weather ?? null,
   });
+  // The public sample is immutable. Share unchanged cuts until snapshot() clones the recording.
+  return { ...cut, pipeline: world.pipeline ?? null };
 }
 
 /** Opt-in, bounded recording. No simulation input or random numbers are consumed. */
@@ -67,7 +70,8 @@ export function createTrace(world, options = {}) {
     get length() { return frames.length; },
     stop() {
       if (recording && started && frames.length < maxFrames &&
-          (pending.length || world.frame !== frames.at(-1).frame || world.version !== frames.at(-1).version)) frames.push(capture(world, pending));
+          (pending.length || world.frame !== frames.at(-1).frame || world.version !== frames.at(-1).version ||
+            world.pipeline?.serial !== frames.at(-1).pipeline?.serial)) frames.push(capture(world, pending));
       stop();
     },
     snapshot() {
@@ -110,13 +114,19 @@ export function createTraceReplay(recording, options = {}) {
   if (trace?.version !== 1 || !Array.isArray(trace.frames) || !trace.frames.length || trace.frames.length > 2000)
     fail("trace replay needs a non-empty version 1 trace snapshot");
   let config = sliceOptions({ ...trace.config, ...options }), position = 0, version = 0, current;
-  const listeners = new Set();
+  const listeners = new Set(), pipelineListeners = new Set();
+  for (const [i, frame] of trace.frames.entries()) {
+    const previous = trace.frames[i - 1]?.pipeline;
+    frame.pipeline ??= null;
+    if (frame.pipeline !== previous) readPipeline(frame.pipeline);
+    frame.pipelineGap = pipelineGap(previous, frame.pipeline);
+  }
   function project(nextConfig) {
     const tracked = new Set();
     for (const key of ["owner", "from", "target", "id"]) if (trace.root?.[key]) tracked.add(trace.root[key]);
     return trace.frames.map(frame => {
-      const { model, npcs, production } = frame;
-      const db = createCityDatabase({ model: () => model, people: () => npcs, production: () => production })();
+      const { model, npcs, production, pipeline } = frame;
+      const db = createCityDatabase({ model: () => model, people: () => npcs, production: () => production, pipeline: () => pipeline })();
       const matches = new Set(rows(nextConfig.compiled, db).map(row => row.id));
       for (const id of matches) tracked.add(id);
       if (nextConfig.derived || nextConfig.connected) {
@@ -141,10 +151,13 @@ export function createTraceReplay(recording, options = {}) {
   let slices = project(config);
   function seek(next) {
     if (!Number.isSafeInteger(next) || next < 0 || next >= slices.length) fail("trace position is outside the recorded range");
+    const previous = current?.pipeline;
     position = next;
     current = slices[position];
     version++;
     for (const listener of listeners) listener({ type: "model:changed" });
+    if (previous !== current.pipeline) for (const listener of pipelineListeners)
+      listener({ type: "pipeline:changed", gap: current.pipelineGap });
     return replay;
   }
   const replay = {
@@ -154,6 +167,8 @@ export function createTraceReplay(recording, options = {}) {
     get npcs() { return current.npcs; },
     get errors() { return current.errors; },
     get production() { return current.production; },
+    get pipeline() { return current.pipeline; },
+    get pipelineGap() { return current.pipelineGap; },
     get weather() { return current.weather ?? null; },
     get time() { return current.time; },
     get frame() { return current.frame; },
@@ -170,9 +185,9 @@ export function createTraceReplay(recording, options = {}) {
     npc: id => current.npcs.find(n => n.id === id) ?? null,
     advance: (_seconds = 0) => 0,
     on(type, listener) {
-      if (type !== "model:changed") return () => {};
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      const set = type === "model:changed" ? listeners : type === "pipeline:changed" ? pipelineListeners : null;
+      set?.add(listener);
+      return () => set?.delete(listener);
     },
     seek,
     configure(input) {

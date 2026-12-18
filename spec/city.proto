@@ -130,4 +130,5 @@ message Delta {
   // Work edges: {from, to, trait, label?}. Only observed handoffs add source and target run IDs.
   google.protobuf.Struct episodes = 19;
   bool replay = 20;                     // full only: historical replay; no prediction or client writes
+  google.protobuf.Value pipeline = 21;  // full or changed only: bounded public decision sample, null when disabled
 }

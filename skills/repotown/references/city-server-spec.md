@@ -279,7 +279,15 @@ one increasing sequence per identity, starting at 1 for a fresh identity.
 | `put` | Create or replace `key` with `value` (object, except `events` requires an array). |
 | `merge` | Apply an object [JSON Merge Patch](https://www.rfc-editor.org/rfc/rfc7396) to an existing object row. `null` removes a member; arrays replace. |
 | `delete` | Remove a collection row; absent is a no-op. Singletons cannot be deleted. |
-| `emit` | Queue a world event with `type` of 1-60 UTF-16 code units and optional object `detail`. `*`, `model:changed`, `tx:rejected` and `disconnected` are reserved. |
+| `emit` | Queue a world event with `type` of 1-60 UTF-16 code units and optional object `detail`. `*`, `model:changed`, `pipeline:changed`, `tx:rejected` and `disconnected` are reserved. |
+
+The server MUST reject client changes to scenario policy (`requiredReviewers`,
+`reviewRoute`, `responsePlan` and `requireCI`) with `PERMISSION_DENIED`.
+When the merge queue is required, clients MUST NOT change the home repository,
+default branch or a protected pull's repository/base, or set a protected pull
+to `merged`, including on creation. Check net writes before applying the
+world update. A client event is not a queue command. Trusted host replacements
+are observations, not successful queue decisions.
 
 Each nonempty commit MUST increment `revision` once, stamp changed rows
 and changed building lots with it, and mark deletions at it. Existing
@@ -321,6 +329,7 @@ Absent lists represent no entries. The following rules define one capture:
 | `production` | Public production snapshot or `null` | Whole replacement only on change, even at the same document revision; `null` disables it |
 | `weather` | `"clear"`, `"rain"`, `"storm"` or `null` | Replacement only on change, even at the same document revision; `null` means the town has no simulated weather |
 | `episodes` | `{ runs, traits, episodes, limited? }` weighted town graph and grouped evidence | Whole replacement only on change, even at the same document revision |
+| `pipeline` (field 21) | Public decision sample or `null` | Whole replacement on a changed sample serial, even at the same document revision; `null` clears |
 | `events`, `dropped` | No historical replay | Retained events after this Watch's cursor, plus the count missed through eviction, if any |
 
 The production snapshot MUST NOT include the simulator's private fault
@@ -335,6 +344,39 @@ is capped at 400 traits, with `limited: true` on overflow. Replicas emit
 `model:changed` event. They MUST NOT reconstruct causal traits from
 possibly dropped events. This observation does not replace configured
 `flows` rows.
+
+With `simulation.explain` and an active synthetic board, `pipeline` is:
+
+```text
+{version:1, serial, at, productionAt, stock, limits, totals,
+ items:[{repo,id,episode,head,opened,route,humanGoal,votes,checks,stage,waits,reason,owner,position}],
+ runs:[{serial,kind,target,queuedAt,start,due}],
+ groups:[{id,tail,position,phase,sentAt,expires}],
+ firstSeq,lastSeq,evicted,rows,limited,omitted:{items,runs,groups,rows}}
+```
+
+Otherwise send `null`. `serial` advances on changes to public content
+excluding `serial` and `at`. `at` is board seconds at that cut, not a
+heartbeat; `productionAt` is the last acknowledged airport time in hours
+or `null`. `stock` holds exact simultaneous town gauges, `limits` capacity
+and queue bounds, `totals` cumulative public flows. Never send private
+saves, defect ledgers or production truth. Votes are counts, positions
+one-based, unavailable values `null`.
+
+Cap items, runs, groups and decision rows at 128, 128, 100 and 32.
+To fit 128 KiB of UTF-8 JSON remove oldest decisions, then trim runs,
+groups and items from the end in that order. `omitted` counts each cut;
+`limited` is true iff any detail was omitted. `evicted` counts only
+rotation of the 256-decision source ring. `firstSeq` and `lastSeq` bound
+the consecutive transmitted suffix; both are `null` for an empty suffix.
+
+The replica MUST validate bounds and deeply freeze the replacement before
+notifying `pipeline:changed`. A missing partial field retains the previous
+sample; a full image resets it. Never predict decisions or derive them
+from events. `client.pipelineGap` and the notification's `gap` count
+missing decisions at this cut: subtract the prior last sequence (zero on
+full or after `null`) from `evicted + omitted.rows`, floored at zero.
+This also detects fully trimmed suffixes and is independent of `dropped`.
 
 NPC samples include position rounded to thousandths, direction, activity,
 script and presentation state, including optional `carrying`. A person
@@ -388,7 +430,7 @@ rows. An unseen concurrent addition is therefore not an implied deletion.
    state, skipping any batch that no longer applies. A successful unary
    response alone MUST NOT retire a prediction. On RPC rejection remove
    that prediction if still pending, rebuild and report `tx:rejected`.
-4. Replace supplied economy, production, episodes and NPC state, remove `gone` NPCs and deliver
+4. Replace supplied economy, production, episodes, pipeline and NPC state, remove `gone` NPCs and deliver
    live events. `ready` resolves only after the first image is installed.
    Renderers MAY interpolate between samples (default delay: two
    intervals); displayed positions are not committed rows.
@@ -453,14 +495,14 @@ requires progress if action `A` remains continuously enabled.
 Spec == Init /\ [][Next]_vars /\ WF_vars(Flush)
         /\ \A c \in Clients : WF_vars(Receive(c)) /\ WF_vars(ReturnCredit(c))
 
-Safety == [](StreamSafety /\ DeletionSafety)
+Safety == [](StreamSafety /\ DeletionSafety /\ SampleCut /\ GapVisible)
 Convergence == \A c \in Clients : (<>[]Live(c)) =>
     <>[](watch[c].applied = Rev /\ watch[c].rows = Rows /\ watch[c].observed = observation
          /\ watch[c].credit = Window)
 ```
 
-This is the **row and sample Watch projection** for either independent
-observation (production or the episode graph): changes are bounded, so
+This is the **row and sample Watch projection** for an independent
+observation (production, episode graph or pipeline): changes are bounded, so
 both eventually stop changing. `Live(c)` means a Watch is registered,
 not that its first image has arrived. No fairness assumption forces a
 connection to open or stay open. `history` records snapshots for the
@@ -469,7 +511,7 @@ checker only; neither the server nor the wire stores this history.
 | TLC model and bounds | Implementation correspondence and obligations |
 | --- | --- |
 | `spec/CityReplication.tla`: two clients, two requests each, one row, one outstanding prediction per client | `Predict`, `Process`, `Deliver`, `Collect` abstract guarded writes, stale/no-op decisions, reconciliation and deletion. `ReplicaSafety` and `Convergence` check confirmed images and fair draining. Send and receipt are combined here. |
-| `spec/CityWatch.tla`: two clients, two keys, three changes (at most one sample change), two credits | `Open`, `Close`, `Change`, `Observe`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, sample ordering, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `Convergence` allows other clients to reconnect indefinitely. |
+| `spec/CityWatch.tla`: two clients, two keys, three changes, two credits, pipeline serials 1–3, null or two stocks, suffix length two | `Open`, `Close`, `Change`, `Observe`, `Flush`, `Receive`, `ReturnCredit` separate capture, FIFO receipt and credit. `StreamSafety` checks full-first ordering, exact patch keys, sample ordering, reconstruction and credit conservation; `DeletionSafety` protects lagging cursors. `SampleCut` checks the captured replacement, retention on omission and clearing on null; `GapVisible` detects missing decisions. `Convergence` allows other clients to reconnect indefinitely. |
 | `spec/CityRoom.tla`: two participants, sequence numbers 1 and 2, one game subscription per participant | `Handle` and `Allowed` check bound IDs, duplicates, invalid batches, reserved emits, successful writes and controller-only input independent of city revisions against `Authority`. |
 | `spec/CityClover.tla`: disabled, two launches, four key scopes, one chat, three listeners | `LocalAuthority` checks per-endpoint key scope, listener, peer, origin and anonymous phone lookup. `Launch` invalidates earlier keys. `Finish` can propose work but cannot accept it. |
 
@@ -480,7 +522,7 @@ absence. It omits other same-revision traffic, modeled decisions in the other
 modules, payload validation, timers, NPCs, economy and event retention.
 These checks do not prove JavaScript conformance. `test/net.test.mjs`
 exercises the real four-credit window, prediction, simulation changes,
-reentrant delivery and room takeover. `test/multiplayer.test.mjs` covers
+reentrant delivery, protected writes, pipeline validation, gaps and room takeover. `test/multiplayer.test.mjs` covers
 socket admission and shared state. `test/clover.test.mjs` checks actual
 HTTP admission, key separation and SDK isolation. `test/serve.test.mjs`,
 `test/real.test.mjs` and `test/room.test.mjs` cover live request admission,

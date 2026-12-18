@@ -16,6 +16,7 @@ function replaceOffer(rule, next) {
   if (next !== "assign") delete rule.action.assignment;
   if (!["code", "delegate"].includes(next)) {
     delete rule.action.strategy;
+    delete rule.action.reviewRoute;
     delete rule.action.draft;
   }
   if (next === "chat") rule.action.template = CHAT_DEFAULT;
@@ -63,7 +64,8 @@ export function authorTiles(h, graph, change, report) {
   function queryCard(card, node) {
     const { id, query } = node.row;
     const consumer = node.uses === 1 && nodes.find(n => n.row.rule?.action.targets === id)?.row.rule;
-    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair && !query.checks && query.state !== "draft";
+    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair &&
+      !query.checks && !query.authorKind && query.state !== "draft";
     const choices = sourcesFor(graph, node);
     const roots = paired && Object.keys(query).every(key => key === "kind" || key === "from") ?
       ["issue", "pull", "hall"] : paired ? ["issue", "pull"] : choices.roots;
@@ -209,16 +211,23 @@ export function authorTiles(h, graph, change, report) {
       tile("score", number(`${id} priority`, rule.priority, specs.get("score").parameters, v => { rule.priority = v; })),
       tile("cooldownMinutes", line(number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
         v => { rule.cooldownMinutes = v; }), "min")));
-    if (["code", "delegate"].includes(action.id)) params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
-      if (v) action.strategy = v;
-      else delete action.strategy;
-    }, v => v ? specs.get(v).label : "Inherit strategy")));
-    if (["code", "delegate"].includes(action.id)) params.append(tile("draft",
+    if (["code", "delegate"].includes(action.id)) {
+      params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
+        if (v) action.strategy = v;
+        else delete action.strategy;
+      }, v => v ? specs.get(v).label : "Inherit strategy")));
+      const routes = specs.get("reviewRoute").parameters.values;
+      params.append(tile("reviewRoute", menu(`${id} review route`, ["", ...routes], action.reviewRoute ?? "", v => {
+        if (v) action.reviewRoute = v;
+        else delete action.reviewRoute;
+      }, v => v || "Inherit review route")));
+      params.append(tile("draft",
       menu(`${id} PR state`, ["open", "draft"], action.draft ? "draft" : "open", v => {
         delete rule.fit;
         if (v === "draft") action.draft = true;
         else delete action.draft;
       }, v => v === "draft" ? "Draft PR" : "Open PR")));
+    }
     card.append(params);
     const source = h("textarea", { class: "ccity-wf-prompt", rows: 5, spellcheck: false, autocapitalize: "off",
       "aria-label": `${id} TownByte` });

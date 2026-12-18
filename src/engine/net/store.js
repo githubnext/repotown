@@ -16,7 +16,7 @@ const SINGLETONS = ["repo", "branch", "events"];
 const COLLECTION = { feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", advisory: "advisories", memory: "memories", queue: "queues", person: "people" };
 const MAX_OPS = 4096, MAX_ID = 120;
 // Events each client raises itself; a world event with one of these names would reach other replicas as if local.
-const LOCAL_EVENTS = ["model:changed", "tx:rejected", "disconnected"];
+const LOCAL_EVENTS = ["model:changed", "pipeline:changed", "tx:rejected", "disconnected"];
 const KEY = /^(features|issues|pulls|runs|deployments|releases|agents|dependencies|codeScanning|advisories|memories|queues|people|flows)\/(.+)$/s;
 
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));

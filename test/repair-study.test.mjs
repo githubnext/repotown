@@ -51,5 +51,6 @@ test("agents without coverage do not implicitly repair work; an explicit human r
   const { metrics: only } = run("repair-test-agent", options);
   const { metrics: fallback } = run("repair-test-agent", { ...options, fallback: true });
   assert.equal(only.agentMinutes + only.humanMinutes + fallback.agentMinutes, 0);
-  assert(fallback.humanMinutes > 0 && fallback.queued < only.queued);
+  assert.equal(only.repaired, 0);
+  assert(fallback.humanMinutes > 0 && fallback.repaired > only.repaired);
 });

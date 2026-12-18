@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
+import { pipelineSample } from "./fixtures/pipeline.mjs";
 
 async function mountTeam(window) {
   const { document, RepoTown } = window;
@@ -98,7 +99,7 @@ cityTest("playing a trace gently turns toward a spreading team", async ({ evalua
 });
 
 cityTest("slice replay scrubs an isolated WebGL city and updates filters and layers", async ({ evaluate }) => {
-  const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
+  const result = await evaluate(async ({ document, RepoTown, frames2 }, sample) => {
     const world = RepoTown.createWorld({
       name: "octo/replay", host: false,
       issues: [{ id: "seed", title: "Fix seed" }, { id: "other", title: "Unrelated" }],
@@ -111,7 +112,10 @@ cityTest("slice replay scrubs an isolated WebGL city and updates filters and lay
     const host = document.createElement("div");
     host.style.cssText = "width:1000px;height:720px";
     document.body.append(host);
-    const player = RepoTown.replayTrace(host, trace.snapshot(), { minimap: { layer: "status" } });
+    const recording = trace.snapshot();
+    sample.items[0].id = pull;
+    recording.frames.at(-1).pipeline = sample;
+    const player = RepoTown.replayTrace(host, recording, { minimap: { layer: "status" } });
     try {
       await player.ready;
       await frames2();
@@ -121,6 +125,8 @@ cityTest("slice replay scrubs an isolated WebGL city and updates filters and lay
       slider.dispatchEvent(new Event("input", { bubbles: true }));
       await frames2();
       const last = player.viewer.model.byId.has(pull);
+      const status = () => el.querySelector(".ccity-trace output").textContent;
+      const detail = status();
       const layer = el.querySelector('select[aria-label="Replay layer"]');
       layer.value = "activity";
       layer.dispatchEvent(new Event("change", { bubbles: true }));
@@ -130,15 +136,19 @@ cityTest("slice replay scrubs an isolated WebGL city and updates filters and lay
       el.querySelector("form.ccity-trace").requestSubmit();
       const error = el.querySelector('[role="alert"]').textContent;
       player.configure({ query: "SELECT id FROM issues WHERE id = 'other'", derived: false });
+      const filtered = status();
       const visible = player.viewer.model.entities.map(e => e.id);
       const npcCount = player.viewer.world.npcs.length;
       player.seek(0);
       const sourceUnchanged = world.model.byId.has(pull);
-      return { first, last, actualLayer, error, visible, npcCount, sourceUnchanged, renderer: player.viewer.stats().renderer };
+      return { first, last, actualLayer, error, visible, npcCount, sourceUnchanged, detail, filtered, baseline: status(), renderer: player.viewer.stats().renderer };
     } finally { player.destroy(); host.remove(); }
-  });
+  }, pipelineSample(2, 300));
   assert.equal(result.first, false);
   assert.equal(result.last, true);
+  assert.match(result.detail, /Town: 1 open PRs · Filtered targets: 1 · Partial detail · Gap: 268 missing decisions/);
+  assert.match(result.filtered, /Town: 1 open PRs · Filtered targets: 0/);
+  assert.doesNotMatch(result.baseline, /Town:|Gap:/);
   assert.equal(result.actualLayer, "activity");
   assert.match(result.error, /syntax/);
   assert.ok(result.visible.includes("other"));

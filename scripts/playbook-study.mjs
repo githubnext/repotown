@@ -11,6 +11,8 @@ import { burst, intensity } from "../src/engine/playbooks/quality.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 import { summarize } from "./production-study.mjs";
 import { checkApprovals } from "./check-approvals.mjs";
+import { extensions } from "./extension-design.mjs";
+import { runExtension } from "./extension-study.mjs";
 
 const developers = {
   ada: { team: "app", skills: { ui: 90, a11y: 86 }, affinity: { ui: 4 }, buddies: ["bea"], proficiency: "experienced" },
@@ -52,6 +54,7 @@ export function studyWorkload(fixed = false, issueCount = 24) {
 }
 
 export function run(seed, options = {}, trace = null) {
+  if (extensions.includes(options.experiment)) return runExtension(seed, options, studyWorkload, trace);
   const { fixed, agents = true, reviewPriority, delayedReviewers, experiment, distributed, debt, quality,
     runs = [{ id: "ci", status: "success" }], triage, placement, ...policy } = options;
   assert(placement == null || placement === "preplaced" || placement === "backlog", "Unknown issue placement");
@@ -250,8 +253,23 @@ const cases = {
   waypointPreplaced: { placement: "preplaced" }, waypointBacklog: { placement: "backlog" },
 };
 
-function ratesFor(metrics) {
+/** @type {Record<string, [string, string, number]>} */
+const extensionRates = {
+  escapesPer100: ["escaped", "managedMerges", 100], affectedPer100: ["defectiveMerges", "managedMerges", 100],
+  botPercent: ["botSamples", "responseSamples", 100], fallbackPercent: ["fallbackSamples", "startingPulls", 100],
+  censoredPercent: ["fixtureCensored", "fixturePulls", 100], utilization: ["busySeconds", "slotSeconds", 1],
+  meanExpertise: ["expertiseSum", "reviewClaims", 1], thinShare: ["thinPaths", "startingPaths", 1],
+  bytesPerSample: ["bytes", "samples", 1], secondsPerAgent: ["agentSeconds", "startingAgents", 1],
+  collisionPerHead: ["collisionSeconds", "startingPulls", 1],
+};
+
+function ratesFor(metrics, experiment) {
   const per100 = (count, exposure) => exposure ? 100 * count / exposure : null;
+  if (extensions.includes(experiment)) {
+    return Object.fromEntries(Object.entries(extensionRates)
+      .filter(([, [count, exposure]]) => count in metrics && exposure in metrics)
+      .map(([key, [count, exposure, scale]]) => [key, sum => sum(exposure) ? scale * sum(count) / sum(exposure) : null]));
+  }
   return {
     escapesPer100: sum => per100(sum("escaped"), sum("merges")),
     ...("qualityPoints" in metrics && {
@@ -268,7 +286,7 @@ function ratesFor(metrics) {
 export function scorecard(rows) {
   const means = Object.fromEntries(Object.keys(rows[0].metrics).map(key =>
     [key, summarize(rows.map(row => row.metrics[key])).mean ?? null]));
-  for (const [key, rate] of Object.entries(ratesFor(means))) means[key] = rate(field => means[field]);
+  for (const [key, rate] of Object.entries(ratesFor(means, rows[0].experiment))) means[key] = rate(field => means[field]);
   return means;
 }
 
@@ -282,10 +300,13 @@ export function contrast(...groups) {
   const rng = random("review-bootstrap");
   const indices = seeds.map((_, i) => i);
   const samples = Array.from({ length: 1000 }, () => indices.map(() => Math.floor(rng() * seeds.length)));
-  const metrics = groups[0][0].metrics, rates = ratesFor(metrics);
+  const { metrics, experiment } = groups[0][0], rates = ratesFor(metrics, experiment);
+  assert(groups.every(rows => rows.every(row => row.experiment === experiment)), "Incompatible experiment selectors");
   return Object.fromEntries([...new Set([...Object.keys(metrics), ...Object.keys(rates)])].map(key => {
     const rate = Object.hasOwn(rates, key) ? rates[key] : null;
-    const complete = indices.map(i => !!rate || groups.every(rows => rows[i].metrics[key] != null));
+    const exposure = rate && extensions.includes(experiment) ? extensionRates[key][1] : null;
+    const complete = indices.map(i => exposure ? groups.every(rows => rows[i].metrics[exposure] != null) &&
+      groups.some(rows => rows[i].metrics[exposure] > 0) : !!rate || groups.every(rows => rows[i].metrics[key] != null));
     const n = complete.filter(Boolean).length;
     function effect(block) {
       const paired = block.filter(i => complete[i]);
@@ -300,7 +321,9 @@ export function contrast(...groups) {
     const delta = effect(indices);
     const draws = n > 1 && delta != null ? samples.map(effect).filter(v => v != null).sort((a, b) => a - b) : [];
     const ci95 = draws.length === samples.length ? [.025, .975].map(p => draws[Math.ceil(p * draws.length) - 1]) : null;
-    return [key, { n, delta, ci95 }];
+    const denominators = exposure ? groups.map(rows => rows.every(row => row.metrics[exposure] == null) ? null :
+      rows.reduce((total, row) => total + (row.metrics[exposure] ?? 0), 0)) : null;
+    return [key, { n, delta, ci95, ...(denominators && { denominators }) }];
   }));
 }
 
@@ -343,7 +366,8 @@ function burstStudy() {
     const runs = Object.fromEntries(Object.entries(arms).map(([name, options]) => [name, seeds.map(seed =>
       run(seed, { experiment, fixed: true, burstStrengthPercent: 100, ...options }))]));
     if (experiment === "scheduled") {
-      assert.deepEqual(runs.full.map(r => r.samples), runs.strongerTests.map(r => r.samples));
+      const samples = row => row.samples;
+      assert.deepEqual(runs.full.map(samples), runs.strongerTests.map(samples));
       // Region names key the fault draws, so compare each layout to its own control.
       assert.deepEqual(runs.distributedControl, runs.distributed);
     }

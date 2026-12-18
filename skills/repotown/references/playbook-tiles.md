@@ -12,11 +12,13 @@ Entity     ::= Issue (issue) | PullRequest (pull) | TownHall (hall)
 Query<T>   ::= (kind:T | from:Ref<Query<T>>) Filter<T>*
 Filter<T>  ::= state:open | domain:Domain | priority:WorkPriority
              | minDebt:Minutes | minForecast:Minutes
-Filter<PullRequest> also admits state:draft and checks:Check
+Filter<PullRequest> also admits state:draft, checks:Check and
+authorKind:(human | agent | unknown)
 Metric<T>  ::= ratioOfCounts:[Ref<Query<T>>, Ref<Query<T>>]
 Condition  ::= metric:Ref<Metric<T>> abovePercent:Percent
-Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy? draft:Boolean? meeting:Meeting?
+Action<T>  ::= id:Offer<T> targets:Ref<Query<T>> strategy:Strategy? reviewRoute:ReviewRoute? draft:Boolean? meeting:Meeting?
                policy:RepairPolicy? focus:[FocusDecision{0..12}]?
+ReviewRoute ::= human | bot | mixed | none
 RepairPolicy ::= adaptive | immediate | deferred | batched | senior | agent | rewrite
 FocusDecision ::= when:FocusTest do:FocusAction
 RepairConditions ::= { (Flag:Boolean | Bound:Integer)+ }
@@ -56,6 +58,12 @@ unify `T` by equality, never by coercing an issue to a pull request.
 
 * `kind:T : Query<T>`. If `q : Query<T>` and `f : Filter<T>`, then
   `f(q) : Query<T>`; filters intersect, including across `from` edges.
+  **Author kind** matches a PR's engine (`agent`), human avatar or explicit
+  human author ID (`human`), or missing identity (`unknown`). A sponsor
+  does not turn an agent into a human author. To offer work only when more
+  than half of open PRs are agent-authored, derive an `authorKind: "agent"`
+  query from the open PR query and compare their count ratio above 50.
+  Queries alone neither enroll nor merge pulls.
 * `a,b : Query<T>` gives `ratio(a,b) : Metric<T>`. Neither subset nor
   nonempty denominator is a static requirement. `m : Metric<T>, p : Percent`
   gives `above(m,p) : Condition` (strict, not inclusive; zero denominator
@@ -64,8 +72,14 @@ unify `T` by equality, never by coercing an issue to a pull request.
 * `q : Query<PullRequest>` admits investigate, review, repair and `ready`.
   Only draft PRs can be marked ready. `q : Query<Issue>`
   admits code and delegate. Only the latter admit `Strategy` (`standard`,
-  `rapid`, `refactor`) and `draft`. Omitted strategy inherits the issue/town
-  policy. Omitted or false `draft` publishes an open PR.
+  `rapid`, `refactor`) and **Review route**. Omission inherits policy.
+  The winning code or delegation offer requests human review (`human`),
+  an advisory comment (`bot`), both (`mixed`) or neither (`none`) on
+  submission. Every repository-required approval still applies. A bot
+  never approves a PR. Changing to an incompatible action removes the route.
+  They also accept `draft`, repair `policy` and `focus`. Omitted strategy
+  inherits the issue/town policy; omitted or false `draft` publishes an open
+  PR.
   `Query<TownHall>` also admits `meeting` and `standup`, requiring a
   `meeting` schedule. Only these actions accept that field. Starts range
   from minute 540 through 1019; durations must end by minute 1020.
@@ -132,7 +146,7 @@ primitive, assignment, or town state is encoded by a tile.
    the same ordered declarations, random keys and ticket boundaries.
    Induction on steps gives the same decisions and resulting state.
 3. **Edited programs.** Insertion excludes descendants as query sources.
-   Retyping a query propagates through its descendants: checks, a fixed
+   Retyping a query propagates through its descendants: checks, author kind, a fixed
    action target or a ratio with just one affected operand prevent the
    change. A labeled paired substitution can replace an unshared query
    and its single offer atomically. Rename substitutes every reference;
@@ -144,6 +158,26 @@ primitive, assignment, or town state is encoded by a tile.
    thus a valid manifest by construction; transient invalid text cannot
    become a runnable program. Undo and redo restore validated declarations,
    not a past state of the town.
+
+## Reading review decisions
+
+Preview shows rule IDs, matching targets and the residents' tentative
+choices. A rule's own priority and pay determine how attractive an offer
+is to each resident; they do not reserve a review. With the default
+`game.simulation.reviewerPolicy: "board"`, residents choose in stable ID
+order. `expert`, `load` and `balanced` compare residents proposing the
+**same first-choice review**. Other seats still use ID order. A losing
+resident can propose their next choice without spending coins or leaving
+personal work.
+
+Review claims report `arbitration`: expertise `E` averages skill with the
+percentage of distinct target paths the resident reviewed in the preceding
+seven days. Load `L` counts 10 points per completed verdict and 20 per
+current job, capped at 100. Coverage `B` is the percentage of target paths
+reviewed by exactly one other current resident and not by this candidate.
+Paths include repository, domain and region. The three policies maximize
+`E`, `-L`, or `2*E - 2*L + B`, respectively. A runner-up is shown when
+there was competition. These numbers never affect defect detection.
 
 ## Using and checking the renderer
 

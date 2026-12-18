@@ -41,6 +41,14 @@ function log(ctx, m, event) {
   m.history.push(row);
   if (m.history.length > limit) m.history.shift();
   const { type, ...detail } = row;
+  if (event.bot) {
+    if (event.status === "accepted") {
+      ctx.stats.botAccepted++;
+      ctx.stats.botReadSeconds += event.seconds;
+    } else if (event.status === "dropped") ctx.stats.botDropped++;
+    else if (event.status === "deferred") ctx.stats.botDeferred++;
+  }
+  ctx.note?.("focus", event.status ?? event.state, { actor: event.owner, target: event.target, at: row.time });
   ctx.emit?.(`playbook:${type}`, detail);
 }
 
@@ -129,9 +137,10 @@ function validateRequest(r) {
     fail(`Invalid interruption ${key}`);
 }
 
-export function notify(ctx, owner, input) {
+export function notify(ctx, owner, input, bot = false) {
   fields(input, ["source", "activity", "target", "urgency", "seconds"], "interruption");
   const r = requestFor(ctx, owner, input.source, input.activity, input.target, input.urgency, input.seconds);
+  if (bot) r.bot = true;
   validateRequest(r);
   const m = resident(ctx, owner);
   if (m.pending.length >= limit) {
@@ -304,10 +313,9 @@ export function restoreFlow(ctx, people, saved) {
   }
 }
 
-export function restoreTask(ctx, job, legacy) {
+export function restoreTask(ctx, job) {
   if (job.focus) validateFocus(job.focus, "saved focus");
   if (agentJob(job) || !["code", "repair", "review"].includes(job.action)) return;
   const key = taskKey(ctx.items.get(job.target), job.action);
-  if (!legacy && job.task !== key) fail("Invalid saved cognitive task");
-  job.task = key;
+  if (job.task !== key) fail("Invalid saved cognitive task");
 }

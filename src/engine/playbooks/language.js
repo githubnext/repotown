@@ -1,6 +1,6 @@
 import { CHECKS, PLAYBOOK_ICONS } from "../catalog.js";
 import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, freeze, INVESTIGATION_OUTCOMES, isMeeting,
-  REPAIR_CONDITIONS, REPAIR_POLICIES, STARTERS, STRATEGIES } from "./manifest.js";
+  AUTHOR_KINDS, REPAIR_CONDITIONS, REPAIR_POLICIES, REVIEW_ROUTES, STARTERS, STRATEGIES } from "./manifest.js";
 
 const integer = (min, max, unit = "") => ({ min, max, unit });
 const priority = integer(-100, 100), minutes = integer(0, 10080, "min");
@@ -72,7 +72,7 @@ export const TILES = freeze([
   ...Object.keys(ACTIONS).map(id => {
     const type = entity(ACTION_TARGETS[id]);
     return tile(id, `${isMeeting(id) ? "Schedule" : "Offer"}: ${id}`, PLAYBOOK_ICONS[id],
-      [`Query<${type}>`, ...(FOCUS_WORK.includes(id) ? ["FocusDecision*"] : []), ...(["code", "delegate"].includes(id) ? ["Strategy?", "Draft?"] : []),
+      [`Query<${type}>`, ...(FOCUS_WORK.includes(id) ? ["FocusDecision*"] : []), ...(["code", "delegate"].includes(id) ? ["Strategy?", "ReviewRoute?", "Draft?"] : []),
         ...(id === "repair" ? ["RepairPolicy?"] : []), ...(["repair", "review"].includes(id) ? ["RepairCondition*"] : []),
         ...(isMeeting(id) ? ["Meeting"] : []), ...(id === "chat" ? ["ChatTemplate"] : [])],
       `Action<${type}>`, { targets: "query" }, isMeeting(id) ? `${ACTIONS[id]} on the assigned residents' calendar.` : `${ACTIONS[id]} if eligible and selected.`);
@@ -88,6 +88,9 @@ export const TILES = freeze([
   tile("work", "Work duration", "calendar", [], "Distribution<Work>", duration(1), "Weighted base effort."),
   tile("outcome", "Investigation outcome", "comment", [], "Distribution<Outcome>",
     weighted({ values: INVESTIGATION_OUTCOMES }), "Weighted investigation reports or a request to rerun failed tests."),
+  filter("authorKind", "Author kind", "smiley", { values: AUTHOR_KINDS }, "Match human, agent or unknown PR authors.", "PullRequest"),
+  tile("reviewRoute", "Review route", "comment-discussion", [], "ReviewRoute", { values: REVIEW_ROUTES },
+    "Request human review, a bot comment, both or neither. Required approvals still apply."),
 ]);
 export const specs = new Map(TILES.map(t => [t.id, t]));
 const defaults = new Map(STARTERS.map(book => {
@@ -160,7 +163,7 @@ export function sourcesFor({ nodes }, node) {
   // Both operands can change dimension together, but a condition never constrains its target.
   const fixed = nodes.some(candidate => {
     const { row, dependencies: [first, second] } = candidate;
-    if (row.query) return (row.query.checks || row.query.state === "draft") && descendants.has(candidate);
+    if (row.query) return (row.query.checks || row.query.authorKind || row.query.state === "draft") && descendants.has(candidate);
     if (row.metric) return descendants.has(first) !== descendants.has(second);
     return descendants.has(first);
   });

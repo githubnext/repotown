@@ -27,13 +27,24 @@ export function stackBlockerReason(model, pull) {
   return ref ? `Blocked by ${ref}` : "Merge conflict";
 }
 
-export function pullStatus(pull, hasBlocker) {
+export function pullStatus(pull, hasBlocker, exempt = false) {
   const { state, review } = pull;
   const conflict = (hasBlocker || !!pull.sourceMerge?.conflicts.length) && (state === "open" || state === "draft");
-  const blocked = state === "open" && (review !== "approved" || conflict || !!pull.sourceMerge?.problem);
+  const blocked = state === "open" && (review !== "approved" && (!exempt || review === "changes") || conflict || !!pull.sourceMerge?.problem);
   const ciBlocked = state === "open" && !checksAllowMerge(pull);
   const ready = state === "open" && !blocked && !ciBlocked;
   return { blocked, conflict, ciBlocked, ready };
+}
+
+const featureState = count => count.blocked ? "blocked" : count.open + count.draft ? "building" : count.merged ? "shipped" : "planned";
+
+export function updatePullStatus(model, pull, status) {
+  if (pull.feature && status.blocked !== pull.stack.blocked) {
+    const feature = model.byId.get(pull.feature);
+    feature.stack = { ...feature.stack, blocked: feature.stack.blocked + (status.blocked ? 1 : -1) };
+    feature.state = featureState(feature.stack);
+  }
+  pull.stack = { ...pull.stack, ...status };
 }
 
 /**
@@ -73,7 +84,7 @@ function stack(entities, byId) {
     const rated = pulls.filter(p => p.state === "merged" && p.health != null);
     const health = rated.length ? Math.round(rated.reduce((n, p) => n + p.health, 0) / rated.length) : null;
     feature.stack = { floors: pulls.filter(p => p.state !== "closed").map(p => p.id), ...count, top: y, health };
-    feature.state = count.blocked ? "blocked" : count.open + count.draft ? "building" : count.merged ? "shipped" : "planned";
+    feature.state = featureState(count);
   }
 }
 

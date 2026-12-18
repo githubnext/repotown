@@ -1,13 +1,13 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
-import { TABLES as CITY_TABLES, KIND_TABLES, cityRows, repairRows } from "../minimap.js";
+import { TABLES as CITY_TABLES, KIND_TABLES, PIPELINE_TABLES, cityRows, pipelineRows, repairRows } from "../minimap.js";
 import { compileDashboard, DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS, DASHBOARD_TABLES } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 import { validatePolicyReport } from "./policy.js";
 
 const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 1024, MAX_DASHBOARDS = 16;
 const MAX_STATE_NODES = 500000, MAX_STATE_TEXT = 16 * 1024 * 1024, MAX_STRING = 65536, MAX_DEPTH = 12;
-const TABLES = DASHBOARD_TABLES;
+const TABLES = [...new Set([...DASHBOARD_TABLES, ...PIPELINE_TABLES])];
 const KIND_TABLE_ENTRIES = Object.entries(KIND_TABLES);
 const KIND_TO_TABLE = Object.fromEntries(KIND_TABLE_ENTRIES.map(([name, kind]) => [kind, name]));
 const timeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -116,7 +116,7 @@ function setProp(target, key, value) {
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
- *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], repairs?: object[], workflowRuns?: readonly object[], attentionRules?: object[], sample?: boolean, frame?: number, worldVersion?: number } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], repairs?: object[], workflowRuns?: readonly object[], attentionRules?: object[], pipeline?: ReturnType<typeof pipelineRows> | null, sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "loadPolicyReport", report: { version: number, experiment: string, state: string, model: string | null, artifacts: object, rows: object[] } } |
  *   { op: "policyReport", ref?: string } |
@@ -309,7 +309,7 @@ export function createAnalytics() {
           tables[name] = message.tables[name];
         }
       }
-      for (const name of ["people", "repairs", "workflow_runs"]) {
+      for (const name of ["people", "repairs", "workflow_runs", ...PIPELINE_TABLES]) {
         const next = message.tables[name];
         if (next === undefined) continue;
         if (!Object.hasOwn(tables, name) || (!sameRefArray(tables[name], next) && !sameState(tables[name], next))) {
@@ -432,6 +432,8 @@ export function createAnalytics() {
         }
         const projected = cityRows({ entities: message.entities, people: message.people, byId }, npcRows, message.attentionRules);
         const entities = new Array(projected.entities.length);
+        const delivery = message.pipeline ?? pipelineRows(null);
+        if (message.pipeline) validateState(delivery);
         const repairData = repairs.map(source => {
           if (!source || typeof source !== "object" || Array.isArray(source)) throw new TypeError("repairs rows must be objects");
           if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
@@ -442,6 +444,11 @@ export function createAnalytics() {
         });
         const nextTables = { entities, people: new Array(projected.people.length), repairs: repairRows(repairData),
           ...(workflowRuns !== undefined && { workflow_runs: workflowRuns }) };
+        for (const name of PIPELINE_TABLES) {
+          const list = delivery[name];
+          if (!Array.isArray(list) || list.length > MAX_ROWS) throw new RangeError(`invalid ${name} rows`);
+          nextTables[name] = list;
+        }
         for (const [name] of KIND_TABLE_ENTRIES) nextTables[name] = [];
         const prevEntities = tables.entities;
         let prevEntityById = null;

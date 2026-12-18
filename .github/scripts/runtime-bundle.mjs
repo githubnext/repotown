@@ -13,7 +13,7 @@ const PLUGIN_FILES = [
   "plugin.json", ".github/plugin/marketplace.json",
   ...["extension.json", "extension.mjs", "bridge.mjs", "clover.mjs", "fit.mjs", "repotown.png", "test.html", "iframe.html"]
     .map(name => `com.github.copilot/extensions/repotown/${name}`),
-  "scripts/scan-town.mjs", "scripts/playbook-study.mjs", "scripts/production-study.mjs", "scripts/check-approvals.mjs",
+  "scripts/scan-town.mjs", "scripts/playbook-study.mjs", "scripts/extension-design.mjs", "scripts/extension-study.mjs", "scripts/extension-recipe-study.mjs", "scripts/production-study.mjs", "scripts/check-approvals.mjs",
   "scripts/policy/catalog.contributes.json",
   ...["catalog", "data", "fit-town", "fit", "history", "metrics", "npc-policy", "simulator", "statistics", "train"]
     .map(name => `scripts/policy/${name}.mjs`),

@@ -39,9 +39,13 @@ const format = book => {
 };
 function choiceText(world, { id, pick, reason }) {
   if (pick) {
+    const { reviewRoute, arbitration: a } = pick;
+    const route = reviewRoute ? ` · review route: ${reviewRoute}` : "";
+    const ranking = a?.score != null ? ` · ${a.policy} ${a.score} (expertise ${a.E}, load ${a.L}, coverage ${a.B})` +
+      (a.runnerUp ? ` · runner-up: ${a.runnerUp.owner} (${a.runnerUp.score})` : "") : "";
     const policy = pick.policy ? ` \u00b7 ${specs.get(pick.policy).label}${pick.preempt ? ", pause current task" :
       pick.abandon ? ", replace PR" : pick.escalate ? ", transfer" : ""} \u00b7 ${pick.estimateMinutes} min estimated` : "";
-    return `${pick.action} ${ref(world, pick.target)}${policy} \u00b7 ${pick.pay} coins \u00b7 score ${+pick.score.toFixed(2)}`;
+    return `${pick.action} ${ref(world, pick.target)} · ${pick.rule} · ${pick.pay} coins · score ${+pick.score.toFixed(2)}${route}${ranking}${policy}`;
   }
   const doing = world.playbooks.status(id)?.doing;
   return doing ? `${phaseLabel(doing.phase)}: ${doing.action} ${ref(world, doing.target)}` : reason;
@@ -201,9 +205,16 @@ export function playbookProfile(env, show, close) {
     if (!result) return;
     preview.replaceChildren(h("h3", {}, "Preview"));
     const assigned = new Set(bindings.map(d => d.id));
+    const rows = new Map(draft.book.contributes.map(row => [row.id, row]));
     for (const { id, count, counts, reason } of result.rules) {
       const ratio = counts && counts[1] ? `${counts.join("/")} (${Math.round(1000 * counts[0] / counts[1]) / 10}%) \u00b7 ` : "";
-      preview.append(h("div", {}, result.rules.length > 1 ? `${id}: ` : "", reason || `${ratio}${count} matching target${count === 1 ? "" : "s"}`));
+      const { action } = rows.get(id.slice(draft.book.id.length + 1)).rule;
+      const filters = [];
+      for (let query = rows.get(action.targets).query; query; query = rows.get(query.from)?.query)
+        if (query.authorKind) filters.push(`author: ${query.authorKind}`);
+      if (action.reviewRoute) filters.push(`review route: ${action.reviewRoute}`);
+      preview.append(h("div", {}, `${id}: `, reason || `${ratio}${count} matching target${count === 1 ? "" : "s"}`,
+        filters.length ? ` · ${filters.join(" · ")}` : ""));
     }
     if (draft.book.contributes.some(c => c.rule?.repair))
       preview.append(h("div", { class: "ccity-wf-hint" }, "Target counts are before repair conditions. Each resident checks those when choosing work."));
@@ -514,7 +525,14 @@ export function workDetails(world, item) {
   if (item.kind === "pull" && item.requireCI != null) rows.push(["CI rule", item.requireCI ? "Required" : "Advisory"]);
   if (work.failedCheck) rows.push(["Failed CI step", work.failedCheck]);
   if (work.managed) {
-    rows.push(["Human approvals", `${work.votes.length} of ${work.required}${work.votes.length ? `: ${work.votes.join(", ")}` : ""}`]);
+    const goal = work.humanGoal ?? work.required;
+    if (work.route) {
+      rows.push(["Review route", work.route]);
+      if (work.botState !== "off") rows.push(["Bot comment", work.botState]);
+      const added = goal - Number(work.route === "human" || work.route === "mixed");
+      if (added > 0) rows.push(["Repository protection", `${added} additional human approval${added === 1 ? "" : "s"} required`]);
+    }
+    rows.push(["Human approvals", goal ? `${work.votes.length} of ${goal}${work.votes.length ? `: ${work.votes.join(", ")}` : ""}` : "Not required"]);
     if (work.conflicts) rows.push(["Conflicts", `${work.conflicts} to reconcile`]);
   }
   const repair = work.repair;
