@@ -4,7 +4,8 @@
 //
 // The API lives under CITY_PREFIX on the loopback preview server. Every request carries the token printed in the
 // preview URL's #city= fragment as a bearer token and must pass the local connection and origin checks.
-//   GET  state   -> { mode, repo, url, version, updated, interval, error, labels, starred, data, episodes }
+//   GET  state[?since=revision&version=version] -> live snapshot or watched row changes
+//   POST polling -> update the preview's automatic refresh settings (no GitHub write)
 //   GET  contents?path=<repository path> -> default-branch directory entries or a text preview
 //   GET  workflow?id=<agent or run id> -> { id, kind, path, sha, head, branch, content }: the workflow file behind an
 //        agent factory (its gh-aw .md source) or an Actions run, on the default branch, for the crafting tables
@@ -30,6 +31,7 @@ import { mascot } from "./history.mjs";
 import { cloudTasks } from "./tasks.mjs";
 import { localAccessError } from "./local-access.mjs";
 import { ACTION_TRIGGERS } from "../engine/actions.js";
+import { diffOps, splitRows } from "../engine/net/store.js";
 import { pullTriggers } from "../engine/source.js";
 import { bodyLinks, EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes, issueRef, pullLinks } from "../engine/related.js";
 import { readDeployments, cityDeployments } from "../engine/deployments.js";
@@ -401,7 +403,8 @@ export function toCityData(raw, { limits = LIMITS, host: web = "https://github.c
     ...(copilot.length ? [{ id: "copilot", avatar: "copilot", label: "Copilot coding agent", visits: recent(copilot) }] : []),
   ];
   const events = timeline.filter(e => e.time).sort(byTime).slice(-limits.events).map(e => ({ time: stamp(e.time), text: clip(e.text, 140) }));
-  const data = { name: repo, host, stars: raw.repo?.stargazerCount, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}` },
+  const data = { name: repo, host, stars: raw.repo?.stargazerCount, branch: { name: branch, status: hall, url: `${base}/tree/${encodeURIComponent(branch)}`,
+    ...(raw.head && { head: raw.head }) },
     issues: cityIssues, pulls: cityPulls, runs: cityRuns, deployments: cityDeployments(raw), releases: cityReleases(raw.releases),
     ...(raw.codeScanning ? { codeScanning: cityCodeScanning(raw.codeScanning) } : {}), agents: cityAgents, people, events };
   return { data, dispatch, branch };
@@ -620,11 +623,61 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
   const labs = tasks ? cloudTasks(repo, run) : null;
   debug.poll("city %s in %s mode, polling every %d ms", repo, mode, interval);
   const json = async args => JSON.parse(await run(args));
-  let snapshot = null, version = 0, body = "", error = "", updated = "", inflight = null, nextPoll = 0, login = null;
+  let snapshot = null, version = 0, body = "", error = "", updated = "", inflight = null, lastPoll = -Infinity, login = null;
+  let enabled = true, revision = 0, delta = null, retryAt = 0;
+  let reading = 0;
+  const waiting = [];
+  // Limit fan-out from deployments and workflows as well as the top-level lists.
+  async function read(args) {
+    if (reading >= 4) await new Promise(resolve => waiting.push(resolve));
+    else reading++;
+    try {
+      if (now() < retryAt) throw new Error("GitHub API throttled; polling paused");
+      if (args[0] !== "api") return await run(args);
+      const { body, quota } = ghResponse(await run([...args, "--include"]));
+      if (quota?.status >= 400) throw Object.assign(new Error(`GitHub HTTP ${quota.status}`), { quota });
+      if (quota?.remaining === 0 && quota.reset > now()) retryAt = Math.max(retryAt, quota.reset);
+      return body;
+    } catch (e) {
+      const { quota } = e;
+      if (quota?.status === 429 || quota?.retryAfter || quota?.remaining === 0 || /HTTP 429\b|rate limit|too many requests|abuse detection/i.test(e.message)) {
+        const after = quota?.retryAfter;
+        const retry = /^\d+$/.test(after) ? now() + Number(after) * 1000 : Date.parse(after);
+        const reset = quota?.remaining === 0 ? quota.reset : 0;
+        const until = Math.max(retry || 0, reset || 0);
+        retryAt = Math.max(retryAt, until > now() ? until : now() + 60000);
+      }
+      throw e;
+    } finally {
+      if (waiting.length) waiting.shift()();
+      else reading--;
+    }
+  }
+  const pollJson = async args => JSON.parse(await read(args));
+  const watchers = new Set();
+  function publish() {
+    revision++;
+    for (const wake of watchers) wake();
+  }
+  // A pending authenticated state read owns the timer. No reader, no background GitHub traffic.
+  const due = () => enabled ? Math.max(lastPoll + interval, throttleUntil, retryAt) : Infinity;
+  function waitForChange(res) {
+    return new Promise(resolve => {
+      const wake = () => {
+        clearTimeout(timer);
+        watchers.delete(wake);
+        res.off("close", wake);
+        resolve(undefined);
+      };
+      const timer = setTimeout(wake, Math.min(25000, Math.max(0, due() - now())));
+      watchers.add(wake);
+      res.once("close", wake);
+    });
+  }
   /** @type {Promise<unknown>} */
   let queue = Promise.resolve();
   const triggerCache = new Map();
-  const dispatches = dispatchReader(path => json(["api", `repos/${repo}${path}`]), now, TRIGGER_TTL, debug.poll);
+  const dispatches = dispatchReader(path => pollJson(["api", `repos/${repo}${path}`]), now, TRIGGER_TTL, debug.poll);
   let rateLimits = null, throttleUntil = 0;
   let notifications, nextInbox = 0;
 
@@ -633,7 +686,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     const at = now();
     let resources;
     try {
-      ({ resources } = await json(["api", "rate_limit"]));
+      ({ resources } = await pollJson(["api", "rate_limit"]));
     } catch (e) { debug.poll("rate limits unavailable: %s", e.message); }
     const limits = {};
     for (const [key, resource] of [["rest", "core"], ["graphql", "graphql"]]) {
@@ -658,30 +711,30 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
   // read keeps unknown triggers (the city's default, which can dispatch) until its next read; GitHub has the last word.
   async function triggersFor(ids) {
     const out = {}, t0 = now();
-    let read = 0;
+    let reads = 0;
     await Promise.all(ids.filter(id => Number.isSafeInteger(id) && id > 0).map(async id => {
       const hit = triggerCache.get(id);
       if (hit && now() - hit.at < TRIGGER_TTL) { out[id] = hit.names; return; }
-      read++;
+      reads++;
       let names = null;
       try {
-        names = triggersOf(await run(["workflow", "view", String(id), `--repo=${repo}`, "--yaml"]));
+        names = triggersOf(await read(["workflow", "view", String(id), `--repo=${repo}`, "--yaml"]));
         debug.poll("workflow %d triggers: %s", id, names?.join(", ") || "none found");
       } catch (e) { debug.poll("workflow %d: triggers unknown: %s", id, e.message); }
-      triggerCache.set(id, { at: now(), names });
+      if (now() >= retryAt) triggerCache.set(id, { at: now(), names });
       out[id] = names;
     }));
-    debug.poll("triggers of %d workflow(s): %d read in %d ms, %d cached", ids.length, read, now() - t0, ids.length - read);
+    debug.poll("triggers of %d workflow(s): %d read in %d ms, %d cached", ids.length, reads, now() - t0, ids.length - reads);
     return out;
   }
 
   async function fetchAll() {
     await checkLimits();
     const R = `--repo=${repo}`;
-    login ??= (await run(["api", "user", "--jq", ".login"])).trim();
+    login ??= (await read(["api", "user", "--jq", ".login"])).trim();
     const optionalRead = async path => {
       try {
-        const response = await json(["api", `repos/${repo}${path}`]);
+        const response = await pollJson(["api", `repos/${repo}${path}`]);
         if (path !== "/pages" && !Array.isArray(response)) throw new Error("expected a list");
         return response;
       }
@@ -708,18 +761,23 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       }
       notifications = { items: items.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)), unavailable: false };
     }
-    const [info, issues, pulls, runs, workflows, labels, sites, releases, codeScanning] = await Promise.all([
-      json(["repo", "view", repo, "--json", `nameWithOwner,url,defaultBranchRef,stargazerCount${mode === "write" ? ",viewerHasStarred" : ""}`]),
-      json(["issue", "list", R, "--state=all", `--limit=${LIMITS.issues}`, `--json=${ISSUE_FIELDS}`]),
-      json(["pr", "list", R, "--state=all", `--limit=${LIMITS.pulls}`, `--json=${PULL_FIELDS}${labs ? ",id,fullDatabaseId,isCrossRepository,baseRefName" : ""}`]),
-      json(["run", "list", R, "--limit=100", `--json=${RUN_FIELDS}`]),
-      json(["workflow", "list", R, "--all", "--limit=100", `--json=${WORKFLOW_FIELDS}`]),
-      json(["label", "list", R, "--limit=100", "--json=name,color"]),
+    // Drain the batch even if a required read fails, so the next poll cannot overlap it.
+    const results = await Promise.allSettled([
+      pollJson(["repo", "view", repo, "--json", `nameWithOwner,url,defaultBranchRef,stargazerCount${mode === "write" ? ",viewerHasStarred" : ""}`]),
+      pollJson(["issue", "list", R, "--state=all", `--limit=${LIMITS.issues}`, `--json=${ISSUE_FIELDS}`]),
+      pollJson(["pr", "list", R, "--state=all", `--limit=${LIMITS.pulls}`, `--json=${PULL_FIELDS}${labs ? ",id,fullDatabaseId,isCrossRepository,baseRefName" : ""}`]),
+      pollJson(["run", "list", R, "--limit=100", `--json=${RUN_FIELDS}`]),
+      pollJson(["workflow", "list", R, "--all", "--limit=100", `--json=${WORKFLOW_FIELDS}`]),
+      pollJson(["label", "list", R, "--limit=100", "--json=name,color"]),
       readDeployments(optionalRead, null),
       optionalRead(RELEASES_PATH),
       optionalRead(CODE_SCANNING_PATH),
       inbox(),
     ]);
+    const [info, issues, pulls, runs, workflows, labels, sites, releases, codeScanning] = results.map(result => {
+      if (result.status === "rejected") throw result.reason;
+      return result.value;
+    });
     async function issueLinks() {
       const ids = issues.map(i => i.id).filter(Boolean);
       if (!ids.length) return;
@@ -732,14 +790,27 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
         closedByPullRequestsReferences(first:100, includeClosedPrs:true) { nodes { ${fields} } }
       } } } }`;
       try {
-        const result = await json(["api", "graphql", "-f", `query=${query}`, ...ids.flatMap(id => ["-f", `ids[]=${id}`])]);
+        const result = await pollJson(["api", "graphql", "-f", `query=${query}`, ...ids.flatMap(id => ["-f", `ids[]=${id}`])]);
         const nodes = new Map(result.data.nodes.filter(Boolean).map(node => [node.id, node]));
         for (const issue of issues) Object.assign(issue, nodes.get(issue.id));
       } catch (e) { debug.poll("issue relationships unavailable: %s", e.message); }
     }
-    const [triggers] = await Promise.all([triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId)), issueLinks()]);
+    async function branchHead() {
+      const branch = info.defaultBranchRef?.name;
+      if (!branch) return;
+      try {
+        const ref = await pollJson(["api", `repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`]);
+        if (!SHA.test(ref?.object?.sha)) throw new Error("missing commit SHA");
+        return ref.object.sha;
+      } catch (e) {
+        debug.poll("branch head unavailable: %s", e.message);
+        return snapshot?.branch === branch ? snapshot.data.branch.head : undefined;
+      }
+    }
+    const [triggers, head] = await Promise.all([triggersFor(shownRuns({ runs, workflows }).runs.map(r => r.workflowDatabaseId)), branchHead(), issueLinks()]);
+    if (now() < retryAt) throw new Error("GitHub API throttled; polling paused");
     await labs?.poll(pulls);
-    return { repo: info, login, issues, pulls, runs, workflows, labels, triggers, ...sites, releases, codeScanning };
+    return { repo: info, head, login, issues, pulls, runs, workflows, labels, triggers, ...sites, releases, codeScanning };
   }
   // Serialize layout changes with presenter actions: a poll must not fill a
   // selected lot while GitHub is starting its task, or race a PR conversion.
@@ -755,17 +826,27 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
   function fetchSnapshot(afterWrite = false) {
     if (inflight) debug.poll("poll already running; joining it");
     const t0 = now();
+    if (!inflight && t0 < retryAt) return Promise.resolve();
     if (!inflight && t0 < throttleUntil && (!afterWrite || Object.values(rateLimits).some(b => !b.remaining))) {
       debug.poll("low API budget; skipping poll until %s", new Date(throttleUntil).toISOString());
       return Promise.resolve();
     }
-    if (!inflight) nextPoll = t0 + interval;
     return (inflight ||= (debug.poll("poll %s", repo), fetchAll()).then(async raw => {
       const starred = mode === "write" ? raw.repo.viewerHasStarred : undefined;
       const out = toCityData(raw, { host });
       await dispatches(out.data, raw.workflows);
+      if (now() < retryAt) throw new Error("GitHub API throttled; polling paused");
       const text = JSON.stringify([out.data, labelsIn(raw.labels), starred]);
-      if (text !== body) { body = text; version++; }
+      if (text !== body) {
+        const rows = splitRows(snapshot?.data ?? {});
+        const ops = diffOps(rows, out.data);
+        // Row patches keep existing order. A reordered GitHub list needs a fresh snapshot.
+        const keys = [...rows.keys()];
+        delta = !labs && snapshot && [...splitRows(out.data).keys()].every((key, i) => key === keys[i])
+          ? { base: version, ops } : null;
+        body = text;
+        version++;
+      }
       const me = (login || "").toLowerCase();
       snapshot = { data: out.data, starred, dispatch: out.dispatch, branch: out.branch, labels: labelsIn(raw.labels),
         issues: new Map(raw.issues.map(i => [i.number, { title: i.title, state: i.state === "CLOSED" ? "closed" : "open", labels: (i.labels || []).map(l => l.name ?? l),
@@ -776,7 +857,10 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       error = ""; updated = new Date(now()).toISOString();
       debug.poll("polled %s in %d ms: %d issues, %d pull requests, %d runs, %d workflows, %d labels, %d dispatch targets, branch %s, version %d",
         repo, now() - t0, raw.issues.length, raw.pulls.length, raw.runs.length, raw.workflows.length, raw.labels.length, out.dispatch.size, out.branch, version);
-    }).catch(e => { error = e.message; debug.poll("poll %s failed in %d ms: %s", repo, now() - t0, e.message); }).finally(() => { inflight = null; }));
+    }).catch(e => {
+      error = e.message;
+      debug.poll("poll %s failed in %d ms: %s", repo, now() - t0, error);
+    }).finally(() => { lastPoll = now(); inflight = null; publish(); }));
   }
   // The authenticated poll drives this slower clock. Neither state reads nor writes wait for artifacts.
   let graph = EMPTY_EPISODES, nextMine = 0, mining = false, sampledKey = "", candidateKey = "", mineFailed = false;
@@ -802,7 +886,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     }, e => {
       debug.poll("episode mining failed: %s", e instanceof SyntaxError ? "invalid JSON" : e.message);
       if (candidateKey === key) mineFailed = true;
-    }).finally(() => { mining = false; });
+    }).finally(() => { mining = false; publish(); });
   }
   async function mineEpisodes(selected) {
     // gh-aw also writes cache metadata relative to cwd. Keep it out of the checkout.
@@ -843,7 +927,8 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     if (JSON.stringify(next.tasks) !== JSON.stringify(projected?.tasks)) version++;
     projected = next;
   }
-  const state = () => ({ mode, repo, url: `${snapshot?.data.host || host}/${repo}`, version, updated, interval, error, rateLimits,
+  const state = () => ({ mode, repo, url: `${snapshot?.data.host || host}/${repo}`, revision, version, updated, interval, error, rateLimits,
+    polling: { enabled, interval },
     ...(!labs && !roomRunning() && { episodes: mining ? { ...graph, pending: true } : mineFailed ? { ...graph, error: true } : graph }),
     ...(!labs && !roomRunning() && notifications ? { notifications } : {}),
     labels: snapshot?.labels ?? [], starred: snapshot?.starred, data: snapshot?.data ?? null, ...projected });
@@ -854,6 +939,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       const result = await labs.act(action);
       projectTasks();
       if (result.number) await fetchSnapshot(true);
+      else publish();
       return { ...result, state: state() };
     });
     queue = job.catch(e => debug.act("cloud task failed: %s", e.message));
@@ -959,9 +1045,29 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
     try {
       const denied = localAccessError(req, token);
       if (denied) return send(res, denied.status, { error: denied.error });
-      if (path === "state" && req.method === "GET") {
-        if (now() >= nextPoll || (!snapshot && !error)) await poll();
+      if (path === "polling" && req.method === "POST") {
+        const settings = await readBody(req, 1024);
+        if (typeof settings?.enabled !== "boolean" || !Number.isFinite(settings.interval) ||
+            settings.interval < 5000 || settings.interval > 3600000) throw fail(400, "Expected enabled and an interval of 5000–3600000 ms");
+        enabled = settings.enabled;
+        interval = settings.interval;
+        publish();
         return send(res, 200, state());
+      }
+      if (path === "state" && req.method === "GET") {
+        const query = new URLSearchParams(req.url.split("?")[1]);
+        const since = query.get("since");
+        if (since === String(revision) && now() < due() && !inflight) await waitForChange(res);
+        if (res.destroyed) return;
+        if (inflight || now() >= due() || (!snapshot && !error)) await poll();
+        if (since === String(revision)) return send(res, 200, null);
+        const next = state();
+        const base = query.get("version");
+        if (since !== null && (base === String(version) || (delta && base === String(delta.base)))) {
+          const { data, ...metadata } = next;
+          return send(res, 200, base === String(version) ? metadata : { ...metadata, delta });
+        }
+        return send(res, 200, next);
       }
       if (path === "contents" && req.method === "GET") {
         if (!snapshot) await poll();
@@ -989,7 +1095,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
         const action = await readBody(req);
         return send(res, 200, await (path === "task" ? task(action) : act(action)));
       }
-      const known = ["state", "action", "workflow", "contents", "issue", "description"].includes(path);
+      const known = ["state", "polling", "action", "workflow", "contents", "issue", "description"].includes(path);
       throw fail(known ? 405 : 404, known ? "Method not allowed" : "Not found");
     } catch (e) {
       const status = e.status || 500;
@@ -998,5 +1104,5 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       if (!res.headersSent) send(res, status, { error: status === 500 && !e.invariant ? "Internal error" : e.message });
     }
   }
-  return { mode, repo, token, interval, state, poll, source, act, handle };
+  return { mode, repo, token, get interval() { return interval; }, state, poll, source, act, handle };
 }

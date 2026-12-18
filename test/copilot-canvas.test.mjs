@@ -140,8 +140,9 @@ test("Canvas Clover validates proposed extensions and summarizes them independen
 
 cityTest("Canvas opens and reloads a writable live town without exposing the city key", async ({ send, evaluate, waitForNavigation }) => {
   const writes = [];
+  let stars = 5;
   const run = async args => {
-    if (args[0] === "repo") return JSON.stringify({ nameWithOwner: args[2], stargazerCount: 5, viewerHasStarred: !!writes.length });
+    if (args[0] === "repo") return JSON.stringify({ nameWithOwner: args[2], stargazerCount: stars, viewerHasStarred: !!writes.length });
     if (args[1] === "user") return "octocat";
     if (args[1] === "--method=PUT") writes.push(args);
     return "[]";
@@ -162,6 +163,23 @@ cityTest("Canvas opens and reloads a writable live town without exposing the cit
         return [viewer.world.live, viewer.model.name, viewer.live.mode, window.location.href];
       }), [true, "octo/current", "write", url.href]);
     }
+    const changePolling = value => evaluate(async ({ document }, value) => {
+      document.querySelector("button.settings").click();
+      const select = document.querySelector("#settings #polling");
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+      while (select.disabled) await new Promise(resolve => setTimeout(resolve, 20));
+      document.querySelector("#settings .close").click();
+    }, value);
+    await changePolling("0");
+    assert.equal(city.state().polling.enabled, false);
+    stars++;
+    await changePolling("5000");
+    assert.equal(city.interval, 5000);
+    assert.equal(await evaluate(async ({ town }) => {
+      for (let i = 0; i < 140 && town.viewer.model.stars !== 6; i++) await new Promise(resolve => setTimeout(resolve, 50));
+      return town.viewer.model.stars;
+    }), 6);
     assert.equal(await evaluate(({ town }) => {
       const el = town.viewer.el;
       el.querySelector('.ccity-sr [data-id="branch"]').click();

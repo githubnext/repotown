@@ -107,6 +107,8 @@
           "settings.default": "Par défaut",
           "settings.on": "Activé",
           "settings.off": "Désactivé",
+          "settings.polling.label": "Actualiser les données GitHub",
+          "settings.polling.hint": "S’applique à toutes les personnes connectées à cet aperçu. Les limites de l’API GitHub peuvent retarder les mises à jour.",
           "settings.unavailable": "Indisponible",
           "settings.restart": "Appliquer les changements redémarre la ville.",
           "settings.apply": "Appliquer les changements",
