@@ -9,7 +9,7 @@ social-description: A playable tour of RepoTown, the game where repositories bec
 people: mascots
 engines: workflow
 visualization: editorial
-release: v0.6.0
+release: v0.7.0
 ---
 
 # Cracktro deck layout
@@ -84,23 +84,6 @@ Open the printed `/cracktro/` URL. The game build must exist so `public/engine/`
   synthesis configuration changed.
 - Tests: `node --test --test-name-pattern="slide URLs|interactive towns" test/play.browser.test.mjs` with Chrome.
 - Stories: unavailable.
-
-### Slide shaders
-
-Use `loadShaderLayer` from `public/cracktro/shaders.js` for an optional visual
-layer, not for simulation or accessible content. Import it from the slide on
-entry with a static path (`await import("../shaders.js")` from `deck/<id>.js`)
-and load a deck-local GLSL ES 1.00 fragment file from `public/cracktro/shaders/`,
-such as `public/cracktro/deck/eco-congestion.js`. The positioned host
-keeps its own size and fallback content. Pass an entry `AbortSignal` into the
-loader, abort it on exit, and dispose the returned layer on exit. A browser
-without WebGL gets `null`; keep the HTML/SVG fallback visible in that case.
-
-Call `layer.draw(time, uniforms)` from the slide's clock or when its data
-changes. The runner supplies `u_time` (seconds) and `u_resolution` (buffer
-pixels); author uniforms can be floats or vectors of two to four floats.
-Use semantic theme colors and draw a deterministic frame for `still()` and
-reduced motion. Keep exact values and all controls outside the canvas.
 
 ## Before publishing
 

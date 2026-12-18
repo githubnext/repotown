@@ -6,7 +6,7 @@
   // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
   const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ (document.currentScript)?.src || "";
   // Release identity: the release bundle and the scaffold (from installer metadata) stamp this line; null is unversioned.
-  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.6.0"}); // cracktro-release
+  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.7.0"}); // cracktro-release
   // GitHub Pages serves every project site of an owner from one origin (owner.github.io/<repo>/), so saved viewer
   // preferences are keyed with the first path segment ("aw-skin@/repo/"); a deck at the site root keeps the bare name.
   // index.html's inline loader scripts (scaffold.mjs loaderBody, loaderAuto) apply the same rule.
@@ -7437,8 +7437,7 @@
       // a consumed step is mirrored to a linked presenter or audience window (see ---------- presenter ----------)
       stepNext = held => stepSlide(1, held),
       stepPrev = held => stepSlide(-1, held);
-    // keyed: the press came from ←/→/Space/Enter (held when auto-repeating), so leaving the band is nudged first
-    function stepSlide(direction, held, keyed = held !== undefined) {
+    function stepSlide(direction, held, stayOnSlide = false) {
       if (parked() || redT) return false;
       settlement.invalidate();
       const before = stepCapture();
@@ -7449,6 +7448,9 @@
         post({ t: "step", d: direction, n: cur });
         return true;
       }
+      if (stayOnSlide) return false;
+      // Keyboard presses (held when auto-repeating) nudge before leaving the band.
+      const keyed = held !== undefined;
       const to = direction > 0 ? nextTop(cur) : prevTop(cur);
       if (keyed && to != null && slides[to].band !== slides[cur].band && nudge(direction > 0 ? nextBtn : prevBtn, direction > 0 ? "next" : "prev", held)) return false;
       (direction > 0 ? next : prev)();
@@ -7679,10 +7681,16 @@
           dy = t.clientY - ty;
         tx = ty = null;
         if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
-          const tile = e.target instanceof Element ? e.target.closest("[data-go]") : null;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          const tile = target.closest("[data-go]");
           if (tile instanceof HTMLElement && stage.contains(tile)) {
             if (e.cancelable) e.preventDefault();
             go(+tile.dataset.go);
+          } else if (!e.defaultPrevented && !pageZoomed() && slides[cur]?.el.contains(target) &&
+            !target.closest("a, button, label, summary, audio, video, [role=button], [role=link], [tabindex='0']") &&
+            slides[cur].onNext && stepSlide(1, undefined, true)) {
+            if (e.cancelable) e.preventDefault();
           }
         } else if (Math.abs(dy) > Math.abs(dx)) Math.abs(dy) > 50 && vstep(dy < 0 ? 1 : -1);
         else if (Math.abs(dx) > 50) dx < 0 ? next() : prev();
@@ -9326,7 +9334,7 @@
       ["Swipe →", "Previous slide", "Previous", "ph-r", [[80, 98]], "M80 98H220"],
       ["Swipe ↑", "Down the column, else next band", "Down", "ph-u", [[214, 128]], "M214 128V40"],
       ["Swipe ↓", "Up the column, else previous band", "Up", "ph-d", [[214, 40]], "M214 40V128"],
-      ["Tap a tile", "Jump to its slide", "Jump", "ph-tap", [[126, 120]], ""],
+      ["Tap", "Next step, or jump on a tile", "Step / jump", "ph-tap", [[126, 120]], ""],
       ["Pinch in", "Zoom out to the slide map", "Slide map", "", [[66, 36]], "M66 36L100 58M234 124L200 102"],
     ];
     const smpGestures = (() => {
@@ -9344,7 +9352,7 @@
       });
       const svg = s(
         "svg",
-        { viewBox: "0 0 300 160", role: "img", "aria-label": "Phone showing the touch gestures: swipes step through slides and bands, a tap on a tile jumps, a pinch in opens the slide map" },
+        { viewBox: "0 0 300 160", role: "img", "aria-label": "Phone showing the touch gestures: swipes move through slides and bands, a tap reveals the next step or jumps on a tile, a pinch in opens the slide map" },
         s("rect", { class: "ph-body", x: 4, y: 10, width: 292, height: 140, rx: 24 }),
         s("rect", { class: "ph-scr", x: 16, y: 18, width: 268, height: 124, rx: 14 }),
         s("rect", { class: "ph-body", x: 22, y: 62, width: 8, height: 36, rx: 4 }),

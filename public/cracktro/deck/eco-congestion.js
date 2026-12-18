@@ -7,11 +7,12 @@ window.CracktroDeck.slide({
     .s-ec-board { padding: 14px 18px; border: 2px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel-2); }
     .s-ec-board h3 { margin: 0 0 8px; font: 700 25px/1.2 var(--sans); }
     .s-ec-board h3 small { margin-left: 12px; color: var(--rt-muted); font: 600 16px/1.2 var(--mono); }
-    .s-ec-dispatch { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: 56px 56px; align-items: center; column-gap: 12px; }
+    .s-ec-dispatch { display: grid; grid-template-columns: 262px minmax(0, 1fr); grid-template-rows: 56px 56px; align-items: center; column-gap: 12px; }
     .s-ec-lanes { position: relative; height: 112px; grid-area: 1 / 2 / span 2; }
     .s-ec-lanes svg { position: relative; z-index: 1; display: block; width: 100%; height: 100%; }
     .s-ec-lanes canvas { z-index: 0; }
     .s-ec-lanes:has(canvas) .s-ec-unit rect { fill: transparent; }
+    @media (forced-colors: active) { .s-ec-lanes canvas { display: none; } }
     .s-ec-lane { color: var(--rt-fg); font: 700 21px/1.15 var(--sans); }
     .s-ec-lane small { display: block; margin-top: 3px; color: var(--rt-muted); font: 400 15px/1.2 var(--mono); white-space: nowrap; }
     .s-ec-legend { color: var(--rt-muted); font: 500 17px/1.3 var(--sans); }
@@ -21,8 +22,8 @@ window.CracktroDeck.slide({
     .s-ec-unit[data-state="refused"] { color: var(--rt-orange); }
     .s-ec-unit rect { fill: var(--rt-panel-2); stroke: currentColor; stroke-width: 2.5; }
     .s-ec-unit path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
-    @media (forced-colors: active) { .s-ec-lanes canvas { display: none; } }
     .s-eco-congestion .s-ec-ctl { display: flex; flex-wrap: wrap; gap: 10px; }
+    .s-eco-congestion .s-ec-ctl [aria-disabled="true"] { opacity: .6; cursor: progress; }
     .s-eco-congestion .s-ec-say { margin: 0; min-height: 2.7em; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); }
     .s-eco-congestion table { width: 100%; border-collapse: collapse; font: 400 19px/1.3 var(--mono); color: var(--rt-fg); }
     .s-eco-congestion th, .s-eco-congestion td { padding: 3px 8px; text-align: right; border-bottom: 1px solid rgba(255,255,255,.12); white-space: nowrap; }
@@ -48,6 +49,7 @@ window.CracktroDeck.slide({
     // Engine facts (workflow.js): each factory runs one job at a time and holds at most 3 pending runs; a trigger that
     // finds the queue full is refused (dropped). A run lasts 2 + 1.2 × tools game seconds. 20 game seconds = 1 day.
     const MAX_QUEUE = 3, BURST = 9, DAY = 20;
+    const STEP_SECONDS = 1 / 30, FRAME_MS = 1000 / 30, MAX_STEPS = 3000;
     const FACTORIES = ["f-a", "f-b", "f-c"];
     const ISSUES = [
       "Export button does nothing on Safari", "Crash when the CSV has an empty row", "Dark mode loses the focus ring",
@@ -75,7 +77,7 @@ window.CracktroDeck.slide({
     ];
     let results = [null, null];
 
-    // Both renderers read the same per-issue state. Group the spread row by its actual dispatch destination.
+    // Group the spread row by its actual dispatch destination.
     const STATES = ["ready", "queued", "running", "finished", "refused"];
     const GLYPHS = [
       "M0 -3v6", "M-9 0H9", "M-6 -9l15 9-15 9z", "M-11 0l7 7 15-15", "M-8 -8L8 8M8 -8L-8 8",
@@ -102,63 +104,79 @@ window.CracktroDeck.slide({
         h("div", { class: "s-ec-lane" }, "Split across A–C", laneLabels[1]), lanes),
       h("p", { class: "s-ec-legend" }, "— Queued · ▷ Running · ✓ Finished · × Refused"));
 
-    let uniforms, shader, load, held, lastTime;
-    const deck = window.CracktroDeck;
-    const reduceMotion = () => deck.reducedMotion();
-    function tick(time) {
-      if (!shader || !uniforms || !load) return;
-      const frame = busy && !held && !reduceMotion() ? time / 1000 : 0;
-      if (frame === lastTime) return;
-      lastTime = frame;
-      shader.draw(frame, uniforms);
+    const reduceMotion = () => window.CracktroDeck.reducedMotion();
+    // Cracktro's built-in shader layer (shaders.js) paints assets/shaders/factory-burst.frag behind the SVG tiles.
+    // The tiles, glyphs and lane labels still carry every state without WebGL, color or motion.
+    const SHADER_PACE = 0.5;
+    let layer = null, load = null, loading = null, colors = null, drawn = "", uniforms = {}, moving = false;
+    const rgb = value => {
+      const v = value.trim(), hex = /^#([0-9a-f]{6})$/i.exec(v)?.[1];
+      if (hex) return hex.match(/../g).map(pair => parseInt(pair, 16) / 255);
+      const m = /rgba?\(([^)]+)\)/.exec(v);
+      return m ? m[1].split(/[ ,/]+/).slice(0, 3).map(n => Number(n) / 255) : [0.5, 0.5, 0.5];
+    };
+    function readColors() {
+      const style = getComputedStyle(lanes);
+      colors = { u_base: rgb(style.getPropertyValue("--rt-panel-2")), u_accept: rgb(style.getPropertyValue("--rt-green")),
+        u_refuse: rgb(style.getPropertyValue("--rt-orange")) };
+      drawn = "";
     }
+    function paint(t = 0) {
+      if (!layer || !colors) return;
+      const animate = moving && !reduceMotion();
+      const key = JSON.stringify(uniforms);
+      if (!animate && key === drawn) return;
+      drawn = key;
+      layer.draw(animate ? t / 1000 * SHADER_PACE : 0, { ...colors, ...uniforms });
+    }
+    function release() {
+      load?.abort();
+      load = null;
+      loading = null;
+      layer?.dispose();
+      layer = null;
+      colors = null;
+      drawn = "";
+    }
+    function startShader() {
+      const entry = (load = new AbortController());
+      loading = (async () => {
+        try {
+          const { loadShaderLayer } = await import("../shaders.js");
+          if (entry.signal.aborted) return;
+          const next = await loadShaderLayer(lanes, "./assets/shaders/factory-burst.frag", { signal: entry.signal });
+          if (entry.signal.aborted) return next?.dispose();
+          layer = next;
+          readColors();
+          paint(window.CracktroDeck.now());
+        } catch (error) {
+          if (!entry.signal.aborted) {
+            release();
+            console.warn("Factory burst shader unavailable; showing the SVG board.", error);
+          }
+        }
+      })();
+    }
+
     function drawLanes() {
-      const stateVectors = {};
+      moving = false;
       units.forEach((lane, i) => {
         const result = results[i];
-        const states = lane.map(({ issue, tile, mark }) => {
+        let running = 0;
+        const codes = lane.map(({ issue, tile, mark }) => {
           const state = result?.states.get(issue.id) ?? "ready";
           tile.dataset.state = state;
           mark.setAttribute("d", GLYPHS[STATES.indexOf(state)]);
+          if (state === "running") running++;
           return STATES.indexOf(state);
         });
-        for (let j = 0; j < BURST; j += 3) stateVectors[`u_lane${i}${j / 3}`] = states.slice(j, j + 3);
-        const running = states.filter(state => state === 2).length;
+        for (let g = 0; g < BURST; g += MAX_QUEUE) uniforms[`u_lane${i}${g / MAX_QUEUE}`] = codes.slice(g, g + MAX_QUEUE);
+        if (codes.some(c => c === 1 || c === 2)) moving = true;
         const waiting = result?.series.at(-1)[1];
         laneLabels[i].textContent = !result ? "9 ready to send" : running || waiting
           ? `${waiting} queued · ${running} running · ${result.dropped} refused`
           : `${result.finished} finished · ${result.dropped} refused`;
       });
-      uniforms = { ...uniforms, ...stateVectors };
-      lastTime = undefined;
-      tick(0);
-    }
-    function releaseShader() {
-      load?.abort();
-      load = null;
-      shader?.dispose();
-      shader = null;
-    }
-    async function startShader() {
-      const entry = load = new AbortController();
-      try {
-        const { loadShaderLayer } = await import("../shaders.js");
-        if (entry.signal.aborted) return;
-        const layer = await loadShaderLayer(lanes, "./shaders/factory-burst.frag", { signal: entry.signal });
-        if (entry.signal.aborted) { layer?.dispose(); return; }
-        shader = layer;
-        const style = getComputedStyle(board);
-        const rgb = token => style.getPropertyValue(token).trim().slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255);
-        uniforms = { ...uniforms, u_base: rgb("--rt-panel-2"), u_accept: rgb("--rt-green"), u_refuse: rgb("--rt-orange") };
-        lastTime = undefined;
-        tick(0);
-      } catch (error) {
-        if (!entry.signal.aborted) {
-          shader?.dispose();
-          shader = null;
-          console.warn("Factory burst shader unavailable; using the SVG dispatch board.", error);
-        }
-      }
     }
 
     // ----- Readout -----
@@ -233,12 +251,13 @@ window.CracktroDeck.slide({
     }
 
     // Reload the town, fire 9 manual runs at once (round-robin over the chosen factories), then step the paused clock
-    // in quarter game seconds, sampling the queues, until every factory is idle again.
+    // at the engine's 30 Hz game tick so moving work stays visible until every factory is idle again.
     async function experiment(i) {
       if (busy) return;
       busy = true;
       const g = ++gen, exp = EXP[i];
-      ctl.forEach(b => { b.disabled = true; });
+      choose(i);
+      lock(true);
       let off;
       try {
         say.textContent = "Reloading the town from its starting configuration…";
@@ -266,18 +285,19 @@ window.CracktroDeck.slide({
             return [d.id, !d.accepted ? "refused" : completed.has(d.id) ? "finished"
               : s.running && s.target === d.id ? "running" : "queued"];
           }));
-          const done = !waiting && ![...statuses.values()].some(s => s.running);
+          const idle = !waiting && ![...statuses.values()].some(s => s.running);
+          const done = idle && completed.size === accepted;
           results[i] = { accepted, dropped, finished: completed.size, drain: tt, done, series, states };
           return done;
         }
         let done = sample();
         say.textContent = `${exp.label}: ${accepted} of ${BURST} runs accepted, ${dropped} refused. Stepping the clock…`;
-        if (!reduceMotion()) { render(); await sleep(120); }
-        for (let n = 0; n < 400 && g === gen && !done; n++) {
-          w.RepoTown.advanceTime("town", { game: 0.25 });
-          tt += 0.25;
+        if (!reduceMotion()) { render(); await sleep(600); }
+        for (let n = 0; n < MAX_STEPS && g === gen && !done; n++) {
+          w.RepoTown.advanceTime("town", { game: STEP_SECONDS });
+          tt += STEP_SECONDS;
           done = sample();
-          if (!reduceMotion() && !done && n % 2 === 0) { render(); await sleep(45); }
+          if (!reduceMotion() && !done) { render(); await sleep(FRAME_MS); }
         }
         if (g !== gen) return;
         if (!done) throw new Error("The queue did not drain within 100 game seconds");
@@ -294,30 +314,35 @@ window.CracktroDeck.slide({
         off?.();
         if (g === gen) {
           busy = false;
-          ctl.forEach(b => { b.disabled = false; });
-          tick(0);
+          lock(false);
         }
       }
     }
 
     const ctl = [
-      button("Burst: 9 runs on 1 factory", "play", { class: "rt-btn rt-primary",
+      button("Burst: 9 runs on 1 factory", "play", { class: "rt-btn", "aria-pressed": "false",
         "aria-label": "Create congestion: reload the town and dispatch 9 runs at once to Issue triage A only, then step the clock until it is idle",
         onclick: () => experiment(0) }),
-      button("Spread: 9 runs over 3 factories", "play", { class: "rt-btn",
+      button("Spread: 9 runs over 3 factories", "play", { class: "rt-btn", "aria-pressed": "false",
         "aria-label": "Resolve congestion: reload the town and dispatch the same 9 runs round-robin over Issue triage A, B and C, then step the clock until they are idle",
         onclick: () => experiment(1) }),
     ];
+    // Show the chosen experiment as pressed; aria-disabled (not disabled) keeps focus on the clicked button while it runs.
+    function choose(i) {
+      ctl.forEach((b, n) => {
+        b.classList.toggle("rt-primary", n === i);
+        b.setAttribute("aria-pressed", String(n === i));
+      });
+    }
+    function lock(on) { ctl.forEach(b => { b.setAttribute("aria-disabled", String(on)); }); }
 
     function start() {
       const g = ++gen;
-      releaseShader();
-      held = false;
       busy = false; fresh = true;
       results = [null, null];
-      ctl.forEach(b => { b.disabled = false; });
+      choose(0);
+      lock(false);
       render();
-      startShader();
       say.textContent = "Loading the town…";
       t.run((v, w) => {
         if (g !== gen) return;
@@ -342,9 +367,16 @@ window.CracktroDeck.slide({
       ],
       towns: [t],
       stage: h("div", { class: "rt-stage s-ec-stage" }, board, t.el),
-      enter: start,
-      leave: () => { gen++; releaseShader(); },
-      extra: { tick, still() { held = true; tick(0); } },
+      enter() { release(); start(); startShader(); },
+      leave: () => { gen++; release(); },
+      extra: {
+        tick(t) { paint(t); },
+        async still() {
+          const entry = load;
+          await loading;
+          if (entry === load) paint();
+        },
+      },
       notes: "What: Send nine manual dispatches to factory A, then repeat with the same nine split round-robin across A, B and C in the same simulated town.\nWhy: Admission happens before any run starts. Each queue holds three, so the first burst admits three and refuses six, while the split admits all nine and drains in the same game time.\nWhen: Point to the nine tiles before reading the time chart. The queue and concurrency are fixed; an event burst fires every listener instead of sharing the work.",
     });
     out.el.classList.add("s-eco-congestion");

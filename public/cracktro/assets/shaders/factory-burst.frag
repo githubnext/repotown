@@ -1,6 +1,6 @@
-// Factory burst dispatch board. Draws behind the SVG tiles in a 900 × 112 board space.
-// Row 0 is "All to A", row 1 is "Split across A–C"; each row has nine tiles.
-// u_laneRG holds the states of tiles 3G..3G+2 of row R:
+// Factory burst dispatch board for #feature-shaders. Draws behind the SVG tiles in a 900 × 112 board space.
+// Row 0 sends all nine triggers to factory A; row 1 splits them across A, B and C. Each row has nine tiles in three
+// groups of three. u_laneRG holds the states of tiles 3G..3G+2 of row R:
 // 0 ready, 1 queued, 2 running, 3 finished, 4 refused.
 precision mediump float;
 

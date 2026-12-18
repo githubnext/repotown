@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { heightOf } from "../src/engine/layout.js";
 import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest, pageEvaluator } from "./city-browser.mjs";
+import { MOTION_TRAIL, MOTION_TRAIL_SPEED, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 
 test("cityTest and browser evaluation reject script strings before contacting Chrome", async () => {
   // @ts-expect-error Verify the runtime guard for untyped callers.
@@ -22,6 +23,120 @@ cityTest("browser callbacks receive fixture data by value and surface rejected p
   assert.deepEqual(result, { label: fixture.label, items: [1, 2] });
   assert.deepEqual(fixture.items, [1]);
   await assert.rejects(evaluate(async () => { throw new Error("page failure"); }), /page failure/);
+});
+
+cityTest("the factory scan material moves in WebGL and holds its pattern in reduced motion", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, location }) => {
+    const root = `${location.origin}/engine/modules/render`;
+    const { meshProgram } = await import(`${root}/webgl.js`);
+    const { buffer, quad, packColor } = await import(`${root}/mesh.js`);
+    const { FACTORY_SCAN, FACTORY_SCAN_STILL } = await import(`${root}/materials.js`);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const gl = canvas.getContext("webgl", { antialias: false });
+    if (!gl) throw new Error("The scan material needs WebGL");
+    const prog = meshProgram(gl);
+    const vbo = gl.createBuffer();
+    const mvp = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    function draw(material, time) {
+      const mesh = buffer();
+      quad(mesh, [-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], packColor([0, 0.5, 1], 0.32, material), -1000);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.view(), gl.STATIC_DRAW);
+      prog.use(mvp, time, 0, false, [1, 1, 1]);
+      prog.bind();
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      const pixels = new Uint8Array(32 * 4);
+      gl.readPixels(0, 16, 32, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return [...pixels].filter((_, i) => i % 4 === 3);
+    }
+    return {
+      idle: draw(1, 0),
+      moving: [draw(FACTORY_SCAN, 0), draw(FACTORY_SCAN, 1)],
+      still: [draw(FACTORY_SCAN_STILL, 0), draw(FACTORY_SCAN_STILL, 1)],
+    };
+  });
+  assert.equal(new Set(result.idle).size, 1, "plain emission is unaffected");
+  assert.ok(new Set(result.still[0]).size > 1, "the fixed frame still shows a scan pattern");
+  assert.deepEqual(result.still[0], result.still[1]);
+  assert.notDeepEqual(result.moving[0], result.moving[1]);
+
+  // Compare WebGL pixel centers against the exact-real model in spec/FactoryScan.fst.
+  const fract = x => x - Math.floor(x);
+  const smoothstep = (lo, hi, x) => {
+    const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+  };
+  const lines = 1 - smoothstep(0.08, 0.3, Math.abs(fract((16.5 / 16 - 1) * 12) - 0.5));
+  for (const { phase, row } of [
+    { phase: 0, row: result.still[0] }, { phase: 0, row: result.moving[0] }, { phase: 0.45, row: result.moving[1] },
+  ]) {
+    row.forEach((alpha, i) => {
+      const x = (i + 0.5) / 16 - 1;
+      const beam = 1 - smoothstep(0.06, 0.28, Math.abs(fract(x * 2 - phase) - 0.5));
+      const expected = 255 * 0.32 * (0.3 + 0.7 * beam * (0.65 + 0.35 * lines));
+      assert.ok(Math.abs(alpha - expected) <= 2, `pixel ${i}, phase ${phase}: expected ${expected}, got ${alpha}`);
+    });
+  }
+});
+
+cityTest("the motion trail material moves its highlight and holds it in reduced motion", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, location }, materialIds) => {
+    const root = `${location.origin}/engine/modules/render`;
+    const { meshProgram } = await import(`${root}/webgl.js`);
+    const { buffer, packColor } = await import(`${root}/mesh.js`);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const gl = canvas.getContext("webgl", { antialias: false });
+    if (!gl) throw new Error("The motion trail needs WebGL");
+    const prog = meshProgram(gl), vbo = gl.createBuffer();
+    const mvp = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    function draw(material, time) {
+      const mesh = buffer(), vertices = [
+        [-1, -1, 0, 0], [1, -1, 0, 0.999], [1, 1, 0, 0.999],
+        [-1, -1, 0, 0], [1, 1, 0, 0.999], [-1, 1, 0, 0],
+      ];
+      for (const [x, y, z, progress] of vertices) {
+        mesh.v(x, y, z, 0, 0, 1, packColor([0.3, 0.5, 0.8], 0.7, material + progress), -1000);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.view(), gl.STATIC_DRAW);
+      prog.use(mvp, time, 0, false, [1, 1, 1]);
+      prog.bind();
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      const pixels = new Uint8Array(32 * 4);
+      gl.readPixels(0, 16, 32, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return Array.from({ length: 32 }, (_, i) => [...pixels.slice(i * 4, i * 4 + 4)]);
+    }
+    return {
+      moving: [draw(materialIds.motion, 0), draw(materialIds.motion, 1)],
+      still: [draw(materialIds.still, 0), draw(materialIds.still, 1)],
+    };
+  }, { motion: MOTION_TRAIL, still: MOTION_TRAIL_STILL });
+  assert.notDeepEqual(result.moving[0], result.moving[1], "the highlight follows moving time");
+  assert.deepEqual(result.still[0], result.still[1], "reduced motion keeps a deterministic trail");
+
+  const fract = x => x - Math.floor(x);
+  const smoothstep = (lo, hi, x) => {
+    const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+  };
+  for (const { phase, row } of [
+    { phase: 0, row: result.still[0] }, { phase: 0, row: result.moving[0] }, { phase: MOTION_TRAIL_SPEED, row: result.moving[1] },
+  ]) {
+    row.forEach(([red, green, blue, alpha], i) => {
+      const progress = (i + 0.5) / row.length * 0.999;
+      const beam = 1 - smoothstep(0.055, 0.24, Math.abs(fract(progress - phase) - 0.5));
+      const trail = 0.28 + 0.72 * beam;
+      const expectedAlpha = 255 * 0.7 * trail;
+      const tint = 0.18 + 0.42 * trail;
+      const expectedColor = [0.3, 0.5, 0.8].map(channel => 255 * (channel + (1 - channel) * tint));
+      assert.ok(Math.abs(alpha - expectedAlpha) <= 2, `pixel ${i}, phase ${phase}: expected alpha ${expectedAlpha}, got ${alpha}`);
+      for (const [channel, expected] of [red, green, blue].map((value, j) => [value, expectedColor[j]])) {
+        assert.ok(Math.abs(channel - expected) <= 2, `pixel ${i}, phase ${phase}: expected color ${expected}, got ${channel}`);
+      }
+    });
+  }
 });
 
 cityTest("an NPC edit raises the same draft's WebGL beams without moving its foundation", async ({ evaluate }) => {

@@ -37,6 +37,7 @@ const designReferences = [
   "references/reflection.md",
   "references/room.md",
   "references/runtime.md",
+  "references/shaders.md",
   "references/townbyte-spec.md",
 ];
 
