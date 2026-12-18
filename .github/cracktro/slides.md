@@ -674,13 +674,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 3, memorability 2
-fingerprint: 7afd9aa56f84
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: dde4144abc17
 rubric: 1
 ranked: 2026-12-18
-why: Eight object types and configuration compete with a courier delivery neither recorded endpoint shows.
-fix: Use follow-the-object progression from farm harvest to issue arrival. Title: Follow a farm's courier until a new issue appears.
+why: The dual timeline and live courier establish that a green run does not open the issue until the crate arrives. The synthetic timing is labelled; busy map icons and repeated PDF text compete slightly with the reveal.
+fix: Mute non-actor icons and label game-time units consistently. Title: A green run dispatches; the issue opens when the courier arrives.
 
 ### A green deploy can still leave an outage for the next shift {#world-airport}
 
