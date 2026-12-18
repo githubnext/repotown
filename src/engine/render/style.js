@@ -26,7 +26,7 @@ const CSS = `
 .ccity-trend{position:relative;display:inline-flex}.ccity-trend-tip{display:none;position:absolute;z-index:8;top:calc(100% + 6px);left:0;width:min(220px,70vw);padding:8px 10px;border:1px solid var(--_cc-line);border-radius:12px;background:var(--_cc-bg);color:var(--_cc-fg);box-shadow:0 8px 28px #0005;font:12px/1.45 var(--sans,system-ui,sans-serif);white-space:normal;text-transform:none;letter-spacing:normal}
 .ccity-trend:is(:hover,:focus-within)>.ccity-trend-tip{display:block}.ccity-trend-tip strong{display:block;font-size:13px}.ccity-trend-note{display:block;margin-top:3px;color:var(--_cc-muted);font-size:11px}
 .ccity-trend-tip .ccity-ui-history{width:100%;height:42px;justify-content:space-between;gap:2px;margin-top:5px}.ccity-trend-tip .ccity-ui-history i{flex:1;width:auto;max-width:7px;border-radius:2px 2px 0 0}
-.ccity-ui-spark{width:36px;height:12px;gap:1px}.ccity-ui-spark i{width:2px}
+.ccity-ui-spark{height:12px;gap:1px}.ccity-ui-spark:empty{display:none}.ccity-ui-spark i{width:2px}
 .ccity .ccity-chip,.ccity-pill{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono,ui-monospace,monospace);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .ccity-pill{padding:2px 8px;border-radius:999px;border:1px solid currentColor}
 .ccity button.ccity-stars[aria-disabled=true]{cursor:default;box-shadow:none;background:var(--_cc-panel)}.ccity button.ccity-stars[aria-pressed=true]{border-color:var(--city-attention,var(--city-run,#d29922))}
