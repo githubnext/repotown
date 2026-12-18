@@ -339,7 +339,7 @@ ranked: 2026-12-18
 why: Five cards and two lists compete, and the build ends on inventory instead of the promised approval.
 fix: Show the sponsor unable to review, then advance to the other reviewer's approval. Title: Copilot opens the PR, but its sponsor can't approve it.
 
-### Everything at once: a busy town stays readable at 6, 20 or 48 residents {#play-big}
+### Pin one pull request and a 48-resident crowd becomes one story you can follow {#play-big}
 
 #### Notes
 
@@ -347,36 +347,52 @@ illustrative
 
 #### Summary
 
-One generator and one seed build the synthetic town demo/metro at 6, 20 or 48 residents, with dozens of issues and pull requests, Actions runs, agentic workflows including farms, Copilot session labs, deployments and releases, on a running clock. A side readout shows live simulated totals while the slide is open.
+One generator and one seed build the synthetic town demo/metro at 6, 20 or 48 residents on a paused clock, and the backlog and agent options grow with it. The slide follows one pull request, paging, which Copilot opened with passing checks: selecting it frames it, a resident on the review playbook arrives, the review lands approved and paging merges. Recorded runs with the same clock steps show the review landing at 14:02 at every size; that is one run of one pull request, not a throughput result.
 
 #### Keywords
 
-scale, busy town, residents, playbooks, Copilot session, agentic workflows, farm, Actions factory, deployment airport, shipyard, releases, live totals, query API, same seed, simulated
+busy town, scale, residents, select, follow one pull request, camera framing, Copilot pull request, review playbook, reviewer, approved, merge, paused clock, same seed, recorded runs, synthetic town, simulated
 
 #### Captions
 
-- What does it look like when everything happens at once?
-- This is one generated repository with the clock running. Residents code, review, delegate, triage and repair, beside Copilot labs, workflow farms, airports and a shipyard.
-- Does it still hold up with a big team?
-- Switch to 48 residents. Same generator, same seed, more people and a bigger backlog. The totals on the side count submissions, reviews, merges and AI Credits as they happen.
-- Are those numbers real?
-- They're simulated. They come from the town's read-only query API, and the side panel only polls while this slide is open.
+- Forty-eight residents are about to start on twenty-three issues. Once they all get talking, where am I supposed to look?
+- At one thing you choose. Select paging, a pull request Copilot opened. The camera frames it and a pin follows it through the crowd.
+- And then I just wait and hope somebody notices it?
+- A resident on the review playbook walks over at 10:40 and says so. At 14:02 the review lands, approved, and paging merges.
+- Would it go the same way with six people?
+- In our recorded runs, yes: same seed, same clock steps, the review lands at 14:02 at every size. That's one run of one pull request, not a throughput result.
+
+#### Steps
+
+- The clock runs to 10:40: a resident on the Review open PRs playbook walks through the crowd to paging, and a second pin labels the reviewer.
+- Peak: the clock runs to 14:02. The review lands approved and paging merges; a footnote records the same pull request at 6 and 20 residents.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/metro generated with seed play-big at three sizes. Every count below comes from the simulation, not from GitHub."},
-  {"type":"table","caption":"Generated town per variant","columns":["Variant","Residents","Issues","Pull requests","Agentic workflows","Copilot sessions","Deployments","Releases"],"rows":[["Small","6","5","3","2","1","2","2"],["Medium","20","12","8","3","2","2","2"],["Large","48","26","17","3","2","2","2"]]},
-  {"type":"table","caption":"Live totals (simulated)","columns":["Readout","Source"],"rows":[["Simulated time","RepoTown.query state: playbooks.now"],["People and walking now","RepoTown.query npcs"],["Issues open and closed; PRs open and merged","RepoTown.query state: vitals"],["Submitted, reviewed and merged by playbooks","RepoTown.query state: playbooks.stats"],["Workflow runs and AI Credits spent of budget","RepoTown.query economy"]]}
+  {"type":"text","text":"Synthetic town demo/metro, generated with seed play-big at three sizes on a paused clock that starts Monday 09:00. Each step runs simulated time in fixed 7.2-minute slices until the followed pull request, paging (opened by Copilot, checks passing), reaches its next moment. Every count comes from the simulation, not from GitHub."},
+  {"type":"table","caption":"Following paging (recorded runs, same seed and clock steps)","columns":["Residents","Reviewer","Reviewer arrives","Review approved and merged"],"rows":[["6","d3","Mon 10:40","Mon 14:02"],["20","d3","Mon 10:40","Mon 14:02"],["48","d27","Mon 10:40","Mon 14:02"]]},
+  {"type":"text","text":"One run of one pull request per size. It shows that you can follow a single review in a busy town; it is not a measure of how size affects review time or throughput."},
+  {"type":"table","caption":"Generated town per size at 09:00","columns":["Residents","Issues (open)","Pull requests (open)","Agentic workflows","Copilot session labs","Deployments","Releases"],"rows":[["6","5 (5)","3 (3)","2","1","2","2"],["20","12 (11)","8 (7)","3","2","2","2"],["48","26 (23)","17 (14)","3","2","2","2"]]}
 ]
+
+#### Visualization
+
+slide-type: data
+techniques: map, timeline
+composition: juxtaposed
+animation: staged-transition
+analytical-intent: temporal
+narrative-pattern: overview-to-detail
+devices: highlight, annotation, direct-labels
+continuity: From who decides what agents send and merge to finding and following one of those pull requests in a crowded town; next, the field guide to everything else on screen.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/model.js
-code: src/engine/debug.js
+verified: 81999c5d0a548bd064a63d1f607a7a88c4dc02b2 2026-12-18
 code: src/engine/playbooks/simulation.js
+code: src/engine/view.js
+code: src/engine/debug.js
 code: public/play.js
 docs: skills/repotown/references/city.md
 docs: skills/repotown/references/playbooks.md
