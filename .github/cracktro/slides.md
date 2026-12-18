@@ -3442,7 +3442,7 @@ ranked: 2026-12-18
 why: The chapter map orients but does not tell newcomers that a factory is a workflow they can run.
 fix: Spotlight the first playable PR card and mute the rest of the roadmap. Title: Run two workflows on one pull request.
 
-### Compare two factories on the same pull request {#auto-factory}
+### The tests passed; the agent can add a comment, not an approval {#auto-factory}
 
 #### Notes
 
@@ -3450,32 +3450,64 @@ illustrative
 
 #### Summary
 
-Players can inspect how GitHub Actions follows a job sequence while an agentic workflow pairs a prompt with tools and allowed outputs.
+Synthetic pull request #18 already has a green Shortcut checks run, set when the town loads. Pressing Run dispatches the Keyboard review agentic workflow once: Copilot with a shortcut-conflict prompt and a single allowed output, add-comment. The run succeeds, a courier carries the comment, and one comment event lands on #18. The check and the review do not change. A passing check and a workflow comment are different outcomes, and neither approves the pull request.
 
 #### Keywords
 
-automation, runner, Ubuntu, Copilot, dependencies, needs, repo memory, safe outputs, keyboard shortcut
+agentic workflow, GitHub Actions, check run, safe outputs, add-comment, workflow dispatch, pull request review, Copilot, keyboard shortcut, paused clock
 
 #### Captions
 
-- The tests passed. Why send this shortcut to another factory?
-- The tests check what we thought to cover. We can also ask Copilot to look for key combinations that clash and suggest a check for the reviewer.
-- Can it change the code?
-- Not with this setup. The only output we gave it is a comment.
+- The tests on this pull request already passed. So what is left for a factory to do?
+- Run a different kind of factory. Keyboard review gives Copilot a prompt about clashing shortcuts and exactly one allowed output, a comment.
+- Its run just went green. Is the comment on the pull request yet?
+- Not yet. It rides a courier and lands a moment later. Watch the ledger: only the comment count moves; the check stays put.
+- So a green check plus a helpful comment means it's approved?
+- No. They're different outcomes, and neither approves. The agent could only comment because that's all we allowed. So what lets a factory produce a comment but not a review?
+
+#### Steps
+
+- Run dispatches Keyboard review; the agent starts working while the check stays green.
+- The run succeeds and a courier leaves with add-comment; PR #18 still has no comment.
+- The courier arrives and the Comments row changes to one; the Check row is unchanged.
+- An Approval row appears, still empty: the comment couldn't fill it and the check was green before Run.
 
 #### Reading
 
-
 [
-  {"type":"table","caption":"Two simulated factories for pull request #18, a new search shortcut","columns":["Setting","Shortcut checks: GitHub Actions","Keyboard review: agentic workflow"],"rows":[["Input","Pull request code","Pull request and a prompt to check for shortcut conflicts"],["Runner or engine","Ubuntu","Copilot"],["Tools","Node.js and npm","GitHub and repo memory"],["Output","Pass or fail","A permitted pull request comment"],["Settings","Read contents, 10-minute timeout","Read pull requests and contents, 5-minute timeout"],["Dependencies","Test requires Lint to pass","Repo memory uses the memory/shortcuts branch"]]}
+  {"type":"text","text":"SYNTHETIC recorded run, demo/shortcuts, seed shortcuts, paused clock. The Shortcut checks run is green when the town loads; this demo never executes it. Pressing Run dispatches Keyboard review once; replay the slide to recompute every time live."},
+  {"type":"table","caption":"Recorded run · game seconds after Run","columns":["Time","Keyboard review","PR #18 check","PR #18 comments","PR #18 review"],"rows":[
+    ["Before","Idle","Success (set at load)","0","None"],
+    ["0.0","Dispatched, running","Success","0","None"],
+    ["4.5","Succeeded; courier leaves with add-comment","Success","0","None"],
+    ["6.1","Succeeded","Success","1 (event only; no text simulated)","None"]
+  ]},
+  {"type":"text","text":"The engine records the comment as an event on the pull request; it carries no text or verdict and does not approve, request changes or change the check. On GitHub, an agentic workflow's safe-outputs job posts the comment after the agent job finishes; the courier models that handoff."},
+  {"type":"table","caption":"Optional configuration · the two simulated factories","columns":["Setting","Shortcut checks: GitHub Actions","Keyboard review: agentic workflow"],"rows":[
+    ["Trigger","pull_request, workflow_dispatch","pull_request (dispatched by hand here)"],
+    ["Runner or engine","Ubuntu","Copilot"],
+    ["Tools","Node.js and npm","GitHub and repo memory"],
+    ["Output","Pass or fail","add-comment only"],
+    ["Permissions","Read contents, 10-minute timeout","Read pull requests and contents, 5-minute timeout"],
+    ["Dependencies","Test needs Lint to pass","Repo memory uses the memory/shortcuts branch"]
+  ]}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: table, map, timeline
+composition: juxtaposed
+animation: progressive-reveal
+continuity: Answer the band's question with a factory you can run, then ask what lets a factory comment but not review, which the crafting table answers next.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-docs: skills/repotown/references/city.md
-code: src/engine/actions.js
+verified: 1bf837fee6cdf18379bf95af820fdf4c9802464c 2026-12-18
 code: src/engine/workflow.js
+code: src/engine/world.js
+code: src/engine/actions.js
+docs: skills/repotown/references/city.md
 
 #### Rank
 
