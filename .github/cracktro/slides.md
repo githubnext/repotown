@@ -666,7 +666,7 @@ ranked: 2026-12-18
 why: Eight object types and configuration compete with a courier delivery neither recorded endpoint shows.
 fix: Use follow-the-object progression from farm harvest to issue arrival. Title: Follow a farm's courier until a new issue appears.
 
-### Follow an outage through an on-call handoff {#world-airport}
+### A green deploy can still leave an outage for the next shift {#world-airport}
 
 #### Notes
 
@@ -674,49 +674,65 @@ illustrative
 
 #### Summary
 
-The deployment airport separates deployment status from simulated service health as two developers share an incident across a weekly shift change.
+Step through a synthetic outage at a RepoTown airport. The tower keeps reporting a successful deployment while the runway closes, and the incoming on-call developer inherits the same open incident. Traffic and releases recover at different times.
 
 #### Keywords
 
-runway, control tower, production, on-call rotation, telemetry, error budget, availability target, SLO, throughput, retry backlog, release freeze, emergency fix, recovery
+runway, control tower, successful deployment, service health, request traffic, on-call handoff, incident, release freeze, emergency fix, recovery
 
 #### Captions
 
-- Why is there a cross on the runway if the deployment succeeded?
-- The tower tells you the deployment finished. The runway tells you whether requests are getting through. Right now they’re all timing out.
-- Who gets the page when the shift is nearly over?
-- Aria acknowledges it. Ben takes over the same incident and ships an emergency fix while ordinary releases are on hold.
-- Can the team ship again as soon as traffic returns?
-- They wait for four good readings. In this experiment that’s enough to resume, even though the outage used more than the whole error budget.
+- The deployment went green. Would you call the service healthy and hand over the keys?
+- Not before looking at the runway. The tower records what shipped; requests are now failing. The responder sees the outage one batch later.
+- The shift just ended. Does the next responder get a fresh incident?
+- Watch the number: it’s still incident one. The new responder inherits it and can send an emergency fix even while regular releases are paused.
+- Traffic is back. Is that the all-clear to ship?
+- Not yet. In this simulation, the incident closes before the freeze lifts. The release policy waits for four healthy readings instead of trusting the first one.
+
+#### Steps
+
+- The runway closes while the deployment still shows success.
+- Aria gets paged and ordinary releases pause.
+- Aria acknowledges incident #1.
+- Ben takes over the same incident.
+- An emergency fix ships while the service is still unavailable.
+- Traffic returns before on-call sees a healthy reading.
+- Incident #1 closes while the release freeze remains.
+- Ordinary releases resume after four healthy readings.
 
 #### Reading
 
 [
-  {"type":"text","text":"One synthetic deployment airport, two developers and a fixed storm. The experimental production simulation uses seed 546. Inspect airport shows deployment and service details. Inspect owner shows the current responder’s activity and fatigue. Step advances the paused clock to the next checkpoint."},
-  {"type":"table","caption":"Simulated hours since the airport opened","columns":["Hour","What changes"],"rows":[
-    ["167","Aria has one hour left on call. All 900 requests in the latest 15-minute batch succeed."],
-    ["167.25","All 900 requests time out. The runway is crossed but the deployment still shows success."],
-    ["167.5","The failed batch reaches the responder. A critical page freezes ordinary deployments."],
-    ["167.75","Aria acknowledges the incident."],
-    ["168","Ben takes over the open incident and investigates."],
-    ["168.5","An emergency fix is serving, but requests still fail."],
-    ["169.5","Service recovers. The latest observation still shows failures."],
-    ["169.75","The incident resolves. The release freeze remains in place."],
-    ["170.5","Four healthy observations lift the freeze after three hours. The simulation recorded one fix and 8,100 failed requests."]
+  {"type":"text","text":"SYNTHETIC recorded run, demo/airfield, seed 29274. The fixed storm is pressure in the simulation, not real GitHub weather. The tower reports deployment status; the runway reflects request traffic. Replay the checkpoints in the slide or inspect the airport for live detail."},
+  {"type":"table","caption":"Recorded run · simulated hours since the airport opened","columns":["Hour","Deployment and service","Incident #1"],"rows":[
+    ["167","Deployment succeeded; service healthy.","Aria on call; no incident."],
+    ["167.25","Deployment still succeeded; 900 of 900 requests failed.","On-call has not seen the failed batch yet."],
+    ["167.5","Service unavailable.","Aria gets paged; ordinary releases pause."],
+    ["167.75","Service unavailable.","Aria acknowledges #1."],
+    ["168","Service unavailable.","Ben inherits #1 and investigates."],
+    ["168.5","One emergency fix ships; service still unavailable.","Ben works #1 while ordinary releases stay paused."],
+    ["169","Service healthy; the on-call view still shows the previous failed batch.","#1 remains open; releases stay paused."],
+    ["169.25","Service healthy.","#1 resolves; releases stay paused."],
+    ["170","Service healthy; 6,300 failed requests since the start.","Four healthy readings lift the freeze."]
   ]},
-  {"type":"text","text":"Throughput counts successful requests per second. Cumulative failures and fixes count from the start. The error budget instead tracks observed failures over a rolling week, with a 15-minute delay. The 99% availability target allows 6,048 failures in 604,800 observed requests. The 8,100 failures spent about 134% of that allowance. This policy does not freeze releases for budget exhaustion alone."}
+  {"type":"text","text":"The 6,300 failures are cumulative for this run, not the latest batch or a production benchmark. Deployment success, incident resolution and permission to resume releases answer three different questions."}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: timeline, map
+composition: juxtaposed
+animation: progressive-reveal
+continuity: Move from the automation that ships work to the service users receive, then to the links between work and releases.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 6ac53d56e09927b08c0efd62de0d246d293a3204 2026-12-18
+code: src/engine/world.js
 code: src/engine/production.js
 code: src/engine/production-host.js
-code: src/engine/telemetry.js
 code: src/engine/playbooks/on-call.js
-code: src/engine/view.js
-docs: skills/repotown/references/city.md
-docs: skills/repotown/references/contributes.md
 docs: spec/production-model.md
 
 #### Rank
