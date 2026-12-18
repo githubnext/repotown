@@ -4,6 +4,10 @@ import { clamp } from "../util.js";
 const CSS = `
 .ccity{--_cc-bg:var(--city-bg,var(--ui-bg,#0d1117));--_cc-fg:var(--city-fg,var(--ui-hi,#f0f6fc));--_cc-muted:var(--ui-fg,#9198a1);--_cc-line:var(--city-line,var(--ui-line,#3d444d));--_cc-accent:var(--city-accent,var(--ui-accent,#3fb950));--_cc-panel:color-mix(in srgb,var(--_cc-bg) 82%,transparent);position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:220px;background:var(--_cc-bg);color:var(--_cc-fg);font:13px var(--sans,system-ui,sans-serif);overflow:hidden;box-sizing:border-box}
 .ccity{container:ccity / inline-size}
+.ccity-number{position:relative;font-variant-numeric:tabular-nums}
+.ccity-number>span:first-child{opacity:0}
+.ccity-reel{position:absolute;right:0;top:0;pointer-events:none}
+.ccity-reel::before{content:attr(data-final)}
 .ccity-economy-coin{position:absolute;left:-7px;top:-7px;pointer-events:none;border-radius:50%;background:var(--_cc-bg);opacity:0}
 .ccity *{box-sizing:border-box}.ccity button{font:600 12px var(--sans,system-ui,sans-serif);color:inherit;background:var(--_cc-panel);border:1px solid var(--_cc-line);border-radius:10px;padding:5px 10px;min-height:32px;min-width:32px;cursor:pointer;transition:background .16s,box-shadow .16s}
 .ccity button:hover{background:color-mix(in srgb,var(--_cc-accent) 14%,var(--_cc-bg));box-shadow:0 2px 10px color-mix(in srgb,var(--_cc-accent) 18%,transparent)}.ccity button[aria-pressed=true]{border-color:var(--_cc-accent)}

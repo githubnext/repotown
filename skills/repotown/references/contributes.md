@@ -996,7 +996,8 @@ the action. Manifests cannot supply URLs or callbacks.
 
 ## Add a trend counter
 
-HUD numbers briefly lift and settle when they change. This works for plain
+HUD numbers count up or down in place when they change, skipping intermediate
+values on large jumps to keep the animation short. This works for plain
 counts and formatted totals such as `3/5`, independently of economy coins.
 Reduced motion keeps the immediate text update without the animation.
 

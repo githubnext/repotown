@@ -1589,21 +1589,38 @@ function view(container, input, options = {}, surface = {}) {
     win.cancelAnimationFrame(frame);
     render();
   }
-  // The day/night chip doubles as the game calendar: an icon for the period and the day of the month.
   function updateNumberLabel(node, value) {
     const previous = node.textContent, next = String(value ?? "");
     if (previous === next) return;
     node.textContent = next;
     if (!previous || !active || doc.hidden || reducedMotion() || !node.isConnected) return;
-    const numbers = text => text.match(/\p{Nd}+/gu)?.join("/");
-    const digits = numbers(next);
-    if (!digits || digits === numbers(previous) || node.getAnimations().length) return;
-    node.animate([
-      { transform: "none" },
-      { transform: "translateY(-2px) scale(1.08)", offset: 0.35 },
-      { transform: "none" },
-    ], { duration: 240, easing: "ease-out" });
+    const before = previous.match(/\d+/g), after = [...next.matchAll(/\d+/g)];
+    if (!before || before.length !== after.length) return;
+    // Reserve the final width and expose only the real reading to assistive technology.
+    const parts = [], cycles = [];
+    let offset = 0;
+    for (const [i, match] of after.entries()) {
+      const start = Number(before[i]), end = Number(match[0]);
+      if (start === end || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) continue;
+      const steps = Math.min(10, Math.abs(end - start));
+      const frames = Array.from({ length: steps + 1 }, (_, n) => {
+        const reading = String(Math.round(start + (end - start) * n / steps));
+        return { content: `"${match[0].startsWith("0") ? reading.padStart(match[0].length, "0") : reading}"` };
+      });
+      const reel = h("span", { class: "ccity-reel", "aria-hidden": "true", "data-final": match[0] });
+      const slot = h("span", { class: "ccity-number" }, h("span", {}, match[0]), reel);
+      parts.push(next.slice(offset, match.index), slot);
+      offset = match.index + match[0].length;
+      cycles.push({ reel, slot, frames, steps });
+    }
+    if (!parts.length) return;
+    node.replaceChildren(...parts, next.slice(offset));
+    for (const { reel, slot, frames, steps } of cycles) {
+      const cycle = reel.animate(frames, { pseudoElement: "::before", duration: 100 + steps * 28 });
+      cycle.onfinish = cycle.oncancel = () => slot.replaceWith(slot.textContent);
+    }
   }
+  // The day/night chip doubles as the game calendar: an icon for the period and the day of the month.
   function renderDaylight() {
     const period = daylight.dataset.period;
     if (!period) return;

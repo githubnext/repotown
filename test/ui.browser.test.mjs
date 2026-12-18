@@ -1063,17 +1063,29 @@ cityTest("HUD numbers animate only changed readings, independently of economy co
     v.world.dispatch("aw-docs");
     RepoTown.advanceTime("town", { game: 8 });
     await v.ui.ready;
-    return numbers.map((node, i) => [node.textContent !== before[i], node.getAnimations().length]);
+    return numbers.map((node, i) => [node.textContent !== before[i], node.getAnimations({ subtree: true }).length]);
   };
   assert.deepEqual(await evaluate(update), [[true, 0], [true, 0], [false, 0]]);
   await send("Emulation.setEmulatedMedia", { features: [] });
   assert.deepEqual(await evaluate(update), [[true, 1], [true, 1], [false, 0]]);
-  assert.equal(await evaluate(async ({ town }) => {
+  assert.deepEqual(await evaluate(async ({ town }) => {
     const v = town.viewer;
-    v.update({ name: "sample/issues", issues: [{ id: "one", title: "One" }] });
-    await v.ui.ready;
-    return v.el.querySelector('[data-counter-icon="issue-opened"] b').getAnimations().length;
-  }), 1);
+    const readings = [];
+    for (const count of [1, 5]) {
+      v.update({ name: "sample/issues", issues: Array.from({ length: count }, (_, i) => ({ id: `i-${i}`, title: `Issue ${i}` })) });
+      await v.ui.ready;
+      const label = v.el.querySelector('[data-counter-icon="issue-opened"] b');
+      const reel = label.querySelector(".ccity-reel");
+      const [cycle] = reel.getAnimations({ subtree: true });
+      cycle.pause();
+      const frames = cycle.effect.getKeyframes();
+      readings.push([label.textContent, frames.map(frame => {
+        cycle.currentTime = frame.computedOffset * (cycle.effect.getTiming().duration - 1);
+        return getComputedStyle(reel, "::before").content;
+      })]);
+    }
+    return readings;
+  }), [["1", ['"9"', '"8"', '"7"', '"6"', '"5"', '"4"', '"3"', '"2"', '"1"']], ["5", ['"1"', '"2"', '"3"', '"4"', '"5"']]]);
 });
 
 cityTest("read-only trend counters record distinct values and describe their accessible chart", async ({ evaluate }) => {
