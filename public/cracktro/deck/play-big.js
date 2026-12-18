@@ -64,7 +64,13 @@ window.CracktroDeck.slide({
       border: 3px solid #3fb950; outline: 3px solid #0d1117; background: #0d1117; color: #f0f6fc; font: 700 24px/1.2 var(--sans); }
     .s-play-big .s-pb-pin.who::before { left: -24px; top: -24px; width: 40px; height: 40px; border: 4px solid #f0f6fc; box-shadow: 0 0 0 3px #0d1117; }
     .s-play-big .s-pb-pin.who::after { display: none; }
-    .s-play-big .s-pb-pin.who span { bottom: auto; top: 30px; border-color: #f0f6fc; outline: none; font-size: 20px; }
+    .s-play-big .s-pb-whotag { position: absolute; z-index: 0; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+    .s-play-big .s-pb-whotag[hidden], .s-play-big .s-pb-lines[hidden] { display: none; }
+    .s-play-big .s-pb-whotag span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); padding: 5px 12px; border-radius: 8px; white-space: nowrap;
+      border: 3px dashed #f0f6fc; outline: 3px solid #0d1117; background: #0d1117; color: #f0f6fc; font: 700 20px/1.2 var(--sans); }
+    .s-play-big .s-pb-lines { position: absolute; z-index: 0; inset: 0; pointer-events: none; }
+    .s-play-big .s-pb-lines svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .s-play-big .s-pb-lines line { stroke-linecap: round; }
   `,
   build: (k) => {
     const { h, s, town, slide, tags, button } = k;
@@ -194,10 +200,14 @@ window.CracktroDeck.slide({
     // Slide-owned pins track the town's own projection of paging and its reviewer.
     const pinLabel = h("span", {}), whoLabel = h("span", {});
     const pin = h("div", { class: "s-pb-pin", hidden: "", "aria-hidden": "true" }, pinLabel);
-    const who = h("div", { class: "s-pb-pin who", hidden: "", "aria-hidden": "true" }, whoLabel);
+    const who = h("div", { class: "s-pb-pin who", hidden: "", "aria-hidden": "true" });
+    // The reviewer gets its own leader line and label, pushed away from paging so the two marks never share a cluster.
+    const whoTag = h("div", { class: "s-pb-whotag", hidden: "", "aria-hidden": "true" }, whoLabel);
+    const leadUnder = s("line", { stroke: "#0d1117", "stroke-width": 9 }), lead = s("line", { stroke: "#f0f6fc", "stroke-width": 4, "stroke-dasharray": "10 7" });
+    const lines = h("div", { class: "s-pb-lines", hidden: "", "aria-hidden": "true" }, s("svg", {}, leadUnder, lead));
     // Highlight-and-mute: a slide-owned scrim dims the crowd around the selected pull request.
     const mute = h("div", { class: "s-pb-mute", hidden: "", "aria-hidden": "true" });
-    const stage = h("div", { class: "s-pb-stage" }, t.el, recorded, mute, pin, who);
+    const stage = h("div", { class: "s-pb-stage" }, t.el, recorded, mute, lines, pin, who, whoTag);
     const muteAt = (left, top, width, height, x, y) => {
       Object.assign(mute.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
       mute.style.setProperty("--x", `${x}px`);
@@ -226,7 +236,7 @@ window.CracktroDeck.slide({
     function setLive(x) {
       live = x && !stillMode;
       recorded.hidden = live;
-      if (!live) { pin.hidden = who.hidden = mute.hidden = true; paintRecorded(); paintCard(); }
+      if (!live) { pin.hidden = who.hidden = mute.hidden = whoTag.hidden = lines.hidden = true; paintRecorded(); paintCard(); }
       else if (lastLive) paintPr(...lastLive);
     }
     // The card always describes what the stage shows: the recorded run's beat, a loading town, or the live town.
@@ -314,7 +324,7 @@ window.CracktroDeck.slide({
     };
     const PINS = ["paging · pinned", "paging · found", "paging · approved · merged"];
     function track() {
-      if (!live) { pin.hidden = who.hidden = mute.hidden = true; return; }
+      if (!live) { pin.hidden = who.hidden = mute.hidden = whoTag.hidden = lines.hidden = true; return; }
       const f = frame(), v = t.win()?.town?.viewer;
       if (!f || !v) { mute.hidden = true; return; }
       const fr = f.getBoundingClientRect(), sr = stage.getBoundingClientRect(), scale = sr.width / stage.offsetWidth || 1;
@@ -333,6 +343,21 @@ window.CracktroDeck.slide({
         muteAt(ox, oy, f.clientWidth, f.clientHeight, +m[1] - ox, +m[2] - oy);
       }
       place(who, shown >= 1 ? reviewer : "");
+      whoTag.hidden = lines.hidden = who.hidden || pin.hidden;
+      if (!who.hidden && !pin.hidden) {
+        const xy = el => /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(el.style.transform).slice(1).map(Number);
+        const [px, py] = xy(pin), [rx, ry] = xy(who);
+        // Away from paging, biased down so it never meets paging's label above its ring.
+        let dx = rx - px, dy = ry - py;
+        const len = Math.hypot(dx, dy) || 1;
+        dx = dx / len - 0.35; dy = dy / len + 1;
+        const n = Math.hypot(dx, dy) || 1, D = 150;
+        const ox = (fr.left - sr.left) / scale, oy = (fr.top - sr.top) / scale;
+        const tx = Math.min(Math.max(rx + dx / n * D, ox + 110), ox + f.clientWidth - 110);
+        const ty = Math.min(Math.max(ry + dy / n * D, oy + 30), oy + f.clientHeight - 30);
+        whoTag.style.transform = `translate(${tx}px, ${ty}px)`;
+        for (const l of [leadUnder, lead]) { l.setAttribute("x1", rx); l.setAttribute("y1", ry); l.setAttribute("x2", tx); l.setAttribute("y2", ty); }
+      }
     }
     async function frameBeat(g, before = document.activeElement) {
       const at = performance.now();
@@ -437,7 +462,7 @@ window.CracktroDeck.slide({
           stillMode = true; gen_++; busy = null;
           sl.el.classList.add("s-pb-static");
           target = TOTAL; t.el.hidden = true;
-          live = false; recorded.hidden = false; pin.hidden = who.hidden = mute.hidden = true;
+          live = false; recorded.hidden = false; pin.hidden = who.hidden = mute.hidden = whoTag.hidden = lines.hidden = true;
           placeMark(marks[1], 640); placeMark(marks[2], 842);
           lede.textContent = STILL_LEDE;
           render(); paintRecorded();
