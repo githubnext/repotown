@@ -115,6 +115,44 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
   }), [["false", true, null], ["true", false, "on"], ["false", true, "off"]]);
 });
 
+cityTest("The title tour loops, pauses and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
+  await onNewDocument(send, window => {
+    window.tourTime = 0;
+    window.performance.now = () => window.tourTime;
+  });
+  await navigate();
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 667, deviceScaleFactor: 1, mobile: true });
+  const result = await evaluate(async window => {
+    const { town, document } = window;
+    while (!document.querySelector(".landing-tour:not([hidden])")) await new Promise(resolve => setTimeout(resolve, 50));
+    const viewer = town.viewer, button = document.querySelector(".landing-menu button.landing-tour");
+    const advance = async seconds => {
+      window.tourTime += seconds * 1000;
+      await new Promise(resolve => setTimeout(resolve, 250));
+      return viewer.mosaic.state()[0].target;
+    };
+    const initial = viewer.mosaic.state()[0].target;
+    const messages = document.querySelectorAll("#landing aside, #landing [data-tour-title]").length +
+      viewer.mosaic.analysis().flatMap(shot => shot.graphics).length;
+    const issue = await advance(9);
+    button.click();
+    const paused = await advance(16);
+    button.click();
+    const pull = await advance(8);
+    const loop = await advance(48);
+    document.querySelector('[data-choice="levels"]').click();
+    const stopped = viewer.mosaic === null && button.hidden;
+    return { initial, issue, paused, pull, loop, stopped, messages };
+  });
+  assert.equal(result.initial, "branch");
+  assert.match(result.issue, /^issue-/);
+  assert.equal(result.paused, result.issue);
+  assert.match(result.pull, /^pull-/);
+  assert.equal(result.loop, result.initial);
+  assert.equal(result.stopped, true);
+  assert.equal(result.messages, 0);
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));

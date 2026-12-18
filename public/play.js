@@ -10,6 +10,7 @@ import { createLevels, guide, levels, playLevel, updateTutorialCopy } from "./le
 import { monaGuide } from "./mona.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 import { checkRecipeSize } from "./engine/modules/random-recipe.js";
+import { startTitleTour, titleTour } from "./title-tour.js";
 
 const reportCanvasLoad = window.RepoTownCanvasLoad;
 reportCanvasLoad?.("script-started");
@@ -310,7 +311,7 @@ window.citySim = citySim;
         admission = !freePlay && !direct && !globalThis.RepoTownRoom && !globalThis.CracktroRoom;
       }
       return { data: citySim.snapshot, game: sampleGame, islands: !admission && !params.has("demo") && islands,
-        extensions: creative || params.has("town") ? [creativeDashboard] : undefined };
+        extensions: admission ? [titleTour] : creative || params.has("town") ? [creativeDashboard] : undefined };
     }
     /** @type {Partial<ReturnType<typeof scenario>> & { session?: Awaited<ReturnType<typeof joinShared>>, world?: object }} */
     let options = scenario();
@@ -514,6 +515,8 @@ window.citySim = citySim;
           random: () => document.getElementById("generate").click(),
           ...(viewer.sound && { soundOn: !viewer.sound.muted, sound: on => viewer.setSound(on) }),
         });
+        viewer.ui.ready.then(() => landing?.tour(() => startTitleTour(viewer, document.getElementById("landing"))))
+          .catch(error => console.error("Title tour could not start:", error));
         return;
       }
       landing?.ready(null);

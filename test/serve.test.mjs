@@ -101,7 +101,7 @@ test("--city serves a standalone simulation from any working directory", async t
   for (const path of [".git/config", "src/runtime/serve.mjs", "src/runtime/diagnose.mjs", "engine/runtime.js", "examples/game.js", "test/fixtures/game.js"]) {
     assert.equal((await fetch(new URL(path, url))).status, 404);
   }
-  for (const path of ["play.js", "levels.js", "mona.js", "engine/city.js", "engine/modules/index.js", "engine/modules/net/worker.js", "engine/debug.js", "examples/index.js", "examples/history.json",
+  for (const path of ["play.js", "title-tour.js", "levels.js", "mona.js", "engine/city.js", "engine/modules/index.js", "engine/modules/net/worker.js", "engine/debug.js", "examples/index.js", "examples/history.json",
     "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/waypoint.jpg", "engine/assets/avatars/tusk.jpg"]) {
     const response = await fetch(new URL(path, url));
     assert.equal(response.status, 200);

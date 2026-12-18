@@ -15,6 +15,9 @@ dependencies. A sinking boat leaking oil marks a Dependabot alert.
 
 ## Your first day in town
 
+The title screen tours a simulated town while you choose a mode. Use **Pause
+tour** to hold a shot; the town continues running.
+
 Choose **Tutorial** to start Level 1 of 8 and build **Three in a Row**, a
 TownByte mini-game about catching drops. Professor Tusk walks you through
 each step. Pick an outlined tile to draft an issue, choose **Copilot** under
