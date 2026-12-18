@@ -391,6 +391,21 @@ Use `options.columns` to select and order display columns in a table.
 Each column names a SQL output field and its display label, for example
 `{ "name": "title", "label": "Pull request" }`. Without `options.columns`,
 the table can also show the `id` returned by a row query.
+
+Add `labels` to a column to render its cells as GitHub labels. It maps
+displayed text to a semantic tone (`open`, `ok`, `warn`, `fail`, `info`,
+`accent`, `done`, `agent`, `run` or `idle`). Unmapped values use `idle`.
+List values, such as issue `labels`, render one label per item:
+`{ "name": "status", "label": "Status", "labels": { "VERIFIED": "ok", "PENDING": "run" } }`.
+Use SQL `CASE` to derive display text such as `VERIFIED`.
+
+Add `options.progress` to a stat to show `value / max` with a progress bar.
+Set a fixed `max` or a `maxField` returned by the same query. The bar uses
+`tone` (default `accent`). Optional `thresholds` such as
+`[{ "min": 50, "tone": "warn" }, { "min": 80, "tone": "ok" }]` recolor it from
+each minimum percent. The [findings example](../../../public/examples/findings-dashboard.json)
+combines label columns and a progress stat.
+
 Use RepoTown SQL, not Grafana macros or datasource configuration. See the
 [dashboard spike](../../../spec/dashboard-spike.md) for limits and field aliases.
 The complete [community example](../../../public/examples/community-dashboard.json)
@@ -398,10 +413,12 @@ contains a filter, stat panels, a time series and tables.
 IDs are namespaced as `extension-id:contribution-id`; an extension may
 contribute multiple dashboards. SQL runs in the UI worker, not in the renderer.
 
-Dashboards always open as compact graphs docked beside the town, like the
-minimap, so the player can keep panning, zooming and selecting. There is no
-full-screen view. Consecutive stats sit in pairs and other panels span the column, in
-array order; charts stay short and panel descriptions appear
+Dashboards open as compact graphs docked beside the town, like the
+minimap, so the player can keep panning, zooming and selecting. Use the
+full-size icon in the dashboard header to fill the screen. Select the restore
+icon or press Escape to return to the dock without changing filters.
+Consecutive stats sit in pairs and other panels span the column, in
+array order; charts are taller at full size and panel descriptions appear
 as tooltips. The title is a disclosure toggle, like the minimap's, that
 collapses the dashboard to its title and expands it again. Each dashboard has a
 named HUD toggle on its `dock` side (`"left"` or `"right"`, the default).
@@ -721,7 +738,8 @@ control. For example, move Music to the top and explain why it is silent:
 ```
 
 Preferences contains `language`, `lighting`, `issueLabels` (the label picker
-in new and existing issues) and, in lessons, `keyboardHints`. Audio contains `sound`, `music` and
+in new and existing issues), `polling` (only in a live Node preview or live
+Copilot canvas) and, in lessons, `keyboardHints`. Audio contains `sound`, `music` and
 `effects`. In Creative, `townHall` appears in Town and `features` controls
 the shared label, hint and order of the switches across Town, Work, Delivery
 and Agents. Search matches tab names, labels and hints

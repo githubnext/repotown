@@ -1,0 +1,90 @@
+# ODD: a repository town under observed demand
+
+## Overview
+
+**Purpose.** Can a synthetic town reproduce daily patterns of incoming work,
+merges and backlog in repository windows not used to fit it? This study
+compares populations of work items, not individual developers. It does not
+recommend staffing levels or estimate the causal effect of adding reviewers.
+
+**Entities, state and scales.** A town contains residents with assigned
+playbooks, outside contributors, issues and PRs. Claims reserve work. PRs
+carry a revision, check state, review decisions and disposition. The
+[engine](../../skills/repotown/references/city.md#engine) advances simulated
+time; arrivals use seven-day rates, observations use daily counts and a
+study window covers five weekdays. A reviewer is a resident allowed to
+review, not a vote required for each PR.
+
+**Processes and scheduling.** On a [board update](../../src/engine/playbooks/simulation.js),
+due arrivals and scheduled work can change eligibility. Residents choose
+among offers from assigned playbooks. Coding can turn an issue into a PR;
+outside PRs bypass that step. Checks and reviews act on revisions. A failed
+check does not heal on a timer, and a passing check does not guarantee a
+merge. Work can remain open at the observation boundary.
+
+## Design concepts
+
+Queues emerge from competition for attention, eligibility and repository
+gates. A change in the review roster can also change coding capacity.
+Seeded draws control stochastic events such as outside arrivals. The
+calibrator searches across towns, not inside a resident's decision loop.
+It compares distributions of daily values: two different sequences can
+score equally well. Agreement does not establish faithful event timing.
+
+## Details and evidence
+
+The [study runner](../../scripts/playbook-study.mjs) starts with ten
+developers, 24 issues and 20 PRs. The [recipe](recipe.json) sets outside
+arrival rates and assigns `town.review` to the first `reviewers` residents.
+All ten can code, delegate and repair. Initial work consumes capacity even
+though it is not a new arrival. See the [study procedure](README.md) for
+seeds, inputs and reproduction. The
+[cohort](cohort.json) identifies repositories, dates and splits. Count new
+issues and PRs from the start date up to but excluding the end date (UTC).
+Merges and end-of-day PR backlog cover only PRs opened in that window;
+earlier work is not carried in. Observations are comparison targets, not
+instructions to replay historical decisions.
+
+| Submodel | What is fitted | Mechanism |
+| --- | --- | --- |
+| `community` | `issuesPerWeek`, `pullsPerWeek` | [Outside arrivals, patience and return](../community-model.md) |
+| `coding` | Nothing | [Task ownership and handoff](../CityCoding.md) |
+| `review` | `reviewers` | [Seats, revisions and votes](../CityReview.tla) |
+| `ci` | Nothing | [Check scheduling](../CityCheckTime.tla) |
+| `merge` | Nothing | [Repository gates](../../skills/repotown/references/playbooks.md#repository-checks-and-merge-rules) |
+
+The [evidence registry](evidence.json) keys records by parameter and
+submodel ID. Every record uses `study` for cohort provenance, population,
+observation windows, joint calibration and held-out validation. Local
+`source` and `implementation` identify the mechanism's origin; parameters
+link to it by `model`. Local methods, uncertainty and limitations supplement
+the study-wide fields. References are relative to the registry; fragments
+are JSON Pointers. For example, follow `parameters.reviewers.uncertainty`
+to the sampled range, not to a count of observed reviewers. In each
+validation window, select `scores` by `study.validationArm` to separate
+the fitted policy from default and statistical baselines.
+
+`measured` means directly observed, `inferred` estimated through a model,
+`assumed` a fixed structural choice, and `pedagogical` an illustrative
+simplification. Fitting an input does not promote its mechanism to measured
+status. No submodel has an independent validation score.
+
+## TRACE credibility checks
+
+- **Problem and data evaluation:** use the purpose above and the cohort's
+  source and window boundaries to judge applicability. Check coverage and
+  censoring before interpreting five weekdays as typical demand.
+- **Conceptual model and implementation verification:** compare the linked
+  mechanisms with the registry's implementation paths and the
+  [playbook tests](../../test/playbooks.test.mjs). A correct transition
+  rule is not evidence that real contributors follow it.
+- **Calibration and model analysis:** inspect the [results](results.json)
+  for objective losses, sensitivity, identifiability and near-optimal
+  ranges. A narrow range may reflect sparse search or tight bounds.
+  Missing comparisons are not evidence of zero sensitivity.
+- **Output verification and corroboration:** compare the frozen fit with
+  the held-out results, including temporal, concentration and collaboration
+  diagnostics. The [validator](../../scripts/empirical/validation.mjs)
+  distinguishes practical threshold failures from unavailable comparisons.
+  Neither is a pass. If discrepancies guide a revision, use fresh holdouts
+  before claiming independent evidence for the revised model.

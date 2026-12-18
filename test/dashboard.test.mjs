@@ -155,6 +155,18 @@ test("dashboard validation reports actionable panel, target and option errors", 
   duplicateColumns.panels[0].type = "table";
   duplicateColumns.panels[0].options["columns"] = [{ name: "value", label: "Value" }, { name: "value", label: "Other" }];
   assert.throws(() => validate(duplicateColumns), /dashboard\.panels\[0\]\.options\.columns\[1\]\.name: duplicate column value/);
+  duplicateColumns.panels[0].options["columns"] = [{ name: "value", label: "Value", labels: { HIGH: "danger" } }];
+  assert.throws(() => validate(duplicateColumns), /columns\[0\]\.labels\.HIGH: expected one of open, ok/);
+  duplicateColumns.panels[0].options["columns"][0].labels = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`v${i}`, "ok"]));
+  assert.throws(() => validate(duplicateColumns), /columns\[0\]\.labels: too many properties/);
+  const bar = dashboard();
+  bar.panels[0].options["progress"] = { max: 10, maxField: "total" };
+  assert.throws(() => validate(bar), /options\.progress: set exactly one of max or maxField/);
+  bar.panels[0].options["progress"] = { max: 10, thresholds: [{ min: 101, tone: "fail" }] };
+  assert.throws(() => validate(bar), /thresholds\[0\]\.min/);
+  bar.panels[0].type = "table";
+  bar.panels[0].options["progress"] = { max: 10 };
+  assert.throws(() => validate(bar), /options\.progress: requires stat/);
 });
 
 test("panel field bindings are checked before committing replacement or approving Clover proposals", async () => {
@@ -416,7 +428,7 @@ test("Clover proposal reports the dashboard field in the original contributes ar
     assert.match(failure.content[0].text, error);
   };
   reject(undefined, /extension\.contributes\[2\]\.view: missing required property/);
-  const missingLabel = /extension\.contributes\[2\]\.view\.panels\[1\]\.options\.columns\[1\]\.label: missing required property \(required: name, label; optional: unit, decimals\)/;
+  const missingLabel = /extension\.contributes\[2\]\.view\.panels\[1\]\.options\.columns\[1\]\.label: missing required property \(required: name, label; optional: unit, decimals, labels\)/;
   reject(invalid, missingLabel);
   const validation = run(invalid, "validate_extension").structuredContent;
   assert.equal(validation.valid, false);

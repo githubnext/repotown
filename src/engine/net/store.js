@@ -1,7 +1,7 @@
 // The replicated document: a repository state stored as keyed rows, and the transaction ops both the server (to
 // commit) and clients (to predict) apply. A row is one issue, pull request, run, agent, person or flow, plus three
 // singletons: "repo" ({ name, host, stars }), "branch" and "events". Keys are "features/<id>", "issues/<id>", "pulls/<id>", "runs/<id>",
-// "deployments/<id>", "releases/<id>", "agents/<id>", "dependencies/<id>", "codeScanning/<id>", "advisories/<id>", "memories/<branch>", "queues/<id>", "people/<id>" and "flows/<from>><to>". Ops:
+// "deployments/<id>", "releases/<id>", "agents/<id>", "dependencies/<id>", "codeScanning/<id>", "advisories/<id>", "memories/<branch>", "secrets/<name>", "variables/<name>", "queues/<id>", "people/<id>" and "flows/<from>><to>". Ops:
 //   { op: "put", key, value, rev? }     create or replace a row
 //   { op: "merge", key, value, rev? }   JSON Merge Patch (RFC 7386) an existing row; null removes a field
 //   { op: "delete", key, rev? }         remove a row (idempotent)
@@ -11,13 +11,13 @@ import { fail, isObject } from "../util.js";
 import { normalize } from "../model.js";
 import { Code, CityError } from "./rpc.js";
 
-const COLLECTIONS = ["features", "issues", "pulls", "runs", "deployments", "releases", "agents", "dependencies", "codeScanning", "advisories", "memories", "queues", "people", "flows"];
+const COLLECTIONS = ["features", "issues", "pulls", "runs", "deployments", "releases", "agents", "dependencies", "codeScanning", "advisories", "memories", "secrets", "variables", "queues", "people", "flows"];
 const SINGLETONS = ["repo", "branch", "events"];
 const COLLECTION = { feature: "features", issue: "issues", pull: "pulls", run: "runs", deployment: "deployments", release: "releases", agent: "agents", dependency: "dependencies", scan: "codeScanning", advisory: "advisories", memory: "memories", queue: "queues", person: "people" };
 const MAX_OPS = 4096, MAX_ID = 120;
 // Events each client raises itself; a world event with one of these names would reach other replicas as if local.
 const LOCAL_EVENTS = ["model:changed", "pipeline:changed", "tx:rejected", "disconnected"];
-const KEY = /^(features|issues|pulls|runs|deployments|releases|agents|dependencies|codeScanning|advisories|memories|queues|people|flows)\/(.+)$/s;
+const KEY = /^(features|issues|pulls|runs|deployments|releases|agents|dependencies|codeScanning|advisories|memories|secrets|variables|queues|people|flows)\/(.+)$/s;
 
 const clone = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -30,6 +30,8 @@ const idText = (id, where) => {
 /** Row key of an item in a collection: "issues/42" or "flows/a>b". */
 function keyOf(collection, item) {
   if (collection === "flows") return `flows/${String(item.from ?? "").trim()}>${String(item.to ?? "").trim()}`;
+  // Actions secrets and variables are keyed by name, as on GitHub.
+  if (collection === "secrets" || collection === "variables") return `${collection}/${idText(item.name, collection)}`;
   return `${collection}/${idText(item.id, collection)}`;
 }
 
@@ -77,7 +79,7 @@ function splitRows(data, { replay = false } = {}) {
 
 /** Joins rows (an iterable of [key, value] in document order) back into a repository state. */
 function dataOf(entries) {
-  const data = { features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], queues: [], people: [], flows: [] };
+  const data = { features: [], issues: [], pulls: [], runs: [], deployments: [], releases: [], agents: [], dependencies: [], codeScanning: [], advisories: [], memories: [], secrets: [], variables: [], queues: [], people: [], flows: [] };
   for (const [key, value] of entries) {
     if (key === "repo") Object.assign(data, repoFields(value));
     else if (key === "branch") data.branch = value;
@@ -103,7 +105,8 @@ function shape(where, value) {
   if (!isObject(value)) reject(Code.INVALID_ARGUMENT, `${where.singleton || where.collection} value must be an object`);
   if (where.singleton === "repo") return repoFields(value);
   if (where.singleton) return value;
-  return where.collection === "flows" ? { ...value, from: where.from, to: where.to } : { ...value, id: where.id };
+  if (where.collection === "flows") return { ...value, from: where.from, to: where.to };
+  return where.collection === "secrets" || where.collection === "variables" ? { ...value, name: where.id } : { ...value, id: where.id };
 }
 
 /**

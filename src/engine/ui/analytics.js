@@ -389,6 +389,9 @@ export function createAnalytics() {
           validateState(workflowRuns);
         }
         let nodes = 5, text = 0;
+        // Short text lists, such as issue labels, stay queryable; other nested values are omitted.
+        const textList = value => Array.isArray(value) && value.length <= 64 && value.every(item => typeof item === "string") ? value : null;
+        const sameList = (left, right) => Array.isArray(left) && left.length === right.length && left.every((item, i) => item === right[i]);
         const scanScalars = (source, prev, skipIn) => {
           const keys = Object.keys(source);
           let count = 0, same = !!prev;
@@ -396,17 +399,19 @@ export function createAnalytics() {
             const key = keys[i];
             if (skipIn && Object.hasOwn(skipIn, key)) continue;
             const value = source[key], type = typeof value;
-            if (value !== null && type !== "string" && type !== "boolean" && type !== "number") continue;
+            const list = textList(value);
+            if (!list && value !== null && type !== "string" && type !== "boolean" && type !== "number") continue;
             if (type === "number" && !Number.isFinite(value)) throw new TypeError("state patch must contain JSON data");
-            if (type === "string") {
-              text += value.length;
-              if (value.length > MAX_STRING || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
+            for (const item of list ?? (type === "string" ? [value] : [])) {
+              text += item.length;
+              if (item.length > MAX_STRING || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
             }
             text += key.length;
             if (key.length > 256 || text > MAX_STATE_TEXT) throw new RangeError("state patch exceeds the text limit");
-            if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
+            nodes += list ? list.length + 1 : 1;
+            if (nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
             count++;
-            if (same && (!Object.hasOwn(prev, key) || !Object.is(prev[key], value))) same = false;
+            if (same && (!Object.hasOwn(prev, key) || (list ? !sameList(prev[key], list) : !Object.is(prev[key], value)))) same = false;
           }
           return { count, same };
         };
@@ -415,9 +420,9 @@ export function createAnalytics() {
           for (let i = 0; i < keys.length; i++) {
             const key = keys[i];
             if (skipIn && Object.hasOwn(skipIn, key)) continue;
-            const value = source[key], type = typeof value;
-            if (value !== null && type !== "string" && type !== "boolean" && type !== "number") continue;
-            setProp(target, key, value);
+            const value = source[key], type = typeof value, list = textList(value);
+            if (!list && value !== null && type !== "string" && type !== "boolean" && type !== "number") continue;
+            setProp(target, key, list ? list.slice() : value);
           }
         };
         const byId = new Map();

@@ -167,6 +167,25 @@ cityTest("dashboard toggles remain visible in repository overview", async ({ eva
   }), [true, true, true]);
 });
 
+cityTest("dashboard label columns and progress stats render semantic tones", async ({ evaluate, navigate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/findings-dashboard.json", import.meta.url), "utf8"));
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}`);
+  const labels = await evaluate(async ({ town, requestAnimationFrame }) => {
+    const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const el = town.viewer.el;
+    for (let i = 0; i < 120 && !el.querySelector('[data-dashboard="findings:verdicts"]'); i++) await frames2();
+    el.querySelector('[data-dashboard="findings:verdicts"]').click();
+    for (let i = 0; i < 120 && !el.querySelector(".ccity-dashboard-label"); i++) await frames2();
+    const row = [...el.querySelectorAll('[data-panel="findings"] tbody tr')].find(tr => tr.textContent.includes("POST reveals"));
+    const pill = row.querySelector(".ccity-dashboard-label");
+    const bar = el.querySelector('[data-panel="verified"] [role="progressbar"]');
+    return { progress: [bar.dataset.tone, bar.getAttribute("aria-valuetext"), bar.firstElementChild.style.width],
+      cells: [...row.querySelectorAll(".ccity-dashboard-label")].map(node => `${node.textContent}:${node.dataset.tone}`),
+      colored: getComputedStyle(pill).color !== getComputedStyle(row).color };
+  });
+  assert.deepEqual(labels, { progress: ["ok", "9 / 10 findings", "90%"], cells: ["PENDING:run", "low:info", "api:idle"], colored: true });
+});
+
 cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, frames2 }) => {
     const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);
@@ -645,6 +664,37 @@ cityTest("dashboards dock compactly beside the HUD, collapse like the minimap an
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "+", text: "+", code: "Equal" });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "+", code: "Equal" });
   assert.ok(await evaluate(({ town }) => town.viewer.camera().zoom) > docked.zoom, "town keys still work while docked");
+  const fullSize = await evaluate(async ({ town, frames2 }) => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), button = dialog.querySelector(".ccity-dashboard-size");
+    const chart = dialog.querySelector(".ccity-dashboard-plot-svg");
+    const compactChartHeight = chart.getBoundingClientRect().height;
+    button.click();
+    await frames2();
+    const rect = dialog.getBoundingClientRect();
+    const viewport = { width: innerWidth, height: innerHeight };
+    const fullChartHeight = chart.getBoundingClientRect().height;
+    const buttonLabel = button.getAttribute("aria-label");
+    const full = dialog.hasAttribute("data-full-size");
+    button.click();
+    await frames2();
+    return { full, fullRect: [rect.left, rect.top, rect.right, rect.bottom],
+      viewport, compactChartHeight, fullChartHeight, buttonLabel, restored: !dialog.hasAttribute("data-full-size") };
+  });
+  assert.deepEqual(fullSize.fullRect, [10, 10, fullSize.viewport.width - 10, fullSize.viewport.height - 10]);
+  assert.ok(fullSize.fullChartHeight > fullSize.compactChartHeight);
+  assert.equal(fullSize.buttonLabel, "Restore docked dashboard");
+  assert.deepEqual([fullSize.full, fullSize.restored], [true, true]);
+  await evaluate(({ town }) => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard"), size = dialog.querySelector(".ccity-dashboard-size");
+    size.click();
+    size.focus();
+  });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.deepEqual(await evaluate(({ town }) => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+    return [dialog.open, dialog.hasAttribute("data-full-size"), dialog.querySelector(".ccity-dashboard-size") === document.activeElement];
+  }), [true, false, true]);
   const toggled = await evaluate(async ({ town, frames2, location }) => {
     const dialog = town.viewer.el.querySelector(".ccity-dashboard"), toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
     const expandedWidth = dialog.getBoundingClientRect().width;

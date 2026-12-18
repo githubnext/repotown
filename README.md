@@ -54,6 +54,9 @@ or **0** to fit the whole town on screen.
 
 ## Generate a synthetic town from GitHub activity
 
+For offline research, see the [empirical calibration benchmark](spec/empirical/README.md).
+It compares study recipes against held-out repository windows without changing gameplay.
+
 From a source checkout with Node.js 24+ and authenticated `gh`, run:
 
 ```sh

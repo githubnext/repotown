@@ -9,6 +9,7 @@ import { openSaved, listSaved, dbName } from "./saved.js";
 import { renderPicker, autosave, emptyCity, loadOf, FORMAT } from "./picker.js";
 import { createIslands, renderBudget } from "./islands.js";
 import { sharedRoom } from "./net/room.js";
+import { loader } from "./loader.js";
 
 function mount(container, options = {}) {
   const budget = renderBudget(options.renderBudget);
@@ -52,24 +53,27 @@ function mount(container, options = {}) {
   };
   const load = () => {
     if (typeof options.playlist !== "string") return replay(definePlaylist(options.playlist));
+    const wait = loader(el.ownerDocument, h, "Loading city history\u2026", options.playlist);
+    el.appendChild(wait.el);
     loading ||= fetch(new URL(options.playlist, el.ownerDocument.baseURI).href)
       .then(res => (res.ok ? res.json() : Promise.reject(new Error(`${options.playlist}: HTTP ${res.status}`))))
       .then(definePlaylist)
-      .then(list => { if (!destroyed) replay(list); })
+      .then(list => { wait.remove(); if (!destroyed) replay(list); })
       .catch(e => {
+        wait.remove();
         if (destroyed) return;
         failed = e;
         el.appendChild(h("p", { class: "ccity-error", role: "status", style: "margin:auto;padding:24px;text-align:center;" }, `City history unavailable: ${e.message}`));
       });
   };
   // Live: mounts once the serve process has loaded the repository, showing why while it cannot.
-  const goLive = (lots, onFail) => {
+  const goLive = (lots, onFail, repo = "") => {
     if (liveClient.data) { show(null, liveClient, lots); if (picked) afterPick(); return; }
-    note ||= el.appendChild(h("p", { class: "ccity-error", role: "status", style: "margin:auto;padding:24px;text-align:center;" }, "Loading the repository from GitHub\u2026"));
+    if (!note) { note = loader(el.ownerDocument, h, "Loading the repository from GitHub\u2026", repo); el.appendChild(note.el); }
     waiting ||= liveClient.on(() => {
       if (liveClient.error && !liveClient.data) {
         if (onFail) { const error = liveClient.error; waiting(); waiting = null; note.remove(); note = null; return onFail(error); }
-        note.textContent = `GitHub unavailable: ${liveClient.error}`;
+        note.fail(`GitHub unavailable: ${liveClient.error}`);
       }
       if (!liveClient.data || viewer || destroyed) return;
       waiting(); waiting = null; note.remove(); note = null;
@@ -131,7 +135,7 @@ function mount(container, options = {}) {
     const state = loadOf(saved), lots = saved?.format === FORMAT && saved.lots && typeof saved.lots === "object" ? saved.lots : undefined;
     if (choice.kind === "github") {
       liveClient = publicRepo(choice.repo, { ...github, store: db, fetch: picker.fetch, interval: picker.interval });
-      return goLive(lots, error => { const repo = choice.repo; unpick(); showPicker(`Could not open ${repo}: ${error}`); });
+      return goLive(lots, error => { const repo = choice.repo; unpick(); showPicker(`Could not open ${repo}: ${error}`); }, choice.repo);
     }
     const sample = choice.sample ? (typeof options.data === "function" ? options.data() : options.data) : null;
     try {

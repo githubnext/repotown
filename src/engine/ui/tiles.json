@@ -97,6 +97,7 @@
     {"id":"run","point":"city.tiles","view":{"kind":"run","prefab":"run","effect":"run"}},
     {"id":"agent","point":"city.tiles","view":{"kind":"agent","prefab":"agent","effect":"agent"}},
     {"id":"memory","point":"city.tiles","view":{"kind":"memory","prefab":"memory","effect":"memory"}},
+    {"id":"bank","point":"city.tiles","view":{"kind":"bank","prefab":"bank"}},
     {"id":"dependency","point":"city.tiles","view":{"kind":"dependency","prefab":"dependency","effect":"dependency"}},
     {"id":"portal","point":"city.tiles","view":{"kind":"portal","draws":[
       {"mode":"TRIANGLES","tone":"building",

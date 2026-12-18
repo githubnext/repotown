@@ -1034,6 +1034,26 @@ test("each repo-memory branch is a data center that successful runs commit notes
   assert.match(C.toMarkdown(world.model.byId.get("triage")), /tools:\n {2}repo-memory:\n {4}branch-name: memory\/triage\n/);
 });
 
+test("Actions secrets and variables are one bank vault that never holds secret values", () => {
+  assert.throws(() => C.normalize({ name: "o/r", secrets: [{ name: "TOKEN", value: "x" }] }), /value/);
+  assert.throws(() => C.normalize({ name: "o/r", secrets: [{ name: "GITHUB_TOKEN" }] }), /GITHUB_/);
+  assert.throws(() => C.normalize({ name: "o/r", variables: [{ name: "1X", value: "" }] }), /name/);
+  assert.throws(() => C.normalize({ name: "o/r", variables: [{ name: "env", value: "a" }, { name: "ENV", value: "b" }] }), /duplicate/);
+  assert.equal(C.createWorld(state({}), { seed: 1, economy: false }).model.entities.some(e => e.kind === "bank"), false, "no bank without secrets or variables");
+  const world = C.createWorld(state({
+    secrets: [{ name: "npm_token", updatedAt: "2026-01-02T00:00:00Z" }],
+    variables: [{ name: "region", value: "us-east\r\n" }],
+  }), { seed: 1, economy: false });
+  const bank = world.model.entities.find(e => e.kind === "bank");
+  assert.deepEqual([bank.id, bank.state, bank.secrets.map(s => s.name), bank.variables.map(v => [v.name, v.value])], ["actions:secrets", "stored", ["NPM_TOKEN"], [["REGION", "us-east\n"]]]);
+  assert.equal(bank.url, "https://github.com/octo-org/engine/settings/secrets/actions");
+  assert.ok(world.plan.lots.has(bank.id), "the bank gets a lot");
+  assert.deepEqual([C.summarize(world.model).secrets, C.summarize(world.model).variables], [1, 1]);
+  const saved = C.toState(world.model);
+  assert.deepEqual([saved.secrets, saved.variables], [[{ name: "NPM_TOKEN", updatedAt: "2026-01-02T00:00:00Z" }], [{ name: "REGION", value: "us-east\n" }]]);
+  assert.deepEqual(C.toState(C.normalize(saved)).secrets, saved.secrets, "round-trips");
+});
+
 test("the AI Credits cost model matches the gh-aw run distribution", () => {
   // mulberry32: a seeded rng independent of the engine's.
   let seed = 7;

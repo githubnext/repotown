@@ -121,8 +121,10 @@ export async function readTasks(run, warn) {
   return tasks;
 }
 
-export async function mineRepository(name, since, until, { run, warn, tasks }) {
+export async function mineRepository(name, since, until, { run, warn, tasks, empirical = false }) {
   name = parseRepo(name).toLowerCase();
+  const sample = empirical ? { start: new Date(since).toISOString(), end: new Date(until).toISOString(),
+    issues: [], pulls: [], runs: [] } : null;
   const read = async (path, ...args) => JSON.parse(await run(["api", `repos/${name}${path}`, ...args]));
   async function* pages(path, field = "", optional = false, ...args) {
     for (let page = 1; ; page++) {
@@ -132,10 +134,17 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
       } catch (error) {
         if (!optional || page !== 1 || !/HTTP (403|404|410|409)\b/.test(error.message) || error instanceof RateLimitError) throw error;
         warn(`${name}: ${path.split("?")[0]} unavailable; omitted from replay`);
+        if (sample && field === "workflow_runs") sample.runs = null;
         return;
       }
       const rows = field ? data[field] : data;
       if (!Array.isArray(rows)) throw Error(`Expected a GitHub list for ${path}`);
+      if (sample && field === "workflow_runs") {
+        for (const { created_at, run_started_at, updated_at, status, conclusion, run_attempt } of rows) {
+          if (instant(created_at) >= since && instant(created_at) < until)
+            sample.runs.push({ created_at, run_started_at, updated_at, status, conclusion, run_attempt });
+        }
+      }
       yield* rows;
       if (rows.length < 100) return;
     }
@@ -183,6 +192,16 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
       }
     }
     timeline.sort((a, b) => instant(a.date) - instant(b.date));
+    if (sample && entry.created >= since && entry.created < until) {
+      const row = { created_at: i.created_at, user: i.user };
+      if (!isPull) sample.issues.push(row);
+      else {
+        const { updated_at, closed_at, merged_at, state, additions, deletions, commits } = pr;
+        const reviews = timeline.filter(({ event }) => event.event === "reviewed")
+          .map(({ event, date }) => ({ user: event.user ?? event.actor, state: event.state, submitted_at: date }));
+        sample.pulls.push({ ...row, updated_at, closed_at, merged_at, state, additions, deletions, commits, reviews });
+      }
+    }
     const first = (...types) => timeline.find(({ event }) => types.includes(event.event))?.event;
     const draft = first("ready_for_review", "convert_to_draft");
     const author = mascot(i.user, i.author_association);
@@ -304,7 +323,8 @@ export async function mineRepository(name, since, until, { run, warn, tasks }) {
   await mineRuns({ pages, read, add, work, branch: repo.default_branch, since, until });
   await mineArtifacts({ pages, add, since, until });
   events.sort((a, b) => a.at - b.at);
-  return { data: { name, host: false, branch: { name: branch } }, events };
+  const observations = sample && (await import("./empirical/observations.mjs")).observe(sample);
+  return { data: { name, host: false, branch: { name: branch } }, events, ...(sample && { observations }) };
 }
 
 async function mineRuns({ pages, read, add, work, branch, since, until }) {

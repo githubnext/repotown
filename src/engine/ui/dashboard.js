@@ -29,6 +29,7 @@ function check(rule, value, path) {
   }
   if (type === "object") {
     if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError(`${path}: expected a JSON object`);
+    if (Object.keys(value).length > (rule.maxProperties ?? Infinity)) throw new RangeError(`${path}: too many properties`);
     for (const key of rule.required ?? []) {
       if (!Object.hasOwn(value, key)) throw new TypeError(`${jsonPropertyPath(path, key)}: missing required property${expectedKeys(rule)}`);
     }
@@ -76,6 +77,10 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
       throw new TypeError(`${panelPath}.options.${key}: requires timeseries`);
     }
     if (options.xUnit && options.transform) throw new TypeError(`${panelPath}.options.transform: rate requires simulation time`);
+    if ("progress" in options) {
+      if (type !== "stat") throw new TypeError(`${panelPath}.options.progress: requires stat`);
+      if (("max" in options.progress) === ("maxField" in options.progress)) throw new TypeError(`${panelPath}.options.progress: set exactly one of max or maxField`);
+    }
     if ("columns" in options && type !== "table") throw new TypeError(`${panelPath}.options.columns: requires table`);
     if ("valueField" in options && type === "table") throw new TypeError(`${panelPath}.options.valueField: not supported for table`);
     const columns = new Set();
@@ -84,6 +89,7 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
       columns.add(name);
     }
     const required = type === "table" ? [...columns] : [options.valueField ?? "value"];
+    if (options.progress?.maxField) required.push(options.progress.maxField);
     if (type === "timeseries") {
       required.push(options.timeField ?? "time");
       if (options.seriesField) required.push(options.seriesField);

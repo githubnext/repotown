@@ -1126,3 +1126,30 @@ cityTest("the minimap switches data layers, recentres the camera and selects bui
   });
   assert.deepEqual(small, { hidden: true, off: false }, "small viewers leave the minimap out and minimap: false disables it");
 });
+
+cityTest("the bank vault lists secret names and variables in tabs without secret values", async ({ evaluate }) => {
+  const result = await evaluate(({ document, RepoTown }) => {
+    const box = document.createElement("div"); box.style.cssText = "width:600px;height:600px"; document.body.append(box);
+    const v = RepoTown.view(box, { name: "octo-org/linked", secrets: [{ name: "NPM_TOKEN", updatedAt: "2026-03-14T09:12:00Z" }],
+      variables: [{ name: "REGION", value: "eu-west" }, { name: "NODE_VERSION", value: "22" }] }, { renderer: "none" });
+    try {
+      v.select("actions:secrets");
+      v.el.querySelector("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const dialog = v.el.querySelector("dialog:modal"), tabs = [...dialog.querySelectorAll('[role="tab"]')];
+      const shown = () => [...dialog.querySelectorAll('[role="tabpanel"]:not([hidden]) li > code:first-child')].map(c => c.textContent);
+      const out = { heading: dialog.querySelector("h2 a").href, tabs: tabs.map(t => [t.textContent, t.getAttribute("aria-selected")]), secrets: shown() };
+      tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      out.variables = shown();
+      out.values = [...dialog.querySelectorAll('[role="tabpanel"]:not([hidden]) li')].map(li => li.textContent);
+      out.focused = document.activeElement === tabs[1];
+      dialog.close();
+      return out;
+    } finally { v.destroy(); box.remove(); }
+  });
+  assert.equal(result.heading, "https://github.com/octo-org/linked/settings/secrets/actions");
+  assert.deepEqual(result.tabs, [["Secrets1", "true"], ["Variables2", "false"]]);
+  assert.deepEqual(result.secrets, ["NPM_TOKEN"]);
+  assert.deepEqual(result.variables, ["REGION", "NODE_VERSION"]);
+  assert.ok(result.values.some(text => text.includes("eu-west")), "variable values are shown");
+  assert.ok(result.focused, "arrow keys move between tabs");
+});

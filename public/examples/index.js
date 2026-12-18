@@ -197,6 +197,16 @@ export default (() => {
         { id: "dep-jinja2", name: "jinja2", upstream: "pallets/jinja", upstreamOwnerId: 16748505, version: "3.1.2", latest: "3.1.5", severity: "critical", number: 8, ecosystem: "pip" },
         { id: "dep-numpy", name: "numpy", upstream: "numpy/numpy", upstreamOwnerId: 288276, version: "2.1.0", latest: "2.1.0", ecosystem: "pip" },
       ],
+      // The bank vault in the Actions district: secret names only (GitHub never returns their values) and variables.
+      secrets: [
+        { name: "NPM_TOKEN", updatedAt: "2026-03-14T09:12:00Z" },
+        { name: "DEPLOY_KEY", updatedAt: "2026-02-02T17:40:00Z" },
+        { name: "SLACK_WEBHOOK_URL", updatedAt: "2025-11-21T08:05:00Z" },
+      ],
+      variables: [
+        { name: "NODE_VERSION", value: "22", updatedAt: "2026-03-01T10:00:00Z" },
+        { name: "DEPLOY_REGION", value: "us-east-1", updatedAt: "2026-01-18T12:30:00Z" },
+      ],
       // Hazard plots in the Issues district: open, fixed and dismissed code scanning alerts.
       codeScanning: [
         { id: "scan-12", number: 12, rule: "js/sql-injection", title: "Database query built from user-controlled sources", severity: "critical",

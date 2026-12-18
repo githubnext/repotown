@@ -18,8 +18,13 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
   const tools = h("div", { class: "ccity-project-tools" });
   const toggle = h("button", { type: "button", class: "ccity-dashboard-toggle", "data-control": "dashboards.toggle", "aria-expanded": "true", title: "Collapse dashboard" },
     h("span", { class: "ccity-dashboard-marker-toggle", "aria-hidden": "true" }), title);
+  const sizeIcon = element("path");
+  const sizeSvg = element("svg", { viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", stroke: "currentColor",
+    "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" });
+  sizeSvg.append(sizeIcon);
+  const size = h("button", { type: "button", class: "ccity-dashboard-size", "data-control": "dashboards.fullSize" }, sizeSvg);
   const dialog = h("dialog", { id: dialogId, class: "ccity-dashboard", "aria-labelledby": title.id, "data-side": "right" },
-    h("header", {}, h("h2", {}, toggle), tools),
+    h("header", {}, h("h2", {}, toggle), tools, size),
     filters, status, panels);
   map.append(dialog);
   let selected = "", definition = null, renderedKey = "", serial = 0, listSerial = 0, running = false, dirty = false, destroyed = false;
@@ -34,7 +39,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
 
   // Keep the column clear of the HUD above it and the minimap, legend or ticker below it.
   function place() {
-    if (!dialog.open) return;
+    if (!dialog.open || dialog.hasAttribute("data-full-size")) return;
     const box = map.getBoundingClientRect(), width = dialog.offsetWidth;
     const left = side === "left" ? box.left + 10 : box.right - 10 - width, right = left + width;
     let top = box.top + 10, bottom = box.bottom - 10;
@@ -61,8 +66,15 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     dialog.dataset.side = side;
     place();
   }
+  function setFullSize(full) {
+    dialog.toggleAttribute("data-full-size", full);
+    size.title = full ? "Restore docked dashboard" : "Show dashboard at full size";
+    size.setAttribute("aria-label", size.title);
+    sizeIcon.setAttribute("d", full ? "M2 5h3V2m6 0v3h3m0 6h-3v3m-6 0v-3H2" : "M2 5V2h3m6 0h3v3m0 6v3h-3m-6 0H2v-3");
+  }
   function collapse(next) {
     collapsed = next;
+    if (collapsed) setFullSize(false);
     dialog.toggleAttribute("data-collapsed", collapsed);
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.title = `${collapsed ? "Expand" : "Collapse"} ${projects.has(selected) ? "project" : "dashboard"}`;
@@ -162,15 +174,30 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       h("div", {}, h("span", {}, data.domain.start), h("span", {}, data.domain.end)));
     return h("div", { class: "ccity-dashboard-chart", "data-series": String(seriesNames.length) }, plot, axis, legend);
   }
+  // Label columns map displayed text to a semantic tone, like GitHub issue labels.
+  function cellNode({ labels }, cell) {
+    const label = text => h("span", { class: "ccity-dashboard-label", "data-tone": Object.hasOwn(labels, text) ? labels[text] : "idle" }, text);
+    if (Array.isArray(cell)) return h("span", { class: "ccity-dashboard-labels" }, cell.map(label));
+    if (!labels || (cell === "No data" && !Object.hasOwn(labels, cell))) return cell;
+    return label(cell);
+  }
+  function progressBar({ value, max, text, progress: { percent, tone } }) {
+    const bar = h("span", { class: "ccity-dashboard-progress", role: "progressbar", "data-tone": tone,
+      "aria-valuemin": "0", "aria-valuemax": String(max ?? 0), "aria-valuetext": text,
+      ...(percent !== null && { "aria-valuenow": String(value) }) }, h("span", {}));
+    bar.firstElementChild.style.width = `${percent ?? 0}%`;
+    return bar;
+  }
   function renderPanel(data) {
     if (data.error) return h("p", { role: "alert" }, data.error);
     if (data.kind === "stat") return h("div", { class: "ccity-dashboard-stats" },
-      data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query))));
+      data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query),
+        ...(value.progress ? [progressBar(value)] : []))));
     if (data.kind === "timeseries") return chart(data);
     return h("div", {}, data.tables.map(table => h("div", { class: "ccity-dashboard-table" },
       h("table", {}, h("caption", {}, table.query),
         h("thead", {}, h("tr", {}, table.columns.map(column => h("th", { scope: "col" }, column.label)))),
-        h("tbody", {}, table.rows.map(row => h("tr", {}, row.map(cell => h("td", {}, cell)))))))));
+        h("tbody", {}, table.rows.map(row => h("tr", {}, row.map((cell, index) => h("td", {}, cellNode(table.columns[index], cell))))))))));
   }
   function render(snapshot) {
     const key = `${snapshot.dashboard ?? ""}@${snapshot.definitionRevision ?? ""}`;
@@ -334,6 +361,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     lastSnapshot = null;
     definition = null;
     board = null;
+    setFullSize(false);
     dockTo(button.dataset.side);
     collapse(restore && initialKind === "dashboard" && initialCollapsed);
     present();
@@ -415,13 +443,21 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     }
   }
   toggle.addEventListener("click", () => board ? closeDock() : collapse(!collapsed));
+  size.addEventListener("click", () => {
+    setFullSize(!dialog.hasAttribute("data-full-size"));
+    place();
+  });
   panels.addEventListener("scroll", () => board?.layout());
   // Non-modal dialogs do not cancel on Escape, so the column closes itself.
   dialog.addEventListener("keydown", event => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
-    closeDock();
+    if (dialog.hasAttribute("data-full-size")) {
+      setFullSize(false);
+      place();
+      size.focus({ preventScroll: true });
+    } else closeDock();
   });
   dialog.addEventListener("close", dismissed);
   return {

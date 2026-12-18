@@ -14,7 +14,7 @@ import { HALL, SIGNS } from "./catalog.js";
 import { signOf } from "./render/atlas.js";
 
 // The database's tables: every building, every person, and the buildings of one kind.
-const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", advisories: "advisory", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", playbooks: "playbook" };
+const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", advisories: "advisory", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", banks: "bank", playbooks: "playbook" };
 export const PIPELINE_TABLES = ["pipeline", "pipelineItems", "decisions"];
 export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", ...PIPELINE_TABLES, ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
@@ -108,6 +108,7 @@ export function buildingTone(e) {
   if (e.kind === "feature") return { planned: "idle", building: "run", blocked: "warn", shipped: "done" }[s];
   if (e.kind === "dependency") return { healthy: "ok", outdated: "warn", alert: "fail" }[s];
   if (e.kind === "memory") return { empty: "idle", stored: "info", writing: "run" }[s];
+  if (e.kind === "bank") return SIGNS[`bank:${s}`][1];
   return { success: "ok", merged: "done", failure: "fail", running: "run", queued: "idle", pending: "idle", cancelled: "idle", idle: "idle", open: "open", draft: "idle" }[s] || "idle";
 }
 export const failing = e => e.state === "failure" || (e.kind === "pull" && e.checks === "failure" && e.state !== "merged" && e.state !== "closed");
