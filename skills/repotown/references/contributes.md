@@ -275,6 +275,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Trace relationships on town streets | `city.layers` | [Layer](#connect-buildings-with-city-layers) with a name and relation types, a flow label or explicit connections |
 | Replace a building or terrain mesh | `city.tiles` | [Tile geometry](tiles.md) with `view.kind` and WebGL `draws` |
 | Film a repeatable handoff | `city.cutScenes` | [Camera mosaic with named targets](#cut-scenes) |
+| Design a cinematic title | `city.cutSceneGraphics` | [Broadcast graphics](#broadcast-graphics) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
@@ -339,10 +340,10 @@ here are sample NPCs, not inferred assignments.
 
 Use the full [mosaic syntax](city.md#camera-mosaics), including transitions
 and explicit panes. Three to eight targets automatically form a wall; set
-the scene's `layout` to choose its principal and secondary slots. Only whole `target`, `targets` entries and pane targets
-starting with `$` bind parameters. Names start with a lowercase ASCII
+the scene's `layout` to choose its principal and secondary slots. Whole `target`, `targets` entries, pane targets,
+graphic subjects and graphic text fields starting with `$` bind parameters. Names start with a lowercase ASCII
 letter, followed by up to 62 letters, digits, underscores or hyphens.
-Use names without `$` in `args` and optional `defaults`. Each must resolve
+Use names without `$` in `args` and optional `defaults`. Each subject must resolve
 to a positioned tile or visible NPC at playback. Literal references also work.
 Write `$pr`, not `{pr}`, and `$projectManager`, not `$project manager`.
 Values in `args` and `defaults` are literal references, never placeholders.
@@ -364,6 +365,130 @@ viewer.cutScenes.stop();
 
 The last shot holds until stopped or replaced. Reloading or removing the
 owning extension stops the edit. A failed cue leaves the current shot intact.
+
+### Broadcast graphics
+
+Try the [Dispatch documentary config](documentary.json) with the same `?config=`
+encoding as above. Set `view.mosaic.cutScene` to `dispatch:cast`, `dispatch:factions`,
+`dispatch:journey`, `dispatch:backlog`, `dispatch:incident`, `dispatch:wall`,
+`dispatch:pace` or `dispatch:tracking`. These are editorial scripts for a synthetic
+town, not event triggers. Recheck claims against the town when recasting.
+The merge shot asks viewers to look at main; it never merges a PR.
+
+Ask Clover `/scene-graphics Add a reviewer introduction to my handoff`.
+Keep both entries in the approved extension. For example:
+
+```json
+{
+  "version": 1, "id": "film",
+  "contributes": [
+    { "id": "byline", "point": "city.cutSceneGraphics", "view": {
+      "fields": ["eyebrow", "headline", "secondary"], "layout": "strap",
+      "tone": "info", "placement": "bottom-left", "enter": "stagger", "exit": "wipe"
+    } },
+    { "id": "review", "point": "city.cutScenes", "view": {
+      "title": "The second pair of eyes", "pacing": "auto",
+      "defaults": { "reviewer": "m", "name": "Maintainer" },
+      "scenes": [
+        { "at": 0, "target": "$reviewer", "graphics": [
+          { "template": "byline", "subject": "$reviewer", "eyebrow": "Review",
+            "headline": "$name", "secondary": "Looks for risks before merge", "icon": "person" }
+        ] },
+        { "at": 2, "target": "#2" }
+      ]
+    } }
+  ]
+}
+```
+
+Each shot accepts up to eight `graphics`. Only `template` and `headline` are
+required. Use `lower-third` for a two-line message, `character` for name, role
+and affiliation, `faction` for name, purpose and context, `headline` for news,
+`context` for an explanation, `location` for a locator, `event` for an announcement,
+`pane` for a short camera ID and `comparison` for two equally weighted subjects.
+All take optional `eyebrow` and `secondary`; character, faction, event, context
+and comparison also accept `body`. Pass whole `$name` strings, not expressions.
+Use separate text parameters for display names and IDs. `icon` is `person`,
+`pin`, `alert`, `pull` or `clock`. State the meaning in words as well as `tone`
+(`success`, `info`, `agent`, `attention`, `danger`).
+
+Omit `pane` for a full-frame graphic, or specify an explicit pane ID or
+`subject-1`, `subject-2`, etc. in target order. `subject` adds a tracked object
+to protect, even on a fixed camera. Placement defaults to `auto`. Pin with
+`top-left`, `top`, `top-right`, `left`, `right`, `bottom-left`, `bottom`,
+`bottom-right` or `lower-third`. A template's placement is a preference.
+The compositor measures wrapped text in CSS pixels. It scores title-safe
+boxes by projected subject overlap, earlier graphics, edge clearance, preferred
+anchor and movement. It eases changes unless motion is reduced. If a pane
+joins another, a title won't fit or every candidate collides, the compositor
+defers it without extending the clock. Use a fixed split, shorten the text,
+enlarge the pane or move the caption to another shot.
+
+Templates are local to their extension and take precedence over built-ins of
+the same name. Declare `fields` including `headline`. Choose `layout` (`strap`,
+`card`, `banner`, `compare`), `material` (`ink`, `paper`), `typeface` (`sans`,
+`mono`), headline `size` (20–52), `padding` (8–32), `width` (0.25–1 of safe
+width), `minWidth` (140–640 pixels), `tone`, `placement`, `minimumHold`,
+`entranceTime`, `exitTime` and `enter`/`exit` (`slide`, `fade`, `reveal`,
+`wipe`, `expand` or `stagger`; exit reverses the effect). No markup or CSS.
+
+#### Reading and pacing
+
+Graphic `at` is seconds **after** the incoming flight or wipe, default zero.
+Transitions stay clear. `duration` includes entrance and exit. Omit it to
+use the compiler budget. Default `pacing: "manual"` keeps shot times and
+explicit durations; the next cut ends any remaining graphics. `"auto"`
+extends short durations and shifts later shots by the deficit, keeping
+transition lengths, authored gaps and the simulation clock independent.
+
+The [BBC subtitle guidance](https://www.bbc.co.uk/accessibility/forproducts/guides/subtitles/)
+suggests 160–180 words/minute. [Brysbaert (2019)](https://doi.org/10.1016/j.jml.2019.104047)
+estimates 238 for adult silent English nonfiction. Neither measures watching
+live code review. We start at **150**, leaving room to watch the action:
+
+```text
+read = 60 * effectiveWords / wpm
+hold = max(minimumHold, orientation + read + observation + attention)
+total = entranceTime + hold + exitTime
+```
+
+Set `view.reading` to override `wpm` (30–400), `locale` (`en`), `orientation`
+(1 second), `observation` (0), `technicalWeight` (1.5 for words with digits,
+underscores, acronym or camel-case runs), `perPane` (0.4 seconds per extra
+view) and `movement` (0.5 after a transition). These are modeling assumptions.
+`Intl.Segmenter` counts word-like segments across all displayed fields.
+Twenty ordinary words on one stationary camera take 10 seconds including
+two half-second animations. Staggering finishes inside the entrance, never
+during the hold. A single queue budgets reading in reveal order across panes;
+simultaneous captions stay through the last slot.
+
+Use the Planetarium reading speed input or pass preferences as the third
+argument to `viewer.cutScenes.play("film:review", {}, { wpm: 120 })`.
+Check Clover validation's `cutScenes[].analysis` instead of guessing timings.
+Unbound names are provisional; playback recompiles for the actual cast.
+`viewer.mosaic.analysis()` includes `authoredAt`, resolved `at`, `transitionEnd`,
+and each graphic's `required`, `available`, `fullyReadable` and warnings in
+seconds. Seek and take a snapshot, then inspect `viewer.mosaic.graphics()`
+for selected boxes, scores, overlaps and deferrals. Toggle
+`viewer.mosaic.debugGraphics(true)` for safe areas, subjects and candidates;
+turn it off before recording.
+
+#### Design references and human evaluation
+
+[Adobe](https://www.adobe.com/creativecloud/video/discover/lower-third-graphics.html)
+and [Figma](https://www.figma.com/resource-library/lower-third/) illustrate
+the identity/role hierarchy. The [Medialooks gallery](https://support.medialooks.com/hc/en-us/articles/40310067382546)
+is a reference for reusable sports and news treatments. Dispatch uses a
+short identity strap for interviews, matching labels for simultaneous cameras,
+wide announcements for news and a quieter explanatory plate for documentary shots.
+
+Human calibration is pending. With consenting viewers, counterbalance equivalent
+short, technical and multi-pane sequences at 120, 150 and 180 wpm. Use the
+same town recording for each timing variant. After each clip ask who did what,
+what moved or changed while the title was up, and whether reading felt rushed
+(1–5). Record missed messages, missed town events, replays and comfort separately
+by viewport, language and motion preference. Compare comprehension and comfort
+before changing one assumption at a time; confirm on unseen clips.
 
 ### Project boards
 

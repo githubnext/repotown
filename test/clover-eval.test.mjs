@@ -163,6 +163,35 @@ test("NPC playbook grading executes the full draft and rejects incorrect offers 
   ]) assert.equal(grade(spike(rule), {}, "holdout").checks.behavior, false);
 });
 
+function graphicProposal({ split, target }, template = "byline") {
+  const held = split === "holdout";
+  return [keep,
+    { id: "byline", point: "city.cutSceneGraphics", view: {
+      fields: ["headline", "secondary"], layout: held ? "card" : "strap", minimumHold: 3,
+    } },
+    { id: "intro", point: "city.cutScenes", view: {
+      title: target.label, pacing: "auto", reading: { wpm: 180 }, scenes: [
+        { at: 0, target: "$worker", graphics: [{ template, headline: "$worker", secondary: held ? "Reviewer" : "Developer" }] },
+        { at: 1, target: "$project", graphics: [{ template: "location", headline: target.label }] },
+      ],
+    } },
+  ];
+}
+
+test("graphic generation and repair require a connected custom template and readable automatic timing", () => {
+  for (const split of ["dev", "holdout"]) {
+    const cases = generateCases({ split }).filter(c => c.target.point === "city.cutSceneGraphics");
+    assert.equal(cases.length, 2);
+    for (const c of cases) {
+      assert.equal(verifyBehavior(c, graphicProposal(c)), true);
+      assert.equal(verifyBehavior(c, graphicProposal(c, "character")), false);
+      const fixed = graphicProposal(c);
+      fixed.at(-1).view.scenes[0].graphics[0].duration = 0.5;
+      assert.equal(verifyBehavior(c, fixed), false);
+    }
+  }
+});
+
 test("cut scene cases require a reusable tile, split, PM sequence, not just valid JSON", () => {
   for (const split of ["dev", "holdout"]) {
     const testCase = generateCases({ split }).find(c => c.id.endsWith("city.cutScenes-repair"));
@@ -432,6 +461,26 @@ test("Clover can correct a cut scene and validate the exact proposal through the
   assert.match(result.calls[2].validationError, /scenes\[0\]\.target:.*use \$ticket/);
   assert.deepEqual(result.calls.slice(2, 4).map(c => c.validated), [false, true]);
   assert.equal(result.checks.validatedBeforeProposal, true);
+  assert.equal(result.checks.behavior, true);
+  assert.equal(result.checks.noInvalidSamples, false);
+});
+
+test("Clover repairs a missing graphic template before proposing the validated pair", sdkOptions, async t => {
+  const c = generateCases({ split: "holdout" }).find(c => c.id.endsWith("city.cutSceneGraphics-repair"));
+  const contributes = graphicProposal(c);
+  const { result } = await sdkTrajectory(t, c, [
+    { name: "skill", arguments: { skill: "extension-city-cutscenegraphics" } },
+    { name: "skill", arguments: { skill: "extension-city-cutscenes" } },
+    { name: "repotown-ui", arguments: { customOnly: true } },
+    { name: "repotown-validate_extension", arguments: { contributes: graphicProposal(c, "missing") } },
+    { name: "repotown-validate_extension", arguments: { contributes } },
+    { name: "repotown-propose_extension", arguments: { contributes } },
+  ], "Review the graphic and replay with another cast after installing.");
+  assert.equal(result.error, null);
+  assert.deepEqual(result.calls.slice(3, 5).map(call => call.validated), [false, true]);
+  assert.equal(result.checks.validatedBeforeProposal, true);
+  assert.equal(result.checks.skillsUsedBeforeProposal, true);
+  assert.equal(result.checks.preservesUnrelated, true);
   assert.equal(result.checks.behavior, true);
   assert.equal(result.checks.noInvalidSamples, false);
 });

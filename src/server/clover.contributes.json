@@ -159,7 +159,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "shared",
-        "text": "Use city.cutScenes for reusable camera mosaics. To list installed cut scenes, inspect UI contributions matching city.cutScenes and report extension:id, title and target parameters. Leave unknown participants as parameters instead of guessing who worked on a PR."
+        "text": "Use city.cutScenes for reusable camera mosaics with optional shot graphics. Use city.cutSceneGraphics for reusable custom templates (extension-city-cutscenegraphics when skills are available). To list installed cut scenes, inspect UI contributions matching city.cutScenes and report extension:id, title and target parameters. Leave unknown participants as parameters instead of guessing who worked on a PR."
       }
     },
     {

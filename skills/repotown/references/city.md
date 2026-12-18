@@ -404,6 +404,13 @@ captures the composite. `viewer.mosaic.play()` resumes from the hold. Seeking
 does not rewind or pause the town. For repeatable footage use `?cityTime`
 and advance [manual time](#debugging) in wall seconds instead.
 
+Add [broadcast graphics](contributes.md#broadcast-graphics) to each shot.
+These render into the captured scene after all cameras, even in zen mode.
+Use `viewer.mosaic.analysis()` for the resolved edit, `viewer.mosaic.graphics()`
+for the last painted frame and `viewer.mosaic.debugGraphics(true)` for guides.
+The read-only `mosaic` diagnostic returns `active`, `graphics` and paged
+`timeline` data for the same viewer without forcing a redraw.
+
 #### Slanted split screen
 
 For two moving cameras, set `split` on the scene instead of giving the

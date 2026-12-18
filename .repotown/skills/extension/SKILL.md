@@ -34,6 +34,10 @@ Use the smallest live binding, not the current sample number:
   `status` column, e.g. `SELECT state AS status FROM runs WHERE state = 'failure'`.
   Row IDs are included automatically. Use `layer.empty` for an all-clear
   message. Separate `alerts` require a `badge` widget, not `text`.
+- For lower thirds and titles add `graphics` to a `city.cutScenes` shot.
+  Use a built-in template or define a `city.cutSceneGraphics` template
+  in the same proposal. Check reading time in `cutScenes[].analysis`
+  and repair timing warnings before proposing.
 - For an alternate tile design use `city.tiles`. Keep `view.kind` and,
   for a single building, set `view.ref` to its exact entity ID. The lot
   supplies the dimensions; never request a resize. Use `draws` with mode

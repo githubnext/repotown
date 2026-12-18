@@ -40,6 +40,22 @@ test("Clover's MCP validates an extension without proposing it", () => {
   const valid = validate([{ id: "triage", point: "picker.views", view: { heading: "Triage", filter: { kind: "issue", state: "open" } } }]);
   assert.deepEqual(valid.structuredContent, { valid: true, warnings: [] });
   assert.doesNotMatch(valid.content[0].text, /proposed/);
+  const scenes = [{ at: 0, target: "$worker", graphics: [{ template: "character", headline: "$worker" }] },
+    { at: 1, target: "$pm" }];
+  const checkTiming = pacing => validate([{ id: "handoff", point: "city.cutScenes", view: {
+    title: "Handoff", pacing, scenes,
+  } }]).structuredContent;
+  const manual = checkTiming("manual");
+  assert.equal(manual.valid, true);
+  assert.match(manual.warnings.join("\n"), /handoff\.scenes\[0\]\.graphics\[0\]/);
+  const auto = checkTiming("auto");
+  assert.deepEqual(auto.warnings, []);
+  const [{ id, analysis }] = auto.cutScenes;
+  assert.equal(id, "clover.planetarium:handoff");
+  assert.equal(analysis[1].authoredAt, 1);
+  assert.ok(analysis[1].at > analysis[1].authoredAt);
+  const [graphic] = analysis[0].graphics;
+  assert.ok(graphic.available >= graphic.required);
   const invalid = validate([{ id: "bad", point: "not-a-point" }]);
   assert.equal(invalid.isError, undefined);
   assert.equal(invalid.structuredContent.valid, false);

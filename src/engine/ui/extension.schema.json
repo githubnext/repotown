@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles", "city.cutScenes"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles", "city.cutScenes", "city.cutSceneGraphics"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -77,6 +77,7 @@
           "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cutSceneGraphics" }, "view": { "$ref": "#/definitions/graphicTemplate" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.tiles" }, "view": { "$ref": "#/definitions/tile" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cutScenes" }, "view": { "$ref": "#/definitions/cutScene" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }, "point": { "const": "dashboards" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
@@ -187,16 +188,74 @@
         } }
       }
     },
+    "graphicTone": { "enum": ["success", "info", "danger", "attention", "agent"] },
+    "graphicPosition": { "enum": ["auto", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right", "lower-third"] },
+    "graphicMotion": { "enum": ["slide", "fade", "reveal", "wipe", "expand", "stagger"] },
+    "graphicTime": { "type": "number", "minimum": 0, "maximum": 60 },
+    "graphicTemplate": {
+      "type": "object", "additionalProperties": false, "required": ["fields"],
+      "properties": {
+        "fields": { "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": { "enum": ["eyebrow", "headline", "secondary", "body"] } },
+        "layout": { "enum": ["strap", "banner", "card", "compare"] },
+        "material": { "enum": ["ink", "paper"] },
+        "typeface": { "enum": ["sans", "mono"] },
+        "size": { "type": "integer", "minimum": 20, "maximum": 52 },
+        "padding": { "type": "integer", "minimum": 8, "maximum": 32 },
+        "width": { "type": "number", "minimum": 0.25, "maximum": 1 },
+        "minWidth": { "type": "integer", "minimum": 140, "maximum": 640 },
+        "placement": { "$ref": "#/definitions/graphicPosition" },
+        "tone": { "$ref": "#/definitions/graphicTone" },
+        "enter": { "$ref": "#/definitions/graphicMotion" },
+        "exit": { "$ref": "#/definitions/graphicMotion" },
+        "entranceTime": { "$ref": "#/definitions/graphicTime" },
+        "exitTime": { "$ref": "#/definitions/graphicTime" },
+        "minimumHold": { "$ref": "#/definitions/graphicTime" }
+      }
+    },
+    "graphicText": { "type": "string", "pattern": "\\S", "maxLength": 512 },
+    "graphics": {
+      "type": "array", "maxItems": 8, "items": {
+        "type": "object", "additionalProperties": false, "required": ["template", "headline"],
+        "properties": {
+          "template": { "$ref": "#/definitions/id" },
+          "headline": { "$ref": "#/definitions/graphicText" },
+          "eyebrow": { "$ref": "#/definitions/graphicText" },
+          "secondary": { "$ref": "#/definitions/graphicText" },
+          "body": { "$ref": "#/definitions/graphicText" },
+          "icon": { "enum": ["person", "pin", "alert", "pull", "clock"] },
+          "pane": { "$ref": "#/definitions/graphicText" },
+          "subject": { "$ref": "#/definitions/graphicText" },
+          "placement": { "$ref": "#/definitions/graphicPosition" },
+          "tone": { "$ref": "#/definitions/graphicTone" },
+          "at": { "type": "number", "minimum": 0, "maximum": 86400 },
+          "duration": { "type": "number", "minimum": 0.01, "maximum": 86400 }
+        }
+      }
+    },
+    "graphicReading": {
+      "type": "object", "additionalProperties": false, "properties": {
+        "wpm": { "type": "number", "minimum": 30, "maximum": 400 },
+        "locale": { "type": "string", "maxLength": 40 },
+        "orientation": { "$ref": "#/definitions/graphicTime" },
+        "observation": { "$ref": "#/definitions/graphicTime" },
+        "perPane": { "$ref": "#/definitions/graphicTime" },
+        "movement": { "$ref": "#/definitions/graphicTime" },
+        "technicalWeight": { "type": "number", "minimum": 1, "maximum": 4 }
+      }
+    },
     "cutScene": {
       "type": "object", "additionalProperties": false, "required": ["title", "scenes"],
       "properties": {
         "title": { "type": "string", "pattern": "\\S", "maxLength": 80 },
         "defaults": { "type": "object", "additionalProperties": { "type": "string", "pattern": "\\S" } },
         "gutter": { "type": "number", "minimum": 0, "maximum": 64 },
+        "reading": { "$ref": "#/definitions/graphicReading" },
+        "pacing": { "enum": ["manual", "auto"] },
         "scenes": { "type": "array", "minItems": 1, "maxItems": 256, "items": {
           "type": "object", "additionalProperties": false, "required": ["at"],
           "properties": {
             "at": { "type": "number", "minimum": 0 },
+            "graphics": { "$ref": "#/definitions/graphics" },
             "target": { "type": "string" },
             "targets": { "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": { "type": "string" } },
             "layout": { "type": "object", "additionalProperties": false, "properties": {

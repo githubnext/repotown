@@ -53,7 +53,7 @@ async function respond({ method, params, id }) {
   if (params?.name === check.name) return { ...reply, result: await validateExtensionResult(params.arguments) };
   try {
     if (params?.name === extension.name) {
-      const warnings = await validateProposal(params.arguments?.contributes);
+      const { warnings } = await validateProposal(params.arguments?.contributes);
       return text(["Extension proposed for player review. Nothing has been installed.",
         ...warnings.map(warning => `Warning: ${warning}`)].join("\n"));
     }
