@@ -99,6 +99,22 @@ cityTest("?readonly keeps inspection but turns off every control that changes th
     workflow: true, workflowLocked: false, resident: true, residentLocked: false });
 });
 
+cityTest("The title screen toggles sound and keeps the town's player in step", async ({ navigate, evaluate }) => {
+  await evaluate(({ localStorage }) => localStorage.removeItem("repotown-city-sound"));
+  await navigate();
+  assert.deepEqual(await evaluate(async ({ town, document, localStorage }) => {
+    const button = document.querySelector("#landing .landing-sound");
+    while (!document.querySelector("#landing.landing-live")) await new Promise(resolve => setTimeout(resolve, 50));
+    const state = () => [button.getAttribute("aria-pressed"), town.viewer.sound.muted, localStorage.getItem("repotown-city-sound")];
+    const states = [state()];
+    button.click();
+    states.push(state());
+    button.click();
+    states.push(state());
+    return states;
+  }), [["false", true, null], ["true", false, "on"], ["false", true, "off"]]);
+});
+
 cityTest("Random town offers bundled recipes without a file upload", async ({ navigate, evaluate, waitForNavigation }) => {
   await navigate();
   const expected = JSON.parse(await readFile(new URL("../recipes/Review rush.json", import.meta.url), "utf8"));

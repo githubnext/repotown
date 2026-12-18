@@ -805,7 +805,8 @@ and any sign-out form with DOM operations, and starts the room presenter
 only when configured. Static sites ship empty preview settings. The title
 screen shows the engine's loading progress. **Tutorial** resumes at the
 first unfinished unlocked level. **Creative** opens Creative mode, **All levels** opens the in-game
-menu and **Random town** generates a new town. Deep links, embeds and live rooms
+menu and **Random town** generates a new town. The speaker button turns sound on or off
+and shares the in-game **M** preference. Deep links, embeds and live rooms
 show only the loading bar, which closes once the town is ready. The Copilot
 app canvas skips the title screen and loading bar entirely.
 

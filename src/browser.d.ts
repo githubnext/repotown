@@ -17,6 +17,8 @@ declare global {
         creative: string;
         levels(): void;
         random(): void;
+        soundOn?: boolean;
+        sound?(on: boolean): boolean;
       }): void;
       dismiss(): void;
     };
