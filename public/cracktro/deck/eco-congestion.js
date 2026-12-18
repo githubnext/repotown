@@ -1,7 +1,27 @@
 window.CracktroDeck.slide({
   id: "eco-congestion",
+  scope: true,
   css: `
-    .s-eco-congestion .rt-side { gap: 12px; }
+    .rt-side { gap: 12px; }
+    .s-ec-stage { grid-template-rows: auto minmax(0, 1fr); gap: 14px; }
+    .s-ec-board { padding: 14px 18px; border: 2px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel-2); }
+    .s-ec-board h3 { margin: 0 0 8px; font: 700 25px/1.2 var(--sans); }
+    .s-ec-board h3 small { margin-left: 12px; color: var(--rt-muted); font: 600 16px/1.2 var(--mono); }
+    .s-ec-dispatch { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: 56px 56px; align-items: center; column-gap: 12px; }
+    .s-ec-lanes { position: relative; height: 112px; grid-area: 1 / 2 / span 2; }
+    .s-ec-lanes svg { position: relative; z-index: 1; display: block; width: 100%; height: 100%; }
+    .s-ec-lanes canvas { z-index: 0; }
+    .s-ec-lanes:has(canvas) .s-ec-unit rect { fill: transparent; }
+    .s-ec-lane { color: var(--rt-fg); font: 700 21px/1.15 var(--sans); }
+    .s-ec-lane small { display: block; margin-top: 3px; color: var(--rt-muted); font: 400 15px/1.2 var(--mono); white-space: nowrap; }
+    .s-ec-legend { color: var(--rt-muted); font: 500 17px/1.3 var(--sans); }
+    .s-ec-rail { stroke: var(--rt-line); stroke-width: 2; }
+    .s-ec-unit { color: var(--rt-muted); }
+    .s-ec-unit[data-state="queued"], .s-ec-unit[data-state="running"], .s-ec-unit[data-state="finished"] { color: var(--rt-green); }
+    .s-ec-unit[data-state="refused"] { color: var(--rt-orange); }
+    .s-ec-unit rect { fill: var(--rt-panel-2); stroke: currentColor; stroke-width: 2.5; }
+    .s-ec-unit path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
+    @media (forced-colors: active) { .s-ec-lanes canvas { display: none; } }
     .s-eco-congestion .s-ec-ctl { display: flex; flex-wrap: wrap; gap: 10px; }
     .s-eco-congestion .s-ec-say { margin: 0; min-height: 2.7em; color: var(--rt-fg); font: 400 18px/1.35 var(--mono); }
     .s-eco-congestion table { width: 100%; border-collapse: collapse; font: 400 19px/1.3 var(--mono); color: var(--rt-fg); }
@@ -24,7 +44,7 @@ window.CracktroDeck.slide({
     .s-eco-congestion .s-ec-note b { color: var(--rt-fg); font-weight: 600; }
   `,
   build: (k) => {
-    const { h, s, town, slide, tags, button } = k;
+    const { h, s, town, slide, button } = k;
     // Engine facts (workflow.js): each factory runs one job at a time and holds at most 3 pending runs; a trigger that
     // finds the queue full is refused (dropped). A run lasts 2 + 1.2 × tools game seconds. 20 game seconds = 1 day.
     const MAX_QUEUE = 3, BURST = 9, DAY = 20;
@@ -55,6 +75,92 @@ window.CracktroDeck.slide({
     ];
     let results = [null, null];
 
+    // Both renderers read the same per-issue state. Group the spread row by its actual dispatch destination.
+    const STATES = ["ready", "queued", "running", "finished", "refused"];
+    const GLYPHS = [
+      "M0 -3v6", "M-9 0H9", "M-6 -9l15 9-15 9z", "M-11 0l7 7 15-15", "M-8 -8L8 8M8 -8L-8 8",
+    ];
+    const layout = EXP.map(({ factories }) => factories.flatMap(factory => ISSUES
+      .map((issue, i) => ({ issue, factory: factories[i % factories.length] }))
+      .filter(run => run.factory === factory)));
+    const units = layout.map((runs, i) => runs.map((run, j) => {
+      const mark = s("path", { d: GLYPHS[0] });
+      const tile = s("g", { class: "s-ec-unit", transform: `translate(${50 + j * 100} ${28 + i * 56})`, "data-state": "ready" },
+        s("rect", { x: -40, y: -19, width: 80, height: 38, rx: 5 }), mark);
+      return { ...run, tile, mark };
+    }));
+    const picture = s("svg", { viewBox: "0 0 900 112", preserveAspectRatio: "none", "aria-hidden": "true" },
+      [28, 84].map(y => s("path", { class: "s-ec-rail", d: `M0 ${y}H900` })),
+      [300, 600].map(x => s("path", { class: "s-ec-rail", d: `M${x} 61V107` })),
+      units.flat().map(({ tile }) => tile));
+    const lanes = h("div", { class: "s-ec-lanes", "aria-hidden": "true" }, picture);
+    const laneLabels = EXP.map(() => h("small"));
+    const board = h("div", { class: "s-ec-board" },
+      h("h3", {}, "Dispatch board", h("small", {}, "Simulated · one tile per manual trigger")),
+      h("div", { class: "s-ec-dispatch" },
+        h("div", { class: "s-ec-lane" }, "All to A", laneLabels[0]),
+        h("div", { class: "s-ec-lane" }, "Split across A–C", laneLabels[1]), lanes),
+      h("p", { class: "s-ec-legend" }, "— Queued · ▷ Running · ✓ Finished · × Refused"));
+
+    let uniforms, shader, load, held, lastTime;
+    const deck = window.CracktroDeck;
+    const reduceMotion = () => deck.reducedMotion();
+    function tick(time) {
+      if (!shader || !uniforms || !load) return;
+      const frame = busy && !held && !reduceMotion() ? time / 1000 : 0;
+      if (frame === lastTime) return;
+      lastTime = frame;
+      shader.draw(frame, uniforms);
+    }
+    function drawLanes() {
+      const stateVectors = {};
+      units.forEach((lane, i) => {
+        const result = results[i];
+        const states = lane.map(({ issue, tile, mark }) => {
+          const state = result?.states.get(issue.id) ?? "ready";
+          tile.dataset.state = state;
+          mark.setAttribute("d", GLYPHS[STATES.indexOf(state)]);
+          return STATES.indexOf(state);
+        });
+        for (let j = 0; j < BURST; j += 3) stateVectors[`u_lane${i}${j / 3}`] = states.slice(j, j + 3);
+        const running = states.filter(state => state === 2).length;
+        const waiting = result?.series.at(-1)[1];
+        laneLabels[i].textContent = !result ? "9 ready to send" : running || waiting
+          ? `${waiting} queued · ${running} running · ${result.dropped} refused`
+          : `${result.finished} finished · ${result.dropped} refused`;
+      });
+      uniforms = { ...uniforms, ...stateVectors };
+      lastTime = undefined;
+      tick(0);
+    }
+    function releaseShader() {
+      load?.abort();
+      load = null;
+      shader?.dispose();
+      shader = null;
+    }
+    async function startShader() {
+      const entry = load = new AbortController();
+      try {
+        const { loadShaderLayer } = await import("../shaders.js");
+        if (entry.signal.aborted) return;
+        const layer = await loadShaderLayer(lanes, "./shaders/factory-burst.frag", { signal: entry.signal });
+        if (entry.signal.aborted) { layer?.dispose(); return; }
+        shader = layer;
+        const style = getComputedStyle(board);
+        const rgb = token => style.getPropertyValue(token).trim().slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255);
+        uniforms = { ...uniforms, u_base: rgb("--rt-panel-2"), u_accept: rgb("--rt-green"), u_refuse: rgb("--rt-orange") };
+        lastTime = undefined;
+        tick(0);
+      } catch (error) {
+        if (!entry.signal.aborted) {
+          shader?.dispose();
+          shader = null;
+          console.warn("Factory burst shader unavailable; using the SVG dispatch board.", error);
+        }
+      }
+    }
+
     // ----- Readout -----
     const rows = h("tbody");
     const table = h("table", { "aria-label": "Simulated outcomes of a burst of 9 manual runs" },
@@ -67,9 +173,10 @@ window.CracktroDeck.slide({
         line("Accepted", r => String(r.accepted)),
         line("Dropped (queue full)", r => String(r.dropped), true),
         line("Runs finished", r => String(r.finished)),
-        line("Time to drain", r => hours(r.drain)),
-        line("Throughput", r => `${(r.finished / r.drain * DAY).toFixed(1)} runs/day`, true));
+        line("Time to drain", r => r.done ? hours(r.drain) : "–"),
+        line("Throughput", r => r.done && r.drain > 0 ? `${(r.finished / r.drain * DAY).toFixed(1)} runs/day` : "–", true));
       drawChart();
+      drawLanes();
     }
 
     // ----- Chart: waiting runs over game time, one step line per experiment, shape + dash + direct labels -----
@@ -105,7 +212,7 @@ window.CracktroDeck.slide({
         nodes.push(s("path", { class: `l${i}`, d: `M${kx} ${ky - 6}H${kx + 44}` }),
           i ? s("rect", { class: "m1", x: kx + 16, y: ky - 12, width: 12, height: 12 }) : s("circle", { class: "m0", cx: kx + 22, cy: ky - 6, r: 7 }),
           s("text", { class: "val", x: kx + 56, y: ky }, `${EXP[i].label}: ${r.dropped} dropped`));
-        desc.push(`${EXP[i].label}: ${r.accepted} accepted, ${r.dropped} dropped, waiting ${r.series.filter((p, j) => !j || p[1] !== r.series[j - 1][1]).map(p => `${p[1]} at ${hours(p[0])}`).join(", ")}, drained after ${hours(r.drain)}`);
+        desc.push(`${EXP[i].label}: ${r.accepted} accepted, ${r.dropped} dropped, waiting ${r.series.filter((p, j) => !j || p[1] !== r.series[j - 1][1]).map(p => `${p[1]} at ${hours(p[0])}`).join(", ")}${r.done ? `, drained after ${hours(r.drain)}` : ""}`);
       });
       if (!desc.length) nodes.push(s("text", { class: "mu", x: (L + W - R) / 2, y: y(4.5), "text-anchor": "middle" }, "Run a burst to plot the queue"));
       chart.setAttribute("aria-label", `Line chart of runs waiting in factory queues over game time. Dotted line: queue limit of 3 per factory. ${desc.join(". ") || "No data yet."}`);
@@ -115,7 +222,6 @@ window.CracktroDeck.slide({
     const say = h("p", { class: "s-ec-say", "aria-live": "polite" }, "Loading the town…");
     let gen = 0, busy = false, fresh = false;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
-    const still = () => window.CracktroDeck.reducedMotion?.() || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     async function ready(g) {
       if (!fresh) t.reset();
@@ -133,35 +239,65 @@ window.CracktroDeck.slide({
       busy = true;
       const g = ++gen, exp = EXP[i];
       ctl.forEach(b => { b.disabled = true; });
+      let off;
       try {
         say.textContent = "Reloading the town from its starting configuration…";
-        const { v, w } = await ready(g);
-        if (g !== gen) return;
-        let finished = 0;
-        const off = v.world.on("workflow:completed", d => { if (FACTORIES.includes(d.id)) finished++; });
-        let accepted = 0;
-        ISSUES.slice(0, BURST).forEach((issue, n) => { if (v.world.dispatch(exp.factories[n % exp.factories.length], issue.id)) accepted++; });
+        const run = await ready(g);
+        if (g !== gen || !run) return;
+        const { v, w } = run;
+        const dispatches = ISSUES.map((issue, n) => {
+          const factory = exp.factories[n % exp.factories.length];
+          return { id: issue.id, factory, accepted: v.world.dispatch(factory, issue.id) };
+        });
+        const accepted = dispatches.filter(d => d.accepted).length, dropped = BURST - accepted;
+        const completed = new Set();
+        off = v.world.on("workflow:completed", d => {
+          if (exp.factories.includes(d.id)) completed.add(d.target);
+        });
         v.select(exp.factories[0]);
-        const waiting = () => exp.factories.reduce((n, id) => n + v.world.workflowStatus(id).queued, 0);
-        const busyNow = () => exp.factories.some(id => { const st = v.world.workflowStatus(id); return st.running || st.queued; });
-        const series = [[0, waiting()]];
+        const series = [];
         let tt = 0;
-        say.textContent = `${exp.label}: ${accepted} of ${BURST} runs accepted, ${BURST - accepted} refused. Stepping the clock…`;
-        for (let n = 0; n < 400 && g === gen && busyNow(); n++) {
+        function sample() {
+          const statuses = new Map(exp.factories.map(id => [id, v.world.workflowStatus(id)]));
+          const waiting = [...statuses.values()].reduce((n, state) => n + state.queued, 0);
+          series.push([tt, waiting]);
+          const states = new Map(dispatches.map(d => {
+            const s = statuses.get(d.factory);
+            return [d.id, !d.accepted ? "refused" : completed.has(d.id) ? "finished"
+              : s.running && s.target === d.id ? "running" : "queued"];
+          }));
+          const done = !waiting && ![...statuses.values()].some(s => s.running);
+          results[i] = { accepted, dropped, finished: completed.size, drain: tt, done, series, states };
+          return done;
+        }
+        let done = sample();
+        say.textContent = `${exp.label}: ${accepted} of ${BURST} runs accepted, ${dropped} refused. Stepping the clock…`;
+        if (!reduceMotion()) { render(); await sleep(120); }
+        for (let n = 0; n < 400 && g === gen && !done; n++) {
           w.RepoTown.advanceTime("town", { game: 0.25 });
           tt += 0.25;
-          series.push([tt, waiting()]);
-          results[i] = { accepted, dropped: BURST - accepted, peak: Math.max(...series.map(p => p[1])), finished, drain: tt, series };
-          if (!still() && n % 2 === 1) { render(); await sleep(30); }
+          done = sample();
+          if (!reduceMotion() && !done && n % 2 === 0) { render(); await sleep(45); }
         }
-        off();
         if (g !== gen) return;
-        results[i] = { accepted, dropped: BURST - accepted, peak: Math.max(...series.map(p => p[1])), finished, drain: tt, series };
+        if (!done) throw new Error("The queue did not drain within 100 game seconds");
         render();
-        say.textContent = i
-          ? `3 factories: all ${accepted} runs accepted and finished in ${hours(tt)} of game time.`
-          : `1 factory: only ${accepted} runs fit its queue of ${MAX_QUEUE}; ${BURST - accepted} were dropped, not delayed.`;
-      } finally { busy = false; ctl.forEach(b => { b.disabled = false; }); }
+        say.textContent = dropped
+          ? `${exp.label}: ${completed.size} finished in ${hours(tt)}; ${dropped} were refused, not delayed.`
+          : `${exp.label}: all ${completed.size} accepted and finished in ${hours(tt)}.`;
+      } catch (error) {
+        if (g === gen) {
+          say.textContent = "The experiment could not finish. Try the burst again.";
+          console.error("Factory burst experiment failed", error);
+        }
+      } finally {
+        off?.();
+        if (g === gen) {
+          busy = false;
+          ctl.forEach(b => { b.disabled = false; });
+          tick(0);
+        }
+      }
     }
 
     const ctl = [
@@ -175,10 +311,13 @@ window.CracktroDeck.slide({
 
     function start() {
       const g = ++gen;
+      releaseShader();
+      held = false;
       busy = false; fresh = true;
       results = [null, null];
       ctl.forEach(b => { b.disabled = false; });
       render();
+      startShader();
       say.textContent = "Loading the town…";
       t.run((v, w) => {
         if (g !== gen) return;
@@ -191,10 +330,9 @@ window.CracktroDeck.slide({
       group: "economy",
       kicker: "Metrics, currencies and the economy",
       title: "One factory drops a burst; three factories absorb it",
-      lede: "A factory runs one job at a time and queues 3; extra triggers are dropped.",
+      lede: "Send nine manual triggers before the first run starts. Only three fit in each factory’s queue.",
       layout: "narrow",
       side: [
-        tags("implemented", "simulated", "gap"),
         h("div", { class: "s-ec-ctl", role: "group", "aria-label": "Congestion experiments" }, ...ctl),
         table,
         say,
@@ -203,9 +341,11 @@ window.CracktroDeck.slide({
           "queue size and concurrency are fixed; an event burst fires every listening factory, so extra factories cannot share it."),
       ],
       towns: [t],
+      stage: h("div", { class: "rt-stage s-ec-stage" }, board, t.el),
       enter: start,
-      leave: () => { gen++; },
-      notes: "A synthetic town, demo/queue-yard, with nine open issues and three identical Issue triage factories that run on manual dispatch with one tool. The first button reloads the town and dispatches nine runs at once to factory A only: RepoTown lets a factory run one job and hold at most three pending runs, so three are accepted and six are refused, the same as a dropped trigger. The second button reloads the same town and sends the same nine runs round-robin to A, B and C: each queue takes three, nothing is dropped, and the three factories drain the burst in about the same game time it took one factory to drain three. The slide steps the paused clock a quarter game second at a time and plots how many runs wait in the queues; each run lasts 2 plus 1.2 game seconds per tool, and 20 game seconds are one day. All outcomes are simulated. The queue limit and one-run concurrency are fixed, and event triggers fire every factory that listens, so adding factories only shares manual dispatches or work-queue crates, not an event burst.",
+      leave: () => { gen++; releaseShader(); },
+      extra: { tick, still() { held = true; tick(0); } },
+      notes: "What: Send nine manual dispatches to factory A, then repeat with the same nine split round-robin across A, B and C in the same simulated town.\nWhy: Admission happens before any run starts. Each queue holds three, so the first burst admits three and refuses six, while the split admits all nine and drains in the same game time.\nWhen: Point to the nine tiles before reading the time chart. The queue and concurrency are fixed; an event burst fires every listener instead of sharing the work.",
     });
     out.el.classList.add("s-eco-congestion");
     return out;

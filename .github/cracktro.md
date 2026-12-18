@@ -80,7 +80,9 @@ Open the printed `/cracktro/` URL. The game build must exist so `public/engine/`
 
 Use `loadShaderLayer` from `public/cracktro/shaders.js` for an optional visual
 layer, not for simulation or accessible content. Import it from the slide on
-entry and load a deck-local GLSL ES 1.00 fragment file. The positioned host
+entry with a static path (`await import("../shaders.js")` from `deck/<id>.js`)
+and load a deck-local GLSL ES 1.00 fragment file from `public/cracktro/shaders/`,
+such as `public/cracktro/deck/eco-congestion.js`. The positioned host
 keeps its own size and fallback content. Pass an entry `AbortSignal` into the
 loader, abort it on exit, and dispose the returned layer on exit. A browser
 without WebGL gets `null`; keep the HTML/SVG fallback visible in that case.
