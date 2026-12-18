@@ -20,7 +20,7 @@ engine change is a reason to investigate, not to refresh old files.
 
 ## Record another experiment
 
-Use Node.js 24+ with committed engine and study code. Put a recipe like
+Use Node.js 26.15.1+ with committed engine and study code. Put a recipe like
 this outside the checkout and run `node scripts/experiments.mjs record
 /absolute/path/to/recipe.json`. Choose a new ID even for a replication.
 Use a larger seed set than this two-seed example for an actual comparison.

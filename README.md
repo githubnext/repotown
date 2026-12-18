@@ -57,7 +57,7 @@ or **0** to fit the whole town on screen.
 For offline research, see the [empirical calibration benchmark](spec/empirical/README.md).
 It compares study recipes against held-out repository windows without changing gameplay.
 
-From a source checkout with Node.js 24+ and authenticated `gh`, run:
+From a source checkout with Node.js 26.15.1+ and authenticated `gh`, run:
 
 ```sh
 npm run scan -- --days 14 --seed 42 -o town.json owner/repo-a owner/repo-b
@@ -83,7 +83,7 @@ becomes the public menu label. Use a synthetic name, for example
 
 ## Replay GitHub activity
 
-For a dated reconstruction instead of pooled estimates, use Node.js 24+
+For a dated reconstruction instead of pooled estimates, use Node.js 26.15.1+
 and authenticated `gh` in a source checkout:
 
 ```sh
@@ -124,7 +124,7 @@ To host a multiplayer town or change the game, see the [contributor guide](CONTR
 ## Play in the GitHub Copilot app
 
 The RepoTown plugin opens a **live, writable town** for the session's GitHub
-repository beside your chat. You need Node.js 24+ and a signed-in GitHub CLI
+repository beside your chat. You need Node.js 26.15.1+ and a signed-in GitHub CLI
 (`gh`), but don't need to run `npm install` or start a server.
 
 1. **In a RepoTown checkout**, open the repository in the app and trust it to

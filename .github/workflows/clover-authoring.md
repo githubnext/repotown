@@ -20,7 +20,7 @@ network:
 steps:
   - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
     with:
-      node-version: 24
+      node-version: 26
   - run: npm ci && node scripts/build.mjs
   - name: Exercise Clover in Chrome
     env:

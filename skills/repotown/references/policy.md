@@ -1,6 +1,6 @@
 # Validate a neural decision policy
 
-Use a **source checkout**, Node.js 24+ and synthetic playbook towns. The
+Use a **source checkout**, Node.js 26.15.1+ and synthetic playbook towns. The
 experiment runner uses native JavaScript, typed arrays, Node built-ins and
 the existing engine. It does not train in the viewer or connect to GitHub.
 The numerical gate needs a working WebGPU adapter, either native or in

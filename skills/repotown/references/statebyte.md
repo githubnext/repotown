@@ -3,7 +3,7 @@
 Use a finite state machine for one [transition contract](playbooks.md#formalize-a-change):
 which events can happen, what they change and what must never happen.
 The [checker](../scripts/statebyte.mjs) explores the **model**, not the engine.
-It needs Node.js 24+, no installation, game server or network.
+It needs Node.js 26.15.1+, no installation, game server or network.
 
 ## Authoring checklist
 

@@ -261,7 +261,7 @@ and confirm the reminder stays outside the message.
 
 ## Modify the engine
 
-Use Node.js 24+. If you are not already in a RepoTown source checkout,
+Use Node.js 26.15.1+. If you are not already in a RepoTown source checkout,
 clone it into a separate directory; do not overlay the project that
 installed the skill. To contribute without write access, use a
 [fork](https://github.com/githubnext/repotown/fork) as your writable remote.

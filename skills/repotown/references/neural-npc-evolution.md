@@ -63,7 +63,7 @@ then the frozen winner; confirmation and deployment remain separate decisions.
 
 1. **Choose a behavior and comparison.** Start with a concrete NPC decision
    and a town outcome, not just prediction accuracy. Check prior paired studies
-   with `node scripts/experiments.mjs list`. Use Node.js 24+ and the same
+   with `node scripts/experiments.mjs list`. Use Node.js 26.15.1+ and the same
    trusted local registry throughout; the default is `.policy/`.
 
 2. **Register and inspect an exploratory pilot.** From the checkout root:

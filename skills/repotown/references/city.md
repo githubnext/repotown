@@ -396,7 +396,7 @@ Neither mode draws a merge, supplies human approval or reduces protection.
 
 Unlike `scan` (a synthetic recipe) or a [playlist](#history-playlists)
 (a single viewer), replay runs one authoritative, read-only City server per
-repository. From a Node.js 24+ checkout with authenticated `gh`:
+repository. From a Node.js 26.15.1+ checkout with authenticated `gh`:
 
 ```sh
 npm run build
@@ -3734,7 +3734,7 @@ failures. The observer never needs to read form values or click controls.
 
 #### Synthetic player matrix
 
-In a source checkout with Node 24+ and Chrome (`CHROME_PATH` if needed):
+In a source checkout with Node 26.15.1+ and Chrome (`CHROME_PATH` if needed):
 
 ```sh
 node scripts/build.mjs

@@ -9,9 +9,9 @@ causal validity. See the [ODD model and TRACE checks](odd.md) and
 
 ## Reproduce offline
 
-Run from the checkout on Node 24+ (recorded with 26.13.1). No browser,
-GitHub access or gameplay changes are involved. The small synthetic tests
-do not fetch data or repeat the search.
+Run from the checkout on Node 26.15.1+. Historical results were recorded
+with Node 26.13.1. No browser, GitHub access or gameplay changes are involved.
+The small synthetic tests do not fetch data or repeat the search.
 
 ```sh
 node --test test/empirical*.test.mjs test/replay.test.mjs

@@ -112,7 +112,7 @@ exhausted payroll, permanent red CI or an unfair custom policy.
 
 The [record](experiments/2026-12-16-flow-policies.json) contains every
 setting override, ordered seed, measurement, source commit and Node version.
-From the checkout root on Node 24+:
+From the checkout root on Node 26.15.1+:
 
 ```sh
 node scripts/experiments.mjs show 2026-12-16-flow-policies
