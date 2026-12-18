@@ -3482,12 +3482,12 @@ agentic workflow, GitHub Actions, check run, safe outputs, add-comment, workflow
     ["4.5","Succeeded; courier leaves with add-comment","Success","0","None"],
     ["6.1","Succeeded","Success","1 (event only; no text simulated)","None"]
   ]},
-  {"type":"text","text":"The engine records the comment as an event on the pull request; it carries no text or verdict and does not approve, request changes or change the check. On GitHub, an agentic workflow's safe-outputs job posts the comment after the agent job finishes; the courier models that handoff."},
+  {"type":"text","text":"The engine records the comment as an event on the pull request; it carries no text or verdict and does not approve, request changes or change the check. On GitHub, an agentic workflow's safe-outputs job posts the comment after the agent job finishes; the courier models that handoff. Its only way to write to this PR is add-comment. At 4.5 the run also sends a separate repo-memory courier toward the memory/shortcuts branch; it is still on its way at 6.1, and its note never touches PR #18."},
   {"type":"table","caption":"Optional configuration · the two simulated factories","columns":["Setting","Shortcut checks: GitHub Actions","Keyboard review: agentic workflow"],"rows":[
     ["Trigger","pull_request, workflow_dispatch","pull_request (dispatched by hand here)"],
     ["Runner or engine","Ubuntu","Copilot"],
     ["Tools","Node.js and npm","GitHub and repo memory"],
-    ["Output","Pass or fail","add-comment only"],
+    ["Output","Pass or fail","add-comment only on the PR; repo-memory notes on its own branch"],
     ["Permissions","Read contents, 10-minute timeout","Read pull requests and contents, 5-minute timeout"],
     ["Dependencies","Test needs Lint to pass","Repo memory uses the memory/shortcuts branch"]
   ]}

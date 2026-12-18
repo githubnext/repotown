@@ -237,7 +237,7 @@ window.CracktroDeck.slide({
           detail: "Shortcut checks is green from the start. Keyboard review sits idle: Copilot, a shortcut-conflict prompt, one allowed output." });
       } else if (target === 1) {
         board({ progress, ...base, title: "Run: Keyboard review is working",
-          detail: `Dispatched by hand at ${fmt(trip.running)} game s. Its tools read the PR; its only way to write is ${OUTPUT}.` });
+          detail: `Dispatched by hand at ${fmt(trip.running)} game s. Its tools read the PR; its only way to write to this PR is ${OUTPUT}.` });
       } else if (target === 2) {
         board({ progress, ...base, waiting: true, title: "Run succeeded; nothing on #18 yet",
           detail: `At ${fmt(trip.output)} s the run is green. Its comment is a parcel on a courier, still on the street.` });
