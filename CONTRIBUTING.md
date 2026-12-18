@@ -30,9 +30,13 @@ GitHub account to run the simulation.
   serves the prebuilt game without modifying its installation. Ask Copilot
   to open the **RepoTown** canvas. It starts its own loopback server and mounts
   the `repotown` MCP tools for the game in that canvas. The game fills the
-  canvas; use the app's expand control for an app-wide view. Clover uses the
-  app's Copilot connection to answer questions about the simulated town without
-  starting another Copilot process or reading real GitHub data.
+  canvas; use the app's expand control for an app-wide view. A GitHub checkout
+  opens in [live write mode](skills/repotown/references/city.md#for-real-mode)
+  using the session's working directory, not the plugin's installation. A
+  [first-open worker](skills/repotown/references/policy.md#first-open-in-the-copilot-canvas)
+  fits NPCs locally and saves the results under `.repotown/playbooks/`.
+  Clover answers questions about the town through the app's Copilot connection
+  without starting another Copilot process or running GitHub commands itself.
   The canvas launches with query arguments and no fragment. It exchanges
   `canvas-launch` once on loopback for private keys, then tracks each view's
   launch in tab storage so reloads leave the URL Copilot is tracking unchanged.
@@ -156,8 +160,9 @@ cannot be combined with rooms. The separate `--room --city-tasks` mode
 allows the presenter to start billable cloud tasks. Keep token URLs private.
 
 For a hosted simulation behind HTTPS, `--hosted --hosted-url https://town.example`
-requires GitHub App OAuth and an explicit numeric user ID allowlist. It never
-exposes local live/room capabilities. See
+requires GitHub App OAuth and an explicit numeric user ID allowlist. Use
+`--hosted-auth device` for device codes instead of the default web flow.
+Optional OTLP/gRPC export is hosted-only. Neither flow exposes local live/room capabilities. See
 [hosted setup](skills/repotown/references/city.md#hosted-github-app-sign-in)
 and the [authentication specification](skills/repotown/references/hosted-auth-spec.md).
 
@@ -248,6 +253,8 @@ checks private GitHub and Copilot access, key rotation and anonymous phone
 lookups. For local play, [CityPlaybooks](spec/CityPlaybooks.tla) checks
 episode claims and developer ownership; [CityReview](spec/CityReview.tla)
 checks review reservations, head changes and off-duty supervision.
+[CityRepair](spec/CityRepair.md) checks flow-gated work, revisions, escaped
+debt and conditional progress under fair scheduling.
 [CityAdoption](spec/CityAdoption.tla) checks simulated safe-output accounting,
 decision evidence and the PR merge gate across delivery and restore.
 [CityAdvisory](spec/CityAdvisory.tla) checks the security advisory states, GitHub's
@@ -277,7 +284,7 @@ To reproduce locally, use Java 17+ and set `TLA_JAR` to the absolute path of
 (
   set -e
   cd spec
-  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
+  for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityReview CityFlow CityRepair CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
     java -Xmx2g -cp "$TLA_JAR" tlc2.TLC -workers 1 -cleanup "$model"
   done
 )

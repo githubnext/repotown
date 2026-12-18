@@ -21,6 +21,11 @@ request and approve it. Professor Tusk merges it. Open Town Hall to play `main`
 before adding a GitHub Pages workflow. Later levels add falling drops,
 paddle controls and scoring. This browser remembers completed levels.
 
+Open the [PromptByte crafting table](skills/repotown/references/townbyte-spec.md#promptbyte-crafting-table)
+below the Simulator. Place **When** and **Do** blocks in the grid, then
+take the result to add a rule to the game loop. Play your local draft and
+download `main.tb` without changing the PR.
+
 Drag to explore, scroll to zoom, and select a building to see what's happening
 inside. Choose **Creative mode** for the full town with all tools and no
 level goals. Pick an empty lot to build. The starting town is a simulation.
@@ -61,6 +66,12 @@ openings and samples PR sizes and response times. The dated recipe contains
 aggregate statistics and synthetic settings, not source names or content.
 Review the aggregates before sharing the file or town URL.
 See [sampling and role estimates](skills/repotown/references/city.md#scan-a-town-recipe).
+
+To simulate a repository's actual open backlog instead, run
+`node scripts/import-town.mjs OWNER/REPO -o town.json`.
+See [GitHub backlog import](skills/repotown/references/city.md#import-a-github-backlog-for-simulation)
+for local work classification and optional Copilot enrichment. `--decisions`
+falls back to GPT-6 Luna chat at Copilot chat rates when Decisions is disabled.
 
 To offer a recipe under **Random town → Built-in recipes**, save it in
 [`recipes/`](recipes/) and run `npm run build`. The filename without `.json`
@@ -109,8 +120,9 @@ To host a multiplayer town or change the game, see the [contributor guide](CONTR
 
 ## Play in the GitHub Copilot app
 
-The RepoTown plugin opens the game in a canvas beside your chat. You need
-Node.js 24+ but don't need to run `npm install` or start a server.
+The RepoTown plugin opens a **live, writable town** for the session's GitHub
+repository beside your chat. You need Node.js 24+ and a signed-in GitHub CLI
+(`gh`), but don't need to run `npm install` or start a server.
 
 1. **In a RepoTown checkout**, open the repository in the app and trust it to
    enable the local plugin automatically. **In any other project**, open
@@ -121,8 +133,17 @@ Node.js 24+ but don't need to run `npm install` or start a server.
 
    > Open the RepoTown canvas.
 
+The town follows the checkout's `origin`. Before the first change in the tab,
+RepoTown asks you to confirm that **actions affect GitHub** using your `gh`
+account. Outside a GitHub checkout, the canvas opens a simulation instead.
+
+On first open, RepoTown scans 14 days of activity and [fits NPCs and playbooks](skills/repotown/references/policy.md#first-open-in-the-copilot-canvas)
+in the background. It saves the results in `.repotown/playbooks/` at the
+checkout root. Existing playbooks are preserved. Fitting doesn't change
+GitHub or put NPCs to work in the live repository.
+
 Once the town appears, try asking Copilot: **Which pull requests are blocked
-in this town?** Copilot can inspect the running simulation through the
+in this town?** Copilot can inspect the running town through the
 plugin's `repotown` MCP tools. Clover also answers questions in the game
 using your app's Copilot connection. The plugin includes the
 [RepoTown skill](skills/repotown/SKILL.md) for designing levels.

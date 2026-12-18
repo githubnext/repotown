@@ -897,6 +897,137 @@ filesystem crash recovery, statistical validity or improved behavior.
 Gate results are inputs to the state models. Check their computation separately
 in the [policy tests](../test/policy.test.mjs) and registered experiments.
 
+## Joint history calibration
+
+The offline [`fit` command](../scripts/policy/fit.mjs) answers a
+different question from a deployment study: **which set of playbooks, acting
+together, most closely reproduces several observed response curves?**
+See the [command and input contract](../skills/repotown/references/policy.md#fit-a-playbook-to-repository-history).
+It neither estimates the benefit of faster work nor runs the V0–V20 gates.
+
+The separate [repository fitter](repository-fit.md) extends this approach
+to contributor personas, LLM-proposed playbooks and whole-town trajectories.
+It is not part of the current `fit` command.
+
+### Why fit rules together?
+
+Delegating an issue can remove it from the coding queue. Two rules that
+match history in isolation may therefore miss both targets when combined.
+Timing and priority also interact: the best timing under a neural policy
+need not be the best under utility. `fit` searches all rules together and
+optimizes the standalone and neural configurations independently.
+
+The [response curves](../scripts/policy/history.mjs) include nonresponses
+and exclude incomplete follow-up at the time split. The network learns
+from **synthetic utility decisions**: repository
+events do not reveal rejected offers. The network is not a fitted model of
+individual developers' choices.
+
+The separate [campaign optimizer](../scripts/policy/campaign.mjs) tunes
+continuous hyperparameters against goal attainment, not these discrete
+response-curve targets.
+
+### Alternatives and choice
+
+| Published approach | Relevance to this fit |
+| --- | --- |
+| [Hansen (1982), generalized method of moments](https://www.jstor.org/stable/1912775) and [McFadden (1989), simulated moments](https://doi.org/10.2307/1913621) | A fraction responding before a deadline is a moment of an indicator. Compare observed and simulated moments without writing a likelihood for every path. Efficient quadratic weighting needs a credible covariance estimate; nested deadlines can be nearly redundant and histories small. We use absolute discrepancies, not an efficient GMM estimator or its asymptotic inference. |
+| [Yapo, Gupta & Sorooshian (1998), multi-objective model calibration](https://doi.org/10.1016/S0022-1694(97)00107-8) and [Deb et al. (2002), NSGA-II](https://doi.org/10.1109/4235.996017) | Retain trade-offs rather than assuming one optimum serves every purpose. Population search can approximate a frontier on large spaces, but it needs a budget and still leaves the choice of one export unresolved. We compute nondominance directly over evaluated tuples, not an evolutionary approximation on small grids. |
+| [Ogryczak (1997), lexicographic minimax](https://doi.org/10.1016/S0377-2217(96)00154-3) | A weighted sum allows one badly matched rule to be offset by several easy ones. Minimax alone can tie a dominated setting. Comparing successive worst errors resolves that problem without inventing exchange rates. Equal protection of rules is a design preference, not a statistical theorem. |
+| [Kleywegt, Shapiro & Homem-de-Mello (2002), sample average approximation](https://doi.org/10.1137/S1052623499363220) and [Bergstra & Bengio (2012), random search](https://jmlr.org/papers/v13/bergstra12a.html) | Approximate the expected response rates on a fixed development sample. Enumerate small discrete products; otherwise sample whole configurations under a fixed budget. Random search avoids a product-sized allocation but gives no optimality certificate. |
+
+### What the optimum means
+
+For each rule and horizon, first **average the simulated rates across
+towns**, then take the absolute difference from the empirical rate.
+Average those differences within each rule. This fits a population curve,
+not the average distance of individual towns to that curve. All rule errors
+are fractions between zero and one; adding deadlines does not give a rule
+more votes. Deadlines are not independent observations. A noisy, rare rule
+can drive the result: inspect the counts, censoring and per-rule discrepancies.
+
+For each joint configuration sort the rule errors largest first and minimize
+that vector lexicographically. For example, errors of 0.30 and 0.40 beat
+0.60 and 0.00 despite a larger sum. Any strict Pareto improvement reduces
+at least one sorted component without increasing another, so a winner cannot
+be dominated among the evaluated configurations. Exact ties preserve trial
+order. This does not establish uniqueness, identification or a global optimum
+over neural weights, unseen settings or the underlying population.
+
+All searches use the same development towns. The shared neural grid holds the
+utility-trained weights and original priorities fixed; the portable grid
+searches timings again under utility. Neither chooses its settings using the
+other's holdout. In each panel all books share the same residents, eligible
+offers, clock and payroll. The engine, not the optimizer, applies repository
+rules. Invalid simulations abort the fit.
+
+The optional per-NPC comparison trains a separate bounded residual for
+each stable roster slot, pooling its decisions across training seeds and
+opportunity panels. The choice set contains the highest-utility offer of
+each eligible playbook, not one vote per target. Apply the same adjustment
+to all offers in that book so its internal ranking remains unchanged.
+Slots without a choice between books retain utility in the local-only arm.
+
+The hybrid arm trains one town selector on the union of these same
+playbook-choice records. This differs from the offer-level shared policy.
+Following the model interpolation idea of [Mansour et al. (2020)](https://arxiv.org/abs/2002.10619),
+average the town and local bounded adjustments before quantization and
+add utility just once. The 50/50 split is fixed before fitting, not a
+learned or provably optimal weight. With no local examples use only the
+town selector; with no competing book use utility. This is imitation of
+synthetic choices, not an estimate of a person's preferences. Freeze
+the networks before sampling the same priority and timing proposals as
+standalone. Compare the resulting systems on matched towns: a difference
+between independently chosen winners need not isolate the selector's
+effect if they selected different settings.
+
+The ensemble adds the shared offer-level model, including its action
+preferences selected on development towns. Freeze that model before
+searching the ensemble's priority and timing grid. For each offer, average
+its own shared adjustment with the town and resident adjustments for its
+playbook. Give each active model equal weight, quantize once and add utility
+once. Omit a missing resident model and omit both book selectors when
+there is only one book. Only the shared component can reorder targets
+within a book. This two-stage search is conditional on the shared winner;
+it is not a joint optimum over preferences, priorities and timings.
+
+For a fixed development panel, a previously dominated tuple cannot become
+nondominated merely by adding more tuples: its dominator, or a better one,
+is still available. Thus each search can carry just its own prior frontier
+into the next sample. Rebuild those settings on the original feasible grid,
+rescore on matched towns, deduplicate and rerank before opening the holdout.
+This argument assumes unchanged simulation and scoring semantics; start a
+fresh archive after changing them. If a rerun changes the shared preferences,
+the ensemble rescores its retained settings but previously discarded settings
+may no longer be dominated. The proposal seed can change independently
+of training and evaluation seeds. The resulting frontier summarizes evaluated
+settings, not statistically distinguishable population optima.
+
+### Sampling and uncertainty
+
+Use [common random numbers (Glasserman & Yao, 1992)](https://doi.org/10.1287/mnsc.38.6.884):
+match town seeds across arms, keeping training, selection and evaluation
+streams distinct. Pairing helps when the outcomes covary positively; it need
+not reduce variance. Freeze all winners before evaluation against later
+history, following the distinction between selection and testing in
+[Varma & Simon (2006)](https://doi.org/10.1186/1471-2105-7-91).
+Each held-out rate change uses the sample standard deviation of within-seed
+differences divided by the square root of the number of seeds. The unit is
+the town, not the number of issues or NPC decisions.
+
+Conditional on fixed history and frozen candidates, assume independent
+town draws across seeds within each panel. For `M` reported arm/rule/horizon
+rates and `n` held-out seeds per panel, [Hoeffding's bounded-mean inequality
+(1963)](https://www.jstor.org/stable/2282952) and a union bound give a
+simultaneous 95% radius `min(1, sqrt(log(2 M / 0.05) / (2 n)))`. No independence
+between arms or deadlines is needed. A perturbation of every rate by at most
+this radius changes each mean absolute error and each sorted error by at
+most the same radius. Clip bounds to [0, 1]; a difference of two such errors
+can move by twice the radius. This conservative bound can be uninformative
+for small panels. It does not cover adaptive reuse of the holdout, historical
+sampling error, time drift, missing events or a mismatch between real and
+synthetic workloads. A repeated run with the same seeds is not replication.
+
 ## Research background
 
 These sources motivate the design, not the choice of game-specific thresholds.

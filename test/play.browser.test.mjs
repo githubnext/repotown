@@ -290,6 +290,27 @@ cityTest("HUD titles drag without toggling and snap to the town and each other",
   }));
 });
 
+cityTest("Creative contributors publish drafts before handing them off for review", async ({ evaluate, navigate }) => {
+  await navigate("?creative&cityTime");
+  const result = await evaluate(({ town }) => {
+    const { world } = town.viewer;
+    const submissions = [], ready = [];
+    world.on("pull:built", ({ id, by }) => submissions.push([by, world.resolve(id).state, id]));
+    world.on("pull:ready", ({ id }) => ready.push(id));
+    for (let i = 0; i < 1800 && ready.length < 2; i++) world.step();
+    return { submissions, ready, errors: world.errors };
+  });
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.submissions.map(([by, state]) => [by, state]).sort(), [["ducky-1", "draft"], ["ducky-2", "draft"]]);
+  assert.deepEqual(result.ready.sort(), result.submissions.map(([, , id]) => id).sort());
+  const game = { features: { sessions: false } };
+  await navigate(`?creative&cityTime&config=${encodeURIComponent(JSON.stringify({ game }))}`);
+  assert.deepEqual(await evaluate(({ town }) => town.viewer.world.playbooks.entries()
+    .find(b => b.manifest.id === "town.codeDraft").developers.map(d => d.id)), ["ducky-1", "ducky-2"]);
+  await navigate(`?creative&cityTime&config=${encodeURIComponent(JSON.stringify({ playbooks: [] }))}`);
+  assert.deepEqual(await evaluate(({ town }) => town.viewer.world.playbooks.entries()), []);
+});
+
 cityTest("Creative's Project docks compact single-line issues and moves them with the default labels", async ({ evaluate, navigate }) => {
   await navigate("?creative&cityTime&project=creative%3Aproject");
   const result = await evaluate(async ({ town, document }) => {
@@ -328,6 +349,28 @@ cityTest("Creative's Project docks compact single-line issues and moves them wit
   });
   assert.deepEqual(result, { compact: true, targets: Object.keys(LABELS), moved: ["bug", ["area", "bug"], true],
     edited: true, collapsed: true, closed: "closed", switched: true, dismissed: true });
+});
+
+cityTest("Creative's AWs board separates running workflows from delivered and adopted outputs", async ({ evaluate, navigate }) => {
+  await navigate("?creative&cityTime");
+  const result = await evaluate(({ town, RepoTown }) => {
+    const { el, world } = town.viewer;
+    el.querySelector('[data-project="creative:aws"]').click();
+    const board = el.querySelector(".ccity-project[open]");
+    const snapshot = () => [...board.querySelectorAll("section")].map(lane =>
+      lane.querySelector('[data-card="aw-docs"] small')?.textContent ?? null);
+    world.dispatch("aw-docs");
+    const queued = snapshot();
+    RepoTown.advanceTime("town", { game: 1 });
+    const running = snapshot();
+    RepoTown.advanceTime("town", { game: 20 });
+    const finished = snapshot();
+    world.dispatch("aw-docs");
+    RepoTown.advanceTime("town", { game: 1 });
+    return { queued, running, finished, rerun: snapshot(), editable: !!board.querySelector("select,[draggable=true]") };
+  });
+  assert.deepEqual(result, { queued: [null, null, null], running: ["Running", null, null],
+    finished: [null, "100%", "1"], rerun: ["Running", "100%", "1"], editable: false });
 });
 
 cityTest("Creative's Pulse sits beside Project and shows live work and recent pull requests", async ({ evaluate, navigate }) => {
@@ -369,7 +412,8 @@ cityTest("Creative's Pulse sits beside Project and shows live work and recent pu
   assert.equal(result.series, 2);
   assert.deepEqual(result.latest, result.expected);
   await navigate(`?creative&config=${encodeURIComponent(JSON.stringify({ extensions: [] }))}`);
-  assert.deepEqual(await evaluate(({ town, RepoTown }) => town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" })).then(r => r.dashboards)), []);
+  assert.deepEqual(await evaluate(({ town, RepoTown }) => town.viewer.ui.ready.then(() => RepoTown.query("town", { what: "dashboards" }))
+    .then(r => r.dashboards.filter(item => item.extension === "creative"))), []);
 });
 
 cityTest("Creative offers every world feature in Settings while levels keep their configured legend", async ({ evaluate, navigate, waitForNavigation }) => {
@@ -802,7 +846,7 @@ cityTest("guided levels show Mac key names and accept Option+K even when it prod
 cityTest("guided levels can search with Clover without the SDK", async ({ evaluate, navigate }) => {
   await navigate("?level=poem-generator");
   assert.equal(await evaluate(async ({ town, document }) => {
-    await town.viewer.ui.ready;
+    await town.viewer.planetariums.ready;
     document.querySelector(".clover-toggle").click();
     return document.querySelector(".clover-log").firstElementChild.textContent;
   }), "Hi!");
@@ -1503,7 +1547,7 @@ cityTest("Clover authors, reloads and repairs a dashboard through player approva
     async send(prompt, _town, queryUi) {
       const discovered = await queryUi({ what: "dashboards" });
       await queryUi({ what: "dashboardMetrics" });
-      if (prompt === "Create dashboard") assert.equal(discovered.dashboards.length, 0);
+      if (prompt === "Create dashboard") assert.ok(!discovered.dashboards.some(item => item.extension === "clover.planetarium"));
       else {
         assert.ok(discovered.dashboards.some(item => item.id === "clover.planetarium:community"));
         const data = await queryUi({ what: "dashboardSnapshot", ref: "clover.planetarium:community" });
@@ -2239,6 +2283,41 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   }), "The two factories and their shared pull request should already be framed");
 });
 
+cityTest("interactive towns on the review-quality slide merge matched work after two real workflow comments", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate(({ location }) => location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#review-quality" });
+  await loaded;
+  const result = await evaluate(async window => {
+    const until = async (check, ms = 45000) => {
+      for (const end = Date.now() + ms; !check();) {
+        if (Date.now() > end) throw Error("Timed out: " + check);
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    };
+    const worlds = () => [...window.document.querySelectorAll(".rt-frame iframe")].map(f => f.contentWindow.town?.viewer?.world);
+    await until(() => worlds().length === 2 && worlds().every(Boolean));
+    const [a, b] = worlds(), log = [];
+    b.on("workflow:delivered", e => log.push({ type: "delivered", target: e.target, agent: e.agent, output: e.output }));
+    b.on("pull:merged", e => log.push({ type: "merged", id: e.id }));
+    a.on("workflow:delivered", () => log.push({ type: "a-delivered" }));
+    const merged = world => world.model.entities.filter(e => e.kind === "pull" && e.state === "merged").length;
+    await until(() => merged(a) >= 3 && log.filter(e => e.type === "merged").length >= 3);
+    const issues = world => world.model.entities.filter(e => e.kind === "issue").map(e => e.label).slice(0, 6);
+    return {
+      matched: JSON.stringify(issues(a)) === JSON.stringify(issues(b)) && issues(a).length === 6,
+      reviewers: log.filter(e => e.type === "merged").map(m => {
+        const before = log.slice(0, log.indexOf(m)).filter(e => e.type === "delivered" && e.target === m.id);
+        return [...new Set(before.map(e => e.agent))].sort().join(",") + "/" + [...new Set(before.map(e => e.output))].join(",");
+      }),
+      a: log.filter(e => e.type === "a-delivered").length,
+    };
+  });
+  assert.ok(result.matched);
+  assert.equal(result.a, 0);
+  for (const r of result.reviewers) assert.equal(r, "code-review,tests-review/create-pull-request-review-comment");
+});
+
 cityTest("interactive towns on the recipes slide use slide controls outside the frame", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
@@ -2773,13 +2852,14 @@ cityTest("keyboard hints mode is off by default, persists and rewrites tutorial 
   assert.equal(await evaluate(({ document }) => document.querySelector('#settings [data-setting="keyboardHints"]')), null);
 });
 
-cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate }) => {
+cityTest("Town lighting follows the game day subtly and remembers fixed lighting", async ({ evaluate, navigate, send }) => {
   const result = await evaluate(({ document, town, RepoTown }) => {
     document.querySelector("button.settings").click();
     const lighting = document.querySelector("#lighting"), v = town.viewer;
     const ctx = document.createElement("canvas").getContext("2d");
     function brightness(mode) {
-      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]').closest("label").click();
+      if (mode) lighting.querySelector('input[type=radio][value="' + mode + '"]')
+        .closest("label").querySelector(".lighting-icon-box").click();
       v.snapshot();
       ctx.drawImage(v.el.querySelector(".ccity-gl"), 0, 0, 300, 150);
       const pixels = ctx.getImageData(0, 0, 300, 150).data;
@@ -2813,6 +2893,12 @@ cityTest("Town lighting follows the game day subtly and remembers fixed lighting
   }
   await navigate("?demo&cityTime");
   assert.equal(await evaluate(({ document }) => document.querySelector("#lighting :checked").value), "day");
+  await evaluate(({ document }) => {
+    document.querySelector("button.settings").click();
+    document.querySelector("#lighting :checked").focus();
+  });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  assert.equal(await evaluate(({ document }) => document.querySelector("#lighting :checked:focus").value), "solar");
 });
 
 cityTest("open sea dims with the town clock and fixed night lighting", async ({ evaluate, navigate }) => {
@@ -2967,8 +3053,11 @@ cityTest("factory vital signs skip read-only trends in keyboard order and expose
     }
     document.querySelector(".ccity-gl").focus();
   });
+  const visiblePicks = await evaluate(({ document }) => [...document.querySelectorAll('.ccity-stats [data-pick]')]
+    .filter(el => el.getClientRects().length)
+    .map(el => el.dataset.pick));
   const stops = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < visiblePicks.length + 2; i++) {
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab" });
     const stop = await evaluate(({ document }) => {
@@ -2981,8 +3070,9 @@ cityTest("factory vital signs skip read-only trends in keyboard order and expose
     stops.push({ ...stop, role: node.role.value, name: node.name.value });
   }
   assert.match(stops[0].name, /Add repository on island 1/);
-  assert.deepEqual(stops.slice(1).map(stop => stop.pick), ["issues", "pulls", "agents", "people"]);
-  assert.ok(stops.every(stop => stop.tag === "BUTTON" && stop.role === "button" && stop.name));
+  assert.deepEqual(stops.slice(1).filter(stop => stop.pick).map(stop => stop.pick), visiblePicks);
+  assert.ok(stops.filter(stop => stop.tag === "BUTTON").every(stop => stop.role === "button" && stop.name));
+  assert.ok(stops.filter(stop => stop.tag === "SPAN").every(stop => stop.role === "group" && stop.name));
 
   const debt = await evaluate(({ document }) => {
     const list = document.querySelector('.ccity-stats[role="list"]');

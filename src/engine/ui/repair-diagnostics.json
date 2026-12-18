@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "diagnostic.repairs",
+  "contributes": [{
+    "id": "hidden-defects", "point": "minimap.layers",
+    "layer": {
+      "name": "Hidden defects (debug)",
+      "hint": "Simulation diagnostics only. These defects have not been found by a test or a reviewer.",
+      "legend": "Diagnostic: undetected defects on open PRs. View list for exact counts.",
+      "list": true,
+      "query": "SELECT id AS title, generated - detected AS value FROM repairs WHERE state = 'open' ORDER BY value DESC",
+      "palette": { "name": "cividis", "min": 0, "max": 10 },
+      "empty": "No open simulated pull requests"
+    }
+  }]
+}

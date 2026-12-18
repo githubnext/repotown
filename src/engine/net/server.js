@@ -12,6 +12,7 @@ import { mapInput } from "../map.js";
 import { Code, CityError, serve as rpcServe } from "./rpc.js";
 import { COLLECTION, rowsOf, splitRows, dataOf, applyOps, overlay, same, clone } from "./store.js";
 import { gameMethods } from "../townbyte/stream.js";
+import { createIssueDecisions } from "./issue-decisions.js";
 
 // Keep the v1 wire name for existing replicas on a shared room.
 const SERVICE = "cracktro.city.v1.City";
@@ -45,7 +46,12 @@ function createServer(data, gameInput, options = {}) {
   const replay = options.replay === true;
   for (const [key, value] of rowsOf(data, { replay })) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
   const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
-  const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true });
+  if (options.issueDecisions != null && (typeof options.issueDecisions.listModels !== "function" ||
+    typeof options.issueDecisions.ask !== "function" || options.playbooks !== true || replay || data.host !== false))
+    throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: issueDecisions requires a Decisions client, playbooks: true and a synthetic city (host: false)");
+  const intelligence = options.issueDecisions && createIssueDecisions(options.issueDecisions,
+    () => world.model, () => watchers.size > 0, message => world.emit("playbook:triage-error", { message }));
+  const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true, intelligence });
   if (world.model.branch.townbyte) rows.get("branch").value.townbyte = world.model.branch.townbyte;
   let committed = world.model;
 
@@ -167,10 +173,10 @@ function createServer(data, gameInput, options = {}) {
       npcs.set(n.id, { json: JSON.stringify(rec), rec });
     }
     const economy = world.economy();
-    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, episodes: world.episodes?.() ?? null,
+    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, weather: world.weather ?? null, episodes: world.episodes?.() ?? null,
       pipeline: world.pipeline ?? null, changes: new Map(), movements: new Map() };
   }
-  function delta(w, { npcs, economy, economyKey, production, episodes, pipeline, changes, movements }) {
+  function delta(w, { npcs, economy, economyKey, production, weather, episodes, pipeline, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
     if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval,
@@ -191,6 +197,7 @@ function createServer(data, gameInput, options = {}) {
     if (full || economyKey !== w.economy) { out.economy = economy; w.economy = economyKey; changed = true; }
     // The host replaces the frozen public observation independently of repository edits.
     if (full || production !== w.production) { out.production = production; w.production = production; changed = true; }
+    if (full || weather !== w.weather) { out.weather = weather; w.weather = weather; changed = true; }
     if (full || episodes !== w.episodes) { out.episodes = episodes; w.episodes = episodes; changed = true; }
     if (full || pipeline?.serial !== w.pipeline) { out.pipeline = pipeline; w.pipeline = pipeline?.serial; changed = true; }
     // Watchers caught up on the same flush share their previous NPC sample, even when nobody moved.
@@ -217,6 +224,7 @@ function createServer(data, gameInput, options = {}) {
     if (watchers.get(w.client) !== w) return;
     watchers.delete(w.client);
     clients.delete(w.client);
+    if (!watchers.size) intelligence?.cancel();
   }
   function broadcast(errors) {
     if (!watchers.size) { tombstones.clear(); return; }
@@ -285,8 +293,13 @@ function createServer(data, gameInput, options = {}) {
     /** The authoritative repository state as plain data. */
     data() { syncWorld(); return clone(dataOf(entries())); },
     transact, watch, flush,
-    step() { if (!paused) world.step(); return server; },
-    advance: seconds => (paused ? world.alpha : world.advance(seconds)),
+    step() { if (!paused) { world.step(); intelligence?.refresh(); } return server; },
+    advance(seconds) {
+      if (paused) return world.alpha;
+      const alpha = world.advance(seconds);
+      intelligence?.refresh();
+      return alpha;
+    },
     pause(value = true) { paused = !!value; return server; },
     /** Runs the fixed-timestep loop on timers and flushes deltas at options.rate (as a Web Worker server does). */
     start() {
@@ -335,7 +348,7 @@ function createServer(data, gameInput, options = {}) {
       servers.add(rpc);
       return { close(quiet) { servers.delete(rpc); rpc.close(quiet); } };
     },
-    close() { server.stop(); world.disposeProduction(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
+    close() { server.stop(); intelligence?.cancel(); world.disposeProduction(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
   };
   return server;
 }

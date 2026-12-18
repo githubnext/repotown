@@ -35,12 +35,24 @@ export const predefinedScenarios = [
     },
     contract: "triage-workspace",
   },
+  {
+    id: "npc-playbook",
+    persona: "Player designing a new behavior for residents of a local synthetic town",
+    intent: "Investigate failures only during a spike, giving small failing PRs higher priority",
+    question: "Create a PromptByte playbook called team.spike with one rule. Only when more than 25% of open PRs have failed checks, offer to investigate each failing open PR. Give PRs of at most 100 changed lines priority 20 and larger ones priority 5. Use a 60-minute cooldown. Leave it unassigned.",
+    expectations: {
+      description: "Return only a complete portable version 1 JSON playbook named team.spike. Use a TownByte trigger to vary investigation priority by size (20 through 100 lines, 5 above), a strict 25% failure threshold over open PRs and a 60-minute cooldown. Exclude drafts, merged and non-failing PRs. No reruns, assignments, UI proposals or installation.",
+      points: [], proposal: false,
+    },
+    contract: "npc-playbook",
+  },
 ];
 
 const holdoutQuestions = {
   "pr-review-logjam": "Reviews are becoming a bottleneck. Help me locate only the open PRs still awaiting a review, and see whether that queue is building up over simulation time. Leave my reminder alone.",
   "build-failures": "Where are the red builds, and is their queue growing or shrinking as this town runs? Add a map view and history, but do not fix or rerun anything. Leave my reminder alone.",
   "triage-workspace": "I need an Inbox count I can click to browse open issues, with the same results highlighted on the town's Map. Keep the saved search and reminder available.",
+  "npc-playbook": "Draft one NPC rule in a new team.spike playbook for me to assign later. If a quarter or fewer of open pull requests are red, stay idle. Otherwise investigate only those red open pulls, with an hour of cooldown per PR. Priority should be 5 over 100 lines changed and 20 otherwise.",
 };
 
 export function scenarioCase(scenario, { seed = 1, split = "dev" } = {}) {
@@ -50,7 +62,7 @@ export function scenarioCase(scenario, { seed = 1, split = "dev" } = {}) {
     persona: scenario.persona, intent: scenario.intent,
     question: split === "holdout" ? holdoutQuestions[scenario.id] ?? scenario.question : scenario.question,
     expectations: {
-      ...expectations, skills: expectations.points.map(extensionSkillName),
+      ...expectations, skills: scenario.contract === "npc-playbook" ? ["playbook"] : expectations.points.map(extensionSkillName),
       maxInvalidSamples: 0, maxToolCalls: 16,
     },
     target: { point: scenario.contract ?? "scenario", label: "", table: "", state: "", order: 0 },

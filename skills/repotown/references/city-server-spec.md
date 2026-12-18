@@ -327,12 +327,13 @@ Absent lists represent no entries. The following rules define one capture:
 | `npcs`, `gone` | All current NPCs, no removals | Changed/new records and vanished IDs relative to the last sent sample |
 | `economy` | Whole economy or `null` | Whole replacement only on change; `null` disables it |
 | `production` | Public production snapshot or `null` | Whole replacement only on change, even at the same document revision; `null` disables it |
+| `weather` | `"clear"`, `"rain"`, `"storm"` or `null` | Replacement only on change, even at the same document revision; `null` means the town has no simulated weather |
 | `episodes` | `{ runs, traits, episodes, limited? }` weighted town graph and grouped evidence | Whole replacement only on change, even at the same document revision |
 | `pipeline` (field 21) | Public decision sample or `null` | Whole replacement on a changed sample serial, even at the same document revision; `null` clears |
 | `events`, `dropped` | No historical replay | Retained events after this Watch's cursor, plus the count missed through eviction, if any |
 
 The production snapshot MUST NOT include the simulator's private fault
-journal. A replica reads `client.production` and MUST NOT run a second
+journal. A replica reads `client.production` and `client.weather` and MUST NOT run a second
 production simulation or predict deployment outcomes.
 
 The server groups connected work on initial load and samples changed

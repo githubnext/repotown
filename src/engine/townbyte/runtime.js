@@ -15,41 +15,80 @@ function link(body, next = null) {
   return next;
 }
 
+/** Compile once. A trigger has no console, continuation or state between events. */
+export function compileTrigger(source, inputs, outputs, revision = null) {
+  const program = parseTownByte(source, revision, true);
+  function check(node, defined) {
+    if (node.kind === "read" && !defined.has(node.name))
+      throw new SyntaxError(`${revision}: ${node.name} is not an event input or assigned on every path.`);
+    if (node.left) { check(node.left, defined); check(node.right, defined); }
+    if (node.operand) check(node.operand, defined);
+  }
+  function validate(body, defined) {
+    for (const node of body) {
+      if (node.test) {
+        check(node.test, defined);
+        const yes = validate(node.body, new Set(defined));
+        if (node.else) {
+          const no = validate(node.else, new Set(defined));
+          for (const name of yes) if (no.has(name)) defined.add(name);
+        }
+      } else {
+        check(node.value, defined);
+        defined.add(node.name);
+      }
+    }
+    return defined;
+  }
+  const defined = validate(program.body, new Set(inputs));
+  for (const name of outputs) if (!defined.has(name))
+    throw new SyntaxError(`${revision}: set ${name} on every path.`);
+  const { trigger } = runner(program, revision, null);
+  return event => trigger(event, outputs);
+}
+
 /** One run of a pinned main.tb. The worker owns the clock and copies published frames for delivery. */
 export function createMachine(source, revision = null) {
-  const program = parseTownByte(source, revision), screen = createScreen(), variables = new Map();
-  let pc = link(program.body), frame = 0, work = 0, error = null;
+  return runner(parseTownByte(source, revision), revision, createScreen()).game;
+}
+
+function runner(program, revision, screen) {
+  const start = link(program.body), variables = new Map();
+  let pc = start, frame = 0, work = 0, error = null, inputs;
   let down = 0, edges = 0, held = 0, pressed = 0;
 
   function fault({ start, end }, code, message) {
     const prefix = program.source.slice(0, start);
-    throw Object.assign(new RangeError(message), { revision, file: "main.tb", phase: "runtime", code, start, end,
+    throw Object.assign(new RangeError(message), { revision, file: screen ? "main.tb" : "playbook.tb", phase: "runtime", code, start, end,
       line: prefix.split("\n").length, column: start - prefix.lastIndexOf("\n") });
-  }
-  function integer(node, value) {
-    if (value < -2147483648 || value > 2147483647) fault(node, "OVERFLOW", "Result exceeds the signed 32-bit integer range.");
-    return value || 0;
   }
   function evaluate(node) {
     if (node.kind === "literal") return node.value;
     if (node.kind === "read") {
+      if (!screen && node.name.startsWith("event_")) {
+        const n = inputs[node.name];
+        if (typeof n !== "number") fault(node, "INPUT", `Expected a number for ${node.name}.`);
+        return n;
+      }
       if (!variables.has(node.name)) fault(node, "UNSET", `Set ${node.name} before reading it.`);
       return variables.get(node.name);
     }
     if (node.kind === "call") {
       const button = evaluate(node.args[0]);
-      if (button < 0 || button > 5) fault(node.args[0], "BUTTON", "Use a button from 0 to 5.");
+      if (!Number.isInteger(button) || button < 0 || button > 5) fault(node.args[0], "BUTTON", "Use a button from 0 to 5.");
       return ((node.name === "held" ? held : pressed) >> button) & 1;
     }
-    if (node.kind === "unary") return integer(node, -evaluate(node.operand));
+    if (node.kind === "unary") return -evaluate(node.operand);
     const a = evaluate(node.left);
     if (node.op === "and") return Number(!!a && !!evaluate(node.right));
     if (node.op === "or") return Number(!!a || !!evaluate(node.right));
     const b = evaluate(node.right);
     switch (node.op) {
-      case "+": return integer(node, a + b);
-      case "-": return integer(node, a - b);
-      case "*": return integer(node, a * b);
+      case "+": return a + b;
+      case "-": return a - b;
+      case "*": return a * b;
+      case "/": return a / b;
+      case "%": return a % b;
       case "==": return Number(a === b);
       case "!=": return Number(a !== b);
       case "<": return Number(a < b);
@@ -61,12 +100,18 @@ export function createMachine(source, revision = null) {
   }
   function draw(node) {
     const args = node.args.map(evaluate), color = args.at(-1);
-    if (color < 0 || color > 15) fault(node.args.at(-1), "COLOR", "Use a palette index from 0 to 15.");
+    if (!Number.isInteger(color) || color < 0 || color > 15) fault(node.args.at(-1), "COLOR", "Use a palette index from 0 to 15.");
+    function coordinate(i) {
+      if (!Number.isFinite(args[i])) fault(node.args[i], "COORDINATE", "Use a finite pixel coordinate.");
+      return Math.trunc(args[i]);
+    }
     if (node.name === "clear") screen.clear(color);
-    else if (node.name === "number") screen.number(args[0], args[1], args[2], color);
+    else if (node.name === "number") screen.number(args[0], coordinate(1), coordinate(2), color);
     else {
-      for (const i of [2, 3]) if (args[i] < 0) fault(node.args[i], "SIZE", "Use a nonnegative rectangle size.");
-      screen.rect(args[0], args[1], args[2], args[3], color);
+      for (const i of [2, 3]) {
+        if (!Number.isFinite(args[i]) || args[i] < 0) fault(node.args[i], "SIZE", "Use a finite, nonnegative rectangle size.");
+      }
+      screen.rect(coordinate(0), coordinate(1), Math.trunc(args[2]), Math.trunc(args[3]), color);
     }
   }
   function run(limit) {
@@ -85,14 +130,27 @@ export function createMachine(source, revision = null) {
           } else draw(node);
           pc = next;
         }
-        if (++work === 2048 && pc) fault(node, "NO_FLIP", "Game did not reach flip().");
+        if (++work === 2048 && pc) {
+          if (!screen) fault(node, "LIMIT", "TownByte trigger exceeded 2048 statements.");
+          fault(node, "NO_FLIP", "Game did not reach flip().");
+        }
       }
     } catch (err) {
       if (err.phase !== "runtime") throw err;
       error = err;
     }
   }
-  return {
+  function trigger(event, outputs) {
+    variables.clear();
+    inputs = event;
+    pc = start; work = 0; error = null;
+    run(2048);
+    inputs = null;
+    if (error) throw error;
+    return outputs.map(name => variables.get(name));
+  }
+  if (!screen) return { trigger };
+  return { game: {
     tick: () => run(128), step: () => run(1),
     input(mask) { edges |= mask & ~down; down = mask; },
     release() { down = edges = 0; },
@@ -102,5 +160,5 @@ export function createMachine(source, revision = null) {
     get frame() { return frame; },
     get error() { return error; },
     get finished() { return !pc && !error; },
-  };
+  } };
 }

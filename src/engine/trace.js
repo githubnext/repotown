@@ -22,7 +22,7 @@ function sliceOptions(input = {}) {
 function capture(world, events) {
   const cut = structuredClone({
     time: world.time, frame: world.frame, version: world.version, model: world.model, plan: world.plan,
-    npcs: world.npcs, events, errors: world.errors, production: world.production ?? null,
+    npcs: world.npcs, events, errors: world.errors, production: world.production ?? null, weather: world.weather ?? null,
   });
   // The public sample is immutable. Share unchanged cuts until snapshot() clones the recording.
   return { ...cut, pipeline: world.pipeline ?? null };
@@ -169,6 +169,7 @@ export function createTraceReplay(recording, options = {}) {
     get production() { return current.production; },
     get pipeline() { return current.pipeline; },
     get pipelineGap() { return current.pipelineGap; },
+    get weather() { return current.weather ?? null; },
     get time() { return current.time; },
     get frame() { return current.frame; },
     get version() { return version; },

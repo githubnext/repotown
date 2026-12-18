@@ -12,6 +12,486 @@ Keep four claims separate: **fit** means the optimizer produced weights;
 requires all registered gates. Lower loss, agreement with a log, more merges
 or a promising shadow observation cannot substitute for any later gate.
 
+## Fit a playbook to repository history
+
+Use `fit PLAYBOOK ... --file HISTORY.json [--options CONFIG.json]` for
+**exploratory matching**, not optimization for faster work. Pass one or
+more starter IDs or JSON paths. The [search](#search-and-results) fits
+all rules together, whether they belong to one book or
+[several interacting playbooks](#fit-multiple-playbooks-together).
+
+For contributor personas, incoming work over time and whole-town convergence,
+use the separate [repository fitter](#watch-a-repository-fit). The `fit`
+command below still uses synthetic batches and does not call an LLM.
+
+To **fit and apply in one step**, put the history file first:
+
+```sh
+npm run fit -- /tmp/history.json town.code town.delegate
+```
+
+This installs the [standalone winners and saves the frontiers](#apply-a-fit-and-retain-trade-offs).
+Restart the local server to see the **Checkout** tiles. Assign them yourself;
+the command does not start work or activate the neural policy.
+
+### Fit a town's NPCs
+
+Run `npm run build` once in a fresh checkout. Without a history file,
+`--town` lists residents, their enabled playbooks and the event arrays
+needed for fitting. It does not run a search or write any files.
+
+```sh
+npm run fit -- --town creative
+npm run fit -- /tmp/history.json --town creative
+node scripts/policy.mjs fit --town /tmp/town.json
+node scripts/policy.mjs fit --town /tmp/town.json --file /tmp/history.json > /tmp/joint.json
+```
+
+Use `creative`, a JSON town config (`data`, optional `game`, `playbooks`
+with `manifest` and `developers`), a saved city, or a `{ "world": ... }`
+recipe such as `npm run scan` produces. Recipes select the home town.
+The fitter uses the roster, developer profiles and assignments on the
+standard synthetic workload, not the town's current work queue. It skips
+disabled and unassigned books. One shared playbook is fitted once, not
+once per resident; binding-level priorities still override rule priorities.
+Use `--town` instead of explicit playbook IDs. Only the npm shortcut
+applies results by default, and it does not edit the input town.
+
+Creative assigns `town.codeDraft` to Ducky 1, `town.delegateDraft` to
+Ducky 2, `town.ready` to both and `town.review` to Mona. Supply
+`draftPulls` and `draftDelegations` on issues and `readyForReview` and
+`reviews` on PRs. If only some actions have recorded history, name those
+playbooks explicitly instead of supplying made-up nonresponses.
+
+### First open in the Copilot canvas
+
+Opening a live town starts a local, exploratory fit in the background. The
+plugin uses its bundled scanner and fitter, not scripts in the session
+checkout. It reads recent activity with `gh` and makes no model calls or
+GitHub writes. The live town stays interactive and never runs fitted NPCs.
+
+The scanner builds a synthetic roster from the first 10 days of a 14-day
+window ending at 09:00 UTC, reserving the last 4 days for evaluation.
+It samples up to 500 recently updated issues and PRs. The fitter reads up
+to 300 recent PRs and 300 issues. It matches first decisive reviews and
+issue creation in consecutive 48-hour windows, excluding potentially
+truncated review lists and incomplete windows. Only supported objectives
+are fitted. Other assigned starter playbooks compete with fixed settings
+so [per-NPC selectors](#compare-one-network-per-npc) can learn from choices.
+The quick search uses four candidates per arm and two seeds per panel.
+
+- `.repotown/playbooks/fit.town.*.json` contains standalone winners for
+  checkout tiles. Existing files are never replaced.
+- `.repotown/playbooks/.fit/canvas-<id>.json` stores the scanned `recipe`,
+  roster and assignments (`design.settings.town`), shared `policy`,
+  `npcSelectors`, `townSelector`, fitted variants and scores. It stores no
+  contributor identities, issue text or raw activity. The ID comes from the
+  GitHub host and repository, not the Canvas tab.
+
+Reopening the checkout skips a completed fit. If `gh` fails or there
+isn't enough history, the extension log explains why and the next open
+retries. To refit deliberately, remove the corresponding report and reopen
+the canvas. Move any existing checkout winners you want regenerated first.
+
+### Collect review history
+
+Pick a repository, observation window and chronological split before
+looking at results. Export one repository at a time. This example keeps only
+PR numbers, dates and review states; the fitter itself runs offline.
+
+```sh
+gh pr list -R cli/cli --state all --search 'created:2026-01-01..2026-02-28' \
+  --limit 300 --json number,createdAt,reviews \
+  --jq '{split:"2026-02-01T00:00:00Z",asOf:"2026-03-03T00:00:00Z",
+    pulls:map({number,createdAt,reviews:[.reviews[] | {state,submittedAt}]})}' \
+  > /tmp/reviews.json
+node scripts/policy.mjs fit town.review --file /tmp/reviews.json > /tmp/fit.json
+jq '{targets: .objectives.review.targets, holdout}' /tmp/fit.json
+jq '.playbooks[0]' /tmp/fit.json > /tmp/review.playbook.json
+```
+
+Use UTC timestamps and an `asOf` no later than collection. Check for truncated
+PR or review lists before interpreting results. `rates` gives the fraction
+of PRs with a first approval or changes requested **before** 8, 24 and 48
+elapsed hours from opening, including drafts and closed PRs. Comments, pending
+and dismissed reviews do not count. Unreviewed PRs stay in the denominator.
+PRs whose 48 hours extend past the split or observation end are excluded
+(`censored`); both periods need complete observations. Current review states
+cannot reconstruct historical dismissals.
+
+### Map observations to rules
+
+Use `split` and `asOf` as above. Each row needs a unique positive `number`,
+a UTC `createdAt` for the start of observation and an array named by
+`rule.fit.events`. Use an empty array for a known nonresponse, not for
+missing data. The first matching event per row counts. For example, to fit
+`town.code`, group linked open-at-creation PRs by originating issue:
+
+```json
+{
+  "split": "2026-02-01T00:00:00Z", "asOf": "2026-03-01T00:00:00Z",
+  "issues": [
+    { "number": 1, "createdAt": "2026-01-02T00:00:00Z", "pulls": [{"createdAt":"2026-01-02T05:00:00Z"}] },
+    { "number": 2, "createdAt": "2026-02-03T00:00:00Z", "pulls": [] }
+  ]
+}
+```
+
+| History array | Action → default event array |
+| --- | --- |
+| `pulls` | review → `reviews`, investigate → `investigations`, repair → `repairs`, ready → `readyForReview` |
+| `issues` | code → `pulls` or `draftPulls`, delegate → `delegations` or `draftDelegations`, assign → `assignments`, place → `placements`, closeEpic → `closures` |
+| `windows` | createIssue → `issues`, createEpic → `epics`, chat → `messages`, meeting → `meetings`, standup → `standups` |
+
+For town hall actions each row represents one repository observation window
+starting at the equivalent of 09:00 town time. Use actual event logs or
+explicitly documented proxies. GitHub does not expose every simulated action;
+do not infer meetings, delegation or investigation from unrelated activity.
+
+`RepoTown.definePlaybook` fills in `rule.fit`. To use a different source and
+search space, for example on a delegation rule, supply:
+
+```json
+{
+  "events": "sessions", "timestamp": "startedAt", "horizons": [4, 8, 24],
+  "preferences": [0, -2, 2], "priorityOffsets": [0, -5, 5],
+  "timings": { "standard": {}, "fast": { "workMinutes": [[5, 70], [15, 30]] } }
+}
+```
+
+`timestamp` defaults to `createdAt` (`submittedAt` for reviews). Optional
+`states` accepts listed event states, `ignored` excludes listed states and
+`pending` skips one state without requiring a timestamp. Unknown states
+are errors when `states` is set. `horizons` are increasing whole hours
+from 1 to 168. `opportunity` sets the initial batch: `standard`, `draft`
+or `failing` for pulls, `standard`, `backlog` or `epic` for issues.
+Each list has 1–12 distinct entries. Preferences range from -4 to 4;
+priority offsets from -200 to 200 are added to the rule's priority and
+clamped to [-100, 100]. Provide 1–6 named `timings` overriding only
+`startDelay` and `work` distributions in hours or minutes. Calendar rules
+use `starts` (minutes of day) instead of these three search fields. They
+match the first attended meeting at 1, 3 and 6 hours by default and
+produce no neural model because scheduled work bypasses arbitration.
+
+The simulated cohort is the entire initial batch of PRs or issues (one window
+per town for hall actions), not a reconstruction of
+the repository's arrivals, staffing or working hours. Large gaps can reflect
+workload mismatch. This does not identify individual behavior, measure
+productivity, register a study or qualify a model.
+
+## Watch a repository fit
+
+Run `npm run build` in a source checkout. **Start the observer first**, open
+its printed loopback URL, then run the fitter in another terminal with the
+same private registry directory. Use a separate directory per concurrent run.
+
+```sh
+node scripts/policy.mjs serve repository-fit --registry .policy/local --port 0
+node scripts/policy.mjs repository-fit --file /tmp/activity.json --registry .policy/local --human
+```
+
+The read-only dashboard follows the latest fit in this directory, including
+the most recent 200 trials, all rounds, daily queue counts, worst remaining
+gap and proposed assignments. **Copilot proposals** lists every reply by
+round and proposal number, including repeats and rejections. Expand a row
+to inspect the reply. A valid proposal is not necessarily the winning fit.
+The `--human` report also lists every proposal. **1×** means the worst cell is right at its
+tolerance. A plateau or exhausted budget is not convergence. The later
+window stays sealed until a finalist is frozen. See [the scorecard and
+search method](../../../spec/repository-fit.md).
+
+### Activity export
+
+Supply one repository's complete UTC event streams. Here is a minimal
+review-only input with no historical PR backlog. It exercises the pipeline,
+not a representative estimate:
+
+```json
+{
+  "start": "2026-01-01T09:00:00Z", "development": "2026-01-15T09:00:00Z",
+  "split": "2026-01-19T09:00:00Z", "asOf": "2026-01-23T09:00:00Z",
+  "streams": ["pull", "review", "merge", "close"],
+  "events": [
+    {"id":"1","at":"2026-01-02T09:00:00Z","item":"p1","verb":"pull"},
+    {"id":"2","at":"2026-01-02T11:00:00Z","item":"p1","verb":"review","state":"APPROVED","actor":"a","actorKind":"human"},
+    {"id":"3","at":"2026-01-02T12:00:00Z","item":"p1","verb":"merge"},
+    {"id":"4","at":"2026-01-15T09:00:00Z","item":"p2","verb":"pull"},
+    {"id":"5","at":"2026-01-15T15:00:00Z","item":"p2","verb":"review","state":"CHANGES_REQUESTED","actor":"a","actorKind":"human"},
+    {"id":"6","at":"2026-01-19T09:00:00Z","item":"p3","verb":"pull"},
+    {"id":"7","at":"2026-01-20T11:00:00Z","item":"p3","verb":"review","state":"APPROVED","actor":"a","actorKind":"human"}
+  ]
+}
+```
+
+- Windows `[start,development)`, `[development,split)` and `[split,asOf)`
+  are for profiling, search and testing respectively. Each lasts 48 hours to
+  366 days in quarter-hour increments. Optional `through` is an array of
+  subsequent UTC window ends for measuring drift without refitting. Include
+  earlier openings and transitions to reconstruct the starting queue. On a
+  PR opened before `start`, `priorReview` can supply the known boundary
+  verdict (`approved` or `changes`) when earlier reviews aren't available.
+- Use stable, distinct item keys and source event IDs. Array order breaks
+  timestamp ties. Declare a stream only if complete. `pull` accepts `draft`;
+  `review` requires a review state as in the [review fit](#collect-review-history).
+  `close`, `merge`, `open` (including reopening or leaving draft), and `draft`
+  update observed state. `request` records an addressed opportunity for the
+  requested actor. `actorKind` is `human`, `bot` or `unknown` (default).
+  Only known humans get profiles. Supply local aliases, never names or text.
+- For a joint fit, add `"issue"` to `streams` and supply `issue` openings.
+  Each `pull` needs either `"issue":"i1"` referencing an already open issue
+  linked at creation, or `"external":true` for independent work. Only the
+  latter is supplied to the simulator. Include actual issue close events.
+  The pilot does not model subsequent ready-for-review transitions, repairs
+  or new delegation; these can leave queues unmatched.
+- Alternatively use `--file /tmp/week.sqlite --options /tmp/config.json`
+  with a [replay export](city.md#replay-a-github-window). In the options put
+  `"replay":{"town":0,"development":"...Z","split":"...Z"}` with full UTC
+  dates. The first town is index 0. The database bounds become `start` and
+  the exclusive `asOf`. Supply `replay.opened` keyed by baseline open PR IDs
+  for missing creation dates. Optional `replay.humans` and `replay.bots`
+  list known replay aliases. Others stay unknown. Replay v1 lacks dated
+  closing links, so only review fitting is supported.
+
+### Search settings and artifacts
+
+Use `--options CONFIG.json` to override these defaults **before** fitting:
+
+```json
+{
+  "seedPrefix":"repository", "population":10, "minimum":1,
+  "rounds":8, "budget":16, "rosterBudget":8, "steps":3, "developmentSeeds":8, "holdoutSeeds":24,
+  "tolerances":{"response":5,"participation":10,"staffing":1,"flow":4,"queue":4},
+  "ci":false, "simulation":{}, "model":null, "proposals":2, "disclosure":5
+}
+```
+
+`population` is the maximum fitted headcount (1–64). The starting roster
+comes from the profile window; up to `rosterBudget` neighboring rosters per
+round add or remove a slot or move one between personas. Roster changes are
+scored on the same development seeds as playbook changes. `minimum` requires that many complete
+openings and non-bot first responses per action and evaluation window.
+Tolerances use percentage points for rates, items for flow and queues, and
+distinct contributors for staffing. Staffing compares weekly contributors
+overall and by action and persona. Weeks without full attribution omit the
+affected staffing cells; this estimates active capacity, not real team size. `budget` is
+the joint grid budget per structure per round; `steps` tunes output weights
+when books compete. The first round fits starters. Set `ci` for simulated
+CI and use `simulation` for `requiredReviewers`, `weeklyCoins`, `meetings`,
+`buildMinutes` or `flakePercent`. The town starts at 09:00; choose matching
+boundaries. Arrivals are offered on the next quarter-hour tick.
+
+**GitHub Copilot proposals are optional.** Leave `model` null for offline
+numerical fitting. To opt in, sign in with `gh auth login` on GitHub.com
+or set `COPILOT_GITHUB_TOKEN` or `GH_TOKEN` with Copilot access. Set
+`"model":"fusion"` or another available Copilot model ID in the options.
+The Copilot SDK opens a fresh tool-free session for each uncached proposal.
+Copilot usage may incur charges. Only aggregate profile statistics,
+development gaps, synthetic bindings, the catalog and diagnostics are sent
+with the instructions. Groups
+below `disclosure` (minimum 2) are suppressed. Insufficient support skips
+the call. Invalid proposals are recorded and rejected; provider failure
+stops the fit.
+
+Before fitting, Copilot can create two new personas per eligible cohort,
+including in review-only studies. An actor needs at least five distinct
+items across two active weeks. Each cohort needs at least `disclosure`
+supported actors and a metric with at least two on each side of its mean.
+Copilot selects the metric and names the personas; the fitter assigns actors
+locally, freezes these labels and tunes their timings separately. Sparse
+actors stay `unknown`. A small new group can be fitted locally without
+being sent back to Copilot. See **Proposed assignments** for the split
+or the reason no split was available.
+
+Omit `--human` for JSON. In the printed report directory, `report.json`
+contains the starting profile roster, fitted assignments, proposed books and
+research weights. The **private** `profiles.json` maps input aliases to activity,
+personas and initial slots, not to the fitted roster; delete it when
+no longer needed. Keep the registry and input local. Rerunning the same
+command resumes from matching trial and proposal files. Appending `through`
+windows reuses the same development cache without requesting new proposals.
+Add `--replay` to
+recompute a completed run using cached LLM replies and check the report
+without contacting the provider. No command activates work.
+
+## Fit multiple playbooks together
+
+Pass the books to `fit` together when a change to one rule affects another,
+for example when coding and delegation compete for the same issue. Each
+fitted rule contributes one objective. Playbook IDs must be distinct and
+each fitted action may occur only once: the network scores
+action preferences, not separate preferences for two versions of `code`.
+
+```sh
+node scripts/policy.mjs fit town.code town.delegate \
+  --file /tmp/history.json --options /tmp/search.json > /tmp/joint.json
+jq '{objectives, best: .development.books.trials[0], holdout}' /tmp/joint.json
+jq '.playbooks[0]' /tmp/joint.json > /tmp/code.playbook.json
+jq '.playbooks[1]' /tmp/joint.json > /tmp/delegate.playbook.json
+```
+
+Use the [same observation format](#map-observations-to-rules), combining all
+required arrays in one history with a single split. For the example each
+`issues` row needs **both** `pulls` and `delegations`. Supply observed
+delegations, not inferred agent use. A minimal format example, much too small
+to infer typical behavior:
+
+```json
+{
+  "split": "2026-02-01T00:00:00Z", "asOf": "2026-03-01T00:00:00Z",
+  "issues": [
+    {"number": 1, "createdAt": "2026-01-02T00:00:00Z", "pulls": [{"createdAt": "2026-01-02T06:00:00Z"}], "delegations": []},
+    {"number": 2, "createdAt": "2026-02-02T00:00:00Z", "pulls": [], "delegations": [{"createdAt": "2026-02-02T01:00:00Z"}]}
+  ]
+}
+```
+
+### Search and results
+
+Omit `--options` for these defaults, or save a JSON object as `/tmp/search.json`:
+
+```json
+{ "seedPrefix": "fit", "budget": 256, "developmentSeeds": 8, "holdoutSeeds": 24 }
+```
+
+Fix the seed prefix, grid and budget **before** running. `budget` is 1–4096
+joint settings **per search**; both seed counts are 2–256 per opportunity.
+By default all books run together in ten-resident towns in place of the
+corresponding stock actions. `--town` uses that town's assignments instead.
+A distinct initial opportunity
+(e.g. `draft` versus `standard`) needs its own panel: all rules still run,
+but only rules targeting that panel contribute measurements there. Each
+rule uses its own horizons and complete follow-up requirement.
+
+GitHub does not record rejected offers. The neural search trains one
+shared network on synthetic utility choices from three separate towns
+per panel, then varies preferences and timings together. The standalone
+search varies priorities and timings together **without** the network.
+Calendar rules vary non-overlapping starts; calendar-only inputs skip the
+neural search. The default coding/delegation grids cost 81 neural and 225
+standalone configurations, each run on every development seed. Lower the
+budget for a smoke run, not after looking at holdout results.
+
+Each rule's error is the mean absolute difference between observed and
+simulated response fractions across its horizons. Lower is closer.
+Read `development.books` and, when present, `development.neural`,
+`development.npc`, `development.hybrid` and `development.ensemble` separately:
+
+- `size` is the feasible product size as a decimal string. `exhaustive: true`
+  means a global optimum **on that finite development grid**. Otherwise the
+  first declared combination and a seeded sample without replacement were
+  scored; the winner is only best among those tried.
+- `trials[0]` minimizes the largest rule error, then the next largest, and
+  so on. `errors` names the rule by action; `loss` sorts those errors worst
+  first. `frontier` indexes all nondominated trials, including ties.
+- `holdout` gives later-history errors on fresh matched towns for the original
+  books (`baseline`), exported `playbooks` (`books`) and `policy` with
+  `neuralBooks` (`neural`). `paired` gives candidate minus baseline **rate**
+  and its Monte Carlo standard error per horizon, not an improvement test.
+  `simultaneous95Radius` bounds simulation uncertainty for all rates and
+  errors under independent seed sampling, **not** uncertainty in the history.
+  It can be very wide. See the [method review and assumptions](../../../spec/Policy.md#joint-history-calibration).
+
+The exports retain the input IDs and order. Treat them as a set of inert
+replacements, not extra assignments. A lower development error neither
+guarantees a holdout gain nor qualifies a policy. Do not pick between
+alternatives on the holdout and then report it as independent evidence.
+
+### Compare one network per NPC
+
+Add `--per-npc` (or `"perNpc": true` in the options file) to compare
+**Per NPC**, **Town + NPC** and **Town + NPC + Shared** with the standalone
+and shared-network fits:
+
+```sh
+node scripts/policy.mjs fit --town creative --file /tmp/history.json --per-npc > /tmp/npc-fit.json
+node scripts/policy.mjs serve /tmp/npc-fit.json
+```
+
+Each NPC shares one selector across its playbooks. It learns from that
+resident's synthetic training decisions with at least two eligible books,
+not from the identities or choices of real contributors. One candidate per
+book represents its best current offer. The selector adjusts the book's
+score without changing the order of targets inside it.
+
+**Town + NPC** trains one more selector on the pooled playbook choices of
+all residents. It averages the town and resident adjustments equally before
+rounding, so adding a network doesn't double its influence. Unlike **Shared
+NN**, which scores individual offers, both selectors score playbooks.
+Residents without local training choices use the town selector alone in
+**Town + NPC** and utility in **Per NPC**.
+
+**Town + NPC + Shared** adds the fitted **Shared NN** score for each
+individual offer. Average the three adjustments before rounding. With no
+local network the town and shared scores each get half the weight. With
+only one eligible playbook, only **Shared NN** ranks its targets. If nobody
+had competing books in training, the fitter skips all three extra searches.
+
+The joint optimizer, not the network, tunes each rule's timing and priority
+(or scheduled start). The selector searches and **Standalone** sample the
+same fresh settings on the same development towns; each retains its own frontier.
+`npcSelectors` records the training example count, alerts and model per
+roster slot. For `holdout.npc`, replay `npcBooks` with `npcSelectors`.
+For `holdout.hybrid`, replay `hybridBooks` with those same `npcSelectors`
+and `townSelector: report.townSelector.model`. For `holdout.ensemble`, use
+`ensembleBooks`, both selectors and `policy: report.policy`. Its shared
+preferences are frozen from the **Shared NN** development winner.
+`--apply` still installs only standalone books; the comparison archive uses the
+`.per-npc.json` suffix and does not deploy a model.
+
+### Apply a fit and retain trade-offs
+
+`npm run fit -- HISTORY.json PLAYBOOK ...` is shorthand for `fit` with
+`--apply .repotown/playbooks --human`. Use `--apply DIR` to stage the
+standalone winners elsewhere, or pass a saved report without playbook
+arguments to install it without running the search again:
+
+```sh
+node scripts/policy.mjs fit town.code town.delegate --file /tmp/history.json --apply /tmp/fitted
+npm run fit -- /tmp/joint.json
+```
+
+The command writes one validated JSON playbook per ID. Starter IDs gain a
+`fit.` prefix so their checkout tiles do not collide with built-ins.
+Custom IDs stay unchanged. Use the fitted set **instead of**, not alongside,
+the originals. Local edits to output files block replacement.
+
+The printed frontier file (`DIR/.fit/town.code+town.delegate.json` in this
+example) is a complete, viewable report, including the neural weights and
+matching `neuralBooks` when present. Keep it private. `--frontier FILE.json`
+selects another archive or saves one without applying. A saved report cannot
+replace a different archive; run a new search to combine trade-offs.
+
+On a new search with the same original books in the same order, town,
+selector mode, split, development targets, `seedPrefix` and `developmentSeeds`,
+each search rescores its own previous nondominated settings on the current development
+towns, then ranks the union with the new sample. Overlaps run once. Only the
+new sample counts against `budget`; retained settings may add work. Change
+`searchSeed` in the options file (default: `seedPrefix`) to draw a different
+sample without changing the towns or trained network. Repeating the same
+sample is not new evidence. Plan repeats before viewing holdout results;
+if those results guide another search, obtain fresh evaluation data.
+
+### Visualize a fit
+
+Save the JSON output of `fit`, then open it in the read-only NPC Study mode
+page. Run `npm run build` first in a fresh checkout. No experiment or
+registry is needed.
+
+```sh
+node scripts/policy.mjs serve /tmp/joint.json
+```
+
+Open the printed loopback URL. Select a rule to compare observed holdout
+rates with the baseline, standalone and any fitted neural curves. The bars
+show mean absolute error in percentage points, not response times.
+Open **Fit results** to compare each rule and the worst error across models.
+In **Development trade-offs**, switch searches and move the rank slider to
+inspect settings and errors. For one rule the chart shows error by rank;
+otherwise it plots the selected rule against the worst other rule. The
+Pareto frontier uses all rules. **Best trial** returns to rank 1. Exploring
+trials never recomputes the holdout. The page serves a snapshot without
+model weights or playbook definitions; restart `serve` to load a new report.
+
 ## Register before collecting
 
 First check `node scripts/experiments.mjs list` for prior [paired studies](playbooks.md#read-a-paired-study).

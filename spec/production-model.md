@@ -33,8 +33,16 @@ At each boundary, in order:
    planned it. The resolving interval still costs labor.
 
 Repository input is sampled at dispatch, or at merge when no Pages workflow
-exists. `D = min(1, outstanding remediation minutes / 600)`, `Q` is mean
-merged floor health / 100, ignoring missing grades (default 0.9 if none).
+exists. `D = min(1, outstanding remediation minutes / 600)`. The
+[deployment adapter](../src/engine/production-host.js) computes `Q` as the
+mean of one score per merged PR divided by 100, skipping missing scores
+(default 0.9 if none). Use [managed PR reliability](../src/engine/playbooks/repairs.js)
+when recorded: `max(0, 100 - 8 * sum(escaped functional severities))`.
+Otherwise use floor health. Maintainability escapes contribute to
+[debt](../skills/repotown/references/playbooks.md#manage-technical-debt)
+when enabled, not to this reliability penalty. Neither the actual nor the
+observed PR quality score is an additional deployment penalty.
+
 The initial artifact has no change exposure. Each successful ordinary
 activation records immutable `(id, time, D, Q, L, R, previous id)` where
 `L` is accumulated new lines, `R = min(1,L/500)`. Edits alone never change
@@ -227,7 +235,7 @@ finite real values unless specified. `game.production:false` disables it.
   experiment. One overloaded owner is a stress case, not recommended staffing.
 * [Van Dongen et al. (2003)](https://pubmed.ncbi.nlm.nih.gov/12683469/)
   found cumulative performance deficits under sleep restriction.
-  [Parnin and Rugaber (2011)](https://doi.org/10.1007/s11219-010-9118-8)
+  [Parnin and Rugaber (2011)](https://doi.org/10.1007/s11219-010-9104-9)
   describe programmer resumption strategies. Neither justifies an individual
   productivity score. Linear bounded fatigue and deterministic re-entry
   are deliberately falsifiable simplifications.

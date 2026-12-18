@@ -1,3 +1,4 @@
+import "./landing.js";
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
@@ -223,9 +224,8 @@ window.citySim = citySim;
     const display = new URLSearchParams();
     if (counters !== null) display.set("counters", counters);
     if (navigation !== null) display.set("navigationButtons", navigation);
-    const initialPlaybooks = config.playbooks ?? [];
-    if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
-    const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') && RepoTown.live();
+    const live = !practice && !generated && document.querySelector('meta[name="repotown-live"]') &&
+      RepoTown.live({ token: canvasKeys?.city });
     const multiplayer = document.querySelector('meta[name="repotown-multiplayer"]');
     const screens = params.has("screens") && !multiplayer && !live && !practice && !generated &&
       !globalThis.RepoTownRoom && !globalThis.CracktroRoom && !document.querySelector('meta[name="repotown-hosted"]');
@@ -274,7 +274,7 @@ window.citySim = citySim;
       if (live) return { live };
       if (shared) return null;
       if (configured) {
-        const { data = creative ? citySim.snapshot() : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" },
+        const { data = creative ? citySim.snapshot : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" },
           extensions = creative && config.data === undefined ? [creativeDashboard] : undefined } = config;
         if (game === null) throw new Error("Expected a game id or game options");
         return { data, game, links: creative && !practice, islands, extensions, locale: config.locale, ...initialView, ...zen && { zen: true } };
@@ -321,6 +321,15 @@ window.citySim = citySim;
     });
     if (campaign.length) options.campaign = campaignState;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
+    const hosted = document.querySelector('meta[name="repotown-hosted"]');
+    const bundledCreative = (creative || params.has("town")) && options.data === citySim.snapshot &&
+      !options.picker && !params.has("demo") && !hosted && config.playbooks === undefined;
+    const features = bundledCreative && (creativeGame ?? RepoTown.defineGame(sampleGame)).features;
+    const defaults = features && features.issues && features.pulls && features.people && features.npcEditor
+      ? citySim.creativeTown(features.agents && features.sessions) : null;
+    if (defaults) options.data = defaults.data;
+    const initialPlaybooks = config.playbooks ?? defaults?.playbooks ?? [];
+    if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
     let keyboardHints = false;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
       const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
@@ -516,7 +525,7 @@ window.citySim = citySim;
         tutorial = connectTutorial();
         viewer.world.on("level:briefed", () => viewer.fit());
       }
-      // The URL's town author declares these assignments, so they start like an explicit enable on the board.
+      // Only the starting town receives the scenario's assignments.
       for (const { manifest, developers, ...rest } of seeded ? [] : initialPlaybooks) {
         if (Object.keys(rest).length) throw new Error(`playbooks: unknown field ${Object.keys(rest)[0]}`);
         const starter = typeof manifest === "string" && RepoTown.playbooks.find(book => book.id === manifest);
@@ -619,7 +628,7 @@ window.citySim = citySim;
           if (!response.ok) throw new Error(result.error);
           return result;
         }),
-        playbooks: !!generated || !steps && !shared && !document.querySelector('meta[name="repotown-hosted"]'), playbookLibrary,
+        playbooks: !!generated || !steps && !shared && !hosted, playbookLibrary,
         onDestroy() {
           tutorial?.close();
           tutorial = undefined;

@@ -1,6 +1,92 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("PromptByte crafts a local loop from inventory blocks without changing the inspected game", async ({ evaluate, send }) => {
+  const original = "x = 76\nwhile 1:\n    clear(15)\n    rect(x, 108, 8, 4, 7)\n    flip()\n";
+  const result = await evaluate(async (window, content) => {
+    const v = window.town.viewer;
+    v.update({ name: "town/tiles", branch: { files: [{ path: "main.tb", content }] } });
+    v.inspect("branch");
+    const open = () => v.el.querySelector('[data-control="promptbyte.edit"]').click();
+    open();
+    const editor = () => v.el.querySelector(".ccity-pb-game[open]");
+    const find = selector => editor().querySelector(selector);
+    const click = selector => find(selector).click();
+    const code = () => find(".pb-stage details pre").textContent;
+    async function wait(check) {
+      for (let i = 0; i < 200; i++) {
+        if (check()) return;
+        await new Promise(resolve => window.setTimeout(resolve, 25));
+      }
+      throw Error(editor()?.innerText ?? "Editor closed");
+    }
+    const pixel = () => {
+      const gl = find("canvas").getContext("webgl"), rgba = new Uint8Array(4);
+      gl.readPixels(76, 11, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      return [...rgba.slice(0, 3)].join(",");
+    };
+    await wait(() => code() === content && pixel() === "120,220,82");
+    const craft = () => click(".ccity-wf-result");
+    click('.pb-program [aria-label^="Rect"]');
+    click('[data-block="arg2:value"]');
+    click('[data-value="2"]');
+    click('[data-value="+"]');
+    craft();
+    await wait(() => find("[role=alert]").textContent);
+    const unchanged = code() === content;
+    click('[data-block="arg2:value"]');
+    click('[data-value="1"]');
+    click('[data-value="0"]');
+    click('[data-value="."]');
+    click('[data-value="5"]');
+    click('[aria-label="Return to inventory"]');
+    click('[data-block="arg4:value"]');
+    click('[aria-label="Color 3"]');
+    craft();
+    await wait(() => code().includes("10.5, 4, 3") && pixel() === "255,147,196");
+    click('[aria-label="Add rule to Game loop"]');
+    click('[data-inv="do:change"]');
+    click(".ccity-wf-empty");
+    const transfer = new DataTransfer();
+    find('[data-inv="when:held-RIGHT"]').dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer }));
+    find('[data-slot][data-kind="when"]').dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer: transfer }));
+    click('[data-block="arg1:value"]');
+    for (const key of "-.5") find(".ccity-wf").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    const uncrafted = !code().includes("held");
+    craft();
+    await wait(() => code().includes("if held(RIGHT):"));
+    const edited = code();
+    click('[aria-label="Undo"]');
+    await wait(() => !code().includes("held"));
+    click('[aria-label="Redo"]');
+    await wait(() => code() === edited);
+    click("header button");
+    await wait(() => !v.el.querySelector(".ccity-pb-game"));
+    open();
+    await wait(() => code() === edited);
+    return [unchanged, uncrafted, code(), v.model.branch.files[0].content];
+  }, original);
+  assert.deepEqual(result, [true, true, original.replace("8, 4, 7", "10.5, 4, 3").replace("    flip()", "    if held(RIGHT):\n        x = x - .5\n    flip()"), original]);
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 720, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate(({ document }) => {
+    const dialog = document.querySelector(".ccity-pb-game");
+    const fits = dialog.scrollWidth <= dialog.clientWidth;
+    dialog.querySelector('[data-inv="do:rect"]').focus();
+    return fits;
+  }), true);
+  const press = async key => {
+    const code = key === "Enter" ? 13 : 27;
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: code, text: code === 13 ? "\r" : "" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+  };
+  await press("Enter");
+  assert.ok(await evaluate(({ document }) => !!document.querySelector(".ccity-pb-game .ccity-wf-holding")));
+  await press("Escape");
+  assert.ok(await evaluate(({ document }) => !!document.querySelector(".ccity-pb-game[open] .ccity-wf:not(.ccity-wf-holding)")));
+  await press("Escape");
+  assert.ok(await evaluate(({ document }) => !document.querySelector(".ccity-pb-game[open]") && !!document.querySelector(".ccity-details[open]")));
+});
+
 cityTest("a Pages Actions run shows its latest build and links to the published TownByte snapshot", async ({ evaluate, send }) => {
   const point = await evaluate(({ town, RepoTown }) => {
     const v = town.viewer;
@@ -45,7 +131,7 @@ cityTest("a Pages Actions run shows its latest build and links to the published 
 });
 
 cityTest("Town Hall highlights incomplete .tb source without interpreting markup or changing text", async ({ evaluate }) => {
-  const content = "if held(A) and x >= 2:  # <b>flip()</b>\n    clear(";
+  const content = "if held(A) and x >= 2.5e-1:  # <b>flip()</b>\n    clear(";
   const result = await evaluate(({ town }, content) => {
     const v = town.viewer;
     v.update({ name:"town/code", branch:{ files:[{ path:"example.tb", content:content }] } });
@@ -57,7 +143,7 @@ cityTest("Town Hall highlights incomplete .tb source without interpreting markup
     const tokens = name => [...pre.querySelectorAll(".ccity-tb-" + name)].map(s => s.textContent);
     return [pre.textContent, !!pre.querySelector("b"), ...["keyword","function","constant","comment"].map(tokens)];
   }, content);
-  assert.deepEqual(result, [content, false, ["if", "and", ">="], ["held", "clear"], ["A", "2"], ["# <b>flip()</b>"]]);
+  assert.deepEqual(result, [content, false, ["if", "and", ">="], ["held", "clear"], ["A", "2.5e-1"], ["# <b>flip()</b>"]]);
 });
 
 cityTest("PR Files shows main.rb as text and follows the inspected head without falling back to main", async ({ evaluate }) => {

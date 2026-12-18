@@ -43,7 +43,9 @@ function choiceText(world, { id, pick, reason }) {
     const route = reviewRoute ? ` · review route: ${reviewRoute}` : "";
     const ranking = a?.score != null ? ` · ${a.policy} ${a.score} (expertise ${a.E}, load ${a.L}, coverage ${a.B})` +
       (a.runnerUp ? ` · runner-up: ${a.runnerUp.owner} (${a.runnerUp.score})` : "") : "";
-    return `${pick.action} ${ref(world, pick.target)} · ${pick.rule} · ${pick.pay} coins · score ${+pick.score.toFixed(2)}${route}${ranking}`;
+    const policy = pick.policy ? ` \u00b7 ${specs.get(pick.policy).label}${pick.preempt ? ", pause current task" :
+      pick.abandon ? ", replace PR" : pick.escalate ? ", transfer" : ""} \u00b7 ${pick.estimateMinutes} min estimated` : "";
+    return `${pick.action} ${ref(world, pick.target)} · ${pick.rule} · ${pick.pay} coins · score ${+pick.score.toFixed(2)}${route}${ranking}${policy}`;
   }
   const doing = world.playbooks.status(id)?.doing;
   return doing ? `${phaseLabel(doing.phase)}: ${doing.action} ${ref(world, doing.target)}` : reason;
@@ -214,6 +216,8 @@ export function playbookProfile(env, show, close) {
       preview.append(h("div", {}, `${id}: `, reason || `${ratio}${count} matching target${count === 1 ? "" : "s"}`,
         filters.length ? ` · ${filters.join(" · ")}` : ""));
     }
+    if (draft.book.contributes.some(c => c.rule?.repair))
+      preview.append(h("div", { class: "ccity-wf-hint" }, "Target counts are before repair conditions. Each resident checks those when choosing work."));
     for (const choice of result.choices) {
       const person = world.model.byId.get(choice.id);
       if (!person || !assigned.has(choice.id)) continue;
@@ -530,7 +534,27 @@ export function workDetails(world, item) {
     }
     rows.push(["Human approvals", goal ? `${work.votes.length} of ${goal}${work.votes.length ? `: ${work.votes.join(", ")}` : ""}` : "Not required"]);
     if (work.conflicts) rows.push(["Conflicts", `${work.conflicts} to reconcile`]);
-    if (work.findings.length) rows.push(["Findings", work.findings.map(f => `${f.type} (${f.source})`).join(", ")]);
+  }
+  const repair = work.repair;
+  if (repair) {
+    const minutes = n => `${n > 0 && n < 0.1 ? "<0.1" : +n.toFixed(1)} min`;
+    const owner = world.model.byId.get(repair.owner)?.label || repair.owner;
+    const activity = [owner, phaseLabel(repair.phase), repair.paused ? `Paused: ${repair.paused}` : repair.flow && "In flow"];
+    const blocking = work.findings.filter(f => f.blocking).length;
+    rows.push(
+      ["Observed quality", `${Math.round(repair.initialObservedQuality)}% at opening → ${Math.round(repair.observedQuality)}% now`],
+      ["Findings", `${work.findings.length} known · ${blocking} blocking`],
+      ["Known repair work", `${minutes(repair.remainingMinutes)} remaining · ${minutes(repair.completedMinutes)} completed`],
+      ["Active repair time", minutes(repair.activeMinutes)],
+      ...(owner || repair.remainingMinutes ? [["Repair assignment", owner ? activity.filter(Boolean).join(" · ") : "Unassigned"]] : []),
+      ["Review history", `Reviews: ${repair.reviews} · Revisions: ${repair.revisions}`],
+      ["Waiting time", `${minutes(repair.repairWaitMinutes)} for repair · ${minutes(repair.reviewWaitMinutes)} for review`],
+    );
+    for (const f of work.findings) {
+      const kind = f.category === f.kind ? f.category : `${f.category} · ${f.kind}`;
+      rows.push([`${f.type} (${f.source})`,
+        `${kind} · Severity ${f.severity} · ${f.blocking ? "Blocking" : "Non-blocking"} · ${minutes(f.remainingMinutes)} remaining`]);
+    }
   }
   return rows;
 }

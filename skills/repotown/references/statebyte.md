@@ -231,15 +231,18 @@ it does not expand variable combinations. `--json` instead emits an array:
   `config`. Later steps name the event, its `input` if any, the zero-based rule pointer and
   show the resulting configuration. Shortest means fewest events, not time.
 
-In `spec/ReviewGate.sb.json`, `push` means a new diff under a policy that
+In `spec/ReviewGate.sb.json`, submission branches on `open` or `draft`.
+Checks may pass or fail on a draft, but only `ready_for_review` admits it
+to the ordinary review path, preserving the check result. The example has
+no extra workflow on readiness. `push` means a new diff under a policy that
 dismisses stale approvals. This is a configured scenario, not a GitHub
 default. Remove the approval reset at `/transitions/4/set` from a copy:
-`pass`, `approve`, `push` reaches `pending` with `approved: true`, violating
+`open`, `pass`, `approve`, `push` reaches `pending` with `approved: true`, violating
 `/never/0`. Turn that history into an independent engine test: replace the
 approved head, let its checks pass, and confirm a fresh vote is still needed.
 
 Read successful witnesses too. Changing the **source** of `approve` to `red`
-can satisfy both prohibitions but reach merge via `fail`, `approve`, `merge`.
+can satisfy the prohibitions but reach merge via `open`, `fail`, `approve`, `merge`.
 The endpoint alone does not tell you how it was reached. Keep enough state
 to express the requirement and compare the trace with a real scenario.
 
@@ -290,9 +293,9 @@ skill alone contains the checker, not the game.
 
 | File | Inputs and boundary |
 | --- | --- |
-| `developer-task.sb.json` | Preparation and travel lead to local coding, ordinary work and validation, or `answering` a delegated agent. A conflict can send a repair or review back to work. |
+| `developer-task.sb.json` | Preparation and travel lead to local coding, ordinary work and validation, or `answering` a delegated agent. Coding can finish with `draft`; a separate validated task can finish with `ready`. A conflict can send a repair or review back to work. |
 | `developer-coding.sb.json` | `select` takes `use`, `both` or `test` once. This makes every profile checkable without allowing a developer to change preference on retry. Keep the domain order stable: it indexes seeded preferences. |
-| `agent-session.sb.json` | An interactive session can enter `ask` once and waits for `answered` from the supervisor's task. Local completion selects `runCI` or `skipCI` according to configured workflows. Verification, not CI, ends the session. |
+| `agent-session.sb.json` | An interactive session can enter `ask` once and waits for `answered` from the supervisor's task. Local completion selects `runCI` or `skipCI` according to configured workflows. Verification ends the session with `done` or `draft`, not approval. |
 | `agent-coding.sb.json` | Every edit requires writing tests. Both coding loops allow one debug cycle; the next failure returns the still-broken files. |
 
 The [playbook scheduler](playbooks.md#developer-coding-loop) supplies one

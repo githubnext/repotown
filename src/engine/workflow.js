@@ -36,9 +36,16 @@ function defineSessionHistory(value) {
     status: oneOf(turn.status, [...STATES.agent, "pending"], "session status"),
   }));
 }
-const MAX_PROMPT = 2000, MAX_QUEUE = 3, MAX_CREATED = 200, MAX_DEPTH = 3, SCHEDULE_EVERY = 20, MAX_IMPORTS = 8, MAX_TIMEOUT = 360, MAX_FLOORS = 12;
+const MAX_PROMPT = 2000, MAX_QUEUE = 3, MAX_CREATED = 200, MAX_DEPTH = 3, MAX_IMPORTS = 8, MAX_TIMEOUT = 360, MAX_FLOORS = 12;
+const DEFAULT_SCHEDULE = "1d";
+const SCHEDULES = Object.freeze({
+  "1h": { label: "1 hour", yaml: "hourly", seconds: DAY / 24 },
+  "12h": { label: "12 hours", yaml: "every 12 hours", seconds: DAY / 2 },
+  "1d": { label: "1 day", yaml: "daily", seconds: DAY },
+  "1w": { label: "1 week", yaml: "weekly", seconds: 7 * DAY },
+});
 const NONE = Object.freeze([]);
-const DEFAULT = Object.freeze({ on: "workflow_dispatch", tools: NONE, outputs: Object.freeze(["add-comment"]), prompt: "", maxAic: null, maxDailyAic: null,
+const DEFAULT = Object.freeze({ on: "workflow_dispatch", schedule: null, tools: NONE, outputs: Object.freeze(["add-comment"]), prompt: "", maxAic: null, maxDailyAic: null,
   engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: NONE, permissions: NONE, imports: NONE, memoryBranch: "" });
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._/+?=&:-]{0,199}$/;
 const validModel = value => typeof value === "string" && (!value || MODEL_ID.test(value) &&
@@ -60,7 +67,7 @@ const blocks = (value, catalog, where) => {
 };
 
 /**
- * Validates a workflow spec and returns it frozen: { on, tools, outputs, prompt, maxAic, maxDailyAic, engine,
+ * Validates a workflow spec and returns it frozen: { on, schedule, tools, outputs, prompt, maxAic, maxDailyAic, engine,
  * reaction, stopAfter, timeoutMinutes, network, permissions, imports }. on is one trigger; tools, outputs, network
  * (allowed ecosystems) and permissions (read scopes) are lists of catalog ids (duplicates dropped) and prompt is the
  * markdown body. maxAic (gh-aw max-ai-credits) caps one run and maxDailyAic (max-daily-ai-credits) one game day of
@@ -75,6 +82,9 @@ function defineWorkflow(input, where = "workflow") {
   if (!isObject(input)) fail(`${where} must be an object`);
   const on = input.on ?? DEFAULT.on;
   if (!Object.hasOwn(TRIGGERS, on)) fail(`${where}.on is ${JSON.stringify(on)}; expected one of ${Object.keys(TRIGGERS).join(", ")}`);
+  const schedule = on === "schedule" ? input.schedule ?? DEFAULT_SCHEDULE : null;
+  if (schedule != null && (typeof schedule !== "string" || !Object.hasOwn(SCHEDULES, schedule)))
+    fail(`${where}.schedule must be one of ${Object.keys(SCHEDULES).join(", ")}`);
   if (input.prompt != null && typeof input.prompt !== "string") fail(`${where}.prompt must be text`);
   const engine = input.engine ?? null, reaction = input.reaction ?? null, stopAfter = input.stopAfter ?? "", timeout = input.timeoutMinutes ?? null;
   const model = input.model ?? "";
@@ -89,7 +99,7 @@ function defineWorkflow(input, where = "workflow") {
   if (typeof memoryBranch !== "string" || (memoryBranch && !MEMORY_BRANCH_NAME.test(memoryBranch))) fail(`${where}.memoryBranch must be a namespaced branch such as memory/triage`);
   for (const path of imports) if (typeof path !== "string" || !IMPORT.test(path)) fail(`${where}.imports has ${JSON.stringify(path)}; expected a workflow path such as shared/mcp/tavily.md`);
   return Object.freeze({
-    on,
+    on, schedule,
     tools: Object.freeze(blocks(input.tools, TOOLS, `${where}.tools`)),
     outputs: Object.freeze(blocks(input.outputs ?? DEFAULT.outputs, OUTPUTS, `${where}.outputs`)),
     prompt: (input.prompt ?? "").replace(/\r\n?/g, "\n").trim().slice(0, MAX_PROMPT),
@@ -105,12 +115,17 @@ function defineWorkflow(input, where = "workflow") {
 
 const TRIGGER_YAML = {
   issues: ["issues:", "  types: [opened]"], pull_request: ["pull_request:", "  types: [opened]"],
-  issue_comment: ["issue_comment:", "  types: [created]"], schedule: ["schedule: daily"],
+  ready_for_review: ["pull_request:", "  types: [ready_for_review]"],
+  issue_comment: ["issue_comment:", "  types: [created]"],
   workflow_dispatch: ["workflow_dispatch:"], push: ["push:", "  branches: [{branch}]"],
   pull_request_review: ["pull_request_review:", "  types: [submitted]"], workflow_run: ["workflow_run:", "  workflows: [CI]", "  types: [completed]"],
   slash_command: ["slash_command:", "  name: {command}"], discussion: ["discussion:", "  types: [created]"],
   discussion_comment: ["discussion_comment:", "  types: [created]"], release: ["release:", "  types: [published]"],
 };
+function triggerYaml(on, { schedule, branch, name }) {
+  if (on === "schedule") return [`schedule: ${SCHEDULES[schedule ?? DEFAULT_SCHEDULE].yaml}`];
+  return TRIGGER_YAML[on].map(l => l.replace("{branch}", branch).replace("{command}", command(name)));
+}
 // The slash command a workflow answers to: its name as a lowercase slug, such as /issue-triage.
 const command = name => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).replace(/-+$/, "") || "agent";
 
@@ -131,7 +146,7 @@ function toMarkdown(agent, branch = "main") {
   const spec = defineWorkflow(agent.workflow);
   const name = String(agent.label ?? agent.name ?? "Agentic workflow").replace(/\s+/g, " ").trim() || "Agentic workflow";
   const engine = spec.engine ?? (ENGINES.includes(agent.engine) ? agent.engine : "copilot");
-  const lines = ["---", "on:", ...TRIGGER_YAML[spec.on].map(l => `  ${l.replace("{branch}", branch).replace("{command}", command(name))}`)];
+  const lines = ["---", "on:", ...triggerYaml(spec.on, { schedule: spec.schedule, branch, name }).map(l => `  ${l}`)];
   if (spec.reaction) lines.push(`  reaction: ${JSON.stringify(spec.reaction)}`);
   if (spec.stopAfter) lines.push(`  stop-after: "${spec.stopAfter}"`);
   if (spec.permissions.length) lines.push("permissions:", ...spec.permissions.map(p => `  ${p}: read`));
@@ -147,7 +162,9 @@ function toMarkdown(agent, branch = "main") {
   const outputs = spec.outputs.filter(o => o !== "enqueue");
   if (outputs.length) lines.push("safe-outputs:", ...outputs.map(o => `  ${o}:`));
   if (spec.outputs.includes("enqueue")) lines.push("# City only: enqueue work");
-  lines.push("---", "", `# ${name}`, "", spec.prompt || `When ${TRIGGERS[spec.on][0].toLowerCase()}, ${spec.outputs.map(o => OUTPUTS[o][0].toLowerCase()).join(", ") || "report back"}.`, "");
+  const task = spec.outputs.map(o => OUTPUTS[o][0].toLowerCase()).join(", ") || "report back";
+  const trigger = spec.schedule ? `Every ${SCHEDULES[spec.schedule].label}` : `When ${TRIGGERS[spec.on][0].toLowerCase()}`;
+  lines.push("---", "", `# ${name}`, "", spec.prompt || `${trigger}, ${task}.`, "");
   return lines.join("\n");
 }
 
@@ -172,8 +189,8 @@ function toState(model, includeDebt = true) {
     if (e.timeline?.length) base.timeline = e.timeline.map(entry => ({ ...entry }));
     if (e.kind === "feature") out.features.push({ id: e.id, title: e.label, ...pick(e, ["body", "url"]) });
     else if (e.kind === "planetarium") out.planetariums.push({ id: e.id, name: e.label, summary: e.summary, contributes: structuredClone(e.contributes) });
-    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason"]), ...base });
-    else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body"]),
+    else if (e.kind === "issue") out.issues.push({ id: e.id, title: e.label, state: e.state, labels: [...e.labels], ...pick(e, ["assignee", "body", "closeReason", "agentWorkflow"]), ...base });
+    else if (e.kind === "pull") out.pulls.push({ id: e.id, title: e.label, state: e.state, size: e.size, ...pick(e, ["checks", "review", "author", "closes", "feature", "branch", "base", "body", "agentWorkflow"]),
       ...(e.files && { files: e.files.map(f => ({ ...f })) }), ...(e.health != null ? { health: e.health } : {}), ...base });
     else if (e.kind === "run") out.runs.push({ id: e.id, name: e.label, status: e.state, ...pick(e, ["for"]), ...(e.workflow && e.workflow !== DEFAULT_ACTIONS ? { workflow: e.workflow } : {}), ...base });
     else if (e.kind === "deployment") out.deployments.push({ id: e.id, environment: e.environment, status: e.state, ...pick(e, ["sourceRevision", "run"]), ...base });
@@ -279,7 +296,7 @@ function createRunner(host) {
     return agentLists;
   }
   const buildingCount = state => 1 + host.reserved.size + Object.values(LISTS).reduce((n, key) => n + (key === "people" ? 0 : state[key].length), 0);
-  const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null }); return runs.get(id); };
+  const slot = id => { if (!runs.has(id)) runs.set(id, { queue: [], run: null, next: null, schedule: null }); return runs.get(id); };
 
   function trigger(agent, target, depth = 0, manual = false, source = null) {
     const s = slot(agent.id);
@@ -310,6 +327,15 @@ function createRunner(host) {
     }
   });
   let pagesPush = false;
+  const readyRuns = new Map();
+  // Capture subscriptions at the state transition. Dispatching Actions edits the town, so drain on tick.
+  function readyForReview(target) {
+    fire("ready_for_review", target, { source: createdBy.get(target)?.runId });
+    for (const run of host.model.entities) if (run.kind === "run" && run.workflow.on.includes("ready_for_review")) {
+      if (!readyRuns.has(run.id)) readyRuns.set(run.id, []);
+      readyRuns.get(run.id).push(target);
+    }
+  }
   host.on("entity:changed", e => {
     const now = host.model.byId.get(e.id);
     if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
@@ -453,7 +479,8 @@ function createRunner(host) {
     state.deployments.push({ id, environment: "github-pages", status, ...(status === "success" && snapshot) });
     own(id, "deployment", state);
   }
-  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture, emit: host.emit, random: host.actionsRandom });
+  const actions = createActions({ get model() { return host.model; }, get time() { return host.time; }, edit, deployPages, capture: host.capture,
+    emit: host.emit, random: host.actionsRandom, recordWorkflowRun: host.recordWorkflowRun });
 
   function issueScope(issue) {
     return issue?.work ? { work: pick(issue.work, ["domain", "regions", "priority", "strategy", "requireCI"]) } : {};
@@ -470,7 +497,7 @@ function createRunner(host) {
       let to = "", item;
       if (out === "create-issue" && enabled("issues") && !full() && buildingCount(state) < MAX_ENTITIES) {
         to = uid(state, `${agent.id}-issue`);
-        item = { id: to, title: `${agent.label}: report`, state: "open", labels: Object.freeze(["agentic-workflow"]) };
+        item = { id: to, title: `${agent.label}: report`, state: "open", labels: Object.freeze(["agentic-workflow"]), agentWorkflow: agent.id };
         host.reserved.set(to, { id: to, kind: "issue" });
         track(to);
       } else if (out === "create-pull-request" && enabled("pulls") && !full() && buildingCount(state) < MAX_ENTITIES) {
@@ -478,7 +505,7 @@ function createRunner(host) {
         const scope = issueScope(issue);
         if (debtPlan) scope.work = { ...scope.work, domain: debtPlan.domain, regions: debtPlan.regions };
         item = { id: to, branch: `work/${safeSlug(state.name, serial)}`, title: `${agent.label}: ${guidance || "changes"}`, state: "open",
-          size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, health: sampleHealth(quality, agent.engine, rng), debtPlan,
+          size: linesForRegions(scope.work?.regions?.length ?? 1), author: agent.engine, agentWorkflow: agent.id, health: sampleHealth(quality, agent.engine, rng), debtPlan,
           ...(issue?.state === "open" ? { closes: issue.id } : {}), ...scope, ...(feature ? { feature } : {}) };
         host.reserved.set(to, { id: to, kind: "pull", feature });
         track(to);
@@ -690,6 +717,16 @@ function createRunner(host) {
   let clockOnly = null;
   function tick(now, model) {
     if (live) return;
+    for (const [id, targets] of readyRuns) {
+      const run = host.model.byId.get(id);
+      if (run?.kind !== "run" || !run.workflow.on.includes("ready_for_review")) {
+        readyRuns.delete(id);
+        continue;
+      }
+      const target = targets[0];
+      if (host.model.byId.get(target)?.kind !== "pull" || actions.dispatch(id, "ready_for_review", target)) targets.shift();
+      if (!targets.length) readyRuns.delete(id);
+    }
     // A merge can install the Pages workflow itself. Read it after merge listeners finish.
     if (pagesPush) {
       pagesPush = false;
@@ -714,13 +751,20 @@ function createRunner(host) {
         !model.entities.some(e => e.kind === "run" || e.cveState === "requested")) clockOnly = model;
     for (const a of factories) {
       const s = slot(a.id);
-      if (a.workflow.on === "schedule") {
-        if (s.next == null) s.next = now + SCHEDULE_EVERY * (0.25 + hash(a.id) * 0.75);
-        if (now >= s.next) { s.next = now + SCHEDULE_EVERY; trigger(a, a.for); }
-      } else s.next = null;
+      const { schedule } = a.workflow;
+      if (s.schedule !== schedule) { s.schedule = schedule; s.next = null; }
+      if (schedule) {
+        const every = SCHEDULES[schedule].seconds;
+        if (s.next == null) s.next = now + every * (0.25 + hash(`${host.seed}:schedule:${a.id}`) * 0.75);
+        if (now >= s.next) { s.next = now + every; trigger(a, a.for); }
+      }
       if (s.run && now >= s.run.until) {
         const run = s.run; s.run = null;
         const { aic, failed } = economy.charge(a, run.cost);
+        host.recordWorkflowRun?.({
+          workflow: a.id, kind: "agent", conclusion: failed ? "failure" : "success",
+          successRate: failed ? 0 : 100, minutes: run.duration / 60, aic: economy.on ? aic : null,
+        });
         let results = [];
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
@@ -743,14 +787,15 @@ function createRunner(host) {
         const job = s.queue.splice(next, 1)[0], target = host.model.byId.get(job.target);
         const { debt } = host.model, source = target ?? host.model.byId.get(a.for) ?? a;
         const debtPlan = debt && a.workflow.outputs.includes("create-pull-request") ?
-          quoteDebt(debt, source, regionsOf(debt.seed, source), 60) : null;
+          quoteDebt(debt, source, regionsOf(debt.seed, source, model.name), 60) : null;
         const factor = 1 + (debtPlan?.extra ?? 0) / 60;
         // Assign lineage at start, not enqueue: a stalled or dropped job is not a run.
         const id = ++runId;
         recent.set(id, { agent: a.id, source: job.source, trait: job.trait, episode: recent.get(job.source)?.episode ?? id });
         dirty = true;
         if (recent.size > EPISODE_RUN_LIMIT) recent.delete(recent.keys().next().value);
-        s.run = { ...job, id, debtPlan, until: now + (2 + 1.2 * a.workflow.tools.length) * factor,
+        const duration = (2 + 1.2 * a.workflow.tools.length) * factor;
+        s.run = { ...job, id, debtPlan, duration, until: now + duration,
           cost: economy.quote(a, job.manual ? "workflow_dispatch" : a.workflow.on, factor) };
         edit(state => {
           const o = state.agents.find(x => x.id === a.id);
@@ -787,7 +832,6 @@ function createRunner(host) {
     const agent = factory(id, "setWorkflow");
     const workflow = defineWorkflow(spec, `agent ${agent.id} workflow`);
     overrides.set(agent.id, workflow);
-    runs.get(agent.id) && (runs.get(agent.id).next = null);
     edit(() => {});
     host.emit("workflow:changed", { id: agent.id });
     return workflow;
@@ -1142,7 +1186,7 @@ function createRunner(host) {
       // Coding agents (see summon) announce their pull request on the issue, as Copilot does on GitHub.
       if (row && by === `${ENGINE_NAMES[producer]} coding agent`) recordActivity(row, `${ENGINE_NAMES[producer]} linked a pull request that will close this issue`);
       if (!feature) host.want?.(id, freeLot(issue.id));
-      say(state, `${by ? `${by} ` : ""}opened a ${submission ? "" : "draft "}pull request for ${issue.label}`);
+      say(state, `${by ? `${by} ` : ""}opened a ${!submission || submission.state === "draft" ? "draft " : ""}pull request for ${issue.label}`);
     });
     if (id) host.emit("pull:built", { id, feature: feature?.id ?? "", issue: issue.id, producer, by });
     return id;
@@ -1194,7 +1238,8 @@ function createRunner(host) {
     edit(state => {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
       id = host.replay ? options.id : uid(state, "issue");
-      const row = { id, ...(host.replay && { number: options.number }), title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}) };
+      const row = { id, ...(host.replay && { number: options.number }), title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}),
+        ...(options.work && { work: options.work }) };
       recordActivity(row, by ? `${by} opened this issue` : "Issue opened");
       if (issue.assignee) recordAssignment(row, "", issue.assignee, by);
       state.issues.push(row);
@@ -1312,6 +1357,7 @@ function createRunner(host) {
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
+    readyForReview,
     forgetIssues(ids) {
       for (const id of ids) { owned.delete(id); createdBy.delete(id); }
     },
@@ -1324,4 +1370,4 @@ function isFarm(workflow, lab) {
   return lab !== true && workflow.on === "schedule" && workflow.outputs.some(out => out === "create-issue" || out === "create-pull-request");
 }
 
-export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel, defineSessionPrompt, defineSessionHistory, SESSION_PROMPT_LIMIT };
+export { defineWorkflow, isFarm, toMarkdown, toState, createRunner, copilotTask, DEFAULT as DEFAULT_WORKFLOW, triggerYaml, SCHEDULES, DEFAULT_SCHEDULE, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel, defineSessionPrompt, defineSessionHistory, SESSION_PROMPT_LIMIT };

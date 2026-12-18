@@ -1,13 +1,13 @@
 // Worker-side, read-only SQL execution. Each instance belongs to one viewer.
 import { compile, rows, table } from "../query.js";
-import { TABLES as CITY_TABLES, KIND_TABLES, PIPELINE_TABLES, cityRows, pipelineRows } from "../minimap.js";
-import { compileDashboard, DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "./dashboard.js";
+import { TABLES as CITY_TABLES, KIND_TABLES, PIPELINE_TABLES, cityRows, pipelineRows, repairRows } from "../minimap.js";
+import { compileDashboard, DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS, DASHBOARD_TABLES } from "./dashboard.js";
 import { preparePanel } from "./dashboard-data.js";
 import { validatePolicyReport } from "./policy.js";
 
 const MAX_SUBSCRIPTIONS = 32, MAX_ROWS = 10000, MAX_METRICS = 16, MAX_SAMPLES = 1024, MAX_DASHBOARDS = 16;
 const MAX_STATE_NODES = 500000, MAX_STATE_TEXT = 16 * 1024 * 1024, MAX_STRING = 65536, MAX_DEPTH = 12;
-const TABLES = [...CITY_TABLES, "observations", "policy"];
+const TABLES = [...new Set([...DASHBOARD_TABLES, ...PIPELINE_TABLES])];
 const KIND_TABLE_ENTRIES = Object.entries(KIND_TABLES);
 const KIND_TO_TABLE = Object.fromEntries(KIND_TABLE_ENTRIES.map(([name, kind]) => [kind, name]));
 const timeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -116,7 +116,7 @@ function setProp(target, key, value) {
  * @typedef {{ op: "subscribe", subscription: string, sql: string, parameters?: Record<string, string | number | boolean | null> } |
  *   { op: "unsubscribe", subscription: string } |
  *   { op: "state", simulation: string, revision: number, time: number, tables: Record<string, object[]>, sample?: boolean, frame?: number, worldVersion?: number } |
- *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], attentionRules?: object[], pipeline?: ReturnType<typeof pipelineRows> | null, sample?: boolean, frame?: number, worldVersion?: number } |
+ *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], repairs?: object[], workflowRuns?: readonly object[], attentionRules?: object[], pipeline?: ReturnType<typeof pipelineRows> | null, sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "loadPolicyReport", report: { version: number, experiment: string, state: string, model: string | null, artifacts: object, rows: object[] } } |
  *   { op: "policyReport", ref?: string } |
@@ -127,6 +127,7 @@ function setProp(target, key, value) {
  *   { op: "removeDashboard", dashboard: string } |
  *   { op: "dashboardSnapshot", dashboard: string, offset?: number, limit?: number } |
  *   { op: "listDashboards" } |
+ *   { op: "selectDashboardItem", item: { id: string, kind: string } | null } |
  *   { op: "getDashboard", dashboard: string } |
  *   { op: "getPanel", dashboard: string, panel: string } |
  *   { op: "updateVariables", dashboard: string, variables: Record<string, string> } |
@@ -145,9 +146,10 @@ export function createAnalytics() {
   let simulationStateRevision = null;
   let totalQueryMs = 0, lastSnapshot = null;
   let staged = null, observationRows = null;
-  let policyReport = null;
+  let policyReport = null, selection = null;
 
   const root = Object.fromEntries(CITY_TABLES.map(name => [name, args => table(tables[name] ?? [], args)]));
+  root.workflow_runs = args => table(tables.workflow_runs ?? [], args);
   root.policy = args => table(policyReport?.rows ?? [], args);
   root.observations = args => {
     if (!observationRows) {
@@ -181,26 +183,36 @@ export function createAnalytics() {
     queries.set(key, query);
     return query;
   }
-  function bindDashboard(candidate, durationOverride = null) {
+  const selectionFor = definition => definition?.context && definition.context === selection?.kind ? selection.id : null;
+  const selectionParameters = (definition, selectionId) => definition.context ? { selection_id: selectionId } : {};
+  function bindDashboard(candidate, durationOverride, selectionId = selectionFor(candidate.definition)) {
     const duration = durationOverride ?? candidate.duration;
     const range = { duration, start: Math.max(0, simulationTime - duration), end: simulationTime };
-    const parameters = { ...candidate.variables, range_start: range.start, range_end: range.end };
+    const parameters = { ...candidate.variables, ...selectionParameters(candidate.definition, selectionId), range_start: range.start, range_end: range.end };
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
     const hasRangeQueries = candidate.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"));
     const fixed = !hasRangeQueries && candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === "policy") &&
       candidate.definition.panels.every(p => p.type !== "timeseries" || p.options?.xUnit);
-    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, ...(fixed && { fixed }) };
+    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, selectionId, ...(fixed && { fixed }) };
   }
   function prepareDashboard(definition, variables, durationOverride = null) {
+    const selectionId = selectionFor(definition);
     const candidate = compileDashboard(definition, variables, duration => {
       const effective = durationOverride ?? duration;
       return { start: Math.max(0, simulationTime - effective), end: simulationTime };
-    });
-    return bindDashboard(candidate, durationOverride);
+    }, "dashboard", selectionId);
+    return bindDashboard(candidate, durationOverride, selectionId);
   }
   function currentDashboard(id) {
     const previous = dashboards.get(id);
     if (!previous) throw new Error(`unknown dashboard ${id}`);
+    if (previous.selectionId !== selectionFor(previous.definition)) {
+      const candidate = prepareDashboard(previous.definition, previous.variables, previous.durationOverride);
+      const dashboard = { ...candidate, definitionRevision: previous.definitionRevision, contextRevision: ++contextSerial };
+      dashboards.set(id, dashboard);
+      for (const key of previous.keys) release(key);
+      return dashboard;
+    }
     if (previous.planTime === simulationTime) return previous;
     const range = { duration: previous.range.duration, start: Math.max(0, simulationTime - previous.range.duration), end: simulationTime };
     if (!previous.hasRangeQueries) {
@@ -208,7 +220,7 @@ export function createAnalytics() {
       dashboards.set(id, dashboard);
       return dashboard;
     }
-    const parameters = { ...previous.variables, range_start: range.start, range_end: range.end };
+    const parameters = { ...previous.variables, ...selectionParameters(previous.definition, previous.selectionId), range_start: range.start, range_end: range.end };
     const keys = previous.keys.slice();
     const nextQueries = previous.queries.slice();
     const replaced = [];
@@ -236,7 +248,7 @@ export function createAnalytics() {
   function execute(key) {
     const query = queries.get(key);
     if (query.result) { hits++; return query.result; }
-    for (const name of query.dependencies) if (name !== "observations" && !(name === "policy" && policyReport) && !Object.hasOwn(tables, name))
+    for (const name of query.dependencies) if (name !== "observations" && name !== "workflow_runs" && !(name === "policy" && policyReport) && !Object.hasOwn(tables, name))
       throw new Error(`table ${name} is unavailable at revision ${revision}`);
     misses++;
     const start = performance.now();
@@ -271,7 +283,7 @@ export function createAnalytics() {
     const changes = Object.entries(message.tables);
     if (!trusted) {
       for (const [name, value] of changes) {
-        if (!CITY_TABLES.includes(name)) throw new TypeError(`unknown table ${name}`);
+        if (!CITY_TABLES.includes(name) && name !== "workflow_runs") throw new TypeError(`unknown table ${name}`);
         if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
         if (value.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw new TypeError(`${name} rows must be objects`);
       }
@@ -297,15 +309,17 @@ export function createAnalytics() {
           tables[name] = message.tables[name];
         }
       }
-      for (const name of ["people", ...PIPELINE_TABLES]) {
+      for (const name of ["people", "repairs", "workflow_runs", ...PIPELINE_TABLES]) {
         const next = message.tables[name];
+        if (next === undefined) continue;
         if (!Object.hasOwn(tables, name) || (!sameRefArray(tables[name], next) && !sameState(tables[name], next))) {
           changed.push(name);
           tables[name] = next;
         }
       }
     } else {
-      for (const [name, value] of changes) {
+      for (const [name, input] of changes) {
+        const value = name === "repairs" ? repairRows(input) : input;
         if (!Object.hasOwn(tables, name) || !sameState(tables[name], value)) {
           changed.push(name);
           tables[name] = structuredClone(value);
@@ -365,10 +379,16 @@ export function createAnalytics() {
         return structuredClone({ ...metadata, available: Object.keys(artifacts), artifact: message.ref ? artifacts[message.ref] : null });
       }
       case "worldState": {
-        for (const [name, value] of [["entities", message.entities], ["people", message.people], ["npcs", message.npcs]]) {
+        const { repairs = [], workflowRuns } = message;
+        for (const [name, value] of [["entities", message.entities], ["people", message.people], ["npcs", message.npcs], ["repairs", repairs]]) {
           if (!Array.isArray(value) || value.length > MAX_ROWS) throw new RangeError(`${name} must contain at most ${MAX_ROWS} rows`);
         }
-        let nodes = 4, text = 0;
+        if (workflowRuns !== undefined) {
+          if (!Array.isArray(workflowRuns) || workflowRuns.length > 512 || workflowRuns.some(row => !row || typeof row !== "object" || Array.isArray(row)))
+            throw new TypeError("workflowRuns must contain at most 512 objects");
+          validateState(workflowRuns);
+        }
+        let nodes = 5, text = 0;
         const scanScalars = (source, prev, skipIn) => {
           const keys = Object.keys(source);
           let count = 0, same = !!prev;
@@ -414,7 +434,16 @@ export function createAnalytics() {
         const entities = new Array(projected.entities.length);
         const delivery = message.pipeline ?? pipelineRows(null);
         if (message.pipeline) validateState(delivery);
-        const nextTables = { entities, people: new Array(projected.people.length) };
+        const repairData = repairs.map(source => {
+          if (!source || typeof source !== "object" || Array.isArray(source)) throw new TypeError("repairs rows must be objects");
+          if (++nodes > MAX_STATE_NODES) throw new RangeError("state patch exceeds the structural limit");
+          scanScalars(source, null, null);
+          const row = {};
+          copyValidatedScalars(row, source, null);
+          return row;
+        });
+        const nextTables = { entities, people: new Array(projected.people.length), repairs: repairRows(repairData),
+          ...(workflowRuns !== undefined && { workflow_runs: workflowRuns }) };
         for (const name of PIPELINE_TABLES) {
           const list = delivery[name];
           if (!Array.isArray(list) || list.length > MAX_ROWS) throw new RangeError(`invalid ${name} rows`);
@@ -536,7 +565,7 @@ export function createAnalytics() {
             candidate = compileDashboard(entry.definition, previous?.variables, duration => {
               const effective = previous?.durationOverride ?? duration;
               return { start: Math.max(0, simulationTime - effective), end: simulationTime };
-            }, entry.path);
+            }, entry.path, selectionFor(entry.definition));
           } catch (error) { throw new TypeError(`dashboard ${id}: ${error.message}`); }
           totalQueries += candidate.queries.length;
           compiled.push({ id, candidate, durationOverride: previous?.durationOverride ?? null });
@@ -580,7 +609,7 @@ export function createAnalytics() {
         const checked = compileDashboard(message.definition, previous?.variables, duration => {
           const effective = previous?.durationOverride ?? duration;
           return { start: Math.max(0, simulationTime - effective), end: simulationTime };
-        });
+        }, "dashboard", selectionFor(message.definition));
         const total = [...dashboards.entries()].reduce((sum, [id, value]) => sum + (id === dashboard ? 0 : value.queries.length), checked.queries.length);
         if (total > MAX_SUBSCRIPTIONS) throw new RangeError(`dashboards may contain at most ${MAX_SUBSCRIPTIONS} queries in total`);
         const candidate = bindDashboard(checked, previous?.durationOverride ?? null);
@@ -603,7 +632,15 @@ export function createAnalytics() {
           dashboards: [...dashboards].map(([id, value]) => ({ id, extension: id.slice(0, id.indexOf(":")),
             contribution: id.slice(id.indexOf(":") + 1), definitionRevision: value.definitionRevision,
             name: value.definition.title, description: value.definition.description ?? "",
-            dock: value.definition.dock ?? null })) };
+            dock: value.definition.dock ?? null, ...(value.definition.context && { context: value.definition.context }) })) };
+      case "selectDashboardItem": {
+        const { item } = message;
+        if (item !== null && (!item || typeof item.id !== "string" || !item.id || item.id.length > 512 ||
+            typeof item.kind !== "string" || !item.kind || item.kind.length > 64))
+          throw new TypeError("dashboard selection requires an item id and kind");
+        selection = item && { id: item.id, kind: item.kind };
+        return null;
+      }
       case "getDashboard": {
         const dashboard = currentDashboard(message.dashboard);
         const { keys: _keys, planTime: _planTime, durationOverride: _durationOverride, hasRangeQueries: _hasRangeQueries, ...publicDashboard } = dashboard;
@@ -650,6 +687,8 @@ export function createAnalytics() {
         const snapshotStart = performance.now();
         if (revision < 0) throw new Error("no simulation state has been supplied");
         const dashboard = currentDashboard(message.dashboard);
+        if (dashboard.definition.context && dashboard.selectionId === null)
+          throw new Error(`Dashboard requires a selection of kind ${dashboard.definition.context}`);
         let size = 0;
         const results = dashboard.queries.map((query, index) => {
           try {

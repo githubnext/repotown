@@ -8,7 +8,7 @@ import { cityDeployments, readDeployments } from "../engine/deployments.js";
 import { KIND_NAMES } from "../engine/catalog.js";
 import { defineSessionPrompt } from "../engine/workflow.js";
 import { loadCloverPromptContributions, standaloneCloverSystemMessage } from "./clover-prompts.mjs";
-import { directLoopback, localAccessError } from "./local-access.mjs";
+import { localAccessError } from "./local-access.mjs";
 import { readBody } from "./real.mjs";
 import { loadTiles, saveTile } from "./extension-files.mjs";
 import { extensionReviewPrompt } from "./clover-proposal.mjs";
@@ -449,7 +449,6 @@ export async function createClover({ cwd, env, repo, checkout = null, multiplaye
   }
   return {
     token,
-    meta: req => directLoopback(req) ? '<meta name="repotown-clover">' : "",
     close() { for (const id of chats.keys()) void drop(id); },
     async handle(req, res) {
       const reply = (status, body) => res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));

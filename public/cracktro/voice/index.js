@@ -66,6 +66,7 @@ window.CracktroVoice = {"version":1,"config":"f2e0159be6a1","slides":{"title":["
   "auto-chains":["ab728698",28.662],
   "auto-economics":["f57428e5",19.371],
   "auto-mixed":["292dc76d",28.196],
+  "review-quality":["1ae01585",43.34],
   "band-learn":["99022a05",5.952],
   "learn-first":["7125792b",19.863],
   "learn-levels":["1b370afb",24.215],

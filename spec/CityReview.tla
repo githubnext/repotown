@@ -2,23 +2,29 @@
 EXTENDS Naturals, FiniteSets, Sequences
 CONSTANTS Humans, Quorums, Routes, Budget, Slots
 VARIABLES head, seat, paid, votes, changes, fixer, cash, duty, phase, coding,
-          quorum, route, bids, bot, merged
+          quorum, route, bids, bot, merged, draft
 policy == <<quorum, route>>
 work == <<head, seat, paid, votes, changes, fixer, cash, duty, phase, coding>>
-vars == <<work, policy, bids, bot, merged>>
+vars == <<work, policy, bids, bot, merged, draft>>
 HumanGoal == IF quorum = 0 /\ route \in {"human", "mixed"} THEN 1 ELSE quorum
 BotRequired == route \in {"bot", "mixed"}
 InitialBot == IF BotRequired THEN "pending" ELSE "off"
 None == [who |-> 0, rev |-> 0]
 Init ==
-    /\ quorum \in Quorums /\ route \in Routes
+    /\ quorum \in Quorums /\ route \in Routes /\ draft \in BOOLEAN
     /\ bids = {} /\ bot = InitialBot /\ merged = FALSE
     /\ head = 1 /\ seat = None /\ votes = {} /\ paid = <<>> /\ cash = Budget
     /\ changes = FALSE /\ fixer = 0
     /\ duty = TRUE /\ coding = {}
     /\ phase = [s \in Slots |-> "empty"]
 
+\* A separate, optional action. No fairness assumption makes a draft ready.
+ReadyForReview ==
+    /\ draft /\ draft' = FALSE
+    /\ UNCHANGED <<work, policy, bids, bot, merged>>
+
 Eligible(h) ==
+    /\ ~draft
     /\ duty /\ cash > 0 /\ seat = None /\ h \notin coding
     /\ ~changes /\ Cardinality(votes) < HumanGoal /\ h \notin votes /\ h # fixer
 Propose(h) ==
@@ -83,16 +89,18 @@ OutsideBid ==
                 \/ \E h \in Humans : Code(h)
                 \/ \E s \in Slots : Session(s)
 Next ==
-    /\ UNCHANGED policy
-    \* Deliver the notice synchronously: no replacement can receive an
-    \* earlier head's post between publication and notification.
-    /\ CASE merged -> UNCHANGED vars
-         [] bot = "posted" -> Notify /\ UNCHANGED <<merged, bids>>
-         [] OTHER -> \/ \E h \in Humans : Propose(h) \/ Arbitrate(h)
-                     \/ bids = {} /\ UNCHANGED bids /\ OutsideBid
+    \/ ReadyForReview
+    \/ /\ UNCHANGED <<policy, draft>>
+       \* Deliver the notice synchronously: no replacement can receive an
+       \* earlier head's post between publication and notification.
+       /\ CASE merged -> UNCHANGED vars
+            [] bot = "posted" -> Notify /\ UNCHANGED <<merged, bids>>
+            [] OTHER -> \/ \E h \in Humans : Propose(h) \/ Arbitrate(h)
+                        \/ bids = {} /\ UNCHANGED bids /\ OutsideBid
 Spec == Init /\ [][Next]_vars
 Ledger == cash \in 0..Budget /\ cash + Len(paid) + (IF seat = None THEN 0 ELSE 1) = Budget
 Policy ==
+    /\ (draft => (seat = None /\ votes = {} /\ ~changes /\ paid = <<>>))
     /\ Cardinality({<<paid[i].who, paid[i].rev, paid[i].repair>> : i \in DOMAIN paid}) = Len(paid)
     /\ votes = {paid[i].who : i \in {j \in DOMAIN paid : paid[j].rev = head /\ paid[j].yes}}
     /\ fixer \notin votes /\ seat.who \notin coding

@@ -139,7 +139,24 @@ cityTest("the local operator can override production weather and restore automat
     for (let i = 0; i < 14; i++) v.world.step();
     for (let i = 0; i < 60 && v.world.production.weather !== "storm"; i++) await frames2();
     return [reply, v.world.production.weather, await command("auto")];
-  }), ["Production weather: storm.", "storm", "Production weather: auto."]);
+  }), ["Weather: storm.", "storm", "Weather: auto. The simulation controls the sky again."]);
+});
+
+cityTest("the local operator can make it rain in a town without production", async ({ navigate, evaluate }) => {
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: rows }))}`);
+  assert.deepEqual(await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    let input;
+    for (let i = 0; i < 120 && !(input = v.el.querySelector(".clover-console input")); i++) await frames2();
+    const log = v.el.querySelector(".clover-log");
+    input.value = "/weather rain";
+    input.form.requestSubmit();
+    for (let i = 0; i < 60 && log.lastElementChild?.textContent !== "Weather: rain."; i++) await frames2();
+    await frames2();
+    const chip = v.el.querySelector(".ccity-daylight");
+    return [log.lastElementChild.textContent, v.world.weather, chip.dataset.weather, /Rain/.test(chip.title), v.world.production];
+  }), ["Weather: rain.", "rain", "rain", true, null]);
 });
 
 cityTest("claims appear in speech bubbles without adding messages to Clover or disturbing a draft", async browser => {
@@ -654,7 +671,7 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   });
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:26, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:37, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
@@ -743,7 +760,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   const { evaluate, send } = browser;
   await fixture(browser);
   const ids = await evaluate(({ tables }) => tables().map(t => t.id));
-  assert.equal(ids.length, 14);
+  assert.equal(ids.length, 17);
   assert.deepEqual(await evaluate(async ({ v, tables }) => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
@@ -781,7 +798,8 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.editing, "playbook:+");
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
-    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.closeEpic", "town.meeting", "town.standup", "town.chat"]);
+    ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.closeEpic", "town.meeting", "town.standup", "town.chat",
+      "town.ready", "town.codeDraft", "town.delegateDraft"]);
 });
 
 cityTest("playbooks share the workflow craft table, and keyboard saves never assign work", async browser => {
@@ -854,7 +872,33 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
     [null, "i", "Investigate checks"]);
 });
 
-cityTest("playbook tabs edit tiles only; a new ID copies without reassigning accepted work", async browser => {
+cityTest("TownByte triggers preview, validate and save together with rule tiles", async browser => {
+  for (const theme of ["night", "day"]) {
+    await fixture(browser, rows, {}, theme);
+    const result = await browser.evaluate(({ v, act, find, input, control, board }) => {
+      v.editPlaybooks("town.triage");
+      act("rules");
+      const field = find('[aria-label="investigate TownByte"]');
+      field.closest("details").open = true;
+      const initial = field.value;
+      input(field, initial + "\nflip()");
+      const blocked = control("save").disabled && find("[role=alert]").textContent.includes("flip");
+      const source = "offer = event_failed_count > 2\npriority = event_priority";
+      input(field, source);
+      const preview = find("[data-preview]").innerText;
+      act("save");
+      const book = board.entries()[0].manifest;
+      v.editPlaybooks(book.id);
+      act("rules");
+      return { blocked, preview, source, restored: find('[aria-label="investigate TownByte"]').value };
+    });
+    assert.ok(result.blocked);
+    assert.match(result.preview, /0 matching targets/);
+    assert.equal(result.restored, result.source);
+  }
+});
+
+cityTest("playbook tabs edit rules; a new ID copies without reassigning accepted work", async browser => {
   const { evaluate, send } = browser;
   await fixture(browser);
   const preview = await evaluate(async window => {
@@ -896,7 +940,7 @@ cityTest("playbook tabs edit tiles only; a new ID copies without reassigning acc
     const removedControls = ["import", "export", "cancel", "redo"].every(key => !window.control(key)) &&
       !window.find('[type="file"]') && !window.find("[data-explanation]") && !window.pb.innerText.includes("More");
     const timeline = !!window.find(".ccity-is-timeline");
-    const tilesOnly = !window.find("textarea") && !window.control("json") && !window.control("tiles") && !window.pb.innerText.includes("JSON");
+    const tilesOnly = !window.control("json") && !window.control("tiles") && !window.pb.innerText.includes("JSON");
     window.RepoTown.advanceTime("town", { game: 0.1 });
     const jobs = ["ducky", "mona"].map(id => window.RepoTown.query("town", { what:"npc", ref:id }).playbook.doing);
     const activity = [...window.pb.querySelectorAll(".ccity-is-timeline li > span")].map(e => e.textContent);
@@ -989,6 +1033,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     window.act("rules");
     window.input(field("work offer"), "delegate");
     window.input(field("work strategy"), "refactor");
+    window.input(field("work PR state"), "draft");
     window.act("save");
     const edited = window.board.entries().find(b => b.manifest.id === "team.investigate").manifest.contributes;
     window.v.editPlaybooks(empty); choose("blank"); window.v.closeEditor();
@@ -1000,7 +1045,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
     const after = person.querySelector("[data-preview]").innerText;
     const end = window.v.layout.lots.get(empty);
     return { created, strict, unique, duplicate, saved, targets, during, after, query:q.query, settings:[r.rule.priority, r.rule.cooldownMinutes],
-      changed:[edited[0].query, edited[1].rule.action.id, edited[1].rule.action.strategy, !!edited[1].rule.model.workMinutes],
+      changed:[edited[0].query, edited[1].rule.action.id, edited[1].rule.action.strategy, edited[1].rule.action.draft, !!edited[1].rule.model.workMinutes],
       active:window.board.snapshot(), pins:window.board.entries().map(e => [e.manifest.id, e.enabled, e.developers]),
       count:window.tables().length, same:start.x === end.x && start.z === end.z && window.v.model.byId.get(empty).state === "empty" };
   });
@@ -1014,10 +1059,10 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.match(result.after, /Off shift/);
   assert.deepEqual(result.query, { kind: "pull", state: "open", checks: "failure", domain: "ui" });
   assert.deepEqual(result.settings, [19, 60]);
-  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true]);
+  assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true, true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
-  assert.equal(result.count, 16);
+  assert.equal(result.count, 19);
 });
 
 cityTest("saving shared rules preserves existing resident assignments and personal priorities", async browser => {
@@ -1150,7 +1195,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
   }, rows);
-  assert.deepEqual(result, { fits:true, added:true, count:16, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
+  assert.deepEqual(result, { fits:true, added:true, count:19, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, assignmentHint:true, source:true, simulation:null });
 });
 

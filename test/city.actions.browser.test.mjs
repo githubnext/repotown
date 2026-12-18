@@ -9,6 +9,95 @@ import { cityTest } from "./city-browser.mjs";
 /** @type {Record<string, string[]>} */
 const icons = { ...nativeIcons, ...Object.fromEntries(brandPack.contributes.map(({ id, brand }) => [id, brand.paths])) };
 
+cityTest("Craft replaces a schedule with Ready for review and exports the PR activity", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer, id = "aw-docs";
+    v.editWorkflow(id);
+    const table = v.el.querySelector('.ccity-wf[data-table="agent"]');
+    const inventory = key => table.querySelector(`[data-inv="on:${key}"]`);
+    const choose = key => inventory(key).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true, detail: 1 }));
+    choose("schedule-1h");
+    const label = inventory("ready_for_review").getAttribute("aria-label");
+    choose("ready_for_review");
+    const { on, schedule } = v.model.byId.get(id).workflow;
+    const blocks = [...table.querySelectorAll('.ccity-wf-grid [data-kind="on"]')].map(node => node.dataset.block);
+    table.querySelector('[data-tab="md"]').click();
+    return { label, on, schedule, blocks, markdown: table.querySelector("pre").textContent };
+  });
+  assert.match(result.label, /Ready for review/);
+  assert.equal(result.on, "ready_for_review");
+  assert.equal(result.schedule, null);
+  assert.deepEqual(result.blocks, ["on:ready_for_review"]);
+  assert.match(result.markdown, /^on:\n {2}pull_request:\n {4}types: \[ready_for_review\]$/m);
+  assert.doesNotMatch(result.markdown, /^ {2}schedule:/m);
+});
+
+cityTest("the Craft inventory replaces the trigger with one schedule interval at a time", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer, id = "aw-docs";
+    v.editWorkflow(id);
+    const table = v.el.querySelector('.ccity-wf[data-table="agent"]');
+    const click = (node, shiftKey = false) => node.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey, detail: 1 }));
+    return ["schedule-1h", "schedule-12h", "schedule", "schedule-1w", "issues"].map(key => {
+      click(table.querySelector(`[data-inv="on:${key}"]`), true);
+      const { on, schedule } = v.model.byId.get(id).workflow;
+      const triggerBlocks = [...table.querySelectorAll('.ccity-wf-grid [data-kind="on"]')].map(node => node.dataset.block);
+      return [on, schedule, triggerBlocks];
+    });
+  });
+  assert.deepEqual(result, [
+    ["schedule", "1h", ["on:schedule-1h"]],
+    ["schedule", "12h", ["on:schedule-12h"]],
+    ["schedule", "1d", ["on:schedule"]],
+    ["schedule", "1w", ["on:schedule-1w"]],
+    ["issues", null, ["on:issues"]],
+  ]);
+});
+
+cityTest("workflow dashboard buttons follow the selection and open to that workflow's history", async ({ evaluate }) => {
+  await evaluate(async ({ town, RepoTown, frames2 }) => {
+    const v = town.viewer, el = v.el, agent = "[data-dashboard][data-context=agent]";
+    const nodes = async selector => {
+      for (let i = 0; i < 40; i++) {
+        const node = el.querySelector(selector);
+        if (node) return node;
+        await frames2();
+      }
+      throw new Error(`Missing ${selector}`);
+    };
+    if (el.querySelector(agent)) throw new Error("Dashboard mounted without a selection");
+    const state = RepoTown.toState(v.world.model);
+    state.runs.push({ id: "history-ci", name: "History CI", status: "success" });
+    v.world.update(state);
+    v.sync();
+    v.world.dispatch("aw-docs");
+    v.world.dispatchRun("history-ci");
+    RepoTown.advanceTime("town", { game: 12 });
+    v.select("aw-docs");
+    (await nodes(agent)).click();
+    await nodes("[data-panel=aic] svg[role=img] .ccity-dashboard-point");
+    const dialog = await nodes("dialog.ccity-dashboard[open]");
+    if (!dialog.querySelector("h2").textContent.includes("Daily docs")) throw new Error("Wrong workflow title");
+    const range = () => dialog.querySelector("input[type=range]")?.getAttribute("aria-valuetext");
+    if (range() !== "Last month") throw new Error("Agentic workflow history should default to Last month");
+    v.world.dispatch("aw-docs");
+    RepoTown.advanceTime("town", { game: 12 });
+    const count = () => dialog.querySelector("[data-panel=aic-summary] tbody td")?.textContent;
+    for (let i = 0; i < 40 && count() !== "2"; i++) await frames2();
+    if (count() !== "2") throw new Error("Open dashboard did not refresh after a new run");
+    v.select("aw-triage");
+    await nodes("[data-panel=aic] p");
+    if (!dialog.querySelector("h2").textContent.includes("Issue triage")) throw new Error("Dashboard did not follow the selection");
+    v.select("history-ci");
+    if (dialog.hasAttribute("open") || el.querySelector(agent)) throw new Error("Agentic dashboard remained mounted for Actions");
+    (await nodes("[data-dashboard][data-context=run]")).click();
+    await nodes("dialog.ccity-dashboard[open] [data-panel=minutes] svg[role=img]");
+    if (range() !== "Last month") throw new Error("Actions history should default to Last month");
+    v.select(null);
+    if (dialog.hasAttribute("open") || el.querySelector("[data-dashboard][data-context]")) throw new Error("Context survived deselection");
+  });
+});
+
 cityTest("workflow costs and adopted Value stay current across the table, tooltip and details", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, id = "aw-docs", charges = [];

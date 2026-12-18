@@ -7,7 +7,9 @@ For NPC behavior, author a separate [playbook](playbooks.md). Its
 `simulation.queries`, `simulation.metrics` and `simulation.rules` use
 the same `contributes` shape but belong on individual playbook tiles, not
 in `extensions` or `viewer.ui.install`. The empty **+** table offers a
-blank design and five templates. Select a resident to assign playbooks.
+blank design and starter templates, including separate open and draft PR
+playbooks. Each rule runs a [TownByte trigger](playbooks.md#write-a-townbyte-trigger)
+to propose work and a priority. Select a resident to assign playbooks.
 `craft.recipes` offers workflow presets; it does not assign work to residents.
 Clover's [project prompt guidance](#extend-clovers-chat-prompt) also uses
 `contributes`, but is loaded only by the local preview server.
@@ -38,6 +40,8 @@ const world = RepoTown.createWorld({
 ```
 
 `RepoTown.defineProduction(production)` validates without starting work.
+`weather` pins the sky; see
+[what bad weather means for deployments](city.md#bad-weather-and-deployments).
 The returned policy can also be passed directly. `order` is both an
 eligibility list and a weekly cycle; omit it for sorted resident IDs.
 See the [model and parameter bounds](https://github.com/githubnext/repotown/blob/main/spec/production-model.md),
@@ -103,6 +107,11 @@ The predefined scenario suite tests composed player goals:
   without automatically repairing or rerunning builds.
 - **Triage workspace:** one saved issue search shared by a clickable HUD
   counter and Map layer.
+- **NPC playbook:** turn a behavior intent into a complete, unassigned
+  [playbook](playbooks.md#author-a-portable-playbook). The `playbook` skill
+  must load and the answer must be plain JSON, not a UI proposal. The
+  grader compiles the book and runs its TownByte trigger against changing
+  PRs, checking the strict failure threshold, targets, priorities and cooldown.
 
 ```sh
 # Inspect triples without using inference.
@@ -110,6 +119,14 @@ node scripts/eval-clover.mjs cases --suite scenarios
 
 # Test the complete logjam task, not just whether JSON parses.
 node scripts/eval-clover.mjs eval --case pr-review-logjam --output /tmp/clover-logjam
+
+# Check NPC behavior without installing or assigning the draft.
+node scripts/eval-clover.mjs eval --case npc-playbook --output /tmp/clover-playbook
+
+# Check seven individual points and all predefined scenarios.
+node scripts/eval-clover.mjs eval --output /tmp/clover-authoring \
+  --case hud.widgets --case minimap.layers --case picker.views --case dialog.labels \
+  --case dashboards --case projects --case metrics --case scenario:
 
 # Mutate two candidates per generation; include the baseline in the seven-panel budget.
 node scripts/eval-clover.mjs climb --suite scenarios --generations 3 --population 2 \
@@ -125,12 +142,17 @@ node scripts/eval-clover.mjs eval --prompt /tmp/clover-study/finalist.json \
 is a repeatable ID-substring filter. Every turn gets a fresh production
 `cloverConfig` session, synthetic town, existing reminder and actual
 proposal-validation MCP server. The harness never approves a proposal.
-Binary checks require the relevant skills to load successfully **before**
-the proposal, a preceding UI inspection, valid complete JSON, unchanged
-unrelated entries, expected points and a bounded tool trajectory.
-Recovery does not erase invalid proposal samples. HUD bindings execute
-at changing counts; dashboards execute through the analytics runtime;
-the predefined scenarios check queue membership, sampled histories and
+UI authoring cases require an actual successful proposal, not JSON in chat.
+Clover must inspect the UI, load the relevant skills and finish validating
+the **same complete array** before submitting it. An existing contribution
+cannot stand in for a requested new one. Unrelated entries must survive
+unchanged and the tool trajectory must stay within budget.
+The grader independently checks each validation and proposal payload:
+an invalid draft still counts against the first-try grade after repair.
+HUD bindings execute at changing counts; Map layers, searches and project
+queries must identify the requested items. Dashboards and sampled metrics
+execute through the analytics runtime. The predefined scenarios check
+queue membership, sampled histories and
 shared search references (including the logjam backlog of 2, 1, 0).
 Other semantic requirements are judged in a separate tool-free
 session against the question, output and trajectory. Judge output is
@@ -139,10 +161,18 @@ strict JSON with boolean `meetsExpectations`, `respectsSandbox` and
 These headless checks do not prove rendering, contrast or installation:
 use the browser experiment above for those.
 
+For gameplay experiments, `runCase` accepts a fourth argument with a
+synthetic snapshot: `town` (with `live: false` and `items`), `tables`,
+HUD `facts` and the `approved` Planetarium manifest. Supply the same
+snapshot for the player's observations and the grade. To simulate a player
+keeping an aid for the next request, include it in that next snapshot's
+`approved.contributes`; a proposal alone never changes the baseline.
+
 Reports retain every binary result, tool arguments, skill loads, validation
-errors, proposal attempts, invalid-contributes sample count/rate, denied
+errors, validation and proposal attempts, invalid-contributes sample count/rate, denied
 calls, UI reads, duration and authoring output tokens. Token metrics do
-not include the independent summary, judge or mutator. `report.json`
+not include the independent summary, judge or mutator. The invalid rate
+uses all validation and proposal calls as its denominator. `report.json`
 is the standalone report; JSONL files preserve completed case trajectories.
 SDK failures are reported without recording raw exception text, which
 can contain credentials.
@@ -229,7 +259,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
 | Show worker-computed analytics | `dashboards` | TownSignal JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
-| Triage issues or track PRs in a docked board | `projects` | [Project board](#project-boards) `view` with label and SQL columns |
+| Triage issues or track PRs and agentic workflows | `projects` | [Project board](#project-boards) `view` with label, SQL and workflow columns |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
 | Show a persistent objective and next step | `hud.widgets` | [Goal card](#show-a-goal-card) with progress, guidance and an optional host action |
 | Show the current town event in the footer | `hud.widgets` | `ticker` with `value`, optional `label` and `visible` bindings to `eventText` and `eventTime`; see [Ticker widgets](city.md#ui-extensions) |
@@ -263,7 +293,7 @@ payload. Combine entries only when the player needs both behaviors.
 
 ### Project boards
 
-Use `projects` to show one compact row per issue or pull request. For
+Use `projects` to show compact rows for issues, pull requests or agentic workflows. For
 example, add this entry to `contributes`:
 
 ```json
@@ -288,8 +318,16 @@ default). Select its title to collapse it back into the dock, use the arrows to 
 press Escape inside to close. Select a row to open the town item.
 
 - **Query columns** follow the current repository without making edits.
-  Use RepoTown SQL `SELECT id` from `issues`, `pulls` or `entities`.
-  Only issues and PRs appear. The first matching query wins, even over a label.
+  Use RepoTown SQL `SELECT id` from `issues`, `pulls`, `agents` or `entities`.
+  Issues, PRs and agentic workflows can appear. The first matching query wins, even over a label.
+- **Workflow columns** are read-only and independent. Open **AWs** in Creative
+  (`?creative&project=creative:aws`) to see all three. `"workflow": "execution"`
+  lists workflows running now, not queued runs or Copilot sessions.
+  `"workflow": "adoption"` ranks workflows by the percentage of decided outputs
+  adopted by people or by rule. `"workflow": "delivery"` ranks them by safe
+  outputs applied at their destination. The latter two use the simulation
+  economy and omit workflows without decisions or deliveries, respectively.
+  An AW can appear in all three columns while running again.
 - **Label columns** show remaining open issues. The first matching label
   wins (case-insensitive). `"label": null` collects issues with no matching
   project label. Without that column, unmatched issues stay off the board.
@@ -301,9 +339,29 @@ press Escape inside to close. Select a row to open the town item.
   only Mona's issues can move into **In progress**. Query columns, live
   repositories, rooms and playback are read-only on the board.
 
-Use distinct column IDs and labels, one `label` or `query` per column,
+- **Visibility** defaults to always. An optional `view.when` query, such as
+  `SELECT id FROM agents WHERE NOT lab`, shows the toggle only while it
+  returns at least one item. Such toggles follow the always-visible ones.
+
+Use distinct column IDs and labels, one `label`, `query` or `workflow` per column,
 1–12 columns per board and at most 16 boards per viewer. Queries are limited
-to 512 characters. See [Creative's built-in project](../../../src/engine/ui/creative-dashboard.json)
+to 512 characters.
+
+#### Track agentic workflows
+
+The built-in `repotown.workflows:agentic` board appears once the town has an
+agentic workflow (not a Copilot session). Its lanes follow each safe output
+item from execution through delivery to adoption: **Running** and **Run
+failed** list factories by their current run; **Awaiting adoption**,
+**Adopted** and **Not adopted** list the issues and PRs those factories
+opened, by the [`adoption` column](city.md#ai-credits-economy). Hover a card
+to see the workflow that opened it. Select a factory and open
+**Agentic workflow history** for its run success, minutes and AI Credits
+over the time range, plus a **Safe output delivery and adoption** row:
+delivered, awaiting and adopted items and the rate: the adopted share of
+items merged, completed or rejected. Comments, labels and other mutations are not items; with
+the economy on, [map their delivery and adoption](#map-workflow-delivery-and-adoption)
+instead. See [Creative's built-in project](../../../src/engine/ui/creative-dashboard.json)
 for the default issue labels.
 
 ### Dashboards and metrics
@@ -348,8 +406,8 @@ as tooltips. The title is a disclosure toggle, like the minimap's, that
 collapses the dashboard to its title and expands it again. Each dashboard has a
 named HUD toggle on its `dock` side (`"left"` or `"right"`, the default).
 Select another toggle to switch dashboards, or use the active toggle or Escape
-to close it. The time-range slider steps through 5 minutes, 1 hour, 6 hours
-and 1 day of simulation time, plus the current range if it differs from those
+to close it. The time-range slider steps through 5 minutes, 1 hour, 6 hours,
+1 day and 30 days (Last month) of simulation time, plus the current range if it differs from those
 presets. Fixed-axis dashboards do not show the slider. Keep dashboards to a few stats, short
 charts and small tables.
 
@@ -375,6 +433,29 @@ Use `SELECT open, limited, omittedItems, omittedRows FROM pipeline`, not
 `COUNT(*)` on detail rows, for the town total and coverage. The **Blocked
 PRs** map locates sampled waits. Bars show runner occupancy at Town Hall
 and unmet review demand on PRs; consult **Delivery** for counts and units.
+
+For a **contextual dashboard**, set `view.context` to the selected item kind
+(for example, `"issue"`, `"run"` for Actions, or `"agent"` for an agentic
+workflow; `"session"` and `"lab"` match those agent subtypes instead). Its
+toggle appears only while a matching item is selected. An open dashboard
+follows selections of the same kind and closes when the selection no longer
+matches. Use the reserved SQL parameter `:selection_id` to scope each target,
+for example `SELECT title FROM issues WHERE id = :selection_id` in a table
+panel. This parameter is bound by the worker, not an editable variable or
+a URL parameter. Other dashboards still appear regardless of selection.
+
+The built-in [workflow dashboards](../../../src/engine/ui/workflow-dashboards.json)
+default to the last 30 simulation days. They use `workflow_runs`, a read-only table with the latest 512 completed
+simulated runs across the current town session. Queries can read `id` (run
+sequence), `workflow` (building id), `kind` (`run` or `agent`), `time`
+(completion in simulation seconds), `conclusion`, `successRate` (percentage),
+`minutes`, and `aic`. Actions success and runner minutes exclude skipped jobs;
+minutes sum the time across executed jobs, including parallel jobs, and omit
+queue time. Each agentic run contributes 0 or 100 to the success rate and its
+execution minutes. Agentic dashboards graph actual charged AICs per run and
+summarize the range with count, mean, minimum and maximum. AIC is null for
+Actions or when the economy is disabled. The table is not a live GitHub
+history import and does not reconstruct runs from initial building states.
 
 For historical observations, add a separate contribution such as
 `{ "id": "open-pulls", "point": "metrics", "view": { "query": "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'", "interval": 5, "capacity": 256 } }`.
@@ -757,6 +838,76 @@ and standalone pulls only, so floors are not counted twice. `pulls` has
     }
   }]
 }
+```
+
+## Inspect simulated PR repairs
+
+Open **Repairs** in Creative (`?creative&dashboard=creative:repairs`).
+For another simulated town, pass the [Creative manifest](https://github.com/githubnext/repotown/blob/main/src/engine/ui/creative-dashboard.json)
+in `extensions`. Enable review and repair playbooks and assign residents.
+The PR inspector shows only observed quality, known findings and their
+remaining work, completed work, active time, waits, assignment and review
+history. No findings yet does not mean the PR is defect-free.
+
+The `repairs` SQL/GHQL table is a **simulation diagnostic**, not an NPC
+input or an estimate for real GitHub repositories. It includes retired PRs;
+filter to `state = 'open'` to locate buildings on the current map. For example:
+
+```sql
+SELECT id, observedQuality, remainingMinutes, queueAgeMinutes
+FROM repairs WHERE queued ORDER BY queueAgeMinutes DESC LIMIT 10
+```
+
+Use `RepoTown.query("town", { what: "repairs", ref: "#12" })` or the
+`repotown_city_query` WebMCP tool for a detached snapshot. Omit `ref` for
+all PRs; `state`, `match`, `offset` and `limit` filter or page the results.
+Use the original ID for a retired PR that no longer resolves by number.
+Rows include initial size and quality, current and observed quality (0–100),
+`generated`, `detected`, `repaired`, `escaped`, `regressions`, `reviews`,
+`revisions`, `abandoned`, `escalations` and separate minute counters for
+implementation, intrinsic repair work, active labor, elapsed time, CI,
+review, waits and debt. On merged rows, `debtMinutes` counts new principal
+from maintainability escapes when debt is enabled. `reliability` (0–100,
+otherwise `null`) reflects functional escapes, not the reviewer's estimate.
+It feeds [deployment quality](playbooks.md#manage-technical-debt), not the
+visible `pulls.health` score. The `repairs` table is empty without a local
+simulation board.
+
+[TownSignal](#dashboards-and-metrics) computes the dashboard in the worker:
+
+- **Capacity on repairs** is `SUM(humanCapacityPercent)`: human repair
+  minutes divided by the town's scheduled developer minutes, as a percentage.
+  Use `MAX(capacityMinutes)`, **not** a sum, for the shared denominator.
+  **Merges/8h** sums `mergesPerShift` by initial quality; each group contributes
+  to the town's merges per eight scheduled developer hours. Both measures
+  show **No data** before any capacity has accrued.
+- `sizeBand` and `qualityBand` group PRs by size and quality **at opening**.
+  Known workload is `completedMinutes + remainingMinutes`, distinct from
+  `activeMinutes` (human and agent labor). `effortBand` includes zero work;
+  `reviewBand` counts review passes, not repair submissions. `debtBand`
+  compares effort on merged PRs by debt from unresolved maintainability findings.
+- `repairSource` groups outcomes by productive repair time: `Human`, `Agent`,
+  `Both` or `None`. A regression that survives merge also counts as an escape.
+- The current repair queue uses `queued` and `queueAgeMinutes`. Only the
+  `creative:repair-queue` trend uses the selected time range; other panels
+  use current or cumulative PR records, including work still in progress.
+
+**Hidden defects — diagnostic opt-in only.** To inspect individual defect
+records, pass `hidden: true` to `what: "repairs"` (`hidden=true` in the
+diagnose CLI). Only open PRs include `defects`. Neither the SQL table nor the
+inspector includes those records. To visualize counts instead, explicitly
+install the separate [diagnostic map layer](https://github.com/githubnext/repotown/blob/main/src/engine/ui/repair-diagnostics.json)
+in a local game. It shows generated minus detected defects, with exact
+counts under **View list** even above the color scale. It is not part of Creative.
+
+```js
+const viewer = window.town.viewer;
+const manifest = await (await fetch("./engine/modules/ui/repair-diagnostics.json")).json();
+const handle = viewer.ui.install(manifest);
+await handle.ready;
+viewer.minimap(true);
+viewer.minimapLayer("hidden-defects");
+// Call handle.dispose() when done.
 ```
 
 ## Suggest a notification filter

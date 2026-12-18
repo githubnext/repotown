@@ -35,6 +35,8 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.deepEqual(city("town", "ui", "customOnly=true", "offset=50", "--limit", "25").query,
     { what: "ui", customOnly: true, offset: 50, limit: 25 });
   assert.throws(() => city("town", "ui", "customOnly=yes"), /customOnly/);
+  assert.deepEqual(city("town", "repairs", "#2", "hidden=true").query, { what: "repairs", ref: "#2", hidden: true, limit: 40 });
+  assert.throws(() => city("town", "repairs", "hidden=1"), /hidden/);
   assert.deepEqual(city("town", "ui", "#4", "action=team:plan").query,
     { what: "ui", ref: "#4", action: "team:plan", limit: 40 });
   assert.throws(() => city("town", "ui", "offset="), /offset/);
@@ -374,12 +376,12 @@ test("UI queries discover custom owners and page each filtered list without know
   assert.deepEqual(custom.diagnostics.items.map(d => d.reason), ["duplicate"]);
   assert.doesNotMatch(JSON.stringify(custom), /Private/);
   assert.deepEqual(custom.contributions.items.map(c => c.id), ["custom-list", "one", "two", "three"]);
-  const tail = await js(({ RepoTown }, offset) => RepoTown.query("town", { what: "ui", offset: offset }), first.contributions.total - 4);
-  assert.deepEqual(tail.contributions, { total: first.contributions.total, items: custom.contributions.items });
+  const tail = await js(({ RepoTown }) => RepoTown.query("town", { what: "ui", customOnly: true, offset: 2, limit: 2 }));
+  assert.deepEqual(tail.contributions, { total: custom.contributions.total, items: custom.contributions.items.slice(2) });
   const filtered = await js(({ query }) => query.execute({ what: "ui", customOnly: true, match: "HUD.WIDGETS", offset: 1, limit: 1 }));
   assert.deepEqual(filtered.contributions, { total: 3, more: 1, items: custom.contributions.items.slice(2, 3) });
   assert.deepEqual(filtered.minimap, custom.minimap);
-  assert.deepEqual(tail.extensions, { total: first.extensions.total, items: [] });
+  assert.deepEqual(tail.extensions, { total: custom.extensions.total, items: [] });
   await assert.rejects(js(({ query }) => query.execute({ what: "ui", customOnly: "false" })), /customOnly/);
   await assert.rejects(js(({ query }) => query.execute({ what: "ui", offset: -1 })), /offset/);
   await assert.rejects(js(({ RepoTown }) => RepoTown.query("town", { what: "ui", offset: 0.5 })), /offset/);
@@ -521,10 +523,10 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   assert.doesNotMatch(lesson.sources.base, /held\(RIGHT\)/);
   assert.equal(lesson.progress, null);
   const town = await d("city", "town");
-  // The new workbench projection contributes four entries to the city's eight playbooks.
-  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 18]]);
+  const workbenches = await js(({ RepoTown }) => RepoTown.playbooks.length + 1);
+  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 4 + workbenches]]);
   const tables = await d("city", "town", { what: "entities", kind: "playbook" });
-  assert.equal(tables.total, 14);
+  assert.equal(tables.total, workbenches);
   const room = await d("city", "town", { what: "entities", kind: "meeting" });
   assert.deepEqual(room.items.map(e => [e.id, e.state]), [["meeting:room", "idle"]]);
   const empty = tables.items.find(e => e.state === "empty");

@@ -32,7 +32,7 @@ import { categorical, INK, readable, semanticColors, tones } from "./render/pale
 import { buffer, tri, box, flat, ring, dot, beam, placed, packColor, grayscale } from "./render/mesh.js";
 import { SPRITE_VERTEX, SPRITE_FRAGMENT, ATLAS_CELL, ATLAS_COLS, ATLAS_SLOTS, ATLAS_ROWS, signOf, signHeight, signShift } from "./render/atlas.js";
 import { program, meshProgram } from "./render/webgl.js";
-import { releaseBoat, drawBoat, dependencyVoyage } from "./render/buildings.js";
+import { releaseBoat, drawBoat, dependencyVoyage, drawRain, lightning } from "./render/buildings.js";
 import { terrainContext, tileResolver } from "./render/tiles.js";
 import { tileSample } from "./render/tile-sample.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
@@ -41,11 +41,14 @@ import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./rend
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
 import { createCityDatabase, createMinimap, failing, buildingTone as toneOf, pipelineRows } from "./minimap.js";
+import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
 import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
 import { inspectorTabs } from "./ui/team.js";
 import { createSimulator } from "./townbyte/simulator.js";
+import { openPromptByte } from "./townbyte/editor.js";
+import { gameSource } from "./townbyte/history.js";
 import { fileContents } from "./townbyte/highlight.js";
 import { isPages } from "./deployments.js";
 import { deploysPages } from "./actions.js";
@@ -467,6 +470,7 @@ function view(container, input, options = {}, surface = {}) {
     economy: () => ledger,
     production: () => world.production,
     pipeline: () => world.pipeline,
+    repairs: () => board?.repairs() ?? [],
     flow: id => {
       const focus = world.npc(id)?.memory?.focus;
       return focus ? { cognitiveState: focus.state, cognitiveTask: focus.target, flowLevel: focus.level, flowThreshold: focus.threshold } :
@@ -1199,8 +1203,9 @@ function view(container, input, options = {}, surface = {}) {
     const pulse = still ? 1 : 0.55 + 0.45 * Math.sin(time * 4);
     if (arrival && (still || islands?.overview || !active || !world.npc(arrival.id) || time - arrival.start >= 1.8)) arrival = null;
     const progress = arrival ? clamp((time - arrival.start - 0.4) / 1.4, 0, 1) : 0;
+    const sky = islands?.overview ? "clear" : world.weather, raining = sky === "rain" || sky === "storm";
     const fx = { T, solid: dynSolid, alpha: dynAlpha, c: baseColor, stateColor, ...airportTraffic(world), arrival: progress,
-      sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse };
+      sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x, y, z, s, t0), basis: b, time, still, pulse, raining };
     if (!still && signals.length) drawSignals(fx, signals);
     if (islands) {
       drawShipping(fx, islands.lanes, camera.k);
@@ -1210,7 +1215,7 @@ function view(container, input, options = {}, surface = {}) {
         const { viewer } = tile, dx = tile.x - tile.cx, dz = tile.z - tile.cz;
         const { tileFor } = tileSets.get(viewer.el);
         const neighbor = { ...fx, solid: placed(dynSolid, dx, dz), alpha: placed(dynAlpha, dx, dz),
-          ...airportTraffic(viewer.world), arrival: 0,
+          ...airportTraffic(viewer.world), arrival: 0, raining: false,
           sprite: (cell, x, y, z, s, t0) => addSprite(b, cell, x + dx, y, z + dz, s, t0) };
         for (const e of viewer.model.entities) {
           const lot = viewer.layout.lots.get(e.id);
@@ -1298,6 +1303,7 @@ function view(container, input, options = {}, surface = {}) {
       flat(dynSolid, lot.x - r, lot.z - r, lot.x - r + w, lot.z + r, y, col, ALWAYS);
       flat(dynSolid, lot.x + r - w, lot.z - r, lot.x + r, lot.z + r, y, col, ALWAYS);
     }
+    if (raining) drawRain(fx, extent(), sky, !still && sky === "storm" && lightning(time));
     // NPCs: interpolate between the last two fixed simulation steps so motion stays smooth at any frame rate.
     drawResidents(fx, world, model, true);
     if (islands?.overview) { beacon = null; return; }
@@ -1426,7 +1432,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (meetingNow && meetingNow !== meetingState()) { seenVersion = NaN; sync(); }
     if (tooltipTarget && model.byId.get(tooltipItem)?.kind === "person" && developerState(tooltipItem) !== tooltipDevState)
       showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
-    if (analyticsEnabled) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
+    if (analyticsEnabled || dashboardView?.contextActive) feedAnalytics().catch(error => console.warn("RepoTown analytics:", error.message));
     // A draft's projected shift changes with world time even before the board is activated.
     if ((playbookTable?.id || residentTable?.id || details.open && refreshWork) && previewFrame !== world.frame && (manual || now >= boardAt)) {
       previewFrame = world.frame;
@@ -1461,20 +1467,30 @@ function view(container, input, options = {}, surface = {}) {
   function renderDaylight() {
     const period = daylight.dataset.period;
     if (!period) return;
-    const name = message(`settings.lighting.${period}`);
+    const sky = daylight.dataset.weather, wet = sky === "rain" || sky === "storm";
+    const name = [message(`settings.lighting.${period}`), ...(wet ? [message(`weather.${sky}`)] : [])].join(" · ");
     const calendar = ledger ? renderTemplate(message("economy.calendar"), ledger) : "";
     daylight.title = calendar ? `${name}. ${calendar}` : name;
     daylight.replaceChildren(octicon(period === "day" ? "sun" : "moon", "currentColor"),
+      ...(wet ? [octicon(sky === "storm" ? "zap" : "cloud", "currentColor")] : []),
       h("span", { class: "ccity-daylight-name" }, name), ...(ledger ? [h("b", {}, `${ledger.day}/${ledger.days}`)] : []));
   }
   function updateLighting() {
     const phase = ((world.time + world.alpha * world.game.step) / DAY + 1e-9) % 1;
     const period = lighting === "solar" ? (phase >= 0.25 && phase < 0.75 ? "day" : "night") : lighting;
-    if (daylight.dataset.period !== period) {
+    const sky = world.weather ?? "clear";
+    if (daylight.dataset.period !== period || daylight.dataset.weather !== sky) {
       daylight.dataset.period = period;
+      daylight.dataset.weather = sky;
       renderDaylight();
     }
     return lighting === "solar" ? (1 + Math.cos(2 * Math.PI * phase)) / 2 : Number(period === "night");
+  }
+  // Clouds dim the town and light the lamps a little; a storm's lightning briefly clears the shade.
+  function overcast(time, still) {
+    const sky = islands?.overview ? "clear" : world.weather;
+    if (sky !== "rain" && sky !== "storm") return 0;
+    return sky === "storm" && !still && lightning(time) ? 0 : sky === "storm" ? 0.45 : 0.2;
   }
   // Snapshots redraw the WebGL buffer without advancing the world or scheduling another frame.
   function draw(now, still) {
@@ -1491,7 +1507,7 @@ function view(container, input, options = {}, surface = {}) {
     const glow = buildDynamic(simTime, still);
     if (director && !islands?.overview && width > 1 && height > 1) filmStory(now);
     else if (following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
-    const night = updateLighting();
+    const night = Math.max(updateLighting(), overcast(simTime, still));
     const b = basis();
     if (gl && !gl.isContextLost()) {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -2285,7 +2301,7 @@ function view(container, input, options = {}, surface = {}) {
     const hours = n => `${numbers.format(n)} h`;
     if (airport) {
       add("health", `${p.health} · ${p.version.id}`);
-      add("weather", p.weather);
+      add("weather", message("airport.stress").replace("{weather}", message(`weather.${p.weather}`)).replace("{stress}", percent(p.stress)));
       add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
       add("backlog", numbers.format(p.telemetry.backlog));
       add("budget", p.budget == null ? "—" : percent(p.budget));
@@ -2305,7 +2321,8 @@ function view(container, input, options = {}, surface = {}) {
     }
     return rows;
   }
-  let simulator;
+  let simulator, gameEditor;
+  const gameDrafts = new Map();
   function simulatorTarget(e) {
     if (observed) return null;
     if ((e?.kind === "hall" || e?.kind === "pull") && model.branch.townbyte) return e;
@@ -2378,9 +2395,10 @@ function view(container, input, options = {}, surface = {}) {
   });
   function showDetails(e, origin = null) {
     hideTooltip();
+    gameEditor?.close();
     simulator?.destroy();
     const target = simulatorTarget(e);
-    simulator = target ? createSimulator(h, octicon, world, target.id, () => active, sync, options.onSimulatorReady) : null;
+    simulator = target ? createSimulator(h, octicon, { world, id: target.id, active: () => active, sync, onReady: options.onSimulatorReady }) : null;
     const promptByte = e.kind === "deployment" && (() => {
       const environment = h("strong"), status = h("strong");
       const panel = h("section", { class: "ccity-promptbyte", "aria-label": "PromptByte deployment screen" },
@@ -2539,6 +2557,19 @@ function view(container, input, options = {}, surface = {}) {
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
+    if (!observed && !zen && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
+      const edit = h("button", { type: "button", class: "ccity-pb-launch", "data-control": "promptbyte.edit",
+        onclick() {
+          const item = model.byId.get(e.id), original = gameSource(item), repo = model.name;
+          const saved = gameDrafts.get(e.id);
+          const draft = saved?.repo === repo && saved.original === original ? saved.text : null;
+          gameEditor = openPromptByte(tableEnv, host, original, draft, text => {
+            if (text === original) gameDrafts.delete(e.id);
+            else gameDrafts.set(e.id, { repo, original, text });
+          });
+        } }, octicon("workflow", "currentColor"), "PromptByte crafting table");
+      (simulator?.panel ?? content).append(edit);
+    }
     if (world.replay && options.resolveReplayItem && (work || e.kind === "release" || e.kind === "feature"))
       content.append(replayDetails(h, details, () => options.resolveReplayItem(e.id)));
     if (e.kind === "memory") details.append(fileList(e));
@@ -2596,6 +2627,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   on(details, "close", () => {
     if (details.open) return;
+    gameEditor?.close();
     details.querySelector(".ccity-replay-details")?.remove();
     simulator?.destroy();
     simulator = null;
@@ -2757,6 +2789,7 @@ function view(container, input, options = {}, surface = {}) {
     refreshLink();
     for (const b of list.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
     const e = id && model.byId.get(id);
+    selectDashboardItem(e);
     greeting = e?.kind === "person" && AVATARS.includes(e.avatar) && !canEditPlaybooks(e) ?
       { npc: world.npc(id), spot: npcAt.get(id) } : null;
     if (e?.kind === "release") {
@@ -3271,6 +3304,7 @@ function view(container, input, options = {}, surface = {}) {
       else if (!editor.cancel()) editor.close();
       return;
     }
+    if (e.key === "Escape" && hud.dismissCounterTooltip()) { e.preventDefault(); return; }
     if (editor && editor.id && editor.el.contains(e.target)) {
       if (e.key === "Tab") {
         const all = [...editor.el.querySelectorAll("button,textarea,input,select,summary,a[href],[tabindex]")].filter(el => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0);
@@ -3480,8 +3514,29 @@ function view(container, input, options = {}, surface = {}) {
   }
   let analyticsPipeline = null;
   let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
+  // Projects with a when query show their toggle only while it matches an item in this town, after the
+  // unconditional boards so they never displace them.
+  let allProjects = [], shownProjects = null;
+  function showProjects(force = false) {
+    if (!dashboardView) return;
+    let db;
+    const visible = allProjects.filter(project => {
+      if (!project.whenCompiled) return true;
+      try { return rows(project.whenCompiled, db ??= database(hud.attentionRules)).length > 0; }
+      catch (error) { console.warn("RepoTown project:", error.message); return false; }
+    }).sort((a, b) => Number(!!a.whenCompiled) - Number(!!b.whenCompiled));
+    const key = visible.map(project => project.id).join("\n");
+    if (!force && key === shownProjects) return;
+    shownProjects = key;
+    dashboardView.setProjects(visible);
+  }
+  let analyticsWorkflowRuns;
+  function selectDashboardItem(item) {
+    dashboardView.selectItem(item ? { id: item.id, label: item.label,
+      kind: item.kind === "agent" ? item.sessionPrompt ? "session" : item.lab ? "lab" : "agent" : item.kind } : null);
+  }
   function feedAnalytics(force = false) {
-    if (!analyticsEnabled || destroyed) return Promise.resolve();
+    if (destroyed || (!force && !analyticsEnabled && !dashboardView?.contextActive)) return Promise.resolve();
     const version = world.version ?? world.revision ?? 0;
     const pipeline = world.pipeline ?? null;
     if (!force && pipeline === analyticsPipeline && version === analyticsVersion && world.time >= analyticsTime && world.time - analyticsTime < 1) return Promise.resolve();
@@ -3495,15 +3550,17 @@ function view(container, input, options = {}, surface = {}) {
     analyticsLatestTime = time;
     if (time < previousTime) { analyticsTime = -1; analyticsVersion = -1; }
     if (!force) { analyticsTime = time; analyticsVersion = version; }
+    const reset = previousTime >= 0 && time < previousTime;
+    const workflowRuns = world.workflowRuns;
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
       frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
-      attentionRules: hud.attentionRules, sample: !force };
-    const reset = previousTime >= 0 && time < previousTime;
+      repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force,
+      ...(workflowRuns !== undefined && (reset || workflowRuns !== analyticsWorkflowRuns) && { workflowRuns }) };
     const captured = reset ? structuredClone(state) : state;
     analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))
-      .then(result => { dashboardView?.refresh(); return result; })
+      .then(result => { analyticsWorkflowRuns = workflowRuns; dashboardView?.refresh(); return result; })
       .finally(() => { analyticsRunning = null; });
     return analyticsRunning;
   }
@@ -3526,7 +3583,7 @@ function view(container, input, options = {}, surface = {}) {
       actionsTable?.setRecipes(recipes);
     },
     templatesChanged(templates) { issueTemplates = templates; },
-    projectsChanged: projects => dashboardView.setProjects(projects),
+    projectsChanged(projects) { allProjects = projects; showProjects(true); },
     projectStatus: id => dashboardView.projectStatus(id),
     tooltipsChanged(widgets) {
       tooltipWidgets = widgets;
@@ -3553,6 +3610,8 @@ function view(container, input, options = {}, surface = {}) {
       focus: id => select(id, true), history: () => deliveryHistory },
     projectHost: {
       model: () => model, database: () => database(hud.attentionRules), sync, icon: pickIcon, octicon,
+      running: item => observed || !world.workflowStatus ? item.state === "running" : world.workflowStatus(item.id).running,
+      adoption: id => ledger?.factories[id]?.adoption,
       inspect: id => openDialog(select(id, true)),
       canEdit: () => editingIssues && localActions(),
       editLabels(id, labels) {
@@ -3561,6 +3620,7 @@ function view(container, input, options = {}, surface = {}) {
       },
     },
     dialogId: `repotown-city-dashboard-${tooltipId}`, request: hud.analytics, beforeSnapshot: feedAnalytics });
+  showProjects(true);
   listeners.push(panelDrag(host, map, foot, on));
   hud.update(minimapState(minimap));
   if (sound) { sound.attach(world).active(active); soundCommand(); }
@@ -3685,13 +3745,14 @@ function view(container, input, options = {}, surface = {}) {
     syncOwnerPhotos();
     if (selected && !model.byId.has(selected)) { selected = null; greeting = null; navigate("select", null); }
     if (world.pipeline && world.pipeline === lastPipeline) dashboardView.refreshDelivery();
+    selectDashboardItem(model.byId.get(selected));
     if (hovered && !model.byId.has(hovered)) hovered = null;
     // A lot something was just built on is no longer free.
     if (hoverLot && !lotAt(plan, hoverLot.x, hoverLot.z)) hoverOn(null);
     if (menuLot && !lotAt(plan, menuLot.x, menuLot.z)) closeBuild(false);
     // A town that grows past its frame stays in view until the player moves the camera; the map follows its towns.
     if (!islands?.overview && ["minBx", "maxBx", "minBz", "maxBz"].some(key => plan.bounds[key] !== bounds[key])) refitTown();
-    rebuildDistricts(); staticDirty = true; refreshHud(); dashboardView.refreshProject(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); chat?.refresh(); schedule();
+    rebuildDistricts(); staticDirty = true; refreshHud(); showProjects(); dashboardView.refreshProject(); editor?.refresh(); permit?.refresh(); simChat?.refresh(); chat?.refresh(); schedule();
     return api;
   }
   const unsync = ["model:changed", "dependency:upgraded"].map(type => world.on(type, sync));
@@ -3721,6 +3782,7 @@ function view(container, input, options = {}, surface = {}) {
     .map(type => world.on(type, event => {
       if (destroyed) return;
       refreshEconomy();
+      if (type === "workflow:delivered" || type === "economy:value") dashboardView.refreshProject();
       const affected = id => id && (id === event.id || id === event.agent || id === event.target || type === "economy:month" || id === HALL);
       if (tooltipTarget && affected(tooltipItem)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
       if (details.open && affected(inspected)) refreshDetails?.();
@@ -3781,6 +3843,8 @@ function view(container, input, options = {}, surface = {}) {
     },
     /** The simulation world driving the NPCs: on/emit events, npc(id), snapshot(), errors. */
     get world() { return world; },
+    // Manual clocks draw on demand, so an operator's sky needs its own repaint.
+    setWeather(weather) { world.setWeather(weather); schedule(); return true; },
     /** Zen mode's story director and camera: the current shot and stories, and cinematography metrics of the footage. */
     director: director && {
       state: () => ({ shot: take, stories: director.stories() }),
@@ -3923,12 +3987,13 @@ function view(container, input, options = {}, surface = {}) {
       if (canvas.parentNode !== cover) claimSurface();
       active = true; simulator?.refresh(); syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
     },
-    cancel() { active = false; simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
+    cancel() { active = false; gameEditor?.close(); simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;
       active = false;
       syncPlayers();
       chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); unlive?.();
+      gameEditor?.close();
       simulator?.destroy();
       editor?.close(); permit?.close(); fullscreen(false); director?.destroy(); destroyed = true; untrack(debugId); sound?.destroy(); for (const off of [...unsync, ...unecon]) off?.(); observer.disconnect(); themeObserver.disconnect();
       win.cancelAnimationFrame(frame); for (const remove of listeners) remove();

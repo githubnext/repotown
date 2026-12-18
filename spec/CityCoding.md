@@ -14,15 +14,39 @@ enabled rules and reserves one seat and its payment at acceptance.
 | --- | --- | --- |
 | `code` | Issue, shared with `delegate` | Hand off the issue branch's files. |
 | `delegate` | Issue, plus a supervisor session slot | An agent edits autonomously; human verification submits, not approves. |
-| `repair` | PR, shared with `review` | Hand off the revised files. |
+| `ready` | Draft PR, shared with `review` and `repair` | Mark the same head ready for review without approving it. |
+| `repair` | PR, shared with `review`; a session slot too if assisted | Hand off the revised files and settle only the attempted findings. |
 | `review` | PR, shared with `repair` | Approve the current head or request changes. Contributors cannot vote. |
 | `investigate` | Failure episode on a PR | Record one outcome. Only an explicit `rerun` outcome can request another attempt on the same head. |
 
-A developer has at most one personal task and one foreground action at a
-time. Autonomous sessions and CI can progress independently. Briefing,
+A developer has at most one active personal task and one foreground action
+at a time. An interrupting repair can park one coding or review claim
+without releasing its seat or advancing its work. Autonomous sessions and CI
+can progress independently. Briefing,
 answering or verifying an agent takes foreground attention away from
 personal work. Meetings, off-duty time and on-call unavailability also
 pause personal progress. Resume the same job, not a new claim.
+
+## Optional draft handoff
+
+`code` and `delegate` freeze the rule's `draft` Boolean at acceptance.
+The default and `false` submit an open PR. `true` submits a draft, ending
+the task without releasing the issue for another implementation. The
+`town.codeDraft` and `town.delegateDraft` starters opt in independently of
+the direct `town.code` and `town.delegate` starters.
+
+The [review gate](ReviewGate.sb.json) permits checks on either path. A
+draft waits indefinitely unless someone marks it ready. `town.ready` offers
+that action separately, rechecking the target and head at settlement.
+`ReadyForReview` in [CityReview](CityReview.tla) changes only draft status:
+it supplies no vote, payment, revision or successful check. A draft cannot
+have a review claim or votes. No fairness condition requires readiness.
+
+Creation and `ready_for_review` are separate workflow events. Only a
+draft-to-open transition emits the latter, once per transition. When both
+checks apply to a managed head, a pending opening check finishes first.
+An additional ready check runs after success, with its own timing and
+flake ticket. A failed check is not a request for another attempt.
 
 ## Executable task machines
 
@@ -31,8 +55,14 @@ tables used by the playbook engine, not a second description of its code.
 
 | Task | Outer machine | Local `coding` action |
 | --- | --- | --- |
-| `code`, `repair` | [DeveloperTask](../src/engine/playbooks/developer-task.sb.json) handles preparation, travel and rework. Other personal tasks take its `work` path through validation instead. | [DeveloperCoding](../src/engine/playbooks/developer-coding.sb.json) selects the developer's checks, edits and checks the branch. |
-| `delegate` | [AgentSession](../src/engine/playbooks/agent-session.sb.json) handles briefing, an optional question, configured CI and human verification. | [AgentCoding](../src/engine/playbooks/agent-coding.sb.json) writes and runs automated tests regardless of the supervisor's preferences. |
+| `code`, personal `repair` | [DeveloperTask](../src/engine/playbooks/developer-task.sb.json) handles preparation, travel and rework. Other personal tasks take its `work` path through validation instead. | [DeveloperCoding](../src/engine/playbooks/developer-coding.sb.json) selects the developer's checks, edits and checks the branch. |
+| `delegate`, assisted `repair` | [AgentSession](../src/engine/playbooks/agent-session.sb.json) handles briefing, an optional question for delegated issues, configured CI and human verification. | [AgentCoding](../src/engine/playbooks/agent-coding.sb.json) writes and runs automated tests regardless of the supervisor's preferences. |
+
+For [managed PR repair](CityRepair.md), a finding supplies the edit work
+instead of the rule's sampled duration. A batch shares one coding loop.
+Human edits and review passes need focus on the assigned task. Agent work
+consumes the same allocation at the configured autonomous rate; supervision
+uses human attention. Neither path can grant its own approval.
 
 The [scheduler](../src/engine/playbooks/attention.js) connects the two
 machines. Entering `coding` starts the local loop. An interactive session
@@ -166,14 +196,16 @@ failures are not test runs. Pool counts, not percentages, across seeds.
 
 Behavioral detection is a separate, once-per-head observation after
 file checks, including already elapsed supplied checks. A suite may find
-multiple defects; a review-only finding still blocks approval, but is not
-a failed test. For region `i` with fault probability `p_i` from the
-[quality model](../skills/repotown/references/playbooks.md#follow-quality-through-a-revision),
-expected initial defects are `sum(p_i)` and the chance of a defective
-head is `1 - product(1 - p_i)` conditional on quality and history.
+multiple defects. A blocking review finding prevents approval but does not
+fail a test. A blocking test finding fails the check, which gates merge
+only when required. The [quality model](../skills/repotown/references/playbooks.md#follow-quality-through-a-revision)
+samples defects once per contribution, not once per region or test run.
+See [change risk](change-risk.md) for the probability of a defective
+initial head and [CityRepair](CityRepair.md) for revision and repair rules.
 Count surviving defects and affected merges separately. These are flows
 into main, not a stock of currently live bugs or production outages.
-Debt affects execution time and flake probability, not those fault tickets.
+Debt affects execution time, repair complexity and flake probability, not
+the initial defect count at fixed size, quality and history.
 
 On an active board a merge with a `push` workflow starts a new timed run
 against the complete merged tree, superseding any previous push. Its

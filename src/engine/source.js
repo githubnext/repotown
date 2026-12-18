@@ -8,8 +8,8 @@
 // line-based reader for the YAML that workflow files use, not a general YAML parser: anything it does not understand
 // is kept as written, and a section it cannot read at all is locked so its blocks cannot be changed.
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, ENGINES } from "./catalog.js";
-import { ACTION_TRIGGERS, ACTION_PERMISSIONS, ACTION_TRIGGER_YAML, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
-import { defineWorkflow, TRIGGER_YAML, command, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel } from "./workflow.js";
+import { ACTION_TRIGGERS, ACTION_PERMISSIONS, actionTriggers, actionTriggerYaml, DEFAULT_CRON, DEFAULT_ACTIONS } from "./actions.js";
+import { defineWorkflow, triggerYaml, SCHEDULES, STOP_AFTER, IMPORT, MAX_IMPORTS, MEMORY_BRANCH_NAME, engineImports, validModel } from "./workflow.js";
 
 const MAX_SOURCE = 64 * 1024;
 const KINDS = ["agent", "run"];
@@ -144,8 +144,33 @@ function entryList(item) {
   return listOf(inline, s.items);
 }
 
+const INLINE_TYPES = /((?:^\{|,)\s*types:\s*)(\[[^\]]*\]|[\w'"]+)(?=\s*[,}])/;
+function pullTypes(s) {
+  if (s.inline) {
+    const match = INLINE_TYPES.exec(s.inline);
+    if (!match) return null;
+    const value = scalar(match[2]);
+    return value ? [value] : flow(match[2]);
+  }
+  const types = s.items.find(i => i.key === "types");
+  if (!types) return;
+  const value = scalar(shape(types).inline);
+  return value && single(types) ? [value] : entryList(types);
+}
+
+export function pullTriggers(item) {
+  const types = pullTypes(shape(item));
+  if (!types?.includes("ready_for_review")) return ["pull_request"];
+  return types.length === 1 ? ["ready_for_review"] : ["pull_request", "ready_for_review"];
+}
+
+function readSchedule(item) {
+  const value = single(item) ? scalar(item.value) : null;
+  return Object.keys(SCHEDULES).find(id => SCHEDULES[id].yaml === value) ?? null;
+}
+
 function readAgentOn(sec) {
-  const base = { on: { value: "workflow_dispatch" }, reaction: { value: null }, stopAfter: { value: null }, kept: [] };
+  const base = { on: { value: "workflow_dispatch" }, schedule: { value: null }, reaction: { value: null }, stopAfter: { value: null }, kept: [] };
   if (!sec) return base;
   const s = shape(sec);
   let items;
@@ -160,7 +185,17 @@ function readAgentOn(sec) {
   const out = { ...base, kept: [] };
   let primary = null;
   for (const it of items) {
-    if (Object.hasOwn(TRIGGERS, it.key) && primary == null) { primary = it.key; continue; }
+    if (Object.hasOwn(TRIGGERS, it.key) && primary == null) {
+      const triggers = it.key === "pull_request" && it.lines.length ? pullTriggers(it) : [it.key];
+      primary = triggers[0];
+      if (triggers.length > 1) out.kept.push("on: pull_request: ready_for_review");
+      if (primary === "schedule") {
+        const value = readSchedule(it);
+        out.schedule = value ? { value } : { value, locked: "on: schedule: custom schedule" };
+        if (out.schedule.locked) out.kept.push(out.schedule.locked);
+      }
+      continue;
+    }
     const v = single(it) ? scalar(it.value) : null;
     if (it.key === "reaction" && out.reaction.value == null && !out.reaction.locked) out.reaction = v != null && Object.hasOwn(REACTIONS, v) ? { value: v } : { value: null, locked: `on: reaction: ${clip(it.value)}` };
     else if (it.key === "stop-after" && !out.stopAfter.value && !out.stopAfter.locked) out.stopAfter = v != null && STOP_AFTER.test(v) ? { value: v } : { value: null, locked: `on: stop-after: ${clip(it.value)}` };
@@ -227,7 +262,7 @@ function readActionsOn(sec) {
   let keys;
   if (s.items.length) {
     if (s.bad || s.items.some(i => i.list)) return { value: [], kept: [], locked: "on: is not a map" };
-    keys = s.items.map(i => i.key);
+    keys = s.items.flatMap(i => i.key === "pull_request" ? pullTriggers(i) : [i.key]);
   } else {
     keys = flow(s.inline) ?? [scalar(s.inline)];
     if (keys.includes(null) || keys.includes("")) return { value: [], kept: [], locked: `on: ${clip(s.inline)}` };
@@ -246,7 +281,7 @@ const CLASSIFY = {
 };
 // The top-level sections each table reads, and the spec fields each one holds.
 const OWNED = {
-  agent: { on: ["on", "reaction", "stopAfter"], engine: ["engine"], model: ["model"], network: ["network"], permissions: ["permissions"], tools: ["tools"], "safe-outputs": ["outputs"],
+  agent: { on: ["on", "schedule", "reaction", "stopAfter"], engine: ["engine"], model: ["model"], network: ["network"], permissions: ["permissions"], tools: ["tools"], "safe-outputs": ["outputs"],
     "timeout-minutes": ["timeoutMinutes"], timeout_minutes: ["timeoutMinutes"], imports: ["imports"] },
   run: { on: ["on"], permissions: ["permissions"] },
 };
@@ -279,7 +314,7 @@ function parseSource(text, kind) {
   const take = (name, r) => { fields[name] = r; kept.push(...(r.kept || [])); if (r.locked) kept.push(r.locked); };
   if (kind === "agent") {
     const on = readAgentOn(find("on"));
-    fields.on = on.on; fields.reaction = on.reaction; fields.stopAfter = on.stopAfter;
+    fields.on = on.on; fields.schedule = on.schedule; fields.reaction = on.reaction; fields.stopAfter = on.stopAfter;
     kept.push(...on.kept);
     if (on.on.locked) kept.push(on.on.locked);
     take("engine", readEngine(find("engine")));
@@ -351,6 +386,11 @@ function checkSource(parsed, spec) {
       const section = parsed.doc.secs.find(s => s.key === key);
       return section ? shape(section).items : [];
     };
+    const scheduleItem = wf.on === "schedule" && entries("on").find(i => i.key === "schedule");
+    const existing = scheduleItem ? readSchedule(scheduleItem) : null;
+    if (scheduleItem && !existing && spec.schedule != null)
+      throw error("on: schedule: custom schedule is kept as written. Edit the file on GitHub instead");
+    const schedule = scheduleItem && spec.schedule == null ? existing : parsed.locked.schedule ? base.schedule : wf.schedule;
     if (base.engine && !wf.engine && entries("engine").some(i => i.key !== "id"))
       throw error("engine: remove its extra settings on GitHub before clearing the engine");
     if (wf.engine !== base.engine && engineImports(wf.engine, wf.imports).length > wf.imports.length) {
@@ -361,7 +401,7 @@ function checkSource(parsed, spec) {
       for (const it of entries("permissions")) if (wf.permissions.includes(it.key) && !base.permissions.includes(it.key))
         throw error(`permissions: ${it.key}: kept as written, cannot add a second scope`);
     }
-    return { ...wf, stopAfter: wf.stopAfter || null, prompt: spec.prompt.replace(/\r\n?/g, "\n"), maxAic: base.maxAic, maxDailyAic: base.maxDailyAic };
+    return { ...wf, schedule, stopAfter: wf.stopAfter || null, prompt: spec.prompt.replace(/\r\n?/g, "\n"), maxAic: base.maxAic, maxDailyAic: base.maxDailyAic };
   }
   const list = (value, catalog, where) => {
     if (!Array.isArray(value)) throw error(`${where} must be a list`);
@@ -390,18 +430,46 @@ function writeMap(sec, ids, classify, make) {
 }
 const assemble = (s, name, out) => [header(s, name), ...(s?.lead || []), ...out, ...(s?.trail || [])];
 
+// Change just the activity filter, retaining branch/path filters and other settings.
+function editPullTypes(item, on, agent = false) {
+  const s = shape(item), types = pullTypes(s);
+  if (s.bad || types === null) throw error("on: pull_request: edit unsupported activity filters on GitHub");
+  const defaults = agent ? ["opened"] : ["opened", "synchronize", "reopened"];
+  const ordinary = types?.filter(t => t !== "ready_for_review");
+  const values = on.includes("pull_request") ? (ordinary?.length ? ordinary : defaults) : [];
+  if (on.includes("ready_for_review")) values.push("ready_for_review");
+  const list = `[${values.map(plain).join(", ")}]`;
+  if (s.inline) {
+    const inline = s.inline.replace(INLINE_TYPES, (_, key) => key + list);
+    return [s.head.replace(s.inline, () => inline), ...s.trail];
+  }
+  const ind = s.ind || " ".repeat(indentOf(s.head) * 2);
+  const line = `${ind}types: ${list}`;
+  const out = s.items.flatMap(i => i.key === "types" ? [line, ...trailing(i.lines)] : i.lines);
+  if (!types) out.push(line);
+  return assemble(s, "pull_request", out);
+}
+
 function writeAgentOn(sec, next, base, ctx) {
   const s = sec ? shape(sec) : null, ind = s?.ind || "  ";
-  const fill = t => nest(TRIGGER_YAML[t].map(l => l.replace("{branch}", ctx.branch || "main").replace("{command}", command(ctx.name || "agent"))), ind);
+  const fill = t => nest(triggerYaml(t, { schedule: next.schedule, branch: ctx.branch || "main", name: ctx.name || "agent" }), ind);
   let items = s?.items.length ? s.items.map(i => ({ key: i.key, lines: i.lines }))
     : (s?.inline ? flowTokens(s.inline) ?? [s.inline.replace(/\s+#.*$/, "")] : []).map(token => ({ key: scalar(token), lines: [`${ind}${token}:`] }));
   if (next.on !== base.on || !s) {
-    const primary = items.findIndex(i => Object.hasOwn(TRIGGERS, i.key)), other = items.findIndex((i, j) => j !== primary && i.key === next.on);
+    const key = next.on === "ready_for_review" ? "pull_request" : next.on;
+    const primary = items.findIndex(i => Object.hasOwn(TRIGGERS, i.key)), other = items.findIndex((i, j) => j !== primary && i.key === key);
     if (other >= 0) {
       const [selected] = items.splice(other, 1);
-      items[primary] = { key: next.on, lines: [...selected.lines, ...trailing(items[primary].lines)] };
+      const lines = key === "pull_request" && pullTriggers(selected)[0] !== next.on ? editPullTypes(selected, [next.on], true) : selected.lines;
+      items[primary] = { key, lines: [...lines, ...trailing(items[primary].lines)] };
+    } else if (key === "pull_request" && items[primary]?.key === key) {
+      items[primary].lines = editPullTypes(items[primary], [next.on], true);
     } else if (primary >= 0) items[primary] = { key: next.on, lines: [...fill(next.on), ...trailing(items[primary].lines)] };
     else items.unshift({ key: next.on, lines: fill(next.on) });
+  }
+  if (next.on === "schedule" && next.schedule != null && (next.schedule !== base.schedule || next.on !== base.on)) {
+    const entry = items.find(i => i.key === "schedule");
+    entry.lines = [replaceValue(entry.lines[0], SCHEDULES[next.schedule].yaml), ...entry.lines.slice(1)];
   }
   for (const [field, key] of [["reaction", "reaction"], ["stopAfter", "stop-after"]]) {
     if (next[field] === base[field]) continue;
@@ -458,21 +526,33 @@ function writeNetwork(sec, ids) {
   const items = allowedItem ? s.items.flatMap(i => (i === allowedItem ? list : i.lines)) : [...list, ...others.flatMap(i => i.lines)];
   return assemble(s, "network", items);
 }
-// Actions triggers that need settings (a cron, the workflows to follow): adding one turns a one-line on: into a map.
-const CONFIGURED = ["schedule", "workflow_run"];
+// Triggers with settings turn a one-line on: into a map.
+const CONFIGURED = ["schedule", "workflow_run", "ready_for_review"];
 
 /** The new lines of one owned top-level section (null to remove it), given the next and the parsed spec. */
 function writeSection(kind, key, sec, next, base, ctx) {
   if (kind === "run") {
     if (key === "permissions") { const r = writeMap(sec, next.permissions, CLASSIFY.actionsPerm, id => [id.replace(":", ": ")]); return r.empty ? null : assemble(r.s, "permissions", r.out); }
-    const s = sec ? shape(sec) : null, fill = t => ACTION_TRIGGER_YAML[t].map(l => l.replace("{branch}", ctx.branch || "main").replace("{cron}", DEFAULT_CRON));
+    const s = sec ? shape(sec) : null, fill = t => actionTriggerYaml(t, next.on).map(l => l.replace("{branch}", ctx.branch || "main").replace("{cron}", DEFAULT_CRON));
+    const triggers = actionTriggers(next.on);
     if (s && !s.items.length) {
       const was = flow(s.inline) ?? [scalar(s.inline)];
-      const names = [...was.filter(x => !Object.hasOwn(ACTION_TRIGGERS, x) || next.on.includes(x)), ...next.on.filter(x => !was.includes(x))];
+      const names = [...was.filter(x => !Object.hasOwn(ACTION_TRIGGERS, x) || triggers.includes(x)), ...triggers.filter(x => !was.includes(x))];
       if (!names.some(n => CONFIGURED.includes(n) && !was.includes(n))) return [`${s.name}: ${names.length === 1 ? plain(names[0]) : `[${names.map(plain).join(", ")}]`}`, ...s.trail];
-      return [`${s.name}:`, ...names.flatMap(n => (was.includes(n) ? [`  ${n}:`] : nest(fill(n), "  "))), ...s.trail];
+      return [`${s.name}:`, ...names.flatMap(n => {
+        if (n === "ready_for_review" && was.includes("pull_request"))
+          return editPullTypes({ lines: ["  pull_request:"] }, next.on);
+        return was.includes(n) ? [`  ${n}:`] : nest(fill(n), "  ");
+      }), ...s.trail];
     }
-    const r = writeMap(sec, next.on, it => (Object.hasOwn(ACTION_TRIGGERS, it.key) ? it.key : null), fill);
+    const r = writeMap(sec, triggers, it => {
+      if (it.key === "pull_request" && next.on.some(t => t === "pull_request" || t === "ready_for_review")) {
+        if (["pull_request", "ready_for_review"].some(t => next.on.includes(t) !== base.on.includes(t)))
+          it.lines = editPullTypes(it, next.on);
+        return next.on.includes("ready_for_review") ? "ready_for_review" : "pull_request";
+      }
+      return Object.hasOwn(ACTION_TRIGGERS, it.key) ? it.key : null;
+    }, fill);
     return assemble(r.s, "on", r.out);
   }
   switch (key) {

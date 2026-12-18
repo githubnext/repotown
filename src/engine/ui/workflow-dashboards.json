@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "id": "repotown.workflows",
+  "contributes": [
+    {
+      "id": "agentic", "point": "projects",
+      "view": {
+        "title": "Agentic workflows",
+        "when": "SELECT id FROM agents WHERE NOT lab",
+        "columns": [
+          { "id": "running", "title": "Running", "query": "SELECT id FROM agents WHERE state = 'running' AND NOT lab" },
+          { "id": "failed", "title": "Run failed", "query": "SELECT id FROM agents WHERE state = 'failure' AND NOT lab" },
+          { "id": "delivered", "title": "Awaiting adoption", "query": "SELECT id FROM entities WHERE adoption = 'pending' ORDER BY number DESC" },
+          { "id": "adopted", "title": "Adopted", "query": "SELECT id FROM entities WHERE adoption = 'adopted' ORDER BY number DESC" },
+          { "id": "declined", "title": "Not adopted", "query": "SELECT id FROM entities WHERE adoption IN ('rejected', 'unknown') ORDER BY number DESC" }
+        ]
+      }
+    },
+    {
+      "id": "actions-history",
+      "point": "dashboards",
+      "view": {
+        "apiVersion": "repotown.dev/v1alpha2",
+        "context": "run",
+        "title": "Actions history",
+        "duration": "30d",
+        "panels": [
+          {
+            "id": "success", "title": "Job success rate", "type": "timeseries",
+            "description": "Successful jobs as a percentage of jobs that ran, per completed workflow run. Skipped jobs are excluded.",
+            "options": { "unit": "%", "decimals": 1 },
+            "targets": [{ "refId": "Jobs", "rawSql": "SELECT time, successRate AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'run' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "minutes", "title": "Runner minutes per run", "type": "timeseries",
+            "description": "Total execution time across jobs that ran, including parallel jobs. Queue time is excluded.",
+            "options": { "unit": "min", "decimals": 2 },
+            "targets": [{ "refId": "Minutes", "rawSql": "SELECT time, minutes AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'run' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          }
+        ]
+      }
+    },
+    {
+      "id": "agentic-history",
+      "point": "dashboards",
+      "view": {
+        "apiVersion": "repotown.dev/v1alpha2",
+        "context": "agent",
+        "title": "Agentic workflow history",
+        "duration": "30d",
+        "panels": [
+          {
+            "id": "success", "title": "Run success rate", "type": "timeseries",
+            "description": "Percentage of completed runs that succeeded, in 15-second buckets.",
+            "options": { "unit": "%", "decimals": 1 },
+            "targets": [{ "refId": "Runs", "rawSql": "SELECT TIME_BUCKET(15, time) AS bucket, MAX(time) AS time, AVG(successRate) AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND time >= :range_start AND time <= :range_end GROUP BY bucket ORDER BY time" }]
+          },
+          {
+            "id": "minutes", "title": "Execution minutes per run", "type": "timeseries",
+            "options": { "unit": "min", "decimals": 2 },
+            "targets": [{ "refId": "Minutes", "rawSql": "SELECT time, minutes AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "aic", "title": "AI Credits per run", "type": "timeseries",
+            "description": "Actual AI Credits charged, including failed runs. Available when the town economy is enabled.",
+            "options": { "unit": "AIC", "decimals": 2 },
+            "targets": [{ "refId": "Credits", "rawSql": "SELECT time, aic AS value FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND aic >= 0 AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "aic-summary", "title": "AI Credit statistics", "type": "table",
+            "options": { "columns": [
+              { "name": "samples", "label": "Runs" },
+              { "name": "mean", "label": "Mean", "unit": "AIC", "decimals": 2 },
+              { "name": "low", "label": "Min", "unit": "AIC", "decimals": 2 },
+              { "name": "high", "label": "Max", "unit": "AIC", "decimals": 2 }
+            ] },
+            "targets": [{ "refId": "Credits", "rawSql": "SELECT workflow, COUNT(aic) AS samples, AVG(aic) AS mean, MIN(aic) AS low, MAX(aic) AS high FROM workflow_runs WHERE workflow = :selection_id AND kind = 'agent' AND aic >= 0 AND time >= :range_start AND time <= :range_end GROUP BY workflow" }]
+          },
+          {
+            "id": "adoption", "title": "Safe output delivery and adoption", "type": "table",
+            "description": "Issues and pull requests this workflow's safe outputs delivered and still in town. Merged pull requests and issues closed as completed are adopted; closed pull requests and issues closed as not planned are rejected. The rate is the adopted share of those decisions.",
+            "options": { "columns": [
+              { "name": "delivered", "label": "Delivered" },
+              { "name": "pending", "label": "Awaiting" },
+              { "name": "adopted", "label": "Adopted" },
+              { "name": "rate", "label": "Rate", "unit": "%", "decimals": 0 }
+            ] },
+            "targets": [{ "refId": "Items", "rawSql": "SELECT agentWorkflow, COUNT(*) AS delivered, SUM(CASE WHEN adoption = 'pending' THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN adoption = 'adopted' THEN 1 ELSE 0 END) AS adopted, AVG(CASE WHEN adoption = 'adopted' THEN 100 ELSE CASE WHEN adoption = 'rejected' THEN 0 ELSE NULL END END) AS rate FROM entities WHERE agentWorkflow = :selection_id GROUP BY agentWorkflow" }]
+          }
+        ]
+      }
+    }
+  ]
+}

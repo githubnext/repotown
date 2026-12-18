@@ -1,6 +1,7 @@
-// Portable playbooks describe observations and permitted work, never people, money or executable code.
+// Portable playbooks describe observations and permitted work, never people or money.
 import { fail, isObject, oneOf, random } from "../util.js";
 import { AVATARS, CHECKS, ENGINES, MAX_PEOPLE } from "../catalog.js";
+import { decideTarget, OFFER, offerTrigger, queryTrigger, repairTrigger } from "./townbyte.js";
 
 export const MAX_BOOKS = 32, MAX_BYTES = 32768;
 export const FOCUS_TESTS = Object.freeze(["always", "sufficient", "concentrating", "inFlow", "recovering",
@@ -29,6 +30,7 @@ export const ACTIONS = Object.freeze({
   place: "Place backlog issues in town", closeEpic: "Close epics whose child issues are done",
   meeting: "Attend a meeting", standup: "Attend team standup",
   chat: "Post a message in chat",
+  ready: "Mark draft PRs ready for review",
 });
 export const CHAT_DEFAULT = "greeting";
 export const CHAT_TEMPLATES = Object.freeze({
@@ -47,10 +49,23 @@ export const STRATEGIES = ["standard", "rapid", "refactor"];
 export const REVIEW_ROUTES = Object.freeze(["human", "bot", "mixed", "none"]);
 export const AUTHOR_KINDS = Object.freeze(["human", "agent", "unknown"]);
 const authorKind = e => ENGINES.includes(e.author) ? "agent" : AVATARS.includes(e.author) || e.work?.authorId ? "human" : "unknown";
+export const REPAIR_POLICIES = Object.freeze(["adaptive", "immediate", "deferred", "batched", "senior", "agent", "rewrite"]);
+// These observations depend on the resident and clock, not just the repository ID set.
+const flags = ["pending", "blocking", "assigned", "codingFlow", "reviewFlow", "currentCodingFlow", "currentReviewFlow", "urgent", "boundary", "related",
+  "budgetExceeded", "iterationExceeded", "escalationEligible", "agentEligible", "readyForReview"];
+const ranges = {
+  workload: [1000000, "min"], findings: [1000000, ""], size: [1000000, "lines"], observedQuality: [100, "%"],
+  iterations: [1000000, ""], ageMinutes: [1000000, "min"], estimateMinutes: [1000000, "min"], familiarity: [100, "%"],
+};
+export const REPAIR_CONDITIONS = freeze(Object.fromEntries([
+  ...flags.map(fact => [fact, { fact, op: "is" }]),
+  ...Object.entries(ranges).flatMap(([fact, [max, unit]]) => ["min", "max"].map(op =>
+    [op + fact[0].toUpperCase() + fact.slice(1), { fact, op, min: 0, max, unit }])),
+]));
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
-export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", code: "issue", delegate: "issue",
+export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", ready: "pull", code: "issue", delegate: "issue",
   createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall" };
-// Only recorded goals can offer these actions. They are not assignable in a simulation.
+// Recorded goals also include transitions not offered in a simulation.
 const transitions = {
   closeIssue: { kind: "issue", from: "open", to: "closed" },
   reopenIssue: { kind: "issue", from: "closed", to: "open" },
@@ -124,11 +139,25 @@ function distribution(rows, at, check) {
   if (total !== 100) fail(`${at} weights must total 100`);
 }
 
+function validateRepair(input, at) {
+  fields(input, Object.keys(REPAIR_CONDITIONS), at);
+  if (!Object.keys(input).length) fail(`${at} needs a repair condition`);
+  for (const [key, value] of Object.entries(input)) {
+    const { op, min, max } = REPAIR_CONDITIONS[key];
+    if (op === "is") {
+      if (typeof value !== "boolean") fail(`${at}.${key} must be a boolean`);
+    } else {
+      whole(value, min, max, `${at}.${key}`);
+      if (op === "min" && value > input[`max${key.slice(3)}`]) fail(`${at}.${key} exceeds its maximum`);
+    }
+  }
+}
+
 function profile(action, input, at) {
   const investigating = action === "investigate", agent = action === "delegate", planning = PM_ACTIONS.includes(action);
   if (input === undefined) input = {
     version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
-    ...(action === "chat" ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
+    ...(action === "chat" || action === "ready" ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
       agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" || action === "closeEpic" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
       { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
     ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
@@ -167,7 +196,7 @@ function graph(rows, replay = false) {
       kind = "from" in query ? ref(query.from, "query", `${id}.from`) : oneOf(query.kind, ["pull", "issue", "hall"], `${id}.kind`);
       if (kind === "hall" && Object.keys(query).some(key => key !== "kind" && key !== "from"))
         fail(`${id}: town hall queries do not support work filters`);
-      if ("state" in query) oneOf(query.state, replay ? ["open", "closed", "draft"] : ["open"], `${id}.state`);
+      if ("state" in query) oneOf(query.state, kind === "pull" ? ["open", "draft"] : replay ? ["open", "closed"] : ["open"], `${id}.state`);
       if ("checks" in query) oneOf(query.checks, kind === "pull" ? CHECKS : [], `${id}.checks`);
       if ("authorKind" in query) oneOf(query.authorKind, kind === "pull" ? AUTHOR_KINDS : [], `${id}.authorKind`);
       if ("domain" in query) oneOf(query.domain, DOMAINS, `${id}.domain`);
@@ -180,14 +209,21 @@ function graph(rows, replay = false) {
       if (!Array.isArray(pair) || pair.length !== 2) fail(`${id}.ratioOfCounts needs two queries`);
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
-      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model"], id);
-      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "meeting", "template", "focus", "assignment"], `${id}.action`);
+      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte", "fit"], id);
+      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "draft", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
+      if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
+        fail(`${id}.action.draft requires a boolean on code or delegate`);
       if ("focus" in rule.action) {
         if (!FOCUS_WORK.includes(action)) fail(`${id}: focus requires developer work`);
         validateFocus(rule.action.focus, `${id}.action.focus`);
       }
       if ("assignment" in rule.action) oneOf(rule.action.assignment, action === "assign" ? ["available", "load"] : [], `${id}.action.assignment`);
+      if ("policy" in rule.action) oneOf(rule.action.policy, action === "repair" ? REPAIR_POLICIES : [], `${id}.action.policy`);
+      if ("repair" in rule) {
+        if (action !== "repair" && action !== "review") fail(`${id}.repair requires a repair or review action`);
+        validateRepair(rule.repair, `${id}.repair`);
+      }
       if (action === "chat") validateChat(rule.action.template);
       else if ("template" in rule.action) fail(`${id}.action.template requires a chat action`);
       if (isMeeting(action)) {
@@ -221,6 +257,68 @@ export function definePlaybook(input) {
   return compilePlaybook(input, false);
 }
 
+// Repository observations are offline metadata, never triggers or assignments.
+function fitProfile({ action: { id, draft, meeting }, model, fit }, at) {
+  const events = {
+    investigate: "investigations", review: "reviews", repair: "repairs",
+    code: draft ? "draftPulls" : "pulls", delegate: draft ? "draftDelegations" : "delegations",
+    createIssue: "issues", createEpic: "epics", assign: "assignments", place: "placements",
+    closeEpic: "closures", meeting: "meetings", standup: "standups", chat: "messages", ready: "readyForReview",
+  };
+  const defaults = {
+    events: events[id], timestamp: "createdAt", horizons: isMeeting(id) ? [1, 3, 6] : [8, 24, 48],
+    opportunity: { investigate: "failing", ready: "draft", place: "backlog", closeEpic: "epic" }[id] ?? "standard",
+    ...(id === "review" && { timestamp: "submittedAt", states: ["APPROVED", "CHANGES_REQUESTED"],
+      ignored: ["COMMENTED", "DISMISSED"], pending: "PENDING" }),
+    ...(isMeeting(id) ? { starts: [...new Set([meeting.start, 600, 840])].filter(n => n + meeting.minutes <= 1020) } :
+      { preferences: [0, -4, 4], priorityOffsets: [0, -5, 5, -10, 15], timings: {
+        standard: {},
+        quick: "workMinutes" in model ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
+          { startDelayHours: [[0, 80], [1, 20]], workHours: [[1, 80], [2, 20]] },
+        delayed: { startDelayHours: [[8, 50], [24, 50]] },
+      } }),
+  };
+  if (fit === undefined) return defaults;
+  fields(fit, ["events", "timestamp", "states", "ignored", "pending", "horizons", "opportunity",
+    ...(isMeeting(id) ? ["starts"] : ["preferences", "priorityOffsets", "timings"])], at);
+  const result = { ...defaults, ...fit };
+  const opportunities = { pull: ["draft", "failing"], issue: ["backlog", "epic"], hall: [] };
+  oneOf(result.opportunity, ["standard", ...opportunities[ACTION_TARGETS[id]]], `${at}.opportunity`);
+  for (const key of ["events", "timestamp", "pending"]) if (key in result) identifier(result[key], `${at}.${key}`);
+  function choices(key, validate) {
+    const values = result[key];
+    if (!Array.isArray(values) || !values.length || values.length > 12 || new Set(values).size !== values.length)
+      fail(`${at}.${key} needs 1 to 12 distinct choices`);
+    values.forEach((value, i) => validate(value, `${at}.${key}`, i));
+  }
+  choices("horizons", (h, name, i) => whole(h, i ? result.horizons[i - 1] + 1 : 1, 168, name));
+  for (const key of ["states", "ignored"]) if (key in result) choices(key, identifier);
+  const states = [...(result.states ?? []), ...(result.ignored ?? []), ...("pending" in result ? [result.pending] : [])];
+  if (new Set(states).size !== states.length) fail(`${at} has overlapping event states`);
+  if (isMeeting(id)) choices("starts", (n, name) => whole(n, 540, 1020 - meeting.minutes, name));
+  else {
+    choices("preferences", (n, name) => whole(n, -4, 4, name));
+    choices("priorityOffsets", (n, name) => whole(n, -200, 200, name));
+    if (!isObject(result.timings) || !Object.keys(result.timings).length || Object.keys(result.timings).length > 6)
+      fail(`${at}.timings needs 1 to 6 timing profiles`);
+    for (const [name, timing] of Object.entries(result.timings)) {
+      identifier(name, `${at}.timings`);
+      fields(timing, ["startDelayMinutes", "startDelayHours", "workMinutes", "workHours"], `${at}.timings.${name}`);
+      profile(id, withTiming(model, timing), `${at}.timings.${name}`);
+    }
+  }
+  return result;
+}
+
+export function withTiming(model, timing) {
+  const next = { ...model };
+  for (const key of ["startDelay", "work"]) {
+    if (`${key}Minutes` in timing) delete next[`${key}Hours`];
+    if (`${key}Hours` in timing) delete next[`${key}Minutes`];
+  }
+  return { ...next, ...timing };
+}
+
 function compilePlaybook(input, replay) {
   fields(input, ["version", "id", "contributes"], "playbook");
   if (input.version !== 1) fail("playbook.version must be 1");
@@ -240,7 +338,12 @@ function compilePlaybook(input, replay) {
   });
   graph(rows, replay);
   if (!rows.some(row => row.rule)) fail("A playbook needs at least one rule");
-  for (const { id, rule } of rows) if (rule) rule.model = profile(rule.action.id, rule.model, `${id}.model`);
+  for (const { id, rule } of rows) if (rule) {
+    rule.model = profile(rule.action.id, rule.model, `${id}.model`);
+    if (!replay) rule.fit = fitProfile(rule, `${id}.fit`);
+    if (!("townbyte" in rule)) rule.townbyte = OFFER;
+    offerTrigger(rule.townbyte, `${input.id}/${id}`);
+  }
   const result = { version: 1, id: input.id, contributes: rows };
   if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_BYTES) fail("Playbook exceeds 32 KiB");
   return freeze(structuredClone(result));
@@ -259,26 +362,28 @@ export function bindings(input) {
   }).sort((a, b) => compare(a.id, b.id));
 }
 
-export const STARTERS = Object.freeze(Object.keys(ACTIONS).map(action => {
+function starter(action, draft = false) {
   const triage = action === "investigate", planning = ACTION_TARGETS[action] === "hall";
-  return definePlaybook({ version: 1, id: triage ? "town.triage" : `town.${action}`, contributes: [
-    { id: "open", point: "simulation.queries", query: { kind: ACTION_TARGETS[action], ...(!planning && { state: "open" }) } },
+  const state = action === "ready" ? "draft" : "open";
+  return definePlaybook({ version: 1, id: triage ? "town.triage" : `town.${action}${draft ? "Draft" : ""}`, contributes: [
+    { id: state, point: "simulation.queries", query: { kind: ACTION_TARGETS[action], ...(!planning && { state }) } },
     ...(triage ? [
       { id: "red", point: "simulation.queries", query: { from: "open", checks: "failure" } },
       { id: "risk", point: "simulation.metrics", metric: { ratioOfCounts: ["red", "open"] } },
     ] : []),
     { id: action, point: "simulation.rules", rule: {
       ...(triage && { when: { metric: "risk", abovePercent: 25 } }),
-      action: { id: action, targets: triage ? "red" : "open", ...(isMeeting(action) && { meeting: meetingDefaults(action) }),
+      action: { id: action, targets: triage ? "red" : state, ...(draft && { draft }), ...(isMeeting(action) && { meeting: meetingDefaults(action) }),
         ...(FOCUS_WORK.includes(action) && { focus: focusPlan() }), ...(action === "assign" && { assignment: "available" }),
         ...(action === "chat" && { template: CHAT_DEFAULT }) },
       priority: action === "place" ? 20 : triage || action === "assign" ? 10 : action === "review" ? 5 : 7,
       cooldownMinutes: triage ? 100 : planning ? 1440 : 0,
     } },
   ] });
-}));
+}
+export const STARTERS = Object.freeze([...Object.keys(ACTIONS).map(action => starter(action)), starter("code", true), starter("delegate", true)]);
 
-const transitionBooks = Object.entries(transitions).map(([action, { kind, from }]) =>
+const transitionBooks = Object.entries(transitions).filter(([action]) => !Object.hasOwn(ACTIONS, action)).map(([action, { kind, from }]) =>
   compilePlaybook({ version: 1, id: `town.${action}`, contributes: [
     { id: "eligible", point: "simulation.queries", query: { kind, state: from } },
     { id: action, point: "simulation.rules", rule: { action: { id: action, targets: "eligible" }, priority: 7, cooldownMinutes: 0 } },
@@ -286,29 +391,58 @@ const transitionBooks = Object.entries(transitions).map(([action, { kind, from }
 export const REPLAY_BOOKS = Object.freeze([...STARTERS, ...transitionBooks]);
 
 /** Materialized ID sets, not just counts: two PRs can trade states in the same update. */
-export function materialize(manifest, model) {
+export function materialize(manifest, model, intelligence = null) {
   const rows = manifest.contributes, queries = graph(rows, transitionBooks.includes(manifest));
   const sets = new Map(queries.map(q => [q.id, new Set()]));
+  const filters = queries.map(({ id, query }) => ({ id, query, match: queryTrigger(query, id) }));
+  const entities = new Map(), open = new Set(), failed = new Set();
   const metrics = new Map(rows.filter(r => r.metric).map(({ id, metric }) => [id, metric.ratioOfCounts.map(key => sets.get(key))]));
-  const rules = rows.filter(r => r.rule).map(({ id, rule }) => ({
-    ...rule, id: `${manifest.id}/${id}`, targets: sets.get(rule.action.targets),
-    counts: rule.when && metrics.get(rule.when.metric),
-  }));
+  const rules = rows.filter(r => r.rule).map(({ id, rule }) => {
+    const key = `${manifest.id}/${id}`, run = offerTrigger(rule.townbyte, key);
+    const targets = sets.get(rule.action.targets);
+    const priorities = new Map();
+    let dirty = true, error = null, revision;
+    function refresh() {
+      if (!dirty && revision === intelligence?.revision) return;
+      revision = intelligence?.revision;
+      dirty = false;
+      priorities.clear();
+      error = null;
+      for (const target of targets) {
+        try {
+          const entity = entities.get(target);
+          const priority = decideTarget(run, rule, entity, open.size, failed.size, intelligence?.read(entity));
+          if (priority != null) priorities.set(target, priority);
+        } catch (err) {
+          if (!(err instanceof RangeError)) throw err;
+          error = `${key} on ${target}: ${err.message}`;
+          priorities.clear();
+          break;
+        }
+      }
+    }
+    return {
+      ...rule, id: key, candidates: targets, counts: rule.when && metrics.get(rule.when.metric),
+      checkRepair: rule.repair && repairTrigger(rule.repair, REPAIR_CONDITIONS, key),
+      invalidate() { dirty = true; },
+      get targets() { refresh(); return priorities; },
+      get error() { refresh(); return error; },
+    };
+  });
   function update(id, entity) {
     let changed = false;
+    if (entity) entities.set(id, entity); else entities.delete(id);
+    if (entity?.kind === "pull" && entity.state === "open") open.add(id); else open.delete(id);
+    if (open.has(id) && entity.checks === "failure") failed.add(id); else failed.delete(id);
+    for (const rule of rules) rule.invalidate();
     const dirty = new Set();
-    for (const { id: name, query } of queries) {
+    for (const { id: name, query, match } of filters) {
       if (query.from && !dirty.has(query.from) && Object.keys(query).length === 1) continue;
       const set = sets.get(name);
-      const match = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) &&
-        (!query.state || entity.state === query.state) && (!query.checks || entity.checks === query.checks) &&
-        (!query.authorKind || authorKind(entity) === query.authorKind) &&
-        (!query.domain || (entity.work?.domain ?? "ui") === query.domain) &&
-        (!query.priority || (entity.work?.priority ?? "maintenance") === query.priority) &&
-        (!query.minDebt || entity.debtMetrics?.principal >= query.minDebt) &&
-        (!query.minForecast || entity.debtMetrics?.forecast >= query.minForecast);
-      if (match === set.has(id)) continue;
-      if (match) set.add(id); else set.delete(id);
+      const include = !!entity && (query.from ? sets.get(query.from).has(id) : entity.kind === query.kind) && match(entity);
+      const selected = include && (!query.authorKind || authorKind(entity) === query.authorKind);
+      if (selected === set.has(id)) continue;
+      if (selected) set.add(id); else set.delete(id);
       dirty.add(name);
       changed = true;
     }

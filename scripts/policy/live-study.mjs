@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
 import RepoTown from "../../src/engine/index.js";
 import { PUBLIC_FILES } from "../../src/engine-files.mjs";
 import { samplePlan } from "./design.mjs";
+import { publish } from "./files.mjs";
 
 const live = (root, id) => join(root, `live-${id}.json`);
 const fitting = (root, id) => join(root, `live-${id}-fit.json`);
@@ -15,12 +15,6 @@ const membership = (root, id) => join(root, `live-${id}-panel.json`);
 const town = (root, id) => join(root, `live-${id}-town.json`);
 const key = row => JSON.stringify([row.seed, row.family, row.population]);
 const TOWN_INTERVAL_MS = 900;
-
-function publish(file, value) {
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  writeFileSync(temporary, JSON.stringify(value), { flag: "wx" });
-  renameSync(temporary, file);
-}
 
 function readOptional(file) {
   try { return JSON.parse(readFileSync(file, "utf8")); }
@@ -196,7 +190,108 @@ const ENGINE = new Set(PUBLIC_FILES.filter(file => file.startsWith("engine/")).m
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
   "worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
 
+// Never serve the original report: it also contains model weights and playbook definitions.
+export function fitSnapshot(report) {
+  const invalid = () => { throw new Error("Expected a complete JSON report from policy fit"); };
+  const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+  const count = n => Number.isSafeInteger(n) && n > 0;
+  const { objectives, design, development, holdout, split, asOf } = report ?? {};
+  const actions = Object.keys(objectives ?? {});
+  if (report?.version !== 1 || !report.exploratory || !actions.length || !count(design?.developmentSeeds) ||
+      !count(design.holdoutSeeds) || !fraction(holdout?.simultaneous95Radius) ||
+      ![split, asOf].every(s => typeof s === "string" && Number.isFinite(Date.parse(s))) ||
+      !!development?.neural !== !!holdout.neural || !!development?.npc !== !!holdout.npc ||
+      !!development?.hybrid !== !!holdout.hybrid || !!development?.ensemble !== !!holdout.ensemble ||
+      (development?.ensemble && !development.hybrid)) invalid();
+  const models = development?.neural ? ["books", "neural"] : ["books"];
+  let selectors;
+  if (report.npcSelectors || report.townSelector || development?.npc || development?.hybrid) {
+    const list = report.npcSelectors;
+    if (!development?.neural || !Array.isArray(list) || !list.length ||
+        !list.every(s => s?.examples === 0 ? s.model === null : count(s?.examples) && !!s.model)) invalid();
+    selectors = { total: list.length, trained: list.filter(s => s.model).length };
+    if (!!selectors.trained !== !!development.npc) invalid();
+    if (selectors.trained) models.push("npc");
+    if (report.townSelector || development.hybrid) {
+      const pooled = list.reduce((n, s) => n + s.examples, 0);
+      if (report.townSelector?.examples !== pooled || !!report.townSelector.model !== !!pooled ||
+          !!development.hybrid !== !!pooled) invalid();
+      if (pooled) models.push("hybrid");
+      if (development.ensemble) models.push("ensemble");
+    }
+  }
+  const rules = actions.map(action => {
+    const { key, horizons, targets, collection } = objectives[action] ?? {};
+    if (typeof key !== "string" || !["pulls", "issues", "windows"].includes(collection) ||
+        !Array.isArray(horizons) || !horizons.length || !horizons.every((h, i) => count(h) && (!i || h > horizons[i - 1])) ||
+        !count(targets?.holdout?.count) || !Number.isSafeInteger(targets.censored) || targets.censored < 0) invalid();
+    const series = [targets.holdout.rates], errors = [];
+    for (const model of ["baseline", ...models]) {
+      series.push(holdout[model]?.rates?.[action]);
+      errors.push(holdout[model]?.errors?.[action]);
+    }
+    if (!series.every(s => Array.isArray(s) && s.length === horizons.length && s.every(fraction)) || !errors.every(fraction)) invalid();
+    return { action, key, collection, horizons, count: targets.holdout.count, censored: targets.censored, series, errors };
+  });
+  const searches = models.map(model => {
+    const { size, exhaustive, trials, frontier } = development?.[model] ?? {};
+    if (typeof size !== "string" || !/^[1-9]\d*$/.test(size) || typeof exhaustive !== "boolean" ||
+        !Array.isArray(trials) || !trials.length || !Array.isArray(frontier) || frontier[0] !== 0 ||
+        !frontier.every(i => Number.isInteger(i) && i >= 0 && i < trials.length)) invalid();
+    const points = trials.map(trial => actions.map(action => {
+      const error = trial?.errors?.[action], choice = trial?.settings?.[action];
+      if (!fraction(error) || !choice) invalid();
+      if (Number.isInteger(choice.start)) return { error, start: choice.start };
+      const level = model === "neural" ? choice.preference : choice.priority;
+      if (typeof choice.timing !== "string" || !Number.isInteger(level)) invalid();
+      return { error, timing: choice.timing, level };
+    }));
+    return { model, size, exhaustive, frontier, points };
+  });
+  return { rules, searches, selectors, split, asOf, radius: holdout.simultaneous95Radius,
+    developmentSeeds: design.developmentSeeds, holdoutSeeds: design.holdoutSeeds };
+}
+
+export async function serveFit(report, port = 0) {
+  const historyFit = fitSnapshot(report);
+  return serveDashboard(port, path => path === "/status" ? { historyFit } : null);
+}
+
+export async function serveRepositoryFit(root, port = 0) {
+  let completed;
+  return serveDashboard(port, path => {
+    if (path !== "/status") return null;
+    const fit = readOptional(join(root, "repository-fit.json")) ?? { phase: "Waiting" };
+    // A completed study may have only round and status in its progress snapshot.
+    if (fit.phase === "Complete" && fit.proposals.some(p => !p.text) && /^[a-f0-9]{64}$/.test(fit.id)) {
+      if (completed?.id !== fit.id) {
+        const report = readOptional(join(root, "repository-fit", fit.id, "report.json"));
+        completed = { id: fit.id, replies: report?.development.proposals.map(({ round, request, status, text }) =>
+          ({ round, kind: request.kind, number: request.proposal, status, text })) ?? [] };
+      }
+      if (completed.replies.length) {
+        const rounds = new Set(completed.replies.map(row => row.round));
+        fit.proposals = [...completed.replies, ...fit.proposals.filter(row => !rounds.has(row.round))].sort((a, b) => a.round - b.round);
+      }
+    }
+    return { repositoryFit: fit };
+  });
+}
+
 export async function serveStudy(store, id, root, port = 0) {
+  return serveDashboard(port, (path, searchParams) => {
+    const panel = readOptional(membership(root, id)) ?? id;
+    const climb = readOptional(trajectory(root, panel));
+    const requested = searchParams.get("trial");
+    if (climb) climb.follow = panel === id;
+    if (requested && !climb?.history.some(row => row.experiment === requested)) return undefined;
+    const active = climb?.history.find(row => !row.result) ?? climb?.history.at(-1);
+    const selected = requested || (id === panel && active ? active.experiment : id);
+    return path === "/status" ? snapshot(store, selected, root, climb) : readOptional(town(root, selected));
+  });
+}
+
+async function serveDashboard(port, viewFor) {
   const page = readFileSync(new URL("./live-study.html", import.meta.url));
   const script = Buffer.from(`(${studyPage})();`);
   const publicRoot = new URL("../../public/", import.meta.url);
@@ -220,15 +315,8 @@ export async function serveStudy(store, id, root, port = 0) {
       }
       if (path === "/live-study.js") return send(TYPES[".js"], script);
       if (path === "/status" || path === "/town") {
-        const panel = readOptional(membership(root, id)) ?? id;
-        const climb = readOptional(trajectory(root, panel));
-        const requested = searchParams.get("trial");
-        if (climb) climb.follow = panel === id;
-        if (requested && !climb?.history.some(row => row.experiment === requested)) return response.writeHead(404).end();
-        const active = climb?.history.find(row => !row.result) ?? climb?.history.at(-1);
-        const selected = requested || (id === panel && active ? active.experiment : id);
-        if (path === "/status") return send(TYPES[".json"], Buffer.from(JSON.stringify(snapshot(store, selected, root, climb))));
-        const view = readOptional(town(root, selected));
+        const view = viewFor(path, searchParams);
+        if (view === undefined) return response.writeHead(404).end();
         return view ? send(TYPES[".json"], Buffer.from(JSON.stringify(view))) : response.writeHead(204).end();
       }
       if (ENGINE.has(path)) return send(TYPES[extname(path)] ?? "application/octet-stream", readFileSync(new URL(`.${path}`, publicRoot)));
@@ -1072,13 +1160,326 @@ function studyPage() {
     if (seed !== seedKey) { seedKey = seed; viewer?.fit(); }
   }
 
+  function historyView({ rules, searches, selectors, split, asOf, radius, developmentSeeds, holdoutSeeds }) {
+    const main = document.querySelector("main");
+    main.className = "history-fit";
+    main.replaceChildren(/** @type {HTMLTemplateElement} */ ($("history-fit")).content.cloneNode(true));
+    document.title = "RepoTown · NPC playbook fit";
+    write("kind", "Exploratory");
+    write("state", "Offline fit");
+    write("fit-dates", `Neural NPCs · Holdout ${split.slice(0, 10)} to ${asOf.slice(0, 10)}`);
+    $("fit-facts").append(pill(`${rules.length} rule${rules.length === 1 ? "" : "s"}`, "accent"),
+      pill(`${developmentSeeds} development seeds`), pill(`${holdoutSeeds} holdout seeds`));
+    write("foot", "Read-only fit report · Matching repository history does not qualify or activate an NPC policy.");
+    const hybrid = searches.some(s => s.model === "hybrid");
+    if (selectors) $("fit-facts").append(setTip(pill(`${selectors.trained}/${selectors.total} NPC selectors`, "info"),
+      "Per-NPC playbook selection", "Each resident with competing playbooks in training gets one network. Other residents keep utility ordering in Per NPC. Timing and priority are fitted jointly across the town."));
+    const ensemble = searches.some(s => s.model === "ensemble");
+    if (hybrid) $("fit-facts").append(setTip(pill(ensemble ? "Town + NPC + Shared" : "Town + NPC", "info"), "Combined selection",
+      "Town + NPC averages playbook scores from the town and resident networks. Residents without a local network use the town score alone." +
+      (ensemble ? " Town + NPC + Shared gives the shared network an equal vote on each individual target." : "")));
+    const styles = [
+      { name: "observed", label: "Observed", symbol: "◆", dash: "6 4", marker: () => el("path", { d: "M0 -6 6 0 0 6 -6 0Z" }) },
+      { name: "baseline", label: "Baseline", symbol: "▲", dash: "2 4", marker: () => el("path", { d: "M0 -5 5 4 -5 4Z" }) },
+      { name: "books", label: "Standalone", symbol: "●", marker: () => el("circle", { r: 4 }) },
+      { name: "neural", label: selectors ? "Shared NN" : "Neural", symbol: "■", marker: () => el("path", { d: "M-3 -3h6v6h-6Z" }) },
+      { name: "npc", label: "Per NPC", symbol: "✚", dash: "9 3 2 3",
+        marker: () => el("path", { d: "M-2 -6h4v4h4v4h-4v4h-4v-4h-4v-4h4Z" }) },
+      { name: "hybrid", label: "Town + NPC", symbol: "○", dash: "3 3",
+        marker: () => el("circle", { r: 7, fill: "none", stroke: "currentColor", "stroke-width": 2 }) },
+      { name: "ensemble", label: "Town + NPC + Shared", symbol: "×", dash: "10 5",
+        marker: () => el("path", { d: "M-5 -5 5 5M-5 5 5 -5", stroke: "currentColor", "stroke-width": 2 }) },
+    ];
+    const labels = styles.map(s => s.label);
+    const pct = n => fmt(100 * n);
+    const rule = /** @type {HTMLSelectElement} */ ($("response-rule"));
+    const model = /** @type {HTMLSelectElement} */ ($("search-model"));
+    const rank = /** @type {HTMLInputElement} */ ($("trial-rank"));
+    const errorScale = Math.max(.1, ...rules.flatMap(r => r.errors));
+    write("fit-radius", `Simultaneous 95% simulation bound: ±${pct(radius)} pp. This excludes uncertainty in the observed history.`);
+    const ruleButtons = rules.map(({ key, action, errors }, i) => {
+      rule.add(new Option(action));
+      const button = html("button", { class: "rule", type: "button" }, key);
+      errors.forEach((error, j) => button.append(html("span", { class: styles[j + 1].name }, labels[j + 1],
+        html("i", {}, html("span", { style: `width:${100 * error / errorScale}%` })), html("b", {}, pct(error)))));
+      button.onclick = () => { rule.selectedIndex = i; selectRule(); };
+      $("rule-errors").append(button);
+      return button;
+    });
+    searches.forEach((_, i) => model.add(new Option(labels[i + 2])));
+    model.disabled = searches.length === 1;
+    const row = (name, values) => html("tr", {}, html("th", { scope: "row" }, name), ...values.map(v => html("td", {}, v)));
+    const headers = names => html("thead", {}, html("tr", {}, ...names.map(n => html("th", { scope: "col" }, n))));
+    const worst = rules[0].errors.map((_, i) => Math.max(...rules.map(r => r.errors[i])));
+    $("fit-results-values").append(headers(["Rule", ...labels.slice(1, 1 + worst.length)]),
+      html("tbody", {}, ...rules.map(r => row(r.action, r.errors.map(pct))), row("Worst error", worst.map(pct))));
+    write("fit-results-period", `${split.slice(0, 10)} to ${asOf.slice(0, 10)} · ${holdoutSeeds} holdout seeds`);
+    write("fit-results-bound", $("fit-radius").textContent);
+    $("show-results").onclick = () => /** @type {HTMLDialogElement} */ ($("fit-results")).showModal();
+    const text = (x, y, value, anchor = "middle") => el("text", { x, y, "text-anchor": anchor }, value);
+    const grid = (svg, max, bottom, unit) => {
+      svg.replaceChildren();
+      for (let i = 0; i <= 4; i++) {
+        const y = bottom - (bottom - 16) * i / 4;
+        svg.append(el("line", { class: "axis", x1: 55, x2: 538, y1: y, y2: y }), text(47, y + 4, `${fmt(max * i / 4, 0)}${unit}`, "end"));
+      }
+    };
+    function selectRule() {
+      const { horizons, series, count, censored, collection } = rules[rule.selectedIndex];
+      ruleButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === rule.selectedIndex)));
+      const unit = { pulls: "pull request", issues: "issue", windows: "window" }[collection];
+      write("response-cohort", `${count} fully observed ${unit}${count === 1 ? "" : "s"} in the holdout · ${censored} censored across both periods`);
+      const svg = $("response-chart");
+      grid(svg, 100, 188, "%");
+      const x = i => horizons.length === 1 ? 296 : 55 + 483 * (horizons[i] - horizons[0]) / (horizons.at(-1) - horizons[0]);
+      let lastLabel = -Infinity;
+      horizons.forEach((h, i) => {
+        if (i === horizons.length - 1 || x(i) - lastLabel >= 52 && x(i) <= 486) {
+          svg.append(text(x(i), 211, `${h}h`));
+          lastLabel = x(i);
+        }
+      });
+      const body = html("tbody");
+      series.forEach((rates, j) => {
+        const { name, dash, marker, symbol, label } = styles[j];
+        const points = rates.map((r, i) => [x(i), 188 - 172 * r]);
+        const line = el("g", { class: name }, el("polyline", { points: points.join(" "), stroke: "currentColor",
+          fill: "none", "stroke-width": 2, "stroke-dasharray": dash }));
+        points.forEach(([x, y]) => {
+          line.append(el("g", { transform: `translate(${x} ${y})`, fill: "currentColor", stroke: "var(--ui-card)" }, marker()));
+        });
+        svg.append(line);
+        body.append(row(html("span", { class: name }, html("span", { class: "symbol", "aria-hidden": true }, symbol), label),
+          rates.map(r => `${pct(r)}%`)));
+      });
+      $("response-values").replaceChildren(headers(["Before", ...horizons.map(h => `${h}h`)]), body);
+      drawSearch();
+    }
+    function drawSearch() {
+      const { points, frontier, size, exhaustive, model: arm } = searches[model.selectedIndex];
+      const index = rule.selectedIndex, single = rules.length === 1;
+      const pareto = new Set(frontier);
+      $("search-facts").replaceChildren(pill(exhaustive ? "Exhaustive" : "Sampled", exhaustive ? "accent" : "info"),
+        pill(`${points.length} / ${size} trials`), pill(`${frontier.length} nondominated`));
+      const svg = $("trade-chart"), coords = points.map((trial, i) => single ? [i + 1, trial[0].error] :
+        [trial[index].error, Math.max(...trial.filter((_, k) => k !== index).map(t => t.error))]);
+      const ceiling = axis => Math.max(20, Math.ceil(Math.max(...coords.map(p => p[axis])) * 5) * 20);
+      const xmax = single ? points.length : ceiling(0), ymax = ceiling(1);
+      grid(svg, ymax, 165, "");
+      const ticks = single ? Math.min(xmax - 1, 4) : 4;
+      for (let i = 0; i <= ticks; i++) {
+        const value = single ? 1 + Math.round(i * (xmax - 1) / (ticks || 1)) : i * xmax / ticks;
+        const fraction = single ? (xmax === 1 ? .5 : (value - 1) / (xmax - 1)) : value / xmax;
+        svg.append(text(55 + 483 * fraction, 187, String(value)));
+      }
+      const dots = el("g", { fill: "var(--ui-muted)" }), front = el("g", { fill: "var(--ui-ok-ink)", stroke: "var(--ui-card)" });
+      const markers = coords.map(([a, b], i) => {
+        const x = 55 + 483 * (single ? (xmax === 1 ? .5 : i / (xmax - 1)) : 100 * a / xmax), y = 165 - 149 * 100 * b / ymax;
+        (pareto.has(i) ? front : dots).append(el("circle", { cx: x, cy: y, r: pareto.has(i) ? 4 : 2.5 }));
+        return `translate(${x} ${y})`;
+      });
+      const marker = el("path", { d: "M0 -10 10 0 0 10 -10 0Z", stroke: "var(--ui-info-ink)", "stroke-width": 2.5, fill: "none" });
+      svg.append(dots, front, marker);
+      write("trade-caption", single ? "Trial rank (horizontal) vs. development error in pp (vertical)." :
+        `${rules[index].action} error (horizontal) vs. worst other rule error (vertical), in pp. Lower left is closer. Pareto status uses all rules.`);
+      rank.max = String(points.length);
+      rank.disabled = points.length === 1;
+      function inspect() {
+        const i = rank.valueAsNumber - 1, trial = points[i];
+        marker.setAttribute("transform", markers[i]);
+        write("rank-label", `Rank ${i + 1} / ${points.length}`);
+        write("trial-summary", `${i === 0 ? "Selected · " : ""}${pareto.has(i) ? "Pareto frontier" : "Dominated"} · Worst error ${pct(Math.max(...trial.map(t => t.error)))} pp`);
+        const body = html("tbody");
+        trial.forEach(({ error, start, timing, level }, k) => {
+          const setting = start == null ? `${timing} · ${arm === "neural" ? "preference" : "priority"} ${level}` :
+            `Start ${Math.floor(start / 60)}:${String(start % 60).padStart(2, "0")}`;
+          body.append(row(rules[k].action, [setting, `${pct(error)} pp`]));
+        });
+        $("trial-values").replaceChildren(headers(["Rule", "Setting", "Error"]), body);
+      }
+      rank.oninput = inspect;
+      $("best-trial").onclick = () => { rank.value = "1"; inspect(); };
+      inspect();
+    }
+    rule.onchange = selectRule;
+    model.onchange = () => { rank.value = "1"; drawSearch(); };
+    rank.value = "1";
+    selectRule();
+    $("connection").remove();
+  }
+
+  function repositoryPlot(id, labels, first, second, threshold = false) {
+    const svg = $(id), high = Math.max(1, ...first, ...second);
+    const x = i => 42 + i * 452 / Math.max(1, labels.length - 1), y = v => 168 - 148 * v / high;
+    svg.replaceChildren();
+    for (const v of [0, high / 2, high]) svg.append(
+      el("line", { class: "axis", x1: 42, x2: 494, y1: y(v), y2: y(v) }),
+      el("text", { x: 35, y: y(v) + 4, "text-anchor": "end" }, fmt(v)));
+    if (threshold) svg.append(el("line", { class: "zero", x1: 42, x2: 494, y1: y(1), y2: y(1) }));
+    const stride = Math.max(1, Math.ceil(labels.length / 6));
+    labels.forEach((v, i) => {
+      if ((labels.length - 1 - i) % stride === 0) svg.append(el("text", { x: x(i), y: 190, "text-anchor": "middle" }, v));
+    });
+    for (const [i, values] of [first, second].entries()) {
+      svg.append(el("polyline", { points: values.map((v, j) => `${x(j)},${y(v)}`).join(" "), fill: "none",
+        class: i ? "target" : "line" }));
+      const last = values.length - 1;
+      svg.append(el("circle", { cx: x(last), cy: y(values[last]), r: i ? 3 : 5, class: i ? "target" : "mark" }));
+    }
+  }
+
+  function repositoryProposals(s) {
+    const list = $("repo-proposals");
+    $("repo-proposal-card").hidden = !s.model;
+    if (list.dataset.study !== s.id || list.childElementCount > s.proposals.length) {
+      list.replaceChildren();
+      list.dataset.study = s.id;
+    }
+    if (!s.model) return;
+    const count = s.proposals.filter(p => p.text).length;
+    write("repo-proposal-count", `${s.model} · ${count} ${count === 1 ? "proposal" : "proposals"}`);
+    write("repo-proposal-note", count ? "Profile rules are fixed before fitting. Playbook proposals are candidates, not final assignments. Expand a proposal to see the reply." :
+      s.phase === "Complete" || s.phase === "Failed" ? "No proposals received." : "Waiting for the first proposal.");
+    // Append only: polling must not collapse an open reply or move keyboard focus.
+    for (const { round, kind, number, status, text } of s.proposals.slice(list.childElementCount)) {
+      if (!text) {
+        list.append(html("li", {}, `Round ${round} · ${status}`));
+        continue;
+      }
+      let reply = text, description = status;
+      if (status === "Created personas") {
+        const change = JSON.parse(text);
+        description = `${status} · ${change.lower} and ${change.upper}`;
+        reply = JSON.stringify(change, null, 2);
+      } else if (status === "Selected" || status === "Generated") {
+        const change = JSON.parse(text);
+        description = `${status} · ${change.persona} → ${change.select.join(", ")}`;
+        if (change.replace) description += ` · Replaces ${change.replace}`;
+        reply = JSON.stringify(change, null, 2);
+      }
+      const stage = kind === "personas" ? "Profile" : `Round ${round}`;
+      list.append(html("li", {}, html("details", {},
+        html("summary", {}, html("strong", {}, `${stage} · Proposal ${number}`), description),
+        html("pre", {}, reply))));
+    }
+  }
+
+  function repositoryView(s) {
+    if (!$("repo-phase")) {
+      const main = document.querySelector("main");
+      main.className = "history-fit";
+      main.replaceChildren(/** @type {HTMLTemplateElement} */ ($("repository-fit")).content.cloneNode(true));
+      document.title = "RepoTown · Repository fit";
+      write("kind", "Exploratory");
+      write("foot", "Read-only study · No assignments or neural policies are activated.");
+    }
+    const done = s.phase === "Complete", failed = s.phase === "Failed";
+    $("connection").className = `pill ${failed ? "warn" : done ? "done accent" : s.phase === "Waiting" ? "" : "live"}`;
+    $("connection").lastElementChild.textContent = s.seed ? `${s.phase} · ${s.seed}/${s.count}` : s.phase;
+    write("state", !s.id ? "Repository fit" : s.model ? "GitHub Copilot" : "Numerical");
+    write("repo-phase", s.error || (s.id ? `Study ${s.id.slice(0, 10)} · Last update ${new Date(s.updated).toLocaleTimeString()}` :
+      "Waiting for repository-fit in the same registry"));
+    if (!s.best) {
+      $("repo-results").hidden = true;
+      $("repo-facts").replaceChildren();
+      $("repo-message").className = failed ? "miss" : "";
+      write("repo-message", failed ? "Fit stopped" : "Waiting for the first simulated town");
+      return;
+    }
+    $("repo-results").hidden = false;
+    const { score } = s.best, worst = score.worst;
+    const reason = { converged: "Within tolerance", plateau: "Plateau · outside tolerance", budget: "Budget exhausted · outside tolerance" };
+    $("repo-message").className = failed || s.stop && s.stop !== "converged" ? "miss" : "";
+    write("repo-message", failed ? "Fit stopped" : s.stop ? `${reason[s.stop]} · Round ${s.round} of ${s.rounds}` : `Round ${s.round} of ${s.rounds}`);
+    $("repo-facts").replaceChildren(pill(`${s.trials} trials`), pill(`${s.towns} towns`),
+      pill(`${s.best.slots.length} NPCs`), pill(`${s.best.examples} training choices`));
+    if (s.reused) $("repo-facts").append(pill(`${s.reused} cached`));
+    write("repo-best", `${fmt(score.global, 2)}×`);
+    write("repo-current", `${fmt(s.current.global, 2)}×`);
+    write("repo-method", { stock: "Original playbooks", grid: "Playbook settings", spsa: "Neural weights", roster: "Roster changes" }[s.current.method]);
+    const [family, action, part, week] = worst.split(".");
+    const what = { code: "Coding", review: "Review", merge: "Merges", issues: "Open issues", waiting: "Unreviewed PRs",
+      stale: "Waiting over 48h", active: "Active contributors" }[action];
+    const suffix = family === "staffing" ? (week ? `${part} contributors · week ${week}` : `week ${part}`) :
+      family === "queue" ? `day ${part}` : family === "flow" ? `week ${part}` : family === "response" ? `before ${part}h` : `${part} share`;
+    const unit = ["participation", "response"].includes(family) ? "%" : "";
+    write("repo-worst", `${what} · ${suffix}`);
+    write("repo-gap", `Observed ${fmt(s.target.cells[worst])}${unit} · ` +
+      (score.simulated[worst] === null ? "no simulated cohort" : `simulated ${fmt(score.simulated[worst])}${unit}`));
+    write("repo-test", s.evaluation ? `${fmt(s.evaluation.finalist, 2)}× · ${s.agreement ? "within tolerance" : "outside tolerance"}` :
+      failed ? "Unavailable" : s.stop ? "Evaluating" : "Sealed");
+    function table(id, headers, rows) {
+      $(id).replaceChildren(html("thead", {}, html("tr", {}, ...headers.map(h => html("th", { scope: "col" }, h)))),
+        html("tbody", {}, ...rows.map(row => html("tr", {}, ...row.map(v => html("td", {}, v))))));
+    }
+    const multiple = n => `${fmt(n, 2)}×`;
+    const draw = () => {
+      const rounds = /** @type {HTMLSelectElement} */ ($("repo-series")).value === "round";
+      const list = rounds ? [...s.trajectory] : s.recent;
+      if (rounds && list.at(-1)?.trials !== s.trials) list.push({ round: s.round, global: score.global, trials: s.trials });
+      const labels = list.map(r => String(rounds ? r.round : r.trial));
+      const first = list.map(r => rounds ? r.global : r.best);
+      const second = list.map(r => rounds ? 1 : r.global);
+      repositoryPlot("repo-curve", labels, first, second, true);
+      write("repo-series-label", rounds ? "Tolerance" : "Trial");
+      table("repo-trials", [rounds ? "Round" : "Trial", "Best", rounds ? "Tolerance" : "Trial error"],
+        labels.map((v, i) => [v, multiple(first[i]), multiple(second[i])]).reverse());
+      const metric = /** @type {HTMLSelectElement} */ ($("repo-queue")).value;
+      const keys = Object.keys(score.simulated).filter(k => k.startsWith(`queue.${metric}.`));
+      const days = keys.map(k => k.split(".").at(-1));
+      repositoryPlot("repo-queues", days, keys.map(k => score.simulated[k]), keys.map(k => s.target.cells[k]));
+      table("repo-days", ["Day", "Simulated", "Observed"], keys.map((k, i) => [days[i], fmt(score.simulated[k]), s.target.cells[k]]));
+    };
+    $("repo-issues").hidden = !s.target.support.code;
+    const queue = /** @type {HTMLSelectElement} */ ($("repo-queue"));
+    if (!s.target.support.code && queue.value === "issues") queue.value = "waiting";
+    queue.onchange = $("repo-series").onchange = draw;
+    draw();
+    table("repo-errors", ["Family", "Current", "Best town"], Object.entries(score.families).map(([k, v]) =>
+      [k, multiple(s.current.families[k]), multiple(v)]));
+    const rules = s.profile.rules ?? [];
+    const metrics = { firstWithin8hPct: "First responses before 8h", daysPerActiveWeek: "Days per active week", itemsPerActiveWeek: "Items per active week" };
+    $("repo-personas").replaceChildren(...rules.map(({ lower, upper, metric, threshold }) => {
+      const cut = `${threshold}${metric === "firstWithin8hPct" ? "%" : ""}`;
+      return html("p", { class: "note" }, `${metrics[metric]}: ${lower} < ${cut} · ${upper} ≥ ${cut}`);
+    }));
+    if (s.model && s.profile.minimumGroup && !s.proposals.some(p => p.kind === "personas")) {
+      const { supported, minimumGroup } = s.profile;
+      $("repo-personas").append(html("p", { class: "note" },
+        `No persona split proposed. ${supported} supported profiles overall. A split needs at least ${minimumGroup} in one group and two on each side.`));
+    }
+    table("repo-bindings", ["Persona", "Slots", "Book · priority"], Object.keys(s.best.bindings).map(group =>
+      [group, s.best.slots.filter(g => g === group).length, s.best.bindings[group].map(b => {
+        const timing = s.best.timings?.[b.id];
+        const label = timing && !b.id.startsWith("persona.") ? `${b.id} (${timing})` : b.id;
+        return `${label} · ${b.priority ?? "base"}`;
+      }).join(", ")]));
+    $("repo-numerical").hidden = !!s.model;
+    repositoryProposals(s);
+    $("repo-evaluation").hidden = !s.evaluation;
+    if (s.evaluation) table("repo-comparison", ["Frozen comparison", "Worst gap"], [
+      ...Object.entries(s.evaluation).map(([name, n]) => [name, multiple(n)]),
+      ...s.drift.map(row => [`Monitoring to ${row.end.slice(0, 10)}`, multiple(row.global)])]);
+  }
+
   let lastStatusRaw = "";
   async function poll() {
+    let live = true;
     try {
       const response = await fetch(`/status${location.search}`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const raw = await response.text();
       const s = JSON.parse(raw), d = s.design;
+      if (s.repositoryFit) {
+        if (raw !== lastStatusRaw) repositoryView(s.repositoryFit);
+        lastStatusRaw = raw;
+        return;
+      }
+      if (s.historyFit) {
+        live = false;
+        historyView(s.historyFit);
+        return;
+      }
       const phaseMap = new Map(s.phases.map(p => [p.operation, p]));
       const fatalStop = ["validate", "baselines", "train"].some(op => phaseMap.get(op)?.passed === false) ||
         ((s.kind === "confirmatory" || s.campaign) && phaseMap.get("tune")?.passed === false);
@@ -1181,10 +1582,11 @@ function studyPage() {
       }
       if (s.live || simDone) await town(d, simDone, totalRuns);
     } catch (error) {
+      lastStatusRaw = "";
       $("connection").className = "pill warn";
       $("connection").lastElementChild.textContent = "Reconnecting";
       console.error(error);
-    } finally { setTimeout(poll, 1000); }
+    } finally { if (live) setTimeout(poll, 1000); }
   }
   poll();
 }

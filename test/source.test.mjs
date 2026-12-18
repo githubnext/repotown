@@ -5,7 +5,56 @@ import { createDrafts, liveProfile } from "../src/engine/live-table.js";
 import { AGENT } from "../src/engine/editor.js";
 import { ACTIONS } from "../src/engine/actions-table.js";
 import { toMarkdown } from "../src/engine/workflow.js";
+import { toYaml } from "../src/engine/actions.js";
 import { TRIGGERS, TOOLS, AW_OUTPUTS, NETWORK, PERMISSIONS } from "../src/engine/catalog.js";
+
+test("ready for review is a pull_request activity in Actions and agentic sources", () => {
+  const trigger = "ready_for_review";
+  for (const on of [[trigger], ["pull_request", trigger]]) {
+    const text = toYaml({ workflow: { on, jobs: ["test"] } });
+    assert.equal(text.match(/^ {2}pull_request:/gm).length, 1);
+    assert.match(text, on.length === 1 ? /types: \[ready_for_review\]/ : /types: \[opened, synchronize, reopened, ready_for_review\]/);
+    assert.deepEqual(parseSource(text, "run").spec.on, on);
+  }
+  const md = toMarkdown({ name: "Review", engine: "copilot", workflow: { on: trigger, outputs: ["noop"] } });
+  assert.match(md, /on:\n {2}pull_request:\n {4}types: \[ready_for_review\]/);
+  const parsed = parseSource(md, "agent");
+  assert.equal(parsed.spec.on, trigger);
+  assert.equal(renderSource(parsed, parsed.spec), md);
+  const opened = renderSource(parsed, { ...parsed.spec, on: "pull_request" });
+  assert.match(opened, /types: \[opened\]/);
+  assert.equal(renderSource(parseSource(opened, "agent"), parsed.spec), md);
+  const scheduled = renderSource(parsed, { ...parsed.spec, on: "schedule", schedule: "1w" });
+  assert.match(scheduled, /on:\n {2}schedule: weekly\n/);
+  assert.equal(renderSource(parseSource(scheduled, "agent"), parsed.spec), md);
+});
+
+test("promoting a combined agentic PR trigger to ready-only keeps its filters", () => {
+  const text = "---\non:\n  pull_request:\n    branches: [dev]\n    types: [opened, ready_for_review]\n---\nReview\n";
+  const ready = text.replace("opened, ", "");
+  assert.ok(parseSource(text, "agent").kept.includes("on: pull_request: ready_for_review"));
+  edit(text, { on: "ready_for_review" }, ready);
+  edit(text.replace("on:\n", "on:\n  issues:\n"), { on: "ready_for_review" }, ready);
+  edit(text, { reaction: "eyes" }, text.replace("\n---\n", '\n  reaction: "eyes"\n---\n'));
+  const inline = "---\non:\n  pull_request: { branches: [dev], types: [ready_for_review] } # review\n---\n";
+  edit(inline, { on: "pull_request" }, inline.replace("ready_for_review", "opened"));
+});
+
+test("editing ready activity preserves existing PR filters and unrelated workflow sections", () => {
+  const text = "on:\n  pull_request:\n    branches: [dev]\n    types: [opened, labeled]\n  custom_event:\njobs: {}\n";
+  const original = parseSource(text, "run");
+  const both = renderSource(original, { ...original.spec, on: ["pull_request", "ready_for_review"] });
+  assert.equal(both, text.replace("labeled]", "labeled, ready_for_review]"));
+  const parsed = parseSource(both, "run");
+  assert.equal(renderSource(parsed, original.spec), text);
+  const only = renderSource(parsed, { ...parsed.spec, on: ["ready_for_review"] });
+  assert.equal(only, text.replace("opened, labeled", "ready_for_review"));
+  const inline = parseSource("on: [push, pull_request]\njobs: {}\n", "run");
+  const expanded = renderSource(inline, { ...inline.spec, on: [...inline.spec.on, "ready_for_review"] });
+  assert.equal(expanded.match(/^ {2}pull_request:/gm).length, 1);
+  assert.doesNotMatch(expanded, /branches:/);
+  assert.deepEqual(parseSource(expanded, "run").spec.on, ["push", "pull_request", "ready_for_review"]);
+});
 
 test("dispatch roles use frontmatter only and require nonempty manual inputs for inferred workers", () => {
   const read = yaml => readDispatch(`---\n${yaml}\n---\nsafe-outputs:\n  dispatch-workflow:\n`);
@@ -66,7 +115,7 @@ test("parseSource reads the repo-memory branch-name and keeps it as written", ()
 
 test("parseSource reads gh-aw blocks and lists what stays as written; an unchanged spec gives the file back", () => {
   const p = parseSource(AGENTIC, "agent");
-  assert.deepEqual({ ...p.spec, prompt: undefined }, { on: "issues", reaction: "eyes", stopAfter: null, engine: "copilot", model: "gpt-5", network: ["defaults"], permissions: ["contents", "issues"],
+  assert.deepEqual({ ...p.spec, prompt: undefined }, { on: "issues", schedule: null, reaction: "eyes", stopAfter: null, engine: "copilot", model: "gpt-5", network: ["defaults"], permissions: ["contents", "issues"],
     tools: ["github"], outputs: ["add-labels", "add-comment"], memoryBranch: "", timeoutMinutes: 15, imports: [], maxAic: null, maxDailyAic: null, prompt: undefined });
   assert.equal(p.spec.prompt, "\n# Issue triage\n\nLabel the issue.\n");
   assert.deepEqual(p.kept, ["mcp-servers:", "on: workflow_dispatch", "on: roles", "network: allowed: *.example.com", "network: firewall",
@@ -74,6 +123,24 @@ test("parseSource reads gh-aw blocks and lists what stays as written; an unchang
   assert.equal(renderSource(p, p.spec), AGENTIC);
   const crlf = AGENTIC.replace(/\n/g, "\r\n");
   assert.equal(renderSource(parseSource(crlf, "agent"), parseSource(crlf, "agent").spec), crlf);
+});
+
+test("gh-aw schedule presets round-trip and edit only the schedule value", () => {
+  const text = "---\non:\n  schedule: 'daily' # run regularly\n  workflow_dispatch:\n---\n\nRun checks.\n";
+  const p = parseSource(text, "agent");
+  assert.equal(p.spec.schedule, "1d");
+  for (const [schedule, yaml] of [["1h", "hourly"], ["12h", "every 12 hours"], ["1d", "daily"], ["1w", "weekly"]]) {
+    const edited = renderSource(p, { ...p.spec, schedule });
+    assert.equal(edited, text.replace("'daily'", `'${yaml}'`));
+    const exported = toMarkdown({ workflow: { on: "schedule", schedule } });
+    assert.ok(exported.includes(`\n  schedule: ${yaml}\n`));
+    assert.equal(parseSource(exported, "agent").spec.schedule, schedule);
+  }
+  const custom = text.replace(" 'daily'", "\n    - cron: '30 5 * * 1'");
+  const c = parseSource(custom, "agent");
+  assert.equal(c.spec.schedule, null);
+  assert.throws(() => renderSource(c, { ...c.spec, schedule: "1h" }), /custom schedule/);
+  assert.equal(renderSource(c, { ...c.spec, prompt: "\nAnother prompt.\n" }), custom.replace("Run checks.", "Another prompt."));
 });
 
 test("renderSource rewrites only the changed blocks and keeps every other line, setting and section", () => {
@@ -333,7 +400,7 @@ test("declarative engines export their definition without replacing local import
 
 test("selecting a third trigger promotes its original configuration without losing other triggers", () => {
   const text = "---\non:\n  issues:\n  push:\n    branches: [release]\n  schedule: weekly\n  future: true\n---";
-  edit(text, { on: "schedule" }, text.replace("  schedule: weekly\n", "").replace("  issues:", "  schedule: weekly"));
+  edit(text, { on: "schedule", schedule: "1w" }, text.replace("  schedule: weekly\n", "").replace("  issues:", "  schedule: weekly"));
   const flow = `---\non: [issues, "future: event"]  # events\n---`;
   edit(flow, { reaction: "eyes" }, `---\non:  # events\n  issues:\n  "future: event":\n  reaction: "eyes"\n---`);
 });

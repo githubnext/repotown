@@ -4,7 +4,7 @@ export const QUERIES = new Set(["held", "pressed"]);
 export const RESERVED = new Set(["if", "else", "while", "and", "or", "True", "False", "def", "return",
   ...BUTTONS, ...Object.keys(COMMANDS), ...QUERIES]);
 const COMPARISONS = ["==", "!=", "<", "<=", ">", ">="];
-export const PRECEDENCE = [["or"], ["and"], COMPARISONS, ["+", "-"], ["*"]];
+export const PRECEDENCE = [["or"], ["and"], COMPARISONS, ["+", "-"], ["*", "/", "%"]];
 const MAX_SOURCE = 4000, MAX_BLOCKS = 16, MAX_LEVELS = 32, MAX_NODES = 64, MAX_NAMES = 128;
 
 // Keep the printable stream separate from logical line ends, including the implicit one at EOF.
@@ -14,9 +14,9 @@ export function tokenize(source) {
     const last = code.at(-1);
     if (last && last.kind !== "eol") code.push({ kind: "eol", text: "", start: last.end, end: last.end });
   }
-  for (const { 0: text, index: start } of source.matchAll(/ +|#[^\n\t]*|\n|[A-Za-z_]\w*|\d+|[!=<>]=|./gsu)) {
+  for (const { 0: text, index: start } of source.matchAll(/ +|#[^\n\t]*|\n|[A-Za-z_]\w*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[!=<>]=|./gsu)) {
     const kind = text[0] === " " ? "space" : text[0] === "#" ? "comment" : text === "\n" ? "newline"
-      : /^\d/.test(text) ? "integer" : /^[A-Za-z_]/.test(text) ? "name" : "symbol";
+      : /^\.?\d/.test(text) ? "number" : /^[A-Za-z_]/.test(text) ? "name" : "symbol";
     const token = { kind, text, start, end: start + text.length };
     tokens.push(token);
     if (kind === "newline") endLine();
@@ -32,14 +32,15 @@ export function tokenize(source) {
  * Throws a SyntaxError with the first located diagnostic.
  * @param {string} source
  * @param {string | null} [revision]
+ * @param {boolean} [trigger]
  */
-export function parseTownByte(source, revision = null) {
+export function parseTownByte(source, revision = null, trigger = false) {
   if (typeof source !== "string") throw new TypeError("TownByte source must be a string.");
   source = source.replace(/\r\n?/g, "\n");
   function fail({ start, end }, code, message) {
     const prefix = source.slice(0, start);
     throw Object.assign(new SyntaxError(message), {
-      revision, file: "main.tb", phase: "syntax", code, start, end,
+      revision, file: trigger ? "playbook.tb" : "main.tb", phase: "syntax", code, start, end,
       line: prefix.split("\n").length, column: start - prefix.lastIndexOf("\n"),
     });
   }
@@ -75,6 +76,7 @@ export function parseTownByte(source, revision = null) {
   }
 
   function call(token, arity, level) {
+    if (trigger) fail(token, "CONSOLE", `${token.text}() is not available in a TownByte trigger.`);
     const name = token.text, args = [];
     expect("(");
     if (peek().text !== ")") {
@@ -112,17 +114,16 @@ export function parseTownByte(source, revision = null) {
     } else if (QUERIES.has(text)) {
       left = call(token, 1, level + 1);
       height += heights.get(left.args[0]);
-    } else if (token.kind === "integer") {
-      if (/^0\d/.test(text) || Number(text) > 2147483647) {
-        fail(token, "INTEGER", "Use an integer from 0 to 2147483647 without leading zeros.");
-      }
+    } else if (token.kind === "number") {
+      if (/^0\d/.test(text)) fail(token, "NUMBER", "Use a decimal number without leading zeros.");
       left = { kind: "literal", value: Number(text), start, end };
     } else if (BUTTONS.includes(text)) {
+      if (trigger) fail(token, "CONSOLE", `${text} is not available in a TownByte trigger.`);
       left = { kind: "literal", value: BUTTONS.indexOf(text), start, end };
     } else if (token.kind === "name") {
       left = { kind: "read", name: variable(token), start, end };
     } else {
-      fail(token, "SYNTAX", "Expected an integer expression.");
+      fail(token, "SYNTAX", "Expected a numeric expression.");
     }
     record(left, height, token);
 
@@ -177,6 +178,7 @@ export function parseTownByte(source, revision = null) {
         endLine();
       } else {
         const name = variable(token);
+        if (trigger && name.startsWith("event_")) fail(token, "READ_ONLY", `${name} is read-only.`);
         expect("=");
         const value = expression();
         body.push({ kind: "assign", name, value, start, end: endLine() });

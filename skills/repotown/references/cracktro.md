@@ -53,8 +53,19 @@ window.CracktroDeck.slide({
 ```
 
 Pass `config` or `level` to `town()`. Pass `towns` to `slide()` for automatic
-iframe cleanup. Set `slideControls: true` on a town to show just the map
-choices and keyboard hint on the slide above the town frame.
+iframe cleanup.
+
+**Favor zen mode.** Pass `zen: true` to `town()` unless the reader must play
+in the town (select, assign, edit). Zen hides RepoTown's HUD and lets its
+story camera follow each issue to merge, so the slide tells the story. The
+slide script can still drive the world (`run((v, w) => ...)`, `advanceTime`
+with `cityTime`). Give a zen slide one shared slide control, such as a single
+Pause/Play button that becomes Restart when the run ends, instead of each
+town's Play/Reset bar. The [paired review-quality slide](https://github.com/githubnext/repotown/blob/main/public/cracktro/deck/review-quality.js)
+demonstrates matched towns, workflow review deliveries and human approval.
+See its [research references and model assumptions](https://github.com/githubnext/repotown/blob/main/spec/review-simulation.md).
+Set `slideControls: true` on a town to show just the map choices and keyboard
+hint on the slide above the town frame.
 `town()` hosts the game through Cracktro's native `CracktroDeck.interactiveFrame`
 API, which owns lazy loading, focus handoff and cleanup. Keep slide integrations
 on `town()` rather than creating or managing a separate iframe.

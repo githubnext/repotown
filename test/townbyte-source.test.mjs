@@ -6,6 +6,7 @@ import { catchIssues, catchStarter } from "../src/engine/townbyte/catch.js";
 import { mergeText } from "../src/engine/townbyte/merge.js";
 import { applyPatch, proposePatch } from "../src/engine/townbyte/rules.js";
 import { createMachine } from "../src/engine/townbyte/runtime.js";
+import { changeWhen, gameTiles } from "../src/engine/townbyte/tiles.js";
 
 const spec = readFileSync(new URL("../skills/repotown/references/townbyte-spec.md", import.meta.url), "utf8");
 const [paddle, game, , brokenMerge, starter] = [...spec.matchAll(/```text\n([\s\S]*?)```/g)].map(m => m[1]);
@@ -16,6 +17,41 @@ const rule = (...edits) => ({ version: 1, id: "change", edits });
 const loop = { kind: "while", test: 1 };
 const flip = { kind: "call", name: "flip", args: [] };
 const initial = { id: "r1", source: paddle };
+
+test("PromptByte keeps startup out of the frame loop and edits a guard without rewriting other lines", () => {
+  const original = "x = 0  # once\nwhile 1:\n    x = x + 1  # move\n    flip()";
+  const tiles = gameTiles(original);
+  assert.deepEqual(tiles.setup[0].action.args, ["x", "0"]);
+  assert.equal(tiles.frame.length, 1);
+  const guarded = changeWhen(original, tiles.frame[0], "held(LEFT)");
+  const right = changeWhen(guarded, gameTiles(guarded).frame[0], "held(RIGHT)");
+  assert.equal(changeWhen(right, gameTiles(right).frame[0], ""), original);
+  const machine = createMachine(right);
+  machine.tick();
+  assert.equal(machine.inspect().variables.x, 0);
+  machine.input(2);
+  machine.tick();
+  machine.tick();
+  assert.equal(machine.inspect().variables.x, 2);
+});
+
+test("PromptByte retains nested branches and rejects games it cannot represent rather than dropping code", () => {
+  const tiles = gameTiles(game);
+  assert.equal(tiles.frame[0].children.length, 4);
+  assert.equal(tiles.frame[0].otherwise[0].test.text, "streak < 3");
+  assert.throws(() => gameTiles("clear(15)\nflip()"), /game loop/);
+  assert.throws(() => gameTiles("while 1:\n    if held(A):\n        flip()\n    flip()"), /one flip/);
+});
+
+test("PromptByte preserves fractional Change operands and structural edits round-trip as numbers", () => {
+  const source = "x = -0.5\nwhile 1:\n    x = x - (2.5e-1)\n    flip()";
+  assert.deepEqual(gameTiles(source).frame[0].action.args, ["x", "-2.5e-1"]);
+  const start = { id: "s", source };
+  const patch = proposePatch(start, "s", rule(
+    { match: { kind: "assign", name: "x", value: -0.5 }, replace: { value: -1e-7 } },
+    { match: .25, replace: { value: 1e21 } }));
+  assert.equal(applyPatch(start, patch, "t").revision.source, source.replace("-0.5", "-1e-7").replace("2.5e-1", "1e+21"));
+});
 
 test("line merge preserves terminators and boundaries, groups intersecting changes and distinguishes absence", () => {
   const base = "a\nb\nc\nd\n";

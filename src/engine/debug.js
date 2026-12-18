@@ -6,7 +6,7 @@ import { summarize } from "./model.js";
 import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "ui", "navigation", "actions", "chat", "screenshot", "tile",
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "ui", "navigation", "actions", "chat", "screenshot", "tile",
   "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
@@ -156,7 +156,7 @@ function advanceTime(id, delta) {
  * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit, customOnly, offset }): what is one of QUERIES;
  * ref names an NPC or building (an id or GitHub reference); kind, state, script, type and match (case-insensitive
  * text) filter lists; limit caps them (default 50). city is an id, or omitted when one city is live.
- * @param {string | {what?: string, limit?: number, customOnly?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, tile?: object, compare?: boolean}} [q]
+ * @param {string | {what?: string, limit?: number, customOnly?: boolean, hidden?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, tile?: object, compare?: boolean}} [q]
  */
 function query(id, q = {}) {
   return read(cityOf(id), q);
@@ -171,10 +171,11 @@ function read(entry, q) {
   const { world, viewer } = entry, model = viewer?.model ?? world.model, plan = viewer?.layout ?? world.plan, limit = limitOf(q.limit);
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
+  if (q.hidden !== undefined && (what !== "repairs" || typeof q.hidden !== "boolean")) bad("hidden requires a repairs query and a boolean");
   if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
   if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "events", "errors", "dashboardSnapshot"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -269,6 +270,7 @@ function read(entry, q) {
     case "state": {
       const board = world.playbooks?.snapshot(), production = world.production;
       return { ...summary(entry), flows: model?.flows.length ?? 0, recentEvents: entry.events.length, economy: plain(world.economy?.() ?? null),
+        weather: world.weather ?? null,
         ...(production && { production: plain({ health: production.health, weather: production.weather, version: production.version.id,
           owner: production.owner, incident: production.incident, budget: production.budget, freeze: production.freeze }) }),
         ...(board && { playbooks: plain({ ...board, trace: board.trace.slice(-10) }) }) };
@@ -302,6 +304,14 @@ function read(entry, q) {
       return { city: entry.id, economy: plain(world.economy?.() ?? null) };
     case "production":
       return { city: entry.id, production: structuredClone(world.production ?? null) };
+    case "repairs": {
+      const hidden = q.hidden === true;
+      const id = q.ref == null ? null : world.resolve?.(q.ref)?.id ?? q.ref;
+      const rows = world.playbooks?.repairs(hidden) ?? [];
+      const result = page(rows.filter(row => (id == null || row.id === id) && (!q.state || row.state === q.state) &&
+        matches(q.match, row.id, model.byId.get(row.id)?.label)));
+      return { city: entry.id, time: r3(world.time), hidden, ...structuredClone(result) };
+    }
   }
 }
 
@@ -385,7 +395,7 @@ export function diagnosticTools(viewers = cities) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Render a city.tiles JSON view as a PNG image with what=tile. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Render a city.tiles JSON view as a PNG image with what=tile. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, repairs (simulated PR effort and outcomes), recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: cityId,
@@ -400,6 +410,7 @@ export function diagnosticTools(viewers = cities) {
         type: { type: "string", description: "Navigation step type or event type such as npc:arrived. Events also accept a prefix ending in a colon, e.g. npc:." },
         match: { type: "string", description: "Case-insensitive substring of a list item's id, label or message." },
         customOnly: { type: "boolean", description: "UI only: exclude built-in extensions, contributions, pickers and runtime diagnostics." },
+        hidden: { type: "boolean", description: "Repairs diagnostics only: explicitly include hidden defects on open pull requests. Off by default." },
         offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "Skip this many matches in each list (default 0)." },
         after: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "Navigation only: return steps newer than this viewer's previous navigationStep." },
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: `Maximum listed items (default ${DEFAULT_LIMIT}).` },

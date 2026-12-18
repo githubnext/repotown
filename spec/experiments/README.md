@@ -122,8 +122,11 @@ Earlier experiments on the random flow bonus describe a different engine.
 [Quality path](2026-12-14-quality-path.json) compares eight policies on 48
 fresh matched seeds (384 simulated weeks). Run `node scripts/experiments.mjs
 show 2026-12-14-quality-path` for means and paired bootstrap intervals.
-Use `experiment: "quality"` to repeat this design. Unlike the earlier
-workloads, all 20 initial PRs start **without** supplied check results.
+Use `experiment: "quality"` to repeat this design. The recorded revision
+sampled defects per region. For the current contribution-level model, see
+the [paired repair study](../repair-study.md); do not pool the runs.
+Unlike the earlier workloads, all 20 initial PRs start **without** supplied
+check results.
 The ten developers can review, repair, code or delegate 24 issues over
 five days. Review priority is 12. The reference has build and test on
 `pull_request` and `push`, standard debt, 25% baseline flake probability
@@ -167,8 +170,9 @@ unsubmitted. Principal is mean outstanding remediation minutes per week.
 - Raising the synthetic Copilot health distribution to mean 98, spread 2
   affected new delegated work, not existing grades. Region-weighted initial
   quality rose from 78.70 to 82.26. Initial defects fell from 428 to 365
-  in 3,984 behaviors per arm. The [quiet-region law](../CityCoding.md#stochastic-test-outcomes)
-  predicts 424.26 and 353.29 respectively conditional on sampled quality.
+  in 3,984 behaviors per arm. The archived model's `(100 - quality) / 200`
+  probability per quiet region predicts 424.26 and 353.29 respectively
+  conditional on sampled quality.
 - Rapid work raised red push tests by 22.07 points (18.20 to 26.12).
   **Every red push was a flake** across these arms. A zero baseline still
   allowed debt-induced flakes. This workload incurred no interest on later

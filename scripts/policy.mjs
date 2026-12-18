@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { registry } from "./policy/registry.mjs";
 import { policyCatalog } from "./policy/catalog.mjs";
 import { phases, samplePlan, template } from "./policy/design.mjs";
 import { compare, deploy, reproduce, run } from "./policy/lifecycle.mjs";
-import { analyze, coverage, partition, splitDataset, validateDataset } from "./policy/data.mjs";
+import { analyze, coverage, digest, partition, splitDataset, validateDataset } from "./policy/data.mjs";
+import { publish } from "./policy/files.mjs";
 
 const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DIR] [--json]
   experiment template [PREFIX] [--evolve|--campaign] | catalog [--catalog FILE] | create MANIFEST.json [--catalog FILE] | list | reproduce ID
@@ -14,6 +15,15 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   --campaign adds bounded SPSA + Adam optimization on separate development towns.
   campaign ID|MANIFEST.json             Optimize, freeze and run through qualification; watch with serve ID
   climb PANEL_ID TRIAL_ID ... [--reason TEXT]  Tune and rank campaigns; serve PANEL_ID for the trajectory
+  repository-fit --file HISTORY.json|REPLAY.sqlite [--options CONFIG.json] [--replay] [--registry DIR]
+  serve repository-fit [--registry DIR] [--port PORT]   Watch repository fitting on loopback
+  fit PLAYBOOK ... --file HISTORY.json [--options CONFIG.json] [--frontier FILE] [--apply DIR]
+  fit --town creative|TOWN.json [--file HISTORY.json]   List NPCs or fit all their enabled playbooks
+  --per-npc                           Compare Per NPC, Town + NPC and Town + NPC + Shared
+  fit --file FIT.json --apply DIR       Write fitted playbooks without running a new search
+  --frontier FILE retains development trade-offs across fits (default with --apply: DIR/.fit/<books>.json)
+  npm run fit -- HISTORY.json PLAYBOOK ...    Fit and apply to the local checkout in one step
+  npm run fit -- [HISTORY.json] --town creative|TOWN.json    List NPCs or fit and apply their playbooks
   dataset acquire|validate|analyze|coverage|split ID
   baselines | train | cross-validate [--nested] | tune | learning-curve | evaluate
   counterfactual | simulate | ablate | stress-test | benchmark | qualify | shadow
@@ -21,7 +31,7 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
   serving | challenge ID | incident ID | deprecate|quarantine|retire ID [--reason TEXT]
   audit ID [--catalog FILE] [--replacement ID] | synthesize ID
   dataset-card | model-card | diagnostics | dashboard | compare ID ID
-  serve ID [--port PORT]                 Read-only live study dashboard on loopback
+  serve ID|FIT.json [--port PORT]        View a live study or a saved fit report on loopback
   dataset validate|analyze|coverage|split --file DATASET.json [--options CONFIG.json]
   Use --full for report payloads, --human for cards. Acquisition exports training runs only until retirement.
   No deployment operation is implicit. Training and research checkpoints are not deployable.`;
@@ -29,17 +39,102 @@ const help = `Usage: node scripts/policy.mjs COMMAND [EXPERIMENT] [--registry DI
 const read = path => JSON.parse(readFileSync(path, "utf8"));
 const summarize = study => ({ experiment: study.id, state: study.state, model: study.model, hypothesis: study.design.hypothesis });
 
+async function fit(words, { file, options, apply, frontier, human, town, "per-npc": perNpc }) {
+  if (apply && file === undefined && words[0]?.endsWith(".json")) file = words.shift();
+  if (town !== undefined && (!town || words.length)) throw new Error("Use --town instead of explicit playbook IDs");
+  let selected;
+  if (town) {
+    const { fitTown } = await import("./policy/fit-town.mjs");
+    selected = await fitTown(town === "creative" ? town : read(town));
+    if (file === undefined && !frontier && !options && !perNpc) {
+      const { name, npcs, events } = selected.listing;
+      return human ? [
+        `${name} · ${npcs.length} NPCs`,
+        ...npcs.map(npc => `${npc.id}: ${npc.playbooks.map(b => b.id).join(", ") || "unassigned"}`),
+        `History: ${events.join(", ") || "no enabled playbooks"}`,
+      ].join("\n") : selected.listing;
+    }
+    if (!file) throw new Error("Expected --file HISTORY.json to fit the town's NPCs");
+    if (!selected.books.length) throw new Error("This town has no enabled NPC playbook assignments to fit");
+  }
+  const saved = !selected && !words.length;
+  if (!file || (saved && (!apply || options || perNpc)) || apply === "" || frontier === "")
+    throw new Error("Expected fit PLAYBOOK ... --file HISTORY.json or fit --file FIT.json --apply DIR");
+  const { fitPlaybooks } = await import("./policy/fit.mjs");
+  const { fitSnapshot } = await import("./policy/live-study.mjs");
+  const { default: RepoTown } = await import("../src/engine/index.js");
+  function load(id) {
+    const book = id.endsWith(".json") ? read(id) : RepoTown.playbooks.find(b => b.id === id);
+    if (!book) throw new Error(`Unknown playbook ${id}`);
+    return book;
+  }
+  const input = read(file);
+  if (saved) {
+    fitSnapshot(input);
+    if (!Array.isArray(input.playbooks) || !input.playbooks.length) throw new Error("Fit has no playbooks to apply");
+  }
+  const books = selected?.books ?? (saved ? input.playbooks : words.map(load)).map(RepoTown.definePlaybook);
+  const name = books.map(book => book.id).sort().join("+");
+  const config = options ? read(options) : {};
+  if (perNpc) config.perNpc = true;
+  const suffix = (saved ? input.design.perNpc : config.perNpc) ? ".per-npc" : "";
+  const archive = frontier ? resolve(frontier) : apply && resolve(apply, ".fit", `${name.length > 200 ? digest(name) : name}${suffix}.json`);
+  const existing = archive && existsSync(archive);
+  const previous = existing ? read(archive) : null;
+  if (existing) fitSnapshot(previous);
+  if (saved && existing && digest(previous) !== digest(input))
+    throw new Error("Cannot replace a different frontier with a saved fit; rerun with the original playbooks and history");
+  const report = saved ? input : fitPlaybooks(input, books, config, previous, selected?.town);
+  if (!archive) return report;
+  // Starter IDs already have tiles. Install fitted copies alongside them, never as assignments.
+  function installed(book) {
+    const id = RepoTown.playbooks.some(b => b.id === book.id) ? `fit.${book.id}` : book.id;
+    return RepoTown.definePlaybook({ ...book, id });
+  }
+  const outputs = new Map();
+  if (apply) {
+    const prior = new Map(previous?.playbooks.map(installed).map(book => [book.id, book]));
+    const names = new Set();
+    for (const book of report.playbooks.map(installed)) {
+      const path = resolve(apply, `${book.id}.json`);
+      if (path === archive || names.has(book.id.toLowerCase())) throw new Error(`Conflicting fit output: ${path}`);
+      names.add(book.id.toLowerCase());
+      if (existsSync(path)) {
+        const current = digest(read(path));
+        if (current !== digest(book) && current !== digest(prior.get(book.id) ?? null))
+          throw new Error(`Refusing to overwrite a modified playbook: ${path}`);
+      }
+      outputs.set(path, book);
+    }
+  }
+  mkdirSync(dirname(archive), { recursive: true });
+  if (apply) mkdirSync(apply, { recursive: true });
+  for (const [path, book] of outputs) publish(path, book);
+  publish(archive, report);
+  if (human) return [
+    ...Array.from(outputs.keys(), path => `Applied: ${path}`),
+    ...(report.npcSelectors ? [`NPC selectors: ${report.npcSelectors.filter(s => s.model).length} / ${report.npcSelectors.length} trained` +
+      (report.townSelector?.model ? `; town selector: ${report.townSelector.examples} pooled choices` : "")] : []),
+    ...Object.entries(report.development).map(([model, search]) =>
+      `${model}: ${search.frontier.length} nondominated / ${search.trials.length} trials, worst development error ${(100 * search.trials[0].loss[0]).toFixed(1)} pp`),
+    `Frontier: ${archive}`, `View: npm run policy -- serve ${JSON.stringify(archive)}`,
+  ].join("\n");
+  return report;
+}
+
 export async function cli(args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     registry: { type: "string", default: ".policy" }, json: { type: "boolean" }, human: { type: "boolean" },
     full: { type: "boolean" }, nested: { type: "boolean" }, help: { type: "boolean" }, evolve: { type: "boolean" },
-    campaign: { type: "boolean" },
+    campaign: { type: "boolean" }, apply: { type: "string" }, frontier: { type: "string" }, town: { type: "string" },
+    "per-npc": { type: "boolean" }, replay: { type: "boolean" },
     authority: { type: "string" }, file: { type: "string" }, options: { type: "string" }, catalog: { type: "string" },
     reason: { type: "string" }, replacement: { type: "string" }, port: { type: "string" },
   } });
   const words = [...positionals], command = words.shift();
   if (!command || values.help || command === "help") return help;
   if (values.port !== undefined && command !== "serve") throw new Error("--port is for the study dashboard only");
+  if (values.replay && command !== "repository-fit") throw new Error("--replay is for repository-fit only");
   const operation = ["dataset", "experiment"].includes(command) ? words.shift() : command;
   if (values.evolve && !(command === "experiment" && operation === "template")) throw new Error("--evolve is for experiment templates only");
   if (values.campaign && (command !== "experiment" || operation !== "template" || values.evolve))
@@ -53,6 +148,42 @@ export async function cli(args) {
   if (values.catalog && !extension) throw new Error("Expected a version 1 policy catalog");
   if (command === "experiment" && operation === "catalog") return policyCatalog(extension);
   if (command === "experiment" && operation === "template") return template(words[0], values.evolve, values.campaign);
+  if (command === "fit") return fit(words, values);
+  if (values.apply !== undefined || values.frontier !== undefined || values.town !== undefined || values["per-npc"])
+    throw new Error("--apply, --frontier, --town and --per-npc are for fit only");
+  if (command === "repository-fit") {
+    if (words.length || !values.file) throw new Error("Expected repository-fit --file HISTORY.json|REPLAY.sqlite");
+    const { fitRepository, repositoryInputFailed } = await import("./policy/repository-fit.mjs");
+    const { replayHistory } = await import("./policy/repository-history.mjs");
+    const root = resolve(values.registry);
+    let config, input;
+    try {
+      config = values.options ? read(values.options) : {};
+      if (values.file.endsWith(".sqlite")) {
+        input = await replayHistory(values.file, config.replay);
+        delete config.replay;
+      } else input = read(values.file);
+    } catch (error) {
+      repositoryInputFailed(root);
+      throw error;
+    }
+    const report = await fitRepository(input, config, root, { replay: values.replay });
+    if (!values.human) return report;
+    const { development, holdout } = report;
+    const personas = new Map();
+    for (const { persona } of report.assignments) personas.set(persona, (personas.get(persona) ?? 0) + 1);
+    return [`Development: ${development.stop} after ${development.trials.length} trials`,
+      `Worst gap: ${development.best.worst} (${development.best.global.toFixed(2)} times tolerance)`,
+      `Fitted roster: ${report.assignments.length} NPCs (${[...personas].map(([persona, count]) => `${count} ${persona}`).join(", ")})`,
+      ...development.proposals.map(({ round, request, status, text }) => {
+        const reply = status.startsWith("Rejected:") ? JSON.stringify(text) : JSON.stringify(JSON.parse(text));
+        const stage = request.kind === "personas" ? "Profile" : `Round ${round}`;
+        return `${stage} · Proposal ${request.proposal} · ${JSON.stringify(status)}: ${reply}`;
+      }),
+      `Frozen test: ${holdout.evaluation.finalist.score.global.toFixed(2)} times tolerance`,
+      `Report: ${resolve(root, "repository-fit", report.id, "report.json")}`,
+      `View: npm run policy -- serve repository-fit --registry ${JSON.stringify(root)}`].join("\n");
+  }
   if (values.file) {
     if (command !== "dataset" || !["validate", "analyze", "coverage", "split"].includes(operation))
       throw new Error("--file is for offline dataset inspection only");
@@ -61,6 +192,16 @@ export async function cli(args) {
     if (operation === "analyze") return analyze(data.runs);
     if (operation === "coverage") return coverage(data.runs, options.targets, options.minimum);
     return splitDataset(data, options);
+  }
+  if (command === "serve") {
+    if (words.length !== 1) throw new Error("Expected serve ID|FIT.json");
+    const port = values.port === undefined ? 0 : Number(values.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535 || values.port === "") throw new Error("Invalid study port");
+    const { serveStudy, serveFit, serveRepositoryFit } = await import("./policy/live-study.mjs");
+    if (words[0] === "repository-fit") return (await serveRepositoryFit(resolve(values.registry), port)).url;
+    if (words[0].endsWith(".json")) return (await serveFit(read(words[0]), port)).url;
+    const root = resolve(values.registry), store = registry(root);
+    return (await serveStudy(store, store.open(words[0]).id, root, port)).url;
   }
   const store = registry(resolve(values.registry));
   if (command === "serving") {
@@ -82,13 +223,6 @@ export async function cli(args) {
   const manifest = operation === "campaign" && words[0]?.endsWith(".json") ? read(words[0]) : null;
   if (manifest && manifest.training?.search !== "spsa") throw new Error("Expected an SPSA campaign manifest");
   const study = manifest ? store.create(manifest) : store.open(words[0]);
-  if (operation === "serve") {
-    const port = values.port === undefined ? 0 : Number(values.port);
-    if (!Number.isInteger(port) || port < 0 || port > 65535 || values.port === "") throw new Error("Invalid study port");
-    const { serveStudy } = await import("./policy/live-study.mjs");
-    const { url } = await serveStudy(store, study.id, resolve(values.registry), port);
-    return url;
-  }
   if (operation === "compare") return compare(study, store.open(words[1]));
   if (operation === "diagnostics") return { version: 1, ...summarize(study), phases, entries: study.entries,
     ...(values.full && { telemetry: study.entries.filter(e => e.timing).map(e => ({

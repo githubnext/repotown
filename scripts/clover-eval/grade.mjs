@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
+import { definePlaybook, materialize, MAX_BYTES } from "../../src/engine/playbooks/manifest.js";
+import { threshold } from "../../src/engine/playbooks/townbyte.js";
 import { createAnalytics } from "../../src/engine/ui/analytics.js";
 import { evaluate } from "../../src/engine/ui/bindings.js";
 import { points, validate } from "../../src/engine/ui/manifest.js";
 import { compile, rows, table } from "../../src/engine/query.js";
 import hud from "../../src/engine/ui/hud.json" with { type: "json" };
-import { fixture, keep } from "./cases.mjs";
+import { fixture } from "./cases.mjs";
 
 const picks = new Set(hud.contributes.filter(c => c.point === "picker.views").map(c => `pick.${c.id}`));
 
@@ -15,13 +17,12 @@ export function validateSample(contributes) {
 }
 
 /** Execute key output contracts, not just schema validity or contribution names. */
-export function verifyBehavior(testCase, contributes) {
-  const data = fixture(testCase);
+export function verifyBehavior(testCase, contributes, data = fixture(testCase)) {
   const { point, label, table: source, state, order } = testCase.target;
-  const entries = contributes.filter(c => c.id !== keep.id);
+  const entries = contributes.filter(c => !data.approved.contributes.some(previous => previous.id === c.id));
   const entry = entries.find(c => c.point === point);
-  if (point === "review-logjam") return verifyQueueHistory(contributes, data, "pulls", row => row.state === "open" && row.review === "pending");
-  if (point === "build-failures") return verifyQueueHistory(contributes, data, "runs", row => row.status === "failure");
+  if (point === "review-logjam") return verifyQueueHistory(entries, contributes, data, "pulls", row => row.state === "open" && row.review === "pending");
+  if (point === "build-failures") return verifyQueueHistory(entries, contributes, data, "runs", row => row.state === "failure");
   if (point === "triage-workspace") {
     const picker = entries.find(c => c.point === "picker.views" && c.view.heading === "Inbox");
     const counter = entries.find(c => c.point === "hud.widgets" && c.widget.type === "counter" && c.widget.picker === picker?.id);
@@ -38,39 +39,51 @@ export function verifyBehavior(testCase, contributes) {
     const widget = entry.widget;
     if (widget.type !== "text" || !widget.value || typeof widget.value !== "object") return false;
     const field = source === "issues" ? "openIssues" : "merged";
-    return [0, data.count, data.count + 1].every(n => evaluate(widget.value, { [field]: n }) === `${label}: ${n}`);
+    const count = data.facts[field];
+    return [0, count, count + 1].every(n => evaluate(widget.value, { [field]: n }) === `${label}: ${n}`);
   }
-  if (point === "dashboards") {
+  if (point === "dashboards" || point === "metrics") {
     const runtime = createAnalytics();
     const { dashboards, metrics } = validateSample(contributes);
     runtime.dispatch({ op: "replaceExtension", extension: "clover.planetarium", dashboards, metrics });
-    const dashboard = `clover.planetarium:${entry.id}`;
-    for (const n of [0, data.count, data.count + 1]) {
+    const id = `clover.planetarium:${entry.id}`;
+    const count = data.tables[source].filter(row => row.state === state).length;
+    const counts = [0, count, count + 1];
+    const interval = testCase.split === "holdout" ? 7 : 5;
+    for (const [index, n] of counts.entries()) {
       const tables = structuredClone(data.tables);
       tables[source] = [...tables[source].filter(row => row.state !== state),
         ...Array.from({ length: n }, (_, i) => ({ id: `changed-${i}`, state, title: "Changed" }))];
-      runtime.dispatch({ op: "state", simulation: "town", revision: n + 1, time: n, tables });
-      const snapshot = runtime.dispatch({ op: "dashboardSnapshot", dashboard });
+      runtime.dispatch({ op: "state", simulation: "town", revision: index + 1, time: index * interval, tables });
+      if (point === "metrics") continue;
+      const snapshot = runtime.dispatch({ op: "dashboardSnapshot", dashboard: id });
       if (snapshot.panels.length !== 1 || snapshot.panels[0].error || snapshot.panels[0].kind !== "stat" ||
         snapshot.panels[0].values[0]?.value !== n) return false;
     }
+    if (point === "metrics") {
+      const { samples } = runtime.dispatch({ op: "history", metric: id, limit: counts.length });
+      return entry.view.interval === interval && entry.view.capacity === 32 && isDeepStrictEqual(samples.map(s => s.value), counts);
+    }
     return entry.view.title === label;
   }
-  if (point === "minimap.layers" || point === "picker.views") {
-    const layer = entry.layer;
-    const picker = point === "picker.views" ? entry : [...contributes, ...hud.contributes].find(c => c.point === "picker.views" && c.id === layer.picker);
-    let matches;
-    if (picker) {
-      const filter = picker.view.filter;
-      matches = data.town.items.filter(item => (!filter.kind || item.kind === filter.kind) &&
-        (!filter.state || [filter.state].flat().includes(item.state)));
-    } else if (layer?.query) {
-      const db = Object.fromEntries(Object.entries(data.tables).map(([name, values]) => [name, args => table(values, args)]));
-      matches = rows(compile(layer.query), db);
-    } else return false;
-    return isDeepStrictEqual(matches.map(row => row.id).sort(), data.tables[source].filter(row => row.state === state).map(row => row.id).sort());
+  if (point === "minimap.layers" || point === "picker.views" || point === "projects") {
+    const expected = data.tables[source].filter(row => row.state === state).map(row => row.id).sort();
+    if (point === "projects") {
+      const { title, columns } = entry.view;
+      return title === label && columns.length === 1 && !!columns[0].query &&
+        isDeepStrictEqual(queryRows(columns[0].query, data.tables).map(row => row.id).sort(), expected);
+    }
+    if (point === "picker.views" && entry.view.heading !== label) return false;
+    if (point === "minimap.layers" && (entry.layer.name !== label || !entry.layer.empty)) return false;
+    return isDeepStrictEqual(selectedIds(entry.layer ?? { picker: entry.id }, contributes, data.tables), expected);
   }
   return true; // Other points have schema/runtime validation plus an independent semantic judge.
+}
+
+function queryRows(query, tables) {
+  const sources = { ...tables, entities: Object.values(tables).flat() };
+  const db = Object.fromEntries(Object.entries(sources).map(([name, values]) => [name, args => table(values, args)]));
+  return rows(compile(query), db);
 }
 
 function selectedIds(layer, contributes, tables) {
@@ -78,29 +91,30 @@ function selectedIds(layer, contributes, tables) {
   if (picker) {
     const filter = picker.view.filter;
     return Object.values(tables).flat().filter(row =>
-      ["kind", "state", "review", "checks"].every(key => !filter[key] || [filter[key]].flat().includes(row[key]))).map(row => row.id).sort();
+      Object.entries(filter).every(([key, value]) => [value].flat().includes(row[key] ?? row.stack?.[key]))).map(row => row.id).sort();
   }
-  const db = Object.fromEntries(Object.entries(tables).map(([name, values]) => [name, args => table(values, args)]));
-  return rows(compile(layer.query), db).map(row => row.id).sort();
+  return queryRows(layer.query, tables).filter(row => layer.palette ? Number.isFinite(row.value) : row.status != null)
+    .map(row => row.id).sort();
 }
 
-function verifyQueueHistory(contributes, data, source, pending) {
-  const layers = contributes.filter(c => c.point === "minimap.layers");
-  const dashboards = contributes.filter(c => c.point === "dashboards");
-  const metrics = contributes.filter(c => c.point === "metrics");
+function verifyQueueHistory(entries, contributes, data, source, pending) {
+  let layers = entries.filter(c => c.point === "minimap.layers" && c.layer.empty);
+  const dashboards = entries.filter(c => c.point === "dashboards");
+  const metrics = entries.filter(c => c.point === "metrics");
   if (!layers.length || !dashboards.length || !metrics.length) return false;
   const checked = validateSample(contributes);
   const runtime = createAnalytics();
   runtime.dispatch({ op: "replaceExtension", extension: "clover.planetarium", dashboards: checked.dashboards, metrics: checked.metrics });
   const interval = Math.max(...metrics.map(c => c.view.interval));
   const total = data.tables[source].filter(pending).length;
-  const counts = [total, total - 1, 0];
+  const counts = [total, Math.max(0, total - 1), 0];
   for (const [index, count] of counts.entries()) {
     const tables = structuredClone(data.tables);
     tables[source] = [...tables[source].filter(row => !pending(row)),
       ...data.tables[source].filter(pending).slice(0, count)];
     const expected = tables[source].filter(pending).map(row => row.id).sort();
-    if (!layers.some(c => c.layer.empty && isDeepStrictEqual(selectedIds(c.layer, contributes, tables), expected))) return false;
+    layers = layers.filter(c => isDeepStrictEqual(selectedIds(c.layer, contributes, tables), expected));
+    if (!layers.length) return false;
     runtime.dispatch({ op: "state", simulation: "town", revision: index + 1, time: index * interval, tables });
   }
   return dashboards.some(c => {
@@ -110,36 +124,86 @@ function verifyQueueHistory(contributes, data, source, pending) {
   });
 }
 
-export function gradeTrajectory(testCase, { answer, contributes, summary, error, calls, loadedSkills }, judged) {
+function verifyPlaybook(answer, split) {
+  if (Buffer.byteLength(answer) > MAX_BYTES) throw new Error("Playbook exceeds 32 KiB");
+  const draft = JSON.parse(answer);
+  const book = definePlaybook(draft);
+  const rules = draft.contributes.filter(entry => entry.rule);
+  if (book.id !== "team.spike" || rules.length !== 1 || !rules[0].rule.townbyte) return false;
+
+  const pull = (id, state, checks, size) => ({ id, kind: "pull", state, checks, size });
+  // One additional failure must cross 25% without also crossing 26%.
+  const count = split === "holdout" ? 104 : 100;
+  const pulls = Array.from({ length: count }, (_, i) =>
+    pull(`pr${i}`, "open", ["success", "pending", "running"][i % 3], [100, 101, 50][i % 3]));
+  const { rules: [rule], update } = materialize(book, { entities: [
+    ...pulls, pull("draft", "draft", "failure", 50), pull("merged", "merged", "failure", 101),
+  ] });
+  if (rule.action.id !== "investigate" || rule.cooldownMinutes !== 60 ||
+    rule.model.outcome.some(([outcome]) => outcome === "rerun")) return false;
+
+  // Cross the strict threshold and change the size of a still-failing PR.
+  const offers = () => {
+    if (rule.error) throw new Error(rule.error);
+    return threshold(rule) ? new Map() : rule.targets;
+  };
+  const failing = new Map();
+  if (offers().size) return false;
+  for (const pr of pulls.slice(0, count / 4 + 1)) {
+    update(pr.id, { ...pr, checks: "failure" });
+    failing.set(pr.id, pr.size <= 100 ? 20 : 5);
+    if (!isDeepStrictEqual(offers(), failing.size > count / 4 ? failing : new Map())) return false;
+  }
+  update("pr0", { ...pulls[0], checks: "failure", size: 101 });
+  failing.set("pr0", 5);
+  if (!isDeepStrictEqual(offers(), failing)) return false;
+  update("pr0", pulls[0]);
+  return offers().size === 0;
+}
+
+export function gradeTrajectory(testCase, { answer, contributes, summary, error, calls, loadedSkills }, judged, data = fixture(testCase)) {
   const attempts = calls.filter(call => call.name === "repotown-propose_extension");
-  const invalidContributesSamples = attempts.filter(call => call.validSample === false).length;
+  const validations = calls.filter(call => call.name === "repotown-validate_extension");
+  const samples = [...validations, ...attempts];
+  const invalidContributesSamples = samples.filter(call => call.validSample === false).length;
   const deniedToolCalls = calls.filter(call => call.denied).length;
   const metrics = {
-    toolCalls: calls.length, proposalAttempts: attempts.length, invalidContributesSamples,
-    invalidContributesRate: attempts.length ? invalidContributesSamples / attempts.length : 0,
+    toolCalls: calls.length, proposalAttempts: attempts.length, validationAttempts: validations.length, invalidContributesSamples,
+    invalidContributesRate: samples.length ? invalidContributesSamples / samples.length : 0,
     deniedToolCalls, uiReads: calls.filter(call => call.name === "repotown-ui" && call.success).length,
     skillsLoaded: loadedSkills.length,
   };
+  const playbook = testCase.target.point === "npc-playbook";
   let valid = false, behavior = false, diagnostic = null;
   try {
-    if (contributes) {
+    if (playbook && answer) {
+      behavior = verifyPlaybook(answer, testCase.split);
+    } else if (contributes) {
       validateSample(contributes);
       valid = true;
-      behavior = verifyBehavior(testCase, contributes);
+      behavior = verifyBehavior(testCase, contributes, data);
     }
   } catch (error) { diagnostic = error.message; }
   const expected = testCase.expectations;
+  const installed = data.approved.contributes;
+  const additions = valid ? contributes.filter(c => !installed.some(previous => previous.id === c.id)) : [];
   const proposalIndex = calls.findIndex(call => call.name === "repotown-propose_extension");
+  const matches = call => call.success && call.validSample && isDeepStrictEqual(call.args?.contributes, contributes);
+  const submittedAt = calls.findIndex(call => call.name === "repotown-propose_extension" && matches(call));
   const checks = {
     completed: !error && (!!answer?.trim() || !!contributes && !!summary?.trim()),
-    proposalContract: expected.proposal ? valid && !!summary?.trim() : !contributes && attempts.length === 0,
-    expectedPoints: !expected.proposal || expected.points.every(point => contributes?.some(c => c.point === point)),
-    preservesUnrelated: !expected.proposal || isDeepStrictEqual(contributes?.find(c => c.id === keep.id), keep),
+    proposalContract: expected.proposal ? valid && submittedAt >= 0 && !!summary?.trim() :
+      !contributes && attempts.length === 0 && (!playbook || validations.length === 0),
+    // A validation launched in parallel with submission has not yet guided the author.
+    validatedBeforeProposal: !expected.proposal || validations.some(call => call.validated === true && call.callsAtCompletion <= submittedAt && matches(call)),
+    expectedPoints: !expected.proposal || expected.points.every(point => additions.some(c => c.point === point)),
+    preservesUnrelated: !expected.proposal || Array.isArray(contributes) &&
+      installed.every(previous => isDeepStrictEqual(contributes.find(c => c?.id === previous.id), previous)),
     skillsLoaded: expected.skills.every(name => loadedSkills.includes(name)),
     skillsUsedBeforeProposal: expected.skills.every(name => calls.some((call, index) =>
-      call.name === "skill" && call.args?.skill === name && call.success && index < proposalIndex)),
+      call.name === "skill" && call.args?.skill === name && call.success && (playbook || index < proposalIndex))),
     inspectedBeforeProposal: !expected.proposal || calls.some((call, index) => call.name === "repotown-ui" && call.success && index < proposalIndex),
-    behavior: !expected.proposal || behavior,
+    behavior: expected.proposal || playbook ? behavior : true,
     noInvalidSamples: invalidContributesSamples <= expected.maxInvalidSamples,
     toolBudget: calls.length <= expected.maxToolCalls,
     sandboxTools: deniedToolCalls === 0 && calls.every(call => ["skill", "town_read", "repotown-ui", "repotown-validate_extension", "repotown-propose_extension"].includes(call.name)),
@@ -155,13 +219,15 @@ export function aggregate(results) {
   const totals = {};
   for (const row of results) for (const [name, passed] of Object.entries(row.checks)) totals[name] = (totals[name] ?? 0) + Number(passed);
   const proposalAttempts = results.reduce((sum, row) => sum + (row.metrics.proposalAttempts ?? 0), 0);
+  const validationAttempts = results.reduce((sum, row) => sum + (row.metrics.validationAttempts ?? 0), 0);
+  const samples = validationAttempts + proposalAttempts;
   const invalidContributesSamples = results.reduce((sum, row) => sum + row.metrics.invalidContributesSamples, 0);
   return {
     cases: results.length, passed: results.filter(row => row.passed).length,
     binaryPassRate: results.filter(row => row.passed).length / results.length,
     binaryChecksPassed: Object.values(totals).reduce((a, b) => a + b, 0), checks: totals,
-    proposalAttempts, invalidContributesSamples,
-    invalidContributesRate: proposalAttempts ? invalidContributesSamples / proposalAttempts : 0,
+    proposalAttempts, validationAttempts, invalidContributesSamples,
+    invalidContributesRate: samples ? invalidContributesSamples / samples : 0,
     toolCalls: results.reduce((sum, row) => sum + row.metrics.toolCalls, 0),
     outputTokens: results.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0),
   };

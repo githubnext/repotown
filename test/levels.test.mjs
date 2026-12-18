@@ -80,7 +80,7 @@ test("generated towns bind PM playbooks only to PMs and preserve the requested d
       if (pm) assert.equal(book.developers.length, teams.length);
     }
     assert.ok(books.some(b => b.manifest.id === "town.place"));
-    assert.ok(!books.some(b => b.manifest.id === "town.assign"));
+    assert.ok(!books.some(b => ["town.assign", "town.ready", "town.codeDraft", "town.delegateDraft"].includes(b.manifest.id)));
     assert.ok(repo.data.issues.every(issue => issue.work.unplaced && !world.plan.lots.has(issue.id)));
     assert.equal(books.find(b => b.manifest.id === "town.delegate").developers.length, developers.filter(p => p.sessionLimit).length);
     assert.equal(books.find(b => b.manifest.id === "town.code").developers.length, developers.filter(p => !p.sessionLimit).length);

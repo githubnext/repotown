@@ -3,10 +3,15 @@ import { test } from "node:test";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
+import creative from "../src/engine/ui/creative-dashboard.json" with { type: "json" };
+import workflowDashboards from "../src/engine/ui/workflow-dashboards.json" with { type: "json" };
 import { validate } from "../src/engine/ui/manifest.js";
 import { validateDashboards } from "../src/server/dashboard-validation.mjs";
 import { normalize } from "../src/engine/model.js";
-import { defineGame } from "../src/engine/world.js";
+import { createWorld, defineGame } from "../src/engine/world.js";
+import { createCityDatabase } from "../src/engine/minimap.js";
+import { projectColumns } from "../src/engine/ui/project.js";
+import { rows } from "../src/engine/query.js";
 
 const dashboard = () => ({
   apiVersion: "repotown.dev/v1alpha2",
@@ -15,6 +20,92 @@ const dashboard = () => ({
     id: "pulls", title: "Open pull requests", type: "stat", options: { unit: "pulls", decimals: 0 },
     targets: [{ refId: "count", rawSql: "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" }],
   }],
+});
+
+test("contextual dashboards bind the selected id and invalidate results when selection changes", () => {
+  const runtime = createAnalytics(), id = "sample:issue";
+  const definition = { ...dashboard(), context: "issue" };
+  definition.panels[0].targets[0].rawSql = "SELECT COUNT(*) AS value FROM issues WHERE id = :selection_id";
+  runtime.dispatch({ op: "installDashboard", dashboard: id, definition });
+  runtime.dispatch({ op: "state", simulation: "town", revision: 1, time: 0, tables: { issues: [{ id: "a' OR '1' = '1" }, { id: "b" }] } });
+  const select = (id, kind = "issue") => runtime.dispatch({ op: "selectDashboardItem", item: { id, kind } });
+  const read = () => runtime.dispatch({ op: "dashboardSnapshot", dashboard: id });
+  assert.throws(read, /selection of kind issue/);
+  select("a' OR '1' = '1");
+  const first = read();
+  assert.equal(first.results[0].rows[0].value, 1);
+  select("missing");
+  const second = read();
+  assert.equal(second.results[0].rows[0].value, 0);
+  assert.ok(second.contextRevision > first.contextRevision);
+  select("b", "pull");
+  assert.throws(read, /selection of kind issue/);
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: {
+    ...definition, variables: [{ name: "selection_id", value: "b" }],
+  } }), /reserved for the selected item/);
+});
+
+test("workflow dashboards use completed jobs, runner minutes and actual charged credits", async () => {
+  const world = createWorld({
+    runs: [{ id: "r", status: "success", workflow: { jobs: [{ id: "build" }, { id: "test", needs: ["build"] }, { id: "lint" }] } }],
+    agents: [{ id: "a", engine: "copilot" }],
+  }, { seed: 13 });
+  const charged = [];
+  world.on("economy:charged", event => charged.push(event.aic));
+  assert.equal(world.dispatchRun("r"), true);
+  assert.equal(world.dispatch("a"), true);
+  assert.equal(world.dispatch("a"), true);
+  assert.deepEqual(world.workflowRuns, []);
+  while (world.time < 12) world.step();
+  assert.equal(world.runStatus("r").jobs.find(job => job.id === "test").state, "skipped");
+  const { dashboards } = validate(workflowDashboards);
+  await validateDashboards(workflowDashboards.id, dashboards);
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "replaceExtension", extension: workflowDashboards.id, dashboards });
+  runtime.dispatch({ op: "worldState", simulation: "town", revision: 1, time: world.time, entities: [], people: [], npcs: [], workflowRuns: world.workflowRuns });
+  const read = (kind, id, name) => {
+    runtime.dispatch({ op: "selectDashboardItem", item: { id, kind } });
+    return runtime.dispatch({ op: "dashboardSnapshot", dashboard: `${workflowDashboards.id}:${name}` }).results;
+  };
+  const [success, minutes] = read("run", "r", "actions-history");
+  assert.equal(success.rows[0].value, 50);
+  assert.ok(Math.abs(minutes.rows[0].value - 5.2 / 60) < 1e-10, "sum both parallel jobs but not the skipped job or queue");
+  const [, execution, credits, stats] = read("agent", "a", "agentic-history");
+  assert.deepEqual(execution.rows.map(row => row.value), [2 / 60, 2 / 60]);
+  assert.deepEqual(credits.rows.map(row => row.value), charged);
+  assert.deepEqual(stats.rows, [{ workflow: "a", samples: 2, mean: (charged[0] + charged[1]) / 2, low: Math.min(...charged), high: Math.max(...charged) }]);
+  assert.deepEqual(read("agent", "other", "agentic-history").map(result => result.rows), [[], [], [], [], []]);
+});
+
+test("the agentic workflows project and history track execution, delivery and adoption", () => {
+  const shipped = createWorld({ agents: [{ id: "f", engine: "copilot", workflow: { outputs: ["create-issue", "create-pull-request"] } }] }, { economy: false });
+  assert.equal(shipped.dispatch("f"), true);
+  while (shipped.time < 12) shipped.step();
+  assert.deepEqual(shipped.model.entities.filter(e => e.kind === "issue" || e.kind === "pull").map(e => [e.kind, e.agentWorkflow]), [["issue", "f"], ["pull", "f"]]);
+
+  const world = createWorld({
+    agents: [{ id: "f", name: "Triage", engine: "copilot", status: "running" }, { id: "g", engine: "claude", status: "failure" },
+      { id: "lab", engine: "copilot", status: "running", lab: true }],
+    issues: [{ id: "i1", agentWorkflow: "f" }, { id: "i2", state: "closed", closeReason: "completed", agentWorkflow: "f" },
+      { id: "i3", state: "closed", closeReason: "not planned", agentWorkflow: "f" }, { id: "i4", state: "closed", agentWorkflow: "f" }, { id: "human" }],
+    pulls: [{ id: "p1", state: "merged", agentWorkflow: "f" }, { id: "p2", state: "closed", agentWorkflow: "g" }, { id: "p3", state: "draft", agentWorkflow: "g" }],
+  }, { economy: false });
+  const { projects, dashboards } = validate(workflowDashboards);
+  const [project] = projects, database = createCityDatabase({ model: () => world.model, people: () => [] });
+  const columns = projectColumns(project, world.model, () => database());
+  assert.deepEqual(Object.fromEntries(columns.map(column => [column.id, column.items.map(item => item.id)])), {
+    running: ["f"], failed: ["g"], delivered: ["i1", "p3"], adopted: ["i2", "p1"], declined: ["i3", "i4", "p2"],
+  });
+  assert.equal(rows(project.whenCompiled, database()).length, 2, "show the board while the town has agentic workflows");
+  const labOnly = createWorld({ agents: [{ id: "lab", engine: "copilot", lab: true }] });
+  assert.equal(rows(project.whenCompiled, createCityDatabase({ model: () => labOnly.model, people: () => [] })()).length, 0);
+
+  const runtime = createAnalytics();
+  runtime.dispatch({ op: "replaceExtension", extension: workflowDashboards.id, dashboards });
+  runtime.dispatch({ op: "worldState", simulation: "town", revision: 1, time: 0, entities: world.model.entities, people: [], npcs: [], workflowRuns: [] });
+  runtime.dispatch({ op: "selectDashboardItem", item: { id: "f", kind: "agent" } });
+  const adoption = runtime.dispatch({ op: "dashboardSnapshot", dashboard: `${workflowDashboards.id}:agentic-history` }).results.at(-1);
+  assert.deepEqual(adoption.rows, [{ agentWorkflow: "f", delivered: 5, pending: 1, adopted: 2, rate: 200 / 3 }]);
 });
 
 test("worker dashboard validation compiles TownSignal SQL targets", () => {
@@ -343,4 +434,41 @@ test("community example is a valid synthetic town and contribution", async () =>
   defineGame(config.game);
   const checked = validate(config.extensions[0], new Set());
   await validateDashboards(checked.manifest.id, checked.dashboards, checked.metrics);
+});
+
+test("Repairs counts retired PRs once, separates human capacity and refreshes independently of buildings", () => {
+  const { dashboards, metrics } = validate(creative, new Set());
+  const { dispatch } = createAnalytics();
+  dispatch({ op: "replaceExtension", extension: creative.id, dashboards, metrics });
+  const repairs = [
+    { id: "retired", state: "merged", initialSize: 500, initialQuality: 75, reviews: 5, revisions: 3, activeMinutes: 60, regressions: 2, escaped: 1,
+      humanMinutes: 30, agentMinutes: 30, flowMinutes: 10, debtMinutes: 90, completedMinutes: 80, remainingMinutes: 0, queued: false, queueAgeMinutes: 0, capacityMinutes: 480 },
+    { id: "current", state: "open", initialSize: 40, initialQuality: 100, reviews: 1, revisions: 0, activeMinutes: 0,
+      humanMinutes: 0, agentMinutes: 0, flowMinutes: 0, debtMinutes: 0, completedMinutes: 0, remainingMinutes: 25, queued: true, queueAgeMinutes: 12, capacityMinutes: 480 },
+  ];
+  function read(revision, rows) {
+    dispatch({ op: "worldState", simulation: "town", revision, time: revision * 2, entities: [], people: [], npcs: [], repairs: rows });
+    const snapshot = dispatch({ op: "dashboardSnapshot", dashboard: "creative:repairs" });
+    assert.ok("panels" in snapshot);
+    for (const panel of snapshot.panels) assert.equal(panel.error, null, panel.id);
+    return Object.fromEntries(snapshot.results.map(r => [r.panel, r.rows]));
+  }
+  const first = read(1, repairs);
+  assert.equal(first.capacity[0].value, 6.25);
+  assert.deepEqual(first.labor, [{ human: 30, agent: 30, flow: 10 }]);
+  assert.deepEqual(first.outcomes, [{ repairSource: "Both", n: 1, regressions: 2, escaped: 1 }]);
+  assert.deepEqual(first.quality.map(row => [row.qualityBand, row.work, row.rate]), [["75–89", 80, 1], ["90–100", 25, 0]]);
+  assert.deepEqual(first.size.map(row => [row.sizeBand, row.work, row.active]), [["<100", 25, 0], ["500+", 80, 60]]);
+  assert.deepEqual(first.debt.map(row => [row.debtBand, row.active]), [["60+", 60]]);
+  assert.deepEqual(first.effort.map(row => [row.effortBand, row.n]), [["0", 1], ["60–<240", 1]]);
+  assert.deepEqual(first.iterations.map(row => [row.reviewBand, row.revisions]), [["1", 0], ["4+", 3]]);
+  assert.equal(first.age[0].value, 12);
+  repairs[1].queued = false;
+  repairs[1].remainingMinutes = 0;
+  const next = read(2, repairs);
+  assert.deepEqual(next.pressure.map(row => row.value), [1, 0]);
+  assert.equal(next.workload[0].value, 0);
+  assert.equal(next.age[0].value, null);
+  assert.equal(read(3, repairs.map(row => ({ ...row, capacityMinutes: 0 }))).capacity[0].value, null);
+  assert.equal(read(4, []).queue[0].value, 0);
 });

@@ -9,8 +9,10 @@ For a simulated GitHub Pages Action, dispatch a successful deployment first.
 Open the Pages airport, or follow the Actions factory's deployment link, to play the published snapshot.
 Later changes to main do not change the site until another deployment succeeds.
 
-TownByte is the language of the game **inside** the repository, not the
-language that controls RepoTown. A player should be able to read every line.
+TownByte has two hosts. The arcade runs the game **inside** the repository.
+[NPC playbook triggers](playbooks.md#write-a-townbyte-trigger) run once per
+event without a console. A repository's `main.tb` never controls the town.
+A player should be able to read every line.
 A deterministic NPC should be able to change one line without guessing what
 the others mean.
 
@@ -53,13 +55,13 @@ means a head without `main.tb`, including a proposed deletion.
 - [Language](#language) and [console](#console)
 - [Two complete games](#two-complete-games) and [Ducky's six issues](#six-issues-for-ducky)
 - [Deterministic edits](#deterministic-edits) and [merging text](#merging-text)
-- [Simulator](#simulator), [worker execution](#worker-execution) and [WebGL presentation](#webgl-presentation)
+- [PromptByte crafting table](#promptbyte-crafting-table), [Simulator](#simulator), [worker execution](#worker-execution) and [WebGL presentation](#webgl-presentation)
 
 ## Language
 
 One plain-text file, `main.tb`. Start at the top. Assignments create or
 replace variables in **one scope**, including inside a loop. The only value
-type is a **signed 32-bit integer**. There are no strings, booleans, floats,
+type is a **JavaScript Number** (IEEE 754 double precision). There are no strings, booleans,
 user-defined functions, lists, indexing, objects, imports or hidden callbacks.
 The few built-ins below are the entire interface to the machine. The loop
 borrows from Pygame; TownByte does not run Python or load Pygame.
@@ -76,8 +78,9 @@ A block needs at least one statement. An empty file simply finishes.
 Names are case-sensitive ASCII letters or `_`, then letters, digits or `_`.
 Reserve keywords, built-in names and button constants. Reject `True`,
 `False`, `def` and `return` rather than treating them as variable names.
-Numbers are decimal digits, with no leading zeros except `0`. No quotes
-outside comments, line continuations or semicolons.
+Decimal literals can include a point and an exponent: `0`, `.5`, `2.`,
+`1.25`, `1e-4`, `2E+3`. The integer part cannot have unnecessary leading
+zeros. No quotes outside comments, line continuations or semicolons.
 
 In this grammar, quoted words are literal, `[]` means optional and `{}` means
 repeat. `NL` ends a logical line (including the last one at EOF); `IN` and
@@ -96,8 +99,8 @@ expr       = conjunction { "or" conjunction }
 conjunction = comparison { "and" comparison }
 comparison = sum [ ("==" | "!=" | "<" | "<=" | ">" | ">=") sum ]
 sum        = product { ("+" | "-") product }
-product    = atom { "*" atom }
-atom       = integer | button | name | "(" expr ")"
+product    = atom { ("*" | "/" | "%") atom }
+atom       = decimal | button | name | "(" expr ")"
            | "-" atom | ("held" | "pressed") "(" expr ")"
 button     = "LEFT" | "RIGHT" | "UP" | "DOWN" | "A" | "B"
 ```
@@ -105,11 +108,15 @@ button     = "LEFT" | "RIGHT" | "UP" | "DOWN" | "A" | "B"
 - Evaluate operands and arguments left to right. Repeated binary operators
   at one precedence associate left. Comparisons do not chain. `=` assigns;
   `==` compares. Assignment evaluates its right side before writing.
-- Literal tokens range from 0 to 2,147,483,647. Minus is a separate
-  unary operator. Arithmetic overflow is an error, not wraparound.
-- Zero means false; **any nonzero integer** means true. Comparisons, `and`,
-  `or` and input queries always return `0` or `1`. `and` skips its right
-  side on zero; `or` skips it on nonzero. For example, `2 and 3` yields `1`.
+- Minus is a separate unary operator. Arithmetic and comparisons use
+  JavaScript number semantics. `1 / 2` yields `0.5`, `-5.5 % 2` yields
+  `-1.5`, and `0.1 + 0.2` yields `0.30000000000000004`. Large integers
+  can lose precision. Overflow produces signed infinity, not a fault.
+  `1 / -0` yields `-Infinity`; `0 / 0` yields `NaN`, which is unequal to itself.
+- Both signs of zero and `NaN` are false. All other numbers are true.
+  Comparisons, `and`, `or` and input queries always return `0` or `1`.
+  `and` skips its right side when the left is false; `or` skips it when
+  the left is true. For example, `2 and 3` yields `1`.
 - `if` runs the chosen block once. `while` tests before each iteration.
   Continue after the block when false. End of file finishes without an
   implicit `flip()`. An unassigned read, even of a name assigned only in
@@ -132,6 +139,20 @@ The parser throws a `SyntaxError` on the first [diagnostic](#diagnostics)
 with `revision`, `file`, `phase`, `code`, `line`, `column`, `start`, `end`
 and `message`. Missing tokens at line end have an empty span. Parsing
 never runs the program.
+
+### Trigger mode
+
+`compileTrigger(source, inputs, outputs, revision)` in
+`src/engine/townbyte/runtime.js` parses and links a trigger once. Call the
+result with a snapshot of the named `event_` numbers. It returns the
+requested output values in order at EOF and keeps no state between events.
+Reads must be defined on every incoming path, and each output must be
+assigned on every path. The body of a `while` may execute zero times.
+
+Event variables are read-only. Button names, `held`, `pressed` and all
+console commands, **including `flip()`**, are syntax errors even in skipped
+branches. A trigger has a total budget of 2,048 statements including loop
+tests, not a per-frame budget. Arithmetic and source limits are unchanged.
 
 ## Console
 
@@ -156,14 +177,18 @@ to 0 replaces the buffer with transparency, displayed over a black matte.
 | --- | --- |
 | `clear(color)` | Fill the drawing buffer with one palette index. |
 | `rect(x, y, w, h, color)` | Fill `w` columns and `h` rows starting at `(x, y)`. Zero size draws nothing. Negative size is an error. A 1 × 1 rectangle draws a pixel. |
-| `number(value, x, y, color)` | Draw the decimal integer, including a minus sign if negative, in fixed 5 × 7 glyphs with a 6-pixel advance. |
+| `number(value, x, y, color)` | Draw JavaScript's `String(value)`, including fractions, exponents, `Infinity` and `NaN`, in fixed 5 × 7 glyphs with a 6-pixel advance. |
 | `held(button)` | `1` if down at the input sample, otherwise `0`. |
 | `pressed(button)` | `1` for a new press since the previous sample, even if released before sampling; otherwise `0`. Reading does not consume it. |
 | `flip()` | Publish the completed picture, keep its pixels for further drawing and yield until the next world tick. |
 
-Colors must be 0–15. Buttons are read-only names for integers:
+Coordinates and sizes must be finite. Truncate each toward zero only when
+drawing, after checking for negative sizes. For example, adding `0.5` to
+`x` each frame moves a rectangle one pixel every two frames.
+
+Colors must be integers 0–15. Buttons are read-only names for integers:
 `LEFT = 0`, `RIGHT = 1`, `UP = 2`, `DOWN = 3`, `A = 4`, `B = 5`.
-Input queries accept any expression yielding 0–5; other values are runtime
+Input queries accept any expression yielding an integer 0–5; other values are runtime
 errors. Directions are independent; code decides
 what to do if opposites are held. No clock, random input, files, network,
 audio or external assets. The same source and sampled inputs give the same
@@ -366,11 +391,12 @@ for diagnostic locations and stepping. No special comments or node IDs.
 | `while` | `test`, `body` |
 | `call` | built-in `name`, ordered `args` |
 | `binary`, `unary` | `op` and `left`/`right` or `operand` |
-| `read`, `literal` | variable `name` or integer `value`; button constants are literals with their original spelling preserved in the source |
+| `read`, `literal` | variable `name` or unsigned numeric `value`; button constants are literals with their original spelling preserved in the source |
 
 The root and each block are ordered sequences of statements. Grouping
 parentheses affect tree shape but do not require a matcher for parentheses.
-Use JSON integers for literal patterns, `{"kind":"read","name":"x"}` for a
+Use finite JSON numbers for literal patterns (negative numbers include
+the unary minus), `{"kind":"read","name":"x"}` for a
 variable and `{"capture":"n"}` for an expression to reuse. Omitted fields
 are unconstrained. Match argument sequences at exact length and in order.
 Each capture binds once per edit. JSON arrays describe syntax, not values a
@@ -628,7 +654,7 @@ to the host, repository operations or other simulations.
 Bound the cost of a single step too: at most 16 nested blocks, 32 expression
 levels, 64 expression nodes per statement and 128 distinct variable names.
 Reject larger programs with a located limit error.
-One drawing command visits at most the clipped screen or 11 glyphs, never
+One drawing command visits at most the clipped screen or 25 glyphs, never
 an unbounded off-screen rectangle.
 
 Count [simulation steps](city.md#engine), not display refreshes or broadcasts.
@@ -666,8 +692,9 @@ the same result when execution stops at the first flip or fault.
 its full budget and stayed below the no-flip limit. `publication` proves
 that a run either preserves the displayed picture and frame number or
 publishes the drawing buffer exactly once and resets the counter.
-Executable examples cover the paddle, overflow, clipped drawing and the
-2,048th step. These are checks of the model, not a proof of the JavaScript
+Executable examples cover the paddle, floating-point arithmetic, clipped drawing
+and the 2,048th step. The model takes number formatting from the host.
+These are checks of the model, not a proof of the JavaScript
 implementation, parser, diagnostic locations or worker transport.
 
 ### Diagnostics
@@ -684,6 +711,37 @@ at the first error; never replace an invalid program with a previous one.
 | `x = missing + 1` | Runtime, `UNSET`, 1:5, “Set missing before reading it.” |
 | `clear(16)` | Runtime, `COLOR`, 1:7, “Use a palette index from 0 to 15.” |
 | A loop exhausts the no-flip limit | Runtime, `NO_FLIP`, “Game did not reach flip().” |
+
+## PromptByte crafting table
+
+In a simulated town, choose **PromptByte crafting table** under the Simulator to
+remix the selected revision. Without a game, start from Town Hall's **Code**
+tab or a deployment airport to try the paddle example. **New game** starts with
+an empty black screen. **Open .tb** loads a local game.
+
+**On start** runs once. The **Game loop** reads its blocks left to right,
+top to bottom, shows the picture, then repeats. Try changing the paddle:
+
+1. Choose a rule to load it into the 3×3 grid, or **+** to make a new one.
+2. Pick up **Hold Right** from the inventory and place it in the grid.
+   Place **Change** beside it. You can also drag or Shift-click a block.
+3. Lift **By**, pick `2` from the value blocks, and take the green check
+   in the result slot. The crafted rule moves `x` by two each frame while
+   you hold Right. **Press** moves it just once per press.
+4. Use the ordering arrows to run the rule before drawing the paddle.
+   Focus the preview for keyboard controls or use its on-screen pad.
+
+Lift a value or **Test** to build an expression from blocks or type it.
+Try `0.5` or `1 / 2` in **By** for half-pixel movement.
+Escape puts the held block back. The result slot is what changes the game.
+
+The editor accepts one `while 1:` loop ending in a single `flip()`. It
+retains nested `if` / `else` groups. A rejected edit leaves the previous
+draft intact. Accepted edits restart a private preview at 15 ticks per
+second, independent of the town clock. They never change the repository,
+the published site, a shared game or lesson progress. **Original game** reloads
+the inspected source. The viewer remembers drafts while the same source
+is open; **Download main.tb** to keep a copy across page loads.
 
 ## Simulator
 

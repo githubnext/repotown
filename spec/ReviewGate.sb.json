@@ -1,7 +1,7 @@
 {
   "$schema": "../skills/repotown/scripts/statebyte.schema.json",
   "name": "ReviewGate",
-  "start": "pending",
+  "start": "submission",
   "end": ["merged"],
   "vars": { "approved": [false, true] },
   "transitions": [
@@ -10,8 +10,20 @@
     { "from": "red", "on": "push", "to": "pending" },
     { "from": "green", "on": "approve", "to": "green", "when": { "approved": false }, "set": { "approved": true } },
     { "from": "green", "on": "push", "to": "pending", "set": { "approved": false } },
-    { "from": "green", "on": "merge", "to": "merged", "when": { "approved": true } }
+    { "from": "green", "on": "merge", "to": "merged", "when": { "approved": true } },
+    { "from": "submission", "on": "open", "to": "pending" },
+    { "from": "submission", "on": "draft", "to": "draftPending" },
+    { "from": "draftPending", "on": "pass", "to": "draftGreen" },
+    { "from": "draftPending", "on": "fail", "to": "draftRed" },
+    { "from": "draftRed", "on": "push", "to": "draftPending" },
+    { "from": "draftPending", "on": "ready_for_review", "to": "pending" },
+    { "from": "draftGreen", "on": "ready_for_review", "to": "green" },
+    { "from": "draftRed", "on": "ready_for_review", "to": "red" }
   ],
-  "never": [{ "state": "pending", "approved": true }, { "state": "merged", "approved": false }],
-  "reach": [{ "state": "merged" }]
+  "never": [
+    { "state": "pending", "approved": true }, { "state": "merged", "approved": false },
+    { "state": "draftPending", "approved": true }, { "state": "draftGreen", "approved": true },
+    { "state": "draftRed", "approved": true }
+  ],
+  "reach": [{ "state": "merged" }, { "state": "draftGreen" }, { "state": "draftRed" }]
 }

@@ -20,7 +20,7 @@ field in each `SKILL.md` frontmatter.
 | `/list` | Player (level 0+) | Show the residents in town. |
 | `/clear` | Player (level 0+) | Clear the conversation log, pending proposal, command history and chat session. Accepts no arguments. |
 | `/levels [search]`, `/level [id]` | Local player | Browse campaign goals or inspect a goal and its review criteria. Runs locally without a model and never starts or completes work. |
-| `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local production simulation, override the weather or return control to the simulation. |
+| `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local simulated town, override the [weather](city.md#weather) or return control to the simulation. With simulated production, this also sets the airport's external stress. |
 
 Like Minecraft, commands have a minimum permission level. NPCs are regular
 players (level 0): assigned chat templates can run `/list`, `/help`,

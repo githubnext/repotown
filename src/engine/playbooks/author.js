@@ -1,17 +1,23 @@
-import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, isMeeting, meetingDefaults, STRATEGIES } from "./manifest.js";
+import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, isMeeting, meetingDefaults,
+  REPAIR_CONDITIONS, REPAIR_POLICIES, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileButton, tileTips } from "./render.js";
+import { OFFER, OFFER_INPUTS } from "./townbyte.js";
 
 function replaceOffer(rule, next) {
   if (JSON.stringify(rule.model) === JSON.stringify(modelOf({ action: rule.action }))) delete rule.model;
   rule.action.id = next;
+  delete rule.fit;
   delete rule.action.meeting;
   delete rule.action.template;
+  delete rule.action.policy;
+  if (next !== "review" && next !== "repair") delete rule.repair;
   if (!FOCUS_WORK.includes(next)) delete rule.action.focus;
   if (next !== "assign") delete rule.action.assignment;
   if (!["code", "delegate"].includes(next)) {
     delete rule.action.strategy;
     delete rule.action.reviewRoute;
+    delete rule.action.draft;
   }
   if (next === "chat") rule.action.template = CHAT_DEFAULT;
   if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
@@ -58,7 +64,7 @@ export function authorTiles(h, graph, change, report) {
   function queryCard(card, node) {
     const { id, query } = node.row;
     const consumer = node.uses === 1 && nodes.find(n => n.row.rule?.action.targets === id)?.row.rule;
-    const paired = consumer && !consumer.action.strategy && !query.checks && !query.authorKind;
+    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair && !query.checks && query.state !== "draft";
     const choices = sourcesFor(graph, node);
     const roots = paired && Object.keys(query).every(key => key === "kind" || key === "from") ?
       ["issue", "pull", "hall"] : paired ? ["issue", "pull"] : choices.roots;
@@ -81,7 +87,8 @@ export function authorTiles(h, graph, change, report) {
       const title = `${id} ${label}`;
       const update = v => { query[key] = v; };
       const chip = tile(key);
-      if (p.values?.length > 1) chip.append(menu(title, p.values, query[key], update));
+      if (key === "state" && node.kind === "issue") chip.append("open");
+      else if (p.values?.length > 1) chip.append(menu(title, p.values, query[key], update));
       if (p.min != null) chip.append(line(number(title, query[key], p, update), p.unit));
       const tools = h("span", { class: "ccity-tile-tools" });
       if (i) tools.append(button(`Move ${title} earlier`, "\u2190", () => {
@@ -163,6 +170,29 @@ export function authorTiles(h, graph, change, report) {
     return box;
   }
 
+  function repairConditions(card, id, rule) {
+    const conditions = rule.repair ?? {};
+    const addLabel = `${id} add repair condition`;
+    for (const [key, value] of Object.entries(conditions)) {
+      const spec = REPAIR_CONDITIONS[key], label = specs.get(key).label, title = `${id} ${label}`;
+      const field = spec.op === "is" ?
+        menu(title, ["true", "false"], String(value), v => { conditions[key] = v === "true"; }, v => v === "true" ? "Yes" : "No") :
+        number(title, value, spec, v => { conditions[key] = v; });
+      card.append(line(tile(key), label, field, spec.unit ?? "", button(`Remove ${title}`, "\u00d7", () => {
+        delete conditions[key];
+        if (!Object.keys(conditions).length) delete rule.repair;
+        change(addLabel);
+      })));
+    }
+    const choices = Object.keys(REPAIR_CONDITIONS).filter(key => !(key in conditions));
+    if (choices.length) card.append(line(menu(addLabel, ["", ...choices], "", key => {
+      const { op, min, max } = REPAIR_CONDITIONS[key];
+      conditions[key] = op === "is" ? true : op === "min" ? min : max;
+      rule.repair = conditions;
+      return `${id} ${specs.get(key).label}`;
+    }, key => key ? specs.get(key).label : "+ Repair condition")));
+  }
+
   function ruleCard(card, { row: { id, rule }, kind }) {
     const { action, when } = rule;
     if (metrics.length) {
@@ -190,8 +220,27 @@ export function authorTiles(h, graph, change, report) {
         if (v) action.reviewRoute = v;
         else delete action.reviewRoute;
       }, v => v || "Inherit review route")));
+      params.append(tile("draft",
+      menu(`${id} PR state`, ["open", "draft"], action.draft ? "draft" : "open", v => {
+        delete rule.fit;
+        if (v === "draft") action.draft = true;
+        else delete action.draft;
+      }, v => v === "draft" ? "Draft PR" : "Open PR")));
     }
     card.append(params);
+    const source = h("textarea", { class: "ccity-wf-prompt", rows: 5, spellcheck: false, autocapitalize: "off",
+      "aria-label": `${id} TownByte` });
+    source.value = rule.townbyte ?? OFFER;
+    source.oninput = () => { rule.townbyte = source.value; change(); };
+    card.append(h("details", { "data-model": `townbyte:${id}` }, h("summary", {}, "TownByte trigger"),
+      h("p", {}, "Runs once per matching target. Set offer to 0 or 1 and priority to -100 through 100. Console commands are unavailable."),
+      source, h("p", {}, "Read-only inputs: ", h("code", {}, OFFER_INPUTS.join(", ")))));
+    if (action.id === "repair") {
+      const policy = action.policy ?? "adaptive";
+      card.append(line(h("strong", {}, "Repair policy"), tile(policy, menu(`${id} repair policy`, REPAIR_POLICIES, policy,
+        v => { action.policy = v; }, v => specs.get(v).label))), h("p", {}, specs.get(policy).help));
+    }
+    if (action.id === "repair" || action.id === "review") repairConditions(card, id, rule);
     if (action.id === "assign") card.append(line("Prefer", menu(`${id} assignment`, ["load", "available"],
       action.assignment ?? "load", v => { action.assignment = v; }, v => v === "load" ? "Least assigned" : "Interruptible developers")));
     if (FOCUS_WORK.includes(action.id)) {
@@ -212,7 +261,10 @@ export function authorTiles(h, graph, change, report) {
       const m = action.meeting;
       card.append(line(
         h("label", {}, "Start (minute of day)", number(`${id} meeting start`, m.start, { min: 540, max: 1019 }, v => { m.start = v; })),
-        h("label", {}, "Duration (min)", number(`${id} meeting minutes`, m.minutes, { min: action.id === "standup" ? 30 : 1, max: 480 }, v => { m.minutes = v; })),
+        h("label", {}, "Duration (min)", number(`${id} meeting minutes`, m.minutes, { min: action.id === "standup" ? 30 : 1, max: 480 }, v => {
+          m.minutes = v;
+          if (rule.fit) delete rule.fit.starts;
+        })),
         h("label", {}, "Attendance", menu(`${id} meeting attendance`, action.id === "standup" ? ["mandatory"] : ["mandatory", "optional"],
           m.mandatory !== false ? "mandatory" : "optional", v => { m.mandatory = v === "mandatory"; })),
         h("label", {}, "Knowledge sharing (%)", number(`${id} meeting sharing (%)`, m.sharingPercent ?? 80,

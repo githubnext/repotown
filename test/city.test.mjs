@@ -3,7 +3,7 @@ import { test } from "node:test";
 import C from "../public/engine/city.js";
 import { ARCHITECTURES, architectureOf } from "../src/engine/architecture.js";
 import { architecture } from "../src/engine/render/architecture.js";
-import { STRUCTURES, EFFECTS, airportFlight, dependencyVoyage, releaseBoat } from "../src/engine/render/buildings.js";
+import { STRUCTURES, EFFECTS, airportFlight, dependencyVoyage, drawRain, lightning, releaseBoat } from "../src/engine/render/buildings.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { terrainContext, tileResolver } from "../src/engine/render/tiles.js";
 import { validate } from "../src/engine/ui/manifest.js";
@@ -385,6 +385,36 @@ test("airport traffic ignores deployment status and uses throughput only at the 
   assert.deepEqual(draw(0, rain), draw(0, { ...rain, time: 103 }));
   assert.notDeepEqual(draw(0, rain), draw(0, { ...rain, at: 0.25 }));
   assert.ok(draw(0, storm).length > draw(0, outage).length);
+});
+
+test("town rain falls with game time, stands still with reduced motion and leaves the airport shower to tile previews", () => {
+  const T = new Proxy({}, { get: () => [0.4, 0.5, 0.6] }), area = { x0: -4, x1: 4, z0: -3, z1: 3 };
+  function draw(weather, { time = 0, still = false, bolt = false } = {}) {
+    const solid = buffer(), alpha = buffer();
+    drawRain({ T, solid, alpha, c: (rgb, opacity = 1) => [...rgb, opacity], time, still }, area, weather, bolt);
+    assert.ok(alpha.view().every(Number.isFinite) && solid.view().every(Number.isFinite));
+    return { beams: alpha.view(), bolts: solid.count };
+  }
+  assert.equal(draw("clear").beams.length, 0);
+  const { beams } = draw("rain");
+  assert.ok(draw("storm").beams.length > beams.length);
+  assert.notDeepEqual(draw("rain", { time: 0.3 }).beams, beams);
+  assert.deepEqual(draw("rain", { time: 7, still: true }).beams, beams);
+  for (let i = 0; i < beams.length; i += STRIDE) {
+    const [x, y, z] = beams.subarray(i, i + 3);
+    assert.ok(x > area.x0 - 0.02 && x < area.x1 + 0.2 && z > area.z0 - 0.02 && z < area.z1 + 0.02 && y > 0);
+  }
+  assert.equal(draw("storm").bolts, 0);
+  assert.ok(draw("storm", { bolt: true }).bolts > 0, "lightning strikes during a storm");
+  const flashes = Array.from({ length: 2000 }, (_, i) => lightning(i * 0.03)).filter(Boolean).length;
+  assert.ok(flashes > 0 && flashes < 200, "lightning flickers briefly and rarely");
+  const airport = raining => {
+    const solid = buffer(), production = { at: 0, health: "healthy", weather: "storm", freeze: null, telemetry: { backlog: 0, throughput: 1 } };
+    EFFECTS.deployment({ T, solid, alpha: buffer(), c: (rgb, opacity = 1) => [...rgb, opacity], airport: "prod", production, flight: 0,
+      still: true, time: 0, raining }, { id: "prod", state: "success" }, { x: 0, z: 0 }, 0);
+    return solid.count;
+  };
+  assert.ok(airport(false) > airport(true), "town-wide rain replaces the airport's own shower");
 });
 
 test("feature constructions keep dependency order, and closed PRs break out", () => {

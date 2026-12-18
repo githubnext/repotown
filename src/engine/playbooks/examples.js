@@ -1,16 +1,19 @@
 import { focusPlan } from "./manifest.js";
+import { OFFER } from "./townbyte.js";
 
 // Gallery fixtures only. Neither the board nor the town catalog registers these.
 const query = (id, filters) => ({ id, point: "simulation.queries", query: filters });
 const ratio = (id, a, b) => ({ id, point: "simulation.metrics", metric: { ratioOfCounts: [a, b] } });
 const offer = (id, action, targets, priority, options = {}) => ({
-  id, point: "simulation.rules", rule: { action: { id: action, targets }, priority, cooldownMinutes: 0, ...options },
+  id, point: "simulation.rules", rule: { action: { id: action, targets }, townbyte: OFFER, priority, cooldownMinutes: 0, ...options },
 });
 const strategy = (targets, strategy) => ({ action: { id: "code", targets, strategy } });
 const book = (id, title, ...contributes) => ({ title, manifest: { version: 1, id: `example.${id}`, contributes } });
 const open = kind => query("open", { kind, state: "open" });
 const failures = () => [open("pull"), query("red", { from: "open", checks: "failure" }), ratio("risk", "red", "open")];
 const above = abovePercent => ({ when: { metric: "risk", abovePercent } });
+const repair = (policy, title, conditions) => book(`repair.${policy}`, title, open("pull"),
+  offer("fix", "repair", "open", 12, { action: { id: "repair", targets: "open", policy }, repair: conditions }));
 
 export const EXAMPLES = [
   ...["immediate", "batched"].map(mode => book(mode, mode === "immediate" ? "Immediate reviews" : "Batched reviews",
@@ -31,6 +34,15 @@ export const EXAMPLES = [
     query("release", { kind: "issue", domain: "release", state: "open" }), offer("ship", "delegate", "release", 14)),
   book("maintain", "Combined review and repair", open("pull"),
     offer("inspect", "review", "open", 5), offer("fix", "repair", "open", 9)),
+  repair("adaptive", "Adapt to feedback on my PRs", { assigned: true }),
+  repair("immediate", "Interrupt for blocking repairs", { blocking: true }),
+  repair("deferred", "Repair at a task boundary", { boundary: true }),
+  repair("batched", "Batch outstanding findings", { minFindings: 2 }),
+  repair("senior", "Escalate expensive repairs", { escalationEligible: true }),
+  repair("agent", "Hand known work to an agent", { agentEligible: true }),
+  repair("rewrite", "Compare repair with replacement", { minEstimateMinutes: 60 }),
+  book("rereview", "Prioritize re-review", open("pull"),
+    offer("recheck", "review", "open", 15, { repair: { readyForReview: true } })),
   book("balance", "Security versus UX prioritization", open("issue"),
     query("urgent", { from: "open", priority: "security" }), query("polish", { from: "open", priority: "ux" }),
     offer("secure", "code", "urgent", 20, strategy("urgent", "standard")), offer("improve", "code", "polish", 4)),

@@ -1,6 +1,7 @@
 import { formatValue } from "./bindings.js";
 import { sourceBrowser } from "./source-browser.js";
 import { shortcutHint, shortcuts } from "./shortcuts.js";
+import { clamp } from "../util.js";
 
 // All elements, attributes, SVG geometry and event handlers belong to the host.
 const rotate = "M3 10a9 9 0 1 1 2 8M3 4v6h6";
@@ -11,6 +12,7 @@ const classes = {
   "repository.switch": "ccity-switch", "islands.toggle": "ccity-island-nav", settings: "settings", level: "level", "session.create": "ccity-session",
 };
 let nextTrendId = 0;
+let nextCounterTipId = 0;
 
 function trendBars(h, series, ink, className) {
   const low = Math.min(...series), high = Math.max(...series);
@@ -33,11 +35,41 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
     return svg;
   }
 
-  return function mount(parent, widget, alert, nested, before) {
+  let dismissCounterTooltip;
+  function counterTooltip(item, control, title, description, hint) {
+    let hovered = false, focused = false;
+    const tip = h("span", { class: "ccity-counter-tip", role: "tooltip", id: `repotown-counter-tip-${++nextCounterTipId}`, hidden: true },
+      title, description, hint);
+    item.append(tip);
+    control.setAttribute("aria-describedby", tip.id);
+    function hide() {
+      tip.hidden = true;
+      if (dismissCounterTooltip === hide) dismissCounterTooltip = null;
+    }
+    function show() {
+      if (!tip.hidden || control.getAttribute("aria-expanded") === "true") return;
+      dismissCounterTooltip?.();
+      tip.hidden = false;
+      const bounds = item.closest(".ccity").getBoundingClientRect();
+      const box = control.getBoundingClientRect();
+      tip.style.left = `${clamp(box.left, bounds.left + 8, Math.max(bounds.left + 8, bounds.right - tip.offsetWidth - 8)) - box.left}px`;
+      tip.classList.toggle("above", box.bottom + tip.offsetHeight > bounds.bottom && box.top - tip.offsetHeight >= bounds.top);
+      dismissCounterTooltip = hide;
+    }
+    item.addEventListener("pointerenter", event => { if (event.pointerType !== "touch") { hovered = true; show(); } });
+    item.addEventListener("pointerleave", () => { hovered = false; if (!focused) hide(); });
+    control.addEventListener("focus", () => { focused = true; show(); });
+    control.addEventListener("blur", () => { focused = false; if (!hovered) hide(); });
+    control.addEventListener("click", hide);
+    return hide;
+  }
+
+  function mount(parent, widget, alert, nested, before) {
     const { type, command } = widget;
     const anchor = doc.createComment(type);
     parent.insertBefore(anchor, type === "legend" ? parent.firstChild : before);
     let item, el, count, caption, mark, previousInk, sourceKey, spark, trendTip, status;
+    let tipTitle, tipDescription, tipHint, hideCounterTip;
     const trendSamples = [];
     const trendId = widget.trend ? `repotown-trend-${++nextTrendId}` : null;
     const role = nested ? {} : { role: "listitem" };
@@ -73,7 +105,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
       const action = commands.get(command);
       const tone = highlight ? widget.highlight.tone : widget.tone;
       const ink = tone ? color(tone) : "currentColor";
-      if (!visible || type === "button" && !action) { item?.remove(); return; }
+      if (!visible || type === "button" && !action) { hideCounterTip?.(); item?.remove(); return; }
       if (["icon", "progress", "chart"].includes(type) && !String(label).trim()) label = widget.icon || type;
       if (type === "minimap") {
         el.title = shortcutHint(command, title);
@@ -200,16 +232,23 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         // Keep a button between pointerdown and pointerup, even across economy ticks.
         const pick = action?.enabled ? command.slice(5) : null;
         if (!el || !!pick !== (el.tagName === "BUTTON")) {
+          hideCounterTip?.();
           item?.remove();
           el = pick ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) :
-            h("span", { class: "ccity-chip", ...(widget.trend ? { role: "group" } : role) });
+            h("span", { class: "ccity-chip", role: "group", ...(!widget.trend && { tabindex: 0 }) });
           if (pick) el.addEventListener("click", run);
           if (widget.trend) {
             item = h("span", { class: "ccity-trend ccity-chip-item", ...role });
             trendTip = h("span", { id: trendId, class: "ccity-trend-tip", role: "tooltip" });
             item.append(el, trendTip);
             el.setAttribute("aria-describedby", trendId);
-          } else item = pick && !nested ? h("span", { class: "ccity-chip-item", ...role }, el) : el;
+          } else {
+            item = h("span", { class: "ccity-counter", ...role }, el);
+            tipTitle = h("strong", { "aria-hidden": "true" });
+            tipDescription = h("span");
+            tipHint = h("span", { class: "ccity-counter-hint" });
+            hideCounterTip = counterTooltip(item, el, tipTitle, tipDescription, tipHint);
+          }
           count = h("b");
           caption = h("span", { class: "ccity-chip-label" });
           el.append(count, caption);
@@ -240,7 +279,15 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
             trendBars(h, trendSamples, ink, "ccity-ui-chart ccity-ui-history"),
             h("span", { class: "ccity-sr", role: "img", "aria-label": chartLabel }, chartLabel),
           );
-        } else el.title = [label, title, pick && message("picker.hint")].filter(Boolean).join(". ");
+        } else {
+          const heading = [value, label].filter(part => part != null && part !== "").join(" ");
+          if (el.getAttribute("aria-label") !== heading) el.setAttribute("aria-label", heading);
+          const hint = pick ? message("picker.hint") : "";
+          for (const [node, text] of [[tipTitle, heading], [tipDescription, title], [tipHint, hint]]) {
+            if (node.textContent !== text) node.textContent = text;
+            node.hidden = !text;
+          }
+        }
         if (widget.icon && (!mark || previousInk !== ink || widget.icon === "people")) {
           mark?.remove();
           mark = icon(widget.icon, ink);
@@ -305,6 +352,11 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
       return { mounted, visible, open: container?.open ?? null, enabled };
     }
     return { draw, container: el, diagnostics,
-      remove() { item?.remove(); anchor.remove(); } };
-  };
+      remove() { hideCounterTip?.(); item?.remove(); anchor.remove(); } };
+  }
+  return { mount, dismissCounterTooltip() {
+    if (!dismissCounterTooltip) return false;
+    dismissCounterTooltip();
+    return true;
+  } };
 }

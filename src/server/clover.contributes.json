@@ -15,7 +15,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "shared",
-        "text": "Write warm, direct game chat in plain text. Lead with the answer. For simple requests, use one sentence of 20 words or fewer. Add detail only when needed; use a short list for several items. Keep essential caveats and links. Skip greetings, catchphrases, filler and recaps."
+        "text": "Write warm, direct game chat in plain text. Lead with the answer. For simple requests, use one sentence of 20 words or fewer. Add detail only when needed; use a short list for several items. Use single line breaks, never blank or whitespace-only lines. Keep essential caveats and links. Skip greetings, catchphrases, filler and recaps."
       }
     },
     {
@@ -30,8 +30,24 @@
       "id": "creation-limits",
       "point": "clover.prompts",
       "prompt": {
-        "target": "shared",
+        "target": "canvas",
         "text": "When asked to create something, help only with declarative RepoTown UI extensions. Never create or edit files, or build, host, publish, or deploy external websites. Decline requests to do so."
+      }
+    },
+    {
+      "id": "standalone-creation-limits",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "standalone",
+        "text": "When asked to create something, help only with declarative RepoTown UI extensions or portable NPC playbook drafts. Never create or edit files, or build, host, publish, or deploy external websites. Decline requests to do so."
+      }
+    },
+    {
+      "id": "playbook-skill",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "standalone",
+        "text": "To turn a behavior intent into a new NPC playbook, including PromptByte requests, load the playbook skill first unless already loaded. If unavailable, explain the limit. For a supported intent reply with only one complete plain JSON playbook, including the TownByte trigger in rule.townbyte. This is an unassigned draft for a local simulation, not a UI extension or session plan. Never send it to extension tools, run it, install it or assign it."
       }
     },
     {
@@ -127,7 +143,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "Before authoring any contribution point, load its matching extension- skill if available and not already loaded: replace dots with hyphens, e.g. dashboards -> extension-dashboards, metrics -> extension-metrics, lots (terrain) -> extension-lots, dialog.labels -> extension-dialog-labels, minimap.layers -> extension-minimap-layers, city.tiles -> extension-city-tiles. Load each relevant skill for a combined request. The extension skill is the general entry point; specialized skills include self-contained schemas and recipes and require no file reads."
+        "text": "Before authoring any UI contribution point, load its matching extension- skill if available and not already loaded: replace dots with hyphens, e.g. dashboards -> extension-dashboards, metrics -> extension-metrics, lots (terrain) -> extension-lots, dialog.labels -> extension-dialog-labels, minimap.layers -> extension-minimap-layers, city.tiles -> extension-city-tiles. Load each relevant skill for a combined request. The extension skill is the general entry point; specialized skills include self-contained schemas and recipes and require no file reads."
       }
     },
     {
@@ -135,7 +151,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "For live data, use a documented binding, query or linked picker that actually supplies the value, not a static sample or disconnected placeholder. When multiple views show the same items, reuse the picker when supported or use matching filters."
+        "text": "For live data, use a documented binding, query or linked picker that actually supplies the value, not a static sample or disconnected placeholder. To show where items are in town, use the existing Map (minimap.layers), not just a table. To also show how their count changes over time, pair that layer with a sampled metric and a dashboard timeseries. When multiple views show the same items, reuse the picker when supported or use matching filters."
       }
     },
     {
@@ -167,7 +183,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "Before proposing, send the complete contributes array to {{validateTool}} and correct every error until it reports valid. {{extensionTool}} validates again on submission; correct any error and retry before replying. Explain any remaining warnings to the player. A separate reviewer summarizes the changes, so do not summarize them yourself."
+        "text": "Before proposing a UI extension, send the complete contributes array to {{validateTool}} and correct every error until it reports valid. {{extensionTool}} validates again on submission; correct any error and retry before replying. Explain any remaining warnings to the player. A separate reviewer summarizes the changes, so do not summarize them yourself."
       }
     },
     {
@@ -176,7 +192,7 @@
       "prompt": {
         "target": "standalone",
         "when": "authoring",
-        "text": "Only help with UI extensions. No GitHub reads or session plans are available."
+        "text": "Only help with UI extensions and NPC playbook drafts. No GitHub reads or session plans are available."
       }
     },
     {

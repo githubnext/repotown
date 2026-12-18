@@ -13,6 +13,7 @@ import { layout } from "../layout.js";
 import { defineMap } from "../map.js";
 import { resolveRef } from "../refs.js";
 import { freeze } from "../playbooks/manifest.js";
+import { weatherTypes } from "../weather.js";
 import { Code, CityError, portEndpoint, channel } from "./rpc.js";
 import { replayDenied, SERVICE } from "./server.js";
 import { dataOf, applyOps, diffOps, clone } from "./store.js";
@@ -38,7 +39,7 @@ function connect(endpoint, options = {}) {
   let ch = channel(endpoint);
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
-  let features = defineFeatures(), production = null, episodes = null, renderedAt = null, replay = false;
+  let features = defineFeatures(), production = null, weather = null, episodes = null, renderedAt = null, replay = false;
   let pipeline = null, gap = 0;
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
@@ -118,6 +119,7 @@ function connect(endpoint, options = {}) {
     for (const key of d.removed || []) if (rows.delete(key)) dirty = true;
     if (Object.hasOwn(d, "economy")) economy = isObject(d.economy) ? Object.freeze(d.economy) : null;
     if (d.full || Object.hasOwn(d, "production")) production = isObject(d.production) ? freeze(d.production) : null;
+    if (d.full || Object.hasOwn(d, "weather")) weather = weatherTypes.includes(d.weather) ? d.weather : null;
     const hasEpisodes = d.full || Object.hasOwn(d, "episodes");
     if (hasEpisodes) episodes = freeze(d.episodes);
     revision = d.revision;
@@ -226,6 +228,8 @@ function connect(endpoint, options = {}) {
     get production() { return production; },
     get pipeline() { return pipeline; },
     get pipelineGap() { return gap; },
+    /** The server's town weather, or null when the game turns it off. */
+    get weather() { return weather; },
     resolve: ref => (ref == null || !model ? null : resolveRef(model, ref)),
     /** The visible repository state (confirmed plus predicted) as plain data. */
     data: () => clone(dataOf(visible)),

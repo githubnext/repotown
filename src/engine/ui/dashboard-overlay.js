@@ -1,7 +1,7 @@
 import { projectBoard } from "./project.js";
 import { DELIVERY, deliveryPanel } from "./delivery.js";
 
-const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"]];
+const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"], [2592000, "Last month"]];
 
 // Dashboards and projects share one non-modal dock. Dashboard snapshots come
 // from the worker; project cards track the viewer's editable model.
@@ -9,6 +9,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
   const win = doc.defaultView;
   const buttons = new Map();
   let projects = new Map(), board = null, delivery = null;
+  let dashboards = [], item = null;
   // The title is the collapse toggle, with the same disclosure marker as the minimap's summary.
   const title = h("span", { id: `${dialogId}-title` });
   const filters = h("div", { class: "ccity-dashboard-filters" });
@@ -143,10 +144,11 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       sample.append(element("path", { d: "M1,6 H31", class: "ccity-dashboard-line", "stroke-dasharray": strokeDasharray }));
       sample.append(chartMarker(markerStyle, 16, 6, 2));
       legend.append(h("li", {}, sample, h("span", {}, series.label)));
-      for (const point of series.points) {
+      for (const [i, point] of series.points.entries()) {
         if (point.y === null) { path += " "; continue; }
         const x = point.x * 100, y = 100 - point.y * 100;
         path += `${!path || path.endsWith(" ") ? "M" : "L"}${x},${y}`;
+        if (series.points[i - 1]?.y == null && series.points[i + 1]?.y == null) svg.append(chartMarker(markerStyle, x, y, 1.5));
       }
       const line = element("path", { d: path, fill: "none", class: "ccity-dashboard-line",
         "stroke-dasharray": strokeDasharray });
@@ -199,6 +201,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     place();
     observe();
   }
+  const dockTitle = (name, context) => context && item ? `${item.label} · ${name}` : name;
   async function refresh() {
     if (!dialog.open || collapsed || !selected || !definition || destroyed || lastSnapshot?.policy) return;
     if (running) { dirty = true; return; }
@@ -275,7 +278,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
         }
       }
       definition = dashboard.definition;
-      title.textContent = definition.title;
+      title.textContent = dockTitle(definition.title, definition.context);
       const controls = [];
       for (const { name, constant } of definition.variables ?? []) {
         const input = h("input", { type: "text", value: dashboard.variables[name], maxLength: 512, disabled: !!constant });
@@ -327,7 +330,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     const button = buttons.get(id);
     previousFocus = restore ? doc.activeElement : button;
     button.setAttribute("aria-pressed", "true");
-    title.textContent = button.lastElementChild.textContent;
+    title.textContent = dockTitle(button.lastElementChild.textContent, button.dataset.context);
     lastSnapshot = null;
     definition = null;
     board = null;
@@ -367,7 +370,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       buttons.delete(id);
       if (selected === id) closeDock();
     }
-    for (const { id, name, title, dock } of items) {
+    for (const { id, name, title, dock, context } of items) {
       const nextSide = dock === "left" ? "left" : "right";
       let button = buttons.get(id);
       if (!button) {
@@ -383,6 +386,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       if (!button.dataset[kind] && selected === id) closeDock();
       delete button.dataset[kind === "project" ? "dashboard" : "project"];
       button.dataset[kind] = id;
+      if (context) button.dataset.context = context; else delete button.dataset.context;
       button.lastElementChild.textContent = name ?? title;
       button.dataset.side = nextSide;
       if (button.parentNode !== buttonDock) {
@@ -390,12 +394,20 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       }
     }
     buttonDock.parentNode?.insertBefore(buttonDock, buttonDock.parentNode.querySelector(".ccity-minimap"));
+    if (kind === "project") {
+      const order = items.map(item => buttons.get(item.id)), current = [...buttonDock.querySelectorAll("[data-project]")];
+      if (order.some((button, i) => current[i] !== button)) buttonDock.append(...order);
+    }
     if (restorePending && kind === initialKind && ids.has(initialId)) openDock(initialId, true);
   }
+  function updateDashboards() {
+    updateButtons("dashboard", dashboards.filter(dashboard => !dashboard.context || dashboard.context === item?.kind));
+  }
   async function changed(listToken, token) {
-    const { dashboards } = await request({ op: "listDashboards" });
+    const listing = await request({ op: "listDashboards" });
     if (destroyed || listToken !== listSerial) return;
-    updateButtons("dashboard", dashboards);
+    dashboards = listing.dashboards;
+    updateDashboards();
     if (selected && dialog.open && !board) {
       const button = buttons.get(selected);
       dockTo(button.dataset.side);
@@ -415,7 +427,22 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
   return {
     get open() { return dialog.open; },
     get deliveryDock() { return delivery && dialog.open && !collapsed ? dialog : null; },
+    get contextActive() { return dialog.open && !collapsed && !!buttons.get(selected)?.dataset.context; },
     contains(node) { return dialog.open && dialog.contains(node); },
+    selectItem(next) {
+      const same = next?.id === item?.id && next?.kind === item?.kind;
+      if (same && next?.label === item?.label) return;
+      item = next;
+      if (!same) request({ op: "selectDashboardItem", item: item && { id: item.id, kind: item.kind } }).catch(error => {
+        if (!destroyed) console.warn("RepoTown dashboard selection:", error.message);
+      });
+      const wasContextual = buttons.get(selected)?.dataset.context;
+      updateDashboards();
+      if (wasContextual && dialog.open && buttons.get(selected)?.dataset.context) {
+        title.textContent = dockTitle(buttons.get(selected).lastElementChild.textContent, true);
+        if (!same) configure();
+      }
+    },
     setProjects(items) {
       const previous = projects.get(selected);
       projects = new Map(items.map(project => [project.id, project]));

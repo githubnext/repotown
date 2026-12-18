@@ -4,7 +4,7 @@ const operators = new Set(["=", ...PRECEDENCE.flat()]);
 
 function tone({ kind, text }) {
   if (kind === "comment") return "comment";
-  if (kind === "integer" || BUTTONS.includes(text) || text === "True" || text === "False") return "constant";
+  if (kind === "number" || BUTTONS.includes(text) || text === "True" || text === "False") return "constant";
   if (Object.hasOwn(COMMANDS, text) || QUERIES.has(text)) return "function";
   if (RESERVED.has(text) || operators.has(text)) return "keyword";
 }

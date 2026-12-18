@@ -66,6 +66,23 @@ cityTest("project queries follow issues and PRs, guard moves and survive failed 
   });
 });
 
+cityTest("the built-in agentic workflows project appears with factories and tracks their items", async ({ evaluate }) => {
+  const result = await evaluate(({ town }) => {
+    const v = town.viewer;
+    const button = () => v.el.querySelector('[data-project="repotown.workflows:agentic"]');
+    v.update({ name: "sample/test", issues: [{ id: "bug", title: "Bug" }] });
+    const hidden = !button();
+    v.update({ name: "sample/test", agents: [{ id: "triage", name: "Triage", engine: "copilot", status: "running" }],
+      pulls: [{ id: "fix", title: "Fix", state: "merged", agentWorkflow: "triage" }] });
+    button().click();
+    const board = v.el.querySelector(".ccity-project");
+    const lane = id => [...board.querySelectorAll(`[data-card="${id}"]`)].map(card => card.closest("section").dataset.column);
+    const title = board.querySelector('[data-card="fix"] button').title;
+    return { hidden, triage: lane("triage"), fix: lane("fix"), title };
+  });
+  assert.deepEqual(result, { hidden: true, triage: ["running"], fix: ["adopted"], title: "merged pull request fix: Fix · from Triage" });
+});
+
 cityTest("UI worker evaluates analytics requests off the main thread", async ({ evaluate }) => {
   const result = await evaluate(async ({ Worker }) => {
     const worker = new Worker("/engine/modules/ui/worker.js", { type: "module" });
@@ -568,7 +585,7 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
   assert.equal(result.state, "merged");
   assert.equal(result.url, "merged");
   assert.equal(result.range, "300");
-  assert.deepEqual(result.stops, ["Last 5 minutes", "Last hour", "Last 6 hours", "Last day"]);
+  assert.deepEqual(result.stops, ["Last 5 minutes", "Last hour", "Last 6 hours", "Last day", "Last month"]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   assert.equal(await evaluate(({ town }) => town.viewer.el.querySelector(".ccity-dashboard").open), false);
@@ -1224,6 +1241,53 @@ cityTest("built-in blocked PRs and alerts show review and severity or fall back 
     [["reviewed", "changes"], ["unreviewed", "open"], ["top", "Blocked by #12"]],
     [["lib", "high"], ["pkg", "alert"]],
   ]);
+});
+
+cityTest("HUD counter tooltips show live values and descriptions without replacing the picker", async ({ evaluate, send }) => {
+  const { x, y } = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/tooltip", pulls: [{ id: "waiting" }] });
+    await v.ui.ready;
+    const chip = v.el.querySelector('.ccity-stats [data-pick="blocked"]');
+    const rect = chip.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+  const move = (x, y) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await move(x, y);
+  const hover = await evaluate(({ town, document }) => {
+    const chip = town.viewer.el.querySelector('.ccity-stats [data-pick="blocked"]');
+    const tip = document.getElementById(chip.getAttribute("aria-describedby"));
+    return {
+      visible: !tip.hidden, nativeTitle: chip.hasAttribute("title"),
+      lines: [...tip.children].map(node => node.textContent),
+      tipY: tip.getBoundingClientRect().top + 2,
+    };
+  });
+  assert.equal(hover.visible, true);
+  assert.equal(hover.nativeTitle, false);
+  assert.deepEqual(hover.lines, [
+    "1 blocked PRs", "Open pull requests awaiting approval or earlier constructions to merge",
+    "Choose one to centre the view on it",
+  ]);
+  await move(x, hover.tipY);
+  assert.equal(await evaluate(({ town }) => !!town.viewer.el.querySelector(".ccity-counter-tip:not([hidden])")), true);
+  await move(0, 0);
+  assert.deepEqual(await evaluate(async ({ town, document }) => {
+    const v = town.viewer;
+    const chip = v.el.querySelector('.ccity-stats [data-pick="blocked"]');
+    const tip = document.getElementById(chip.getAttribute("aria-describedby"));
+    const out = [tip.hidden];
+    chip.focus();
+    out.push(!tip.hidden);
+    v.update({ name: "sample/tooltip", pulls: [{ id: "waiting" }, { id: "also-waiting" }] });
+    await v.ui.ready;
+    out.push(tip.firstElementChild.textContent);
+    chip.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    out.push(tip.hidden, document.activeElement === chip);
+    chip.click();
+    out.push(v.pickingVital());
+    return out;
+  }), [true, true, "2 blocked PRs", true, true, "blocked"]);
 });
 
 cityTest("saved searches filter by rendered plain-text facts and override queue and person defaults", async ({ evaluate }) => {
@@ -3289,7 +3353,7 @@ cityTest("minimap contributions reload atomically and share the viewer's layer, 
     other.dispose();
     return out;
   });
-  const base = ["status", "activity", "health-map", "attention", "debt", "interest", "delivery", "adoption"];
+  const base = ["status", "activity", "developer-flow", "health-map", "attention", "debt", "interest", "delivery", "adoption"];
   assert.deepEqual(result, {
     selected: [true, "reviews", "Reviews: 1 building", "true", "Layer: reviews"],
     retained: [true, "Reviews: 1 building", Array(4).fill("example.reviews")],
@@ -3415,7 +3479,7 @@ cityTest("startup layers respect host overrides, initial selection and disabled 
       return [a.minimapLayers().map(l => l.name), a.ui.state.minimapLayer, a.ui.state.minimapOpen,
         !!b.el.querySelector(".ccity-minimap"), b.minimapLayers(), b.ui.state.minimapLayer, b.ui.state.minimapOpen];
     } finally { a.destroy(); b.destroy(); box.remove(); }
-  }), [["Custom", "Health", "Attention", "Debt", "Interest", "Delivery", "Adoption", "Issues"], "issues", true, false, [], null, false]);
+  }), [["Custom", "Flow", "Health", "Attention", "Debt", "Interest", "Delivery", "Adoption", "Issues"], "issues", true, false, [], null, false]);
 });
 
 cityTest("one worker serves independent viewers and changes only affected bindings", async ({ evaluate }) => {
@@ -3435,7 +3499,7 @@ cityTest("one worker serves independent viewers and changes only affected bindin
       const get = v => [...v.el.querySelectorAll(".ccity-chip")].find(el => el.textContent.endsWith("filtered"));
       const out = [workers, !!get(a), get(b).textContent];
       a.destroy();
-      const el = get(b), color = el.style.borderColor, other = b.el.querySelector(".ccity-stats [title^=merged] b").firstChild;
+      const el = get(b), color = el.style.borderColor, other = b.el.querySelector('.ccity-stats [aria-label$=" merged"] b').firstChild;
       b.update({ name: "sample/test", issues: [{id:"only"}] }); await b.ui.ready;
       out.push(el === get(b), el.textContent, color !== el.style.borderColor, other.isConnected);
       b.update({ name: "sample/test" }); await b.ui.ready;

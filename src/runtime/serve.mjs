@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { publicLookup } from "../room/github.mjs";
 import { ANONYMOUS, PRESENTER_PREFIX, startRoom } from "../room/server.mjs";
 import { CITY_PREFIX, createRealCity, ghAwCompiler } from "../server/real.mjs";
-import { MULTIPLAYER_META, startMultiplayer } from "../server/multiplayer.mjs";
+import { startMultiplayer } from "../server/multiplayer.mjs";
 import { parseRemote, repoFromEnv } from "../server/repo.mjs";
 import { parseRepo } from "../engine/github.js";
 import { createClover, CLOVER_PATH } from "../server/clover.mjs";
@@ -21,6 +21,7 @@ import { discoverPlaybooks, PLAYBOOKS_PATH } from "../server/playbooks.mjs";
 import { directLoopback, localAccessError } from "../server/local-access.mjs";
 import createDebug from "../debug.mjs";
 import { createHostedAuth } from "../hosted.mjs";
+import { createTelemetry } from "../server/hosted-otel.mjs";
 
 const log = createDebug("repotown:serve");
 
@@ -36,8 +37,10 @@ Hosted simulation (GitHub App sign-in; cannot use shared multiplayer, room or li
   --hosted             Require GitHub authentication; bind to 0.0.0.0
   --hosted-url <origin> Public HTTPS origin (HTTP loopback allowed for development)
   --hosted-host <addr>  Listener address (default: 0.0.0.0; use 127.0.0.1 behind a local proxy)
-                       Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in the server environment
+  --hosted-auth <flow> web (default, requires GITHUB_CLIENT_SECRET) or device (enable device flow)
+                       Set GITHUB_CLIENT_ID in the server environment
                        Set REPOTOWN_ALLOWED_USER_IDS to a comma-separated numeric GitHub user ID allowlist
+                       Optional OTEL_EXPORTER_OTLP_ENDPOINT for OTLP/gRPC traces and server health metrics
 
 Live room: phones join from the LAN or a tunnel; the game stays on loopback.
   --room               Start the participant listener and the presenter room API
@@ -85,7 +88,7 @@ export function parseCLI(args) {
     args,
     options: {
       port: { type: "string" }, help: { type: "boolean" }, "copilot-sdk": { type: "boolean" }, "copilot-sdk-research": { type: "boolean" },
-      hosted: { type: "boolean" }, "hosted-url": { type: "string" }, "hosted-host": { type: "string" },
+      hosted: { type: "boolean" }, "hosted-url": { type: "string" }, "hosted-host": { type: "string" }, "hosted-auth": { type: "string" },
       room: { type: "boolean" }, "room-host": { type: "string" }, "room-port": { type: "string" }, "room-url": { type: "string" },
       "room-cert": { type: "string" }, "room-key": { type: "string" }, "room-max": { type: "string" },
       multiplayer: { type: "boolean" }, "multiplayer-host": { type: "string" }, "multiplayer-port": { type: "string" }, "multiplayer-url": { type: "string" },
@@ -106,6 +109,8 @@ export function parseCLI(args) {
   const hostedFlags = Object.keys(values).filter(k => k.startsWith("hosted-"));
   if (hostedFlags.length && !values.hosted) throw new Error(`--${hostedFlags[0]} requires --hosted`);
   if (values.hosted && !values["hosted-url"]) throw new Error("--hosted requires --hosted-url");
+  const auth = values["hosted-auth"];
+  if (auth !== undefined && auth !== "web" && auth !== "device") throw new Error("--hosted-auth must be web or device");
   if (values.hosted && Object.keys(values).some(k => k === "room" || k === "multiplayer" ||
     k.startsWith("room-") || k.startsWith("multiplayer-") || k.startsWith("city-")))
     throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
@@ -142,7 +147,7 @@ export function parseCLI(args) {
   const interval = values["city-interval"] === undefined ? 30 : Number(values["city-interval"]);
   if (cityMode && !(Number.isFinite(interval) && interval >= 5 && interval <= 3600)) throw new Error("--city-interval must be a number of seconds from 5 to 3600");
   const city = cityMode ? { mode: cityMode, repo: values["city-repo"], interval: interval * 1000 } : undefined;
-  if (values.hosted) return { ...options, hosted: { url: values["hosted-url"], host: values["hosted-host"] ?? "0.0.0.0" } };
+  if (values.hosted) return { ...options, hosted: { url: values["hosted-url"], host: values["hosted-host"] ?? "0.0.0.0", ...(auth && { auth }) } };
   return tasks ? { ...options, room, city: { ...city, tasks: true } } : room ? { ...options, room } : city ? { ...options, city } : options;
 }
 
@@ -177,7 +182,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be an integer from 0 to 65535");
   if (copilotSdkResearch && !copilotSdk) throw new Error("--copilot-sdk-research requires --copilot-sdk");
   if (hostedOptions && copilotSdk) throw new Error("--copilot-sdk is only available on loopback, not with --hosted");
-  if (copilotCanvas && (hostedOptions || roomOptions || cityOptions || sharedOptions)) throw new Error("The Copilot canvas requires a loopback simulation preview");
+  if (copilotCanvas && (hostedOptions || roomOptions || sharedOptions)) throw new Error("The Copilot canvas requires a single-player loopback preview");
   if (hostedOptions && (roomOptions || cityOptions || sharedOptions)) throw new Error("--hosted cannot be combined with shared multiplayer, room or live city flags");
   if (sharedOptions && (roomOptions || cityOptions)) throw new Error("--multiplayer cannot be combined with --room or live city flags");
   if (cityOptions?.tasks && (!roomOptions || cityOptions.mode !== "read")) throw new Error("--city-tasks requires a room and no other city writes");
@@ -196,7 +201,9 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     env.GH_HOST = url.host;
     cityHost = url.origin;
   }
-  const hosted = hostedOptions ? createHostedAuth(hostedOptions, env, cityHost) : null;
+  const telemetry = hostedOptions && env.OTEL_EXPORTER_OTLP_ENDPOINT && env.OTEL_SDK_DISABLED?.toLowerCase() !== "true" ?
+    createTelemetry(env, hostedOptions.auth ?? "web") : null;
+  const hosted = hostedOptions ? createHostedAuth(hostedOptions, env, cityHost, (req, event) => telemetry?.event(req, event)) : null;
   // Resolve the checkout offline: no gh query before a private client connects.
   const git = (...args) => { try { return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
   const here = cityOptions || copilotSdk ? parseRemote(git("remote", "get-url", "origin")) : "";
@@ -221,8 +228,24 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     ...(live ? { token: live.room.hostToken } : {}) });
   let real = cityOptions && !roomOptions ? connectCity() : null;
 
-  // Serves an allowlisted file; throws a failure for anything else. `meta` is injected into the page's <head>.
-  async function files(req, res, meta, account) {
+  function previewSettings(req, user) {
+    const local = directLoopback(req);
+    const meta = {};
+    if (cityHost) meta["repotown-city-host"] = cityHost;
+    if (copilotCanvas) meta["repotown-copilot-canvas"] = "";
+    if (local && replayKey) meta["repotown-replay"] = REPLAY_PATH;
+    if (local && tutorials) meta["repotown-tutorial"] = TUTORIAL_PATH;
+    if (local && libraryKey) meta["repotown-playbooks"] = PLAYBOOKS_PATH;
+    if (hosted) meta["repotown-hosted"] = "true";
+    if (local && clover) meta["repotown-clover"] = "";
+    if (local && models) meta["repotown-models"] = MODELS_PATH;
+    if (real) meta["repotown-live"] = "true";
+    if (cityOptions?.tasks) meta["repotown-city-tasks"] = "presenter";
+    if (sharedOptions) meta["repotown-multiplayer"] = "true";
+    return { meta, login: user?.login ?? null, room: Boolean(live) };
+  }
+
+  async function files(req, res, settings) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.setHeader("Allow", "GET, HEAD");
       throw failure(405, "Only GET and HEAD are supported");
@@ -241,15 +264,14 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     if (pathname.split("/").includes("..")) throw failure(403, "Path is outside preview root");
     if (pathname === "/") pathname = "/index.html";
     if (!PUBLIC.has(pathname)) throw failure(404, "Not found");
+    if (pathname === "/preview.json") {
+      const data = JSON.stringify(settings());
+      res.writeHead(200, { "Content-Type": TYPES[".json"], "Content-Length": Buffer.byteLength(data) });
+      return res.end(req.method === "HEAD" ? undefined : data);
+    }
     const path = await realpath(resolve(root, `.${pathname}`));
     if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
-    let body = await readFile(path);
-    if (pathname === "/index.html" && (meta || account)) {
-      let html = body.toString("utf8");
-      if (meta) html = html.replace(/<head\b[^>]*>|(?=<(?:body|script)\b)/i, head => head + meta);
-      if (account) html = html.replace("</body>", `${account}</body>`);
-      body = Buffer.from(html);
-    }
+    const body = await readFile(path);
     log("%s %s -> %s (%d bytes)", req.method, pathname, path, body.length);
     res.writeHead(200, {
       "Content-Type": TYPES[extname(path).toLowerCase()] || "application/octet-stream",
@@ -259,8 +281,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   }
   function failed(req, res, error) {
     const status = error.status || ({ ENOENT: 404, ENOTDIR: 404, EACCES: 403, EPERM: 403, ELOOP: 403 }[error.code]) || 500;
-    hosted?.auditFailure(status);
-    const target = hosted || copilotCanvas ? (req.url || "").split("?")[0] : req.url;
+    hosted?.auditFailure(req, status);
+    const target = hosted ? "[hosted]" : copilotCanvas ? (req.url || "").split("?")[0] : req.url;
     log("%s %s: %d %s%s", req.method, target, status, error.code ? `${error.code}: ` : "", error.message);
     if (status === 500) console.error(`serve: ${req.method} ${target}: ${error.message}`);
     if (!res.headersSent) {
@@ -276,6 +298,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     hosted?.securityHeaders(res);
+    telemetry?.start(req, res);
     try {
       // DNS rebinding defense: a page on another hostname resolved to 127.0.0.1 still sends its own Host.
       if (!hosts.has((req.headers.host || "").toLowerCase())) throw failure(403, hosted ? "Host must match --hosted-url" : "Host must be a loopback address");
@@ -344,19 +367,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
           return res.end(JSON.stringify({ error: "Model discovery unavailable. Install gh-aw or use a router block." }));
         }
       }
-      const cityMeta = (cityHost ? `<meta name="repotown-city-host" content="${cityHost}">` : "") +
-        (copilotCanvas ? '<meta name="repotown-copilot-canvas">' : "") +
-        (replayKey && directLoopback(req) ? `<meta name="repotown-replay" content="${REPLAY_PATH}">` : "") +
-        (tutorials && directLoopback(req) ? `<meta name="repotown-tutorial" content="${TUTORIAL_PATH}">` : "") +
-        (libraryKey && directLoopback(req) ? `<meta name="repotown-playbooks" content="${PLAYBOOKS_PATH}">` : "") +
-        (hosted ? '<meta name="repotown-hosted" content="true">' : "") +
-        (clover ? clover.meta(req) : "") +
-        (models && directLoopback(req) ? `<meta name="repotown-models" content="${MODELS_PATH}">` : "") +
-        (live ? '<script type="module" src="engine/room.js"></script>' : "") +
-        (real ? '<meta name="repotown-live" content="true">' : "") +
-        (cityOptions?.tasks ? '<meta name="repotown-city-tasks" content="presenter">' : "") +
-        (sharedOptions ? MULTIPLAYER_META : "");
-      await files(req, res, cityMeta, user && hosted.accountHTML(user));
+      await files(req, res, () => previewSettings(req, user));
     } catch (error) {
       failed(req, res, error);
     }
@@ -374,8 +385,13 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     server.once("error", reject);
     server.listen(port, hosted?.host ?? "127.0.0.1", () => {
       server.removeListener("error", reject);
+      telemetry?.listen(hosted.origin);
       resolve();
     });
+  }).catch(async error => {
+    hosted?.close();
+    await telemetry?.close();
+    throw error;
   });
   const bound = /** @type {import("node:net").AddressInfo} */ (server.address()).port;
   hosts = new Set(hosted ? [hosted.authority.toLowerCase()] : ["127.0.0.1", "localhost"].map(host => `${host}:${bound}`));
@@ -391,7 +407,11 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
   log("listening on %s:%d (requested %d), allowed hosts %s", hosted?.host ?? "127.0.0.1", bound, port, [...hosts].join(" "));
   if (hosted || tutorials) {
     const close = server.close.bind(server);
-    server.close = callback => { server.closeAllConnections(); return close(callback); };
+    server.close = callback => {
+      server.closeAllConnections();
+      if (!telemetry) return close(callback);
+      return close(error => { void telemetry.close().then(() => callback?.(error)); });
+    };
   }
   if (hosted) return { server, url, root };
   if (real) {
@@ -399,7 +419,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     server.close = callback => { server.closeAllConnections(); return close(callback); };
     log("city: %s %s every %d ms", real.mode, real.repo, real.interval);
     // Like the presenter token, the city token rides in the fragment; src/engine/real.js removes it on load.
-    return { server, url, root, city: real, cityUrl: localLink(`city=${real.token}`) };
+    return { server, url, root, checkout, city: real, cityUrl: localLink(`city=${real.token}`) };
   }
   if (sharedOptions) {
     try {
@@ -410,7 +430,8 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
       }
       shared = await startMultiplayer({ ...rest, ...(data === undefined ? {} : { data }), files: (req, res) => {
         res.setHeader("Cache-Control", "no-store");
-        files(req, res, MULTIPLAYER_META).catch(error => failed(req, res, error));
+        files(req, res, () => ({ meta: { "repotown-multiplayer": "true" }, login: null, room: false }))
+          .catch(error => failed(req, res, error));
       } });
     } catch (error) {
       server.close();
@@ -462,6 +483,10 @@ if (isMain(import.meta.url)) {
     if ("help" in options) console.log(HELP);
     else {
       const { server, url, root, room, presenter, city, cityUrl, multiplayer, play, cloverUrl, modelsUrl } = await startPreview(options);
+      if (options.hosted) {
+        process.once("SIGTERM", () => server.close());
+        process.once("SIGINT", () => server.close());
+      }
       console.log(`preview: ${url}\nserve: ${root} (${options.hosted ? "hosted; GitHub App sign-in required" : "loopback only"}; Cache-Control: no-store)`);
       if (options.copilotSdk) console.log("Clover: the next link uses your Copilot account. Keep it private.");
       if (cloverUrl) console.log(`clover: ${cloverUrl}`);

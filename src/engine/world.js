@@ -1,7 +1,7 @@
 // The simulation world: a fixed-timestep game loop over the repository model, with scriptable NPCs, ordered systems
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
-import { fail, text, isObject, random } from "./util.js";
+import { fail, text, isObject, oneOf, random } from "./util.js";
 import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
 import { filterModel, normalize, planetariumOf, withFeatures, withPlanetariums, withPullCI } from "./model.js";
 import { defineFeatures } from "./features.js";
@@ -11,6 +11,7 @@ import { GAMES, SCRIPTS } from "./games.js";
 import { replay } from "./scripts.js";
 import { resolveRef } from "./refs.js";
 import { createRunner } from "./workflow.js";
+import { becameReady } from "./actions.js";
 import { DAY, defineEconomy, createEconomy } from "./economy.js";
 import { defineQuality } from "./quality.js";
 import { defineDebt, withDebt } from "./debt.js";
@@ -21,13 +22,14 @@ import { domainOf, headOf, HOUR, protectedPull, settings, sizeOf } from "./playb
 import { concentrationRate, levelAt } from "./playbooks/flow.js";
 import { defineProduction } from "./playbooks/on-call.js";
 import { productionHost } from "./production-host.js";
+import { defineWeather, weatherAt, weatherTypes } from "./weather.js";
 
 // Convert wall time at playback boundaries, not inside deterministic simulation steps.
 export const GAME_SECONDS_PER_SECOND = 0.5;
 const COURIER_SECONDS = 1.6, WALK_SECONDS = COURIER_SECONDS / 0.8;
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production", "weather"];
 function defineScript(name, value) {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -76,6 +78,7 @@ function defineGame(def = {}) {
   // Read-only views prevent callers from inserting a script after validation.
   const game = Object.freeze({
     production: def.production === undefined ? false : defineProduction(def.production),
+    weather: defineWeather(def.weather),
     id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
@@ -89,6 +92,12 @@ const signal = (done, value = () => undefined) => Object.freeze({ done, value })
 const isSignal = v => !!v && typeof v === "object" && typeof v.done === "function" && typeof v.value === "function";
 const isIterator = v => !!v && typeof v === "object" && typeof v.next === "function";
 const messageOf = err => String(err?.message || err).slice(0, 200);
+
+function randomSources({ repo, name }, configured) {
+  const id = repo.toLowerCase() || name;
+  const seed = repo && configured != null ? JSON.stringify([id, configured]) : configured ?? id;
+  return { seed, npc: random(seed), economy: random(`${seed}:aic`), quality: random(`${seed}:quality`), actions: random(`${seed}:actions`) };
+}
 
 /**
  * Creates a simulation world for a repository state. step() advances one fixed tick; advance(seconds) feeds game
@@ -105,6 +114,7 @@ function createWorld(state, gameInput, options = {}) {
   const queued = simulateChanges && !!simulation.mergeQueue;
   const pooled = simulateChanges && !!simulation.runnerSlots;
   let model = withFeatures(state?.byId ? state : normalize(state), game.features);
+  let sources = randomSources(model, game.seed);
   if (queued) validateTree(model);
   if (simulateChanges && !pooled) model = withPullCI(model);
   const simulateDebt = simulateChanges && game.features.pulls && game.debt;
@@ -131,11 +141,15 @@ function createWorld(state, gameInput, options = {}) {
     return withPlaybookLots(next, tiles, previous);
   }
   let plan = furnish(layout(model, null, game.map || undefined, saved, game.features), model, null);
-  const rng = random(game.seed ?? model.name);
+  const rng = () => sources.npc();
   const listeners = new Map(), npcs = new Map(), runtime = new Map(), errors = [];
   const stepListeners = new Set();
+  let workflowRuns = Object.freeze([]), workflowRunId = 0;
   let queue = [], acc = 0, time = 0, frame = 0, alpha = 0, version = 0;
   let playbooks, production, starting = true;
+  // Weather is ambient decoration in simulated towns; live and replayed repositories show the real sky.
+  const ambientWeather = !observed && !!game.weather;
+  let weatherOverride = null;
 
   const record = entry => { errors.push(Object.freeze({ ...entry, time })); if (errors.length > MAX_ERRORS) errors.shift(); };
   function emit(type, detail = {}) {
@@ -208,7 +222,7 @@ function createWorld(state, gameInput, options = {}) {
       self: n, world,
       get time() { return time; },
       get memory() { return n.memory; },
-      random: () => rng(),
+      random: rng,
       pick: list => (list && list.length ? list[Math.floor(rng() * list.length)] : undefined),
       chance: p => rng() < p,
       get: ref => resolve(ref),
@@ -558,10 +572,10 @@ function createWorld(state, gameInput, options = {}) {
   function update(next, lots, arriving = null) {
     next = withFeatures(workflows.withOverrides(next?.byId ? next : normalize(workflows.carry(next), model)), game.features);
     if (queued) validateTree(next);
-    if (simulateChanges && !pooled) next = withPullCI(next);
+    if (simulateChanges && !pooled) next = withPullCI(next, playbooks?.active ? null : model);
     if (next.name !== model.name || next.host !== model.host) planetariums.clear();
     next = withPlanetariums(next, planetariums);
-    if (simulateDebt) next = withDebt(next, game, model);
+    if (simulateDebt) next = withDebt(next, game, model, playbooks?.consequences);
     for (const p of next.people) scriptOf(p);
     const before = model;
     if (options.live && lots) for (const [id, lot] of Object.entries(lots)) wanted.set(id, lot);
@@ -575,6 +589,10 @@ function createWorld(state, gameInput, options = {}) {
     if (next.name !== model.name || next.host !== model.host) expires.clear();
     workflows.syncEpisodes?.(next);
     trackClosures(next);
+    if (next.name !== model.name) {
+      const nextSources = randomSources(next, game.seed);
+      if (sources.seed !== nextSources.seed) sources = nextSources;
+    }
     model = next;
     const pending = [...reserved.values()].map(e => e.feature && next.byId.get(e.feature)?.kind !== "feature" ? { ...e, feature: "" } : e);
     plan = furnish(layout(pending.length ? { ...next, entities: next.entities.concat(pending) } : next, plan, undefined, wanted), next, plan);
@@ -586,6 +604,7 @@ function createWorld(state, gameInput, options = {}) {
       if (changed.length) emit("entity:changed", { id: e.id, kind: e.kind, changed,
         ...(landing?.includes(e.id) && e.id !== landing.at(-1) && { suppressPush: true }),
         previous: Object.fromEntries(changed.map(k => [k, old[k]])) });
+      if (simulateChanges && becameReady(before, next, e)) workflows.readyForReview(e.id);
     }
     for (const e of before.entities) if (!next.byId.has(e.id)) emit("entity:removed", { id: e.id, kind: e.kind });
     for (const [id, r] of runtime) {
@@ -736,9 +755,18 @@ function createWorld(state, gameInput, options = {}) {
     get pipeline() { return playbooks?.pipeline ?? null; },
     get production() { return production?.state ?? null; },
     productionTruth: () => production?.truth() ?? null,
+    // Production simulates its own weather as external stress, so the town shows the airport's sky while it runs.
+    get weather() {
+      if (production?.state) return production.state.weather;
+      return ambientWeather ? weatherOverride ?? weatherAt(sources.seed, game.weather, time) : null;
+    },
+    get weatherOverride() { return weatherOverride; },
     setWeather(weather) {
-      if (!production) fail("Production is unavailable");
-      return production.setWeather(weather);
+      if (weather !== null) oneOf(weather, weatherTypes, "weather");
+      if (!ambientWeather && !production?.state) fail("Weather simulation is unavailable");
+      if (production?.state) production.setWeather(weather);
+      weatherOverride = weather;
+      return true;
     },
     disposeProduction: () => production?.dispose(),
     get rateLimits() { return options?.rateLimits ?? null; },
@@ -746,7 +774,7 @@ function createWorld(state, gameInput, options = {}) {
     get errors() { return errors.slice(); },
     npc: id => npcs.get(String(id)) || null,
     resolve,
-    random: () => rng(),
+    random: rng,
     step,
     advance, update, on, emit, createPlayer, deliverSession, setPlanetarium,
     dispatch: (id, target) => workflows.dispatch(id, target),
@@ -759,6 +787,7 @@ function createWorld(state, gameInput, options = {}) {
     setActions: (id, spec) => workflows.setActions(id, spec),
     dispatchRun: id => workflows.dispatchRun(id),
     runStatus: id => workflows.runStatus(id),
+    get workflowRuns() { return workflowRuns; },
     economy: () => workflows.economy(),
     approve: (id, by, body) => workflows.review(id, "approved", by, body),
     requestChanges: (id, by, body) => workflows.review(id, "changes", by, body),
@@ -782,7 +811,7 @@ function createWorld(state, gameInput, options = {}) {
     snapshot: () => ({ time, frame, npcs: [...npcs.values()].map(n => ({ id: n.id, script: n.script, x: n.x, z: n.z, lot: n.lot, seated: n.seated, target: n.target, walking: n.walking, speech: n.speech?.text || null, error: n.error, ...(n.carrying && { carrying: n.carrying }) })) }),
   };
   // The economy draws from its own seeded source, so costs never shift the NPC scripts' random numbers.
-  const economy = createEconomy({ get time() { return time; }, emit }, game.economy, random(`${game.seed ?? model.name}:aic`));
+  const economy = createEconomy({ get time() { return time; }, emit }, game.economy, () => sources.economy());
   const workflows = createRunner({ get model() { return model; }, get plan() { return plan; }, get time() { return time; },
     get frame() { return frame; }, step: dt, update, emit, on, economy,
     protected: e => queued && protectedPull(model, e),
@@ -792,13 +821,16 @@ function createWorld(state, gameInput, options = {}) {
       landing = ids;
       try { update(state); } finally { landing = null; }
     },
+    recordWorkflowRun(run) {
+      workflowRuns = Object.freeze([...workflowRuns.slice(-511), Object.freeze({ ...run, id: ++workflowRunId, time })]);
+    },
     capture: () => production?.build(model),
     deploy: (success, artifact) => production?.submit(model, success, artifact),
     permits: (id, action) => playbooks?.permits(id, action), manages: id => playbooks?.manages(id),
     pushStatus: id => !queued || protectedPull(model, model.byId.get(id)) ? playbooks?.pushStatus() : undefined,
     npc: world.npc, replicated: options.replicated, reserved, ship, features: game.features, taskAgent, maxTaskAgents: game.maxTaskAgents,
     want: (id, lot) => { if (lot) wanted.set(id, { bx: lot.bx, bz: lot.bz, slot: lot.slot }); },
-    quality: game.quality, random: random(`${game.seed ?? model.name}:quality`), actionsRandom: random(`${game.seed ?? model.name}:actions`),
+    quality: game.quality, get seed() { return sources.seed; }, random: () => sources.quality(), actionsRandom: () => sources.actions(),
     live: !!options.live, replay: !!options.replay, history: !!options.history });
   for (const p of model.people) spawn(p);
   starting = false;
@@ -810,6 +842,8 @@ function createWorld(state, gameInput, options = {}) {
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
     sample: state => playbooks?.production(state),
+    get seed() { return sources.seed; },
+    reliability: id => playbooks?.reliability(id) ?? options.playbookState?.outcomes?.find(row => row.id === id)?.reliability,
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),
     resume() {
       while (queuedSteps && !production.waiting) { queuedSteps--; step(); }
@@ -824,6 +858,7 @@ function createWorld(state, gameInput, options = {}) {
   production?.sync(null, model);
   if (simulated) {
     playbooks = createPlaybooks({
+      intelligence: options.replicated ? options.intelligence : null,
       study: !options.history && !options.replicated && !model.host && game.features.npcEditor && options[STUDY],
       game, emit, history: options.history, get frame() { return frame; }, get model() { return model; },
       report: message => record({ system: "playbooks", message }),
@@ -898,12 +933,15 @@ function createWorld(state, gameInput, options = {}) {
       },
       canPlan: workflows.canPlan, createPlan: workflows.createPlan,
       closeIssue: (id, by) => workflows.editIssue(id, { state: "closed", closeReason: "completed" }, by),
+      fileIssue: (issue, by, options) => workflows.file(issue, by, options),
       awaitsAdoption: economy.awaitsAdoption,
       revoke: economy.revoke, land: workflows.land, postReview: workflows.postReview,
       gateChanged() { version++; },
       get production() { return production?.state ?? null; },
-      submit: (id, producer, by, work, checks, debtPlan, size, body) => workflows.code(id, producer, by, {
-        debtPlan, base: model.branch.label, work, checks, size,
+      editing: id => [...npcs.values()].some(n => n.memory.editing === id),
+      markReady: workflows.markReady,
+      submit: (id, producer, by, work, checks, debtPlan, size, body, state) => workflows.code(id, producer, by, {
+        debtPlan, base: model.branch.label, work, checks, size, state,
       }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);

@@ -10,6 +10,7 @@ import { studyWorkload } from "../playbook-study.mjs";
 import { policyCatalog } from "./catalog.mjs";
 import { digest, miningSample } from "./data.mjs";
 import { inCohort, predict, scores } from "./metrics.mjs";
+import { predictNpc } from "./npc-policy.mjs";
 import { counts, frequency, mean, ratio, sum } from "./statistics.mjs";
 
 const books = new Map(RepoTown.playbooks.map(book => [book.id, book]));
@@ -33,6 +34,12 @@ export function scenario(seed, family, population, ordinal, settings = families.
   const rename = id => ids[people.findIndex(p => p.id === id)];
   const roster = ids.map((id, i) => ({ ...people[i % people.length], id }));
   const residents = Object.fromEntries(ids.map((id, i) => {
+    if (settings.town) {
+      const { npcs, developers } = settings.town;
+      const person = { ...developers[npcs[i].id] };
+      if (person.buddies) person.buddies = person.buddies.map(b => ids[npcs.findIndex(n => n.id === b)]).filter(Boolean);
+      return [id, person];
+    }
     const person = structuredClone(profiles[i % profiles.length]);
     if (person.buddies) person.buddies = person.buddies.map(rename).filter(Boolean);
     // A new identity is not enough: vary capabilities and work mix on streams shared by all arms.
@@ -55,7 +62,11 @@ export function scenario(seed, family, population, ordinal, settings = families.
       else delete p.work.authorId;
     }
     if (settings.flake) delete p.checks;
+    if (settings.opportunity === "draft") Object.assign(p, { state: "draft" });
+    if (settings.opportunity === "failing") p.checks = "failure";
   }
+  if (settings.opportunity === "backlog") for (const issue of issues) issue.work.unplaced = true;
+  if (settings.opportunity === "epic") for (const issue of issues) Object.assign(issue, { labels: ["epic"] });
   for (const [i, item] of [...requests, ...issues].entries()) {
     if (!settings.fixed) item.work.priority = ["security", "maintenance", "ux"][draw(3, "priority", seed, item.id)];
     if (i % repositories) Object.assign(item, { repo: `${name}-${i % repositories}` });
@@ -76,15 +87,40 @@ export function scenario(seed, family, population, ordinal, settings = families.
   return { data, game, meta, settings };
 }
 
-function schedule(world, settings, ids, hours) {
+function schedule(world, settings, ids, hours, playbooks) {
   const board = world.playbooks, schedule = [];
   if (!ids.length) return schedule;
-  const review = (who, priority = 5) => board.enable(books.get("town.review"), who.map(id => ({ id, priority })));
+  if (settings.town) {
+    for (const book of playbooks) {
+      const bindings = settings.town.npcs.flatMap((npc, i) =>
+        npc.playbooks.filter(b => b.id === book.id).map(b => ({ ...b, id: ids[i] })));
+      board.enable(book, bindings);
+    }
+    for (const { at, issues, pulls } of settings.arrivals ?? []) {
+      schedule.push({ at, type: "arrival", apply() {
+        const data = RepoTown.toState(world.model);
+        data.issues.push(...issues);
+        data.pulls.push(...pulls);
+        world.update(data);
+      } });
+    }
+    return schedule;
+  }
+  const replaced = new Map();
+  for (const playbook of playbooks) for (const { rule } of playbook.contributes)
+    if (rule) replaced.set(rule.action.id, playbook);
+  const book = replaced.get("review") ?? books.get("town.review");
+  const review = (who, priority = replaced.has("review") ? undefined : 5) =>
+    board.enable(book, priority === undefined ? who : who.map(id => ({ id, priority })));
   let roster = ids;
   function assign() {
     review(roster.slice(0, settings.reviewers ?? roster.length));
     for (const id of ["repair", "code", ...(settings.agents === false ? [] : ["delegate"]), ...(settings.triage ? ["triage"] : []),
-      ...(settings.manager ? ["assign", "createIssue", "createEpic", "place"] : [])]) board.enable(books.get(`town.${id}`), roster);
+      ...(settings.manager ? ["assign", "createIssue", "createEpic", "place"] : [])]) {
+      const stock = books.get(`town.${id}`);
+      if (!replaced.has(stock.contributes.find(c => c.rule).rule.action.id)) board.enable(stock, roster);
+    }
+    for (const playbook of playbooks) if (playbook !== book) board.enable(playbook, roster);
   }
   assign();
   const at = Math.min(4, hours / 4);
@@ -103,7 +139,7 @@ function schedule(world, settings, ids, hours) {
   if (settings.intervention === "alternate") {
     for (let i = 1; i <= 6; i++) schedule.push({ at: i * at / 3, type: "reprioritize", apply: () => review(roster, i % 2 ? 20 : 1) });
   } else if (settings.intervention === "pause") {
-    schedule.push({ at, type: "pause", apply: () => board.disable("town.review") },
+    schedule.push({ at, type: "pause", apply: () => board.disable(book.id) },
       { at: 2 * at, type: "resume", apply: () => review(roster) });
   } else if (settings.intervention === "prioritize-review") {
     schedule.push({ at, type: "redirect", apply: () => review(roster, 90) });
@@ -191,7 +227,8 @@ export function simulate(input, options = {}) {
         try {
           if (options.faultAt !== undefined && inCohort(d, cohort) && exposed++ === options.faultAt)
             throw new RangeError("Synthetic inference failure");
-          candidate = predict(policy, d, authority, cohort);
+          candidate = options.npcSelectors ? predictNpc(options.npcSelectors, d, authority, options.townSelector, policy === "utility" ? null : policy) :
+            predict(policy, d, authority, cohort);
         } catch (error) {
           if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
           quarantined = true;
@@ -222,10 +259,11 @@ export function simulate(input, options = {}) {
   }
   const world = RepoTown.createWorld(data, game, { [STUDY]: decide }), board = world.playbooks;
   checkApprovals(world);
-  const scheduleRows = schedule(world, settings, meta.people, hours), changes = [];
+  const scheduleRows = schedule(world, settings, meta.people, hours, options.playbooks ?? []), changes = [];
   const claims = new Map();
   let claimed = 0;
   world.on("*", event => {
+    if (event.type === "pull:built") options.onPull?.(event);
     if (!event.type.startsWith("playbook:")) return;
     events.push(event);
     const key = seat(event.action, event.target);
@@ -258,8 +296,11 @@ export function simulate(input, options = {}) {
   }
   const snapshots = [];
   let base = warmup ? null : snapshot(0);
+  scheduleRows.sort((a, b) => a.at - b.at);
+  let next = 0;
   for (let tick = 0; tick < hours * 4; tick++) {
-    for (const change of scheduleRows) if (tick === Math.ceil(change.at * 4)) {
+    while (next < scheduleRows.length && tick === Math.ceil(scheduleRows[next].at * 4)) {
+      const change = scheduleRows[next++];
       change.apply();
       changes.push({ time: start + tick * 900, type: change.type });
     }
@@ -290,7 +331,7 @@ export function simulate(input, options = {}) {
     totals: { claimed, completed: events.filter(e => e.type === "playbook:completed").length,
       cancelled: events.filter(e => e.type === "playbook:cancelled").length },
     arrivals: settings.turnover ? observations.map(d => d.owner).filter(id => !meta.people.includes(id)) : [] };
-  return { run, windows, intervals, metrics, violations, state, schedule: changes, timings, quarantined };
+  return { run, windows, intervals, metrics, violations, state, schedule: changes, timings, quarantined, events };
 }
 
 export const replayLog = run => run.decisions.map(({ cut, selected, applied, intervention }) => ({ cut, selected, applied, intervention }));

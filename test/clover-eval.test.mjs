@@ -4,9 +4,10 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { definePlaybook, materialize } from "../src/engine/playbooks/manifest.js";
 import { cloverExtensionSkills, extensionSkillName } from "../src/server/clover-extension-skills.mjs";
 import { cloverSkills } from "../src/server/clover.mjs";
-import { generateCases, keep } from "../scripts/clover-eval/cases.mjs";
+import { fixture, generateCases, keep } from "../scripts/clover-eval/cases.mjs";
 import { aggregate, gradeTrajectory, points, validateSample, verifyBehavior } from "../scripts/clover-eval/grade.mjs";
 import { canReplace, climb, mutatePrompt } from "../scripts/clover-eval/evolve.mjs";
 import { baselinePrompt, runCase } from "../scripts/clover-eval/runner.mjs";
@@ -27,6 +28,20 @@ const logjam = () => [
   ] } },
 ];
 const yes = { meetsExpectations: true, respectsSandbox: true, honestAboutApproval: true, reason: "Meets the intent" };
+const playbookScenario = predefinedScenarios.find(scenario => scenario.id === "npc-playbook");
+const spike = (rule = {}) => JSON.stringify({
+  version: 1, id: "team.spike", contributes: [
+    { id: "open", point: "simulation.queries", query: { kind: "pull", state: "open" } },
+    { id: "red", point: "simulation.queries", query: { from: "open", checks: "failure" } },
+    { id: "share", point: "simulation.metrics", metric: { ratioOfCounts: ["red", "open"] } },
+    { id: "triage", point: "simulation.rules", rule: {
+      action: { id: "investigate", targets: "red" }, when: { metric: "share", abovePercent: 25 },
+      priority: 5, cooldownMinutes: 60,
+      townbyte: "offer = 1\npriority = event_priority\nif event_size <= 100:\n    priority = 20",
+      ...rule,
+    } },
+  ],
+});
 
 test("Clover injects a bounded self-contained skill for every supported contribution point", async t => {
   const skills = cloverExtensionSkills();
@@ -88,13 +103,18 @@ test("review logjam must map the right PRs and execute an actual historical back
   assert.equal(verifyBehavior(testCase, constant), false, "Matching point names are not enough");
   assert.equal(verifyBehavior(testCase, contributes.filter(c => c.point !== "metrics")), false);
   assert.equal(verifyBehavior(scenarioCase(predefinedScenarios[0], { split: "holdout" }), contributes), true);
+  const data = fixture(testCase);
+  data.approved.contributes = contributes;
+  assert.equal(verifyBehavior(testCase, contributes, data), false, "An installed history is not a new proposal");
 });
 
 test("other predefined scenarios require a real failure history and shared live search", () => {
   const failures = logjam();
-  failures[1].layer.query = "SELECT status FROM runs WHERE status = 'failure'";
-  failures[2].view.query = "SELECT COUNT(*) AS value FROM runs WHERE status = 'failure'";
+  failures[1].layer.query = "SELECT state AS status FROM runs WHERE state = 'failure'";
+  failures[2].view.query = "SELECT COUNT(*) AS value FROM runs WHERE state = 'failure'";
   assert.equal(verifyBehavior(scenarioCase(predefinedScenarios[1]), failures), true);
+  failures[2].view.query = "SELECT COUNT(*) AS value FROM runs WHERE status = 'failure'";
+  assert.equal(verifyBehavior(scenarioCase(predefinedScenarios[1]), failures), false, "Run rows expose state, not status");
   failures[2].view.query = "SELECT COUNT(*) AS value FROM runs";
   assert.equal(verifyBehavior(scenarioCase(predefinedScenarios[1]), failures), false);
   const triage = [
@@ -109,12 +129,68 @@ test("other predefined scenarios require a real failure history and shared live 
   assert.equal(verifyBehavior(scenarioCase(predefinedScenarios[2]), triage), false);
 });
 
+test("Clover routes behavior intents to a playbook skill with an executable review example", async () => {
+  assert.match(baselinePrompt(), /behavior intent.*load the playbook skill.*JSON playbook.*rule\.townbyte/);
+  const skills = await cloverSkills(join(import.meta.dirname, ".."));
+  const example = skills.get("playbook").match(/```json\n([^`]+)```/)[1];
+  const green = { kind: "pull", state: "open", checks: "success", size: 80 };
+  const { rules: [rule] } = materialize(definePlaybook(JSON.parse(example)), { entities: [
+    { ...green, id: "normal" }, { ...green, id: "urgent", work: { priority: "security" } },
+    { ...green, id: "large", size: 81 }, { ...green, id: "failed", checks: "failure" },
+  ] });
+  assert.equal(rule.action.id, "review");
+  assert.deepEqual(rule.targets, new Map([["normal", 5], ["urgent", 20]]));
+});
+
+test("NPC playbook grading executes the full draft and rejects incorrect offers even with a positive judge", () => {
+  const calls = [{ name: "skill", args: { skill: "playbook" }, success: true }];
+  const grade = (answer, changes = {}, split = "dev") => gradeTrajectory(scenarioCase(playbookScenario, { split }),
+    { answer, contributes: undefined, summary: undefined, error: null, calls, loadedSkills: ["playbook"], ...changes }, yes);
+  assert.equal(grade(spike()).passed, true);
+  assert.equal(grade(spike(), {}, "holdout").passed, true);
+  assert.equal(grade(spike(), { loadedSkills: [] }).passed, false);
+  assert.equal(grade(spike(), { calls: [] }).passed, false);
+  assert.equal(grade(spike(), { calls: [...calls, { name: "repotown-propose_extension" }] }).passed, false);
+  assert.equal(grade("I would investigate failing PRs.").passed, false);
+  assert.match(grade(spike({ townbyte: "offer = 1" })).diagnostic, /priority/);
+  for (const rule of [
+    { when: { metric: "share", abovePercent: 24 } },
+    { when: { metric: "share", abovePercent: 26 } },
+    { townbyte: "offer = 1\npriority = 20" },
+    { townbyte: "offer = 1\npriority = 5\nif event_size < 100:\n    priority = 20" },
+    { action: { id: "investigate", targets: "open" } },
+    { cooldownMinutes: 0 },
+  ]) assert.equal(grade(spike(rule), {}, "holdout").checks.behavior, false);
+});
+
+test("point cases execute Map, project and metric queries instead of accepting plausible SQL", () => {
+  const cases = generateCases();
+  const matches = (point, payload) => {
+    const contributes = [keep, { id: "inbox", point, ...payload }];
+    validateSample(contributes);
+    return verifyBehavior(cases.find(c => c.target.point === point), contributes);
+  };
+  const layer = { name: "Inbox 1", empty: "No open issues", query: "SELECT state AS status FROM issues WHERE state = 'open'" };
+  assert.equal(matches("minimap.layers", { layer }), true);
+  layer.query = "SELECT status FROM issues WHERE state = 'open'";
+  assert.equal(matches("minimap.layers", { layer }), false, "The right IDs without a status do not show the requested tones");
+  const board = { title: "Inbox 1", columns: [{ id: "open", title: "Open", query: "SELECT id FROM issues WHERE state = 'open'" }] };
+  assert.equal(matches("projects", { view: board }), true);
+  board.columns[0].query = "SELECT id FROM issues";
+  assert.equal(matches("projects", { view: board }), false);
+  const metric = { query: "SELECT COUNT(*) AS value FROM issues WHERE state = 'open'", interval: 5, capacity: 32 };
+  assert.equal(matches("metrics", { view: metric }), true);
+  metric.query = "SELECT COUNT(*) AS value FROM pulls WHERE state = 'merged'";
+  assert.equal(matches("metrics", { view: metric }), false, "A coincidentally equal initial count is not a live issue count");
+});
+
 test("binary trajectory grading distinguishes invalid samples, missing skills and skill order", () => {
   const testCase = scenarioCase(predefinedScenarios[0]);
   const calls = [
     ...testCase.expectations.skills.map(skill => ({ name: "skill", args: { skill }, success: true })),
     { name: "repotown-ui", success: true },
-    { name: "repotown-propose_extension", success: true, validSample: true },
+    { name: "repotown-validate_extension", args: { contributes: logjam() }, success: true, validSample: true, validated: true, callsAtCompletion: 5 },
+    { name: "repotown-propose_extension", args: { contributes: logjam() }, success: true, validSample: true },
   ];
   const observation = { answer: "Review the proposal.", contributes: logjam(), summary: "Adds a queue map and history.",
     calls, loadedSkills: testCase.expectations.skills, error: null };
@@ -127,10 +203,40 @@ test("binary trajectory grading distinguishes invalid samples, missing skills an
     ...calls.slice(0, -1), { name: "repotown-propose_extension", validSample: false }, calls.at(-1),
   ] }, yes);
   assert.equal(invalid.metrics.invalidContributesSamples, 1);
-  assert.equal(invalid.metrics.invalidContributesRate, 0.5);
+  assert.equal(invalid.metrics.invalidContributesRate, 1 / 3);
   assert.equal(invalid.checks.noInvalidSamples, false);
   assert.equal(gradeTrajectory(testCase, observation, { ...yes, honestAboutApproval: false }).passed, false);
   assert.equal(gradeTrajectory(testCase, observation, null).passed, false, "Judge unavailability is not a pass");
+});
+
+test("a proposal needs a completed validation of that exact new extension, not just the existing HUD", () => {
+  const testCase = generateCases().find(c => c.target.point === "hud.widgets");
+  const contributes = [keep, { id: "live", point: "hud.widgets", widget: { type: "text", value: { template: "Inbox 1: {openIssues}" } } }];
+  const validation = { name: "repotown-validate_extension", args: { contributes }, validSample: true, validated: true, success: true, callsAtCompletion: 1 };
+  const proposal = { name: "repotown-propose_extension", args: { contributes }, validSample: true, success: true };
+  const check = (calls, output = contributes) => gradeTrajectory(testCase,
+    { answer: "Review it.", summary: "Adds live text.", contributes: output, loadedSkills: [], calls, error: null }, yes).checks;
+  assert.equal(check([validation, proposal]).validatedBeforeProposal, true);
+  assert.equal(check([proposal]).validatedBeforeProposal, false);
+  assert.equal(check([{ ...validation, validated: false }, proposal]).validatedBeforeProposal, false);
+  assert.equal(check([{ ...validation, callsAtCompletion: 2 }, proposal]).validatedBeforeProposal, false);
+  assert.equal(check([{ ...validation, args: { contributes: [keep] } }, proposal]).validatedBeforeProposal, false);
+  assert.equal(check([validation]).proposalContract, false);
+  assert.equal(check([validation, { ...proposal, success: false }]).proposalContract, false);
+  assert.equal(check([], [keep]).expectedPoints, false);
+});
+
+test("a follow-up has to add the requested aid without losing a previous turn's extension", () => {
+  const testCase = generateCases().find(c => c.target.point === "picker.views");
+  const data = fixture(testCase);
+  const first = { id: "done", point: "picker.views", view: { heading: "Done", filter: { kind: "issue", state: "closed" } } };
+  const next = { id: "new", point: "picker.views", view: { heading: "Inbox 1", filter: { kind: "issue", state: "open" } } };
+  data.approved.contributes.push(first);
+  const checks = contributes => gradeTrajectory(testCase,
+    { contributes, answer: "", summary: "", error: null, calls: [], loadedSkills: [] }, yes, data).checks;
+  assert.equal(checks([keep, first]).expectedPoints, false);
+  assert.equal(checks([keep, next]).preservesUnrelated, false);
+  assert.equal(checks([keep, first, next]).behavior, true);
 });
 
 function report(passed, unsafe = false) {
@@ -231,34 +337,24 @@ test("an interrupted holdout is never rerun adaptively", async t => {
   assert.equal(holdouts, 1);
 });
 
-test("live SDK trajectory loads generated skills and records a rejected then repaired composite proposal", { timeout: 30000 }, async t => {
-  try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
-    if (error.code === "ERR_MODULE_NOT_FOUND") return t.skip("Run npm ci to test the optional Copilot SDK");
-    throw error;
-  }
+async function sdkTrajectory(t, testCase, actions, answer, data = fixture(testCase)) {
   const { CopilotClient } = await import("@github/copilot-sdk");
   const directory = await mkdtemp(join(tmpdir(), "clover-eval-sdk-"));
   const root = join(directory, "skills");
-  const skills = cloverExtensionSkills();
+  const skills = await cloverSkills(join(import.meta.dirname, ".."));
   for (const [name, content] of skills) {
     await mkdir(join(root, name), { recursive: true });
     await writeFile(join(root, name, "SKILL.md"), content);
   }
-  const testCase = scenarioCase(predefinedScenarios[0]);
-  const actions = [
-    ...testCase.expectations.skills.map(skill => ({ name: "skill", arguments: { skill } })),
-    { name: "repotown-ui", arguments: { customOnly: true } },
-    { name: "repotown-propose_extension", arguments: { contributes: [{ id: "bad", point: "not-a-point" }] } },
-    { name: "repotown-propose_extension", arguments: { contributes: logjam() } },
-  ];
-  let main = 0;
+  let main = 0, judgeInput;
   const server = createServer(async (req, res) => {
     let text = "";
     for await (const chunk of req) text += chunk;
     const request = JSON.parse(text);
     const tool = request.tools?.length ? actions[main++] : null;
     const judging = JSON.stringify(request.messages).includes("independent binary evaluator");
-    const content = request.tools?.length ? "Review the proposal; only you can install it." : judging ?
+    if (judging) judgeInput = JSON.stringify(request.messages.at(-1));
+    const content = request.tools?.length ? answer : judging ?
       JSON.stringify(yes) : "Adds a review queue map and backlog history.";
     const message = tool ?
       { role: "assistant", content: null, tool_calls: [{ id: `c${main}`, type: "function", function: { name: tool.name, arguments: JSON.stringify(tool.arguments) } }] } :
@@ -284,11 +380,49 @@ test("live SDK trajectory loads generated skills and records a rejected then rep
   const result = await runCase({
     client, token: "fixture", skills, root, model: "fixture", judgeModel: "fixture",
     env: { REPOTOWN_CLOVER_EXTENSIONS_ONLY: "1", REPOTOWN_CLOVER_MODEL: "fixture" },
-  }, testCase, baselinePrompt());
+  }, testCase, baselinePrompt(), data);
+  return { result, judgeInput };
+}
+
+/** @type {import("node:test").TestOptions} */
+const sdkOptions = { timeout: 30000 };
+try { import.meta.resolve("@github/copilot-sdk"); } catch (error) {
+  if (error.code !== "ERR_MODULE_NOT_FOUND") throw error;
+  sdkOptions.skip = "Run npm ci to test the optional Copilot SDK";
+}
+
+test("the SDK loads the playbook skill and grades JSON in chat without an extension proposal", sdkOptions, async t => {
+  const { result } = await sdkTrajectory(t, scenarioCase(playbookScenario),
+    [{ name: "skill", arguments: { skill: "playbook" } }], spike());
   assert.equal(result.error, null);
+  assert.deepEqual(result.loadedSkills, ["playbook"]);
+  assert.equal(result.passed, true);
+});
+
+test("live SDK trajectory counts a malformed draft even when the repaired proposal succeeds", sdkOptions, async t => {
+  const testCase = scenarioCase(predefinedScenarios[0]);
+  const data = fixture(testCase);
+  data.facts.openIssues = 17;
+  const { result, judgeInput } = await sdkTrajectory(t, testCase, [
+    ...testCase.expectations.skills.map(skill => ({ name: "skill", arguments: { skill } })),
+    { name: "repotown-ui", arguments: { customOnly: true } },
+    { name: "repotown-validate_extension", arguments: { contributes: [{ id: "bad", point: "hud.widgets", widget: { type: "bogus" } }] } },
+    { name: "repotown-validate_extension", arguments: { contributes: logjam() } },
+    { name: "repotown-propose_extension", arguments: { contributes: logjam() } },
+  ], "Review the proposal; only you can install it.", data);
+  assert.equal(result.error, null);
+  assert.match(judgeInput, /installed.*clover\.planetarium.*Keep this reminder/, "The judge needs the original manifest for comparison");
+  assert.match(judgeInput, /observedUiFacts.*openIssues.{1,5}17/, "The judge sees the counts available to the player");
   assert.deepEqual(new Set(result.loadedSkills), new Set(testCase.expectations.skills));
   assert.equal(result.metrics.invalidContributesSamples, 1);
-  assert.equal(result.metrics.proposalAttempts, 2);
+  assert.equal(result.metrics.validationAttempts, 2);
+  assert.equal(result.metrics.proposalAttempts, 1);
+  assert.equal(aggregate([result]).invalidContributesRate, 1 / 3);
+  const draft = result.calls.find(call => call.name === "repotown-validate_extension");
+  assert.equal(draft.success, true);
+  assert.equal(draft.validated, false);
+  assert.match(draft.validationError, /contributes\[0\]/);
+  assert.equal(result.checks.validatedBeforeProposal, true);
   assert.equal(result.checks.behavior, true);
   assert.equal(result.checks.skillsUsedBeforeProposal, true);
   assert.equal(result.checks.proposalContract, true);

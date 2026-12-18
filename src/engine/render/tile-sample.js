@@ -18,7 +18,10 @@ function surface(doc) {
   const canvas = doc.createElement("canvas");
   canvas.width = canvas.height = 512;
   const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
-  if (!gl || gl.isContextLost()) throw new Error("Tile preview requires WebGL");
+  if (!gl || gl.isContextLost()) {
+    console.warn("RepoTown tile preview: WebGL is unavailable; geometry and measurements are still available.");
+    return null;
+  }
   const prog = meshProgram(gl);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -94,7 +97,9 @@ export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis, tra
 }
 
 function render(doc, T, buffers, mvp) {
-  const { gl, canvas, prog } = surface(doc);
+  const surfaceResult = surface(doc);
+  if (!surfaceResult) return null;
+  const { gl, canvas, prog } = surfaceResult;
   gl.depthMask(true); gl.disable(gl.BLEND);
   gl.clearColor(...T.bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   prog.use(mvp, 0, 0, false, mix(T.run, [1, 1, 1], 0.35));

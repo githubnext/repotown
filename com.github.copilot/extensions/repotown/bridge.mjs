@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { diagnosticTools } from "../../../src/engine/debug.js";
 import { validateExtensionResult, validateExtensionTool } from "../../../src/server/clover-proposal.mjs";
 import { directLoopback, localAccessError } from "../../../src/server/local-access.mjs";
 import { readBody } from "../../../src/server/real.mjs";
 
 const canvasPath = "/_repotown/canvas";
+const plainPage = readFileSync(new URL("./test.html", import.meta.url));
+const framedPage = readFileSync(new URL("./iframe.html", import.meta.url));
 const mcpPath = "/_repotown/mcp";
 const loadEvents = new Set(["bootstrap", "script-started", "mount-started", "viewer-mounted", "first-frame", "page-loaded", "pagehide",
     "visible", "hidden", "startup-error", "script-load-error", "script-error", "unhandled-rejection", "bridge-error",
@@ -115,17 +118,7 @@ export function createCanvasBridge({ log = () => {} } = {}) {
         if (req.method === "GET" && req.url?.split("?")[0] === "/_repotown/test.html") {
             const framed = new URLSearchParams(req.url.split("?")[1]).has("diagnose");
             res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-            res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RepoTown HTML test</title></head>
-<body><h1>Hello from RepoTown</h1>${framed ? `<script>
-addEventListener("load", () => {
-    const game = document.createElement("iframe");
-    game.title = "RepoTown";
-    game.allowFullscreen = true;
-    game.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0";
-    game.src = "/" + location.search + location.hash;
-    document.body.replaceChildren(game);
-}, { once: true });
-</script>` : "<p>This is a plain HTML page. No game or scripts are running.</p>"}</body></html>`);
+            res.end(framed ? framedPage : plainPage);
             return true;
         }
         if (req.url === mcpPath) {

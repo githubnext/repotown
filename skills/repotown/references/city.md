@@ -74,7 +74,8 @@ Under **Preferences → Town lighting**, select the **Solar cycles** tile (the
 default) to follow each game day (40 seconds of live play). As evening falls, streets take
 on a cooler tint and the water darkens. Streetlamps, Town Hall windows,
 airport terminals, runway edges and boat lights gradually light up.
-The **Day** and **Night** tiles hold the lighting steady.
+The **Day** and **Night** slots hold the lighting steady. A corner dot marks
+the selected slot.
 The lower-left HUD shows **Day** with a sun or **Night** with a moon.
 It follows the selected lighting, switching at 06:00 and 18:00 town time
 in Solar cycles.
@@ -115,6 +116,8 @@ Select an island or use **Q** and **E** to switch repositories. The map loads
 up to nine consecutive repositories and runs those within the [render budget](#repository-islands).
 Use **Random town → Visit repository** or append `&repo=10` to start the
 map at a particular repository. Each repository saves its own progress.
+The recipe seed determines each `owner/repo`, which in turn seeds its
+residents and backlog independently of the starting map position.
 
 Open **RepoTown → Random town → Previous towns** to resume local progress
 saved in IndexedDB. The address contains only the starting recipe, not local
@@ -204,6 +207,28 @@ before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Weather
+
+Simulated towns have seeded weather. Every 12 town hours (10 seconds of
+world time) the sky turns `clear`, `rain` (25%) or `storm` (10%). The same
+seed always replays the same sky. Rain falls across the town and clouds dim
+it and light the streetlamps a little. A storm adds brief lightning. With reduced
+motion, rain stands still and lightning stays off. The day/night chip adds
+a cloud for rain or a lightning bolt for a storm. Weather is decoration: it
+never changes repository state or resident behavior. With
+[simulated production](#deployment-airports), the town shows the airport's
+weather, which also [stresses the live service](#bad-weather-and-deployments). Live and replayed
+repositories have no simulated weather.
+
+The local operator can type `/weather rain` in [Clover](#clover-console),
+then `/weather auto` to return control to the simulation. Embeds can read
+`world.weather` (`null` when off), call `viewer.setWeather("storm")` and
+pass `null` to restore automatic weather. Unlike `world.setWeather`, the
+viewer method also repaints a town whose clock is paused. Room replicas read `client.weather`.
+Set `game.weather` to `false` to turn weather off or to
+`{ hours, rainChance, stormChance }` to change how often it changes and how
+likely rain and storms are.
+
 ### Zen mode
 
 Open `?zen` (or `?zen=<seed>` for another seeded random town) to watch a town
@@ -242,6 +267,41 @@ and tracking flow in frame widths per second against the 1/7 limit, subject
 drift on screen, jerk, yaw rate, shot count, average and shortest shot length,
 the safe-area fraction and the mean distance from the frame centre. The debug
 `summary()` includes the current `zen` shot.
+
+### Import a GitHub backlog for simulation
+
+In a source checkout with authenticated `gh`, import open issues and pull
+requests into a local repository data file:
+
+```sh
+node scripts/import-town.mjs cli/cli --limit 40 -o cli-town.json
+```
+
+`--limit` applies separately to issues and PRs (default 50, maximum 200 each).
+Unlike the town recipe scan, this keeps individual titles, issue labels and
+local PR links. The importer saves inferred domain and priority in `work`.
+Explicit labels, changed PR paths and titles supply local evidence; ambiguous
+fields stay unset and existing engine defaults apply. It doesn't copy file
+contents, and the saved town has `host: false`.
+
+Optional `--decisions` uses a signed-in Copilot account, not an OpenAI key.
+It prefers the default compatible model in the SDK's decision catalog and
+splits requests to fit the model's limits, with at most 400 questions per call.
+If the runtime omits that catalog or returns `notEnabled`, the importer
+announces a fallback on stderr and uses **GPT-6 Luna at Copilot chat rates**.
+Each chat batch uses a fresh, tool-free session and a strict answer schema.
+An explicitly empty catalog, incompatible model, sign-in failure, rate limit
+or malformed answer does not trigger a chat retry.
+Only public repositories are eligible, and requests contain bounded
+titles and labels for unresolved fields, not bodies, file paths or file
+contents. Unknown, tied or refused answers leave fields unset. If the call
+fails, the import exits without writing a partial file; omit `--decisions` to
+import using local evidence alone.
+
+Use the JSON as the scenario's `data` in `?config=` or pass it to
+`RepoTown.createWorld(data, game)`. Assign the NPC playbooks and skills for
+the scenario explicitly. Reloading the snapshot reuses the saved metadata;
+the simulation does not call Decisions for import classifications.
 
 ### Scan a town recipe
 
@@ -540,7 +600,9 @@ and agent session proposals while authoring extensions.
 
 Clover can propose declarative RepoTown UI extensions for player approval,
 but cannot create or edit files or build or publish external websites.
-Clover in the Copilot app canvas also proposes them. It has no tools, so the
+With the local SDK, the [playbook skill](playbooks.md#author-a-portable-playbook)
+can also draft unassigned NPC behavior as JSON in chat.
+Clover in the Copilot app canvas only proposes UI extensions. It has no tools, so the
 canvas reads the approved Planetarium from the tab, validates the reply's
 `repotown-extension` JSON block (asking Clover to correct errors up to twice)
 and asks a separate, history-free sampling call for the review summary.
@@ -727,10 +789,12 @@ grant additional tools or permissions.
 
 ### Levels
 
-A bare load opens the title screen (`public/landing.js`). It is a classic
-script with no imports, so it paints before the engine modules load and
-shows their progress. **Tutorial** resumes at the first unfinished unlocked
-level. **Creative** opens Creative mode, **All levels** opens the in-game
+A bare load opens the title screen (`public/landing.js`). It loads
+`preview.json` independently of the engine, creates the preview metadata
+and any sign-out form with DOM operations, and starts the room presenter
+only when configured. Static sites ship empty preview settings. The title
+screen shows the engine's loading progress. **Tutorial** resumes at the
+first unfinished unlocked level. **Creative** opens Creative mode, **All levels** opens the in-game
 menu and **Random town** generates a new town. Deep links, embeds and live rooms
 show only the loading bar, which closes once the town is ready. The Copilot
 app canvas skips the title screen and loading bar entirely.
@@ -738,7 +802,10 @@ app canvas skips the title screen and loading bar entirely.
 Choose an unlocked level or **Creative mode** (`?creative`, also `?town`)
 for the full simulation with no goals. **RepoTown** opens the in-game menu
 with levels and theme icons. Use the toolbar gear for sound settings.
-In the bundled Creative town, choose **Project** to open the
+The bundled Creative town starts with two contributors who publish drafts
+and mark them ready for Mona to review. Change their [playbooks](playbooks.md#choose-open-or-draft-prs)
+to open PRs directly or leave drafts for a manual handoff.
+Choose **Project** to open the
 [issue board](contributes.md#project-boards). Drag a row from **Needs triage**
 to a default label such as **Bug**, or use its **⋯** menu. Open the issue
 to see its labels. Closing it moves the row to **Closed**.
@@ -909,8 +976,10 @@ base GitHub vocabulary with this checkout's `DICTATION.md`, embedded by
 
 ## Hosted GitHub App sign-in
 
-Hosted mode protects the simulation and its assets with a GitHub App OAuth
-web flow. Local `node src/runtime/serve.mjs` remains account-free and loopback-only.
+Hosted mode protects the simulation and its assets with GitHub App OAuth.
+Use the web flow (default) when browser redirects are available, or explicitly
+select [device codes](#device-code-sign-in). Neither falls back to the other.
+Local `node src/runtime/serve.mjs` remains account-free and loopback-only.
 Hosted mode cannot be combined with shared multiplayer, rooms, presenter
 tasks, `--city-read` or `--city-write`: it never lends the server's `gh`
 account to remote users.
@@ -918,14 +987,14 @@ The existing public-repository picker still makes anonymous read-only
 requests from the browser; signing in does not grant private repository access.
 
 1. Register a **GitHub App**, not an OAuth App, on the GitHub deployment
-   you will use. Set its homepage to your public origin and its user
+   you will use. Set its homepage to your public origin. For the web flow, set its user
    authorization **Callback URL** to
    `https://town.example/.repotown/auth/callback`. Use the app's **client ID**
    (not app ID) and generate a client secret. Identity-only sign-in needs
    no additional repository or account permissions, private key, installation,
    device flow or webhook. Turn off active webhooks if the app is only used
    for this server. Keep expiring user tokens enabled.
-2. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` through the deployment's
+2. Set `GITHUB_CLIENT_ID` and (web only) `GITHUB_CLIENT_SECRET` through the deployment's
    secret manager. Set `REPOTOWN_ALLOWED_USER_IDS` to a comma-separated
    allowlist of numeric user IDs on that GitHub deployment, for example
    `42,12345`. Resolve and independently verify each ID against GitHub's
@@ -954,12 +1023,12 @@ proxy shares its peer budget across its users. 429 responses include
 For GitHub Enterprise Server set `GH_HOST` or `GITHUB_SERVER_URL` before
 starting the server and register the app there. Dedicated `*.ghe.com`
 deployments use their corresponding `api.*.ghe.com` API. GitHub OAuth/API
-traffic must use HTTPS, with PKCE support on the selected deployment.
-There is no insecure or non-PKCE fallback.
+traffic must use HTTPS. The web flow requires PKCE support on the selected
+deployment; the device flow requires GitHub device authorization support.
 
 Users see **Sign in with GitHub**, authorize the app, and return to the
 simulation with an account indicator and **Sign out**. State and PKCE protect
-the authorization code exchange. GitHub access/refresh tokens never reach
+the web authorization code exchange. GitHub access/refresh tokens never reach
 the browser and are discarded after the verified identity lookup. Sessions
 use opaque, host-only HttpOnly/SameSite cookies, also Secure in HTTPS mode;
 they expire after 30 minutes idle or eight hours absolute. Sign-out requires
@@ -971,6 +1040,76 @@ For local development only, use
 exact callback origin in a separate development GitHub App. HTTP is rejected
 for non-loopback origins or non-loopback listener addresses. Never use
 production credentials for HTTP development.
+
+### Device code sign-in
+
+Enable **Device Flow** on a dedicated, identity-only GitHub App. Set
+`GITHUB_CLIENT_ID` and `REPOTOWN_ALLOWED_USER_IDS` as above. Do not provision
+a client secret for this flow. The HTTPS proxy and isolation rules still apply.
+
+```sh
+node src/runtime/serve.mjs --hosted --hosted-auth device \
+  --hosted-url https://town.example --hosted-host 127.0.0.1 --port 4329
+```
+
+Click **Sign in with GitHub** and leave that tab open. Use **Copy code** or
+copy the code manually, then paste it on the configured GitHub host's
+`/login/device` page. Check the host, app and account before approving.
+**Never share a code or approve one sent
+by someone else.** Device codes can be relayed by a phisher; approval signs
+in the browser that requested the code, not necessarily the one approving it.
+Prefer the web flow if policy prohibits this risk.
+
+The original tab checks for approval automatically. **Cancel** discards the
+server's pending grant, not a GitHub authorization. Codes expire after at
+most 15 minutes; restart sign-in after closing the tab, expiry or denial.
+Poll and cancel share a separate limit of 300/minute per direct peer and
+1,200/minute globally. Preserve `Origin`, cookies and `X-RepoTown-Tab` at
+the proxy but exclude them and the response bodies from access logs.
+
+### Hosted OpenTelemetry
+
+Export is off by default. The release includes a self-contained OTLP/gRPC
+exporter using Node's HTTP/2, TLS and binary buffers. It needs no npm
+packages, agent, sidecar or generated code. With no endpoint configured,
+the server makes no telemetry connections; JSON audit logging still works.
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example:4317` on the
+hosted process to enable OTLP/gRPC traces and metrics. Use a dedicated
+collector origin, no path or URL credentials. `OTEL_EXPORTER_OTLP_PROTOCOL`
+must be `grpc` if set. For private PKI, set `OTEL_EXPORTER_OTLP_CERTIFICATE`
+to the CA bundle path. For mTLS also mount `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`
+and `OTEL_EXPORTER_OTLP_CLIENT_KEY` as paired, restricted PEM file paths.
+Only IP loopback permits plaintext for development. Custom OTLP headers
+aren't supported; use mTLS for collector authentication. Don't enable
+automatic HTTP instrumentation. Restrict egress to the approved collector
+and GitHub endpoints.
+
+Filter on `service.name=repotown-hosted` (override with `OTEL_SERVICE_NAME`).
+Each server run has a random `service.instance.id` shared by traces and metrics.
+`OTEL_SDK_DISABLED=true` suppresses export even with an endpoint configured.
+The server exports metrics every five seconds once it starts listening,
+**including when idle**.
+
+| Monitor | Signal |
+| --- | --- |
+| Liveness and restarts | Alert on missing `process.uptime` samples (seconds); check the collector before concluding the server is down. A new instance ID distinguishes restarts. |
+| Resource pressure | Track resident memory with `process.memory.usage` (bytes). Sum the rates of `process.cpu.time` (seconds) across `cpu.mode` values `user` and `system` for CPU cores used. |
+| Saturation | Compare `nodejs.eventloop.utilization` (0–1 over the last interval) with `http.server.active_requests` by method. Sustained high utilization with rising concurrency can indicate overload. |
+| Traffic, latency and errors | Use the `http.server.request.duration` histogram (seconds) for request rate, percentiles and 5xx fraction by route, method, flow and status. `error.type` identifies 5xx codes and `connection_aborted`; 4xx responses are not server errors. |
+| Sign-in | Track `repotown.auth.events` by event and flow. Alert on rising denials, throttling and upstream errors. |
+
+Alert on `telemetry.export_failed` and `telemetry.spans_dropped`. Correlate spans to protected
+audit lines by `traceId`. The audit-only `attemptId` connects device starts
+to subsequent bound requests without identifying the browser or revealing
+the grant. No raw URLs, headers, user IDs or logins are
+exported as span or metric attributes. The scheme comes from `--hosted-url`,
+not forwarded headers. Sums and histograms are cumulative. Each batch
+includes up to 1,024 buffered spans and has a three-second deadline.
+Export is best effort, without retries: collector
+outages can lose telemetry but do not grant or deny access.
+Allow graceful shutdown on SIGTERM. Retain audit records separately in an
+access-controlled, tamper-resistant sink under your retention policy.
 
 ### Operations and security boundary
 
@@ -1291,10 +1430,48 @@ The tower lights and floating icon show deployment status. At this airport,
 successful requests set the pace of flights. Zero throughput or an outage
 grounds the plane; a cross on the runway means service is unavailable.
 Other airports keep their regular flights.
-Rain shows weather, waiting planes show retry backlog and a pause mark on a gate
+Town-wide [rain](#weather) shows the airport's weather, waiting planes show retry backlog and a pause mark on a gate
 means ordinary deployments are frozen. Zoom in for the on-call developer’s
 avatar above the tower. With reduced motion, planes stay parked and
 rain stands still.
+
+##### Bad weather and deployments
+
+Weather is the simulation's stand-in for outside pressure on the live
+service, such as traffic surges, slow dependencies or provider trouble.
+It is not a GitHub state. Rain and storms act only on the simulated
+production service, never on the deployment itself. With default
+parameters:
+
+| Sky | Service stress | Outage risk | Recovery |
+| --- | --- | --- | --- |
+| `clear` | 0% | normal | normal |
+| `rain` | 40% | ×1.5 to ×2.5 | up to 1.4× slower |
+| `storm` | 100% | ×2.7 to ×12 | up to 2× slower |
+
+- **Fragile releases suffer most.** Risk is relative to the same release
+  in clear weather. The low end of each risk range is a
+  release with no technical debt and perfect quality. The high end is
+  a release with maximum debt and zero quality. A release shipped in bad
+  weather adds its own change risk on top, so a storm makes an outage
+  after a risky release far more likely.
+- **Deployments still run normally.** Weather never fails or cancels a
+  workflow run, changes a deployment's status or blocks a merge. It also
+  never freezes releases on its own. Ordinary deployments are held only
+  when the resulting incident pages critically (`criticalFreeze`) or, with
+  `budgetFreeze`,
+  exhausts the error budget. Emergency rollbacks and fixes can still ship.
+- **Storms complicate diagnosis.** A fault that starts in a storm is
+  attributed to external stress unless a risky release from the last six
+  hours explains it. Rain is never blamed. The on-call responder notes the
+  storm as the first suspect but still rolls back a matching recent release
+  if symptoms persist. Rolling back or fixing does not change the weather.
+
+The airport's details show the weather and stress, for example
+**Storm · 100% service stress**. Towns without simulated production
+draw [weather](#weather) only as decoration. The exact hazard and recovery
+formulas are in the source repository's
+[production model](https://github.com/githubnext/repotown/blob/main/spec/production-model.md#stochastic-kernel).
 
 Use **Buildings** → **Deployments** → **Alt+Enter** for the same information
 without relying on animation or colour. Check the incident stage, error budget
@@ -1302,6 +1479,12 @@ spent, freeze reason, pending deployments and remaining on-call hours.
 Inspect a developer to see their current activity, interrupted work, fatigue,
 remaining rest, night pages and efficiency. These readings are simulated,
 not reports from the linked website.
+
+The deployed version's `quality` is the mean score of merged PRs divided
+by 100. Each PR contributes its [modeled reliability](playbooks.md#manage-technical-debt)
+when available, otherwise its floor `health`. Skip missing scores and use
+0.9 if none exist. Functional escapes can raise incident risk without
+changing visible floor health or guaranteeing an outage.
 
 Both the public picker and live mode show the newest deployment per
 environment from the last 30 deployments, up to three environments with
@@ -1382,11 +1565,15 @@ PRs count toward `summarize().blocked`. A feature's state is
 `planned` (no floors), `building`, `blocked` or `shipped` (every floor merged
 or closed), and its health is the mean health of its merged floors.
 
-PRs managed by [playbooks](#npc-playbooks) additionally need
-the required number of independent human approvals on the current head
-and no outstanding review findings or reconciliation. Conflicts from overlapping
-code regions are distinct from `stack.conflict`. The playbook's internal
-defect model does not replace the floor's visible `health`.
+PRs managed by [playbooks](#npc-playbooks) additionally need the required
+independent human approvals on the current head, no blocking review or
+required CI findings and no outstanding reconciliation. Nonblocking findings
+and undetected defects can survive approval. Conflicts from overlapping
+code regions are distinct from `stack.conflict`. A managed PR's
+[actual and observed quality](playbooks.md#follow-quality-through-a-revision)
+are separate from the floor's visible `health`. Set `work.initialQuality`
+and `work.coupling` (integers, 0 to 100) to vary initial defect risk and
+repair complexity independently at the same `size`.
 
 `health` (0 to 100) is a floor's quality. Healthy floors have clean walls and
 lit windows; below 75 the walls tint toward the failure colour and below 50
@@ -1717,7 +1904,8 @@ comment. The blocks match [gh-aw](https://github.github.com/gh-aw/):
 
 | Field | Values |
 | --- | --- |
-| `on` (one trigger) | `issues`, `pull_request`, `issue_comment`, `schedule`, `workflow_dispatch`, `push`, `pull_request_review`, `workflow_run`, `slash_command`, `discussion`, `discussion_comment`, `release` |
+| `on` (one trigger) | `issues`, `pull_request`, `ready_for_review`, `issue_comment`, `schedule`, `workflow_dispatch`, `push`, `pull_request_review`, `workflow_run`, `slash_command`, `discussion`, `discussion_comment`, `release` |
+| `schedule` (when `on` is `schedule`) | `1h`, `12h`, `1d` (default), `1w`; exported as `hourly`, `every 12 hours`, `daily`, or `weekly` |
 | `tools` | `github`, `edit`, `bash`, `web-fetch`, `web-search`, `cache-memory`, `comment-memory`, `repo-memory`, `playwright`, `agentic-workflows` |
 | `outputs` (safe outputs) | `create-issue`, `add-comment`, `create-pull-request`, `add-labels`, `close-issue`, `update-issue`, `remove-labels`, `assign-to-agent`, `add-reviewer`, `create-pull-request-review-comment`, `push-to-pull-request-branch`, `close-pull-request`, `create-discussion`, `create-code-scanning-alert`, `upload-asset`, `missing-tool`, `noop`, `enqueue` ([City only](#work-queues)) |
 | `prompt` | The markdown body, up to 2,000 characters |
@@ -1742,8 +1930,8 @@ machine to the loading docks. A status mast between the tiles carries the
 state light and the status Octicon. R&D labs stay 1x1.
 
 A **factory** has a steel and glass lab with tools on a rooftop rack, and a
-cargo X-ray gantry with a control booth. City draws a **farm**, a daily
-improver, when `on: "schedule"` (daily) has `create-issue` or
+cargo X-ray gantry with a control booth. City draws a **farm**, a scheduled
+improver, when `on: "schedule"` has `create-issue` or
 `create-pull-request` among its safe outputs. A farm has a gabled glasshouse
 with crop beds and a barn-red produce X-ray tunnel. Editing the trigger or
 outputs changes the building automatically without changing how the agent
@@ -1838,11 +2026,12 @@ back into `memoryBranch` but stays as written in the crafting table.
 
 The world simulates the workflows; the semantics are kept simple for now:
 
-- A new issue fires `issues`, a new pull request fires `pull_request`, a merged
+- A new issue fires `issues`, a new pull request (including a draft) fires
+  `pull_request`, a draft becoming open fires `ready_for_review`, a merged
   pull request fires `push`, a comment from another workflow fires
   `issue_comment` (at most three hops), a reviewed pull request fires
   `pull_request_review`, a finished CI run fires `workflow_run`, and
-  `schedule` fires about every 20 seconds of world time. `slash_command`,
+  `schedule` fires at its configured interval in game time. `slash_command`,
   `discussion`, `discussion_comment` and `release` only run when dispatched.
 - A run takes a few seconds, longer with more tools. It then ships its safe
   outputs: on arrival it opens issues or pull requests, enqueues work,
@@ -1876,7 +2065,7 @@ The world adds:
   `label` for custom flows. They count once per distinct link. Run groups
   also carry `source` and `target` run numbers. Their `count` is the number
   of distinct run pairs for each factory pair and trigger (`issues`,
-  `pull_request`, `issue_comment` or `enqueue`). Live clients report
+  `pull_request`, `ready_for_review`, `issue_comment` or `enqueue`). Live clients report
   `dispatch_workflow` and `workflow_call` instead. `limited: true` marks a
   truncated graph.
 - `economy()`: the [AI Credits economy](#ai-credits-economy) snapshot, or
@@ -1933,8 +2122,8 @@ Every operation costs AI Credits (AIC; 1 AIC = $0.01), the unit gh-aw meters
 agentic workflow runs in. The goal is to earn the most Value without running
 out of budget.
 
-- **Calendar.** A game day lasts 20 seconds of world time (one `schedule`
-  tick) and a month lasts 30 days. The city has one monthly budget (default
+- **Calendar.** A game day lasts 20 seconds of world time and a month lasts
+  30 days. The city has one monthly budget (default
   2,000 AIC) that refills when a month starts.
 - **Run cost.** Each run samples its cost from a model fitted to real gh-aw
   runs (github/gh-aw, Oct-Nov 2026: median 3.8 AIC, p90 13.7, p99 58, mean
@@ -1978,8 +2167,8 @@ the factory price before placement. Issues and pull requests show Value
 from outputs adopted there; this is the same Value credited to the factory,
 not a second reward.
 
-The economy uses its own seeded generator, so the same seed spends and earns
-the same, and turning it off does not change NPCs. The game option `economy`
+The economy uses its own seeded generator, so replaying the same town and seed
+reproduces spending and earnings, and turning it off does not change NPCs. The game option `economy`
 takes `{ budget, maxAic, maxDailyAic, build }` in AIC, or `false` for free
 runs that never fail. `world.economy()` returns `{ day, month, days,
 dayLength, budget, wallet, spent, value, runs, failures, broken, pending,
@@ -2002,6 +2191,15 @@ delivery by rule, even if the game awards no coins).
 `pending` waits for a decision; `unknown` lacks a rule or evidence. Neither
 counts as rejection. Counts span budget refills; restored pending PRs
 start as deliveries in the new ledger.
+
+Issues and pull requests opened by `create-issue` or `create-pull-request`
+keep the factory id as `agentWorkflow`, with or without the economy. City SQL
+rows add `agentWorkflowName` and an `adoption` read from the item's GitHub
+state: `pending` while open, `adopted` once merged or closed as completed,
+`rejected` once closed unmerged or as not planned, and `unknown` for other
+closed issues. The built-in **Agentic workflows** project and the
+**Safe output delivery and adoption** panel of a selected factory's history
+dashboard use these columns; see [project boards](contributes.md#project-boards).
 
 The bounded `spec/CityAdoption.tla` model checks town and factory counters
 against individual parcels for two factories. A cancelled or skipped mutation
@@ -2029,6 +2227,15 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 | Recipe book | Seven ready-made workflows that fill every tab at once | |
 | Search | Every block, filtered by name, key or description | |
 | gh-aw | The exported markdown and a copy button | |
+
+In **Craft** under **on: · trigger**, choose **Ready for review** (the draft
+pull request icon) instead of **Pull request opened** to run only when a
+draft becomes ready. The **gh-aw** tab exports `pull_request` with
+`types: [ready_for_review]`.
+
+Choose a **Schedule** block for every **1 hour**, **12 hours**,
+**1 day**, or **1 week**. It replaces the existing trigger. In real workflow
+files, custom schedules such as cron lists stay as written.
 
 In **Engine**, drag an engine block into the first slot and a model block into
 the second, then use the result slot to run the crafted workflow. Empty slots
@@ -2124,13 +2331,22 @@ interactions, and its result slot dispatches the run.
 | Jobs | 3×3: the workflow's jobs; a new job starts with its usual steps | `jobs:` |
 | Steps | 4×3 for the job picked above the grid | `jobs.<job>.steps:` (`uses:` or `run:`) |
 | Needs | 4×2 for the picked job; only the workflow's other jobs | `jobs.<job>.needs:` |
-| on | 3×3 triggers | `on:` |
+| on | 4×3 triggers | `on:` |
 | Runner | 1 slot | `runs-on:` |
 | Perms | 3×3 token scopes; a write scope replaces the same scope's read | `permissions:` |
 | Settings | Fields | `timeout-minutes:`, `concurrency: group:`, `cancel-in-progress:`, `on: schedule: cron:` |
 | Recipes | Six ready-made workflows: Node CI, Release, Pages deploy, CodeQL, Nightly e2e and Container | |
 | Search | Every block, filtered by name, key or description | |
 | YAML | The exported `.github/workflows` file and a copy button | |
+
+**Ready for review** (`ready_for_review`) is opt-in for both Actions and
+agentic workflows. The trigger targets the PR when it changes from draft
+to open, not when it is created open, edited or approved. Both editors
+export `pull_request` with `types: [ready_for_review]`. Selecting both PR
+triggers in Actions writes a single `pull_request` entry with
+`types: [opened, synchronize, reopened, ready_for_review]`. Simulated
+Actions runs queue by workflow; `actions:dispatched` includes the trigger
+and target PR ID for these runs. See [draft playbooks](playbooks.md#choose-open-or-draft-prs).
 
 A run's workflow defaults to `push`, `pull_request` and `workflow_dispatch`
 with a `build` job and a `test` job that needs it. A job needs at least one
@@ -3275,6 +3491,7 @@ analytics worker, not in minimap or city-bar queries.
 | `halls`, `features`, `issues`, `pulls`, `runs`, `agents`, `dependencies`, `queues`, `deployments`, `releases`, `memories` | The buildings of one kind. With an active board, `halls` includes `cleanMerges`, `teamValue`, `features` and `meanIssueLead` (seconds). |
 | `playbooks` | One row per local playbook tile, including the empty table (`playbookId` is `null`) |
 | `people` | Every person: `id`, `title`, `avatar`, `url` (empty), `busy`, `error` and `tone`. Active developers also expose [task-specific flow and coordination metrics](playbooks.md#protect-developer-flow). |
+| `repairs` | [Simulated PR diagnostics](contributes.md#inspect-simulated-pr-repairs) for open and retired PRs: quality, finding counts, effort, waiting times, revisions, escapes and debt. No individual defect records. |
 | `engineers` | Production developers: `people` rows with `onCall`, `activity`, `fatigue`, `restHours`, `efficiency`, `nightPages`, `contextSwitches` and time spent on operations, recovery and features |
 | `production` | Town service at the first deployment: `health`, `weather`, `version`, `quality`, `debt`, `owner`, `remainingHours`, `budget`, `frozen`, ordinary `pending` count and active `incident`, `severity`, `stage` |
 | `pipeline`, `pipelineItems`, `decisions` | [Delivery](contributes.md#dashboards-and-metrics): exact town gauges at Town Hall, sampled pulls and recent decision deltas when the board publishes explanations |
@@ -3316,7 +3533,7 @@ code.
 
   | `what` | Result |
   |---|---|
-  | `state` | The city summary, a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
+  | `state` | The city summary, `weather` (`null` when off), a `production` summary when enabled and, after activation, `playbooks` with the clock, payroll, statistics, category ledger and last ten trace entries. |
   | `actions` | Searchable `guideActions()` destinations (`id`, `label`, optional `keywords`); use `match` to narrow the list. |
   | `chat` | This viewer's Clover chat: `available`, `open`, `busy`, pending `proposal` label or null, and up to 100 log entries (`who`, `text`), newest first. Filter speaker or message with `match`, then page with `offset` and `limit`. An absent console returns `available: false` and no entries. |
   | `levels` | Campaign goals, prerequisites, metrics and progress. Filter IDs or goals with `match` and page with `offset` and `limit`. `attempt` is null outside a lesson. |
@@ -3335,6 +3552,7 @@ code.
   | `events` | The last 200 world events, newest first. `type` matches exactly, or as a prefix when it ends in `:` (`npc:`). |
   | `errors` | NPC script errors with script and message. |
   | `economy` | The AI Credits ledger, when the game has one. |
+  | `repairs` | [Repair diagnostics](contributes.md#inspect-simulated-pr-repairs). Filter by `ref`, `state` or `match`; page with `offset` and `limit`. Only `hidden: true` includes individual defect records for open PRs. |
   | `production` | `{ city, production }` with a copy of the full bounded public snapshot (service health, weather, deployed version, telemetry, alerts, incidents, release decisions, on-call rotation and engineer workload), or `production: null` when off. |
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
@@ -3658,9 +3876,10 @@ follows common sim-game patterns:
   It returns the interpolation `alpha` that the renderer uses between the
   previous and current positions. A world needs no DOM, so it runs in Node
   tests.
-- **Deterministic.** All randomness comes from a seeded generator (`game.seed`,
-  which defaults to the repository name). The same data, game and seed produce
-  the same `snapshot()`.
+- **Deterministic.** Each repository uses its full `owner/repo` as its town ID.
+  An optional `game.seed` varies the run without replacing that ID, so two
+  repositories sharing a seed draw different random sequences. The same data,
+  game and seed produce the same `snapshot()`.
 - **Event queue.** `world.emit(type, detail)` queues an event. Events reach
   listeners (`world.on(type | "*", fn)`, which returns an unsubscribe
   function) and scripts on the next step. `world.update(data)` diffs the
@@ -3771,7 +3990,7 @@ is either an id or an object of data options:
 | Option | Meaning |
 | --- | --- |
 | `game` | Game id, from `RepoTown.games` (default `"town"`) |
-| `seed` | Seed for all randomness (default: the repository name) |
+| `seed` | Optional number or string combined with `owner/repo` for simulation randomness. Without a repository slug, defaults to the town name. |
 | `step` | Simulation step in seconds, from 1/240 to 0.25 (default 1/30) |
 | `speed` | Optional fixed walking speed in cells per game second. By default scripted NPCs take 2 game seconds (4 real seconds) per route, 80% of a courier's speed over the same distance. Room players default to 0.8 cells per game second. Task agents use courier pace and playbook trips follow the work calendar. |
 | `cast` | Person id to script name |
@@ -3783,8 +4002,9 @@ is either an id or an object of data options:
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
 | `production` | [Experimental production and on-call policy](contributes.md#on-call-coverage), `true` for defaults or `false` (off by default). |
+| `weather` | [Town weather](#weather): `false` turns it off, or `{ hours, rainChance, stormChance }` (defaults `12`, `0.25` and `0.1`; hours 1 to 168, chances 0 to 1 and together at most 1) |
 | `economy` | [AI Credits economy](#ai-credits-economy) settings `{ budget, maxAic, maxDailyAic, build }`, or `false` to turn it off |
-| `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap and review requirements |
+| `simulation` | Immutable [playbook scenario](playbooks.md#build-the-surrounding-town): developers, payroll, meetings, flow, CI, coverage, overlap, review requirements and [repair parameters](playbooks.md#repair-parameters) |
 | `features` | Boolean feature switches (all default to `true`); see below |
 
 `game.features` configures the whole world, including viewers and connected
@@ -3868,7 +4088,7 @@ tooltip shows the error.
 
 Use the [designer guide](playbooks.md) for the JSON contract, a runnable
 scenario, formalization and validation. `RepoTown.playbooks` contains the
-eight starters. `RepoTown.definePlaybook(input)` validates a version 1
+built-in starters. `RepoTown.definePlaybook(input)` validates a version 1
 declaration and returns a frozen copy with defaults. Neither activates it.
 
 `world.playbooks` is available in synthetic worlds with `people` and `pulls`
@@ -3933,7 +4153,11 @@ On `world.playbooks`:
   ranked offers, rejections, [remembered claims](playbooks.md#local-claim-broadcasts)
   and the last outcome. `inspect(itemId)` reports
   ownership, waiting reason, alert, head, votes, required approvals, conflicts
-  and observed findings. Use IDs, not GitHub references.
+  and observed findings. Its `repair` summary includes the repairer, phase,
+  flow, pause reason, known workload and waits. Use IDs, not GitHub references.
+- `repairs()` returns detached [diagnostic rows](contributes.md#inspect-simulated-pr-repairs),
+  not observations for NPC decisions. Use `repairs(true)` only for debugging
+  hidden defects. Use `inspect(itemId)` for the player's view instead.
 - `snapshot()` returns the simulation clock in seconds from Monday midnight,
   duty, build band, payroll, counters, category ledger and up to 100 trace
   entries. `settings` and `coverage()` expose scenario parameters. `version`
@@ -3941,12 +4165,14 @@ On `world.playbooks`:
   tracks changes to declarations and bindings, not the running clock.
 - `save()` returns `null` on an untouched board. Before first activation
   it saves pinned designs as `unassigned`, while `snapshot()` stays `null`.
-  After activation it saves the running board (version 6), including
+  After activation it saves the running board (version 7), including
   [review, runner and queue state](playbooks.md#runner-capacity-and-merge-queues)
   and remaining closed-issue lifetimes. Resume with the corresponding
   data, game and `{ lots, playbookState }` in `createWorld`'s third argument.
   For production, replay the initial input and commands in order instead:
   the board does not checkpoint the airport worker.
+  Version 6 loads v4 and v5 boards, retaining existing findings and assigning
+  them work without inferring past effort. It also restores cognition from v5.
   See [Repo picker](#repo-picker) for browser persistence.
 
 ## Server and clients
@@ -4026,6 +4252,9 @@ API:
   `playbooks: true` makes `server.world.playbooks` available for explicit
   assignments. Clients receive the resulting model changes and events,
   not a second running board.
+  A trusted server host can also supply `issueDecisions: copilotDecisions(client)` for
+  [city-wide issue intelligence](playbooks.md#city-wide-issue-intelligence) in a
+  synthetic city. This is off by default and is not a client or game option.
   `watch({ clientId }, send)` delivers an isolated full snapshot followed by
   deltas. Use the returned handle's `ack(n)` to return credit and `close()`
   to disconnect. If `send` throws, the server disconnects that watcher.
@@ -4286,6 +4515,12 @@ simulation, on real clock time. The preview server refreshes GitHub data with
 `gh` on authenticated requests, and with `--city-write` some city actions act on GitHub for
 real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 `--city-write` with `--room`.
+
+The **Copilot app canvas** opens in `--city-write` mode for the `origin`
+of the session's working directory. It ignores repository overrides such as
+`GH_REPO`. Sign in with `gh` on the session host. The first write in the tab
+requires confirmation and runs as that account. Without an `origin` on
+GitHub.com or the configured GitHub host, the canvas opens a simulation.
 
 ```sh
 node src/runtime/serve.mjs --city-read              # follow the repository, read only
@@ -4736,13 +4971,16 @@ fails when a required output is missing or stale.
 | `world.js`, `scripts.js`, `games.js` | Game loop, events, built-in NPC scripts and game ids |
 | `playbooks/manifest.js`, `playbooks/settings.js`, `playbooks/board.js` | Playbook validation, incremental queries, scenario settings, eligibility and ranking |
 | `playbooks/*.sb.json`, `playbooks/statebyte.js`, `playbooks/attention.js`, `playbooks/coding.js` | [Task and coding machines](statebyte.md#playbook-machines), time, supervision, [developer actions and branch files](playbooks.md#developer-coding-loop) |
-| `playbooks/simulation.js`, `playbooks/quality.js`, `playbooks/defects.json` | Commitments, payroll, PR revisions, defects and replay |
+| `playbooks/simulation.js`, `playbooks/flow.js` | Commitments, payroll, task-specific flow, PR revisions and replay |
+| `playbooks/quality.js`, `playbooks/defects.json`, `playbooks/repairs.js` | Defect generation, detection, repair accounting and merge consequences |
 | `playbooks/tiles.js`, `playbooks/table.js` | Local playbook tiles, templates, shared rules, resident crafting grids and inspector details |
 | `workflow.js` | Agentic workflow specs, gh-aw export and the workflow simulation |
 | `actions.js` | GitHub Actions workflow specs for runs, YAML export and the dispatched run simulation |
 | `economy.js` | AI Credits economy: the gh-aw cost model, calendar, budget, guardrails and adoption Value |
 | `quality.js` | Floor health: per-producer quality distributions and seeded sampling |
 | `debt.js` | Work quotes, regional debt and feature balances, merge journal and forecasts |
+| `production-host.js`, `production.js` | Deployment snapshots, merged PR reliability, incidents and on-call response |
+| `weather.js` | Seeded town weather and `game.weather` validation |
 | `sound.js` | Declarative sound: spec validation, the seeded endless tune, event and interaction cues, and the WebAudio player |
 | `render/` | Theme tokens, tile compiler and preview, mesh builders, shaders and sign atlas, building prefabs and empty-lot scenes |
 | `ui/` | Declarative UI schema, HUD manifest, registry, state projections, worker bindings and trusted renderer |

@@ -2,7 +2,7 @@
 import { fail, text, oneOf, link } from "./util.js";
 import { REPO, GITHUB_LOGIN, avatarURL, validReleaseTag, resolveRef, urlOf, refOf } from "./refs.js";
 import { defineWorkflow, isFarm, MEMORY_BRANCH_NAME, defineSessionPrompt, defineSessionHistory } from "./workflow.js";
-import { checksAllowMerge, defineActions, deploysPages, failedStep, workflowCI } from "./actions.js";
+import { becameReady, checksAllowMerge, defineActions, deploysPages, failedStep, workflowCI } from "./actions.js";
 import { credits } from "./economy.js";
 import { CLOSE_REASONS, issueBody, issueTimeline } from "./issues.js";
 import { constructionHeight } from "./architecture.js";
@@ -181,6 +181,11 @@ function normalize(input, previous = null) {
     }
     return { number, repo: owner };
   };
+  // The agentic workflow whose create-issue or create-pull-request safe output opened this item.
+  const agentWorkflow = (o, where) => {
+    const id = text(o.agentWorkflow, `${where} agentWorkflow`, 120);
+    return id ? { agentWorkflow: id } : {};
+  };
   const add = item => {
     if (byId.has(item.id)) fail(item.id === HALL ? `id "${HALL}" is reserved for the default branch` : `duplicate id ${item.id}`);
     byId.set(item.id, item);
@@ -211,7 +216,7 @@ function normalize(input, previous = null) {
       ...(o.state === "closed" && o.closeReason != null ? { closeReason: oneOf(o.closeReason, CLOSE_REASONS, `${where} closeReason`) } : {}),
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`), ...commentMemory(o, where),
       related: o.related ?? [],
-      assignee: o.assignee == null ? "" : oneOf(o.assignee, [...AVATARS, ...ENGINES], `${where} assignee`), url: link(o.url, `${where} url`), ...github(o, where) });
+      assignee: o.assignee == null ? "" : oneOf(o.assignee, [...AVATARS, ...ENGINES], `${where} assignee`), url: link(o.url, `${where} url`), ...agentWorkflow(o, where), ...github(o, where) });
   });
   list("pulls").forEach((o, i) => {
     const id = idOf(o, `pulls[${i}]`), where = `pull ${id}`;
@@ -241,7 +246,7 @@ function normalize(input, previous = null) {
       requireCI: o.work?.requireCI ?? branch.requireCI,
       body: issueBody(o.body, `${where} body`), timeline: issueTimeline(o.timeline, `${where} timeline`),
       checks: o.checks == null ? "" : oneOf(o.checks, CHECKS, `${where} checks`), review: o.review == null ? "" : oneOf(o.review, REVIEWS, `${where} review`),
-      author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...github(o, where) });
+      author: o.author == null ? "" : oneOf(o.author, [...AVATARS, ...ENGINES], `${where} author`), closes: o.closes == null ? "" : String(o.closes), feature: o.feature == null ? "" : String(o.feature), url: link(o.url, `${where} url`), ...agentWorkflow(o, where), ...github(o, where) });
   });
   list("runs").forEach((o, i) => {
     const id = idOf(o, `runs[${i}]`), where = `run ${id}`;
@@ -451,13 +456,16 @@ function normalize(input, previous = null) {
 
 // Imported simulated heads may not have a board. Apply the active workflows
 // after editor overrides and feature filtering. Pending runs own their timers.
-export function withPullCI(model) {
+export function withPullCI(model, before = null) {
   const ci = workflowCI(model, "pull_request");
-  if (!ci) return model;
+  const ready = before && workflowCI(model, "ready_for_review");
+  if (!ci && !ready) return model;
   const updates = new Map();
   for (const e of model.entities) {
-    if (e.kind !== "pull" || e.state !== "open" || !e.work?.files || e.checks && e.checks !== "success") continue;
-    const checks = failedStep(ci, e.work.files) ? "failure" : "success";
+    if (e.kind !== "pull" || !["open", "draft"].includes(e.state) || !e.work?.files || e.checks && e.checks !== "success") continue;
+    const extra = ready && becameReady(before, model, e) ? ready : null;
+    if (!ci && !extra) continue;
+    const checks = failedStep(ci, e.work.files) || failedStep(extra, e.work.files) ? "failure" : "success";
     if (checks === e.checks) continue;
     const pull = { ...e, checks };
     pull.stack = { ...e.stack, ...pullStatus(pull, e.stack.conflict) };

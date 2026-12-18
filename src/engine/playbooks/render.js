@@ -1,6 +1,7 @@
 import { craftItem, craftSlot, craftTooltip } from "../ui/craft.js";
 import { CHAT_TEMPLATES, STARTERS } from "./manifest.js";
 import { EXAMPLES } from "./examples.js";
+import { OFFER } from "./townbyte.js";
 import { distributionId, modelOf, projectPlaybook, specs, TILES } from "./language.js";
 
 const insertions = {
@@ -51,7 +52,7 @@ export function renderPlaybook(h, input, expanded = false) {
   const queryTiles = query => [
     query.from ? ref(query.from) : tile(query.kind),
     ...Object.keys(query).filter(key => key !== "from" && key !== "kind").map(key =>
-      key === "state" ? tile(key) : tile(key, `${query[key]} ${specs.get(key).parameters.unit ?? ""}`.trim())),
+      tile(key, `${query[key]} ${specs.get(key).parameters.unit ?? ""}`.trim())),
   ];
   const inline = new Set();
   if (!expanded) for (const { row: { rule } } of nodes) {
@@ -69,15 +70,25 @@ export function renderPlaybook(h, input, expanded = false) {
     if (rule) {
       const { when, action, priority, cooldownMinutes } = rule;
       if (when) card.append(lane(h, "When", tile("metric", `@${when.metric}`), tile("abovePercent", `${when.abovePercent}%`)));
+      for (const [key, value] of Object.entries(rule.repair ?? {})) {
+        const { label, parameters } = specs.get(key);
+        card.append(lane(h, "Require", tile(key), label, h("code", {},
+          parameters.op === "is" ? value ? "Yes" : "No" : `${value} ${parameters.unit}`.trim())));
+      }
+      const policy = action.policy ?? "adaptive";
       card.append(lane(h, action.meeting ? "Schedule" : "Offer", tile(action.id), "on", inline.has(action.targets) ? queryTiles(byId.get(action.targets).row.query) : ref(action.targets)),
+        action.id === "repair" ? lane(h, "Repair policy", tile(policy, specs.get(policy).label)) : null,
         action.id === "chat" ? h("p", {}, CHAT_TEMPLATES[action.template]) : null,
         action.focus?.length ? h("details", { open: expanded }, h("summary", {}, "Focus policy"),
           action.focus.map(row => lane(h, "If", tile("focusTest", row.when), tile("focusAction", row.do)))) : null,
         action.assignment ? lane(h, "Assign by", action.assignment) : null,
+        action.draft ? lane(h, "Publish as", tile("draft", "Draft PR")) : null,
         action.meeting ? null : lane(h, tile("score", priority), tile("cooldownMinutes", `${cooldownMinutes} min`), action.strategy ? tile(action.strategy) : null),
         action.meeting ? h("p", {}, `Weekdays at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
           `${action.meeting.mandatory !== false ? "Mandatory" : "Optional"}; knowledge sharing ${action.meeting.sharingPercent ?? 80}%`,
           action.id === "standup" ? " divided by team size." : ".") : weights(h, rule, expanded));
+      if (rule.townbyte && rule.townbyte !== OFFER)
+        card.append(h("details", {}, h("summary", {}, "TownByte trigger"), h("pre", {}, rule.townbyte)));
     }
     el.append(card);
   }

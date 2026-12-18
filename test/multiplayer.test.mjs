@@ -51,9 +51,9 @@ test("players share one authoritative city without a room", async t => {
   const { url, play, multiplayer, join } = await shared(t);
   assert.match(play, new RegExp(`^${url}#join=${multiplayer.token}$`));
   for (const origin of [url, multiplayer.join.split("#")[0]]) {
-    const html = await (await fetch(origin)).text();
-    assert.match(html, /<meta name="repotown-multiplayer" content="true">/);
-    assert.doesNotMatch(html, /room\.js/);
+    const settings = await (await fetch(new URL("preview.json", origin))).json();
+    assert.equal(settings.meta["repotown-multiplayer"], "true");
+    assert.equal(settings.room, false);
   }
   const a = await join(), b = await join(multiplayer.join);
   assert.notEqual(a.id, b.id);

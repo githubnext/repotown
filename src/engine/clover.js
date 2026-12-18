@@ -116,7 +116,7 @@ export async function cloverConsole(viewer, key, footer) {
   const commandHelp = "/clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
-      ? `${catalog.chatOnly ? "Ask me about this simulated town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
+      ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
       : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · ${commandHelp}`],
     ["/controls", controls(win)],
     ["/skills", [
@@ -151,9 +151,10 @@ export async function cloverConsole(viewer, key, footer) {
   } });
   localCommands.set("/weather", { level: WORLD_COMMAND, run: value => {
     if (!weatherTypes.includes(value) && value !== "auto") return `Usage: ${weatherUsage}`;
-    if (!viewer.world.production || !viewer.world.setWeather) return "Weather requires an active local production simulation.";
-    viewer.world.setWeather(value === "auto" ? null : value);
-    return `Production weather: ${value}.`;
+    if (!viewer.world.setWeather || (viewer.world.weather == null && !viewer.world.production))
+      return "Weather requires a local simulated town with weather turned on.";
+    (viewer.setWeather ?? viewer.world.setWeather)(value === "auto" ? null : value);
+    return value === "auto" ? "Weather: auto. The simulation controls the sky again." : `Weather: ${value}.`;
   } });
   const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level"])];
   const commandDescriptions = {
@@ -162,7 +163,7 @@ export async function cloverConsole(viewer, key, footer) {
     "/skills": "List enabled commands and skills.",
     "/list": "Show the residents in town.",
     "/clear": "Clear the conversation.",
-    "/weather": `Override production weather (operator): ${[...weatherTypes, "auto"].join(", ")}.`,
+    "/weather": `Override the town weather (operator): ${[...weatherTypes, "auto"].join(", ")}.`,
     [GUIDE]: GUIDE_DESCRIPTION,
     "/levels": "List campaign lessons, optionally matching a search.",
     "/level": "Show a lesson’s brief and review criteria.",

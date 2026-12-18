@@ -11,6 +11,9 @@ import * as Q from "../src/engine/query.js";
 import { execute } from "../src/engine/ghql.js";
 import { runLogText } from "../src/engine/run-log.js";
 import { createCityDatabase, TABLES } from "../src/engine/minimap.js";
+import { workDetails } from "../src/engine/playbooks/table.js";
+import { validate } from "../src/engine/ui/manifest.js";
+import repairDiagnostics from "../src/engine/ui/repair-diagnostics.json" with { type: "json" };
 import { STRUCTURES } from "../src/engine/render/buildings.js";
 import { buildLayer, descendantPaths, drawSignals, layerPaths } from "../src/engine/render/layers.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
@@ -132,6 +135,22 @@ test("worlds step deterministically from a seed", () => {
   assert.equal(w.frame, 2);
   w.advance(60);
   assert.ok(w.frame <= 10, `a slow frame runs at most 8 steps, ran ${w.frame}`);
+});
+
+test("a shared game seed gives each owner/repo a reproducible random stream", () => {
+  const game = C.defineGame({ seed: 0 });
+  const town = name => C.createWorld({ name }, game);
+  const draws = w => [w.random(), w.random(), w.random()];
+  const first = town("one/shared"), replay = town("one/shared");
+  const start = draws(first);
+  assert.deepEqual(draws(replay), start);
+  assert.deepEqual(draws(town("One/Shared")), start);
+  assert.notDeepEqual(draws(town("two/shared")), start);
+  assert.notDeepEqual(draws(town("one/other")), start);
+  first.update({ name: "one/shared", stars: 1 });
+  assert.deepEqual(draws(first), draws(replay));
+  first.update({ name: "two/shared" });
+  assert.deepEqual(draws(first), draws(town("two/shared")));
 });
 
 test("an unstaffed world keeps calendar event order and starts new work on the next tick", () => {
@@ -414,7 +433,7 @@ test("fixture scripts resolve GitHub references, wait for events and react to ch
 });
 
 test("workflows validate their trigger, tools and safe outputs and export gh-aw markdown", () => {
-  assert.deepEqual({ ...C.defineWorkflow() }, { on: "workflow_dispatch", tools: [], outputs: ["add-comment"], prompt: "", maxAic: null, maxDailyAic: null,
+  assert.deepEqual({ ...C.defineWorkflow() }, { on: "workflow_dispatch", schedule: null, tools: [], outputs: ["add-comment"], prompt: "", maxAic: null, maxDailyAic: null,
     engine: null, model: "", reaction: null, stopAfter: "", timeoutMinutes: null, network: [], permissions: [], imports: [], memoryBranch: "" });
   const wf = C.defineWorkflow({ on: "issues", tools: ["github", "github"], outputs: ["add-labels", "add-comment"], prompt: "  Triage it.  " });
   assert.deepEqual(wf.tools, ["github"]);
@@ -536,7 +555,7 @@ test("a simulated deploy-pages job updates one airport, but a skipped job does n
   run(world, 7);
   assert.equal(sites().length, 1);
   assert.deepEqual(world.plan.lots.get(sites()[0].id), lot);
-  const skipped = C.createWorld(data, { seed: 13 });
+  const skipped = C.createWorld(data, { seed: 4 });
   skipped.dispatchRun("docs");
   run(skipped, 7);
   assert.equal(skipped.runStatus("docs").jobs[1].state, "skipped");
@@ -553,7 +572,7 @@ test("an Actions run log follows its running steps, failed job and skipped depen
   assert.match(log(), /▸ docs\n {2}Waiting for a runner/);
   run(world, 2.5);
   assert.match(log(), /Set up job on ubuntu-latest\n {2}✓ Run actions\/checkout@v4\n {2}… Run actions\/setup-node@v4\n\n▸ deploy\n {2}Waiting/);
-  const failed = C.createWorld(data, { seed: 13 });
+  const failed = C.createWorld(data, { seed: 4 });
   failed.dispatchRun("docs");
   run(failed, 7);
   const text = runLogText(failed.model.byId.get("docs").workflow, failed.model.byId.get("docs"), failed.runStatus("docs").jobs);
@@ -567,7 +586,7 @@ test("Pages retains the TownByte revision captured at dispatch until another suc
   const world = C.createWorld({ name: "octo/game", branch: { files: [{ path: "main.tb", content: first }] },
     runs: [{ id: "pages", status: "success", workflow: {
       on: ["workflow_dispatch"], jobs: [{ id: "docs" }, { id: "deploy", needs: ["docs"] }],
-    } }] }, { seed: 5 });
+    } }] }, { seed: 33 });
   assert.equal(world.dispatchRun("pages"), true);
   const state = C.toState(world.model);
   state.branch.files[0].content = second;
@@ -624,6 +643,65 @@ test("merging completes only open issues with closing links in the same update",
   ]);
   assert.match(atMerge[0].timeline.at(-1).text, /#5/);
   assert.equal(atMerge[2].timeline, undefined);
+});
+
+test("imported draft files get opening checks, not ready checks until the transition", () => {
+  const world = C.createWorld(state({ people: [], pulls: [
+    { id: "draft", state: "draft", work: { regions: ["form"], files: [{ path: "ui:form", build: true, test: false, use: true }] } },
+    { id: "direct", work: { regions: ["form"], files: [{ path: "ui:form", build: true, test: false, use: true }] } },
+  ], runs: [
+    { id: "build", status: "success", workflow: { on: "pull_request", jobs: ["build"] } },
+    { id: "test", status: "success", workflow: { on: "ready_for_review", jobs: ["test"] } },
+  ] }));
+  assert.equal(world.resolve("draft").checks, "success");
+  assert.ok(world.markReady("draft"));
+  assert.equal(world.resolve("draft").checks, "failure");
+  assert.equal(world.resolve("direct").checks, "success");
+});
+
+test("ready for review targets the transitioned PR once, separately from opening it", () => {
+  const world = C.createWorld(state({ pulls: [], people: [], agents: [
+    { id: "opened", engine: "copilot", workflow: { on: "pull_request", outputs: ["noop"] } },
+    { id: "ready", engine: "copilot", workflow: { on: "ready_for_review", outputs: ["noop"] } },
+  ], runs: [
+    { id: "check", status: "success", workflow: { on: "ready_for_review", jobs: ["test"] } },
+    { id: "ordinary", status: "success", workflow: { on: "pull_request", jobs: ["build"] } },
+  ] }), { seed: 3, economy: false });
+  const agents = [], actions = [];
+  world.on("workflow:triggered", e => agents.push([e.trigger, e.target]));
+  world.on("actions:dispatched", e => actions.push([e.id, e.trigger, e.target]));
+  const a = world.code("i1"), b = world.code("i2");
+  run(world, 1);
+  assert.deepEqual(agents, [["pull_request", a], ["pull_request", b]]);
+  assert.deepEqual(actions, []);
+  assert.ok(world.markReady(a));
+  assert.equal(world.markReady(a), false);
+  assert.ok(world.markReady(b));
+  world.comment(a, "Ready now");
+  run(world, 20);
+  assert.deepEqual(agents.slice(2), [["ready_for_review", a], ["ready_for_review", b]]);
+  assert.deepEqual(actions, [["check", "ready_for_review", a], ["check", "ready_for_review", b]]);
+  assert.equal(world.resolve("check").for, b);
+  assert.deepEqual(world.errors, []);
+});
+
+test("ready events wait for busy Actions runs and dispatch again after completion", () => {
+  const world = C.createWorld(state({ people: [], pulls: [{ id: "a", state: "draft" }, { id: "b", state: "draft" }],
+    runs: [{ id: "ci", status: "running", workflow: { on: "ready_for_review", jobs: ["test"] } }],
+  }));
+  const targets = [];
+  world.on("actions:dispatched", e => targets.push(e.target));
+  world.markReady("a");
+  run(world, 1);
+  assert.deepEqual(targets, []);
+  const next = C.toState(world.model);
+  next.runs[0].status = "success";
+  world.update(next);
+  run(world, 20);
+  assert.deepEqual(targets, ["a"]);
+  world.markReady("b");
+  run(world, 1);
+  assert.deepEqual(targets, ["a", "b"]);
 });
 
 test("review and CI completion trigger workflows, and pull request outputs act on the pull request", () => {
@@ -976,7 +1054,7 @@ test("the AI Credits cost model matches the gh-aw run distribution", () => {
 });
 
 test("agent factories stall at max-daily-ai-credits and resume the next game day", () => {
-  const world = C.createWorld(state({ agents: [{ id: "t", name: "T", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"], maxDailyAic: 0.01 } }] }), { seed: 1 });
+  const world = C.createWorld(state({ agents: [{ id: "t", name: "T", engine: "copilot", workflow: { on: "issues", outputs: ["add-labels"], maxDailyAic: 0.01 } }] }), { seed: 0 });
   world.update({ ...C.toState(world.model), issues: [...C.toState(world.model).issues, { id: "a" }, { id: "b" }] });
   run(world, 5);
   assert.deepEqual([world.workflowStatus("t").stalled, world.workflowStatus("t").queued], [true, 1], "the second issue waits for tomorrow");
@@ -1170,6 +1248,20 @@ test("workflow edits survive data updates, and new workflows can be added and di
   assert.ok(world.model.entities.some(e => e.kind === "issue" && e.labels.includes("agentic-workflow")), "workflow-created issues survive data updates");
 });
 
+test("scheduled workflows recur at the chosen cadence in game time", () => {
+  for (const [schedule, interval] of /** @type {const} */ ([["1h", 20 / 24], ["12h", 10], [undefined, 20], ["1w", 140]])) {
+    const world = C.createWorld(state({ agents: [
+      { id: "a", name: "Scheduled", engine: "copilot", workflow: { on: "schedule", schedule, outputs: [] } },
+    ] }), { economy: false });
+    const times = [];
+    world.on("workflow:triggered", event => { if (event.id === "a") times.push(world.time); });
+    run(world, 2.2 * interval);
+    assert.ok(times.length >= 2, `expected recurring ${schedule ?? "default"} triggers`);
+    assert.ok(Math.abs(times[1] - times[0] - interval) < 0.04, `${schedule ?? "default"}: ${times}`);
+  }
+  assert.throws(() => C.defineWorkflow({ on: "schedule", schedule: "2h" }), /workflow\.schedule/);
+});
+
 test("people file issues: a zoned plot about a building, kept across updates, that triggers on: issues factories", () => {
   const data = state({ host: "https://github.com", runs: [{ id: "r1", name: "CI", status: "failure", url: "https://github.com/octo-org/engine/actions/runs/7" }],
     agents: [{ id: "a", name: "Triage", engine: "copilot", workflow: { on: "issues", outputs: ["add-comment"] } }] });
@@ -1354,7 +1446,7 @@ test("guidance affects only the running Copilot factory job", () => {
 });
 
 test("a coding agent walks out of Town Hall, works seated on its issue and walks back inside", () => {
-  const world = C.createWorld(state(), { seed: 4, economy: false });
+  const world = C.createWorld(state(), { seed: 1, economy: false });
   const id = world.fileIssue({ title: "Add dark mode", assignee: "copilot" }, "Mona");
   world.step();
   const agentId = world.model.people.find(p => p.script === "coder").id, npc = () => world.npc(agentId), plot = world.plan.lots.get(id);
@@ -2121,8 +2213,78 @@ test("debug queries read a tracked world's game state as plain data and never ch
   assert.throws(() => D.query(null, "state"), /no city is live/);
 });
 
+test("repair diagnostics opt into hidden findings separately from the inspector, GHQL and map", () => {
+  const world = C.createWorld({ ...C.emptyCity("sample/playbooks"), pulls: [
+    { id: "p1", number: 12, size: 300, checks: "success", work: { initialQuality: 10 } },
+  ] }, { seed: "ui-repair", step: 1 / 72, simulation: { setupMinutes: 0, manualMinutes: 0, meetings: [], focusMinutes: 1, flakePercent: 0 } });
+  const board = world.playbooks;
+  board.enable(C.playbooks.find(book => book.id === "town.review"), ["mona"]);
+  board.enable(C.playbooks.find(book => book.id === "town.repair"), ["ducky"]);
+  world.step();
+  const id = D.track({ world });
+  try {
+    const before = board.save(), details = () => workDetails(world, world.model.byId.get("p1")).flat().join(" ");
+    const query = options => D.query(id, { what: "repairs", ...options });
+    const [row] = query({ ref: "#12" }).items;
+    assert.ok(row.generated > 0 && !row.detected && !("defects" in row));
+    assert.deepEqual(query({ hidden: true, offset: 1 }).items, []);
+    const [truth] = query({ hidden: true, state: "open" }).items;
+    assert.equal(truth.defects.length, row.generated);
+    assert.ok(truth.defects.every(d => !d.found));
+    const db = createCityDatabase({ model: () => world.model, people: () => world.npcs, repairs: board.repairs })();
+    assert.deepEqual(execute("{ repairs(where: {state: {_eq: open}}) { id remainingMinutes defects { id } } }", db),
+      { repairs: [{ id: "p1", remainingMinutes: 0, defects: null }] });
+    const layer = validate(repairDiagnostics, new Set()).layers.get("hidden-defects");
+    assert.deepEqual(Q.rows(layer.compiled, db), [{ id: "p1", title: "p1", value: row.generated }]);
+    assert.match(details(), /100% now/);
+    assert.doesNotMatch(details() + JSON.stringify(D.query(id, { what: "entity", ref: "#12" })), /Severity|generated|defects/);
+    assert.throws(() => query({ hidden: "true" }), /boolean/);
+    assert.throws(() => D.query(id, { what: "entity", ref: "#12", hidden: true }), /requires a repairs query/);
+    assert.deepEqual(board.save(), before);
+    for (let i = 0; i < 720 && !board.inspect("p1")?.findings.length; i++) world.step();
+    const seen = board.inspect("p1").findings;
+    assert.ok(seen.length);
+    assert.equal(details().match(/Severity/g).length, seen.length);
+    assert.match(details(), /Blocking · .* min remaining/);
+  } finally { D.untrack(id); }
+});
+
+test("simulated towns draw seeded weather that an operator can override", () => {
+  const sky = world => Array.from({ length: 40 }, () => { run(world, 5); return world.weather; });
+  const a = run(C.createWorld(state(), { seed: 4 }), 2.5), b = run(C.createWorld(state(), { seed: 4 }), 2.5);
+  const seen = sky(a);
+  assert.deepEqual(sky(b), seen, "the same seed replays the same sky");
+  assert.ok(["clear", "rain", "storm"].every(w => seen.includes(w)), seen.join());
+  assert.ok(seen.every((w, i) => i % 2 === 0 || i === seen.length - 1 || w === seen[i + 1]), "weather holds for 12 town hours");
+  assert.equal(a.setWeather("storm"), true);
+  assert.equal(a.weather, "storm");
+  assert.equal(a.weatherOverride, "storm");
+  assert.equal(sky(a).join(), Array(40).fill("storm").join());
+  a.setWeather(null);
+  assert.equal(a.weather, b.weather);
+  assert.throws(() => a.setWeather("snow"), /weather is "snow"; expected one of clear, rain, storm/);
+  const id = D.track({ world: a });
+  try { assert.equal(D.query(id, "state").weather, a.weather); } finally { D.untrack(id); }
+  const off = C.createWorld(state(), { weather: false });
+  assert.equal(off.weather, null);
+  assert.throws(() => off.setWeather("rain"), /Weather simulation is unavailable/);
+  assert.equal(C.createWorld(state(), {}, { live: true }).weather, null, "a live repository shows no simulated sky");
+  const dry = C.createWorld(state(), { seed: 4, weather: { rainChance: 0, stormChance: 0 } });
+  assert.equal(sky(dry).join(), Array(40).fill("clear").join());
+  assert.throws(() => C.defineGame({ weather: { hours: 0 } }), /game.weather.hours must be a whole number from 1 to 168/);
+  assert.throws(() => C.defineGame({ weather: { rainChance: .8, stormChance: .3 } }), /at most 1/);
+  assert.throws(() => C.defineGame({ weather: { snow: 1 } }), /game.weather.snow is not a weather option/);
+  const airport = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 8, production: { weather: "storm" },
+    weather: { rainChance: 0, stormChance: 0 } });
+  assert.equal(airport.weather, "storm", "the town shows the production simulation's sky");
+  airport.setWeather("clear");
+  run(airport, 1);
+  assert.equal(airport.production.weather, "clear");
+  assert.equal(airport.weather, "clear");
+});
+
 test("production telemetry and on-call work are queryable by lot without exposing the fault journal", () => {
-  const world = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 3, production: {
+  const world = C.createWorld(state({ deployments: [{ id: "airport" }] }), { seed: 8, production: {
     order: ["m", "d"], baseline: 1, betaStress: 6, weather: "storm", delay: 0 } });
   const db = createCityDatabase({ model: () => world.model, people: () => world.npcs, health: () => null,
     failing: () => false, tone: () => "idle", production: () => world.production });
