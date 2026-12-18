@@ -848,8 +848,8 @@ test("a meadow keeps its wildflowers in place across redraws", () => {
     assert.equal(drawFreeLot(terrain({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }), 0, 0, r), "meadow");
     return solid.view();
   };
-  assert.deepEqual(draw(0.65), draw(0.65));
-  assert.notDeepEqual(draw(0.65), draw(0.7));
+  assert.deepEqual(draw(0.86), draw(0.86));
+  assert.notDeepEqual(draw(0.86), draw(0.9));
 });
 
 const plan = n => C.layout(C.normalize({

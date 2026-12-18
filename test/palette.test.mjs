@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { categorical, contrast, INK, luminance, readable, rgbHex, scaleColor, scales, semanticColors, skins, tones } from "../src/engine/render/palette.js";
 import { validate } from "../src/engine/ui/manifest.js";
 import { drawDistrictLot } from "../src/engine/render/lots.js";
+import { FACTIONS, factionHues, factionOfDistrict, factionTheme } from "../src/engine/render/factions.js";
 import { buffer, STRIDE } from "../src/engine/render/mesh.js";
 import { mix } from "../src/engine/render/style.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
@@ -91,4 +92,24 @@ test("validate shipped palettes and reject inaccessible or ambiguous extension s
     assert.throws(() => chart(patch), TypeError);
   assert.throws(() => check({ point: "brands", brand: { paths: ["M0 0L2 2"], fg: "#ffffff", bg: "#eeeeee" } }),
     /brand.fg:.*3:1.*sample \/ metric/);
+});
+
+test("factions dress each product's buildings and districts in distinct hues without changing state colours", () => {
+  const hues = factionHues(() => "", (_, fallback) => rgbHex(fallback));
+  assert.equal(new Set(Object.values(FACTIONS).map(f => f.hue)).size, Object.keys(FACTIONS).length);
+  assert.equal(factionHues(() => "", rgbHex, true), null, "forced colours keep the system palette");
+  const T = { building: [0.3, 0.3, 0.3], roof: [0.25, 0.25, 0.25], ground: INK, park: INK, run: [1, 0.7, 0], ok: [0, 1, 0], factions: hues };
+  const actions = factionTheme(T, "run"), pulls = factionTheme(T, "pull"), security = factionTheme(T, "scan");
+  assert.notDeepEqual(actions.roof, pulls.roof);
+  assert.equal(security.faction, "wardens", "security plots keep their product's faction in the Issues district");
+  assert.equal(actions.run, T.run);
+  assert.equal(factionTheme(T, "person"), T);
+  const ground = district => {
+    const solid = buffer();
+    drawDistrictLot({ T, solid, c: rgb => [...rgb, 1, 0], born: -1000 }, { pattern: "plain" }, 0, 0, 0, true, district);
+    return Array.from(solid.view().slice(6, 9), v => Math.round(v * 1e4));
+  };
+  assert.deepEqual(ground("run"), mix(INK, hues[factionOfDistrict("run")], 0.34).map(v => Math.round(v * 1e4)));
+  assert.notDeepEqual(ground("run"), ground("pull"));
+  assert.deepEqual(ground("open"), INK.map(v => Math.round(v * 1e4)), "unzoned land stays neutral");
 });

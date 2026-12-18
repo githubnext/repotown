@@ -1,3 +1,4 @@
+import { factionTheme } from "./factions.js";
 import { normalize, LOBBY } from "../model.js";
 import { resolveRef } from "../refs.js";
 import { validate } from "../ui/manifest.js";
@@ -79,7 +80,7 @@ export function tileSample({ doc, model, plan, tileFor, openStyle, T, basis, tra
   const { width, depth, spans } = tileBounds(e, lot);
   function geometry(tile) {
     const solid = buffer(), lines = buffer(), alpha = buffer();
-    const ctx = terrainContext({ T, solid, lines, alpha, openStyle, c: packColor, stateColor: entity => T[buildingTone(entity)],
+    const ctx = terrainContext({ T: factionTheme(T, kind), solid, lines, alpha, openStyle, c: packColor, stateColor: entity => T[buildingTone(entity)],
       born: ALWAYS, basis, still: true, time: 0, arrival: 0, pulse: 1, sprite() {}, ...(item && traffic) }, tileFor);
     if (LOT_SCENES.includes(kind)) ctx.tile("grass", 0, 0);
     tile.draw(ctx, e, lot, ALWAYS);

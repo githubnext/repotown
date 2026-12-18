@@ -1226,6 +1226,7 @@ Choose one `district` per entry: `issue`, `pull`, `run`, `agent`, `queue`,
 
 - `tone`: `open`, `ok`, `warn`, `fail`, `info`, `accent`, `done`, `agent`,
   `run` or `idle`. The city and minimap use muted versions of the theme color.
+  Without a `tone`, a district uses its [faction](city.md#factions) hue.
 - `pattern`: `plain`, `corners`, `grid`, `stripes`, `circuit`, `rails`,
   `checkerboard` or `boardwalk`. Paving remains under buildings.
 - `scenes`: one to five distinct choices from `lawn`, `trees`, `meadow`,
