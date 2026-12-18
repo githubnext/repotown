@@ -51,6 +51,8 @@ window.CracktroDeck.slide({
     .s-auto-factory .af-overlay .af-go { stroke: var(--rt-green); fill: none; }
     .s-auto-factory .af-overlay .af-wait { stroke: var(--af-wait); fill: none; }
     .s-auto-factory .af-overlay .af-quiet-line { stroke: var(--rt-muted); fill: none; }
+    .s-auto-factory .af-overlay .af-halo { stroke: light-dark(#ffffff, #0d1117); fill: none; }
+    .s-auto-factory .af-overlay .af-leader { stroke: var(--rt-fg); stroke-width: 1.5px; fill: none; }
     .s-auto-factory .af-stage > * { grid-area: 1 / 1; }
     .s-auto-factory .af-record { padding: 36px; border: 2px solid var(--rt-line); border-radius: 18px;
       background: var(--rt-panel-2); display: grid; align-content: center; gap: 26px; color: var(--rt-fg); }
@@ -140,9 +142,9 @@ window.CracktroDeck.slide({
     const controls = h("div", { class: "rt-seg af-controls" }, next, inspect);
 
     const record = h("section", { class: "af-record", "aria-label": "Recorded synthetic run" },
-      h("span", { class: "af-label" }, "Recorded synthetic run · game seconds after Run"),
+      h("span", { class: "af-label" }, "Recorded synthetic run · game seconds after dispatch"),
       h("ol", { class: "af-lanes" },
-        h("li", {}, h("time", {}, `${fmt(RECORD.running)} s`), h("span", {}, "Run dispatches Keyboard review; it starts running")),
+        h("li", {}, h("time", {}, `${fmt(RECORD.running)} s`), h("span", {}, "Keyboard review is dispatched once and starts running")),
         h("li", {}, h("time", {}, `${fmt(RECORD.output)} s`), h("span", {}, `Run succeeds; couriers leave: ${OUTPUT} → PR #18, repo-memory → memory/shortcuts`)),
         h("li", { "data-tone": "changed" }, h("time", {}, `${fmt(RECORD.comment)} s`), h("span", {}, "One comment lands on PR #18"))),
       h("span", { class: "af-label" }, "What each can write to PR #18"),
@@ -270,6 +272,12 @@ window.CracktroDeck.slide({
       el.setAttribute("x", cx);
       el.before(svg("rect", { class: "af-pill", x: cx - half, y: box.y - 6, width: half * 2, height: box.height + 12, rx: 8 }));
     }
+    function callout(g, W, H, [x, y], dx, dy, text, cls) {
+      if (x < 0 || y < 0 || x > W || y > H) return;
+      const ex = Math.min(W - 40, Math.max(40, x + dx)), ey = Math.min(H - 30, Math.max(30, y + dy));
+      g.append(svg("line", { x1: x, y1: y, x2: ex, y2: ey, class: "af-leader" }));
+      label(g, W, H, ex, ey + 7, text, cls);
+    }
     function paint() {
       paintId = 0;
       if (mode < 1 || t.el.hidden) { overlay.toggleAttribute("hidden", true); return; }
@@ -301,22 +309,24 @@ window.CracktroDeck.slide({
       const line = (ps, attrs, into = g) => ps.length > 1 && into.append(svg("polyline", { points: ps.map(p => p.join(",")).join(" "),
         "stroke-linecap": "round", "stroke-linejoin": "round", fill: "none", ...attrs }));
       hole(factory, 80); hole(pull, 90); hole(checks, 70);
-      line(route, { stroke: "#000", "stroke-width": 56 }, mask);
+      line(route, { stroke: "#000", "stroke-width": 30 }, mask);
       if (parcel) hole(pos(parcel), 46);
       g.append(svg("defs", {}), svg("rect", { class: "af-dim", width: W, height: H, mask: "url(#af-mask)" }));
       g.firstChild.append(mask);
+      line(route, { class: "af-halo", "stroke-width": 13 });
       line(route, { class: landed ? "af-go" : "af-wait", "stroke-width": 6, ...(!landed && { "stroke-dasharray": "12 9" }) });
-      if (memo) {
+      if (memo && (([x, y]) => x >= 0 && y >= 0 && x <= W && y <= H)(pos(memo))) {
         const [x, y] = pos(memo);
         g.append(svg("circle", { cx: x, cy: y, r: 14, class: "af-quiet-line", "stroke-width": 2, "stroke-dasharray": "4 4" }));
-        label(g, W, H, x, y - 30, "repo-memory → memory/shortcuts, not #18", "af-quiet");
+        callout(g, W, H, [x, y], -40, 150, "repo-memory → memory/shortcuts, not #18", "af-quiet");
       }
       if (parcel) {
         const [x, y] = pos(parcel);
-        g.append(svg("circle", { cx: x, cy: y, r: 24, class: "af-wait", "stroke-width": 4 }));
-        label(g, W, H, x, y + 52, `${OUTPUT} → PR #18`);
+        g.append(svg("circle", { cx: x, cy: y, r: 27, class: "af-halo", "stroke-width": 9 }), svg("circle", { cx: x, cy: y, r: 24, class: "af-wait", "stroke-width": 4 }));
+        if (landed) label(g, W, H, x, y + 52, `${OUTPUT} → PR #18`);
+        else callout(g, W, H, [x, y], 170, 70, `${OUTPUT} → PR #18`);
       }
-      if (factory) label(g, W, H, factory.x, factory.y - 92, mode === 1 ? "Keyboard review · running" : "Keyboard review · run green");
+      if (factory) label(g, W, H, factory.x, factory.y - 110, mode === 1 ? "Keyboard review · running" : "Keyboard review · run green");
       if (checks) label(g, W, H, checks.x, checks.y + 90, "Shortcut checks · green since load");
       if (pull) {
         g.append(svg("circle", { cx: pull.x, cy: pull.y, r: 70, class: landed ? "af-go" : "af-wait", "stroke-width": 4,
@@ -338,7 +348,7 @@ window.CracktroDeck.slide({
       mode = target;
       if (target > 0) startPaint(); else stopPaint();
       if (target === 0) {
-        board({ progress, ...base, title: "The tests already passed",
+        board({ progress, ...base, title: "The check starts green",
           detail: "Shortcut checks is green from the start. Keyboard review sits idle: Copilot, a shortcut-conflict prompt, one way to write to the PR." });
       } else if (target === 1) {
         board({ progress, ...base, title: "Run: Keyboard review is working",
@@ -385,6 +395,7 @@ window.CracktroDeck.slide({
     }, true);
 
     function settle() {
+      lede(LEDE.still);
       generation++;
       stopWaiting();
       index = last;
@@ -394,17 +405,23 @@ window.CracktroDeck.slide({
     // Exports (PDF, capture, video) take the recorded ledger at once instead of waiting on a cold town.
     addEventListener("cracktro:slide", e => { if (e.detail.id === "auto-factory" && e.detail.exporting) settle(); });
 
+    // Static exports have no Run control, so their lede follows the recorded run instead.
+    const LEDE = { live: "PR #18's check is green from the start. Run Keyboard review and watch which row of the pull request changes.",
+      still: "PR #18's check is green from the start. Follow the recorded run to see which row of the pull request changes." };
+    const lede = text => { const el = out?.el.querySelector(".cr-lede"); if (el) el.textContent = text; };
+    let out;
     archived();
-    const out = slide({
+    out = slide({
       group: "automation",
       kicker: "Programming automation · synthetic",
-      title: "The tests passed; the agent can add a comment, not an approval",
-      lede: "PR #18 is already green. Run Keyboard review and watch which row of the pull request changes.",
+      title: "The check starts green; Copilot adds one comment, not an approval",
+      lede: LEDE.live,
       towns: [t],
       stage,
       side: [log, controls],
       enter() {
         loadIndex = index = 0;
+        lede(LEDE.live);
         log.replaceChildren(h("p", {}, "Loading the synthetic pull request…"));
         waiting("Loading town…");
         record.hidden = true;
@@ -429,7 +446,7 @@ window.CracktroDeck.slide({
         },
         still: settle,
       },
-      notes: "What: Pull request #18 already has a green check; Run dispatches the Keyboard review agentic workflow once, and add-comment, its only write to the pull request, lands there. Its repo-memory notes go to the memory/shortcuts branch instead.\nWhy: A passing check and a workflow comment are different outcomes. The agent's allowed outputs decide what it can change, and neither outcome approves the pull request.\nWhen: Press Run, follow the comment until it lands, then compare the Check, Comments and Review rows.",
+      notes: "What: Pull request #18's check is preset green and never runs; Run dispatches the Keyboard review agentic workflow once, and add-comment, its only write to the pull request, lands one comment event there (no text simulated). Its repo-memory notes go to the memory/shortcuts branch instead.\nWhy: A green check and a workflow comment event are different outcomes. The agent's allowed outputs decide what it can change, and neither outcome approves the pull request.\nWhen: Press Run, follow the comment until it lands, then compare the Check, Comments and Review rows.",
     });
     out.el.classList.add("s-auto-factory");
     return out;
