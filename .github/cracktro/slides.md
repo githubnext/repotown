@@ -978,13 +978,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 1, focus 1, encoding 3, evidence 2, voice 2, memorability 2
-fingerprint: 986552f901bb
+total: 86.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 2, memorability 3
+fingerprint: 1a4cf21cbed5
 rubric: 1
 ranked: 2026-12-18
-why: Editable Preview predicts Mona reviewing #4 and shows Ducky's occupied slot, not that it ran. The eight-card catalog and Locked Planetarium ending obscure that payoff.
-fix: Lead with the editor and highlight Mona's match and Ducky's occupied slot. Title: Preview which resident would pick up a PR review.
+why: Mona's predicted review, Ducky's occupied slot and the unchanged town-state table build to a memorable dry-run payoff, though beat two's wording is ambiguous and the matching-target count is faint.
+fix: Reset to the seeded town when the guided beats resume after a Play edit, scope the no-claim line to the town, and keep the matching-target count readable.
 
 ### Every signal has a shape, so the town reads without colour or motion {#world-signals}
 
