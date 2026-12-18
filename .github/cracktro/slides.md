@@ -2031,13 +2031,13 @@ docs: skills/repotown/references/branding.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 1, focus 1, encoding 3, evidence 2, voice 2, memorability 2
-fingerprint: b0019448bcbf
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 0921197f2b4c
 rubric: 1
 ranked: 2026-12-18
-why: Words, icons and patterns carry meaning, but the tab tour dilutes the theme-switch proof.
-fix: Small multiples: show the same failing-check badge in Daylight and High Contrast. Title: Change the theme; the failing check still reads as failing.
+why: The Daylight switch and Dark dimmed lift make the same-warning, different-ink idea stick, but repeated controls and a dense legend compete with the demo.
+fix: Reveal each contrast bar at its true length, crop recorded View buttons, and tell PDF readers to open the interactive deck to try skins.
 
 ### Stacked extensions turn the stock town into a security desk {#ext-combined}
 
