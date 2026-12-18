@@ -52,7 +52,7 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "com-recipes":["3f9b4906",42.594],
   "com-experiment":["d33ce06e",60.871],
   "com-ab":["c7bcb93e",48.554],
-  "com-stats":["86613787",59.295],
+  "com-stats":["f0585d81",40.166],
   "com-bottleneck":["4d79a818",35.409],
   "com-specialization":["9a0dc817",25.665],
   "com-budget":["9941ed44",26.198],
