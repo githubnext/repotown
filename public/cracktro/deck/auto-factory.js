@@ -7,6 +7,7 @@ window.CracktroDeck.slide({
       --rt-line: light-dark(#d1d9e0, #3d444d); --rt-panel: light-dark(#f6f8fa, #151b23);
       --rt-panel-2: light-dark(#fff, #0d1117); --rt-green: light-dark(#116329, #7ee787);
       --af-wait: light-dark(#9a6700, #e3b341);
+      --af-dim: light-dark(rgba(255, 255, 255, 0.74), rgba(13, 17, 23, 0.74));
       --rt-accent: var(--rt-green);
       background: var(--rt-panel-2);
     }
@@ -39,7 +40,17 @@ window.CracktroDeck.slide({
     .s-auto-factory .af-ledger tr[data-tone="peak"] td:last-child b { color: var(--rt-green); }
     .s-auto-factory .af-next { justify-content: center; min-width: 260px; }
     .s-auto-factory .af-next[aria-disabled="true"] { color: var(--rt-muted); cursor: wait; }
-    .s-auto-factory .af-stage { display: grid; min-width: 0; min-height: 0; }
+    .s-auto-factory .af-stage { display: grid; min-width: 0; min-height: 0; position: relative; }
+    .s-auto-factory .af-overlay { position: absolute; z-index: 2; pointer-events: none; overflow: visible; }
+    .s-auto-factory .af-overlay[hidden] { display: none; }
+    .s-auto-factory .af-overlay .af-dim { fill: var(--af-dim); }
+    .s-auto-factory .af-overlay text { font: 700 20px/1 var(--sans); fill: var(--rt-fg); }
+    .s-auto-factory .af-overlay text.af-big { font-size: 24px; }
+    .s-auto-factory .af-overlay text.af-quiet { font-weight: 600; font-size: 16px; fill: var(--rt-muted); }
+    .s-auto-factory .af-overlay .af-pill { fill: var(--rt-panel-2); fill-opacity: 0.92; stroke: var(--rt-line); stroke-width: 1.5px; }
+    .s-auto-factory .af-overlay .af-go { stroke: var(--rt-green); fill: none; }
+    .s-auto-factory .af-overlay .af-wait { stroke: var(--af-wait); fill: none; }
+    .s-auto-factory .af-overlay .af-quiet-line { stroke: var(--rt-muted); fill: none; }
     .s-auto-factory .af-stage > * { grid-area: 1 / 1; }
     .s-auto-factory .af-record { padding: 36px; border: 2px solid var(--rt-line); border-radius: 18px;
       background: var(--rt-panel-2); display: grid; align-content: center; gap: 26px; color: var(--rt-fg); }
@@ -54,6 +65,7 @@ window.CracktroDeck.slide({
     .s-auto-factory .af-outputs div { display: grid; gap: 6px; padding: 16px 18px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel); }
     .s-auto-factory .af-outputs b { font: 700 24px/1.2 var(--sans); }
     .s-auto-factory .af-outputs code { font: 600 22px/1.25 var(--mono); color: var(--rt-green); }
+    .s-auto-factory .af-outputs small { font: 400 18px/1.25 var(--sans); color: var(--rt-muted); }
   `,
   build: ({ h, town, slide, button }) => {
     const PULL = "search", CHECKS = "checks", REVIEW = "review", OUTPUT = "add-comment";
@@ -87,7 +99,7 @@ window.CracktroDeck.slide({
     });
 
     const captions = ["PR #18 is already green", "Run dispatches Keyboard review", "The run finishes; its comment is on the street",
-      "One comment lands on PR #18", "Check, comment and review side by side"];
+      "One comment lands on PR #18", "A green check and a comment still leave the approval empty"];
     const last = captions.length - 1;
     const fmt = s => (Math.round(s * 10) / 10).toFixed(1);
     // Recorded from this slide's replay (seed "shortcuts", paused clock, 0.05 s ticks after dispatch); the live run recomputes them.
@@ -128,23 +140,31 @@ window.CracktroDeck.slide({
     const controls = h("div", { class: "rt-seg af-controls" }, next, inspect);
 
     const record = h("section", { class: "af-record", "aria-label": "Recorded synthetic run" },
-      h("span", { class: "af-label" }, "Synthetic · recorded run · game seconds after Run"),
+      h("span", { class: "af-label" }, "Recorded synthetic run · game seconds after Run"),
       h("ol", { class: "af-lanes" },
-        h("li", {}, h("time", {}, "before"), h("span", {}, "Shortcut checks: success, set at load (not run in this demo)")),
         h("li", {}, h("time", {}, `${fmt(RECORD.running)} s`), h("span", {}, "Run dispatches Keyboard review; it starts running")),
-        h("li", {}, h("time", {}, `${fmt(RECORD.output)} s`), h("span", {}, `Run succeeds; a courier leaves carrying ${OUTPUT}`)),
-        h("li", { "data-tone": "changed" }, h("time", {}, `${fmt(RECORD.comment)} s`), h("span", {}, "One comment lands on PR #18 (event only; no text simulated)"))),
-      h("span", { class: "af-label" }, "Allowed outputs"),
+        h("li", {}, h("time", {}, `${fmt(RECORD.output)} s`), h("span", {}, `Run succeeds; couriers leave: ${OUTPUT} → PR #18, repo-memory → memory/shortcuts`)),
+        h("li", { "data-tone": "changed" }, h("time", {}, `${fmt(RECORD.comment)} s`), h("span", {}, "One comment lands on PR #18"))),
+      h("span", { class: "af-label" }, "What each can write to PR #18"),
       h("div", { class: "af-outputs" },
         h("div", {}, h("b", {}, "Shortcut checks"), h("code", {}, "pass | fail")),
         h("div", {}, h("b", {}, "Keyboard review"), h("code", {}, OUTPUT))));
-    const stage = h("div", { class: "af-stage" }, t.el, record);
+    const SVG = "http://www.w3.org/2000/svg";
+    const svg = (tag, attrs = {}, text) => {
+      const el = document.createElementNS(SVG, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (text != null) el.textContent = text;
+      return el;
+    };
+    const overlay = svg("svg", { class: "af-overlay", "aria-hidden": "true", hidden: "" });
+    const stage = h("div", { class: "af-stage" }, t.el, record, overlay);
 
-    let index = 0, loadIndex = 0, busy = false, failed = false, generation = 0, timer, focusId = PULL, trip = null;
+    let index = 0, loadIndex = 0, busy = false, failed = false, generation = 0, timer, focusId = PULL, trip = null, mode = -1, paintId = 0;
 
-    const FINAL = { title: "It wrote only what it was allowed",
-      detail: `Its safe outputs list ${OUTPUT} and nothing else. Choosing that list comes next.` };
+    const FINAL = { title: "A green check and a Copilot comment still leave the approval empty",
+      detail: `${OUTPUT} is its only write to PR #18; its notes go to memory/shortcuts. Choosing outputs comes next.` };
     function archived() {
+      stopPaint();
       board({ progress: "Recorded run · step 5 of 5", check: "success", review: "", comments: 1, peak: true, ...FINAL });
       record.hidden = false;
       t.el.hidden = true;
@@ -170,12 +190,14 @@ window.CracktroDeck.slide({
       if (token !== generation) return;
       generation++;
       stopWaiting();
+      stopPaint();
       failed = true;
       next.textContent = "Retry";
       log.replaceChildren(h("p", {}, `${message} Retry starts a fresh run.`));
     }
     function restart(target) {
       loadIndex = target;
+      stopPaint();
       const token = waiting("Loading town…");
       t.el.hidden = false;
       record.hidden = true;
@@ -188,7 +210,9 @@ window.CracktroDeck.slide({
       cancelFrame = () => { cancelAnimationFrame(id); cancelFrame = undefined; resolve(); };
     });
     const reduced = () => window.CracktroDeck.reducedMotion() || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const courier = v => v.world.npcs.find(c => c.carrying?.agent === REVIEW && c.carrying.output === OUTPUT) ?? null;
+    const carrier = (v, output) => v.world.npcs.find(c => c.carrying?.agent === REVIEW && c.carrying.output === output) ?? null;
+    const courier = v => carrier(v, OUTPUT);
+    const track = v => { const c = courier(v); if (c) (trip.path ??= []).push({ x: c.x, z: c.z }); };
     const since = v => v.world.time - trip.start;
 
     // Both motion modes advance the same game ticks; `every` only sets how often a frame is painted between them.
@@ -215,15 +239,92 @@ window.CracktroDeck.slide({
       async (v, w, live) => {
         if (!await advance(v, w, live, 0.05, () => !!courier(v), 400, reduced() ? 20 : 2)) throw new Error("No add-comment output left the factory.");
         trip.output = since(v);
+        track(v);
         if (trip.comments) throw new Error("A comment landed before its courier arrived.");
       },
       async (v, w, live) => {
-        if (!await advance(v, w, live, 0.025, () => trip.comments > 0, 400, reduced() ? 16 : 1)) throw new Error("The comment did not land.");
+        if (!await advance(v, w, live, 0.025, () => { track(v); return trip.comments > 0; }, 400, reduced() ? 16 : 1)) throw new Error("The comment did not land.");
         trip.comment = since(v);
       },
       async () => {},
     ];
 
+    // The overlay redraws from the viewer's camera and the couriers' simulated positions every frame. It annotates
+    // only: it never moves a courier or changes a count.
+    function projector(v, w) {
+      const canvas = w.document.querySelector("canvas.ccity-gl") ?? w.document.querySelector("canvas");
+      const cam = v.camera(), W = canvas.clientWidth, H = canvas.clientHeight, k = cam.zoom;
+      const yaw = cam.yaw * Math.PI / 180, pitch = cam.pitch * Math.PI / 180, cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const back = [Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp], f = back.map(n => -n), r = [Math.cos(yaw), 0, -Math.sin(yaw)];
+      const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+      const eye = [cam.x + back[0] * 100, back[1] * 100, cam.z + back[2] * 100];
+      const dot = (d, n) => d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+      const at = (x, y, z) => { const d = [x - eye[0], y - eye[1], z - eye[2]]; return [W / 2 + dot(d, r) * k, H / 2 - dot(d, u) * k]; };
+      return { at, W, H, canvas };
+    }
+    function label(g, W, H, x, y, text, cls) {
+      const el = svg("text", { x: 0, y: Math.min(H - 14, Math.max(30, y)), "text-anchor": "middle", ...(cls && { class: cls }) }, text);
+      g.append(el);
+      const box = el.getBBox(), half = box.width / 2 + 10;
+      const cx = Math.min(W - half - 6, Math.max(half + 6, x));
+      el.setAttribute("x", cx);
+      el.before(svg("rect", { class: "af-pill", x: cx - half, y: box.y - 6, width: half * 2, height: box.height + 12, rx: 8 }));
+    }
+    function paint() {
+      paintId = 0;
+      if (mode < 1 || t.el.hidden) { overlay.toggleAttribute("hidden", true); return; }
+      paintId = requestAnimationFrame(paint);
+      const w = t.win(), v = w?.town?.viewer ?? null;
+      try { if (v && trip) draw(v, w); else overlay.toggleAttribute("hidden", true); } catch { overlay.toggleAttribute("hidden", true); }
+    }
+    function startPaint() { if (!paintId) paintId = requestAnimationFrame(paint); }
+    function stopPaint() { mode = -1; cancelAnimationFrame(paintId); paintId = 0; overlay.toggleAttribute("hidden", true); }
+    function draw(v, w) {
+      const { at, W, H, canvas } = projector(v, w);
+      const frameEl = w.frameElement, sr = stage.getBoundingClientRect(), fr = frameEl.getBoundingClientRect();
+      const scale = sr.width / stage.offsetWidth || 1, cr = canvas.getBoundingClientRect();
+      Object.assign(overlay.style, { left: `${(fr.left - sr.left) / scale + frameEl.clientLeft + cr.left}px`,
+        top: `${(fr.top - sr.top) / scale + frameEl.clientTop + cr.top}px`, width: `${W}px`, height: `${H}px` });
+      overlay.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const g = svg("g");
+      overlay.replaceChildren(g);
+      overlay.toggleAttribute("hidden", false);
+      const alpha = v.world.alpha ?? 1, pos = c => at(c.px + (c.x - c.px) * alpha, 0.3, c.pz + (c.z - c.pz) * alpha);
+      const parcel = courier(v), memo = mode < last ? carrier(v, "repo-memory") : null;
+      const factory = v.locate(REVIEW), pull = v.locate(PULL), checks = mode === last ? v.locate(CHECKS) : null;
+      const route = (trip.path ?? []).map(p => at(p.x, 0.3, p.z));
+      if (parcel) route.push(pos(parcel));
+      const landed = trip.comments > 0;
+      const mask = svg("mask", { id: "af-mask", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H });
+      mask.append(svg("rect", { width: W, height: H, fill: "#fff" }));
+      const hole = (p, r) => p && mask.append(svg("circle", { cx: p.x ?? p[0], cy: p.y ?? p[1], r, fill: "#000" }));
+      const line = (ps, attrs, into = g) => ps.length > 1 && into.append(svg("polyline", { points: ps.map(p => p.join(",")).join(" "),
+        "stroke-linecap": "round", "stroke-linejoin": "round", fill: "none", ...attrs }));
+      hole(factory, 80); hole(pull, 90); hole(checks, 70);
+      line(route, { stroke: "#000", "stroke-width": 56 }, mask);
+      if (parcel) hole(pos(parcel), 46);
+      g.append(svg("defs", {}), svg("rect", { class: "af-dim", width: W, height: H, mask: "url(#af-mask)" }));
+      g.firstChild.append(mask);
+      line(route, { class: landed ? "af-go" : "af-wait", "stroke-width": 6, ...(!landed && { "stroke-dasharray": "12 9" }) });
+      if (memo) {
+        const [x, y] = pos(memo);
+        g.append(svg("circle", { cx: x, cy: y, r: 14, class: "af-quiet-line", "stroke-width": 2, "stroke-dasharray": "4 4" }));
+        label(g, W, H, x, y - 30, "repo-memory → memory/shortcuts, not #18", "af-quiet");
+      }
+      if (parcel) {
+        const [x, y] = pos(parcel);
+        g.append(svg("circle", { cx: x, cy: y, r: 24, class: "af-wait", "stroke-width": 4 }));
+        label(g, W, H, x, y + 52, `${OUTPUT} → PR #18`);
+      }
+      if (factory) label(g, W, H, factory.x, factory.y - 92, mode === 1 ? "Keyboard review · running" : "Keyboard review · run green");
+      if (checks) label(g, W, H, checks.x, checks.y + 90, "Shortcut checks · green since load");
+      if (pull) {
+        g.append(svg("circle", { cx: pull.x, cy: pull.y, r: 70, class: landed ? "af-go" : "af-wait", "stroke-width": 4,
+          ...(!landed && { "stroke-dasharray": "10 8" }) }));
+        const text = mode === last ? "PR #18 · Approval still empty" : landed ? "PR #18 · Comments 0 → 1" : "PR #18 · Comments 0";
+        label(g, W, H, pull.x, pull.y + 104, text, "af-big");
+      }
+    }
     function show(v, target) {
       const pull = v.model.byId.get(PULL), run = v.model.byId.get(CHECKS);
       const progress = `Step ${target + 1} of ${last + 1}`;
@@ -231,19 +332,23 @@ window.CracktroDeck.slide({
       v.setSpotlight(false, !reduced());
       focusId = target === 0 || target >= 3 ? PULL : REVIEW;
       v.select(focusId);
-      try { v.fitEntities([REVIEW, PULL, CHECKS]); } catch { v.focus(focusId); }
+      // During the run the frame holds only the factory and PR #18, so the courier's route crosses the view.
+      const framed = target === 0 || target === last ? [REVIEW, PULL, CHECKS] : [REVIEW, PULL];
+      try { v.fitEntities(framed); } catch { v.focus(focusId); }
+      mode = target;
+      if (target > 0) startPaint(); else stopPaint();
       if (target === 0) {
         board({ progress, ...base, title: "The tests already passed",
-          detail: "Shortcut checks is green from the start. Keyboard review sits idle: Copilot, a shortcut-conflict prompt, one allowed output." });
+          detail: "Shortcut checks is green from the start. Keyboard review sits idle: Copilot, a shortcut-conflict prompt, one way to write to the PR." });
       } else if (target === 1) {
         board({ progress, ...base, title: "Run: Keyboard review is working",
-          detail: `Dispatched by hand at ${fmt(trip.running)} game s. Its tools read the PR; its only way to write to this PR is ${OUTPUT}.` });
+          detail: `Dispatched by hand at ${fmt(trip.running)} game s. Its tools read the PR; its only write to PR #18 is ${OUTPUT}.` });
       } else if (target === 2) {
         board({ progress, ...base, waiting: true, title: "Run succeeded; nothing on #18 yet",
-          detail: `At ${fmt(trip.output)} s the run is green. Its comment is a parcel on a courier, still on the street.` });
+          detail: `At ${fmt(trip.output)} s the run is green. Its comment rides a courier toward #18; a repo-memory note heads elsewhere.` });
       } else if (target === 3) {
         board({ progress, ...base, title: "One comment lands on #18",
-          detail: `At ${fmt(trip.comment)} s the comment arrives. The green check didn't move.` });
+          detail: `At ${fmt(trip.comment)} s the courier reaches #18 and Comments turns to 1. The green check didn't move.` });
       } else {
         board({ progress, ...base, peak: true, ...FINAL });
       }
@@ -303,9 +408,10 @@ window.CracktroDeck.slide({
         log.replaceChildren(h("p", {}, "Loading the synthetic pull request…"));
         waiting("Loading town…");
         record.hidden = true;
+        stopPaint();
         controls.hidden = t.el.hidden = false;
       },
-      leave() { generation++; stopWaiting(); },
+      leave() { generation++; stopWaiting(); stopPaint(); },
       extra: {
         stepNav: true,
         steps: () => [index, last],
@@ -323,7 +429,7 @@ window.CracktroDeck.slide({
         },
         still: settle,
       },
-      notes: "What: Pull request #18 already has a green check; Run dispatches the Keyboard review agentic workflow once, and its single add-comment output lands on the pull request.\nWhy: A passing check and a workflow comment are different outcomes. The agent's allowed outputs decide what it can change, and neither outcome approves the pull request.\nWhen: Press Run, follow the comment until it lands, then compare the Check, Comments and Review rows.",
+      notes: "What: Pull request #18 already has a green check; Run dispatches the Keyboard review agentic workflow once, and add-comment, its only write to the pull request, lands there. Its repo-memory notes go to the memory/shortcuts branch instead.\nWhy: A passing check and a workflow comment are different outcomes. The agent's allowed outputs decide what it can change, and neither outcome approves the pull request.\nWhen: Press Run, follow the comment until it lands, then compare the Check, Comments and Review rows.",
     });
     out.el.classList.add("s-auto-factory");
     return out;
