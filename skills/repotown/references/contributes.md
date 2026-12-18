@@ -391,6 +391,21 @@ Use `options.columns` to select and order display columns in a table.
 Each column names a SQL output field and its display label, for example
 `{ "name": "title", "label": "Pull request" }`. Without `options.columns`,
 the table can also show the `id` returned by a row query.
+
+Add `labels` to a column to render its cells as GitHub labels. It maps
+displayed text to a semantic tone (`open`, `ok`, `warn`, `fail`, `info`,
+`accent`, `done`, `agent`, `run` or `idle`). Unmapped values use `idle`.
+List values, such as issue `labels`, render one label per item:
+`{ "name": "status", "label": "Status", "labels": { "VERIFIED": "ok", "PENDING": "run" } }`.
+Use SQL `CASE` to derive display text such as `VERIFIED`.
+
+Add `options.progress` to a stat to show `value / max` with a progress bar.
+Set a fixed `max` or a `maxField` returned by the same query. The bar uses
+`tone` (default `accent`). Optional `thresholds` such as
+`[{ "min": 50, "tone": "warn" }, { "min": 80, "tone": "ok" }]` recolor it from
+each minimum percent. The [findings example](../../../public/examples/findings-dashboard.json)
+combines label columns and a progress stat.
+
 Use RepoTown SQL, not Grafana macros or datasource configuration. See the
 [dashboard spike](../../../spec/dashboard-spike.md) for limits and field aliases.
 The complete [community example](../../../public/examples/community-dashboard.json)

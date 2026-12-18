@@ -16,6 +16,20 @@ function requireColumn(result, name) {
   }
 }
 
+function progress(result, options) {
+  const { max: fixed, maxField, tone = "accent", thresholds = [] } = options.progress;
+  if (maxField) requireColumn(result, maxField);
+  const value = result.rows[0]?.[options.valueField ?? "value"] ?? null;
+  const max = maxField ? result.rows[0]?.[maxField] ?? null : fixed;
+  if (max !== null && (typeof max !== "number" || !Number.isFinite(max))) throw new TypeError(`query ${result.id}: ${maxField} must be numeric`);
+  const plain = { decimals: options.decimals };
+  const text = value === null ? "No data" :
+    `${formatted(value, plain)} / ${formatted(max, plain)}${options.unit ? ` ${options.unit}` : ""}`;
+  const percent = value === null || !max ? null : Math.min(100, Math.max(0, value / max * 100));
+  const reached = thresholds.filter(step => percent !== null && percent >= step.min).sort((a, b) => b.min - a.min)[0];
+  return { text, max, progress: { percent, tone: reached?.tone ?? tone } };
+}
+
 /** Prepare bounded, presentation-ready panel data from evaluated worker results. */
 export function preparePanel(panel, results, range) {
   const { id, type: kind, options = {} } = panel;
@@ -34,7 +48,8 @@ export function preparePanel(panel, results, range) {
         if (result.rows.length > 1) throw new RangeError(`query ${result.id}: Stat requires at most one row`);
         const value = result.rows[0]?.[field] ?? null;
         if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
-        return { query: result.id, value, text: formatted(value, options), missing: value === null };
+        if (!options.progress) return { query: result.id, value, text: formatted(value, options), missing: value === null };
+        return { query: result.id, value, missing: value === null, ...progress(result, options) };
       });
       return { id, kind, values, error: null };
     }
@@ -44,8 +59,10 @@ export function preparePanel(panel, results, range) {
         for (const column of columns) requireColumn(result, column.name);
         return {
           query: result.id,
-          columns: columns.map(column => ({ name: column.name, label: column.label })),
-          rows: result.rows.map(row => columns.map(column => formatted(row[column.name], { ...options, ...column }))),
+          columns: columns.map(({ name, label, labels }) => ({ name, label, ...(labels && { labels }) })),
+          // Label columns keep arrays, such as issue labels, as one label per item.
+          rows: result.rows.map(row => columns.map(column => column.labels && Array.isArray(row[column.name]) ?
+            row[column.name].map(String) : formatted(row[column.name], { ...options, ...column }))),
         };
       });
       return { id, kind, tables, error: null };
