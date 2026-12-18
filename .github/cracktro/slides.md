@@ -1787,7 +1787,7 @@ ranked: 2026-12-18
 why: The dependency chain leads from the release to a specific PR without implying the layer fixes it.
 fix: Highlight: dim the chain when PR #6 is revealed. Title: Follow the release path to the PR with failing checks.
 
-### Search, tooltip and inspector extensions surface the facts your team triages by {#ext-inspect}
+### Failing checks surface review advice without changing review rules {#ext-inspect}
 
 #### Notes
 
@@ -1795,62 +1795,59 @@ illustrative
 
 #### Summary
 
-A synthetic town, demo/triage-desk, holds three open issues (a bug assigned to an avatar, one assigned to Copilot, one unassigned), four pull requests that close them (#11 failing checks, #12 and #13 awaiting or with review, #14 draft), a release candidate with three assets, a dependency with a high-severity alert and an outdated one. Two variants share data and seed. Without shows the built-in searches, Buildings list, tooltips, details dialog and issue form; With extension adds one manifest, chosen by the tab. World buttons approve a pull request, fail or fix checks, publish the release and patch the dependency in the running town so each contribution follows the change.
-
-picker.views adds two saved searches that Clover lists under Browse with aliases: Needs a reviewer shows author and checks beside each pull request and shrinks when one is approved; High-risk dependencies shows severity. navigation.groups renames the keyboard Buildings list headings to Review queue, Triage and Packages, puts them first and rewrites each row from item facts. tooltip.fields adds Branch and Next step to pull request tooltips and Fixed by to issue tooltips. inspector.sections adds a Triage owner to issues ("Unassigned: pick an owner") and a Hold the review section shown only while a pull request matches the manifest's own Failing pull requests search; failing checks on #12 makes it appear. dialog.views gives the release a Ship check and Before shipping advice that change to Shipped after publishing, and gives the alerting dependency an Upgrade plan that disappears once patched. dialog.fields, dialog.users, dialog.labels, dialog.timeline and dialog.actions relabel the issue form's title and description as Goal and Done when with placeholder and guidance, move assignee and labels up, move the timeline to the end and put Save first, in both the new issue and edit issue forms.
+Two live towns load the same synthetic demo/triage-desk data and seed, each with pull request #11, Fix Safari cookie flag, inspected. Only the right-hand town loads one manifest: a picker.views saved search, Failing pull requests, and an inspector.sections section, Before you review, visible only while the inspected PR matches that search (itemInPicker). With checks failing, both inspectors report the same decision state: checks failing, review pending, PR open, Review required and Merge pull request unchanged. Only the extended inspector adds the text "Checks are failing on #11. Ask Copilot to fix them before anyone reviews." Pressing Fix checks updates #11's checks to success in both running towns; the engine then hides the section because #11 has left the search, while the PR stays open and waiting for review. Restore failing checks brings the advice back. The section is text only: it adds no button, check, rule or approval, and it does not fix or review the PR.
 
 Gaps:
-- No viewer API opens the Buildings list or a tooltip; the deck pins the list open with a slide-local style copying the engine's focus rule and hovers the canvas with a synthetic pointer event.
-- Releases expose their name as itemLabel but no tag fact, so release rows and searches cannot show the tag.
+- The deck applies Fix checks and Restore failing checks with world.update in each town; no workflow or developer in the town runs them.
+- The other display points (saved searches with aliases, Buildings list groups, tooltip fields, dialog views and issue-form layout) are described in Reading, not demonstrated on this slide.
 
 #### Keywords
 
-extensions, contributes, picker.views, saved search, Clover, Browse, aliases, filter, secondary, navigation.groups, Buildings list, keyboard navigation, headings, row template, tooltip.fields, tooltip, hover, inspector.sections, details dialog, itemInPicker, triage owner, dialog.views, release, dependency, upgrade plan, dialog.fields, dialog.users, dialog.labels, dialog.timeline, dialog.actions, issue form, layout, placeholder, guidance
+extensions, contributes, inspector.sections, itemInPicker, picker.views, saved search, inspector, details dialog, failing checks, review, advice, Fix checks, matched comparison, same seed, synthetic town, manifest
 
 #### Captions
 
-- Teams triage by different facts. Can an extension change what people find and what they see when they look closer?
-- Start with search. A manifest adds saved searches to Clover's Browse list with aliases like "review queue", and each result says who wrote it and how its checks look.
-- And for people who move around with the keyboard?
-- The Buildings list can take the team's headings and order, with each row written from item facts. Hover a pull request and the tooltip adds its branch and the next step.
-- What about the details dialog?
-- Sections appear only when they matter: an owner prompt on unassigned issues, a hold note while checks fail, shipping advice until the release is out, an upgrade plan until the alert is patched.
-- And the issue form?
-- It speaks the team's template: Goal and Done when with guidance, assignee and labels first, history last, and Save up front.
+- Two towns, the same failing pull request. One has an extension installed. Can it change what you see without changing what you're allowed to do?
+- Open #11 in both. Checks failing, waiting for review, still open, identical. Only the extended inspector adds a Before you review note: ask Copilot to fix the checks first.
+- So does that advice block the review, or fix anything for you?
+- Neither. Press Fix checks: the section disappears because #11 has left the failing search. It's still open and still waiting for a reviewer.
+- Advice is useful. Could an extension go a step further and suggest the next action?
+- It can draft one. Next, an action extension prepares the message, and you still decide whether to send it.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"Synthetic town demo/triage-desk: issues #4 (bug, assigned), #5 (assigned to Copilot), #6 (unassigned); PRs #11 (failing checks, closes #4), #12, #13 (approved), #14 (draft); release candidate v1.4.0-rc.1 with 3 assets; dependency demo/session-kit (high alert) and demo/csv-writer (outdated). Variants: Without and With extension (one manifest per tab)."},
-  {"type":"table","caption":"Contribution points shown on this slide","columns":["Point","What the With town adds","Interaction","Status"],"rows":[
-    ["picker.views","Needs a reviewer (author and checks per row) and High-risk dependencies (severity), with aliases in Clover Browse","Open each search; list Clover's searches; approve a PR; patch the dependency","implemented"],
-    ["navigation.groups","Review queue, Triage, Packages headings first, rows from item facts","Show the Buildings list","implemented"],
-    ["tooltip.fields","Branch and Next step on PRs; Fixed by on issues","Hover PR #11 and issue #5; fix checks","implemented"],
-    ["inspector.sections","Triage owner on issues; Hold the review on PRs in the failing search (itemInPicker)","Inspect #11, #6; fail checks on #12","implemented"],
-    ["dialog.views","Release Ship check and Before shipping; dependency Upgrade plan","Inspect release and dependency; publish; patch","implemented"],
-    ["dialog.fields","Title and description relabelled Goal and Done when with placeholder and guidance","Open new issue and edit issue #4","implemented"],
-    ["dialog.users","Assignee moved after Goal","Open the issue form","implemented"],
-    ["dialog.labels","Labels moved after Assignee","Open the issue form","implemented"],
-    ["dialog.timeline","Timeline moved to the end","Edit issue #4","implemented"],
-    ["dialog.actions","Save button first","Open the issue form","implemented"]]},
-  {"type":"table","caption":"Edit issue #4 form order","columns":["Variant","Order","Buttons"],"rows":[
-    ["Without","Title, Description, Timeline, Comment, Labels, Assignee","Cancel, Close issue, Save issue"],
-    ["With extension","Goal, Assignee, Labels, Done when, Comment, Timeline","Save issue, Cancel, Close issue"]]},
-  {"type":"code","text":"{\"version\":1,\"id\":\"demo.review-search\",\"contributes\":[{\"id\":\"needs-review\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Needs a reviewer\",\"aliases\":[\"review queue\",\"awaiting review\"],\"filter\":{\"kind\":\"pull\",\"state\":\"open\",\"review\":\"pending\"},\"secondary\":{\"template\":\"{itemAuthor} · checks {itemChecks}\"}}}]}"}
+  {"type":"text","text":"Synthetic town demo/triage-desk, loaded twice with the same data and seed. Pull request #11, Fix Safari cookie flag, starts open with failing checks and review pending; it closes issue #4. Only the With extension town loads the manifest below."},
+  {"type":"table","caption":"Inspector of PR #11, read from both running towns","columns":["Row","Without","With extension, checks failing","With extension, after Fix checks"],"rows":[
+    ["Checks","Failing, then Passing after Fix checks","Failing","Passing"],
+    ["Review","Waiting for review","Waiting for review","Waiting for review"],
+    ["Pull request","Open, not merged","Open, not merged","Open, not merged"],
+    ["Before you review","No section","Checks are failing on #11. Ask Copilot to fix them before anyone reviews.","No section"]]},
+  {"type":"text","text":"Fix checks is a slide control: it sets #11's checks to success in both towns with world.update. The section then disappears because #11 no longer matches the Failing pull requests search. Nobody reviewed, approved or merged #11, and Restore failing checks brings the advice back."},
+  {"type":"code","text":"{\"version\":1,\"id\":\"demo.review-notes\",\"contributes\":[{\"id\":\"failing-prs\",\"point\":\"picker.views\",\"view\":{\"heading\":\"Failing pull requests\",\"filter\":{\"kind\":\"pull\",\"state\":\"open\",\"checks\":\"failure\"}}},{\"id\":\"advice\",\"point\":\"inspector.sections\",\"widget\":{\"type\":\"section\",\"label\":\"Before you review\",\"visible\":{\"itemInPicker\":\"failing-prs\"},\"value\":{\"template\":\"Checks are failing on {itemRef}. Ask {itemAuthor} to fix them before anyone reviews.\"}}}]}"},
+  {"type":"table","caption":"Other display points for the same kind of manifest (documented, not shown on this slide)","columns":["Point","What it adds"],"rows":[
+    ["picker.views","Saved searches in Clover's Browse list, with aliases and extra text per result"],
+    ["navigation.groups","Headings, order and row text for the keyboard Buildings list"],
+    ["tooltip.fields","Up to three extra facts on hover or keyboard focus, scoped by kind"],
+    ["dialog.views","Ordered rows and advice in a kind-specific details dialog, such as a release or dependency"],
+    ["dialog.fields, dialog.users, dialog.labels, dialog.timeline, dialog.actions","Labels, guidance and order of the issue form's controls"]]}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: table, small-multiples
+composition: juxtaposed
+animation: staged-transition
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: c58a1568e8dfc4faa47a7d1b4872c477fb4207fe 2026-12-18
 code: src/engine/ui/extension.schema.json
+code: src/engine/ui/manifest.js
 code: src/engine/ui/registry.js
-code: src/engine/ui/hud.json
-code: src/engine/ui/dialog.js
-code: src/engine/issue-form.js
-code: src/engine/view.js
+code: src/engine/ui/bindings.js
 docs: skills/repotown/references/contributes.md
-docs: skills/repotown/references/city.md
 
 #### Rank
 
