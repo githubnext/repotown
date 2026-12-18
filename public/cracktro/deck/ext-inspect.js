@@ -31,6 +31,23 @@ window.CracktroDeck.slide({
     .s-ext-inspect summary { width: fit-content; cursor: pointer; }
     .s-ext-inspect details p { margin: 10px 0; line-height: 1.35; }
     .s-ext-inspect details code { color: var(--rt-fg); font: 500 17px/1.3 var(--mono); }
+    /* One quiet Play per town, so neither competes with the ledger; hints move to the side note. */
+    .s-ext-inspect .rt-bar { padding: 4px 10px; }
+    .s-ext-inspect .rt-bar .rt-btn { padding: 4px 12px; font-size: 19px; }
+    .s-ext-inspect .rt-bar .rt-btn.rt-primary { border-color: var(--rt-line); }
+    .s-ext-inspect .rt-town .rt-hint { display: none; }
+    .s-ext-inspect .xi-demo { margin: 0; color: var(--rt-muted); font-size: 18px; line-height: 1.35; }
+    .s-ext-inspect .xi-record { grid-column: 1 / -1; display: none; align-content: start; gap: 14px; padding: 22px 24px;
+      border: 2px solid var(--rt-line); border-radius: 16px; background: var(--rt-panel); }
+    .s-ext-inspect.xi-still .rt-stage > .rt-town { display: none; }
+    .s-ext-inspect.xi-still .xi-record { display: grid; }
+    .s-ext-inspect.xi-still .xi-live-only { display: none !important; }
+    .s-ext-inspect .xi-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .s-ext-inspect .xi-card { padding: 14px 16px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel-2); }
+    .s-ext-inspect .xi-card h3 { margin: 0 0 6px; color: var(--rt-fg); font: 700 24px/1.25 var(--sans); }
+    .s-ext-inspect .xi-card th, .s-ext-inspect .xi-card td { font-size: 19px; padding: 8px 8px; }
+    .s-ext-inspect .xi-card thead th:first-child { width: 30%; }
+    .s-ext-inspect .xi-record > p { margin: 0; color: var(--rt-muted); font-size: 20px; }
     .s-ext-inspect pre.rt-code { box-sizing: border-box; width: 100%; margin: 0; font-size: 16px; line-height: 1.25; max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   `,
   build: ({ h, town, slide, button, json }) => {
@@ -82,8 +99,8 @@ window.CracktroDeck.slide({
     const tr = (key, cls) => h("tr", { class: cls }, h("th", { scope: "row" }, rows[key][0]), rows[key][1], rows[key][2]);
     const adviceRow = tr("advice", "xi-advice");
     rows.advice[2].classList.add("xi-quote");
-    const ledgerLabel = h("p", { class: "xi-label", id: "xi-ledger-label" }, "Synthetic · demo/triage-desk · PR #11");
-    const ledger = h("table", { "aria-labelledby": "xi-ledger-label" },
+    const ledgerLabel = h("p", { class: "xi-label xi-live-only", id: "xi-ledger-label" }, "Synthetic · demo/triage-desk · PR #11");
+    const ledger = h("table", { class: "xi-live-only", "aria-labelledby": "xi-ledger-label" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "PR #11"),
         h("th", { scope: "col" }, "Without"), h("th", { scope: "col" }, "With extension"))),
       h("tbody", {}, tr("checks"), tr("review"), tr("state"), adviceRow));
@@ -93,7 +110,7 @@ window.CracktroDeck.slide({
     const seen = [null, null];
     const live = [null, null];
     const shown = [false, false];
-    const framed = [null, null];
+    let framed = [null, null], frameUntil = 0, held = null;
 
     function put(td, value, note = "", state = "") {
       const [b, small] = td.children;
@@ -116,15 +133,6 @@ window.CracktroDeck.slide({
       const dlg = w.document.querySelector("dialog[open], .ccity-details:not([hidden])");
       const section = [...(dlg?.querySelectorAll(".ccity-inspector > *") ?? [])].find(n => text(n.firstElementChild) === ADVICE);
       const advice = section ? text(section.lastElementChild) : "";
-      // Scroll both inspectors toward Related work, just above where the section appears (or to the end, so the
-      // Review required rows line up), once per render. Never scroll the deck.
-      const anchor = dlg && [...dlg.querySelectorAll("*")].find(n => !n.childElementCount && text(n) === "Related work");
-      if (anchor && framed[i] !== anchor) {
-        framed[i] = anchor;
-        for (let box = anchor.parentElement; box && box !== dlg.parentElement; box = box.parentElement) {
-          if (box.scrollHeight > box.clientHeight + 4) { box.scrollTop += anchor.getBoundingClientRect().top - box.getBoundingClientRect().top - 24; break; }
-        }
-      }
       if (advice && pull?.checks === "failure") shown[i] = advice;
       return { pull, open: !!dlg, advice };
     }
@@ -142,7 +150,7 @@ window.CracktroDeck.slide({
           put(rows.advice[col], "Loading town…");
           continue;
         }
-        const was = recorded || step === 2 ? "Failing before Fix checks" : "";
+        const was = recorded || step === 2 ? "Failing before the demo fix" : "";
         put(rows.checks[col], CHECKS[pull.checks] ?? pull.checks, pull.checks === "success" ? was : "", pull.checks);
         put(rows.review[col], REVIEW[pull.review] ?? pull.review);
         put(rows.state[col], pull.state === "open" ? "Open" : pull.state, pull.state === "open" ? "Not merged" : "");
@@ -153,11 +161,49 @@ window.CracktroDeck.slide({
         else put(rows.advice[col], "No section", !i ? "No extension installed" : pull.checks === "failure" ? "Reading the inspector…" : "Hidden while checks pass");
       }
     }
+    // Scroll both inspectors (the dialog itself scrolls) to the same offset: the content above Related work is
+    // identical, so Related work lines up, and the first row under the sticky back bar is never cut. Reframe
+    // briefly after each step or re-render, then leave the inspectors to the audience. Never scroll the deck.
+    // Keep both inspectors on one scroll so Related work lines up, with the advice
+    // and the Review required row above the sticky Review changes bar. A spacer above
+    // Review changes in these two towns gives the shorter inspector room to scroll as far.
+    function align() {
+      if (step === 0) held = null;
+      const dialogs = towns.map(t => t.win()?.document.querySelector("dialog.ccity-details[open]") ?? null);
+      if (step === 0 || dialogs.some(d => !d)) return;
+      const keys = dialogs.map(d => d.querySelector("dl"));
+      if (performance.now() > frameUntil && keys.every((k, i) => k === framed[i])) return;
+      framed = keys;
+      for (const d of dialogs) if (!d.ownerDocument.getElementById("xi-room")) d.ownerDocument.head.append(Object.assign(d.ownerDocument.createElement("style"),
+        { id: "xi-room", textContent: "dialog.ccity-details[open] > .ccity-review{margin-top:var(--xi-room,0px)}" }));
+      const geo = dialogs.map(d => {
+        const top = d.getBoundingClientRect().top;
+        const bar = d.querySelector(".ccity-back-bar")?.getBoundingClientRect().bottom - top || 0;
+        const review = d.querySelector(".ccity-review"), px = (el, k) => el ? parseFloat(getComputedStyle(el)[k]) || 0 : 0;
+        const floor = d.clientHeight - (review?.offsetHeight ?? 0) - px(review, "bottom") - px(d, "paddingBottom");
+        const room = parseFloat(d.style.getPropertyValue("--xi-room")) || 0;
+        const at = el => el.getBoundingClientRect().top - top + d.scrollTop;
+        const rows = [...(d.querySelector("dl")?.children ?? [])].filter(el => el.offsetHeight).map(el => [at(el), el.offsetHeight]);
+        const last = d.querySelector(".ccity-merge");
+        return { d, bar, rows, max: d.scrollHeight - d.clientHeight - room, need: last ? at(last) + last.offsetHeight - floor + 6 : 0 };
+      });
+      if (geo.some(g => !g.rows.length)) return;
+      let scroll = Math.max(held ?? 0, ...geo.map(g => g.need));
+      const cut = geo[0].rows.find(([y, hgt]) => y - scroll < geo[0].bar + 2 && y + hgt - scroll > geo[0].bar + 2);
+      if (cut) scroll = cut[0] + cut[1] - geo[0].bar + 2;
+      scroll = Math.max(0, Math.round(scroll));
+      held = scroll;
+      for (const { d, max } of geo) {
+        d.style.setProperty("--xi-room", `${Math.max(0, scroll - max)}px`);
+        if (Math.abs(d.scrollTop - scroll) > 1) d.scrollTop = scroll;
+      }
+    }
     function observe() {
       if (document.body.classList.contains("cracktro-reading")) return;
       for (let i = 0; i < 2; i++) live[i] = read(i);
+      align();
       const [a, b] = live;
-      if (recorded && (!a?.pull || !b?.pull)) return;
+      if (recorded && (sl.el.classList.contains("xi-still") || !a?.pull || !b?.pull)) return;
       recorded = false;
       render();
       if (!a?.pull || !b?.pull) return void (status.textContent = "Loading both towns with the same data and seed…");
@@ -170,13 +216,14 @@ window.CracktroDeck.slide({
         : "Waiting for the towns to update…";
     }
     function inspect(i) {
+      frameUntil = performance.now() + 4000;
       return towns[i].run(v => { v.closeVital?.(); v.closeIssue?.(); v.select("p1"); v.focus("p1"); v.inspect("p1"); });
     }
     // Step 0 shows #11 selected on the map; its inspector, and any extension section, opens at the Peak.
     function point(i) {
       return towns[i].run(v => { v.closeInspector?.(); v.select("p1"); v.focus("p1"); });
     }
-    // Each step owns one world state: failing before Fix checks, passing after it.
+    // Each step owns one world state: failing before the demo fix, passing after it.
     function setChecks(checks, which = [0, 1]) {
       busy = true;
       return Promise.all(which.map(i => towns[i].run((v, w) => {
@@ -186,10 +233,11 @@ window.CracktroDeck.slide({
         return new Promise(r => w.setTimeout(() => { inspect(i); r(); }, 400));
       }))).finally(() => { busy = false; observe(); });
     }
-    const fix = button("Fix checks on #11", null, { "aria-label": "Fix checks: make the failing checks on pull request #11 pass in both towns", onclick: () => setStep(2) });
-    const restore = button("Restore failing checks", "reset", { "aria-label": "Make the checks on pull request #11 fail again in both towns", onclick: () => setStep(1) });
+    const fix = button("Demo: fix checks on #11", null, { "aria-label": "Slide demo control: set the checks on pull request #11 to passing in both towns", onclick: () => setStep(2) });
+    const restore = button("Demo: restore failing checks", "reset", { "aria-label": "Slide demo control: set the checks on pull request #11 back to failing in both towns", onclick: () => setStep(1) });
     const reinspect = button("Inspect #11", null, { "aria-label": "Open pull request #11 in both towns’ inspectors", onclick: () => { inspect(0); inspect(1); } });
-    const controls = h("div", { class: "xi-controls", role: "group", "aria-label": "Change the world" }, fix, restore, reinspect);
+    const controls = h("div", { class: "xi-controls xi-live-only", role: "group", "aria-label": "Slide demo controls" }, fix, restore, reinspect);
+    const demoNote = h("p", { class: "xi-demo xi-live-only" }, "Demo controls set #11’s checks directly in both towns; no workflow or CI runs. Play enters a town; Shift+Esc returns.");
 
     function setStep(n, act = true) {
       const from = step;
@@ -203,6 +251,7 @@ window.CracktroDeck.slide({
       reinspect.hidden = n === 0;
       if (act && from === 2 && n < 2) setChecks("failure");
       if (act && from < 2 && n === 2) setChecks("success");
+      if (n > 0) frameUntil = performance.now() + 4000;
       if (focus === fix && n === 2) restore.focus({ preventScroll: true });
       if (focus === restore && n < 2) fix.focus({ preventScroll: true });
       observe();
@@ -222,16 +271,37 @@ window.CracktroDeck.slide({
       for (const el of [ledgerLabel, ledger, status]) el.hidden = more.open;
     } }, summary);
 
+    // Static frames (PDF, rank captures) cannot show iframes: a labelled recording of the live run replaces the towns.
+    const quote = "“Checks are failing on #11. Ask Copilot to fix them before anyone reviews.”";
+    const recCard = (name, before, after) => h("div", { class: "xi-card" }, h("h3", {}, name),
+      h("table", { "aria-label": `${name}: PR #11 before and after the demo fix` },
+        h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Inspector"), h("th", { scope: "col" }, "Checks failing"), h("th", { scope: "col" }, "After demo fix"))),
+        h("tbody", {},
+          h("tr", {}, h("th", { scope: "row" }, "Checks"), h("td", { "data-state": "failure" }, h("b", {}, "Failing")), h("td", { "data-state": "success" }, h("b", {}, "Passing"))),
+          h("tr", {}, h("th", { scope: "row" }, "Review"), h("td", {}, "Waiting for review"), h("td", {}, "Waiting for review")),
+          h("tr", {}, h("th", { scope: "row" }, "Merge"), h("td", {}, "Review required"), h("td", {}, "Review required")),
+          h("tr", { class: "xi-advice" }, h("th", { scope: "row" }, ADVICE), h("td", { class: "xi-quote" }, before), h("td", {}, after)))));
+    const liveBack = button("Show live towns", "play", { "aria-label": "Replace the recording with the two live towns", onclick: () => {
+      sl.el.classList.remove("xi-still"); recorded = false; observe(); } });
+    const record = h("div", { class: "xi-record" },
+      h("p", { class: "xi-label" }, "Synthetic · Recorded live run · same data and seed · PR #11 stays open"),
+      h("div", { class: "xi-cards" },
+        recCard("Without", h("b", {}, "No section"), h("b", {}, "No section")),
+        recCard("With extension", h("b", {}, quote), h("b", {}, "Removed"))),
+      h("p", {}, "Only the extended inspector adds advice, and only while checks fail. Nobody reviewed, approved or merged #11."),
+      h("div", {}, liveBack));
+
     const sl = slide({
       group: "extend",
       kicker: "Synthetic town · Extending RepoTown",
-      title: "Failing checks surface review advice without changing review rules",
+      title: "Extension advice on a failing PR leaves review rules unchanged",
       lede: "Same PR #11, same data and seed. Only the right-hand town loads the manifest.",
-      side: [ledgerLabel, ledger, status, controls, more],
+      side: [ledgerLabel, ledger, status, controls, demoNote, more],
+      stage: h("div", { class: "rt-stage rt-two" }, ...towns.map(t => t.el), record),
       towns,
       enter(dir) {
         for (let i = 0; i < 2; i++) { seen[i] = null; live[i] = null; shown[i] = false; }
-        step = 0; recorded = false; setStep(dir < 0 ? 2 : 0, false);
+        step = 0; recorded = false; sl.el.classList.remove("xi-still"); setStep(dir < 0 ? 2 : 0, false);
         interval = window.setInterval(observe, 300);
       },
       leave() { window.clearInterval(interval); more.open = false; },
@@ -241,7 +311,7 @@ window.CracktroDeck.slide({
         describe: i => [
           "PR #11 in both towns: checks failing, waiting for review, open.",
           "Only the extended inspector shows a Before you review section. The PR’s checks, review and state are identical.",
-          "Fix checks: checks pass in both towns, the advice disappears, and #11 is still open and waiting for review.",
+          "Demo fix: checks pass in both towns, the advice disappears, and #11 is still open and waiting for review.",
         ][i],
         onNext() { if (step === 2) return false; setStep(step + 1); return true; },
         onPrev() { if (!step) return false; setStep(step - 1); return true; },
@@ -249,11 +319,12 @@ window.CracktroDeck.slide({
         still() {
           recorded = true;
           setStep(2);
+          sl.el.classList.add("xi-still");
           render(true);
-          status.textContent = "Recorded after Fix checks: the advice is gone; #11 is still open and waiting for review.";
+          status.textContent = "Recorded after the demo fix: the advice is gone; #11 is still open and waiting for review.";
         },
       },
-      notes: "What: The same synthetic PR #11, failing checks, in two towns with the same data and seed; only one has the manifest.\nWhy: The extension adds a Before you review note in the inspector. Checks, review and PR state stay identical, so it advises without changing rules.\nWhen: Press Fix checks to show the advice disappear while #11 still waits for review, then move on to actions that draft the next step.",
+      notes: "What: The same synthetic PR #11, failing checks, in two towns with the same data and seed; only one has the manifest.\nWhy: The extension adds a Before you review note in the inspector. Checks, review and PR state stay identical, so it advises without changing rules.\nWhen: Press the demo control Fix checks to show the advice disappear while #11 still waits for review, then move on to actions that draft the next step.",
     });
     sl.el.classList.add("s-ext-inspect");
     return sl;
