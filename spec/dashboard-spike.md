@@ -18,9 +18,10 @@ and array order for the dock. Omit `gridPos`, datasources, plugins and
 Grafana macros. Each target's `rawSql` runs in the RepoTown worker, and
 its `refId` identifies the query in results.
 
-Use `stat`, `timeseries` or `table`. Optional panel `options` support
-`unit`, `decimals`, `valueField`, `timeField`, `seriesField`, `xUnit` and
-labeled table `columns` where appropriate. A `variables` entry binds a
+Use `stat`, `timeseries`, `activity` or `table`. Optional panel `options` support
+`unit`, `decimals`, `valueField`, `timeField`, `seriesField`, `xUnit`,
+activity `bucket`, `rows`, `aggregate` and `tone`, and labeled table
+`columns` where appropriate. A `variables` entry binds a
 named SQL parameter with `{ "name": "state", "value": "open" }`; set
 `constant: true` to prevent overrides. `range_start` and `range_end` are
 reserved numeric parameters in simulation seconds. `duration` accepts
@@ -31,6 +32,11 @@ Every SELECT in a panel must return the configured fields: `value` for
 stats, `time` and `value` for charts (or their configured aliases), the
 optional series field, and any explicitly listed table columns. A binding
 error identifies the query and missing column before activation.
+
+`activity` buckets rows by simulation time into a contribution graph. It
+counts rows, sums or takes the maximum `value`, or adds counter increases
+(`aggregate: "increase"`), and shades each cell by quartile of the busiest
+cell.
 
 `timeseries` optionally accepts RepoTown's `options.transform: "rate"`: the
 worker divides each nonnegative counter increase by elapsed simulation

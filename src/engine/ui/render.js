@@ -1,4 +1,5 @@
 import { formatValue } from "./bindings.js";
+import { activityGrid, activityLevel } from "./activity.js";
 import { sourceBrowser } from "./source-browser.js";
 import { shortcutHint, shortcuts } from "./shortcuts.js";
 import { clamp } from "../util.js";
@@ -71,6 +72,9 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
     let item, el, count, caption, mark, previousInk, sourceKey, spark, trendTip, status;
     let tipTitle, tipDescription, tipHint, hideCounterTip;
     const trendSamples = [];
+    // Viewer-local history, like a trend: one cell per bucket value, newest last.
+    const activityCells = [];
+    let lastReading = null;
     const trendId = widget.trend ? `repotown-trend-${++nextTrendId}` : null;
     const role = nested ? {} : { role: "listitem" };
     const run = () => {
@@ -101,12 +105,12 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
       item.prepend(el);
     }
 
-    function draw({ value, label = "", title = "", visible = true, highlight, max, series }) {
+    function draw({ value, label = "", title = "", visible = true, highlight, max, series, bucket }) {
       const action = commands.get(command);
       const tone = highlight ? widget.highlight.tone : widget.tone;
       const ink = tone ? color(tone) : "currentColor";
       if (!visible || type === "button" && !action) { hideCounterTip?.(); item?.remove(); return; }
-      if (["icon", "progress", "chart"].includes(type) && !String(label).trim()) label = widget.icon || type;
+      if (["icon", "progress", "chart", "activity"].includes(type) && !String(label).trim()) label = widget.icon || type;
       if (type === "minimap") {
         el.title = shortcutHint(command, title);
         el.textContent = label;
@@ -299,6 +303,31 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
         // Like a city builder's resource bar, a warning or nonzero failure tints the count instead of shouting in text.
         count.style.color = highlight || tone === "fail" && !/^0(\/|$)/.test(String(value)) ? ink : "";
         if (!widget.icon) el.style.borderColor = tone ? ink : "";
+      } else if (type === "activity") {
+        const { measure = "increase", cells: size = 28, rows = 7 } = widget.activity;
+        const reading = Number(value);
+        if (value !== "\u2014" && value != null && value !== "" && Number.isFinite(reading) && bucket != null && bucket !== "\u2014") {
+          const key = String(bucket);
+          if (activityCells.at(-1)?.key !== key) {
+            activityCells.push({ key, value: measure === "peak" ? reading : 0 });
+            activityCells.splice(0, activityCells.length - size);
+          }
+          const cell = activityCells.at(-1);
+          if (measure === "peak") cell.value = Math.max(cell.value, reading);
+          else if (lastReading !== null && reading > lastReading) cell.value += reading - lastReading;
+          lastReading = reading;
+        }
+        const peak = Math.max(0, ...activityCells.map(cell => cell.value));
+        const format = n => formatValue(n, widget.value?.format);
+        const cells = [...Array.from({ length: size - activityCells.length }, () => ({ level: 0, text: "No reading", empty: true })),
+          ...activityCells.map(cell => ({ level: activityLevel(cell.value, peak), text: `${cell.key}: ${format(cell.value)}` }))];
+        const latest = activityCells.at(-1);
+        const summary = latest ? `${label}: ${format(latest.value)} in ${latest.key}; ${measure === "peak" ? "peak" : "busiest"} ${format(peak)} across ${activityCells.length} recent ${activityCells.length === 1 ? "cell" : "cells"}` :
+          `${label}: waiting for a reading`;
+        item ??= h("span", { class: "ccity-chip ccity-ui-activity", ...role });
+        item.title = title ? `${summary}. ${title}` : summary;
+        item.replaceChildren(activityGrid(h, { cells, rows, tone: tone ?? "ok", label: summary }),
+          h("span", { class: "ccity-chip-label", "aria-hidden": "true" }, label));
       } else if (type === "badge") {
         if (!item) {
           caption = h("span", alert ? { class: "ccity-pill ccity-budget", role: "alert" } : { class: "ccity-pill ccity-live", ...role });

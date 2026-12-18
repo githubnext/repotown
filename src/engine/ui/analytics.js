@@ -192,7 +192,7 @@ export function createAnalytics() {
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
     const hasRangeQueries = candidate.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"));
     const fixed = !hasRangeQueries && candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === "policy") &&
-      candidate.definition.panels.every(p => p.type !== "timeseries" || p.options?.xUnit);
+      candidate.definition.panels.every(p => p.type !== "timeseries" && p.type !== "activity" || p.options?.xUnit);
     return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, selectionId, ...(fixed && { fixed }) };
   }
   function prepareDashboard(definition, variables, durationOverride = null) {

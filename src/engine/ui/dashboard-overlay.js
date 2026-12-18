@@ -1,5 +1,6 @@
 import { projectBoard } from "./project.js";
 import { DELIVERY, deliveryPanel } from "./delivery.js";
+import { activityGrid, activityLegend } from "./activity.js";
 
 const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"], [2592000, "Last month"]];
 
@@ -194,6 +195,12 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query),
         ...(value.progress ? [progressBar(value)] : []))));
     if (data.kind === "timeseries") return chart(data);
+    if (data.kind === "activity") return h("div", { class: "ccity-dashboard-activity" }, data.grids.map(grid =>
+      h("figure", {},
+        ...(data.grids.length > 1 ? [h("figcaption", {}, grid.query)] : []),
+        activityGrid(h, { cells: grid.cells, rows: grid.rows, tone: grid.tone,
+          label: `Activity from ${grid.start} to ${grid.end} in ${grid.bucketText} cells. ${grid.summary}.` }),
+        h("div", { class: "ccity-activity-foot" }, h("span", {}, grid.summary), activityLegend(h, grid.tone)))));
     return h("div", {}, data.tables.map(table => h("div", { class: "ccity-dashboard-table" },
       h("table", {}, h("caption", {}, table.query),
         h("thead", {}, h("tr", {}, table.columns.map(column => h("th", { scope: "col" }, column.label)))),
