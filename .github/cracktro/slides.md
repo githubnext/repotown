@@ -3442,7 +3442,7 @@ ranked: 2026-12-18
 why: The chapter map orients but does not tell newcomers that a factory is a workflow they can run.
 fix: Spotlight the first playable PR card and mute the rest of the roadmap. Title: Run two workflows on one pull request.
 
-### The tests passed; the agent can add a comment, not an approval {#auto-factory}
+### The check starts green; Copilot adds one comment, not an approval {#auto-factory}
 
 #### Notes
 
@@ -3458,11 +3458,11 @@ agentic workflow, GitHub Actions, check run, safe outputs, add-comment, workflow
 
 #### Captions
 
-- The tests on this pull request already passed. So what is left for a factory to do?
+- This pull request's check starts green; the demo set it that way and never runs it. So what is left for a factory to do?
 - Run a different kind of factory. Keyboard review gives Copilot a prompt about clashing shortcuts, and its only write to the pull request is a comment.
 - Its run just went green. Is the comment on the pull request yet?
 - Not yet. It rides a courier and lands a moment later. Follow it across town to the pull request: only the comment count moves; the check stays put.
-- So a green check plus a helpful comment means it's approved?
+- So a green check plus one comment event means it's approved?
 - No. They're different outcomes, and neither approves. The agent could only comment on the pull request because that's all we allowed. So what lets a factory produce a comment but not a review?
 
 #### Steps
