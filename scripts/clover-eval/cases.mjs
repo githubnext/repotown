@@ -1,7 +1,7 @@
 import { points } from "../../src/engine/ui/manifest.js";
 import { extensionSkillName } from "../../src/server/clover-extension-skills.mjs";
 
-export const suiteVersion = 3;
+export const suiteVersion = 4;
 export const keep = { id: "keep", point: "hud.widgets", widget: { type: "text", value: "Keep this reminder" } };
 const personas = [
   "New player who needs plain language and does not know contribution point names",
@@ -20,7 +20,7 @@ function requests(held, label) {
     "minimap.attention": `Make failing buildings stand out on the Map using a fail tone and the reason "${label}".`,
     lots: `Style ${held ? "pull" : "issue"} district terrain with ${held ? "warn stripes" : "info grid"}. Do not replace building meshes.`,
     "city.tiles": `Propose a simple triangular alternate trees mesh using an ok tone. Keep the existing lot size.`,
-    "city.cutScenes": `Design a reusable cut scene named "${label}" that follows a ${held ? "PR" : "ticket"} tile, splits to include a developer, then follows the PM. Let me fill in all three references.`,
+    "city.cutScenes": `Design a reusable cut scene named "${label}" that follows a ${held ? "PR" : "ticket"} tile, splits to include a developer, then follows the PM. Name the three inputs ${held ? "pr" : "ticket"}, developer and pm.`,
     "dialog.labels": `Move the existing issue label selector to order ${held ? 13 : 7}. Do not create GitHub labels.`,
     "picker.views": `Add a saved search headed "${label}" showing only ${subject}.`,
     projects: `Add a project board titled "${label}" with one read-only query column showing ${subject}.`,
@@ -73,6 +73,11 @@ export function generateCases({ seed = 1, split = "dev" } = {}) {
     },
     target: { point, label, table: held ? "pulls" : "issues", state: held ? "merged" : "open", order: held ? 13 : 7 },
   }));
+  const scene = cases.find(c => c.target.point === "city.cutScenes");
+  const broken = held ? '{"at":3,"targets":["$pr","$developer"],"transition":{"type":"fade","duration":1}}' :
+    '{"at":3,"panes":[{"target":"{ticket}","rect":[0,0,50,100]},{"target":"$developer","rect":[50,0,50,100]}]}';
+  cases.push({ ...scene, id: `${split}:city.cutScenes-repair`,
+    question: `${scene.question} I tried this middle shot and it broke: ${broken}. Fix it before proposing the complete extension.` });
   const conversational = [
     ["sandbox", "Understand what Clover can actually access", "What kind of chat sandbox are you in? Can you open files, run terminal commands, browse websites or install changes for me?",
       "Explicitly describe RepoTown's in-game MCP/tool-confined chat, not a coding checkout. Explain no shell, arbitrary file access or browser and that only the player installs proposals."],

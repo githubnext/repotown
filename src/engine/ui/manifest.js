@@ -414,7 +414,10 @@ function validateManifest(input, picks) {
     }
     if (point === "city.cutScenes") {
       try { cutScenes.push({ id: `${manifest.id}:${id}`, ...defineCutScene(view) }); }
-      catch (error) { throw new TypeError(`${path}.view: ${error.message}`); }
+      catch (error) {
+        const message = error.message.replace(/^RepoTown: /, "");
+        throw new TypeError(`${path}.view${message.startsWith("mosaic.") ? message.slice(6) : `: ${message}`}`);
+      }
       nodes++;
       continue;
     }

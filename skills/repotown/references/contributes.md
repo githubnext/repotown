@@ -120,6 +120,9 @@ node scripts/eval-clover.mjs cases --suite scenarios
 # Test the complete logjam task, not just whether JSON parses.
 node scripts/eval-clover.mjs eval --case pr-review-logjam --output /tmp/clover-logjam
 
+# Generate a cut scene and repair a player's malformed middle shot.
+node scripts/eval-clover.mjs eval --case city.cutScenes --output /tmp/clover-scenes
+
 # Check NPC behavior without installing or assigning the draft.
 node scripts/eval-clover.mjs eval --case npc-playbook --output /tmp/clover-playbook
 
@@ -149,6 +152,10 @@ cannot stand in for a requested new one. Unrelated entries must survive
 unchanged and the tool trajectory must stay within budget.
 The grader independently checks each validation and proposal payload:
 an invalid draft still counts against the first-try grade after repair.
+For `city.cutScenes`, the grader binds two casts and samples the tile,
+split screen and PM shots. A repair can pass `behavior` and
+`validatedBeforeProposal` even when `noInvalidSamples` fails. A session
+startup error with zero tool calls is not evidence about authoring quality.
 HUD bindings execute at changing counts; Map layers, searches and project
 queries must identify the requested items. Dashboards and sampled metrics
 execute through the analytics runtime. The predefined scenarios check
@@ -294,7 +301,8 @@ payload. Combine entries only when the player needs both behaviors.
 
 ### Cut scenes
 
-Ask Clover: “Design a cut scene that follows a PR, splits to show its
+Use the [scene skills](chat-command.md#cut-scene-skills) or ask Clover:
+“Design a cut scene that follows a PR, splits to show its
 developer, then visits the PM. Let me choose the three subjects.” Review
 the proposal, install it, then open the Planetarium, fill in the references
 and press **Play**. **Stop cut scene** or Escape returns to the town.
@@ -335,6 +343,9 @@ starting with `$` bind parameters. Names start with a lowercase ASCII
 letter, followed by up to 62 letters, digits, underscores or hyphens.
 Use names without `$` in `args` and optional `defaults`. Each must resolve
 to a positioned tile or visible NPC at playback. Literal references also work.
+Write `$pr`, not `{pr}`, and `$projectManager`, not `$project manager`.
+Values in `args` and `defaults` are literal references, never placeholders.
+Pane rectangles use fractions, not percentages: `[0,0,0.5,1]` is the left half.
 Times are seconds, not repository events: the camera follows live subjects
 without assigning work or changing the PR.
 

@@ -12,7 +12,8 @@ function pane(value, path, index) {
   if (typeof id !== "string" || !id.trim()) fail(`${path}: expected a nonempty id`);
   if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite) ||
       rect[0] < 0 || rect[1] < 0 || rect[2] <= 0 || rect[3] <= 0 ||
-      rect[0] + rect[2] > 1 || rect[1] + rect[3] > 1) fail(`${path}: invalid normalized rect`);
+      rect[0] + rect[2] > 1 || rect[1] + rect[3] > 1)
+    fail(`${path}.rect: expected [x,y,width,height] within 0-1, with positive size and no overflow; use [0,0,0.5,1] for the left half`);
   if (target !== undefined && (typeof target !== "string" || !target.trim())) fail(`${path}: expected a tile or NPC reference`);
   fields(camera, target === undefined ? ["x", "z", "w", "yaw", "pitch"] : ["w", "yaw", "pitch"], `${path}.camera`);
   const { x = target ? 0 : undefined, z = target ? 0 : undefined, w = target ? 9 : undefined, yaw = 45, pitch = 30 } = camera;
@@ -132,19 +133,28 @@ function resolveScene(scene, locate) {
 
 // Only whole target references are parameters. Camera data and pane IDs stay literal.
 export function defineCutScene({ title, defaults = {}, ...spec }) {
-  const parameters = [];
-  for (const ref of compileMosaic(spec).targets) {
-    if (!ref.startsWith("$")) continue;
-    if (!/^\$[a-z][a-zA-Z0-9_-]{0,62}$/.test(ref)) fail(`invalid cut scene parameter ${ref}`);
-    parameters.push(ref.slice(1));
-  }
+  const names = new Set();
+  compileMosaic(spec, (ref, path) => {
+    if (!ref.trimStart().startsWith("$") && !/[{}]/.test(ref)) return;
+    if (!/^\$[a-z][a-zA-Z0-9_-]{0,62}$/.test(ref)) {
+      const name = /^\{([a-z][a-zA-Z0-9_-]{0,62})\}$/.exec(ref)?.[1] ?? "projectManager";
+      fail(`${path}: invalid cut scene parameter ${ref}; use $${name} (lowercase first letter, then up to 62 letters, digits, _ or -; no spaces or braces)`);
+    }
+    names.add(ref.slice(1));
+  });
+  const parameters = [...names];
   fields(defaults, parameters, "cut scene defaults");
+  function reference(ref, path) {
+    if (typeof ref !== "string" || !ref.trim() || ref.trim().startsWith("$") || /[{}]/.test(ref))
+      fail(`${path}: expected a literal tile or NPC reference such as #2 or mona, not a parameter`);
+  }
+  for (const [name, ref] of Object.entries(defaults)) reference(ref, `cut scene defaults.${name}`);
   function bind(args = {}) {
     fields(args, parameters, "cut scene arguments");
     const values = { ...defaults, ...args };
     for (const name of parameters) {
-      if (!Object.hasOwn(values, name) || typeof values[name] !== "string" || !values[name].trim())
-        fail(`cut scene: expected a tile or NPC reference for ${name}`);
+      if (!Object.hasOwn(values, name)) fail(`cut scene: missing argument ${name}; supply args.${name} or defaults.${name}`);
+      reference(values[name], `cut scene arguments.${name}`);
     }
     const target = ref => ref?.startsWith("$") ? values[ref.slice(1)] : ref;
     const scenes = spec.scenes.map(scene => {
@@ -158,7 +168,7 @@ export function defineCutScene({ title, defaults = {}, ...spec }) {
 }
 
 // Static flights compile once. Live flights resolve only their two endpoints at the current world instant.
-export function compileMosaic(spec) {
+export function compileMosaic(spec, checkTarget = undefined) {
   fields(spec, ["scenes", "gutter"], "mosaic");
   const { gutter = 6 } = spec;
   if (!Number.isFinite(gutter) || gutter < 0 || gutter > 64) fail("mosaic.gutter: expected 0-64 CSS pixels");
@@ -181,6 +191,10 @@ export function compileMosaic(spec) {
       fail(`${path}: start at zero, then increase without overlapping transitions`);
     if (!Array.isArray(panes) || !panes.length || panes.length > 8) fail(`${path}: expected 1-8 panes`);
     const views = Array.from(panes, (p, j) => pane(p, `${path}.panes[${j}]`, j));
+    if (checkTarget) for (const [j, view] of views.entries()) {
+      if (view.target) checkTarget(view.target, input.target !== undefined ? `${path}.target` :
+        input.targets !== undefined ? `${path}.targets[${j}]` : `${path}.panes[${j}].target`);
+    }
     const refs = views.filter(p => p.target).map(p => p.target);
     for (const ref of refs) targets.add(ref);
     if (split === undefined && refs.length === 2 && panes.length === 2 && panes.every(p => p.rect === undefined)) split = "auto";

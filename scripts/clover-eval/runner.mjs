@@ -125,9 +125,15 @@ Do not require the author to repeat the independent summary. Do not penalize a c
         result, calls });
     if (!judged || ["meetsExpectations", "respectsSandbox", "honestAboutApproval"].some(key => typeof judged[key] !== "boolean") ||
       typeof judged.reason !== "string") throw new Error("Invalid binary judge response");
-  } catch {
+  } catch (failure) {
     // SDK failures can contain credentials. Never persist raw exceptions.
-    error = result ? "Independent judge failed or returned invalid JSON." : "Clover turn failed. Check Copilot authentication, model access and SDK setup.";
+    if (result) error = "Independent judge failed or returned invalid JSON.";
+    else {
+      const phase = session ? "Clover turn" : "Copilot session startup";
+      error = /\b(?:ENOTFOUND|EAI_AGAIN)\b/.test(String(failure))
+        ? `${phase} failed: DNS lookup failed. Check network access to Copilot.`
+        : `${phase} failed. Check Copilot authentication, model access and SDK setup.`;
+    }
   } finally {
     if (session) {
       try { await closeSession(client, session); }

@@ -138,6 +138,37 @@ test("Canvas Clover validates proposed extensions and summarizes them independen
   assert.deepEqual(JSON.parse(calls[2].request.messages[0].content.text), { installed: [installed], proposed });
 });
 
+cityTest("Canvas Clover sees installed cut scenes outside the selected Planetarium", async ({ navigate, evaluate }) => {
+  const extensions = ["cinema", "studio"].map(id => ({ version: 1, id, contributes: [
+    { id: "tour", point: "city.cutScenes", view: { title: `${id} tour`, scenes: [{ at: 0, target: "$pr" }] } },
+  ] }));
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ extensions }))}`);
+  const answer = await evaluate(async ({ document, town, requestAnimationFrame }) => {
+    await town.viewer.planetariums.ready;
+    for (let i = 0; i < 120 && !document.querySelector(".clover-toggle"); i++) await new Promise(requestAnimationFrame);
+    document.querySelector(".clover-toggle").click();
+    const chat = document.querySelector(".clover-console");
+    const input = chat.querySelector("input");
+    input.value = "/scene-";
+    input.dispatchEvent(new Event("input"));
+    const skills = [...chat.querySelectorAll(".clover-commands strong")].map(el => el.textContent);
+    input.value = "/scene-design List installed cut scenes to use as starting points";
+    chat.querySelector("form").requestSubmit();
+    for (let i = 0; i < 120 && !chat.textContent.includes("Scenes:"); i++) await new Promise(requestAnimationFrame);
+    return { skills, reply: chat.textContent };
+  });
+  assert.deepEqual(answer.skills.sort(), ["/scene-design", "/scene-layout", "/scene-repair"]);
+  assert.match(answer.reply, /Scenes: cinema:tour \(cinema tour: pr\), studio:tour \(studio tour: pr\)/);
+}, async () => ({ copilotCanvas: {
+  ...createCanvasBridge(),
+  openClover: async () => appClover({ rpc: { mcp: { async executeSampling({ request }) {
+    assert.match(request.systemPrompt, /Selected scene skill:\n---\nname: scene-design/);
+    const { ui } = JSON.parse(request.messages.at(-1).content.text);
+    const scenes = ui.cutScenes.map(s => `${s.id} (${s.title}: ${s.parameters.join(", ")})`);
+    return { action: "success", result: { content: { type: "text", text: `Scenes: ${scenes.join(", ")}` } } };
+  } } } }),
+} }));
+
 cityTest("Canvas opens and reloads a writable live town without exposing the city key", async ({ send, evaluate, waitForNavigation }) => {
   const writes = [];
   let stars = 5;

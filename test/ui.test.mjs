@@ -32,6 +32,19 @@ test("cut scenes bind only target slots and validate both the template and resol
   assert.throws(() => check([{ at: 1, target: "$pr" }]), /start at zero/);
 });
 
+test("cut scene errors locate the authored field and show a usable correction", () => {
+  const check = (shot, defaults = {}) => validate(manifest({ id: "review", point: "city.cutScenes",
+    view: { title: "Review", scenes: [{ at: 0, ...shot }], defaults } }), new Set());
+  assert.throws(() => check({ target: "{pr}" }), /view\.scenes\[0\]\.target:.*use \$pr /);
+  assert.throws(() => check({ targets: ["$pr", "$project manager"] }), /targets\[1\]:.*\$projectManager.*no spaces/);
+  assert.throws(() => check({ panes: [{ target: "${pm}" }] }), /panes\[0\]\.target:.*no spaces or braces/);
+  assert.throws(() => check({ panes: [{ target: "$pr", rect: [0, 0, 50, 100] }] }), /panes\[0\]\.rect:.*0-1.*\[0,0,0\.5,1\]/);
+  assert.throws(() => check({ target: "$pr" }, { pr: "$pr" }), /defaults\.pr:.*literal/);
+  const [scene] = check({ target: "$pr" }).cutScenes;
+  assert.throws(() => scene.bind({ pr: "{pr}" }), /arguments\.pr:.*literal/);
+  assert.throws(() => scene.bind(), /args\.pr or defaults\.pr/);
+});
+
 test("projects reject ambiguous columns and queries that cannot identify cards", () => {
   const check = (...columns) => validate(manifest({ id: "board", point: "projects", view: { title: "Work", columns } }), new Set());
   const inbox = { id: "inbox", title: "Inbox", label: null };
