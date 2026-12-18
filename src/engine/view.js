@@ -4111,11 +4111,48 @@ function view(container, input, options = {}, surface = {}) {
   });
   refreshLive();
   if (active) live?.start();
+  let economyCoins = false;
+  const flights = new Map();
+  function clearCoins() {
+    for (const flight of flights.values()) flight.cancel();
+    flights.clear();
+  }
+  if (systemReduced) on(systemReduced, "change", clearCoins);
+  listeners.push(clearCoins);
+  function flyCoin(id, icon) {
+    if (!economyCoins || !active || reducedMotion() || doc.hidden || flights.has(icon) || islands?.overview) return;
+    const from = api.locate(id);
+    if (!from || from.x < 0 || from.x > width || from.y < 0 || from.y > height) return;
+    const target = head.querySelector(`[data-counter-icon="${icon}"] > svg`);
+    if (!target?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
+    const end = target.getBoundingClientRect(), bounds = map.getBoundingClientRect();
+    if (!end.width || !bounds.width || !bounds.height) return;
+    const x = (end.left + end.width / 2 - bounds.left) * width / bounds.width;
+    const y = (end.top + end.height / 2 - bounds.top) * height / bounds.height;
+    const coin = target.cloneNode(true);
+    coin.setAttribute("class", "ccity-economy-coin");
+    map.append(coin);
+    const pose = (x, y, scale) => `translate(${x}px,${y}px) scale(${scale})`;
+    const flight = coin.animate([
+      { transform: pose(from.x, from.y, 0.6), opacity: 0 },
+      { offset: 0.12, opacity: 0.9 },
+      { transform: pose((from.x + x) / 2, (from.y + y) / 2 - 32, 1) },
+      { offset: 0.88, opacity: 0.9 },
+      { transform: pose(x, y, 0.8), opacity: 0 },
+    ], { duration: 680, easing: "ease-in-out" });
+    flights.set(icon, flight);
+    flight.onfinish = flight.oncancel = () => {
+      coin.remove();
+      if (flights.get(icon) === flight) flights.delete(icon);
+    };
+  }
   // Charges, refills and adoptions change the AI Credits chips without always changing the model.
   const unecon = ["economy:charged", "economy:value", "economy:day", "economy:month", "economy:stalled", "economy:broken", "workflow:delivered"]
     .map(type => world.on(type, event => {
       if (destroyed) return;
       refreshEconomy();
+      if (type === "economy:charged" && event.aic > 0) flyCoin(event.id, "aic");
+      if (type === "economy:value" && event.value > 0) flyCoin(event.id, "operational-value");
       if (type === "workflow:delivered" || type === "economy:value") dashboardView.refreshProject();
       const affected = id => id && (id === event.id || id === event.agent || id === event.target || type === "economy:month" || id === HALL);
       if (tooltipTarget && affected(tooltipItem)) showTooltip(tooltipItem, tooltipPoint, tooltipTarget);
@@ -4235,6 +4272,10 @@ function view(container, input, options = {}, surface = {}) {
      */
     newIssue: ref => fileAbout(ref ?? null),
     setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
+    setEconomyCoins(enabled) {
+      economyCoins = enabled;
+      if (!enabled) clearCoins();
+    },
     /** Opens the issue permit to edit an issue (an id or GitHub reference); returns false for other buildings or replicas. */
     editIssue: ref => { const e = resolveRef(model, ref); return editingIssues && e?.kind === "issue" && edit(e); },
     /** The id of the issue the permit is editing, or null. */
@@ -4340,7 +4381,7 @@ function view(container, input, options = {}, surface = {}) {
       if (canvas.parentNode !== cover) claimSurface();
       active = true; simulator?.refresh(); syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
     },
-    cancel() { active = false; gameEditor?.close(); simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
+    cancel() { active = false; clearCoins(); gameEditor?.close(); simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
     destroy() {
       if (destroyed) return;
       active = false;

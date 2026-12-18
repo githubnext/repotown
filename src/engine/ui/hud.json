@@ -7,6 +7,7 @@
     { "id": "settings.language", "point": "settings.controls", "view": { "control": "language", "label": "Language", "order": 10 } },
     { "id": "settings.polling", "point": "settings.controls", "view": { "control": "polling", "label": "Refresh GitHub data", "hint": "Applies to everyone connected to this preview. GitHub API limits may delay updates.", "order": 12 } },
     { "id": "settings.lighting", "point": "settings.controls", "view": { "control": "lighting", "label": "Town lighting", "hint": "Follow the clock or fix day or night.", "order": 15 } },
+    { "id": "settings.economy-coins", "point": "settings.controls", "view": { "control": "economyCoins", "label": "Animate economy coins", "hint": "Show coins flying from factories to the AIC and Value counters.", "order": 17 } },
     { "id": "settings.issue-labels", "point": "settings.controls", "view": { "control": "issueLabels", "label": "Show issue labels", "hint": "Show the label picker when filing or editing issues.", "order": 18 } },
     { "id": "settings.keyboard-hints", "point": "settings.controls", "view": { "control": "keyboardHints", "label": "Show keyboard hints", "hint": "Mention keyboard shortcuts in tutorial instructions.", "order": 19 } },
     { "id": "settings.sound", "point": "settings.controls", "view": { "control": "sound", "label": "Sound", "hint": "Press M in town to turn all sound on or off.", "order": 20 } },

@@ -237,6 +237,7 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
           el = pick ? h("button", { type: "button", class: "ccity-chip", "data-pick": pick, "aria-haspopup": "dialog" }) :
             h("span", { class: "ccity-chip", role: "group", ...(!widget.trend && { tabindex: 0 }) });
           if (pick) el.addEventListener("click", run);
+          if (widget.icon) el.dataset.counterIcon = widget.icon;
           if (widget.trend) {
             item = h("span", { class: "ccity-trend ccity-chip-item", ...role });
             trendTip = h("span", { id: trendId, class: "ccity-trend-tip", role: "tooltip" });

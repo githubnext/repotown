@@ -936,7 +936,8 @@ control. For example, move Music to the top and explain why it is silent:
 }
 ```
 
-Preferences contains `language`, `lighting`, `issueLabels` (the label picker
+Preferences contains `language`, `lighting`, `economyCoins` (optional flights
+to the AIC and Value counters), `issueLabels` (the label picker
 in new and existing issues), `polling` (only in a live Node preview or live
 Copilot canvas) and, in lessons, `keyboardHints`. Audio contains `sound`, `music` and
 `effects`. In Creative, `townHall` appears in Town and `features` controls

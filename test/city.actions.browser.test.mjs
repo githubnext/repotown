@@ -98,6 +98,45 @@ cityTest("workflow dashboard buttons follow the selection and open to that workf
   });
 });
 
+cityTest("optional economy coins travel from the factory to their matching counters", async ({ evaluate, send, navigate }) => {
+  const run = async ({ town, RepoTown }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    v.world.dispatch("aw-docs");
+    v.world.dispatch("aw-docs");
+    RepoTown.advanceTime("town", { game: 22 });
+    const coins = v.el.querySelectorAll(".ccity-economy-coin");
+    for (const coin of coins) coin.getAnimations()[0].pause();
+    return coins.length;
+  };
+  const toggle = ({ document }) => {
+    document.querySelector("button.settings").click();
+    document.querySelector('[data-setting="economyCoins"] button').click();
+    document.querySelector("#settings").close();
+  };
+  await evaluate(toggle);
+  assert.equal(await evaluate(run), 0, "reduced motion suppresses coins");
+  await send("Emulation.setEmulatedMedia", { features: [] });
+  await navigate("?demo&cityTime");
+  assert.equal(await evaluate(run), 2, "the preference persists and repeated charges coalesce");
+  assert.deepEqual(await evaluate(({ town }) => {
+    const v = town.viewer, source = v.locate("aw-docs");
+    const coins = [...v.el.querySelectorAll(".ccity-economy-coin")];
+    return ["aic", "operational-value"].map(icon => {
+      const target = v.el.querySelector(`[data-counter-icon="${icon}"] svg`);
+      const coin = coins.find(node => node.innerHTML === target.innerHTML);
+      const box = target.getBoundingClientRect();
+      const frames = coin.getAnimations()[0].effect.getKeyframes();
+      const start = new DOMMatrix(frames[0].transform), end = new DOMMatrix(frames.at(-1).transform);
+      return Math.hypot(start.e - source.x, start.f - source.y) < 1 &&
+        Math.hypot(end.e - box.x - box.width / 2, end.f - box.y - box.height / 2) < 1;
+    });
+  }), [true, true]);
+  await evaluate(toggle);
+  await navigate("?demo&cityTime");
+  assert.equal(await evaluate(run), 0, "disabled coins stay off");
+});
+
 cityTest("workflow costs and adopted Value stay current across the table, tooltip and details", async ({ evaluate }) => {
   const result = await evaluate(async ({ town, RepoTown, frames2 }) => {
     const v = town.viewer, id = "aw-docs", charges = [];
