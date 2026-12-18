@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
-import { cityQuery, parseCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
+import { cityQuery, parseCLI, parseRecordCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
 import { onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -45,6 +45,13 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npcs", "colour=red"]), /unknown filter colour=/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "kind=pull"]), /name the query/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npc", "a", "b"]), /unexpected argument "b"/);
+  const movie = parseRecordCLI(["http://x/?config=%7B%7D", "record", "town", "--seconds", "2.5", "--speed", "30", "--fit", "bug, #2", "--size", "640x360"]);
+  assert.partialDeepStrictEqual(movie, { city: "town", seconds: 2.5, speed: 30, fps: 24, fit: ["bug", "#2"], size: { width: 640, height: 360 }, out: "repotown.webm" });
+  assert.ok(new URL(movie.url).searchParams.has("cityTime"));
+  assert.throws(() => parseRecordCLI(["http://x/", "record", "--seconds", "0"]), /--seconds/);
+  assert.throws(() => parseRecordCLI(["http://x/", "record", "--fps", "2.5"]), /--fps/);
+  assert.throws(() => parseRecordCLI(["http://x/", "record", "--size", "640"]), /--size/);
+  assert.throws(() => parseRecordCLI(["http://x/", "record", "--game", "1"]), /--game/);
 });
 
 const browserOptions = { skip: !chrome && "Chrome/Chromium is not installed", timeout: 120000 };
@@ -94,6 +101,48 @@ test("diagnose session replays player input and time on the same loopback tab", 
   assert.deepEqual(await call("close"), { closed: true });
   await session.finished;
   await assert.rejects(() => request("query"));
+});
+
+test("diagnose session records stepped time and live input as a seekable WebM", browserOptions, async t => {
+  const server = await serve(ROOT);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/`, size: { width: 320, height: 200 } });
+  t.after(session.close);
+  const request = (verb, args = {}) => fetch(`${session.url}/${verb}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(args),
+  });
+  const call = async (verb, args) => {
+    const res = await request(verb, args);
+    const result = await res.json();
+    assert.ok(res.ok, `${verb}: ${JSON.stringify(result)}`);
+    return result;
+  };
+  await call("nav", { url: "?config=%7B%7D&cityTime" });
+  assert.match((await (await request("play", { seconds: 1 })).json()).error, /record-start/);
+  assert.deepEqual(await call("record-start", { fps: 10 }), { recording: true, fps: 10 });
+  assert.equal((await request("record-start")).status, 400);
+  const stepped = await call("play", { seconds: 1, speed: 20, city: "town" });
+  assert.ok(stepped.frames >= 10 && stepped.seconds >= 1, JSON.stringify(stepped));
+  assert.equal((await call("query", { args: ["town", "state"] })).wallTime, 20);
+  await call("press", { key: "Tab" });
+  const res = await request("record-stop");
+  assert.equal(res.headers.get("content-type"), "video/webm");
+  const webm = Buffer.from(await res.arrayBuffer());
+  assert.equal(webm.readUInt32BE(0), 0x1A45DFA3);
+  assert.equal((await request("record-stop")).status, 400);
+
+  const { js } = await page(t);
+  const video = await js(async ({ document, URL, Blob, atob }, data) => {
+    const el = document.createElement("video");
+    el.muted = true;
+    el.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: "video/webm" }));
+    await new Promise((resolve, reject) => { el.onloadedmetadata = resolve; el.onerror = () => reject(new Error(el.error?.message)); });
+    el.currentTime = el.duration - 0.05;
+    await new Promise(resolve => { el.onseeked = resolve; });
+    return { width: el.videoWidth, height: el.videoHeight, duration: el.duration, seekable: el.seekable.length };
+  }, webm.toString("base64"));
+  assert.partialDeepStrictEqual(video, { width: 320, height: 200, seekable: 1 });
+  assert.ok(video.duration >= 1, JSON.stringify(video));
 });
 
 async function page(t, flags = []) {
