@@ -4650,8 +4650,8 @@ With `--city-write`, and only then:
   crafting table on the real workflow file. **Propose** opens a pull request
   with the changes (see [Editing real workflows](#editing-real-workflows)).
 - Clicking an empty lot (or `B`) opens the build menu: **Issue** opens the
-  permit, and **Agentic workflow** or **Actions workflow** opens a new
-  workflow file to propose (see [Building new workflows](#building-new-workflows)).
+  permit, and **Agentic workflow** or **Actions workflow** opens the crafting
+  table on a new workflow file to propose (see [Building new workflows](#building-new-workflows)).
   GitHub has no lots, so the next poll places what GitHub creates.
 
 The first write in a browser tab asks first: an **It's for real!** dialog
@@ -4768,11 +4768,15 @@ the drafts and adapts the two table profiles.
 
 With `--city-write`, including the Copilot app canvas, the build menu on an
 empty lot offers **Agentic workflow** and **Actions workflow** (unless the
-town turns off `agents` or `runs`). Each opens a starter file: a gh-aw
-`.github/workflows/<name>.md` that comments on new issues, or a
-`.github/workflows/<name>.yml` with a `workflow_dispatch` job. Name the file,
-edit it, and choose **Propose**. The name must be a new `.md` (agentic) or
-`.yml` (Actions) file directly in `.github/workflows/`, never a `.lock.yml`.
+town turns off `agents` or `runs`). Each opens the same crafting table as an
+existing workflow (see [Editing real workflows](#editing-real-workflows)),
+loaded with a starter file: a gh-aw workflow that comments on new issues, or
+an Actions workflow with a `workflow_dispatch` job. Craft its blocks and
+choose **Propose**. The file is named after the prompt's first heading
+(agentic, `.md`) or the workflow's `name:` (Actions, `.yml`) in
+`.github/workflows/`; the table's status line shows the path. Closing the
+table keeps the draft, and the next build of that kind reopens it. The result
+slot stays off until the pull request is merged.
 
 After **It's for real!** the server (`workflow.create`) reads the default
 branch's head commit and refuses with 409 if the file already exists there.
