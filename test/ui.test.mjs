@@ -297,6 +297,20 @@ test("trend history is configurable only on top-level HUD counters", () => {
     /trend: requires a top-level HUD counter/);
 });
 
+test("activity widgets need a bucket binding and a top-level HUD slot", () => {
+  const activity = { type: "activity", label: "Merges per day", value: { field: "merged" },
+    activity: { bucket: { template: "Day {day}" }, measure: "increase", cells: 28, rows: 7 } };
+  validate(manifest(widget(activity)), new Set());
+  for (const [spec, error] of [
+    [{ ...activity, activity: { cells: 28 } }, TypeError],
+    [{ ...activity, activity: { ...activity.activity, cells: 99 } }, TypeError],
+    [{ ...activity, activity: { ...activity.activity, bucket: { template: "Day {nope}" } } }, /activity\.bucket\.template: unknown field nope/],
+    [{ ...counter, activity: activity.activity }, /activity settings require an activity widget/],
+    [{ type: "row", children: [activity] }, /activity requires a top-level HUD widget/],
+  ]) assert.throws(() => validate(manifest(widget(spec)), new Set()), error);
+  assert.throws(() => validate(manifest({ ...widget(activity), point: "alerts" }), new Set()), TypeError);
+});
+
 test("picker bindings resolve only built-ins and local views; membership requires the inspector", () => {
   const entry = { point: "picker.views", id: "pending", view: { heading: "Pending", filter: { kind: "pull", review: "pending" } } };
   const check = (spec, point = "hud.widgets") => validate(manifest({ ...widget(spec), point }, entry), new Set(["pick.issues"]));

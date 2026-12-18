@@ -59,7 +59,7 @@
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
         "title": { "$ref": "#/definitions/title" },
         "description": { "type": "string", "maxLength": 512 },
-        "type": { "enum": ["stat", "timeseries", "table"] },
+        "type": { "enum": ["stat", "timeseries", "table", "activity"] },
         "targets": {
           "type": "array", "minItems": 1, "maxItems": 8,
           "items": { "$ref": "#/definitions/target" }
@@ -74,6 +74,16 @@
             "xUnit": { "type": "string", "minLength": 1, "maxLength": 24 },
             "seriesField": { "$ref": "#/definitions/field" },
             "transform": { "enum": ["rate"] },
+            "bucket": {
+              "description": "Activity cell width in simulation time, such as 1h or 1d. Defaults to a width that fits the time range.",
+              "type": "string", "pattern": "^[1-9][0-9]{0,8}[smhd]$"
+            },
+            "rows": { "description": "Activity cells per column (GitHub uses 7, one week).", "type": "integer", "minimum": 1, "maximum": 24 },
+            "aggregate": {
+              "description": "How activity rows fill a cell: sum values (or count rows without a value column), keep the max, or add counter increases.",
+              "enum": ["sum", "max", "increase"]
+            },
+            "tone": { "$ref": "#/definitions/tone" },
             "progress": { "$ref": "#/definitions/progress" },
             "columns": {
               "type": "array", "minItems": 1, "maxItems": 32,

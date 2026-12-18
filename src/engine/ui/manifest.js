@@ -244,6 +244,8 @@ function validateManifest(input, picks) {
     check(!w.children || layout, `${path}.children: only layouts can contain children`);
     check(!w.series || w.type === "chart", `${path}.series: series requires a chart`);
     check(w.max == null || w.type === "progress", `${path}.max: max requires progress`);
+    check(!w.activity === (w.type !== "activity"), `${path}.activity: activity settings require an activity widget`);
+    if (w.type === "activity") check(point === "hud.widgets" && !nested, `${path}.type: activity requires a top-level HUD widget`);
     if (w.trend) check(w.type === "counter" && point === "hud.widgets" && !nested,
       `${path}.trend: requires a top-level HUD counter`);
     if (w.trend?.samples != null) check(Number.isInteger(w.trend.samples) && w.trend.samples >= 2 && w.trend.samples <= 32,
@@ -307,6 +309,7 @@ function validateManifest(input, picks) {
     if (point === "queue.cards") return binding(w.subtitle, `${path}.subtitle`);
     for (const key of ["value", "label", "title", "max", "visible"]) binding(w[key], `${path}.${key}`);
     binding(w.highlight?.when, `${path}.highlight.when`);
+    binding(w.activity?.bucket, `${path}.activity.bucket`);
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }

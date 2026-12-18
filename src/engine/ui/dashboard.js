@@ -73,8 +73,17 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     const panelPath = `${path}.panels[${position}]`;
     if (panelIds.has(id)) throw new TypeError(`${panelPath}.id: duplicate panel ${id}`);
     panelIds.add(id);
-    for (const key of ["timeField", "xUnit", "seriesField", "transform"]) if (key in options && type !== "timeseries") {
+    for (const key of ["xUnit", "seriesField", "transform"]) if (key in options && type !== "timeseries") {
       throw new TypeError(`${panelPath}.options.${key}: requires timeseries`);
+    }
+    if ("timeField" in options && type !== "timeseries" && type !== "activity") {
+      throw new TypeError(`${panelPath}.options.timeField: requires timeseries or activity`);
+    }
+    for (const key of ["bucket", "rows", "aggregate", "tone"]) if (key in options && type !== "activity") {
+      throw new TypeError(`${panelPath}.options.${key}: requires activity`);
+    }
+    if (options.bucket && Number(options.bucket.slice(0, -1)) * { s: 1, m: 60, h: 3600, d: 86400 }[options.bucket.at(-1)] > 1e9) {
+      throw new RangeError(`${panelPath}.options.bucket: exceeds 1e9 simulation seconds`);
     }
     if (options.xUnit && options.transform) throw new TypeError(`${panelPath}.options.transform: rate requires simulation time`);
     if ("progress" in options) {
@@ -88,7 +97,11 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
       if (columns.has(name)) throw new TypeError(`${panelPath}.options.columns[${index}].name: duplicate column ${name}`);
       columns.add(name);
     }
-    const required = type === "table" ? [...columns] : [options.valueField ?? "value"];
+    // Activity counts rows unless a value is configured or needed by the aggregate.
+    const required = type === "table" ? [...columns] :
+      type === "activity" ? [options.timeField ?? "time",
+        ...(options.valueField || options.aggregate === "max" || options.aggregate === "increase" ? [options.valueField ?? "value"] : [])] :
+      [options.valueField ?? "value"];
     if (options.progress?.maxField) required.push(options.progress.maxField);
     if (type === "timeseries") {
       required.push(options.timeField ?? "time");

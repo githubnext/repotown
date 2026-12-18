@@ -82,3 +82,36 @@ test("time-series rate uses simulation seconds and leaves gaps for missing or re
   assert.deepEqual(data.series[0].points.map(point => point.value), [null, 1, null, null, 0.5, null, 1]);
   assert.equal(data.domain.maximum, "1 pulls/s");
 });
+
+test("activity panels bucket rows into a contribution graph with quartile levels", () => {
+  const day = { start: 0, end: 86399 };
+  const counted = preparePanel(panel("runs", "activity", { unit: "runs" }),
+    [result("A", [{ time: 10 }, { time: 3700 }, { time: 3800 }, { time: 7300 }, { time: 7400 }, { time: 7500 }, { time: 7600 }, { time: 90000 }], ["time"])], day);
+  const [grid] = counted.grids;
+  assert.equal(grid.bucket, 900, "a day fits 96 fifteen-minute cells");
+  assert.equal(grid.cells.length, 96);
+  assert.deepEqual([grid.cells[0].value, grid.cells[4].value, grid.cells[8].value], [1, 2, 4]);
+  assert.deepEqual([grid.cells[0].level, grid.cells[4].level, grid.cells[8].level, grid.cells[1].level], [1, 2, 4, 0]);
+  assert.equal(grid.cells[8].text, "Day 1 02:00: 4 runs");
+  assert.equal(grid.summary, "7 runs · busiest Day 1 02:00 (4 runs)", "rows outside the range are ignored");
+  assert.equal(grid.rows, 7);
+  assert.equal(grid.tone, "ok");
+
+  const options = { bucket: "1h", rows: 4, tone: "info" };
+  const summed = preparePanel(panel("sum", "activity", options), [result("A", [{ time: 10, value: 3 }, { time: 20, value: 2 }], ["time", "value"])], day);
+  assert.deepEqual([summed.grids[0].cells.length, summed.grids[0].cells[0].value, summed.grids[0].rows, summed.grids[0].tone], [24, 5, 4, "info"]);
+  const peak = preparePanel(panel("max", "activity", { bucket: "1h", aggregate: "max" }),
+    [result("A", [{ time: 10, value: 3 }, { time: 20, value: 2 }], ["time", "value"])], day);
+  assert.equal(peak.grids[0].cells[0].value, 3);
+  assert.equal(peak.grids[0].summary, "Peak 3 at Day 1 00:00");
+  // Counter readings before the range are a baseline; a reset adds nothing.
+  const increase = preparePanel(panel("merged", "activity", { bucket: "1h", aggregate: "increase" }), [result("A", [
+    { time: 3600, value: 7 }, { time: 7200, value: 4 }, { time: 7300, value: 6 }, { time: 0, value: 5 },
+  ], ["time", "value"])], { start: 1800, end: 10799 });
+  assert.deepEqual(increase.grids[0].cells.map(cell => cell.value), [0, 2, 2]);
+  assert.match(preparePanel(panel("bad", "activity", { aggregate: "max" }), [result("A", [{ time: 1 }], ["time"])], day).error,
+    /does not select column value/);
+  const widened = preparePanel(panel("wide", "activity", { bucket: "1m" }), [result("A", [], ["time"])], { start: 0, end: 2592000 }).grids[0];
+  assert.deepEqual([widened.bucket, widened.cells.length, widened.bucketText], [10800, 241, "3 hours"],
+    "a longer selected range widens the minimum bucket instead of failing");
+});

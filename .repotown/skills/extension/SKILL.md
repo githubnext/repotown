@@ -58,6 +58,10 @@ Use the smallest live binding, not the current sample number:
   to hide it. Include sort columns in `SELECT`.
   An editable filter is a view `variables` entry like
   `{"name":"state","value":"open"}` with a SQL predicate `state = :state`.
+  For "when did it happen" views, use an `activity` panel: select `time`
+  (one cell event per row) or `time, value` with `options.aggregate`
+  (`sum`, `max` or `increase` for a counter metric) and optional
+  `options.bucket` such as `"1m"`. It renders a green contribution graph.
   For historical `timeseries`, pair the panel with a `metrics` contribution:
   its `view` has `query` (one scalar aggregate), `interval` (simulation
   seconds) and `capacity` (retained samples). Select `time, value` from

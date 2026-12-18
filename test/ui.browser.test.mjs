@@ -1123,6 +1123,67 @@ cityTest("read-only trend counters record distinct values and describe their acc
   });
 });
 
+cityTest("activity widgets fill contribution cells per bucket from counter increases", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    const update = async (open, closed) => {
+      v.update({ name: "sample/activity", issues: [
+        ...Array.from({ length: open }, (_, i) => ({ id: "open-" + i, title: "Open " + i })),
+        ...Array.from({ length: closed }, (_, i) => ({ id: "closed-" + i, title: "Closed " + i, state: "closed" })),
+      ] });
+      await v.ui.ready;
+    };
+    await update(1, 0);
+    const ext = v.ui.install({ version: 1, id: "sample.activity", contributes: [{
+      id: "opened", point: "hud.widgets", widget: {
+        type: "activity", label: "Issues opened", value: { field: "openIssues" },
+        activity: { bucket: { template: "Wave {closedIssues}" }, cells: 6, rows: 3 },
+      },
+    }] });
+    await v.ui.ready;
+    await update(3, 0);
+    await update(4, 0);
+    await update(2, 1);
+    await update(5, 1);
+    const chip = v.el.querySelector(".ccity-ui-activity"), grid = chip.querySelector('.ccity-activity[role="img"]');
+    const cells = [...grid.children].map(cell => [cell.dataset.level, cell.title]);
+    const rows = getComputedStyle(grid).gridTemplateRows.split(" ").length;
+    const [empty, full] = [grid.children[0], grid.children[4]].map(cell => getComputedStyle(cell).backgroundColor);
+    const label = grid.getAttribute("aria-label"), text = chip.textContent;
+    ext.dispose();
+    return { cells, label, text, rows, distinct: empty !== full, removed: !v.el.querySelector(".ccity-ui-activity") };
+  });
+  assert.deepEqual(result, {
+    cells: [["0", "No reading"], ["0", "No reading"], ["0", "No reading"], ["0", "No reading"], ["4", "Wave 0: 3"], ["4", "Wave 1: 3"]],
+    label: "Issues opened: 3 in Wave 1; busiest 3 across 2 recent cells", text: "Issues opened", rows: 3, distinct: true, removed: true,
+  });
+});
+
+cityTest("activity dashboard panels draw a labeled contribution graph with a legend", async ({ evaluate, navigate }) => {
+  const config = JSON.stringify(JSON.parse(await readFile(new URL("../public/examples/community-dashboard.json", import.meta.url), "utf8")));
+  await navigate(`?cityTime&config=${encodeURIComponent(config)}&dashboard=community%3Aoverview`);
+  const panel = await evaluate(async ({ town, RepoTown }) => {
+    const dialog = town.viewer.el.querySelector(".ccity-dashboard");
+    const graph = () => dialog.querySelector('[data-panel="merges"] .ccity-activity[role="img"]');
+    for (let i = 0; i < 240 && !graph(); i++) await new Promise(requestAnimationFrame);
+    RepoTown.advanceTime(town.viewer.debugId, { game: 600 });
+    for (let i = 0; i < 600 && graph().childElementCount < 11; i++) await new Promise(requestAnimationFrame);
+    const card = dialog.querySelector('[data-panel="merges"]'), grid = card.querySelector('.ccity-activity[role="img"]');
+    const cell = grid.firstElementChild.getBoundingClientRect();
+    return { kind: card.dataset.kind, cells: grid.childElementCount, size: [Math.round(cell.width), Math.round(cell.height)],
+      fits: grid.getBoundingClientRect().right <= card.getBoundingClientRect().right,
+      label: grid.getAttribute("aria-label"), legend: card.querySelector(".ccity-activity-legend").textContent,
+      swatches: card.querySelectorAll(".ccity-activity-legend i").length };
+  });
+  assert.equal(panel.kind, "activity");
+  assert.equal(panel.cells, 11, "one cell per simulated minute across the first ten minutes");
+  assert.deepEqual(panel.size, [9, 9]);
+  assert.ok(panel.fits, "the docked graph fits its card");
+  assert.match(panel.label, /^Activity from Day 1 00:00 to Day 1 00:10 in 1 minute cells\. /);
+  assert.equal(panel.legend, "LessMore");
+  assert.equal(panel.swatches, 5);
+});
+
 cityTest("islands sharing a canvas resolve tile overrides per viewer, even with identical entity IDs", async ({ evaluate }) => {
   const counts = await evaluate(({ town, RepoTown, document }) => {
     town.destroy();

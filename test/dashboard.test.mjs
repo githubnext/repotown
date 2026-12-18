@@ -169,6 +169,32 @@ test("dashboard validation reports actionable panel, target and option errors", 
   assert.throws(() => validate(bar), /options\.progress: requires stat/);
 });
 
+test("activity panels validate their options and follow the simulation time range", () => {
+  const runtime = createAnalytics();
+  const view = options => ({ ...dashboard(), duration: "1d", panels: [{
+    id: "runs", title: "Workflow runs", type: "activity", options,
+    targets: [{ refId: "A", rawSql: "SELECT time FROM workflow_runs WHERE time >= :range_start" }],
+  }] });
+  runtime.dispatch({ op: "validateDashboard", definition: view({ bucket: "1h", rows: 7, tone: "ok" }) });
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: view({ aggregate: "max" }) }),
+    /activity requires column value in every SELECT/);
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: view({ xUnit: "bin" }) }), /xUnit: requires timeseries/);
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: view({ rows: 25 }) }), /options\.rows: out of range/);
+  const stat = dashboard();
+  stat.panels[0].options.bucket = "1h";
+  assert.throws(() => runtime.dispatch({ op: "validateDashboard", definition: stat }), /options\.bucket: requires activity/);
+  runtime.dispatch({ op: "installDashboard", dashboard: "sample:activity", definition: view({ bucket: "1h" }) });
+  const runs = [3600, 3700, 7200, 172000].map((time, id) => ({ id, workflow: "ci", kind: "run", time, conclusion: "success", successRate: 100, minutes: 1, aic: null }));
+  runtime.dispatch({ op: "worldState", simulation: "town", revision: 1, time: 172800, entities: [], people: [], npcs: [], workflowRuns: runs });
+  const snapshot = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:activity" });
+  const [grid] = snapshot.panelsById.runs.grids;
+  assert.equal(grid.cells.length, 25, "the last day spans 25 zero-aligned hours");
+  assert.deepEqual(grid.cells.filter(cell => cell.value).map(cell => [cell.time, cell.value]), [[169200, 1]]);
+  runtime.dispatch({ op: "setTimeRange", dashboard: "sample:activity", duration: 2592000 });
+  const month = runtime.dispatch({ op: "dashboardSnapshot", dashboard: "sample:activity" }).panelsById.runs.grids[0];
+  assert.deepEqual(month.cells.filter(cell => cell.value).map(cell => [cell.time, cell.value]), [[3600, 2], [7200, 1], [169200, 1]]);
+});
+
 test("panel field bindings are checked before committing replacement or approving Clover proposals", async () => {
   const runtime = createAnalytics();
   const first = runtime.dispatch({ op: "installDashboard", dashboard: "town:community", definition: dashboard() });
@@ -234,7 +260,7 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.equal(listing.dashboards[0].contribution, "community");
   assert.equal(listing.language, "TownSignal");
   assert.deepEqual(listing.schemaVersions, ["repotown.dev/v1alpha2"]);
-  assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table"]);
+  assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table", "activity"]);
   const panel = runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "pulls" });
   assert.ok("panel" in panel && "queries" in panel);
   assert.equal(panel.queries[0].sql, sql);

@@ -446,7 +446,7 @@ export function createUI(host) {
     const caption = (key, missing = "\u2014") => typeof source[key] === "string" ? () => source[key] : read(w[key], missing);
     const value = w.type === "sourceBrowser" ? read({ field: "branchSource" }, null) :
       w.picker && w.type === "counter" ? () => commands.get(w.command).count :
-      w.type === "progress" ? numeric(w.value) : caption("value", optional ? null : "\u2014");
+      w.type === "progress" || w.type === "activity" ? numeric(w.value) : caption("value", optional ? null : "\u2014");
     const title = caption("title"), label = caption("label", w.type === "ticker" ? "" : "\u2014"), max = numeric(w.max);
     const visible = read(w.visible && { ...w.visible, predicate: true });
     // The work header supplies these built-in rows, but tooltips still need them.
@@ -455,12 +455,13 @@ export function createUI(host) {
     const matches = read(w.target && { field: "itemKind", equals: w.target, predicate: true });
     const highlight = read(w.highlight && { ...w.highlight.when, predicate: true });
     const series = w.series?.map(numeric);
+    const bucket = w.activity ? read(w.activity.bucket, null) : () => undefined;
     const node = {
       inputs, bindings: [], command: w.command, remove: view.remove,
       render() {
         if (node.bindings.some(b => b.value === undefined)) return;
         const show = matches() === false || (optional && value() == null) || (kind && ["issue", "pull"].includes(kind())) ? false : visible();
-        view.draw({ value: value(), title: title(), label: label(), max: max(), visible: show, highlight: highlight(), series: series?.map(get => get()) });
+        view.draw({ value: value(), title: title(), label: label(), max: max(), visible: show, highlight: highlight(), series: series?.map(get => get()), bucket: bucket() });
       },
     };
     ext.nodes.push(node);

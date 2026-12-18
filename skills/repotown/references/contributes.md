@@ -265,6 +265,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Find a list of matching buildings in Clover | `picker.views` | `view` with a heading and filter |
 | Configure Clover's independent extension summary | `clover.projections` | [Review style](#configure-clovers-extension-summary) with `view.target`, `audience` and `detail` |
 | Track a number or trend, or use a host command | `hud.widgets` | `widget` such as a counter, chart or button |
+| Show when something happens as a green activity graph | `hud.widgets` or `dashboards` | [Activity widget](#show-an-activity-graph) or an `activity` dashboard panel |
 | Show worker-computed analytics | `dashboards` | TownSignal JSON `view`; see [dashboards and metrics](#dashboards-and-metrics) |
 | Triage issues or track PRs and agentic workflows | `projects` | [Project board](#project-boards) `view` with label, SQL and workflow columns |
 | Collect bounded historical samples | `metrics` | `view` with scalar aggregate SQL `query`, simulation-time `interval` and sample `capacity` |
@@ -584,7 +585,7 @@ panels. For example, add this entry to `contributes`:
 ```
 
 Give each panel a stable string `id`, a `title`, a `type` (`stat`,
-`timeseries` or `table`) and one or more `targets`. Each `refId` must be
+`timeseries`, `activity` or `table`) and one or more `targets`. Each `refId` must be
 unique within its panel. Put formatting and field bindings in `options`.
 Use `options.columns` to select and order display columns in a table.
 Each column names a SQL output field and its display label, for example
@@ -597,6 +598,30 @@ displayed text to a semantic tone (`open`, `ok`, `warn`, `fail`, `info`,
 List values, such as issue `labels`, render one label per item:
 `{ "name": "status", "label": "Status", "labels": { "VERIFIED": "ok", "PENDING": "run" } }`.
 Use SQL `CASE` to derive display text such as `VERIFIED`.
+
+An `activity` panel draws a GitHub Insights–style contribution graph: one
+rounded cell per simulation-time bucket, filled column by column, with five
+shades from empty to the full tone. Each query selects a numeric `time`
+column (or `options.timeField`). By default each row counts as one event.
+Set `aggregate` to `sum` (add `value` per cell), `max` (the peak `value`) or
+`increase` (positive changes in a cumulative counter such as an
+`observations` metric; a reading before the range is only a baseline, and a
+reset adds nothing). `bucket` sets the narrowest cell width, such as `"1m"` or `"1d"`; if the
+viewer picks a range that would need more than 371 cells, the next standard
+width that fits is used. Without it, the smallest width that keeps the range
+at 140 cells or fewer is used.
+`rows` sets the column height (1–24, default 7). `tone` picks a semantic
+tone (default `ok`, GitHub green). Shades are quartiles of the busiest cell;
+each cell's title, the graph label and a summary report the exact counts.
+
+```json
+{ "id": "merges", "title": "Merge activity", "type": "activity",
+  "options": { "unit": "merges", "bucket": "1m", "aggregate": "increase" },
+  "targets": [{ "refId": "merged", "rawSql": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time <= :range_end ORDER BY time" }] }
+```
+
+Count rows directly for events that carry their own time, such as
+`SELECT time FROM workflow_runs WHERE time >= :range_start AND time <= :range_end`.
 
 Add `options.progress` to a stat to show `value / max` with a progress bar.
 Set a fixed `max` or a `maxField` returned by the same query. The bar uses
@@ -1021,6 +1046,33 @@ along with the counter label. Hover or focus the counter at any width to see
 the labeled chart. A reading is recorded when the bound numeric value changes;
 non-numeric values are ignored. The chart and sample list are local to the
 viewer and reset when the contribution is reinstalled.
+
+## Show an activity graph
+
+A top-level `activity` widget fills a small green contribution graph from any
+numeric binding. `activity.bucket` names the current cell: whenever its
+bound text changes, a new cell starts.
+
+```json
+{
+  "version": 1, "id": "team.activity",
+  "contributes": [{
+    "id": "merges", "point": "hud.widgets", "widget": {
+      "type": "activity", "label": "Merges per day", "value": { "field": "merged" },
+      "activity": { "bucket": { "template": "Day {day}" }, "cells": 28, "rows": 7 }
+    }
+  }]
+}
+```
+
+By default (`measure: "increase"`) each cell adds the positive changes in the
+value, so the first reading is only a baseline and a decrease adds nothing.
+Use `measure: "peak"` to keep each cell's highest reading instead, for
+example for open issues. `cells` keeps 1–98 recent buckets (default 28) and
+`rows` sets the column height (1–7, default 7). Set `tone` to another
+semantic tone if green does not fit. The history is local to the viewer and
+resets when the contribution is reinstalled. Hover or focus the graph for a
+summary; each cell's title gives its bucket and amount.
 
 ## Map workflow delivery and adoption
 

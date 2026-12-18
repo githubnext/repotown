@@ -91,6 +91,12 @@
             "description": "Change in merged pull requests per simulation second; missing or decreasing counters create gaps.",
             "options": { "unit": "pulls/s", "decimals": 3, "transform": "rate" },
             "targets": [{ "refId": "merged", "rawSql": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time >= :range_start AND time <= :range_end ORDER BY time" }]
+          },
+          {
+            "id": "merges", "title": "Merge activity", "type": "activity",
+            "description": "Pull requests merged in each simulated minute; darker green means more merges.",
+            "options": { "unit": "merges", "bucket": "1m", "aggregate": "increase" },
+            "targets": [{ "refId": "merged", "rawSql": "SELECT time, value FROM observations WHERE metric = 'community:merged-pulls' AND time <= :range_end ORDER BY time" }]
           }
         ]
       } },
