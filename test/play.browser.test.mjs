@@ -353,8 +353,11 @@ cityTest("Creative's Project docks compact single-line issues and moves them wit
 
 cityTest("Creative's AWs board separates running workflows from delivered and adopted outputs", async ({ evaluate, navigate }) => {
   await navigate("?creative&cityTime");
-  const result = await evaluate(({ town, RepoTown }) => {
+  const result = await evaluate(async ({ town, RepoTown }) => {
     const { el, world } = town.viewer;
+    for (let i = 0; i < 120 && !el.querySelector('[data-project="creative:aws"]'); i++) {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
     el.querySelector('[data-project="creative:aws"]').click();
     const board = el.querySelector(".ccity-project[open]");
     const snapshot = () => [...board.querySelectorAll("section")].map(lane =>
