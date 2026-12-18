@@ -4312,10 +4312,10 @@ code: src/engine/playbooks/simulation.js
 
 #### Rank
 
-total: 54.4
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence -, voice 2, memorability 2
-fingerprint: 5821c9234cd6
+total: 86.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 98f5730db55e
 rubric: 1
 ranked: 2026-12-18
-why: The headline doesn't name the trade-off, and the menu competes with the choice. Ada's inspector shows a review for #102, but #101 staying red is not visible in the same frame.
-fix: Use paired status cards for both PRs at the live peak and save the next-step menu for release. Title: Pick Ada's next task. See which PR waits.
+why: The paired replays clearly show a familiar tradeoff. The title invites rather than concludes; repeated outcome text and competing controls still divide attention.
+fix: Use prediction-and-reveal: keep the invitation first, narrate the recap, then reveal “Reviewing #102 clears its path to merge; #101 still needs a fix.”
