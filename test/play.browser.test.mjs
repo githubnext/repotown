@@ -115,7 +115,7 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
   }), [["false", true, null], ["true", false, "on"], ["false", true, "off"]]);
 });
 
-cityTest("The title tour loops, pauses and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
+cityTest("The title tour runs without a pause control and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
   await onNewDocument(send, window => {
     window.tourTime = 0;
     window.performance.now = () => window.tourTime;
@@ -124,8 +124,8 @@ cityTest("The title tour loops, pauses and stops when the player enters the menu
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 667, deviceScaleFactor: 1, mobile: true });
   const result = await evaluate(async window => {
     const { town, document } = window;
-    while (!document.querySelector(".landing-tour:not([hidden])")) await new Promise(resolve => setTimeout(resolve, 50));
-    const viewer = town.viewer, button = document.querySelector(".landing-menu button.landing-tour");
+    while (!document.querySelector("#landing.landing-live")) await new Promise(resolve => setTimeout(resolve, 50));
+    const viewer = town.viewer;
     const advance = async seconds => {
       window.tourTime += seconds * 1000;
       await new Promise(resolve => setTimeout(resolve, 250));
@@ -134,22 +134,21 @@ cityTest("The title tour loops, pauses and stops when the player enters the menu
     const initial = viewer.mosaic.state()[0].target;
     const messages = document.querySelectorAll("#landing aside, #landing [data-tour-title]").length +
       viewer.mosaic.analysis().flatMap(shot => shot.graphics).length;
+    const pauseControl = [...document.querySelectorAll("#landing button")]
+      .some(button => /^(Pause|Resume) tour$/.test(button.textContent.trim()));
     const issue = await advance(9);
-    button.click();
-    const paused = await advance(16);
-    button.click();
     const pull = await advance(8);
-    const loop = await advance(48);
+    const loop = await advance(47);
     document.querySelector('[data-choice="levels"]').click();
-    const stopped = viewer.mosaic === null && button.hidden;
-    return { initial, issue, paused, pull, loop, stopped, messages };
+    const stopped = viewer.mosaic === null;
+    return { initial, issue, pull, loop, stopped, pauseControl, messages };
   });
   assert.equal(result.initial, "branch");
   assert.match(result.issue, /^issue-/);
-  assert.equal(result.paused, result.issue);
   assert.match(result.pull, /^pull-/);
   assert.equal(result.loop, result.initial);
   assert.equal(result.stopped, true);
+  assert.equal(result.pauseControl, false);
   assert.equal(result.messages, 0);
 });
 
