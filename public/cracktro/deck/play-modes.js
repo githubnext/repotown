@@ -2,6 +2,14 @@ window.CracktroDeck.slide({
   id: "play-modes",
   scope: true,
   css: `
+    .s-play-modes {
+      --rt-fg: light-dark(#1f2328, #f0f6fc); --rt-muted: light-dark(#424a53, #b1bac4);
+      --rt-line: light-dark(#d1d9e0, #3d444d); --rt-panel: light-dark(#f6f8fa, #151b23);
+      --rt-panel-2: light-dark(#fff, #0d1117); --rt-green: light-dark(#116329, #3fb950); --rt-blue: light-dark(#0969da, #4493f8);
+      background: light-dark(#fff, transparent);
+    }
+    .s-play-modes > header h2 { color: var(--rt-fg); }
+    .s-play-modes > header > p { color: var(--rt-muted); }
     .s-play-modes .s-pm-stage { display: grid; grid-template-columns: minmax(0, 1fr) 800px; gap: 32px; min-height: 0; min-width: 0; }
     .s-play-modes .s-pm-left { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-height: 0; min-width: 0; }
     .s-play-modes .s-pm-now { display: flex; gap: 12px; align-items: center; min-width: 0; color: var(--rt-muted); font: 600 20px/1.2 var(--mono); }
@@ -10,18 +18,18 @@ window.CracktroDeck.slide({
     .s-play-modes .s-pm-frame > .rt-town { min-height: 0; }
     .s-play-modes .s-pm-frame > .rt-town[hidden], .s-play-modes .s-pm-rec[hidden] { display: none; }
     .s-play-modes .s-pm-rec { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 16px; padding: 22px 26px;
-      border: 2px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel-2); color: var(--rt-fg); }
+      border: 2px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel-2); color: var(--rt-fg); overflow: hidden; }
     .s-play-modes .s-pm-frame:has(> .s-pm-rec:not([hidden])) .rt-idle { visibility: hidden; }
-    .s-play-modes .s-pm-src { color: var(--rt-muted); font: 600 18px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
-    .s-play-modes .s-pm-vf { position: relative; display: grid; place-content: center; justify-items: center; gap: 18px; min-height: 0; }
-    .s-play-modes .s-pm-vf::before, .s-play-modes .s-pm-vf::after { content: ""; position: absolute; width: 56px; height: 56px; border: 4px solid var(--rt-muted); }
-    .s-play-modes .s-pm-vf::before { top: 0; left: 0; border-right: 0; border-bottom: 0; }
-    .s-play-modes .s-pm-vf::after { right: 0; bottom: 0; border-left: 0; border-top: 0; }
-    .s-play-modes .s-pm-stamp { display: grid; justify-items: center; gap: 10px; padding: 18px 34px; border: 4px solid var(--rt-accent, var(--rt-green)); border-radius: 16px;
-      color: var(--rt-fg); }
-    .s-play-modes .s-pm-stamp b { font: 800 52px/1.05 var(--sans); }
-    .s-play-modes .s-pm-stamp span { color: var(--rt-accent, var(--rt-green)); font: 700 28px/1.2 var(--sans); }
-    .s-play-modes .s-pm-third { justify-self: start; display: grid; gap: 4px; padding: 12px 18px; border-radius: 10px; background: var(--rt-panel); border-left: 6px solid var(--rt-muted); }
+    .s-play-modes .s-pm-rec > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.01); }
+    .s-play-modes .s-pm-rec > img[hidden] { display: none; }
+    .s-play-modes .s-pm-src { position: relative; justify-self: start; padding: 6px 12px; border-radius: 8px; background: var(--rt-panel); border: 2px solid var(--rt-line);
+      color: var(--rt-fg); font: 600 18px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+    .s-play-modes .s-pm-stamp { position: relative; grid-row: 3; justify-self: end; display: grid; justify-items: start; gap: 4px; padding: 12px 20px;
+      border: 3px solid var(--rt-accent, var(--rt-green)); border-radius: 14px; background: var(--rt-panel-2); color: var(--rt-fg); }
+    .s-play-modes .s-pm-stamp b { font: 800 30px/1.1 var(--sans); }
+    .s-play-modes .s-pm-stamp span { color: var(--rt-accent, var(--rt-green)); font: 700 22px/1.2 var(--sans); }
+    .s-play-modes .s-pm-third { grid-row: 2; align-self: center; justify-self: start; display: grid; gap: 4px; padding: 12px 18px; border-radius: 10px; background: var(--rt-panel); border-left: 6px solid var(--rt-muted); }
+    .s-play-modes .s-pm-third[hidden] { display: none; }
     .s-play-modes .s-pm-third small { color: var(--rt-muted); font: 600 18px/1.25 var(--sans); }
     .s-play-modes .s-pm-third b { color: var(--rt-fg); font: 600 22px/1.25 var(--sans); }
     .s-play-modes .s-pm-right { display: grid; align-content: center; min-height: 0; min-width: 0; }
@@ -44,11 +52,11 @@ window.CracktroDeck.slide({
     .s-play-modes .s-pm-gate { justify-self: start; padding: 3px 10px; border: 2px solid var(--rt-fg); border-radius: 8px; color: var(--rt-fg); font: 800 20px/1.2 var(--sans); white-space: nowrap; transform: rotate(-2deg); transition: color .35s ease, border-color .35s ease, box-shadow .35s ease; }
     .s-play-modes .s-pm-peak .s-pm-gate { border-color: var(--rt-accent, var(--rt-green)); color: var(--rt-accent, var(--rt-green)); box-shadow: 0 0 0 3px var(--rt-accent, var(--rt-green)); }
     .s-play-modes .s-pm-past .s-pm-stamp { border-color: var(--rt-line); }
-    .s-play-modes .s-pm-past .s-pm-stamp b { font-size: 36px; }
     .s-play-modes .s-pm-past .s-pm-pin { color: var(--rt-muted); }
     .s-play-modes .s-pm-past .s-pm-starts .rt-btn[aria-pressed="true"] { background: var(--rt-panel-2); border-color: var(--rt-fg); color: var(--rt-fg); }
     .s-play-modes .s-pm-past .s-pm-stamp span { color: var(--rt-muted); }
     .s-play-modes .s-pm-none { font: 600 20px/1.3 var(--sans); }
+    .s-play-modes .s-pm-sep { margin-top: 6px; padding-top: 6px; border-top: 2px dashed var(--rt-line); color: var(--rt-muted); font: 700 16px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
     .s-play-modes.cr-still .s-pm-cell > *, .s-play-modes .cr-still .s-pm-cell > *, .s-play-modes .cr-still .s-pm-gate { transition: none; }
     @media (prefers-reduced-motion: reduce) { .s-play-modes .s-pm-cell > *, .s-play-modes .s-pm-gate { transition: none; } }
   `,
@@ -94,18 +102,24 @@ window.CracktroDeck.slide({
     const nowName = h("b", {}, VARIANTS[0].name);
     const nowState = h("span", { "aria-live": "polite" }, "recorded");
     const recSrc = h("span", { class: "s-pm-src" });
+    // A real frame captured from this slide's live Zen town (story camera, first shot), 1092×810.
+    const zenImg = h("img", { src: new URL("assets/play-modes-zen.webp", document.baseURI).href, alt: "", width: "1092", height: "810", decoding: "async" });
     const stampTop = h("b", {}), thirdSmall = h("small", {}), thirdLine = h("b", {});
-    const recorded = h("div", { class: "s-pm-rec", role: "img" }, recSrc,
-      h("div", { class: "s-pm-vf" }, h("div", { class: "s-pm-stamp" }, stampTop, h("span", {}, "No GitHub repository changes"))),
-      h("div", { class: "s-pm-third" }, thirdSmall, thirdLine));
+    const third = h("div", { class: "s-pm-third" }, thirdSmall, thirdLine);
+    const recorded = h("div", { class: "s-pm-rec", role: "img" }, zenImg, recSrc, third,
+      h("div", { class: "s-pm-stamp" }, stampTop, h("span", {}, "No GitHub repository changes")));
     function paintRecorded() {
       const v = VARIANTS[t.index];
       const zen = t.index === 0;
-      recSrc.textContent = zen ? "Recorded from the live Zen town · story camera, first shot" : `Recorded from the live ${v.label} town · on load`;
+      zenImg.hidden = !zen;
+      third.hidden = zen;
+      recSrc.textContent = zen ? "Recorded Zen frame · synthetic-1/sunny-grove-1" : `Text-only snapshot · ${v.label} start`;
       stampTop.textContent = zen ? "◉ Watch only" : "▶ Playable";
-      thirdSmall.textContent = zen ? SHOT[0] : v.name;
-      thirdLine.textContent = zen ? SHOT[1] : v.rec;
-      recorded.setAttribute("aria-label", `Recorded frame from the live ${v.label} town: ${zen ? "watch only" : "playable"}, no GitHub repository changes. ${zen ? SHOT.join(": ") : v.rec}.`);
+      thirdSmall.textContent = zen ? "" : v.name;
+      thirdLine.textContent = zen ? "" : v.rec;
+      recorded.setAttribute("aria-label", zen
+        ? `Recorded Zen frame from synthetic-1/sunny-grove-1: the story camera's first shot, ${SHOT.join(": ")}. Watch only; no GitHub repository changes.`
+        : `Text-only snapshot of the ${v.label} start, ${v.name}: ${v.rec}. Playable; no GitHub repository changes.`);
     }
     const frame = h("div", { class: "s-pm-frame" }, t.el, recorded);
     const left = h("div", { class: "s-pm-left" },
@@ -121,10 +135,10 @@ window.CracktroDeck.slide({
         h("div", { class: "s-pm-starts", role: "group", "aria-label": "Simulated starts" }, ...startBtns)),
       picker: cell(mode("?picker", "reads a public repo")),
       noWrite: cell(h("span", { class: "s-pm-none" }, "— not from a static page")),
-      shared: cell(mode("--multiplayer", "shared city"), mode("--room", "phones join"), mode("--hosted", "app sign-in")),
+      shared: cell(mode("--multiplayer", "shared simulated city"), mode("--room", "phones join"), mode("--hosted", "separate signed-in simulation")),
       read: cell(mode("--city-read", "follows your repo")),
       write: cell(mode("--city-write", "issues, merges, runs"), h("span", { class: "s-pm-gate" }, "“It's for real!”"),
-        mode("--city-tasks", "room presenter's draft PRs")),
+        h("small", { class: "s-pm-sep" }, "Separate path:"), h("div", {}, h("code", {}, "--room"), h("br"), h("code", {}, "--city-tasks"), h("br"), "presenter's cloud tasks, draft PRs")),
     };
     const grid = h("div", { class: "s-pm-grid", role: "table", "aria-label": "Where you play, and what happens to GitHub repositories" },
       h("span", {}), h("span", { class: "s-pm-axis" }, "GitHub repositories →"),
@@ -135,9 +149,9 @@ window.CracktroDeck.slide({
     const REVEAL = [["deck"], ["shared"], ["picker", "read", "noWrite"], ["write"]];
     const NOW = [["deck"], ["shared"], ["picker", "read"], ["write"]];
     const DESCRIBE = [
-      "Shared play stays unchanged: --multiplayer, --room and --hosted run simulated cities on a server you run.",
+      "Server simulations stay unchanged: --multiplayer shares a simulated city (synthetic by default), --room lets phones join the presenter city and --hosted is a separate signed-in simulation.",
       "Read column: the repository picker reads a public repository anonymously; --city-read follows your repository through the server's gh. A static page cannot write.",
-      "Written column: --city-write changes a repository and its first write in a tab asks “It's for real!”; with --room --city-tasks only the presenter opens draft PRs.",
+      "Written column: --city-write makes ordinary writes, and the first in each tab asks “It's for real!”. Separately, --room --city-tasks lets only the presenter start Copilot cloud tasks that open draft PRs.",
     ];
 
     // ----- Live state -----
@@ -188,12 +202,13 @@ window.CracktroDeck.slide({
       }
     } });
 
-    function settle() {
+    async function settle() {
       stillMode = true; gen++;
       t.el.hidden = true;
       steps.still();
       live = false; recorded.hidden = false; nowState.textContent = "recorded";
       paintRecorded();
+      try { await zenImg.decode(); } catch { /* the label still names the recorded frame */ }
     }
     addEventListener("cracktro:slide", e => { if (e.detail.id === "play-modes" && e.detail.exporting) settle(); });
     paintRecorded();
@@ -227,10 +242,10 @@ window.CracktroDeck.slide({
               ["Zen ?zen (browser)", "One, watching", "Unchanged; zen towns are never saved", "None"],
               ["Repository picker ?picker (browser)", "One", "Read: anonymous, read-only API for public repositories", "None"],
               ["--city-read (local server)", "One", "Read: follows the repository through the server's gh", "Server's gh account"],
-              ["--city-write (local server)", "One", "Written: star, file and edit issues, run workflows, merge PRs, propose workflow edits; the first write in a tab asks “It's for real!”", "Server's gh account"],
-              ["--multiplayer (server)", "Shared, default cap 16 browsers", "Unchanged: one synthetic city on the server", "Join link"],
-              ["--room (server)", "Presenter plus phones, default cap 500", "Unchanged; with --city-tasks only the presenter may start Copilot cloud tasks and open draft PRs", "Join code"],
-              ["--hosted (server)", "Allowlisted users", "Unchanged: simulation only, no live writes or presenter controls", "GitHub App OAuth and allowlist"],
+              ["--city-write (local server)", "One", "Written: star, file and edit issues, run workflows, merge PRs, propose workflow edits; the first ordinary write in each tab asks “It's for real!”", "Server's gh account"],
+              ["--multiplayer (server)", "Shared, default cap 16 browsers", "Unchanged: one simulated city on the server; a small synthetic town by default, or repository data JSON from --multiplayer-data", "Join link"],
+              ["--room (server)", "Presenter plus phones, default cap 500", "Unchanged for phones. Separate write path: with --city-tasks only the presenter may start Copilot cloud tasks that open draft PRs", "Join code; presenter's gh for cloud tasks"],
+              ["--hosted (server)", "Allowlisted users; not shared play (no multiplayer or rooms)", "Unchanged: a separate signed-in simulation with no live writes or presenter controls", "GitHub App OAuth and allowlist"],
             ] },
           ],
         },
