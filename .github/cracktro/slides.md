@@ -603,7 +603,7 @@ ranked: 2026-12-18
 why: Six people, phase terminology and a query label compete with the live-inspection idea.
 fix: Use a guided walkthrough of one resident taking and then working on a review. Title: Follow Cy from picking up a review to doing it.
 
-### Industry is the repository's automation, built as factories, labs, farms and depots {#world-industry}
+### A green run is the start; the issue opens on arrival {#world-industry}
 
 #### Notes
 
@@ -611,48 +611,64 @@ illustrative
 
 #### Summary
 
-An encyclopedia of RepoTown's industry in one synthetic district: Actions factories, agent factories, farms, R&D labs, data centers, crate stacks, factory attachments and dispatch masts, each selectable from a card with what it is, its purpose, interaction, states and relations; three buttons run the paused clock until a courier delivers a farm's new issue, a triage crate or a repo-memory note.
+Follow one synthetic farm, a scheduled agentic workflow, through a delivery. Its run turns green while the repository still has two open issues. A courier carries the create-issue output down the street, and the third issue opens only when it arrives, 1.6 game seconds later. A green run log says the job ran; to know what changed, check where the output lands.
 
 #### Keywords
 
-Actions factory, workflow run, agent factory, agentic workflow, trigger, tools, safe outputs, farm, schedule, R&D lab, Copilot coding agent session, data center, repo memory, work queue, crate stack, courier, delivery, loading dock, intake, memory addon, orchestrator, worker, dispatch mast, AI Credits, paused clock
+farm, scheduled workflow, agentic workflow, workflow run, safe outputs, create-issue, courier, delivery, open issues, paused clock
 
 #### Captions
 
-- What are all these factories at the edge of town?
-- That's the repository's automation. A saw-tooth hall is a GitHub Actions run; a factory with an intake, roof units and loading docks is an agentic workflow, and its parts spell out the trigger, tools and safe outputs.
-- And the barn? The glass building?
-- The barn is a farm, a scheduled workflow that files issues. The glass building is an R&D lab, a Copilot coding agent session. Data centers hold repo memory, and crate stacks are work queues.
-- How does a factory's output get anywhere?
-- On foot. Each output leaves with a courier carrying a crate, and the change only lands when it arrives. Follow the farm's harvest and a new issue appears where the courier stops.
+- The automation buildings hum while residents work. What does the farm actually produce?
+- Issues, on a schedule. This run just went green, yet the repository still has two open issues.
+- So a green check doesn't mean anything changed?
+- Not yet. The issue is a crate on that courier. Follow it down the street; the count stays at two.
+- And when it reaches the empty lot?
+- The issue opens right there, and the count reads three, a gap of 1.6 game seconds when anything listing issues still saw two. So check where outputs land. Once automation hands off a change, is the service it reaches actually healthy?
+
+#### Steps
+
+- The farm's run succeeds and a courier leaves; still two open issues.
+- The courier walks toward the empty lot; the count hasn't moved.
+- The courier arrives and a third issue opens at its stop.
+- The traced route shows the gap between a green run and a landed output, when readers still see two issues.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"One synthetic town, demo/industrial-district, on a paused clock. Each card selects and centres the real building."},
-  {"type":"table","caption":"Industry entries","columns":["Building","Represents","States","Relations"],"rows":[
-    ["Actions factory","GitHub Actions workflow run (data.runs[])","queued, running, success, failure, cancelled","for the branch or a PR; a finished run fires workflow_run factories"],
-    ["Agent factory","Agentic workflow: trigger, tools, safe outputs (data.agents[].workflow)","idle, running, success, failure; at most 3 pending runs","triggered by issues, PRs, pushes, reviews, comments, runs; outputs go to issues, PRs, queues; runs cost AI Credits"],
-    ["Farm","Scheduled workflow with create-issue or create-pull-request","idle, running, success, failure; fires about every 20 game seconds (one game day)","its new issues and PRs can trigger other factories"],
-    ["R&D lab","Copilot coding agent session (agents[].lab)","pending, running, success, failure","a Copilot task agent walks in; simulated session lasts 4 game seconds"],
-    ["Data center","Repo-memory branch (data.memories[])","empty, stored, writing","repo-memory runs send a courier; the note lands in <agent>.md on arrival"],
-    ["Crate stack","Work queue (data.queues[])","waiting, empty","enqueue output adds a crate; Dispatch runs the queue's factory on the crate's target"],
-    ["Attachments","Factory parts that show its workflow","memory addon fills per successful run, up to 8","west intake = trigger, roof unit per tool, east dock per safe output, front tank or archive for memory"],
-    ["Dispatch mast","Orchestrator (mast) and worker (hopper) roles","configured capability only","arrows from flows labelled dispatch-workflow when the orchestrator is selected"]
+  {"type":"text","text":"SYNTHETIC recorded run, demo/industrial-district, seed industry, paused clock advanced in 0.05 game-second ticks. Replay the slide to recompute every value live."},
+  {"type":"table","caption":"Recorded run · game seconds","columns":["Time","Farm run","Courier","Open issues"],"rows":[
+    ["0","Not run yet","None","2"],
+    ["20.4","Run 1 failed","None","2"],
+    ["40.4","Run 2 failed","None","2"],
+    ["60.4","Run 3 succeeded","Leaves carrying create-issue","2"],
+    ["62.0","Still succeeded","Arrived; gone","3: Daily docs scout: report"]
   ]},
-  {"type":"text","text":"Follow a delivery: Farm harvest waits for the daily schedule and follows the create-issue courier to a new issue; Triage → crate dispatches the triage factory and follows the enqueue courier to the Triage inbox; Scribe → memory dispatches the changelog scribe and follows the repo-memory courier to memory/default. Couriers are agent NPCs in the engine's likeness carrying a crate with the output's sign; there are no trucks, and flows are not delivery routes. All runs and outcomes are simulated."}
+  {"type":"text","text":"A courier walks for 1.6 game seconds; its target lot is reserved but holds nothing until delivery. On GitHub, an agentic workflow's agent job finishes before a separate safe-outputs job creates the issue; the courier models that handoff. Later activity, such as triage of the new issue, is outside this slide."},
+  {"type":"table","caption":"Optional field guide · other industry buildings","columns":["Building","Represents"],"rows":[
+    ["Actions factory","GitHub Actions workflow run"],
+    ["Agent factory","Agentic workflow: trigger, tools and safe outputs"],
+    ["Farm","Scheduled workflow with create-issue or create-pull-request"],
+    ["R&D lab","Copilot coding agent session"],
+    ["Data center","Repo-memory branch; notes land when a courier arrives"],
+    ["Crate stack","Work queue fed by enqueue outputs"],
+    ["Dispatch mast","Orchestrator and worker roles"]
+  ]}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: map, timeline, big-number
+composition: juxtaposed
+animation: progressive-reveal
+continuity: Move from residents at work to the automation that ships outputs, then to the service those outputs reach.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/workflow.js
+verified: 59399e6d6004c22fc2675d586d4b73ccaca88677 2026-12-18
 code: src/engine/world.js
-code: src/engine/model.js
-code: src/engine/catalog.js
-code: src/engine/actions.js
-code: src/engine/render/buildings.js
+code: src/engine/workflow.js
 code: src/engine/view.js
 docs: skills/repotown/references/city.md
 
