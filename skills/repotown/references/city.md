@@ -4519,12 +4519,14 @@ real. It is single player only: `src/runtime/serve.mjs` refuses `--city-read` or
 The **Copilot app canvas** opens in `--city-write` mode for the `origin`
 of the session's working directory. It ignores repository overrides such as
 `GH_REPO`. Sign in with `gh` on the session host. The first write in the tab
-requires confirmation and runs as that account. Without an `origin` on
-GitHub.com or the configured GitHub host, the canvas opens a simulation.
+requires confirmation and runs as that account. That signed-in player can
+build on empty lots: file an issue or propose a new agentic or Actions
+workflow (see [Building new workflows](#building-new-workflows)). Without an
+`origin` on GitHub.com or the configured GitHub host, the canvas opens a simulation.
 
 ```sh
 node src/runtime/serve.mjs --city-read              # follow the repository, read only
-node src/runtime/serve.mjs --city-write             # also star, file, edit, run, merge and propose workflow edits
+node src/runtime/serve.mjs --city-write             # also star, file, edit, run, merge and propose new or edited workflows
 node src/runtime/serve.mjs --city-read --city-repo octo/city --city-interval 60
 ```
 
@@ -4608,7 +4610,7 @@ The mapping follows the [data](#data) model, and logins never reach the page:
   real GitHub page (`O`, or the toolbar's GitHub link). The live chip in
   the vital signs shows the mode and the local time of the last poll.
 - Nothing is simulated: workflows never fire and assigned issues summon no
-  coding agent. Building on lots is off. People still walk.
+  coding agent. Building on lots is off in `--city-read`. People still walk.
 - Clicking an agent factory or an Actions run opens its crafting table. With
   `--city-write` the table edits the real workflow file (see
   [Editing real workflows](#editing-real-workflows)). With `--city-read` it
@@ -4647,6 +4649,10 @@ With `--city-write`, and only then:
 - Clicking an agent factory or an Actions run (or `Enter` on it) opens its
   crafting table on the real workflow file. **Propose** opens a pull request
   with the changes (see [Editing real workflows](#editing-real-workflows)).
+- Clicking an empty lot (or `B`) opens the build menu: **Issue** opens the
+  permit, and **Agentic workflow** or **Actions workflow** opens a new
+  workflow file to propose (see [Building new workflows](#building-new-workflows)).
+  GitHub has no lots, so the next poll places what GitHub creates.
 
 The first write in a browser tab asks first: an **It's for real!** dialog
 names the action and the repository. **Cancel** is focused, and Escape cancels.
@@ -4684,7 +4690,7 @@ Before each `gh` write the server asserts its invariants (`checkWrite` in
   `ref` and `sha`) or to commit a file under `.github/workflows/` to it
   (`PUT repos/<repo>/contents/<path>` with `message`, base64 `content`, the
   file's `sha` and the `branch`), each field once and on one line. A new file
-  has no `sha`. Only a `.lock.yml` may take its content from a file
+  has no `sha`, so GitHub refuses it if the file already exists on the branch. Only a `.lock.yml` may take its content from a file
   (`--field=content=@<path>`), and only from the folder the server compiled
   it in
 
@@ -4757,6 +4763,23 @@ run `gh aw compile` on the branch.
 reader for the YAML workflow files use, not a general YAML parser: anything
 it doesn't understand is kept as written. `src/engine/live-table.js` holds
 the drafts and adapts the two table profiles.
+
+### Building new workflows
+
+With `--city-write`, including the Copilot app canvas, the build menu on an
+empty lot offers **Agentic workflow** and **Actions workflow** (unless the
+town turns off `agents` or `runs`). Each opens a starter file: a gh-aw
+`.github/workflows/<name>.md` that comments on new issues, or a
+`.github/workflows/<name>.yml` with a `workflow_dispatch` job. Name the file,
+edit it, and choose **Propose**. The name must be a new `.md` (agentic) or
+`.yml` (Actions) file directly in `.github/workflows/`, never a `.lock.yml`.
+
+After **It's for real!** the server (`workflow.create`) reads the default
+branch's head commit and refuses with 409 if the file already exists there.
+It then compiles an agentic workflow as for an edit, creates a new
+`city/<name>-<time>` branch, commits the file (and its `.lock.yml`) and opens
+a pull request titled "Add the <file> workflow". The city selects the pull
+request; nothing runs until someone merges it.
 
 ## Repo picker
 

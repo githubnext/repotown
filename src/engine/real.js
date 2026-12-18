@@ -13,7 +13,7 @@ import { freeze } from "./playbooks/manifest.js";
 const PREFIX = "/.repotown/city/api/";
 const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
 const KEY = "repotown.city.real", OK = "repotown.city.real.ok";
-const ACTIONS = ["repo.star", "issue.create", "issue.edit", "issue.comment", "workflow.dispatch", "workflow.edit", "pull.merge"];
+const ACTIONS = ["repo.star", "issue.create", "issue.edit", "issue.comment", "workflow.dispatch", "workflow.edit", "workflow.create", "pull.merge"];
 const root = globalThis;
 // Logging is optional for pages that load the engine without debug.js.
 let logger = null;
@@ -71,8 +71,8 @@ let token = root.document && root.location ? readToken() : null;
  * graph of recent gh-aw runs. issue(id) reads a GitHub issue's description
  * and activity. source(id) reads the workflow file behind an agent factory
  * or an Actions run ({ id, kind, path, sha, head, branch, content }) for the crafting tables. act() posts a write action
- * ({ type: repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, workflow.edit or pull.merge, ... }) and resolves { id, url,
- * changed } once the city shows the result (workflow.edit: the id of the pull request it opened); it
+ * ({ type: repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, workflow.edit, workflow.create or pull.merge, ... }) and resolves
+ * { id, url, changed } once the city shows the result (workflow.edit and workflow.create { path, content }: the id of the pull request it opened); it
  * rejects in read mode and while a room runs (options.room, default: RepoTownRoom says one runs in this window; mode
  * then reads "read"). confirmed says whether the player already accepted, in this tab, that writes change GitHub.
  */

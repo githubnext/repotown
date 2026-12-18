@@ -1249,9 +1249,11 @@ With [NPC editing](playbooks.md#lock-npc-behavior) enabled in a local town,
 new-design table (`empty`). These are viewer items, not GitHub objects or
 issue targets. Navigation contributions cannot unlock editing.
 
-Lot kinds are `issue`, `agent` and `task`. Supply `label`, `icon` (Octicon or
-`copilot`), `hint`, `aboutLabel` (issue with a selection) or `cloudHint`
-(cloud task). The host selects eligible actions and runs them.
+Lot kinds are `issue`, `agent`, `run` and `task`. `run` (a new Actions
+workflow) appears only in a live town in write mode. Supply `label`, `icon`
+(Octicon or `copilot`), `hint`, `liveHint` (live town in write mode),
+`aboutLabel` (issue with a selection) or `cloudHint` (cloud task). The host
+selects eligible actions and runs them.
 
 The first matching `issue.templates` entry wins, newest extension first,
 then manifest order. Match a building kind and optional `state`, a pull's

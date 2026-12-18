@@ -483,6 +483,43 @@ cityTest("live issue creation sends the description only after confirmation", as
   }), { before: 0, defaultReference: "About #1", bounded: [4000, true], reference: "Investigate issue-1\n\nAbout #1", sent: [{ type: "issue.create", title: "Clock", body: "## Steps\nCheck the gears", labels: ["clock"], assignee: "" }] });
 });
 
+cityTest("a live city in write mode builds issues and proposes new workflows from empty lots", async ({ evaluate }) => {
+  assert.deepEqual(await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div"); document.body.append(box);
+    const sent = [];
+    const live = { mode: "write", repo: "example/town", labels: [], data: { issues: [{ id: "issue-1", number: 1 }] },
+      on() { return () => {}; }, start() {}, stop() {}, confirm() { this.confirmed = true; },
+      async act(action) { sent.push(action); return { id: "pull-9" }; } };
+    const v = RepoTown.view(box, null, { live, renderer: "none" });
+    const readBox = document.body.appendChild(document.createElement("div"));
+    const reader = RepoTown.view(readBox, null, { live: { ...live, mode: "read" }, renderer: "none" });
+    try {
+      const menu = box.querySelector(".ccity-build"), items = () => [...menu.querySelectorAll("[role=menuitem]")];
+      const opened = v.buildMenu(), kinds = items().map(b => b.dataset.kind);
+      items().find(b => b.dataset.kind === "run").click();
+      const dialog = box.querySelector(".ccity-workflow"), name = dialog.querySelector("input"), source = dialog.querySelector("textarea");
+      const actions = { open: dialog.open, name: name.value, dispatch: source.value.includes("workflow_dispatch") };
+      name.value = "nightly";
+      dialog.querySelector("button[type=submit]").click(); await frames2();
+      const asked = { dialogOpen: dialog.open, confirm: !box.querySelector(".ccity-real").hidden, sent: sent.length };
+      box.querySelector(".ccity-real-yes").click(); await frames2(); await frames2();
+      const closed = !dialog.open;
+      v.buildMenu();
+      items().find(b => b.dataset.kind === "agent").click();
+      const agentic = name.value;
+      name.value = "triage.yml";
+      dialog.querySelector("button[type=submit]").click(); await frames2();
+      const wrongExtension = dialog.querySelector("[role=alert]").textContent;
+      return { opened, kinds, actions, asked, closed, sent: sent.map(a => [a.type, a.path, a.content.length > 0]),
+        agentic, wrongExtension: /\.md file/.test(wrongExtension), reader: reader.buildMenu() };
+    } finally { v.destroy(); reader.destroy(); box.remove(); readBox.remove(); }
+  }), {
+    opened: true, kinds: ["issue", "agent", "run"], actions: { open: true, name: "ci.yml", dispatch: true },
+    asked: { dialogOpen: false, confirm: true, sent: 0 }, closed: true, sent: [["workflow.create", ".github/workflows/nightly.yml", true]],
+    agentic: "issue-triage.md", wrongExtension: true, reader: false,
+  });
+});
+
 cityTest("Close as not planned confirms the reason and sends one live edit", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div"); document.body.append(box);

@@ -372,6 +372,16 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-image-stage .pannable{cursor:grab}.ccity-image-stage .pannable:active{cursor:grabbing}
 .ccity-image-view [role=status]{position:absolute;top:54px;right:10px;max-width:90%;border-radius:8px;background:var(--_cc-bg);overflow-wrap:anywhere}
 .ccity-image-view [role=status]:not(:empty){padding:8px 12px}
+.ccity-workflow{width:min(680px,94vw);padding:14px clamp(14px,3vw,24px) 18px}
+.ccity-workflow.ccity-details h2{font:700 18px/1.4 var(--display,var(--sans,system-ui,sans-serif));letter-spacing:normal;margin:8px 0 4px}
+.ccity-workflow-intro,.ccity-workflow small{margin:0 0 8px;color:var(--_cc-muted)}.ccity-workflow small{font-size:12px}
+.ccity-workflow label{display:flex;flex-direction:column;gap:4px}
+.ccity-workflow :is(input,textarea){box-sizing:border-box;width:100%;padding:6px 8px;border:1px solid var(--_cc-line);border-radius:6px;background:var(--_cc-bg);color:inherit;font:12px/1.5 var(--mono,ui-monospace,monospace)}
+.ccity-workflow textarea{min-height:16em;max-height:50dvh;resize:vertical}
+.ccity-workflow :is(input,textarea):focus-visible{outline:2px solid var(--_cc-accent);outline-offset:-1px}
+.ccity-workflow .ccity-is-actions{display:flex;justify-content:flex-end}
+.ccity-workflow .ccity-is-file{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid #ffffff26;border-radius:6px;background:#1a7f37;color:#fff;font-weight:600;cursor:pointer}
+.ccity-workflow .ccity-is-file:enabled:hover{background:light-dark(#116329,#238636)}.ccity-workflow .ccity-is-file:disabled{opacity:.55;cursor:not-allowed}
 .ccity-chat{width:min(680px,94vw);padding:14px clamp(14px,3vw,24px) 18px;font-variant-ligatures:none}
 .ccity-chat[open]{display:flex;flex-direction:column}.ccity-chat:has(.ccity-chat-log:not([hidden])){height:min(600px,85dvh)}
 .ccity-chat-title{display:flex;align-items:center;gap:8px;flex:none;margin:8px 0 16px}
