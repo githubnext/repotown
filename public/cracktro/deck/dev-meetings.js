@@ -2,9 +2,20 @@ window.CracktroDeck.slide({
   id: "dev-meetings",
   scope: true,
   css: `
+    .s-dev-meetings {
+      --rt-fg: light-dark(#1f2328, #f0f6fc); --rt-muted: light-dark(#424a53, #b1bac4);
+      --rt-line: light-dark(#d1d9e0, #3d444d); --rt-panel: light-dark(#f6f8fa, #151b23);
+      --rt-panel-2: light-dark(#fff, #0d1117); --rt-green: light-dark(#116329, #7ee787); --rt-blue: light-dark(#0969da, #4493f8);
+      --rt-accent: var(--rt-green);
+      background: light-dark(#fff, transparent);
+    }
+    .s-dev-meetings .cr-head h2 { color: var(--rt-fg); }
+    .s-dev-meetings .cr-head .cr-lede { color: var(--rt-muted); }
+    .s-dev-meetings .cr-head .kicker { color: var(--rt-green); }
+    .s-dev-meetings .rt-btn[aria-pressed="true"] { color: var(--rt-panel-2); }
     .s-dev-meetings .rt-body { grid-template-columns: 1fr; }
     .s-dev-meetings .s-dm-stage { display: grid; grid-template-columns: minmax(0, 1fr) 780px; gap: 32px; min-height: 0; }
-    .s-dev-meetings .s-dm-left { display: grid; min-height: 0; min-width: 0; }
+    .s-dev-meetings .s-dm-left { position: relative; display: grid; min-height: 0; min-width: 0; }
     .s-dev-meetings .rt-town[hidden], .s-dev-meetings .s-dm-recorded[hidden] { display: none; }
     .s-dev-meetings .s-dm-right { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
     .s-dev-meetings .s-dm-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
@@ -37,14 +48,17 @@ window.CracktroDeck.slide({
     @media (prefers-reduced-motion: reduce) { .s-dev-meetings .s-dm-chart .s-dm-panel { transition: none; } }
     .s-dev-meetings .s-dm-note { margin: 0; color: var(--rt-muted); font: 400 19px/1.35 var(--sans); }
     .s-dev-meetings .s-dm-note b { color: var(--rt-fg); }
-    .s-dev-meetings .s-dm-recorded { display: grid; align-content: center; justify-items: center; gap: 22px; padding: 28px;
+    .s-dev-meetings .s-dm-recorded { position: absolute; inset: 58px 2px 38px; z-index: 2; display: grid; align-content: center; justify-items: center; gap: 22px; padding: 28px;
       border: 2px solid var(--rt-line); border-radius: 18px; background: var(--rt-panel-2); }
+    .s-dev-meetings .s-dm-left[data-still] .s-dm-recorded { inset: 0; }
+    .s-dev-meetings .s-dm-left:has(> .s-dm-recorded:not([hidden])) .rt-idle { visibility: hidden; }
     .s-dev-meetings .s-dm-sign { padding: 8px 18px; border: 2px solid var(--rt-accent, var(--rt-green)); border-radius: 10px;
       color: var(--rt-fg); font: 700 24px/1.2 var(--mono); }
     .s-dev-meetings .s-dm-table { display: grid; grid-template-columns: repeat(3, 150px); gap: 16px 22px; justify-items: center; }
     .s-dev-meetings .s-dm-board { grid-column: 1 / -1; width: 100%; height: 96px; border-radius: 48px; background: var(--rt-panel);
       border: 2px solid var(--rt-line); display: grid; place-content: center; color: var(--rt-muted); font: 600 20px/1 var(--sans); }
     .s-dev-meetings .s-dm-seat { padding: 8px 18px; border: 2px solid var(--rt-fg); border-radius: 999px; color: var(--rt-fg); font: 600 22px/1.2 var(--sans); }
+    .s-dev-meetings .s-dm-seat[data-empty] { min-width: 64px; border-style: dashed; border-color: var(--rt-line); color: var(--rt-muted); text-align: center; }
   `,
   build: (k) => {
     const { h, s, town, slide, tags, button, stepper } = k;
@@ -97,16 +111,15 @@ window.CracktroDeck.slide({
     // ----- Room readout (live town, or the recorded frame in exports) -----
     const clockEl = h("span", { class: "s-dm-clock", "aria-live": "polite" }, "Mon 09:00 · seed “dev-meetings”");
     const room = h("dl", { class: "s-dm-room", "aria-live": "polite", "aria-label": "Meeting room, from board.room()" });
-    function readout(now, session, table) {
-      clockEl.textContent = `${clock(now)} · seed “${SEED}”`;
+    function readout(now, session, table, recorded = false) {
+      clockEl.textContent = `${recorded ? "Recorded · " : ""}${clock(now)} · seed “${SEED}”`;
       room.replaceChildren(...[
         ["Now", session ? `Briefing until ${clock(session.end)}` : "Free · next briefing Mon 10:00"],
-        ["At the table", session ? `${table.length} of 6 · ${names(table)}` : "nobody yet"],
+        ["At the table", session ? `${recorded ? "recorded: " : ""}${table.length} of 6 · ${names(table)}` : "nobody yet"],
         ["Counted", h("span", {}, "6 × 20 min = ", h("b", {}, "2.0 person-hours"), " a day, walks included")],
       ].flatMap(([a, b]) => [h("dt", {}, a), h("dd", {}, b)]));
     }
-    const recordedFrame = () => readout(10 * HOUR + 9 * 60, { end: 10 * HOUR + 20 * 60 }, IDS);
-    readout(MON9, null, [], 0);
+    const recordedReadout = want => want ? readout(10 * HOUR + 9 * 60, { end: 10 * HOUR + 20 * 60 }, IDS, true) : readout(MON9, null, [], true);
 
     // ----- Week chart: aligned lollipops, briefing person-hours then merged pull requests -----
     let results = null, live = false, mismatch = false;
@@ -146,12 +159,13 @@ window.CracktroDeck.slide({
           s("text", { class: "s-dm-peak", x: R + 64, y: y0 + TOP + ROW / 2 + 7 }, "same")] : []);
       chart.replaceChildren(top, bottom);
       if (step < 2) src.textContent = "SYNTHETIC · next: replay Mon 09:00 → Fri 17:00 under each schedule";
-      const sum = sc => `${sc.label} ${hours(sc.key).toFixed(1)} person-hours in briefings, ${merged(sc.key)} merged`;
+      const sum = sc => `${sc.label} ${hours(sc.key).toFixed(1)} person-hours in briefings${step >= 3 ? `, ${merged(sc.key)} merged` : ""}`;
       chart.setAttribute("aria-label", `${src.textContent}. ${step < 2 ? "Not yet revealed." : SCHEDULES.map(sum).join("; ")}.`);
     }
 
     // ----- Live town: Mon 09:00, then the first default briefing -----
-    let gen = 0, stillMode = false;
+    let gen = 0, stillMode = false, liveAt = -1;
+
     function inspectRoom(v) {
       if (!v.model.byId.get("meeting:room")) return;
       v.closeInspector?.();
@@ -159,7 +173,7 @@ window.CracktroDeck.slide({
       try { v.fitEntities(["meeting:room"]); } catch { v.focus("meeting:room"); }
     }
     function read(v) {
-      if (stillMode) return;
+      if (stillMode || liveAt !== want()) return;
       const r = v.world.playbooks.room();
       const where = Object.fromEntries(v.world.npcs.map(n => [n.id, n.lot]));
       const table = (r.session?.present ?? []).filter(id => where[id] === "meeting:room");
@@ -169,12 +183,17 @@ window.CracktroDeck.slide({
       const g = ++gen, goal = i === 0 ? MON9 : DURING;
       const now = await t.run(v => v.world.playbooks.room().now);
       if (g !== gen || now == null) return;
-      if (now > goal) { t.reset(); await t.viewer(); if (g !== gen) return; }
+      if (now > goal) { liveAt = -1; t.reset(); await t.viewer(); if (g !== gen) return; }
       await t.run((v, w) => {
         if (g !== gen) return;
         let left = (goal - v.world.playbooks.room().now) / GAME;
         while (left > 1e-6) { const d = Math.min(left, 3600); w.RepoTown.advanceTime("town", { game: d }); left -= d; }
-        inspectRoom(v); read(v);
+        // Claim announcements from 09:00 linger on a paused clock and cover the room's sign; they are display-only.
+        if (i) for (const n of v.world.npcs) if (n.lot === "meeting:room") n.speech = null;
+        w.RepoTown.advanceTime("town", { game: 0 });
+        inspectRoom(v);
+        liveAt = i;
+        show();
       });
     }
 
@@ -213,16 +232,29 @@ window.CracktroDeck.slide({
       "Briefing person-hours over the week: None 0, Default 10, Twice daily 45.",
       "Pull requests merged: None 7, Default 8, Twice daily 8 — 35 more person-hours for the same eight merges.",
     ];
-    const left = h("div", { class: "s-dm-left" }, t.el,
-      h("div", { class: "s-dm-recorded", hidden: "", role: "img",
-        "aria-label": "Recorded frame from the live town at Mon 10:09: Ada, Bo, Cy, Dee, Eli and Fay stand at the Meeting room table; briefing until Mon 10:20." },
-        h("span", { class: "s-dm-src" }, "Recorded from the live town · Mon 10:09 · default schedule"),
-        h("div", { class: "s-dm-sign" }, "Meeting room · Briefing until Mon 10:20"),
-        h("div", { class: "s-dm-table" },
-          ...IDS.slice(0, 3).map(id => h("span", { class: "s-dm-seat" }, NAME[id])),
-          h("div", { class: "s-dm-board" }, "table"),
-          ...IDS.slice(3).map(id => h("span", { class: "s-dm-seat" }, NAME[id])))));
-    const recorded = left.lastChild;
+    // Until the live town reaches a step's state (loading, reduced motion or exports), a recorded frame stands in for it.
+    const recorded = h("div", { class: "s-dm-recorded", role: "img" });
+    function paintRecorded(want) {
+      const seat = id => want ? h("span", { class: "s-dm-seat" }, NAME[id]) : h("span", { class: "s-dm-seat", "data-empty": "" }, "·");
+      recorded.setAttribute("aria-label", want
+        ? "Recorded frame from the live town at Mon 10:09: Ada, Bo, Cy, Dee, Eli and Fay stand at the Meeting room table; briefing until Mon 10:20."
+        : "Recorded frame from the live town at Mon 09:00: the Meeting room is free and its table is empty; the six residents are elsewhere.");
+      recorded.replaceChildren(
+        h("span", { class: "s-dm-src" }, `Recorded from the live town · ${want ? "Mon 10:09" : "Mon 09:00"}`),
+        h("div", { class: "s-dm-sign" }, want ? "Meeting room · Briefing until Mon 10:20" : "Meeting room · Free until Mon 10:00"),
+        h("div", { class: "s-dm-table" }, ...IDS.slice(0, 3).map(seat),
+          h("div", { class: "s-dm-board" }), ...IDS.slice(3).map(seat)));
+    }
+    let cur = 0;
+    const want = () => Math.min(cur, 1);
+    // Show the live town only once it shows this step's state; the readout always describes what is on screen.
+    function show() {
+      const w = want(), isLive = !stillMode && liveAt === w;
+      recorded.hidden = isLive;
+      if (isLive) t.run(v => read(v));
+      else { paintRecorded(w); recordedReadout(w); }
+    }
+    const left = h("div", { class: "s-dm-left" }, t.el, recorded);
     const right = h("div", { class: "s-dm-right" },
       h("div", { class: "s-dm-row" }, tags("simulated"), clockEl),
       h("div", { class: "s-dm-row", role: "group", "aria-label": "Steps" }, ...stepBtns),
@@ -231,20 +263,20 @@ window.CracktroDeck.slide({
       h("p", { class: "s-dm-note" }, h("b", {}, "One seed, one week: "), "not a general result. Other metrics are in Reading."));
     const stage = h("div", { class: "s-dm-stage" }, left, right);
     const steps = stepper(3, { el: stage, describe: DESCRIBE, onStep: (i, n, { instant }) => {
+      cur = i;
       stepBtns.forEach((b, j) => b.setAttribute("aria-pressed", String(j + 1 === i)));
       draw(i);
-      // The readout shows the recorded briefing frame at once; the live town replaces it when it gets there.
-      if (i === 0) readout(MON9, null, []); else recordedFrame();
-      if (!instant && !stillMode) goTown(Math.min(i, 1));
+      show();
+      if (!instant && !stillMode && liveAt !== Math.min(i, 1)) goTown(Math.min(i, 1));
     } });
 
     function settle() {
       stillMode = true;
       gen++;
       t.el.hidden = true;
-      recorded.hidden = false;
-      recordedFrame();
+      left.dataset.still = "";
       steps.still();
+      show();
     }
     addEventListener("cracktro:slide", e => { if (e.detail.id === "dev-meetings" && e.detail.exporting) settle(); });
 
@@ -257,9 +289,9 @@ window.CracktroDeck.slide({
       towns: [t],
       stage,
       enter: dir => {
-        stillMode = false; gen++;
-        t.el.hidden = false; recorded.hidden = true;
-        readout(MON9, null, [], 0);
+        stillMode = false; gen++; liveAt = -1;
+        t.el.hidden = false;
+        delete left.dataset.still;
         steps.enter(dir);
         t.viewer().then(() => replayWeek());
       },
