@@ -1,0 +1,766 @@
+{
+  "version": 1,
+  "source": "GitHub REST public search, pull details, reviews and Actions runs",
+  "collected": "2026-12-18",
+  "limit": 5,
+  "windows": [
+    {
+      "repo": "expressjs/express",
+      "split": "training",
+      "start": "2026-11-02",
+      "end": "2026-11-07",
+      "details": 5,
+      "totalRuns": 41,
+      "daily": [
+        {
+          "issues": 0,
+          "pulls": 5,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 1,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 0,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 0,
+          "pulls": 1,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 0,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        }
+      ],
+      "latency": [],
+      "contributions": [
+        5,
+        1,
+        1
+      ],
+      "collaboration": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "activity": {
+        "human": {
+          "issues": 1,
+          "pulls": 6
+        },
+        "bot": {
+          "issues": 0,
+          "pulls": 0
+        },
+        "copilot": {
+          "issues": 0,
+          "pulls": 0
+        },
+        "unknown": {
+          "issues": 0,
+          "pulls": 0
+        }
+      },
+      "coverage": {
+        "issues": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 1
+        },
+        "pulls": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 6,
+          "outcomes": {
+            "closed": 6
+          },
+          "reviews": {
+            "none": 5,
+            "missing": 1
+          },
+          "missingLines": 1,
+          "missingRevisions": 1,
+          "revisionProxies": 5
+        },
+        "runs": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 41,
+          "statuses": {
+            "completed": 38,
+            "censored": 3
+          },
+          "missingDurations": 3,
+          "missingRetries": 3
+        }
+      },
+      "correlations": {
+        "issuesPulls": {
+          "n": 5,
+          "r": -0.30942637387763794
+        },
+        "linesReview": {
+          "n": 0,
+          "r": null
+        },
+        "linesMerged": {
+          "n": 5,
+          "r": null
+        },
+        "revisionsReview": {
+          "n": 0,
+          "r": null
+        },
+        "durationRetries": {
+          "n": 38,
+          "r": null
+        }
+      },
+      "mergeProbability": 0,
+      "resolved": 6,
+      "ciFailureRate": 0.631578947368421,
+      "decidedRuns": 38
+    },
+    {
+      "repo": "cli/cli",
+      "split": "training",
+      "start": "2026-11-02",
+      "end": "2026-11-07",
+      "details": 5,
+      "totalRuns": 960,
+      "daily": [
+        {
+          "issues": 1,
+          "pulls": 5,
+          "merges": 2,
+          "backlog": 1
+        },
+        {
+          "issues": 10,
+          "pulls": 11,
+          "merges": 3,
+          "backlog": 9
+        },
+        {
+          "issues": 5,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 9
+        },
+        {
+          "issues": 8,
+          "pulls": 7,
+          "merges": 0,
+          "backlog": 15
+        },
+        {
+          "issues": 8,
+          "pulls": 7,
+          "merges": 9,
+          "backlog": 10
+        }
+      ],
+      "latency": [
+        9.94,
+        0.1325,
+        0.13305555555555557,
+        0.07555555555555556,
+        0.01361111111111111
+      ],
+      "contributions": [
+        10,
+        8,
+        5,
+        3,
+        3,
+        2,
+        2,
+        2,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "collaboration": [
+        1,
+        1,
+        1,
+        2,
+        2
+      ],
+      "activity": {
+        "human": {
+          "issues": 30,
+          "pulls": 25
+        },
+        "bot": {
+          "issues": 2,
+          "pulls": 5
+        },
+        "copilot": {
+          "issues": 0,
+          "pulls": 0
+        },
+        "unknown": {
+          "issues": 0,
+          "pulls": 0
+        }
+      },
+      "coverage": {
+        "issues": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 32
+        },
+        "pulls": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 30,
+          "outcomes": {
+            "closed": 6,
+            "merged": 14,
+            "censored": 10
+          },
+          "reviews": {
+            "missing": 25,
+            "observed": 5
+          },
+          "missingLines": 28,
+          "missingRevisions": 28,
+          "revisionProxies": 2
+        },
+        "runs": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 100,
+          "statuses": {
+            "completed": 100
+          },
+          "missingDurations": 0,
+          "missingRetries": 0
+        }
+      },
+      "correlations": {
+        "issuesPulls": {
+          "n": 5,
+          "r": 0.6237283811852199
+        },
+        "linesReview": {
+          "n": 2,
+          "r": -0.9999999999999998
+        },
+        "linesMerged": {
+          "n": 2,
+          "r": null
+        },
+        "revisionsReview": {
+          "n": 2,
+          "r": -1
+        },
+        "durationRetries": {
+          "n": 100,
+          "r": null
+        }
+      },
+      "mergeProbability": 0.7,
+      "resolved": 20,
+      "ciFailureRate": 0.06,
+      "decidedRuns": 100
+    },
+    {
+      "repo": "sindresorhus/got",
+      "split": "validation",
+      "start": "2026-11-09",
+      "end": "2026-11-14",
+      "details": 0,
+      "totalRuns": 0,
+      "daily": [
+        {
+          "issues": 0,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 0,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 0,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 0,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 0,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        }
+      ],
+      "latency": [],
+      "contributions": [],
+      "collaboration": [],
+      "activity": {
+        "human": {
+          "issues": 0,
+          "pulls": 0
+        },
+        "bot": {
+          "issues": 0,
+          "pulls": 0
+        },
+        "copilot": {
+          "issues": 0,
+          "pulls": 0
+        },
+        "unknown": {
+          "issues": 0,
+          "pulls": 0
+        }
+      },
+      "coverage": {
+        "issues": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 0
+        },
+        "pulls": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 0,
+          "outcomes": {},
+          "reviews": {},
+          "missingLines": 0,
+          "missingRevisions": 0,
+          "revisionProxies": 0
+        },
+        "runs": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 0,
+          "statuses": {},
+          "missingDurations": 0,
+          "missingRetries": 0
+        }
+      },
+      "correlations": {
+        "issuesPulls": {
+          "n": 5,
+          "r": null
+        },
+        "linesReview": {
+          "n": 0,
+          "r": null
+        },
+        "linesMerged": {
+          "n": 0,
+          "r": null
+        },
+        "revisionsReview": {
+          "n": 0,
+          "r": null
+        },
+        "durationRetries": {
+          "n": 0,
+          "r": null
+        }
+      },
+      "mergeProbability": null,
+      "resolved": 0,
+      "ciFailureRate": null,
+      "decidedRuns": 0
+    },
+    {
+      "repo": "actions/runner-images",
+      "split": "validation",
+      "start": "2026-11-09",
+      "end": "2026-11-14",
+      "details": 5,
+      "totalRuns": 499,
+      "daily": [
+        {
+          "issues": 7,
+          "pulls": 0,
+          "merges": 0,
+          "backlog": 0
+        },
+        {
+          "issues": 2,
+          "pulls": 7,
+          "merges": 5,
+          "backlog": 2
+        },
+        {
+          "issues": 6,
+          "pulls": 12,
+          "merges": 3,
+          "backlog": 9
+        },
+        {
+          "issues": 5,
+          "pulls": 7,
+          "merges": 2,
+          "backlog": 12
+        },
+        {
+          "issues": 2,
+          "pulls": 4,
+          "merges": 9,
+          "backlog": 7
+        }
+      ],
+      "latency": [
+        0.04472222222222222,
+        0.03638888888888889,
+        0.14972222222222223,
+        0.0475,
+        0.028888888888888888
+      ],
+      "contributions": [
+        16,
+        10,
+        3,
+        2,
+        2,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "collaboration": [
+        2,
+        3,
+        2,
+        1,
+        1
+      ],
+      "activity": {
+        "human": {
+          "issues": 21,
+          "pulls": 14
+        },
+        "bot": {
+          "issues": 1,
+          "pulls": 15
+        },
+        "copilot": {
+          "issues": 0,
+          "pulls": 1
+        },
+        "unknown": {
+          "issues": 0,
+          "pulls": 0
+        }
+      },
+      "coverage": {
+        "issues": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 22
+        },
+        "pulls": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 30,
+          "outcomes": {
+            "closed": 4,
+            "merged": 19,
+            "censored": 7
+          },
+          "reviews": {
+            "missing": 25,
+            "observed": 5
+          },
+          "missingLines": 28,
+          "missingRevisions": 28,
+          "revisionProxies": 2
+        },
+        "runs": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 100,
+          "statuses": {
+            "completed": 97,
+            "censored": 3
+          },
+          "missingDurations": 3,
+          "missingRetries": 3
+        }
+      },
+      "correlations": {
+        "issuesPulls": {
+          "n": 5,
+          "r": -0.07377445721257572
+        },
+        "linesReview": {
+          "n": 2,
+          "r": -1
+        },
+        "linesMerged": {
+          "n": 2,
+          "r": null
+        },
+        "revisionsReview": {
+          "n": 2,
+          "r": -1
+        },
+        "durationRetries": {
+          "n": 97,
+          "r": null
+        }
+      },
+      "mergeProbability": 0.8260869565217391,
+      "resolved": 23,
+      "ciFailureRate": 0.38666666666666666,
+      "decidedRuns": 75
+    },
+    {
+      "repo": "dependabot/dependabot-core",
+      "split": "validation",
+      "start": "2026-11-09",
+      "end": "2026-11-14",
+      "details": 5,
+      "totalRuns": 2500,
+      "daily": [
+        {
+          "issues": 4,
+          "pulls": 7,
+          "merges": 1,
+          "backlog": 5
+        },
+        {
+          "issues": 4,
+          "pulls": 11,
+          "merges": 4,
+          "backlog": 11
+        },
+        {
+          "issues": 5,
+          "pulls": 13,
+          "merges": 3,
+          "backlog": 21
+        },
+        {
+          "issues": 4,
+          "pulls": 6,
+          "merges": 2,
+          "backlog": 24
+        },
+        {
+          "issues": 5,
+          "pulls": 17,
+          "merges": 5,
+          "backlog": 36
+        }
+      ],
+      "latency": [
+        0.12777777777777777,
+        0.14027777777777778,
+        0.13444444444444445,
+        0.056666666666666664,
+        0.0475
+      ],
+      "contributions": [
+        7,
+        7,
+        5,
+        5,
+        4,
+        3,
+        3,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "collaboration": [
+        3,
+        2,
+        1,
+        1,
+        2
+      ],
+      "activity": {
+        "human": {
+          "issues": 22,
+          "pulls": 47
+        },
+        "bot": {
+          "issues": 0,
+          "pulls": 5
+        },
+        "copilot": {
+          "issues": 0,
+          "pulls": 2
+        },
+        "unknown": {
+          "issues": 0,
+          "pulls": 0
+        }
+      },
+      "coverage": {
+        "issues": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 22
+        },
+        "pulls": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 54,
+          "outcomes": {
+            "merged": 15,
+            "censored": 36,
+            "closed": 3
+          },
+          "reviews": {
+            "missing": 49,
+            "observed": 5
+          },
+          "missingLines": 53,
+          "missingRevisions": 53,
+          "revisionProxies": 1
+        },
+        "runs": {
+          "available": true,
+          "missingCreation": 0,
+          "outside": 0,
+          "included": 100,
+          "statuses": {
+            "censored": 22,
+            "completed": 78
+          },
+          "missingDurations": 22,
+          "missingRetries": 22
+        }
+      },
+      "correlations": {
+        "issuesPulls": {
+          "n": 5,
+          "r": 0.8530666868875069
+        },
+        "linesReview": {
+          "n": 1,
+          "r": null
+        },
+        "linesMerged": {
+          "n": 1,
+          "r": null
+        },
+        "revisionsReview": {
+          "n": 1,
+          "r": null
+        },
+        "durationRetries": {
+          "n": 78,
+          "r": null
+        }
+      },
+      "mergeProbability": 0.8333333333333334,
+      "resolved": 18,
+      "ciFailureRate": 0.3050847457627119,
+      "decidedRuns": 59
+    }
+  ]
+}
