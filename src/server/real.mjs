@@ -12,8 +12,8 @@
 //   GET  issue?id=<issue id> -> { body, timeline }: description and recent activity for the single-player issue editor
 //   GET  description?id=<issue or pull id> -> bounded, read-only inspector content
 //   POST action  -> { ok, id, url, state } (write mode only): repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, pull.merge,
-//        workflow.edit (commits an edited workflow file to a new city/ branch, with its gh aw compiled lock file for an
-//        agentic workflow, and opens a pull request)
+//        workflow.edit and workflow.create (commit an edited or new workflow file to a new city/ branch, with its gh aw
+//        compiled lock file for an agentic workflow, and open a pull request)
 // Each Actions run carries its real workflow's triggers (on:, read with gh workflow view --yaml and cached), so the city
 // offers Run workflow only for workflows GitHub can run by hand.
 //   POST task -> presenter-only cloud tasks in an explicitly enabled room (tasks.mjs).
@@ -455,6 +455,12 @@ const numberOf = (action, prefix) => {
   if (!Number.isSafeInteger(n) || n < 1) throw fail(400, `${prefix === "issue" ? "issue" : "pull request"} number must be a positive integer`);
   return n;
 };
+/** A new workflow file's path: a gh-aw source (.md) or an Actions workflow (.yml) directly in .github/workflows, never a lock file. */
+export function newWorkflowPath(path) {
+  if (typeof path !== "string" || !SOURCE.test(path) || /\.lock\.ya?ml$/i.test(path))
+    throw fail(400, "path must name a new .md or .yml file directly in .github/workflows, not a .lock.yml");
+  return path;
+}
 // City assignees to gh: you are Mona (@me) and Copilot is @copilot; Ducky stands for everyone else, so it cannot be assigned.
 const ASSIGN = { mona: "@me", copilot: "@copilot" };
 const assigneeOf = value => {
@@ -521,31 +527,35 @@ export function planAction(action, { repo, snapshot, now = Date.now, lock = null
       if (!MERGE_METHODS.includes(method)) throw fail(400, `method must be one of ${MERGE_METHODS.join(", ")}`);
       return [["pr", "merge", String(n), R, `--${method}`]];
     }
+    case "workflow.create":
     case "workflow.edit": {
-      const target = typeof action.id === "string" && snapshot.dispatch.get(action.id);
-      if (!target?.source) throw fail(404, "only the city's agent factories and Actions runs with a file in .github/workflows can be edited");
-      for (const key of ["sha", "head"]) if (typeof action[key] !== "string" || !SHA.test(action[key])) throw fail(400, `${key} must be a 40-character commit or blob SHA`);
+      const creating = action.type === "workflow.create";
+      const target = creating ? null : typeof action.id === "string" && snapshot.dispatch.get(action.id);
+      if (!creating && !target?.source) throw fail(404, "only the city's agent factories and Actions runs with a file in .github/workflows can be edited");
+      const source = creating ? newWorkflowPath(action.path) : target.source;
+      for (const key of creating ? ["head"] : ["sha", "head"]) if (typeof action[key] !== "string" || !SHA.test(action[key])) throw fail(400, `${key} must be a 40-character commit or blob SHA`);
       const content = action.content;
       if (typeof content !== "string" || !content.trim() || Buffer.byteLength(content) > LIMITS.source || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(content))
         throw fail(400, `content must be the workflow file's text, at most ${LIMITS.source / 1024} KB`);
-      const file = target.source.split("/").pop(), agentic = target.source.endsWith(".md");
+      const file = source.split("/").pop(), agentic = source.endsWith(".md");
       const stem = file.replace(/\.(md|ya?ml)$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "workflow";
-      const branch = `city/${stem}-${now().toString(36)}`, name = clip(target.name, 80) || file;
-      const lockPath = target.source.replace(/\.md$/, ".lock.yml"), lockFile = lockPath.split("/").pop(), compiled = agentic && lock?.file;
-      const body = [`Edited \`${target.source}\` in the RepoTown city's crafting table.`,
-        ...(compiled ? ["", `The city server ran \`gh aw compile\` and committed the updated \`${lockFile}\`.`]
-          : agentic ? ["", `This is a gh-aw workflow: run \`gh aw compile\` on this branch to update \`${lockFile}\` before merging.`,
+      const branch = `city/${stem}-${now().toString(36)}`, name = creating ? file : clip(target.name, 80) || file;
+      const lockPath = source.replace(/\.md$/, ".lock.yml"), lockFile = lockPath.split("/").pop(), compiled = agentic && lock?.file;
+      const verb = creating ? "Add" : "Edit";
+      const body = [`${creating ? "Added" : "Edited"} \`${source}\` in the RepoTown city's crafting table.`,
+        ...(compiled ? ["", `The city server ran \`gh aw compile\` and committed the ${creating ? "new" : "updated"} \`${lockFile}\`.`]
+          : agentic ? ["", `This is a gh-aw workflow: run \`gh aw compile\` on this branch to ${creating ? "create" : "update"} \`${lockFile}\` before merging.`,
             ...(lock?.error ? [`The city server could not compile it: ${clip(lock.error, 300)}`] : [])] : [])].join("\n");
       return [
         ["api", "--method=POST", `repos/${repo}/git/refs`, `--raw-field=ref=refs/heads/${branch}`, `--raw-field=sha=${action.head}`],
-        ["api", "--method=PUT", `repos/${repo}/contents/${target.source}`, `--raw-field=message=Edit ${file} in the city`,
-          `--raw-field=content=${Buffer.from(content, "utf8").toString("base64")}`, `--raw-field=sha=${action.sha}`, `--raw-field=branch=${branch}`],
+        ["api", "--method=PUT", `repos/${repo}/contents/${source}`, `--raw-field=message=${verb} ${file} in the city`,
+          `--raw-field=content=${Buffer.from(content, "utf8").toString("base64")}`, ...(creating ? [] : [`--raw-field=sha=${action.sha}`]), `--raw-field=branch=${branch}`],
         ...(compiled ? [["api", "--method=PUT", `repos/${repo}/contents/${lockPath}`, `--raw-field=message=Compile ${file} in the city`,
           `--field=content=@${lock.file}`, ...(lock.sha ? [`--raw-field=sha=${lock.sha}`] : []), `--raw-field=branch=${branch}`]] : []),
-        ["pr", "create", R, `--base=${snapshot.branch}`, `--head=${branch}`, `--title=Edit the ${name} workflow`, `--body=${body}`],
+        ["pr", "create", R, `--base=${snapshot.branch}`, `--head=${branch}`, `--title=${creating ? `Add the ${name} workflow` : `Edit the ${name} workflow`}`, `--body=${body}`],
       ];
     }
-    default: throw fail(400, "type must be repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, workflow.edit or pull.merge");
+    default: throw fail(400, "type must be repo.star, issue.create, issue.edit, issue.comment, workflow.dispatch, workflow.create, workflow.edit or pull.merge");
   }
 }
 
@@ -998,6 +1008,7 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       const t0 = now();
       if (!snapshot) { debug.act("%s: no snapshot yet; polling first", what); await poll(); }
       if (!snapshot) throw fail(503, error || "the city has not loaded GitHub yet");
+      if (action?.type === "workflow.create") action = await newWorkflow(action);
       planAction(action, { repo, snapshot, now });
       const lock = await compiled(action);
       let out = "", steps;
@@ -1016,25 +1027,41 @@ export function createRealCity({ mode = "read", tasks = false, repo, env = proce
       const url = /https:\/\/\S+/.exec(out)?.[0] || "";
       const created = /\/issues\/(\d+)/.exec(url)?.[1];
       const opened = /\/pull\/(\d+)/.exec(url)?.[1];
-      const id = action.type === "issue.create" ? (created ? `issue-${created}` : "") : action.type === "workflow.edit" ? (opened ? `pull-${opened}` : "") : String(action.id ?? "");
+      const proposes = action.type === "workflow.edit" || action.type === "workflow.create";
+      const id = action.type === "issue.create" ? (created ? `issue-${created}` : "") : proposes ? (opened ? `pull-${opened}` : "") : String(action.id ?? "");
       invariant(action.type !== "issue.create" || !steps.length || id, "gh issue create printed no issue URL");
-      invariant(action.type !== "workflow.edit" || id, "gh pr create printed no pull request URL");
+      invariant(!proposes || id, "gh pr create printed no pull request URL");
       debug.act("%s done in %d ms: id %s url %s", what, now() - t0, id || "-", url || "-");
       return { ok: true, id, url, changed: steps.length > 0, ...(lock?.file ? { compiled: lock.path } : {}), state: state() };
     });
     queue = job.catch(e => { debug.act("%s failed: %s", what, e.message); });
     return job;
   }
+  // A new workflow starts from the default branch's head commit and must not replace a file that is already there.
+  async function newWorkflow(action) {
+    const path = newWorkflowPath(action.path), ref = encodeURIComponent(snapshot.branch);
+    const head = await json(["api", `repos/${repo}/git/ref/heads/${ref}`]);
+    if (!SHA.test(head?.object?.sha || "")) throw fail(502, `GitHub returned no head commit for ${snapshot.branch}`);
+    let exists = false;
+    try {
+      const found = await json(["api", `repos/${repo}/contents/${path}?ref=${head.object.sha}`]);
+      exists = Array.isArray(found) || !!found?.sha;
+    } catch (e) {
+      if (!/404|not found/i.test(e.message)) throw e;
+    }
+    if (exists) throw fail(409, `${path} already exists on ${snapshot.branch}; open its building to edit it`);
+    return { ...action, head: head.object.sha };
+  }
   // An edited gh-aw workflow (.md) is compiled before anything is written, with the lock file's blob SHA at the commit the
   // edit starts from. A compile that fails still lets the .md be proposed: { error } tells the pull request why.
   /** @returns {Promise<{path: string, error?: string, file?: string, sha?: string, lock?: string, dispose?: () => Promise<void>} | null>} */
   async function compiled(action) {
-    const target = action?.type === "workflow.edit" && snapshot.dispatch.get(action.id);
-    if (!target?.source?.endsWith(".md")) return null;
-    const path = target.source.replace(/\.md$/, ".lock.yml");
+    const source = action?.type === "workflow.create" ? action.path : action?.type === "workflow.edit" ? snapshot.dispatch.get(action.id)?.source : null;
+    if (typeof source !== "string" || !source.endsWith(".md")) return null;
+    const path = source.replace(/\.md$/, ".lock.yml");
     let out;
-    try { out = await compile(target.source, action.content); } catch (e) {
-      debug.act("compile %s failed: %s", target.source, e.message);
+    try { out = await compile(source, action.content); } catch (e) {
+      debug.act("compile %s failed: %s", source, e.message);
       return { path, error: e.message };
     }
     try {

@@ -332,9 +332,10 @@
     "lotAction": {
       "type": "object", "additionalProperties": false, "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["issue", "agent", "task"] }, "order": { "type": "number" },
+        "kind": { "enum": ["issue", "agent", "run", "task"] }, "order": { "type": "number" },
         "label": { "$ref": "#/definitions/caption" }, "aboutLabel": { "$ref": "#/definitions/caption" },
-        "icon": { "type": "string" }, "hint": { "$ref": "#/definitions/caption" }, "cloudHint": { "$ref": "#/definitions/caption" }
+        "icon": { "type": "string" }, "hint": { "$ref": "#/definitions/caption" }, "liveHint": { "$ref": "#/definitions/caption" },
+        "cloudHint": { "$ref": "#/definitions/caption" }
       }
     },
     "navigationGroup": {

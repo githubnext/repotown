@@ -55,7 +55,7 @@ import { deploysPages } from "./actions.js";
 import { runDetails } from "./run-log.js";
 import { createPlaybookTiles } from "./playbooks/tiles.js";
 import { renderPlaybook } from "./playbooks/render.js";
-import { createDrafts, liveProfile } from "./live-table.js";
+import { createDrafts, liveProfile, STARTERS } from "./live-table.js";
 import { ACTIONS } from "./actions-table.js";
 import { createIssueForm } from "./issue-form.js";
 import { taskDialog, simulatedTaskDialog, sessionStatus } from "./task-dialog.js";
@@ -229,8 +229,10 @@ function view(container, input, options = {}, surface = {}) {
   const liveTasks = options.sessions !== false && live?.tasks;
   const lotAction = localActions() && features.issues !== false && typeof world.fileIssue === "function" ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
+  // New workflow files a live city crafts on an empty lot, by id, until Propose adds them in a pull request.
+  const created = new Map();
   const tableEnv = {
-    h, world, octicon, readOnly: !!live && !drafts, tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
+    h, world, octicon, readOnly: !!live && !drafts, entity: id => created.get(id) ?? world.model.byId.get(id), tone: name => `var(--city-${name}, ${hex(theme?.[name] || [0.5, 0.5, 0.5])})`,
     branch: () => model.branch.label,
     models: options.modelsKey ? async () => {
       const res = await win.fetch("/.repotown/models", { mode: "same-origin", redirect: "error", cache: "no-store",
@@ -287,6 +289,23 @@ function view(container, input, options = {}, surface = {}) {
   const playbookTable = catalog ? createPlaybookTable(bookEnv) : null;
   const residentTable = catalog ? createResidentTable(bookEnv) : null;
   const tables = [agentTable, actionsTable, queueTable, residentTable, playbookTable].filter(Boolean);
+  // A live city that can write builds by crafting a new workflow file; a draft left unproposed reopens on the next build.
+  const liveBuild = !!drafts && !!(agentTable || actionsTable);
+  function craftNew(kind) {
+    const t = kind === "agent" ? agentTable : kind === "run" ? actionsTable : null;
+    if (!t) return false;
+    const id = `new-${kind}`;
+    if (!created.has(id)) {
+      const known = new Set(world.model.entities.map(e => drafts.has(e.id) && drafts.get(e.id).path).filter(Boolean));
+      drafts.create(id, kind, STARTERS[kind], { branch: model.branch.label, name: kind === "agent" ? "agent" : "ci", taken: path => known.has(path) });
+      const e = kind === "agent" ? { id, kind, label: "New agentic workflow", engine: "copilot", state: "new", farm: false }
+        : { id, kind, label: "New Actions workflow", state: "new", workflow: { runsOn: "ubuntu-latest" } };
+      // The header names the file the draft will add, which follows its prompt heading or name:.
+      created.set(id, Object.defineProperty(e, "ref", { enumerable: true, get: () => drafts.get(id)?.path.split("/").pop() }));
+    }
+    for (const other of tables) if (other !== t) other.close();
+    return t.open(id);
+  }
   // A live table opens once its workflow file arrived from GitHub; a draft with changes opens at once.
   let loading = null;
   function loadDraft(id, t) {
@@ -1958,7 +1977,7 @@ function view(container, input, options = {}, surface = {}) {
     hud.update(repository(model));
     hud.update(town(hallName(), plan.features ?? {}, {
       live: !!live, drafts: !!drafts, actions: !!actionsTable, agents: !!agentTable, editIssues: !!editingIssues,
-      build: !live && !!(filing || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
+      build: live ? liveBuild : !!(filing || agentTable || simChat), simulatedSessions: !!simChat, cloudSessions: !!chat,
     }));
     hud.rows();
     for (const [key, vital] of Object.entries(VITALS)) {
@@ -2969,14 +2988,16 @@ function view(container, input, options = {}, surface = {}) {
   });
   on(canvas, "wheel", e => { e.preventDefault(); const p = position(e); zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025), p.x, p.y); }, { passive: false });
   // ----- building on empty lots -----
-  // A live city files issues in the issues district (I), since GitHub has no lots.
-  const kindsHere = lot => chat ? ["task"] : live ? [] : [
+  // A live city in write mode lets the player file an issue or propose a new workflow from any empty lot; GitHub has no
+  // lots, so the poll places what GitHub creates. The presenter of a cloud room starts tasks instead.
+  const liveKinds = lot => [...(lot.kinds.includes("issue") ? ["issue"] : []), ...(agentTable ? ["agent"] : []), ...(actionsTable ? ["run"] : [])];
+  const kindsHere = lot => chat ? ["task"] : live ? (liveBuild ? liveKinds(lot) : []) : [
     ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(simChat ? ["task"] : []),
   ];
   const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);
   /** The free lot under the screen point that something can be built on, or null. */
   function freeLot(x, y) {
-    if (!permit && !agentTable && !chat && !simChat && !lotAction) return null;
+    if (!permit && !agentTable && !chat && !simChat && !lotAction && !liveBuild) return null;
     const g = ground(basis(), x, y), lot = lotAt(plan, g.x, g.z);
     return buildable(lot) ? lot : null;
   }
@@ -3041,9 +3062,9 @@ function view(container, input, options = {}, surface = {}) {
   }
   function renderBuildItems(kinds) {
     const about = selected && world.model.byId.get(selected);
-    const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, cloudHint, icon }) => {
+    const items = lotActions.filter(item => kinds.includes(item.kind)).map(({ kind, label, aboutLabel, hint, liveHint, cloudHint, icon }) => {
       const text = aboutLabel && about && about.kind !== "hall" ? aboutLabel.replaceAll("{label}", () => about.label) : label;
-      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || hint },
+      const b = h("button", { type: "button", role: "menuitem", class: "ccity-build-item", "data-kind": kind, title: chat && cloudHint || live && liveHint || hint },
         octicon(icon, "currentColor"), h("span", {}, text),
         kind === "agent" && ledger && world.game?.economy?.build ? [" ", metric("build", world.game.economy.build)] : null);
       on(b, "click", () => build(kind));
@@ -3065,6 +3086,7 @@ function view(container, input, options = {}, surface = {}) {
     closeBuild(kind === "task");
     if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
     if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
+    if (live) { if (!liveBuild) return false; permit?.close(false); return craftNew(kind); }
     if (kind !== "agent" || !agentTable) return false;
     let id;
     try { id = world.addWorkflow({}, { lot }); } catch (err) { announceText(String(err.message).replace(/^RepoTown: (addWorkflow: )?/, "")); canvas.focus({ preventScroll: true }); return false; }
@@ -3281,11 +3303,25 @@ function view(container, input, options = {}, surface = {}) {
   // Propose: commits the draft to a new city/ branch and opens a pull request; the draft then starts over from it.
   async function proposeLive(e) {
     const d = drafts.get(e.id);
+    if (d.created) return proposeNew(e, d);
     const r = await writeLive(`open a pull request that changes ${d.path}`, { type: "workflow.edit", id: e.id, sha: d.sha, head: d.head, content: drafts.text(e.id) });
     if (!r) return "";
     drafts.saved(e.id);
     sound?.ui("dispatch", { ok: true });
     const line = `Opened ${model.byId.get(r.id)?.ref || "a pull request"} with your changes to ${d.path}${r.compiled ? ` and its compiled ${r.compiled.split("/").pop()}` : ""}.`;
+    announceText(line);
+    return line;
+  }
+  // Propose on a new file adds it on a new city/ branch; the pull request replaces the table on the lot.
+  async function proposeNew(e, d) {
+    const r = await writeLive(`open a pull request adding ${d.path}`, { type: "workflow.create", path: d.path, content: drafts.text(e.id) });
+    if (!r) return "";
+    drafts.saved(e.id); created.delete(e.id);
+    editor?.close();
+    sound?.ui("build", { id: r.id });
+    sync();
+    if (model.byId.has(r.id)) select(r.id, true);
+    const line = `Opened ${model.byId.get(r.id)?.ref || "a pull request"} adding ${d.path}${r.compiled ? ` and its compiled ${r.compiled.split("/").pop()}` : ""}.`;
     announceText(line);
     return line;
   }
@@ -3412,7 +3448,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (e.key === "]") step(1);
     else if (e.key === "[") step(-1);
     else if (e.key.toLowerCase() === "i" && filing) fileAbout(selected);
-    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction)) handled = openBuild(nearestLot());
+    else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction || liveBuild)) handled = openBuild(nearestLot());
     else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
     else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
