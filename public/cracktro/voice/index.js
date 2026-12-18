@@ -77,4 +77,4 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "clover-understand":["48f9c5d2",20.557],
   "clover-webmcp":["d5870861",17.745],
   "clover-sdk":["cfef496a",22.953],
-  "finale":["bcbc9978",20.804]}};
+  "finale":["af444339",31.436]}};
