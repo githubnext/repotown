@@ -737,13 +737,13 @@ docs: spec/production-model.md
 
 #### Rank
 
-total: 40.9
-scores: thesis 1, arc 1, focus 2, encoding 2, evidence 1, voice 0, memorability 1
-fingerprint: 62d7145d2acd
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 06b484118f87
 rubric: 1
 ranked: 2026-12-18
-why: The loaded airport distinguishes deployment from service health. Both fresh runs stayed healthy; Aria to Ben was scheduled rotation. The narrated outage, fix and recovery never land.
-fix: Use an annotated event timeline. Title: Watch on-call rotate while the service stays healthy. Narrate the observed rotation and replace the stale pre-handoff prompt.
+why: The live handoff swaps avatars but leaves incident continuity to text; the PDF shows the transfer but loses the tower and runway.
+fix: Direct-label the airport in both versions: pin Incident #1 to the closed runway and move its ownership tag from Aria to Ben while the tower stays green. Title: The deploy stays green as the next shift inherits the outage.
 
 ### Related work runs along the streets, and releases sail between repositories {#world-links}
 
