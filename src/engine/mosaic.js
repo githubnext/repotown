@@ -68,6 +68,23 @@ function tiled(views) {
   return Math.abs(1 - area) < 1e-9;
 }
 
+function wall(panes, layout, path) {
+  fields(layout, ["principal", "slots", "principalWidth"], `${path}.layout`);
+  const { principal = 0, principalWidth = 2 / 3 } = layout;
+  const slots = layout.slots ?? panes.map((_, i) => i).filter(i => i !== principal);
+  if (!Number.isInteger(principal) || principal < 0 || principal >= panes.length)
+    fail(`${path}.layout.principal: expected a target index`);
+  if (!Number.isFinite(principalWidth) || principalWidth <= 0 || principalWidth >= 1)
+    fail(`${path}.layout.principalWidth: expected a fraction between 0 and 1`);
+  if (!Array.isArray(slots) || slots.length !== panes.length - 1 ||
+      new Set(slots).size !== slots.length ||
+      slots.some(i => !Number.isInteger(i) || i < 0 || i >= panes.length || i === principal))
+    fail(`${path}.layout.slots: expected each secondary target index exactly once`);
+  const height = 1 / slots.length;
+  return panes.map((p, i) => ({ ...p, rect: i === principal ? [0, 0, principalWidth, 1] :
+    [principalWidth, slots.indexOf(i) * height, 1 - principalWidth, height] }));
+}
+
 // Start each tile on its exact crop of the shared shot, not a scaled copy of
 // the whole town. Recompute for the current canvas aspect when resizing.
 function crop(camera, rect, aspect) {
@@ -81,6 +98,11 @@ function crop(camera, rect, aspect) {
 
 function canFly(previous, next) {
   const from = previous.views, to = next.views;
+  if (previous.wall && next.wall) {
+    const order = views => [...views].sort((a, b) => a.rect[0] - b.rect[0] || a.rect[1] - b.rect[1]).map(p => p.id);
+    const destination = order(to);
+    if (order(from).some((id, i) => id !== destination[i])) return false;
+  }
   if (from.length === 1 && to.length === 1 && (previous.live || next.live)) return true;
   if ((from.length === 1) !== (to.length === 1))
     return (previous.split !== undefined || tiled(from)) && (next.split !== undefined || tiled(to));
@@ -176,17 +198,23 @@ export function compileMosaic(spec, checkTarget = undefined) {
   const scenes = [], targets = new Set();
   for (const [i, input] of spec.scenes.entries()) {
     const path = `mosaic.scenes[${i}]`, previous = scenes.at(-1);
-    fields(input, ["at", "panes", "transition", "split", "target", "targets"], path);
+    fields(input, ["at", "panes", "transition", "split", "target", "targets", "layout"], path);
     const { at, transition } = input;
     let { panes, split } = input;
     if (input.target !== undefined || input.targets !== undefined) {
       if (panes !== undefined || input.target !== undefined && input.targets !== undefined)
         fail(`${path}: choose only one of target, targets or panes`);
       const refs = input.target !== undefined ? [input.target] : input.targets;
-      if (!Array.isArray(refs) || !refs.length || refs.length > 2 || new Set(refs).size !== refs.length)
-        fail(`${path}: expected one or two distinct targets`);
+      if (!Array.isArray(refs) || !refs.length || refs.length > 8 || new Set(refs).size !== refs.length)
+        fail(`${path}: expected 1-8 distinct targets`);
       panes = Array.from(refs, target => ({ target }));
+      if (refs.length > 2) {
+        if (split !== undefined) fail(`${path}: split requires two panes`);
+        panes = wall(panes, input.layout === undefined ? {} : input.layout, path);
+      }
     }
+    if (input.layout !== undefined && (!Array.isArray(input.targets) || input.targets.length < 3))
+      fail(`${path}.layout: requires 3-8 targets`);
     if (!Number.isFinite(at) || (i ? at <= previous.at || at < previous.end : at !== 0))
       fail(`${path}: start at zero, then increase without overlapping transitions`);
     if (!Array.isArray(panes) || !panes.length || panes.length > 8) fail(`${path}: expected 1-8 panes`);
@@ -203,7 +231,8 @@ export function compileMosaic(spec, checkTarget = undefined) {
       split !== "auto" && (!Number.isFinite(split) || Math.abs(split) > 360)))
       fail(`${path}: split needs two panes without rect and an angle in degrees (-360 to 360) or "auto"`);
     const live = refs.length > 0;
-    const scene = { at, end: at, views, split, live, frame: live ? null : splitViews(views, split), flightAt: null, wipe: false };
+    const scene = { at, end: at, views, split, live, wall: Array.isArray(input.targets) && input.targets.length > 2,
+      frame: live ? null : splitViews(views, split), flightAt: null, wipe: false };
     if (transition !== undefined) {
       fields(transition, transition?.type === "cut" ? ["type"] : ["type", "duration"], `${path}.transition`);
       if (!i) fail(`${path}: the first scene cannot have a transition`);
@@ -215,8 +244,12 @@ export function compileMosaic(spec, checkTarget = undefined) {
         scene.wipe = type === "wipe";
         if (!scene.wipe && !canFly(previous, scene)) fail(`${path}: fly requires compatible panes or a full-frame split; use wipe or cut`);
       }
-    } else if (i && (live || previous.live || views.length > 1 || previous.views.length > 1) && canFly(previous, scene)) {
-      scene.end = Math.min(at + 2, spec.scenes[i + 1]?.at ?? Infinity);
+    } else if (i && (live || previous.live || views.length > 1 || previous.views.length > 1)) {
+      if (canFly(previous, scene)) scene.end = Math.min(at + 2, spec.scenes[i + 1]?.at ?? Infinity);
+      else if (scene.wall || previous.wall) {
+        scene.end = Math.min(at + 2, spec.scenes[i + 1]?.at ?? Infinity);
+        scene.wipe = true;
+      }
     }
     if (scene.end > at && !scene.wipe && !live && !previous.live) scene.flightAt = fly(previous, scene);
     scenes.push(scene);

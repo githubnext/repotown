@@ -17,11 +17,13 @@ const manifest = (...contributes) => ({ version: 1, id: "sample", contributes })
 test("cut scenes bind only target slots and validate both the template and resolved edit", () => {
   const check = (scenes, defaults = {}) => validate(manifest({ id: "story", point: "city.cutScenes",
     view: { title: "Follow work", scenes, defaults } }), new Set()).cutScenes[0];
-  const scenes = [{ at: 0, target: "$pr" }, { at: 2, targets: ["$pr", "$worker"] },
+  const scenes = [{ at: 0, target: "$pr" }, { at: 2, targets: ["$pr", "$worker", "$pm"],
+    layout: { principal: 2, slots: [1, 0] } },
     { at: 5, panes: [{ id: "$pr", target: "$pm" }] }];
   const scene = check(scenes, { pm: "lead" });
   const edit = scene.bind({ pr: "#7", worker: "dev" });
   assert.deepEqual([...edit.targets], ["#7", "dev", "lead"]);
+  assert.deepEqual(edit(4, true, 1, () => ({ x: 0, z: 0 })).map(p => p.target), ["#7", "dev", "lead"]);
   assert.equal(edit(5, true, 1, () => ({ x: 0, z: 0 }))[0].id, "$pr");
   assert.deepEqual([...scene.bind({ pr: "#9", worker: "dev", pm: "boss" }).targets], ["#9", "dev", "boss"]);
   assert.throws(() => scene.bind({ pr: "#7" }), /worker/);

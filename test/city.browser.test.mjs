@@ -52,6 +52,30 @@ cityTest("mosaic resolves issue tiles and follows moving NPCs while the edit is 
   assert.equal(result.joined.length, 1);
 });
 
+cityTest("a cut scene transitions from a split to a live target wall", async ({ navigate, evaluate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const extensions = [{ version: 1, id: "film", contributes: [{ id: "wall", point: "city.cutScenes",
+    view: { title: "Wall", scenes: [
+      { at: 0, targets: ["$a", "$b"] },
+      { at: 2, targets: ["$a", "$b", "$c"], layout: { principal: 2, slots: [1, 0] } },
+    ] } }] }];
+  const mosaic = { cutScene: "film:wall", args: { a: "m", b: "d", c: "#1" } };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ extensions, view: { mosaic } }))}`);
+  const result = await evaluate(({ town }) => {
+    const edit = town.viewer.mosaic;
+    edit.seek(3);
+    const during = edit.state();
+    edit.seek(4);
+    const after = edit.state();
+    const image = town.viewer.snapshot();
+    return { boundary: during[0].left, after: after.map(p => [p.target, p.rect]), image: image.startsWith("data:image/") };
+  });
+  assert.equal(result.boundary, 0.5);
+  assert.deepEqual(result.after, [["m", [2 / 3, 0.5, 1 - 2 / 3, 0.5]],
+    ["d", [2 / 3, 0, 1 - 2 / 3, 0.5]], ["#1", [0, 0, 2 / 3, 1]]]);
+  assert.equal(result.image, true);
+});
+
 cityTest("mosaic wipes reveal the new camera without rescaling either half or advancing the town", async ({ navigate, evaluate, send }) => {
   const mosaic = { scenes: [
     { at: 0, panes: [{ id: "wide", camera: { x: 0, z: 0, w: 28 } }] },
