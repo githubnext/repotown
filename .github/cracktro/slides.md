@@ -347,32 +347,32 @@ illustrative
 
 #### Summary
 
-One generator and one seed build the synthetic town demo/metro at 6, 20 or 48 residents on a paused clock, and the backlog and agent options grow with it. The slide follows one pull request, paging, which Copilot opened with passing checks: selecting it frames it, a resident on the review playbook arrives, the review lands approved and paging merges. Recorded runs with the same clock steps show the review landing at 14:02 at every size; that is one run of one pull request, not a throughput result.
+One generator and one seed build the synthetic town demo/metro at 6, 20 or 48 residents on a paused clock, and the backlog and agent options grow with it. The point is finding one thing in the crowd: select paging, a pull request Copilot opened with passing checks, and a ring, leader line and camera framing keep it in sight while every resident talks at once. A second pin marks the resident who walks over to review it, and the pin is still on paging when the review is received. In recorded runs with the same 7.2-minute clock steps, the review was first observed at the 14:02 step at every size; that is one run of one pull request, not a throughput result.
 
 #### Keywords
 
-busy town, scale, residents, select, follow one pull request, camera framing, Copilot pull request, review playbook, reviewer, approved, merge, paused clock, same seed, recorded runs, synthetic town, simulated
+busy town, crowd, find one thing, pin, leader line, residents, select, follow one pull request, camera framing, Copilot pull request, review playbook, reviewer, approved, merge, paused clock, same seed, recorded runs, synthetic town, simulated
 
 #### Captions
 
 - Forty-eight residents are about to start on twenty-three issues. Once they all get talking, where am I supposed to look?
-- At one thing you choose. Select paging, a pull request Copilot opened. The camera frames it and a pin follows it through the crowd.
-- And then I just wait and hope somebody notices it?
-- A resident on the review playbook walks over at 10:40 and says so. At 14:02 the review lands, approved, and paging merges.
-- Would it go the same way with six people?
-- In our recorded runs, yes: same seed, same clock steps, the review lands at 14:02 at every size. That's one run of one pull request, not a throughput result.
+- At one thing you choose. Select paging, a pull request Copilot opened, before the day starts. A ring pins it and the camera holds it.
+- Then the whole crowd comes out talking. Can I still find it?
+- Look for the ring and the leader line: they stay on paging, and a second pin marks the resident who walked over to review it at 10:40.
+- And it is still pinned when the review comes in?
+- Yes. By the 14:02 step the review was received, approved, and paging merged. Our six- and twenty-resident runs showed the same times, one run each, not a throughput result.
 
 #### Steps
 
-- The clock runs to 10:40: a resident on the Review open PRs playbook walks through the crowd to paging, and a second pin labels the reviewer.
-- Peak: the clock runs to 14:02. The review lands approved and paging merges; a footnote records the same pull request at 6 and 20 residents.
+- The clock runs to 10:40: the crowd is out and talking, the ring and leader line still find paging, and a second pin labels the resident who came to review it.
+- Peak: the clock runs to 14:02 and paging is still pinned when its review is received, approved; a footnote records the 6- and 20-resident runs.
 
 #### Reading
 
 [
-  {"type":"text","text":"Synthetic town demo/metro, generated with seed play-big at three sizes on a paused clock that starts Monday 09:00. Each step runs simulated time in fixed 7.2-minute slices until the followed pull request, paging (opened by Copilot, checks passing), reaches its next moment. Every count comes from the simulation, not from GitHub."},
-  {"type":"table","caption":"Following paging (recorded runs, same seed and clock steps)","columns":["Residents","Reviewer","Reviewer arrives","Review approved and merged"],"rows":[["6","d3","Mon 10:40","Mon 14:02"],["20","d3","Mon 10:40","Mon 14:02"],["48","d27","Mon 10:40","Mon 14:02"]]},
-  {"type":"text","text":"One run of one pull request per size. It shows that you can follow a single review in a busy town; it is not a measure of how size affects review time or throughput."},
+  {"type":"text","text":"Synthetic town demo/metro, generated with seed play-big at three sizes on a paused clock that starts Monday 09:00. Each step runs simulated time in fixed 7.2-minute slices until the followed pull request, paging (opened by Copilot, checks passing), reaches its next moment. Times are the first slice boundary at which each event was observed in the town's event log (npc:arrived at paging, pull:reviewed), not exact event times. Every count comes from the simulation, not from GitHub."},
+  {"type":"table","caption":"Following paging (recorded runs, same seed and clock steps; first observed)","columns":["Residents","Reviewer (pull:reviewed)","Reviewer at paging","Review received (approved), paging merged"],"rows":[["6","d3","Mon 10:40","Mon 14:02"],["20","d3","Mon 10:40","Mon 14:02"],["48","d27","Mon 10:40","Mon 14:02"]]},
+  {"type":"text","text":"One run of one pull request per size. It shows that you can find and follow a single pull request in a busy town; it is not a measure of how size affects review time or throughput."},
   {"type":"table","caption":"Generated town per size at 09:00","columns":["Residents","Issues (open)","Pull requests (open)","Agentic workflows","Copilot session labs","Deployments","Releases"],"rows":[["6","5 (5)","3 (3)","2","1","2","2"],["20","12 (11)","8 (7)","3","2","2","2"],["48","26 (23)","17 (14)","3","2","2","2"]]}
 ]
 
