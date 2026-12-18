@@ -29,7 +29,7 @@ cityTest("Delivery links the keyboard, map and retained decisions without advanc
       } },
     });
     const selected = [];
-    const v = RepoTown.view(box, null, { world, sound: false, motion: false, onSelect: item => selected.push(item?.id) });
+    const v = RepoTown.view(box, null, { world, sound: false, motion: false, active: false, onSelect: item => selected.push(item?.id) });
     const button = () => box.querySelector('[data-dashboard="repotown.delivery:flow"]');
     await v.ui.ready;
     for (let i = 0; i < 50 && !button(); i++) await frames2();

@@ -21,7 +21,8 @@ test("Canvas fitting skips concurrent opens, retries sparse history and never fo
   const checkout = { root, repo: "octo/current" };
   const dir = join(root, ".repotown");
   await symlink(root, dir, "dir");
-  const run = async args => args[0] === "api" ? "HTTP/2 200 OK\r\nX-RateLimit-Remaining: 500\r\n\r\n[]" : "[]";
+  const run = async args => args[0] !== "api" ? "[]" : args[1] === "rate_limit" ? "500" :
+    "HTTP/2 200 OK\r\nX-RateLimit-Remaining: 500\r\n\r\n[]";
   await assert.rejects(fitCheckout(checkout, { run }), /regular directory/);
   await rm(dir);
   const fitting = assert.rejects(fitCheckout(checkout, { run }), /Not enough recent/);
@@ -29,7 +30,7 @@ test("Canvas fitting skips concurrent opens, retries sparse history and never fo
   await fitting;
   const archive = join(dir, "playbooks", ".fit");
   assert.deepEqual(await readdir(archive), []);
-  await assert.rejects(fitCheckout(checkout, { run: async () => { throw new Error("Offline"); } }), /Offline/);
+  await assert.rejects(fitCheckout(checkout, { run: async () => { throw new Error("Offline"); } }), /GitHub API request failed/);
   assert.deepEqual(await readdir(archive), []);
 });
 

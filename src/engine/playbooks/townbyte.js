@@ -1,4 +1,7 @@
 import { compileTrigger } from "../townbyte/runtime.js";
+import { AVATARS, ENGINES } from "../catalog.js";
+
+const authorKind = e => ENGINES.includes(e.author) ? "agent" : AVATARS.includes(e.author) || e.work?.authorId ? "human" : "unknown";
 
 // The tile editor supplies a typed front end. Only validated vocabulary and
 // numeric literals enter generated source; entity IDs stay in the host.
@@ -14,6 +17,7 @@ export function queryTrigger(query, id) {
   return e => run({
     event_state: +(e.state === query.state),
     event_checks: +(e.checks === query.checks),
+    event_authorKind: +(authorKind(e) === query.authorKind),
     event_domain: +((e.work?.domain ?? "ui") === query.domain),
     event_priority: +((e.work?.priority ?? "maintenance") === query.priority),
     event_minDebt: e.debtMetrics?.principal ?? 0,

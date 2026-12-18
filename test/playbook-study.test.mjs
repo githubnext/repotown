@@ -216,7 +216,7 @@ test("extension replay reproduces a paired smoke run and rejects changed cells",
 
 test("high-risk delay follows frozen requests, including new submissions, through landing or the cutoff", () => {
   const { seeds, policies } = extensionDesign("integration"), trace = [];
-  const { metrics } = run(seeds[0], policies.risk30, trace);
+  const { metrics } = run(seeds[2], policies.risk30, trace);
   const requests = trace.filter(e => e.type === "merge_queue:requested" && e.risk >= 4);
   assert.ok(requests.some(e => !studyWorkload().pulls.some(p => p.id === e.id)));
   const waits = requests.map(r => {

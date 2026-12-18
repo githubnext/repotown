@@ -64,7 +64,8 @@ export function authorTiles(h, graph, change, report) {
   function queryCard(card, node) {
     const { id, query } = node.row;
     const consumer = node.uses === 1 && nodes.find(n => n.row.rule?.action.targets === id)?.row.rule;
-    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair && !query.checks && query.state !== "draft";
+    const paired = consumer && !consumer.action.strategy && !consumer.action.policy && !consumer.repair &&
+      !query.checks && !query.authorKind && query.state !== "draft";
     const choices = sourcesFor(graph, node);
     const roots = paired && Object.keys(query).every(key => key === "kind" || key === "from") ?
       ["issue", "pull", "hall"] : paired ? ["issue", "pull"] : choices.roots;

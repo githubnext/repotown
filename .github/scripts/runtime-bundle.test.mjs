@@ -180,10 +180,14 @@ test("the packaged Copilot plugin opens its stamped game and fits the session ch
 case "$*" in
   "repo view octo/current "*) echo '{"nameWithOwner":"octo/current"}' ;;
   "api user "*) echo octocat ;;
+  "api rate_limit "*) echo 500 ;;
   "api repos/octo/current/issues?"*)
     echo scan >> scans
     printf 'HTTP/2 200 OK\\r\\nX-RateLimit-Remaining: 500\\r\\n\\r\\n'
-    echo '[{"created":"${ago(9)}","pull":true,"open":true,"author":123456789}]' ;;
+    echo '[{"number":1,"created_at":"${ago(9)}","state":"open","pull":true,"user":{"id":123456789,"type":"User","login":"octocat"}}]' ;;
+  "api repos/octo/current/pulls/1 "*) printf 'HTTP/2 200 OK\\r\\nX-RateLimit-Remaining: 499\\r\\n\\r\\n{"additions":20,"deletions":5,"merged_at":null,"closed_at":null}\\n' ;;
+  "api repos/octo/current/issues/1/comments?"* | "api repos/octo/current/pulls/1/reviews?"* | "api repos/octo/current/pulls/1/comments?"*)
+    printf 'HTTP/2 200 OK\\r\\nX-RateLimit-Remaining: 498\\r\\n\\r\\n[]\\n' ;;
   "pr list --repo=octo/current "*"--json=number,createdAt,reviews "*) echo '${JSON.stringify(pulls)}' ;;
   "issue list --repo=octo/current "*"--json=createdAt "*) echo '${JSON.stringify([ago(9), ago(3)])}' ;;
   *) echo '[]' ;;

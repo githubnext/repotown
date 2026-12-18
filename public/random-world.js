@@ -50,9 +50,9 @@ function repository(config, number, maxRepos) {
   });
   const data = { name, host: false, people, issues };
   if (profile) data.pulls = Array.from({ length: profile.pulls }, (_, i) => {
-    const number = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
-    const pull = { id: `pull-${number}`, number, title: `${pullName(rng, domain)} (${number})`,
-      branch: `review/${safeSlug(name, number)}`, base: "main",
+    const pullNumber = issues.length + i + 1, domain = pick(DOMAINS), author = pick(people);
+    const pull = { id: `pull-${pullNumber}`, number: pullNumber, title: `${pullName(rng, domain)} (${pullNumber})`,
+      branch: `review/${safeSlug(name, pullNumber)}`, base: "main",
       author: author.avatar, checks: "success", review: "pending", work: { domain, authorId: author.id } };
     if (config.scan) {
       const { size, first, seconds } = samplePull(config, number, pull.id);

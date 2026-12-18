@@ -254,7 +254,7 @@ export function runExtension(seed, options, workload, trace) {
     const key = seat(e.action, e.target);
     assert(!claims.has(key), `Double claim on ${key}`);
     claims.set(key, e);
-    if (e.action === "review") expertise.push(e.arbitration.E);
+    if (e.action === "review" && e.arbitration) expertise.push(e.arbitration.E);
   });
   function settle(e) {
     const key = seat(e.action, e.target), claim = claims.get(key);
