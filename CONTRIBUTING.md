@@ -1,6 +1,6 @@
 # Contributing to RepoTown
 
-Use Node.js 24+ and a current Chrome or Chromium for browser tests.
+Use Node.js 26.15.1+ and a current Chrome or Chromium for browser tests.
 Run commands from the repository root. The game and build use only browser
 APIs and Node built-ins. npm dependencies support development checks and
 the opt-in [Clover console](skills/repotown/references/city.md#clover-console).

@@ -1534,7 +1534,7 @@ Expose the reason for waiting in the inspector, not just a new animation.
    with `npcEditor: false` and inspect a traveling resident. No editor should
    open, and the completed jobs and payroll should match the unlocked run.
 
-From a source checkout with Node.js 24+, Chrome or Chromium (`CHROME_PATH`
+From a source checkout with Node.js 26.15.1+, Chrome or Chromium (`CHROME_PATH`
 if needed), Java 17+ and the verified CI-pinned `tla2tools.jar` at the
 absolute path `TLA_JAR`:
 

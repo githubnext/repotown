@@ -6,7 +6,7 @@ license: MIT
 
 # RepoTown
 
-Use Node.js 24+. Choose the path that matches the work:
+Use Node.js 26.15.1+. Choose the path that matches the work:
 
 - **Embed in Cracktro:** follow the [slide recipe](references/cracktro.md).
   Use the deck's runtime, not the downloader below.

@@ -9,7 +9,7 @@ You are the outer optimizer. **Run the experiments**, not just a proposed
 plan. One neighbor is a whole SPSA + Adam campaign, not an optimizer step.
 Use the [RepoTown skill](../../../skills/repotown/SKILL.md) and its
 [campaign reference](../../../skills/repotown/references/policy.md#run-an-optimization-campaign).
-Use Node 24+, committed source, `npm run build`, synthetic towns and one
+Use Node 26.15.1+, committed source, `npm run build`, synthetic towns and one
 trusted registry outside the checkout. Do not change the simulator, deploy
 anything or start real agent sessions.
 

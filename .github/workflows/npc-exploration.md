@@ -23,7 +23,7 @@ network:
 steps:
   - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
     with:
-      node-version: 24
+      node-version: 26
       package-manager-cache: false
   - name: Prepare NPC behavior choices
     run: |

@@ -6,7 +6,7 @@ description: Run and compare RepoTown server and client performance tests using 
 # RepoTown performance tests
 
 Read `skills/repotown/SKILL.md`. From the source checkout root with Node.js
-24+, run the starter scenario:
+26.15.1+, run the starter scenario:
 
 ```sh
 npm run --silent perf

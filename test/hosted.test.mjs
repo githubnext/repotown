@@ -213,7 +213,8 @@ async function collectorFixture(t, status = "0") {
     stream.on("data", chunk => data.push(chunk));
     stream.on("end", () => {
       exports.set(headers[":path"], Buffer.concat(data));
-      stream.respond({ ":status": 200, "content-type": "application/grpc" }, { waitForTrailers: true });
+      const serverStream = /** @type {import("node:http2").ServerHttp2Stream} */ (stream);
+      serverStream.respond({ ":status": 200, "content-type": "application/grpc" }, { waitForTrailers: true });
       stream.on("wantTrailers", () => stream.sendTrailers({ "grpc-status": status, "grpc-message": "private-collector-message" }));
       stream.end(Buffer.alloc(5));
     });

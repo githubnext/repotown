@@ -1,6 +1,6 @@
 # Repair workload: paired town experiments
 
-Run from the checkout on Node 24+. These are headless **synthetic** towns,
+Run from the checkout on Node 26.15.1+. These are headless **synthetic** towns,
 not estimates of engineering productivity. No network, inference, browser
 or build is required.
 

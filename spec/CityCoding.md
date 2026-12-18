@@ -273,7 +273,7 @@ coding model.
 | [Engine tests](../test/playbooks.test.mjs) | Exercise the [coding transitions](../src/engine/playbooks/coding.js) on the [simulation clock](../src/engine/playbooks/attention.js), including multiple failures, skipped checks, replay during debug, repair isolation and overlapping merges. |
 
 The formal models do not execute JavaScript or prove the sampling weights.
-To reproduce from the checkout root with Lean 4, Node.js 24+ and the
+To reproduce from the checkout root with Lean 4, Node.js 26.15.1+ and the
 [verified TLC jar](../CONTRIBUTING.md):
 
 ```sh
