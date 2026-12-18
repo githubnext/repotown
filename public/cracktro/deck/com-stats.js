@@ -6,6 +6,7 @@ window.CracktroDeck.slide({
     .rt.s-com-stats { --rt-fg: light-dark(#1f2328, #f0f6fc); --rt-muted: light-dark(#424a53, #9198a1);
       --rt-line: light-dark(#d1d9e0, #3d444d); --rt-panel: light-dark(#f6f8fa, #151b23); --rt-panel-2: light-dark(#fff, #0d1117);
       --rt-green: light-dark(#1a7f37, #3fb950); --rt-accent: var(--rt-green); }
+    .s-com-stats .rt-head .cr-lede, .s-com-stats .rt-head p { color: var(--rt-fg); font-weight: 500; }
     .s-com-stats .rt-btn[aria-pressed="true"] { color: var(--rt-fg); background: var(--rt-panel-2);
       box-shadow: inset 0 -3px var(--rt-green); font-weight: 700; }
     .s-com-stats .s-st-stage { display: grid; grid-template-columns: 650px minmax(0, 1fr); gap: 24px; min-height: 0; }
