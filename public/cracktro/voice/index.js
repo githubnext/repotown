@@ -16,7 +16,7 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "world-airport":["988408f6",39.729],
   "world-links":["a6badcf2",36.387],
   "world-portal":["b74ec891",19.544],
-  "world-workshop":["6d30c2d2",66.672],
+  "world-workshop":["dc84d260",43.362],
   "world-signals":["a3d9e3c5",44.288],
   "band-economy":["7dedc6c0",7.368],
   "eco-aic":["8b930696",43.368],

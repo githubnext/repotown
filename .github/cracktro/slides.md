@@ -903,7 +903,7 @@ ranked: 2026-12-18
 why: Moving the camera versus moving a developer is clear, but the no-portal ending displaces the route comparison.
 fix: Use before-and-after route juxtaposition and a return trip. Title: Send Ada to another island and leave her assignments behind.
 
-### Workshops are where players program the town {#world-workshop}
+### A playbook's Preview shows who would act before anything changes {#world-workshop}
 
 #### Notes
 
@@ -911,57 +911,70 @@ illustrative
 
 #### Summary
 
-Players edit shared behavior in the typed playbook editor, manage the team at Town Hall and assign books on each resident's personal grid. The slide also opens the New playbook table, an agent factory's workflow crafting table, the empty-lot build menu and a Planetarium's UI extension details.
+Workshops are the crafting tables where players program the town. The slide opens one of them, the starter playbook Review open PRs shared by two residents, and reads its Preview, the board's dry run of the residents' own choice. Its rule matches both open pull requests. Mona would review #4 for 2 coins, her best offer. Ducky's row reads Work slot occupied because #4 has one review slot and Mona's predicted pick holds it; previewed alone, Ducky still can't, because contributors can't review. The payoff is on the board itself: its activity still shows one entry, Enabled at 09:00, and the clock and #4 are unchanged. Nothing is claimed, paid or saved until the player edits and saves. The other workshops (the + table, Town Hall, resident grids, factory tables, empty lots and Planetariums) are listed in Reading.
 
 #### Keywords
 
-crafting table, playbook board, New playbook, starter playbooks, Queries, Metrics, Rules, enabled, disabled, pinned, preview, assignees, Town Hall, Team, inventory, Apply team changes, priorities, personal crafting grid, npcEditor, lock NPC behavior, workflow editor, gh-aw, recipes, build menu, empty lot, lots.actions, lot themes, Planetarium, UI extension, contributes, Clover, extension JSON
+workshops, crafting table, playbook board, Review open PRs, town.review, Preview, matching targets, would review, Work slot occupied, review slot, changes requested, coins, dry run, nothing claimed, playbook trace, paused clock, assignees, Save playbook, New playbook, Town Hall, resident grid, npcEditor, workflow table, empty lot, Planetarium, synthetic town, simulated
 
 #### Captions
 
-- Where do players actually change how this town works?
-- In its workshops. The tables south of the plaza hold playbooks, the rules that decide which pull requests and issues residents pick up. The one with a plus sign starts a new design.
-- So one book can drive several people?
-- Yes. Open Review open PRs. Queries find work, Metrics measure it and Rules decide what to offer. Check Preview and Assignees before saving.
-- How do I add a reviewer?
-- Open Town Hall's Team tab. Shift-click a resident in the inventory, then choose Apply team changes. Pick up the new teammate and select the book. Place Review open PRs in their grid and choose Apply changes.
-- In Locked, you can still see the team, but you can't change it. Playbook tables and personal grids disappear.
-- And the factories and empty lots?
-- A factory's crafting table edits its agentic workflow as blocks. An empty lot opens a build menu for an issue, a new factory or an agent session, and a Planetarium is a building that carries a UI extension.
+- Two residents share the Review open PRs playbook. Before I change anything, can I see who would pick up a pull request?
+- Its crafting table has a Preview that runs the residents' own choice and reserves nothing. Mona would take number four, her best offer.
+- So why not Ducky?
+- Number four has one review slot, and Mona's predicted pick already holds it. Even alone, Ducky couldn't: in this town, contributors don't review.
+- Did opening the board start any of that?
+- No. Same clock, same single activity entry, and number four is still waiting for a review.
+- That's the point of a workshop: tune a playbook, check who it would send, and only then save. Nothing in town moves while you think.
+
+#### Steps
+
+- Ducky's row reads Work slot occupied: #4 has one review slot and Mona's predicted pick holds it; previewed alone, contributors can't review.
+- Peak: the strip's board-open column fills in and matches before on every row (clock, the board's single Enabled entry, #4 still unreviewed), so opening the board changed nothing.
 
 #### Reading
 
-
 [
-  {"type":"text","text":"One synthetic town, demo/workshop, on a paused clock. Cards select a workshop; Open calls the game's own editor for it. Variants: Editable, and Locked with game.features.npcEditor false."},
-  {"type":"table","caption":"Workshops","columns":["Workshop","Represents","How to open","States","Relations"],"rows":[
-    ["New playbook (+)","Empty table for a new resident behavior","Click it or New playbook in Buildings","always empty; absent when locked","creates an unassigned design tile; nobody works it until assigned"],
-    ["Review open PRs","Starter playbook on a crafting table","Edit Queries, Metrics and Rules; check Preview and Assignees, then Save playbook","enabled or disabled; Preview predicts choices","enabled for two residents; accepted reviews pay coins"],
-    ["team.docs","Custom JSON playbook from the URL","Same board","enabled, or disabled but still pinned","enabled for one resident"],
-    ["Repair findings","Starter on offer, not in use","Same board; Enable with assignees","disabled","one table per starter"],
-    ["Town Hall","Team roster and inventory","Drag or Shift-click between inventory and Team, then Apply team changes","read-only when locked","removing a resident also removes their assignments"],
-    ["Resident grid","A person's personal crafting grid","Pick up a teammate in Town Hall and select the book, or use Open resident grid","priorities -100 to 100; grid position does not rank","Apply changes commits that resident's books and priorities"],
-    ["Workflow table","Agent factory's agentic workflow","Click a centred factory","result slot runs it; spend and stalls shown","locked by features.editor, not npcEditor"],
-    ["Empty lot","Free land with a build menu","Click a lot or press B","free, reserved, built","Issue (renamed Plan work by an extension), Agentic workflow (10 AIC), Agent session"],
-    ["Planetarium","A building holding one UI extension","Click it for its summary and JSON","installed","seeded from data.planetariums; Clover can revise it in the SDK preview"]
+  {"type":"text","text":"One synthetic town, demo/workshop, on a paused clock that starts Monday 09:00. Mona (dev01) and Ducky (dev02) are assigned the starter playbook Review open PRs (town.review); a third resident runs a custom team.docs book. The slide opens the real crafting table with the viewer's own editPlaybooks and reads the board's Preview. Its own view of the frame zooms onto Preview and the board's activity, a slide-owned scrim, underline and label mark the row being read, and a slide-owned strip under the board compares the town state before and after opening it; nothing inside the game is changed for the picture. Play shows the whole board."},
+  {"type":"table","caption":"Review open PRs Preview (board open, nothing saved)","columns":["Row","Board text","Meaning"],"rows":[
+    ["Rule","town.review/review: 2 matching targets","The open pull requests query matches #3 Fix login timeout and #4 Cache search results"],
+    ["Mona (dev01)","review #4 · town.review/review · 2 coins · score 10.08","Mona's best offer; #3 is rejected for her because changes were requested"],
+    ["Ducky (dev02)","Work slot occupied","#4 has one review slot and Mona's predicted pick holds it; #3 is rejected for changes requested"]
   ]},
-  {"type":"text","text":"Work, coins and runs are simulated. Clover editing of a Planetarium needs the local Copilot SDK preview (live). The URL cannot pin a disabled playbook or seed assignments into a locked town."}
+  {"type":"table","caption":"Town state before and after opening the board","columns":["Field","Before","Board open"],"rows":[
+    ["Clock","Mon 09:00","Mon 09:00"],["Review open PRs activity (playbook trace)","1 entry: Enabled for Mona and Ducky at 09:00","same"],["#4 Cache search results","open · no review","open · no review"]
+  ]},
+  {"type":"text","text":"Preview arbitrates over the same cut of the board as a real decision but reserves nothing, so its rows predict choices; they are not claims, charges or saves. Previewed alone, Ducky's row reads Contributor cannot review: in this town Ducky could not review #4 even with the slot free. All work and coins are simulated."},
+  {"type":"table","caption":"Other workshops in the same town","columns":["Workshop","What it programs","How to open"],"rows":[
+    ["New playbook (+)","A new resident behavior; creates an unassigned tile","Click the + table or New playbook in Buildings"],
+    ["team.docs, Repair findings","A custom JSON book; a starter on offer but disabled","Same board; Enable with assignees"],
+    ["Town Hall and resident grids","Who is on the team; each resident's books and priorities (-100 to 100)","Town Hall's Team tab; Apply team changes, then Apply changes"],
+    ["Workflow table","An agent factory's agentic workflow as blocks","Click the factory; locked by features.editor"],
+    ["Empty lot","What to build: an issue (renamed Plan work here), an agentic workflow or an agent session","Click a lot or press B"],
+    ["Planetarium","One UI extension, here a Triage picker","Click it for its summary and JSON; Clover edits need the local Copilot SDK preview"]
+  ]},
+  {"type":"text","text":"Setting game.features.npcEditor to false hides playbook tables and personal grids and makes the board refuse changes; saved assignments keep running. The URL cannot seed assignments into a locked town."}
 ]
+
+#### Visualization
+
+slide-type: guide
+techniques: illustration, table
+composition: juxtaposed
+animation: staged-transition
+devices: highlight, annotation, direct-labels
+continuity: From moving a developer without moving their work to reading a playbook's preview before saving it; next, every signal in town has a shape.
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
-code: src/engine/playbooks/tiles.js
-code: src/engine/playbooks/manifest.js
+verified: 65924984da273b5553da8524ec3abe0db0014134 2026-12-18
 code: src/engine/playbooks/table.js
-code: src/engine/ui/team.js
+code: src/engine/playbooks/board.js
+code: src/engine/playbooks/tiles.js
 code: src/engine/view.js
-code: src/engine/model.js
-code: src/engine/ui/manifest.js
 code: public/play.js
 docs: skills/repotown/references/playbooks.md
 docs: skills/repotown/references/city.md
-docs: skills/repotown/references/contributes.md
 
 #### Rank
 
