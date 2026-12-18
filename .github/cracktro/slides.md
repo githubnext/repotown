@@ -36,13 +36,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 34.8
-scores: thesis 1, arc 0, focus 2, encoding 1, evidence 1, voice 2, memorability 1
-fingerprint: d8c039eb6aab
+total: 63.2
+scores: thesis 2, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 3
+fingerprint: e3d641738769
 rubric: 1
-ranked: 2026-12-15
-why: Three simultaneous pitches precede the payoff; the captured town is not loaded, leaving the mapping to narration.
-fix: “Play a GitHub repo as a living town” — progressively reveal one labeled PR as a place, a resident reviewing it, then the Play action.
+ranked: 2026-12-18
+why: The live town makes PR review tangible, but three equal promises leave no single reveal before Play; narration does not point to the review.
+fix: Spotlight Cy reviewing PR #104 before cueing Play. Title: Watch a town resident review a pull request.
 
 ### A game to play GitHub {#band-play}
 
@@ -61,13 +61,13 @@ A game to play GitHub, RepoTown, chapter
 
 #### Rank
 
-total: 47
-scores: thesis 2, arc 0, focus 2, encoding 2, evidence 1, voice 2, memorability 1
+total: 57.9
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence -, voice 2, memorability 1
 fingerprint: f1c49cc86301
 rubric: 1
-ranked: 2026-12-15
-why: A static chapter map never lands the pick–assign–decide sequence; population counts are unlabeled.
-fix: “Turn a GitHub issue into a building” — progressively reveal Pick → Assign → Review before the chapter index.
+ranked: 2026-12-18
+why: The full agenda buries the chapter's first move.
+fix: Mute global navigation and foreground find, assign and review. Title: Pick an issue plot and choose who builds it.
 
 ### A repository becomes a town you can explore, select and inspect {#play-github}
 
@@ -109,13 +109,13 @@ docs: README.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 2, focus 1, encoding 1, evidence 2, voice 2, memorability 2
+total: 74.2
+scores: thesis 3, arc 2, focus 1, encoding 3, evidence 2, voice 2, memorability 2
 fingerprint: dd4dded5a33b
 rubric: 1
-ranked: 2026-12-15
-why: The keyboard guide competes with the mappings; the capture does not show inspection.
-fix: “Click a plot twice to read its GitHub issue” — directly label Select and Inspect on one plot.
+ranked: 2026-12-18
+why: The full legend and shortcut list compete with the first click.
+fix: Highlight one issue plot before showing the legend. Title: Click an empty plot to see what needs building.
 
 ### People, Copilot agents and automation share one town, and people stay in charge {#play-residents}
 
@@ -158,13 +158,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 54.5
-scores: thesis 2, arc 1, focus 2, encoding 1, evidence 2, voice 2, memorability 2
+total: 69.7
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 5a995b577bae
 rubric: 1
-ranked: 2026-12-15
-why: The last step highlights automation rather than the approval; +1 day remains paused at zero merges in the capture.
-fix: “Watch a resident approve Copilot’s pull request” — show the same PR and reviewer before and after +1 day.
+ranked: 2026-12-18
+why: The PR counter moves before the human approval point lands.
+fix: Show a before and after from Copilot's draft to a resident's approval; define playbook when needed. Title: Copilot opens the PR; a resident decides if it ships.
 
 ### One issue becomes a merged pull request through stages you can watch and steer {#play-loop}
 
@@ -212,13 +212,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 2, arc 3, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: f5e64131162a
 rubric: 1
-ranked: 2026-12-15
-why: The blank town and lingering Build status undercut the Merge payoff.
-fix: “Approve the PR to light up issue #7’s building” — finish the annotated process on the lit building and closed issue.
+ranked: 2026-12-18
+why: The lit building pays off the loop; narration explains why this town merges without CI.
+fix: Spotlight one player decision per stage in the process diagram. Title: Assign an issue and watch it become a building.
 
 ### Simulated towns never touch GitHub; real repos and shared play are opt-in {#play-modes}
 
@@ -259,13 +259,13 @@ docs: skills/repotown/references/city-server-spec.md
 
 #### Rank
 
-total: 48.5
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 1, voice 2, memorability 1
-fingerprint: 9b7988094cfa
+total: 60.6
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 1, voice 2, memorability 1
+fingerprint: 6811f208e7c5
 rubric: 1
-ranked: 2026-12-15
-why: A five-column matrix and uncited capacity limits dominate the promise that nothing reaches GitHub.
-fix: “Try Level 1 without writing to GitHub” — show a playable start and its safety label first; make the reference optional.
+ranked: 2026-12-18
+why: Step 3 lands on the highlighted Zen row and a synthetic town triaging issue #5. The dense matrix buries it and the device limits are unsourced.
+fix: Enlarge the issue #5 triage callout and note Watch only, No GitHub changes; move the mode matrix to a reference panel. Title: Watch an issue move without touching GitHub.
 
 ### Agents propose; you decide what is sent, what merges and what it may spend {#play-oversight}
 
@@ -310,13 +310,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 47
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 1, memorability 2
+total: 62.1
+scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 8b7f4c9e575f
 rubric: 1
-ranked: 2026-12-15
-why: Five cards and eight bullets compete with the unloaded dialog; each-write copy conflicts with first-write captions.
-fix: “Ada sponsored PR #9, so Bo has to review it” — contrast blocked Ada with eligible Bo on the same PR.
+ranked: 2026-12-18
+why: Five cards and two lists compete, and the build ends on inventory instead of the promised approval.
+fix: Show the sponsor unable to review, then advance to the other reviewer's approval. Title: Copilot opens the PR, but its sponsor can't approve it.
 
 ### Everything at once: a busy town stays readable at 6, 20 or 48 residents {#play-big}
 
@@ -362,13 +362,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 47
-scores: thesis 1, arc 2, focus 2, encoding 1, evidence 1, voice 2, memorability 1
+total: 62.1
+scores: thesis 1, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 1dace4e3c53d
 rubric: 1
-ranked: 2026-12-15
-why: The blank final town shows no readability benefit, and backlog also changes despite the claim that only population changes.
-fix: “Find the same Copilot lab at 20 and 48 residents” — use matched-scale small multiples and state what changes.
+ranked: 2026-12-18
+why: Overlapping bubbles and competing counters undercut the readability claim; 48 residents versus 49 people is unexplained.
+fix: Use matched camera and time small multiples and highlight one review route. Title: Grow the town from 6 to 48 residents and follow one review.
 
 ### The world of RepoTown {#band-world}
 
@@ -387,13 +387,13 @@ The world of RepoTown, RepoTown, chapter
 
 #### Rank
 
-total: 35.1
-scores: thesis 0, arc 0, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 66.7
+scores: thesis 1, arc 2, focus 2, encoding 3, evidence -, voice 3, memorability 1
 fingerprint: b806d9505858
 rubric: 1
-ranked: 2026-12-15
-why: A topic title and static index give no first move or reveal.
-fix: “Pick a building to see what it represents on GitHub” — spotlight one plot and its issue before opening the index.
+ranked: 2026-12-18
+why: The numbered cards orient readers but the heading names a section, several cards clip, and there is no standout invitation.
+fix: Use visual hierarchy to feature one entry card. Title: Start with an issue plot, then follow its pull request.
 
 ### Explore the repository one district at a time {#world-guide}
 
@@ -454,13 +454,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 2, encoding 1, evidence 3, voice 2, memorability 1
+total: 71.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: d4805d0d8831
 rubric: 1
-ranked: 2026-12-15
-why: The catalog tabs do not build a story; the blank town prevents the card-to-building reveal.
-fix: “Pick a pull request and find its construction site” — link one card, building and GitHub item before revealing other districts.
+ranked: 2026-12-18
+why: Five district tabs, a card grid, config and a Clover caveat compete with the first click.
+fix: Use progressive disclosure with one issue card centering its real plot. Title: Pick an issue card to find its plot in town.
 
 ### Every state of a work item has a look you can read from across town {#world-work}
 
@@ -523,13 +523,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 71.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
+total: 74.2
+scores: thesis 2, arc 2, focus 1, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: 97b6548c8d39
 rubric: 1
-ranked: 2026-12-15
-why: The capture stays on Draft and never shows the building change.
-fix: “Advance one PR from wireframe to lit windows” — step through the same building and hold on Merged.
+ranked: 2026-12-18
+why: The wireframe-to-lit metaphor works, but eleven alternatives compete for attention and the frame ends on draft.
+fix: Use a staged reveal of one PR through checks, approval and merge. Title: Watch one pull request go from wireframe to lit windows.
 
 ### Every inhabitant is a script or a playbook you can watch live {#world-people}
 
@@ -595,13 +595,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 50
-scores: thesis 1, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 43a8afdab879
 rubric: 1
-ranked: 2026-12-15
-why: Every inhabitant overstates the claim; six profiles compete without building toward an observed action.
-fix: “Follow a reviewer from idle to working” — use a match cut from Ada’s clock badge to review icon.
+ranked: 2026-12-18
+why: Six people, phase terminology and a query label compete with the live-inspection idea.
+fix: Use a guided walkthrough of one resident taking and then working on a review. Title: Follow Cy from picking up a review to doing it.
 
 ### Industry is the repository's automation, built as factories, labs, farms and depots {#world-industry}
 
@@ -658,13 +658,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 50
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 2, memorability 2
+total: 59.1
+scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 7afd9aa56f84
 rubric: 1
-ranked: 2026-12-15
-why: Dispatch mast is highlighted, but Agent factory details remain and no delivery is shown.
-fix: “Follow a courier to see when a workflow files an issue” — animate the path from farm to courier to issue.
+ranked: 2026-12-18
+why: Eight object types and configuration compete with a courier delivery neither recorded endpoint shows.
+fix: Use follow-the-object progression from farm harvest to issue arrival. Title: Follow a farm's courier until a new issue appears.
 
 ### Follow an outage through an on-call handoff {#world-airport}
 
@@ -721,13 +721,13 @@ docs: spec/production-model.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 2, arc 2, focus 3, encoding 1, evidence 3, voice 3, memorability 2
+total: 40.9
+scores: thesis 1, arc 1, focus 2, encoding 2, evidence 1, voice 0, memorability 1
 fingerprint: 62d7145d2acd
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows neither the tower/runway contrast nor the handoff, only loading.
-fix: “Step the incident to see why a green deploy can still mean an outage” — annotate an event timeline with separate deploy, health and on-call rows.
+ranked: 2026-12-18
+why: The loaded airport distinguishes deployment from service health. Both fresh runs stayed healthy; Aria to Ben was scheduled rotation. The narrated outage, fix and recovery never land.
+fix: Use an annotated event timeline. Title: Watch on-call rotate while the service stays healthy. Narrate the observed rotation and replace the stale pre-handoff prompt.
 
 ### Related work runs along the streets, and releases sail between repositories {#world-links}
 
@@ -780,13 +780,13 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 66.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 78.8
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: d8a4e2cc5677
 rubric: 1
-ranked: 2026-12-15
-why: The last view stops at a lone harbor before the release crosses.
-fix: “Trace a blocker by road, then follow a release by boat” — progressively reveal one blocker wire and one shipment.
+ranked: 2026-12-18
+why: Selected wires and boats distinguish local and cross-repo links, but the last frame only tees up a crossing.
+fix: Use semantic zoom from one blocker to a cross-island release delivery. Title: Trace a blocker by road and a release by river.
 
 ### Move a developer without moving their work {#world-portal}
 
@@ -826,13 +826,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 83.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 701f977e273b
 rubric: 1
-ranked: 2026-12-15
-why: The final frame switches to a seed that has no portal.
-fix: “Teleport Ada and check which parts of her job stay behind” — compare her script, route and assignments before and after.
+ranked: 2026-12-18
+why: Moving the camera versus moving a developer is clear, but the no-portal ending displaces the route comparison.
+fix: Use before-and-after route juxtaposition and a return trip. Title: Send Ada to another island and leave her assignments behind.
 
 ### Workshops are where players program the town {#world-workshop}
 
@@ -896,13 +896,13 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 47
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 2, memorability 1
+total: 62.1
+scores: thesis 2, arc 1, focus 1, encoding 3, evidence 2, voice 2, memorability 2
 fingerprint: 986552f901bb
 rubric: 1
-ranked: 2026-12-15
-why: Eight choices compete, and the final Locked preview does not show a resident using the playbook.
-fix: “Give a resident a playbook and watch them pick a PR” — diagram Preview → Assign → Take review.
+ranked: 2026-12-18
+why: Editable Preview predicts Mona reviewing #4 and shows Ducky's occupied slot, not that it ran. The eight-card catalog and Locked Planetarium ending obscure that payoff.
+fix: Lead with the editor and highlight Mona's match and Ducky's occupied slot. Title: Preview which resident would pick up a PR review.
 
 ### Every signal has a shape, so the town reads without colour or motion {#world-signals}
 
@@ -967,13 +967,13 @@ docs: skills/repotown/references/design.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 77.3
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 1, voice 3, memorability 2
 fingerprint: 72014849d02f
 rubric: 1
-ranked: 2026-12-15
-why: Twelve signals and five controls compete; the last capture never shows the same signal on both sides of the motion toggle.
-fix: “Turn off motion and still spot the PR waiting for approval” — compare matched views with tape and badge unchanged.
+ranked: 2026-12-18
+why: Tape plus a badge is convincing, but the final frame doesn't establish equivalent cues in all four themes.
+fix: Use matched small multiples for the same approval tape and workflow smoke in color, grayscale and motion off. Title: Spot the approval hold with color and motion off.
 
 ### Metrics, currencies and the economy {#band-economy}
 
@@ -992,13 +992,13 @@ Metrics, currencies and the economy, RepoTown, chapter
 
 #### Rank
 
-total: 36.4
-scores: thesis 0, arc 1, focus 1, encoding 2, evidence 1, voice 2, memorability 1
+total: 53
+scores: thesis 1, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 1
 fingerprint: 61aa45068be2
 rubric: 1
-ranked: 2026-12-15
-why: Eight equal previews are an index, not a build; 8× is not qualified as simulated.
-fix: “Spend credits, earn gems, then see what a week buys” — progressively reveal those three beats.
+ranked: 2026-12-18
+why: The cards orient readers but share equal emphasis, and the 8× teaser lacks its simulated baseline.
+fix: Use a chapter roadmap with one highlighted demo. Title: Spend, ship, and see what a week buys.
 
 ### Every agentic workflow run spends AI Credits from one monthly town budget {#eco-aic}
 
@@ -1044,13 +1044,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 84.8
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: b9107f629b5c
 rubric: 1
-ranked: 2026-12-15
-why: The guardrails compete with the first interaction.
-fix: “Run the bug fixer and watch the town wallet drop” — annotate the first debit, then reveal guardrails.
+ranked: 2026-12-18
+why: The falling wallet makes shutdown tangible, but three guardrails compete and the refill is told rather than shown.
+fix: Use progressive disclosure and show the run that takes the wallet to zero. Title: Run enough workflows and the whole town runs out of credits.
 
 ### Value is earned only when people adopt an output {#eco-value}
 
@@ -1096,13 +1096,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 60.6
-scores: thesis 1, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 13269b4c8605
 rubric: 1
-ranked: 2026-12-15
-why: The title overstates human adoption; delivery itself earns credit for some outputs.
-fix: “Run the bug fixer: it spends credits now and earns gems only if its PR merges” — show before and after Advance.
+ranked: 2026-12-18
+why: Four workflows and the efficiency chart compete with the PR-to-gems reveal; fitted adoption rates lack a sample and period.
+fix: Use a before-and-after view of one PR before offering the workflow comparison. Title: Opening the PR spends credits; merging it earns gems.
 
 ### The same workload costs about 8× more on a heavy engine with five tools {#eco-engines}
 
@@ -1148,13 +1148,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 3, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 1b6534bc218d
 rubric: 1
-ranked: 2026-12-15
-why: 8× compares two modeled configurations, not engine alone or guaranteed cost.
-fix: “Same triage, about 8× the modeled cost with Claude plus five tools” — start with a paired dot plot.
+ranked: 2026-12-18
+why: Engine and tool count both change, and the log-scale model and engine list crowd out the equal-value, different-bill reveal.
+fix: Use aligned zero-baseline bars and move the model behind Show evidence. Title: Same triage value, about eight times the credits in this simulation.
 
 ### One factory drops a burst; three factories absorb it {#eco-congestion}
 
@@ -1198,13 +1198,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 3
+total: 71.2
+scores: thesis 2, arc 3, focus 2, encoding 2, evidence 1, voice 2, memorability 3
 fingerprint: 81ccafa0df0e
 rubric: 1
-ranked: 2026-12-15
-why: The stated capacity does not reconcile with the reported drop count.
-fix: “Split nine manual triggers across three factories to avoid drops” — reconcile the counts in a nine-unit array.
+ranked: 2026-12-18
+why: One active position plus three waiting slots does not explain six drops out of nine; the per-factory line can be misread as aggregate.
+fix: Use a unit chart that reconciles running, waiting and dropped jobs. Title: Split one manual burst across three factories to keep all nine jobs.
 
 ### Weaker tests ship more hidden defects {#eco-quality}
 
@@ -1257,13 +1257,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 62.1
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: d8b7329ba154
 rubric: 1
-ranked: 2026-12-15
-why: The ledger and unrelated metric callouts crowd out escaped defects.
-fix: “Run to day 14: thin tests let more defects escape in this simulation” — reveal aligned bars for escaped defects first.
+ranked: 2026-12-18
+why: The ledger, floor health and debt bury the shipped-defect reveal; the overlapping seed ranges do not establish the narrated ordering.
+fix: Use paired dot plots by seed after showing one matched run. Title: In this run, thin tests let five defects ship; thorough tests let none.
 
 ### Shortcuts ship sooner, then every later change in that code pays interest {#eco-debt}
 
@@ -1320,13 +1320,13 @@ docs: release-notes.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 1, encoding 2, evidence 3, voice 2, memorability 3
+total: 87.9
+scores: thesis 3, arc 3, focus 1, encoding 3, evidence 3, voice 2, memorability 3
 fingerprint: 79b6a8ec0dba
 rubric: 1
-ranked: 2026-12-15
-why: Code, two towns and the ledger compete; debt accrues on later changes, not merely with time.
-fix: “Ship the shortcut today; pay for it on the next change” — compare the same job before and after debt is incurred.
+ranked: 2026-12-18
+why: Configuration, formulas and journals compete with the first-cheaper, then-costlier payoff; edits rather than time incur interest.
+fix: Use an annotated slopegraph of matched dispatches. Title: The shortcut wins today; the same job costs more a week later.
 
 ### The HUD sums the town; the map and each tile show where the problems sit {#eco-instruments}
 
@@ -1409,13 +1409,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 3, arc 2, focus 1, encoding 2, evidence 3, voice 2, memorability 2
+total: 77.3
+scores: thesis 3, arc 2, focus 1, encoding 3, evidence 2, voice 3, memorability 2
 fingerprint: 097bb7c5db27
 rubric: 1
-ranked: 2026-12-15
-why: The final reference inventory replaces the hands-on payoff.
-fix: “Follow a HUD warning to the PR that needs repair” — highlight the counter, Attention map and selected tile in sequence.
+ranked: 2026-12-18
+why: Six layers and targets dilute the counter-to-tile diagnostic path; the cluster count is slide-computed, not built in.
+fix: Use overview-to-detail zoom and show the effect of repairing PR #21. Title: Follow the town's warning to the PR you can fix.
 
 ### Same backlog, same seed: the strategy you pick decides what a week buys {#eco-strategies}
 
@@ -1468,13 +1468,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 66.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 80041a30f9a4
 rubric: 1
-ranked: 2026-12-15
-why: The main chart counts merges rather than the backlog progress the captions emphasize.
-fix: “Run one week: compare issues resolved, not just PRs merged” — compare day-seven backlog bars beside credits spent.
+ranked: 2026-12-18
+why: Merged PRs get the chart even though issues addressed matter to the result; one seed cannot establish what usually wins.
+fix: Use aligned small multiples and reveal issues addressed before spending. Title: Three strategies spend differently to clear the same backlog.
 
 ### Extending RepoTown {#band-extend}
 
@@ -1493,13 +1493,13 @@ Extending RepoTown, RepoTown, chapter
 
 #### Rank
 
-total: 53
-scores: thesis 2, arc 1, focus 2, encoding 2, evidence 1, voice 2, memorability 1
+total: 66.7
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence -, voice 3, memorability 1
 fingerprint: f5b498ec63d6
 rubric: 1
-ranked: 2026-12-15
-why: Seven equal cards offer no first move, and the 36-point claim has no provenance on the header.
-fix: “Add a merge counter, then build your own triage desk” — spotlight the first playable experiment before revealing the itinerary.
+ranked: 2026-12-18
+why: The roadmap orients, but the generic divider undersells the hands-on promise.
+fix: Progressive disclosure: preview three things players can change. Title: Keep the backlog. Change how the town works.
 
 ### One JSON manifest plugs new views into 36 points of the town {#ext-manifest}
 
@@ -1586,13 +1586,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 50
-scores: thesis 2, arc 1, focus 1, encoding 1, evidence 2, voice 2, memorability 2
+total: 62.1
+scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 4df14a517c10
 rubric: 1
-ranked: 2026-12-15
-why: The route inventory and dashboard compete with the merge counter; the final frame shows neither.
-fix: “Add a merge counter that opens the exact PRs it counts” — progressively reveal stock HUD, installed manifest and matching PRs.
+ranked: 2026-12-18
+why: Code, inventory and install routes bury the payoff: one search powers three views.
+fix: Staged reveal: click the counter first, then trace it to the search and legend. Title: One search powers the list, counter and legend.
 
 ### Fix the last red check and the HUD alert disappears {#ext-hud}
 
@@ -1672,13 +1672,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 80.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 95.5
+scores: thesis 3, arc 3, focus 3, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: 00e5f49d24e5
 rubric: 1
-ranked: 2026-12-15
-why: The before/after pair lands the action title cleanly, but in full motion the right half is an empty unloaded town panel and the middle step (Open its search) changes nothing visible, so the peak happens in a dashed mock rather than the town's real HUD.
-fix: Apply the slide-patterns before/after archetype in the town itself: auto-mount the embedded town (or show a static capture of its HUD) so the live alert badge sits in the right panel and vanishes in place at the Fix step, and make Open its search visibly highlight PR #12 in the list; title: "Fix PR #12's red check and the HUD alert clears itself".
+ranked: 2026-12-18
+why: The empty badge slot lands the fix; projection is marked, but the fixture says ILLUSTRATIVE, not SYNTHETIC.
+fix: Direct labels: mark the fixture SYNTHETIC and distinguish projected from confirmed state. Title: Fix the last red check and the alert clears.
 
 ### Map layers expose what's holding up v2.0 {#ext-map}
 
@@ -1763,13 +1763,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 80.3
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 100
+scores: thesis 3, arc 3, focus 3, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 42588d38096c
 rubric: 1
-ranked: 2026-12-15
-why: The staged path and captions connect v2.0 to PR #6’s failed checks; the unloaded town and duplicated Attention reason still compete with that payoff.
-fix: “Failed checks on PR #6 hold up v2.0” — directly label PR #6 and leave the status box for the next action.
+ranked: 2026-12-18
+why: The dependency chain leads from the release to a specific PR without implying the layer fixes it.
+fix: Highlight: dim the chain when PR #6 is revealed. Title: Follow the release path to the PR with failing checks.
 
 ### Search, tooltip and inspector extensions surface the facts your team triages by {#ext-inspect}
 
@@ -1838,13 +1838,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 51.5
-scores: thesis 2, arc 2, focus 1, encoding 1, evidence 1, voice 2, memorability 2
+total: 56.1
+scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: ff75b492a6e1
 rubric: 1
-ranked: 2026-12-15
-why: The final frame prioritizes schema over the result, does not show the form and leaves the example unlabeled.
-fix: “Fail a check and watch the PR inspector explain why review should wait” — annotate the new hold note in a before/after pair.
+ranked: 2026-12-18
+why: The live inspector adds a concrete Hold the review advisory on failing PR #11, but the six-tab tour buries it.
+fix: Show the same failing PR with and without the extension, highlighting only the advisory row. Title: Failing checks surface review advice without changing review rules.
 
 ### Action extensions suggest the next step; the player still decides and sends {#ext-actions}
 
@@ -1915,13 +1915,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 3, memorability 2
+total: 66.7
+scores: thesis 3, arc 1, focus 1, encoding 2, evidence 3, voice 2, memorability 2
 fingerprint: 6a58d98194fd
 rubric: 1
-ranked: 2026-12-15
-why: Final capture shows a reviewer setting rather than an editable draft or the send boundary.
-fix: “Draft a Copilot handoff without sending it” — reveal action, editable draft and explicit Start session control.
+ranked: 2026-12-18
+why: The editable draft makes player control concrete, but seven tabs bury that moment.
+fix: Staged reveal: open the draft, edit its limits, then press Start; move other capabilities to a disclosure. Title: The extension drafts the handoff. You decide when to start.
 
 ### Extensions restyle and translate the town, never by colour alone {#ext-themes}
 
@@ -2002,13 +2002,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 66.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 2, memorability 2
+total: 62.1
+scores: thesis 2, arc 1, focus 1, encoding 3, evidence 2, voice 2, memorability 2
 fingerprint: b0019448bcbf
 rubric: 1
-ranked: 2026-12-15
-why: The capture explains the palette without showing the same meaning survive a theme change.
-fix: “Switch themes without losing the failing-check signal” — show the same warning in matched themes.
+ranked: 2026-12-18
+why: Words, icons and patterns carry meaning, but the tab tour dilutes the theme-switch proof.
+fix: Small multiples: show the same failing-check badge in Daylight and High Contrast. Title: Change the theme; the failing check still reads as failing.
 
 ### Stacked extensions turn the stock town into a security desk {#ext-combined}
 
@@ -2075,13 +2075,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 72.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 3, memorability 3
+total: 74.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 1021103f775f
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows neither Watchtower state and ends on live-only authoring.
-fix: “Remove the Watchtower and keep the security desk running” — compare matching frames before and after removal.
+ranked: 2026-12-18
+why: The live finale shows Stock beside the Clover checklist, leaving the security-desk payoff behind a toggle.
+fix: End with Security desk selected, then remove the Watchtower to show what stays. Title: Remove the Watchtower; the rest of the security desk keeps working.
 
 ### Programming the developers {#band-developers}
 
@@ -2100,13 +2100,13 @@ Programming the developers, RepoTown, chapter
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 61.4
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence -, voice 3, memorability 1
 fingerprint: fdac51fdb4d5
 rubric: 1
-ranked: 2026-12-15
-why: Eleven equally weighted stops offer no distinctive first move.
-fix: “Give Ducky a playbook and see what it picks” — spotlight Assign → Run → Explain.
+ranked: 2026-12-18
+why: The eleven-item agenda competes with the premise, and the divider has no distinctive hook.
+fix: Mute the agenda in the chapter divider. Title: Give residents rules for choosing work.
 
 ### Each resident is a profile plus the playbooks it holds {#dev-cast}
 
@@ -2182,13 +2182,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 62.1
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: e0f095274dc3
 rubric: 1
-ranked: 2026-12-15
-why: Cast → Verbs → Fields ends in a dense settings table instead of a resident action.
-fix: “Give a reviewer a playbook to put them on the shared board” — compare the same reviewer before and after.
+ranked: 2026-12-18
+why: Seven residents and a glossary hide the difference between capability and willingness to take work.
+fix: Progressively disclose Skills and Assigned rules for one resident, then contrast with Gus. Title: Skills qualify a resident; rules tell them what work to take.
 
 ### Nothing moves until a playbook is assigned to a resident {#dev-assign}
 
@@ -2248,13 +2248,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 68.2
+scores: thesis 2, arc 3, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 394dd146297d
 rubric: 1
-ranked: 2026-12-15
-why: The final frame ends on API and locked-level notes rather than assignment’s effect.
-fix: “Enable Mona’s review playbook to start reviewing PRs” — compare pinned-only and enabled at +1 day.
+ranked: 2026-12-18
+why: Controls and counters bury the first move. Nothing moves overstates the result because the clock can still advance.
+fix: Use a matched before and after with Mona's rule off and on. Title: Enable a review rule to put Mona to work.
 
 ### Waypoint puts backlog issues on the map {#dev-planning}
 
@@ -2300,13 +2300,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 89.4
+scores: thesis 3, arc 3, focus 3, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 78fa715bab04
 rubric: 1
-ranked: 2026-12-15
-why: The capture doesn’t show the place-then-claim state change.
-fix: “Put an issue on the map without assigning it” — progressively reveal backlog → lot → Ducky’s claim with Assignee: None visible.
+ranked: 2026-12-18
+why: The interaction separates placing an issue, assigning it, and claiming its work.
+fix: Highlight Location then Coding claim while Assignee stays None. Title: Waypoint places the issue; Ducky chooses the work.
 
 ### Ducky gets one retry before submission {#dev-coding}
 
@@ -2352,13 +2352,13 @@ docs: spec/CityCoding.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 81.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 805f3484b688
 rubric: 1
-ranked: 2026-12-15
-why: The capture leaves the retry path in prose and arrows.
-fix: “Ducky rebuilds after a failed test, then retries once” — annotate the retry loop and mark submission as the end of local work.
+ranked: 2026-12-18
+why: The printed explanation reveals the player-driven retry before failure.
+fix: Reveal the Test-to-Edit arrow and single retry limit when the test fails. Title: When a test fails, Ducky edits before retrying.
 
 ### Play the pull request before you merge {#dev-townbyte}
 
@@ -2406,13 +2406,13 @@ docs: skills/repotown/references/townbyte-spec.md
 
 #### Rank
 
-total: 89.4
-scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+total: 100
+scores: thesis 3, arc 3, focus 3, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: d9e8f5c2a7e7
 rubric: 1
-ranked: 2026-12-15
-why: Repeating the same move makes the PR testable; the capture shows the setup but neither outcome.
-fix: “Catch the drop on the PR before you merge it” — retain main and PR outcomes side by side, then reveal the diff.
+ranked: 2026-12-18
+why: Repeating one move on main and the PR turns a miss into a catch and shows who proposed the fix.
+fix: Keep the starting position matched and reveal the speed change after the catch. Title: Catch the drop on the PR before you merge it.
 
 ### A resident takes the offer with the highest score, and every term is a dial {#dev-priorities}
 
@@ -2476,13 +2476,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 74.2
+scores: thesis 2, arc 2, focus 1, encoding 3, evidence 2, voice 3, memorability 3
 fingerprint: 57deb4deb520
 rubric: 1
-ranked: 2026-12-15
-why: The title overpromises; dials, formula and breakdown bury the review overtaking coding offers.
-fix: “Raise review priority and Ducky picks the small PR” — use aligned bars to track that offer from third to first.
+ranked: 2026-12-18
+why: Six controls, the formula and a breakdown compete before the first move; not every term is a visible dial.
+fix: Use a ranked-bar reveal for one review-priority adjustment. Title: Raise review priority and watch Ducky change jobs.
 
 ### Same four people, different roles: compare what each team ships {#dev-compare}
 
@@ -2532,13 +2532,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 57.6
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 1, voice 2, memorability 2
+total: 72.7
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 1, memorability 3
 fingerprint: 168f4429ed19
 rubric: 1
-ranked: 2026-12-15
-why: Unloaded panes crowd the comparison; the loading table presents 0% idle without elapsed time.
-fix: “In this run, one reviewer becomes the bottleneck” — compare week-one merges and review backlog; use Not run before results.
+ranked: 2026-12-18
+why: Day 7 confirms specialists led in both merges (4/10) and idle time (23%); patterned bars distinguish idle time, but captions name the wrong merge leader.
+fix: Use aligned bars for merges and idle time and sync the captions. Title: Specialists merged the most and idled the most in this run.
 
 ### A playbook's queries decide what a resident may take; the engine says why it won't {#dev-rules}
 
@@ -2602,13 +2602,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 74.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 1e8a40a33fa2
 rubric: 1
-ranked: 2026-12-15
-why: Manifest, controls, schema and raw diff compete with the filtered-out versus refused distinction.
-fix: “Filter an issue out—or see why Ducky won’t take it” — progressively reveal the verdicts changed by one query.
+ranked: 2026-12-18
+why: The form, six rows and grammar bury the distinction between excluded and unqualified.
+fix: Use a before-and-after table to highlight one issue that disappears and one that remains ineligible. Title: See whether Ducky's rule skipped an issue or the engine refused it.
 
 ### Every choice a resident makes can be explained, and replayed exactly {#dev-explain}
 
@@ -2676,13 +2676,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 1, memorability 2
-fingerprint: 87b5a5558d2c
+total: 68.2
+scores: thesis 2, arc 2, focus 1, encoding 3, evidence 2, voice 1, memorability 3
+fingerprint: 6b7d2ab831a6
 rubric: 1
-ranked: 2026-12-15
-why: Caption and event timestamps disagree; the timeline hides the selected event and one run cannot show replay equality.
-fix: “See why Cy declined the review, then replay the decision” — pin the correctly timed event and align original and replay.
+ranked: 2026-12-18
+why: The live trace and fingerprint 7b3fb98d confirm 10/10 decisions matched, not the 16 narrated. The inspector and controls compete with the result.
+fix: Show one choice and its reason, then spotlight the match and read the count from the run. Title: Replay the same seed and match all 10 decisions.
 
 ### Briefings share what everyone is changing, and cost the focus time they take {#dev-meetings}
 
@@ -2743,13 +2743,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 1, memorability 2
+total: 60.6
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 1, voice 1, memorability 2
 fingerprint: 3844002b53d8
 rubric: 1
-ranked: 2026-12-15
-why: Room state and JSON bury the trade-off; four narrated reroutes do not match either table row.
-fix: “In this run, briefings reroute work but leave less time in flow” — compare aligned bars against the no-meeting control.
+ranked: 2026-12-18
+why: Captions say four reroutes and 13 versus 10 merges; the table shows two default reroutes and eight merges in both briefing schedules.
+fix: Use aligned dot plots for hours and merges after one room interaction; sync narration to the actual run. Title: Longer briefings spent more staff-hours and landed no more PRs in this run.
 
 ### Build a playbook from typed tiles and preview who takes the work {#dev-editing}
 
@@ -2805,13 +2805,13 @@ docs: skills/repotown/references/playbook-tiles.md
 
 #### Rank
 
-total: 59.1
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 888f731b8ca9
 rubric: 1
-ranked: 2026-12-15
-why: The title promises assignment, but the preview shows matching PRs; controls and the Locked variant obscure the trial.
-fix: “Preview which failing PRs qualify before anyone starts work” — hold 2/5 fixed and annotate the moving threshold line.
+ranked: 2026-12-18
+why: The live Rules editor shows two matching PRs at 25% without saving or assigning work. The eight-item checklist buries the preview of what qualifies.
+fix: Show the 25% to 40% threshold edit and highlight the preview dropping from two matches to zero. Title: Preview which failing PRs qualify before assigning the rule.
 
 ### Modeling developer communities {#band-communities}
 
@@ -2830,13 +2830,13 @@ Modeling developer communities, RepoTown, chapter
 
 #### Rank
 
-total: 42.1
-scores: thesis 0, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 70.2
+scores: thesis 1, arc 2, focus 2, encoding 3, evidence -, voice 3, memorability 2
 fingerprint: fffe28ee3ad3
 rubric: 1
-ranked: 2026-12-15
-why: A topic title and ten equal cards obscure the first stop.
-fix: “Run a town, then change one rule” — feature one playable town and group research as optional.
+ranked: 2026-12-18
+why: The title names a topic rather than promising an experience, and several preview cards clip their titles.
+fix: Use short card labels in a section map with one highlighted first stop. Title: Run a town, then change one rule.
 
 ### Give 64 residents their own playbooks and watch community-level patterns emerge {#com-population}
 
@@ -2887,13 +2887,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 72.7
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 5d1b337761e6
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows the roster and clock controls but no sampled shift from coding to reviewing.
-fix: “Run one day and watch coding give way to review” — annotate the first crossover on a time series.
+ranked: 2026-12-18
+why: Six roles, two charts and timing diagnostics compete with the first click; the stage is still loading in the sample.
+fix: Foreground Run 1 week and annotate the coding-to-review crossover. Title: Run a week and watch coding give way to review.
 
 ### Split 250 developers across 20 repositories {#com-recipes}
 
@@ -2940,13 +2940,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 63.6
-scores: thesis 1, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 3
+total: 83.3
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 79e0193dff66
 rubric: 1
-ranked: 2026-12-15
-why: The heading describes the largest recipe while the settled frame shows the two-repo Review rush.
-fix: “Explore 20 repos one island at a time” → “Try 10 PRs with just three reviewers per repo” — label the active recipe and use state-specific titles.
+ranked: 2026-12-18
+why: The authored 3/3 step contrasts a new profile after browsing repositories, but the 250-developer headline persists into the separate Review rush profile.
+fix: Use a focus-and-context map with a profile-specific title and callout for the first review claim. Title: Pick an island and watch its repository come to life.
 
 ### Turn a community question into a seeded, repeatable experiment {#com-experiment}
 
@@ -2999,13 +2999,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 53
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 1
+total: 63.6
+scores: thesis 2, arc 1, focus 1, encoding 2, evidence 3, voice 3, memorability 2
 fingerprint: 26ed1a71d0cb
 rubric: 1
-ranked: 2026-12-15
-why: The question about two approvals gets buried under controls and JSON.
-fix: “Make two approvals your first experiment” — progressively reveal Required reviews → Apply → Run.
+ranked: 2026-12-18
+why: Sliders, field names, JSON and four plots appear at once rather than guiding the first experiment.
+fix: Reveal Required reviews, Apply and Run first. Title: Change the approval rule and run your own town.
 
 ### Change one parameter, keep the seed, and compare two communities side by side {#com-ab}
 
@@ -3053,13 +3053,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 1, voice 3, memorability 2
+total: 92.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
 fingerprint: e8a26bc58c9c
 rubric: 1
-ranked: 2026-12-15
-why: The selected treatment disagrees with the A/B labels and baseline before the run.
-fix: “Run twin towns, then see if the gap repeats” — directly label matched panes and keep titles in sync with the selector.
+ranked: 2026-12-18
+why: One changed input, synchronized runs and paired seeds make the comparison interpretable.
+fix: Foreground the merged-PR gap in annotated small multiples before showing secondary outcomes. Title: Replay the same town with one extra approval.
 
 ### Every draw is seeded and inspectable; arrivals and calibration are still open {#com-stats}
 
@@ -3190,13 +3190,13 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 78.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 9682dc80bf7d
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows setup rather than trajectory and clips the wait-estimate caveat.
-fix: “Move coders to review and watch whether the queue drains” — annotate Wednesday on an aligned time series and keep the caveat visible.
+ranked: 2026-12-18
+why: The reassignment gives the queue a turning point, and opened versus merged explains backlog growth.
+fix: Annotate Wednesday's reassignment and the first day merges exceed openings. Title: Move coders to review and watch whether the queue drains.
 
 ### Broaden skills to share the workload {#com-specialization}
 
@@ -3240,13 +3240,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 3, voice 3, memorability 2
+total: 77.3
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 3
 fingerprint: 8fb42b8f3a13
 rubric: 1
-ranked: 2026-12-15
-why: Twenty-four equal rows bury the database cohort and clip its last row.
-fix: “Let the database crew pick up API work” — compare aligned bars by specialty before exposing individual rows.
+ranked: 2026-12-18
+why: The 24-row table hides the group of specialists with nothing eligible to pick up.
+fix: Accentuate the database group in aligned dot plots by specialty. Title: Open API work to the database crew.
 
 ### Payroll limits which jobs residents can start {#com-budget}
 
@@ -3293,13 +3293,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: 78e6d86a991a
 rubric: 1
-ranked: 2026-12-15
-why: The ledger shows placeholders rather than coin movement.
-fix: “Run out of coins and still ship a PR” — trace one job’s coins from Free to Held to Paid.
+ranked: 2026-12-18
+why: The reader has to reconstruct how an empty payroll can stop new claims without interrupting reserved work.
+fix: Follow one payment from free to held to paid in a transaction timeline. Title: Run out of coins without stopping work already claimed.
 
 ### Let two residents compete for one review seat {#com-formal}
 
@@ -3344,13 +3344,13 @@ config: spec/CityReview.cfg
 
 #### Rank
 
-total: 72.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+total: 89.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 4a055bcff0fd
 rubric: 1
-ranked: 2026-12-15
-why: No payroll is selected while the subtitle describes a funded setup; neither outcome appears.
-fix: “Give two reviewers enough coins, but only one seat” — progressively reveal the funded state transitions, then label the unfunded replay.
+ranked: 2026-12-18
+why: The single seat and unfunded replay make both safety and progress tangible; terms arrive too early.
+fix: Progressively reveal Ada claiming, Bo blocked and neither funded. Title: Two reviewers can race, but only one gets the seat.
 
 ### Test whether merge conflicts slow delivery {#com-study}
 
@@ -3395,13 +3395,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 74.2
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 78.8
+scores: thesis 2, arc 2, focus 3, encoding 2, evidence 3, voice 3, memorability 2
 fingerprint: 47c2ebfa432b
 rubric: 1
-ranked: 2026-12-15
-why: The capture does not show a per-seed result.
-fix: “Replay the same PRs with merge conflicts turned on” — show paired dots on a shared merge axis and label open PRs at cutoff.
+ranked: 2026-12-18
+why: The paired method is clear, but the distinctive unfinished-PR insight stays in prose.
+fix: Show merges as paired dots and unfinished work with an open marker. Title: Replay the same PRs with conflicts turned on.
 
 ### Programming automation {#band-automation}
 
@@ -3420,13 +3420,13 @@ Programming automation, RepoTown, chapter
 
 #### Rank
 
-total: 42.1
-scores: thesis 0, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 1
+total: 66.7
+scores: thesis 1, arc 2, focus 2, encoding 3, evidence -, voice 2, memorability 2
 fingerprint: 58bb950e2872
 rubric: 1
-ranked: 2026-12-15
-why: The heading labels the topic; the static chapter map lacks a starting move.
-fix: “Build a factory and follow its first delivery” — progressively spotlight Craft → Run → Deliver, then reveal the full chapter index.
+ranked: 2026-12-18
+why: The chapter map orients but does not tell newcomers that a factory is a workflow they can run.
+fix: Spotlight the first playable PR card and mute the rest of the roadmap. Title: Run two workflows on one pull request.
 
 ### Compare two factories on the same pull request {#auto-factory}
 
@@ -3469,9 +3469,9 @@ total: 59.1
 scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 40633d2fd815
 rubric: 1
-ranked: 2026-12-15
-why: Both steps retain the seven-row table; comment-only permission lands in narration rather than visually.
-fix: “Run the tests, then let Copilot flag shortcut conflicts” — reveal pass/fail and then the comment-only output side by side.
+ranked: 2026-12-18
+why: Both frames print the full comparison matrix before the comment-only reveal.
+fix: Show the passing check first, then the shortcut-conflict comment; tuck permissions and timeouts behind Inspect. Title: Pass the tests, then ask Copilot what they missed.
 
 ### Turn a prompt and a tool into an agentic workflow {#auto-craft}
 
@@ -3512,13 +3512,13 @@ code: src/engine/workflow.js
 
 #### Rank
 
-total: 69.7
-scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: e75d20f22f44
 rubric: 1
-ranked: 2026-12-15
-why: The capture shows instructions and an empty preview rather than the prompt-only change.
-fix: “Change the prompt without swapping the GitHub tool” — compare Markdown previews before and after the edit.
+ranked: 2026-12-18
+why: Static instructions compete with the payoff before the player places a block.
+fix: Reveal instructions when needed and highlight only the changed prompt in a diff. Title: Change the prompt without changing the GitHub tool.
 
 ### Start a check by hand or let the clock do it {#auto-triggers}
 
@@ -3559,13 +3559,13 @@ code: src/engine/economy.js
 
 #### Rank
 
-total: 62.1
-scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+total: 65.2
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 1ab31860434e
 rubric: 1
-ranked: 2026-12-15
-why: Two trigger catalogs compete with the experiment, and zeroed counters do not trace the handoff.
-fix: “Run either check and watch the new issue start Triage” — highlight each chosen path in a converging flow diagram.
+ranked: 2026-12-18
+why: Two event inventories and a counter table obscure the second factory's effect.
+fix: Use a converging flow diagram and reveal manual and scheduled paths in turn. Title: Start a check two ways; watch both reports reach Triage.
 
 ### Follow two couriers from one factory run {#auto-outputs}
 
@@ -3610,9 +3610,9 @@ total: 68.2
 scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: e64d252e9588
 rubric: 1
-ranked: 2026-12-15
-why: Two reference cards compete with the controls for the delivery reveal.
-fix: “Watch the run finish before its couriers deliver” — use an annotated timeline for success, label delivery and PR delivery.
+ranked: 2026-12-18
+why: A green run with no label is a memorable puzzle; the product-gap inventory dilutes the two deliveries.
+fix: Use a timeline showing run success followed by the label and linked PR at separate arrivals. Title: The run finishes before its couriers deliver.
 
 ### Dispatch a crate to start the worker {#auto-chains}
 
@@ -3656,13 +3656,13 @@ code: src/engine/world.js
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 3
+total: 78.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: b76c8f490e2b
 rubric: 1
-ranked: 2026-12-15
-why: The seven-order challenge competes with the first handoff.
-fix: “Dispatch the crate—the arrow won’t start the worker” — use motion as state change before revealing the challenge.
+ranked: 2026-12-18
+why: A connected but idle worker gives the slide a point; the stress test interrupts it.
+fix: Highlight the route when Dispatch is pressed, then reveal the stress test after the first linked PR. Title: A connection routes the crate; Dispatch starts the job.
 
 ### A tighter limit delays work, not just spending {#auto-economics}
 
@@ -3703,13 +3703,13 @@ code: src/engine/economy.js
 
 #### Rank
 
-total: 66.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 2, memorability 2
+total: 72.7
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 1, memorability 3
 fingerprint: 8711cd6370d4
 rubric: 1
-ranked: 2026-12-15
-why: The captured panes show neither the early lead nor the later catch-up.
-fix: “Lower the daily limit and watch fixes arrive later” — use aligned small multiples for queue, spending and value.
+ranked: 2026-12-18
+why: Day 1 shows three of four runs waiting, not half. Day 5 queues clear with 20 versus 30 Value and 29.59 versus 28.80 credits; captions say Value caught up. The synthetic data label says SIMULATED.
+fix: Use aligned small multiples on a shared day axis and sync captions to spending and Value. Title: The lower cap delayed work and saved no credits over five days.
 
 ### Give the factory’s fix a second reviewer {#auto-mixed}
 
@@ -3759,9 +3759,9 @@ total: 78.8
 scores: thesis 2, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: b72973bbd637
 rubric: 1
-ranked: 2026-12-15
-why: Filing, waiting and assigning Sam tell a clear story; the capture stops before the merge.
-fix: “Give Sam the playbook to unlock the merge” — progressively reveal the stalled approval, Sam’s vote and the linked issue closing.
+ranked: 2026-12-18
+why: Waiting is a false lead and assigning Sam demonstrates the rule; the lot disappearing is release, not peak.
+fix: Highlight the second approval after Sam uses the same instructions. Title: Assign Sam: waiting won't earn a second approval.
 
 ### Do two workflow reviews mean fewer weak merges? {#review-quality}
 
@@ -3841,13 +3841,13 @@ Learning to play, RepoTown, chapter
 
 #### Rank
 
-total: 54.4
-scores: thesis 1, arc 1, focus 3, encoding 2, evidence -, voice 2, memorability 1
+total: 56.1
+scores: thesis 1, arc 2, focus 2, encoding 2, evidence -, voice 2, memorability 1
 fingerprint: ae5885ad1128
 rubric: 1
-ranked: 2026-12-15
-why: The heading names the topic; four equal stops obscure the first playable move.
-fix: “Start with a Copilot handoff, then take the controls in Creative” — spotlight the first playable mission.
+ranked: 2026-12-18
+why: The generic heading and contents list obscure the transition from guided practice to Creative.
+fix: Highlight the path from first merge to Creative on the roadmap. Title: Start with a guided merge, then run your own town.
 
 ### Hand off your first task to Copilot {#learn-first}
 
@@ -3933,13 +3933,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 74.2
-scores: thesis 3, arc 1, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+total: 80.3
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 2
 fingerprint: 92826925488e
 rubric: 1
-ranked: 2026-12-15
-why: The ladder shows the order, but the campaign pane does not show the unlock.
-fix: “Merge the Pages PR to unlock the poetry workflow” — compare the same campaign menu before and after the merge.
+ranked: 2026-12-18
+why: The order is clear but both recorded states show the same roadmap rather than spotlighting the unlock.
+fix: Use a before-and-after view of the campaign menu around the Pages merge. Title: Merge the Pages PR to unlock the poetry workflow.
 
 ### Inspect the workflow after the merge {#learn-advanced}
 
@@ -4061,13 +4061,13 @@ Meet Clover, RepoTown, chapter
 
 #### Rank
 
-total: 54.4
-scores: thesis 1, arc 1, focus 3, encoding 2, evidence -, voice 2, memorability 1
+total: 70.2
+scores: thesis 1, arc 3, focus 2, encoding 2, evidence -, voice 3, memorability 2
 fingerprint: 717de8cd95ab
 rubric: 1
-ranked: 2026-12-15
-why: Four equal cards read as a static menu with no standout entry.
-fix: “Open Clover to find your first issue” — use accent-and-mute to spotlight the first playable task.
+ranked: 2026-12-18
+why: Meet Clover introduces a name, not what players can do; the chapter map builds from finding work to deciding what stays.
+fix: Foreground the four Clover stops and mute the global index. Title: Find work with Clover. You decide what changes.
 
 ### Find your way around a new town with Clover {#clover-meet}
 
@@ -4109,13 +4109,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 57.6
-scores: thesis 2, arc 2, focus 2, encoding 1, evidence 2, voice 2, memorability 1
-fingerprint: dc26db8f1cf7
+total: 75.8
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 35e7b0155ffa
 rubric: 1
-ranked: 2026-12-15
-why: The command cards describe the actions, but the captured console shows no response or discovery.
-fix: “Find open issues without signing in” — use progressive disclosure from the slash menu to the Browse match count.
+ranked: 2026-12-18
+why: The open issue count reads like a third command rather than the payoff.
+fix: Show Play and the slash menu first, then reveal the open issue count. Title: Find open issues without asking a model.
 
 ### Trace a failing check to the fix it delays {#clover-understand}
 
@@ -4159,13 +4159,13 @@ docs: skills/repotown/references/city.md
 
 #### Rank
 
-total: 69.7
-scores: thesis 3, arc 2, focus 2, encoding 1, evidence 2, voice 3, memorability 2
-fingerprint: 16aac4804114
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
+fingerprint: 78af678de31d
 rubric: 1
-ranked: 2026-12-15
-why: The failed check’s link to double-booking must be discovered through play or narration.
-fix: “Follow a red check to the double-booked seat” — use a three-node causal chain from check to PR to customer issue.
+ranked: 2026-12-18
+why: Following the failed check to the linked issue shows why the double-booking bug persists.
+fix: Carry one highlight from the failed check to its linked issue. Title: A failed check holds up the double-booking fix.
 
 ### Trace a blocked pull request to a missing briefing {#clover-webmcp}
 
@@ -4208,13 +4208,13 @@ docs: skills/repotown/references/playbooks.md
 
 #### Rank
 
-total: 75.8
-scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 3
 fingerprint: d30866d6e166
 rubric: 1
-ranked: 2026-12-15
-why: The captured team toggle shows neither Bea’s to-do result nor why the blocked count stays at one.
-fix: “Switch teams to see what unlocks Bea’s review” — use small multiples for Bea’s to-do and the blocked count.
+ranked: 2026-12-18
+why: The team toggle shows the briefing rejection become a review offer while the blocked count stays one. The small HUD and inspector bury the contrast. Verified page diagnostics, not WebMCP.
+fix: Align Bea's review status and the blocked count for both team settings. Title: Bea can take the review before the PR is unblocked.
 
 ### Clover can propose a search. You decide what stays. {#clover-sdk}
 
@@ -4258,13 +4258,13 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 65.2
-scores: thesis 3, arc 1, focus 1, encoding 2, evidence 2, voice 3, memorability 2
-fingerprint: 7c5ae4850ecd
+total: 71.2
+scores: thesis 3, arc 2, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 2106b306fae9
 rubric: 1
-ranked: 2026-12-15
-why: Disabled controls hide the payoff; live-mode commands and raw JSON compete with it.
-fix: “Preview a review inbox before you keep it” — reveal the matching PR first, then approve or undo; leave JSON optional.
+ranked: 2026-12-18
+why: The SDK inventory and full JSON bury the decision despite clear narration about the hand-written demo.
+fix: Lead with the puzzle and preview result; disclose JSON separately, then show Approve and Undo. Title: Preview a proposed search before you keep it.
 
 ### Play GitHub {#finale}
 
@@ -4303,10 +4303,10 @@ code: public/play.js
 
 #### Rank
 
-total: 60.6
-scores: thesis 2, arc 2, focus 1, encoding 1, evidence 3, voice 2, memorability 2
+total: 54.4
+scores: thesis 1, arc 2, focus 1, encoding 2, evidence -, voice 2, memorability 2
 fingerprint: 5821c9234cd6
 rubric: 1
-ranked: 2026-12-15
-why: Nine onward links compete with Play, and the final frame shows a playbook selection but no comparison outcome.
-fix: Use small multiples: “Replay Ada’s morning to see which PR waits.” Lead with Play, compare same-seed outcomes in aligned rows, and reveal onward links last.
+ranked: 2026-12-18
+why: The headline doesn't name the trade-off, and the menu competes with the choice. Ada's inspector shows a review for #102, but #101 staying red is not visible in the same frame.
+fix: Use paired status cards for both PRs at the live peak and save the next-step menu for release. Title: Pick Ada's next task. See which PR waits.
