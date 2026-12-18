@@ -183,6 +183,17 @@ unattended timer. The poll interval limits refresh frequency. An authorized
 action may still refresh state immediately. Existing mode, room, repository
 and write checks apply independently of admission.
 
+Live browser and Copilot canvas clients hold an authenticated `GET state`
+with `since` (last publication revision) and `version` (document version).
+The server waits up to 25 seconds, returning `null` on timeout, metadata
+for an unchanged document, or a `delta` with a matching `base` and City row
+operations. It sends a full snapshot for a missing base or changed row order.
+Closing the request cancels its pending timer. Concurrent requests share
+one repository refresh. Authenticated `POST polling` sets `{ enabled, interval }`
+in milliseconds (5000–3600000) for this preview, without granting write
+access or overriding API cooldowns. Changes wake pending readers even
+when automatic refresh is off.
+
 Single-player polls may start one background `gh aw logs` read at most
 every five minutes for a changed or incomplete sample of up to 20 completed
 factory runs. Skip low API budgets. Publish only the grouped episode graph

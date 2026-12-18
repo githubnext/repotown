@@ -67,7 +67,7 @@ export function economy(e, agentic = true) {
 
 /**
  * @typedef {{remaining: number, limit: number, reset: number, low?: boolean}} Budget
- * @param {{updated?: number, mode: string, room?: boolean, anonymous?: boolean, error?: string, repo: string} | null} live
+ * @param {{updated?: number, mode: string, room?: boolean, anonymous?: boolean, error?: string, repo: string, polling?: {enabled: boolean}} | null} live
  * @param {{rest?: Budget, graphql?: Budget}} limits
  * @param {boolean} presenter
  * @param {boolean} room
@@ -83,8 +83,8 @@ export function polling(live, limits, presenter, room) {
     live: !!live, liveError: !!live?.error,
     liveMode: presenter ? "R&D (presenter)" : canWrite ? "read & write" : live?.room ? "read only (room)" : live?.anonymous ? "public \u00b7 read only" : "read only",
     liveTime: at && !Number.isNaN(at.getTime()) ? ` \u00b7 ${at.toLocaleTimeString()}` : "",
-    liveHint: !live ? "" : live.error ? `GitHub: ${live.error}` : `Polling ${live.repo} on GitHub${live.anonymous ? " anonymously, read only" : ""}${presenter ? "; click an empty lot to start a cloud task" : canWrite ? "; Star, Merge, Run workflow, the permit and Propose act on it for real" : live.room ? "; writes are off while a room runs" : ""}`,
-    warning: low.length ? `! ${names} low: polling ${low.some(([, b]) => !b.remaining) ? "paused" : "slowed"}` : "",
+    liveHint: !live ? "" : live.error ? `GitHub: ${live.error}` : live.polling?.enabled === false ? "Automatic GitHub updates are off in Settings" : `Polling ${live.repo} on GitHub${live.anonymous ? " anonymously, read only" : ""}${presenter ? "; click an empty lot to start a cloud task" : canWrite ? "; Star, Merge, Run workflow, the permit and Propose act on it for real" : live.room ? "; writes are off while a room runs" : ""}`,
+    warning: live?.polling?.enabled === false ? "Polling off" : low.length ? `! ${names} low: polling ${low.some(([, b]) => !b.remaining) ? "paused" : "slowed"}` : "",
     rest: !!rest, restRemaining: rest?.remaining, restLimit: rest?.limit, restReset: reset(rest), restLow: !!rest?.low,
     graphql: !!graphql, graphqlRemaining: graphql?.remaining, graphqlLimit: graphql?.limit, graphqlReset: reset(graphql), graphqlLow: !!graphql?.low,
   };

@@ -6,6 +6,7 @@
 // refuses before anything is sent. The separate task() endpoint requires --room --city-tasks and a presenter token.
 // ?debug=repotown:city:real logs polls, writes and refusals (never the token).
 import { roomActive } from "./net/room.js";
+import { applyOps, dataOf, overlay, splitRows } from "./net/store.js";
 import { issueTimeline } from "./issues.js";
 import { freeze } from "./playbooks/manifest.js";
 
@@ -62,10 +63,11 @@ let token = root.document && root.location ? readToken() : null;
 
 /**
  * Connects to the serve process's for-real city. options: { token (default: the page's #city= token), fetch,
- * interval (ms between polls, default 5000), timer (setTimeout and clearTimeout), base (default: this page's origin) }.
+ * interval (ms between retries, default 5000), timer (setTimeout and clearTimeout), base (default: this page's origin) }.
  * Returns null without a token. The client: { mode ("read" or "write"), repo, url, data, updated, error, version, rateLimits,
  * ready (a promise of the client once the first state or error arrived), labels, on(fn) (fn(client) on every new state; returns an unsubscribe), start(), stop(),
- * refresh(), episodes(), source(id), issue(id), act(action), confirmed, confirm() }. episodes() reads the cached
+ * refresh(), polling, setPolling(enabled, interval), episodes(), source(id), issue(id), act(action), confirmed, confirm() }.
+ * Polling settings apply to the running preview; interval is in milliseconds. episodes() reads the cached
  * graph of recent gh-aw runs. issue(id) reads a GitHub issue's description
  * and activity. source(id) reads the workflow file behind an agent factory
  * or an Actions run ({ id, kind, path, sha, head, branch, content }) for the crafting tables. act() posts a write action
@@ -104,9 +106,20 @@ function live(options = {}) {
   const emit = () => { for (const fn of [...listeners]) { try { fn(client); } catch (e) { root.console?.error?.(e); } } };
   const apply = next => {
     if (!next || typeof next !== "object") return;
-    if (next.tasks && next.version < state.version) return;
+    if (next.revision < state.revision || next.version < state.version) return;
+    if (next.delta) {
+      // An action response may have already delivered this document, but not its latest metadata.
+      if (next.version !== state.version) {
+        if (next.delta.base !== state.version) throw new Error("Live repository version mismatch");
+        const rows = splitRows(state.data);
+        const { writes } = applyOps(key => ({ value: rows.get(key) }), next.delta.ops);
+        next.data = dataOf(overlay(rows, writes));
+      }
+      delete next.delta;
+    }
     const sameGraph = JSON.stringify(next.episodes) === JSON.stringify(state.episodes);
     const changed = !sameGraph || next.version !== state.version || next.error !== state.error || next.updated !== state.updated ||
+      JSON.stringify(next.polling) !== JSON.stringify(state.polling) ||
       JSON.stringify(next.rateLimits) !== JSON.stringify(state.rateLimits) ||
       JSON.stringify(next.notifications) !== JSON.stringify(state.notifications);
     if (next.mode !== state.mode) log("server mode %s for %s", next.mode, next.repo);
@@ -119,7 +132,31 @@ function live(options = {}) {
   function refresh() {
     return (pending ||= call("state").then(apply, e => { state = { ...state, error: e.message }; emit(); }).then(() => client).finally(() => { pending = null; }));
   }
-  const schedule = () => { timer.clearTimeout(handle); if (running) handle = timer.setTimeout(() => refresh().finally(schedule), interval); };
+  let watch;
+  async function follow() {
+    if (!running || watch) return;
+    const controller = watch = new AbortController();
+    let delay = 0;
+    try {
+      if (state.revision == null) {
+        await refresh();
+        if (state.revision == null) delay = interval;
+      } else {
+        const next = await call(`state?since=${state.revision}&version=${state.version}`, { signal: controller.signal });
+        if (!controller.signal.aborted) apply(next);
+      }
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      state = { ...state, revision: undefined, error: e.message };
+      emit();
+      delay = interval;
+    } finally {
+      if (watch === controller) {
+        watch = null;
+        if (running) handle = timer.setTimeout(follow, delay);
+      }
+    }
+  }
   let resolveReady;
   const ready = new Promise(resolve => { resolveReady = resolve; });
   const unreadyOn = fn => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -136,6 +173,11 @@ function live(options = {}) {
     get notifications() { return inRoom() ? undefined : state.notifications; },
     get starred() { return state.starred; },
     get rateLimits() { return state.rateLimits ?? null; },
+    get polling() { return state.polling; },
+    async setPolling(enabled, interval) {
+      apply(await call("polling", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled, interval }) }));
+    },
     get tasks() { return state.tasks; },
     get lots() { return state.lots; },
     async task(action) {
@@ -149,11 +191,11 @@ function live(options = {}) {
     /** The repository's labels, [{ name, color }], which the permit offers. */
     get labels() { return state.labels || []; },
     get version() { return state.version; },
-    get interval() { return interval; },
+    get interval() { return state.polling?.interval ?? interval; },
     ready,
     on: unreadyOn,
-    start() { if (running) return client; log("start polling every %d ms", interval); running = true; refresh().finally(schedule); return client; },
-    stop() { if (running) log("stop polling"); running = false; timer.clearTimeout(handle); handle = 0; return client; },
+    start() { if (!running) { running = true; follow(); } return client; },
+    stop() { running = false; watch?.abort(); watch = null; timer.clearTimeout(handle); handle = 0; return client; },
     refresh,
     browse: path => call(`contents?path=${encodeURIComponent(path)}`),
     episodes: () => inRoom() ? undefined : state.episodes,
