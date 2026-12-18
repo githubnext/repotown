@@ -3711,6 +3711,38 @@ node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town f
 node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' city town screenshot fit=bug,fix --game 2 --out city.png
 ```
 
+#### Recording movies
+
+To show a feature in motion, for example in a pull request, record a WebM.
+The `record` command opens a fresh page with `?cityTime` and steps the
+clock one frame at a time, so the movie stays smooth even when software
+rendering is slow. `--speed` sets wall-clock seconds simulated per movie
+second; use it for time-lapses:
+
+```sh
+node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' record town --seconds 6 --speed 20 --fit bug,fix --out merge.webm
+```
+
+To film a player journey, record in a [CLI session](#paired-playtests).
+Between `record-start` and `record-stop`, the tab is captured in real time,
+so `focus`, `press`, `type` and `nav` appear as they happen. While
+recording, `play` advances a `?cityTime` clock smoothly one frame at a time;
+without `?cityTime` it waits in real time. `record-stop` returns the movie:
+
+```sh
+node src/runtime/diagnose.mjs session --preview "$preview" --port 0 --size 1280x720
+curl -fsS --json '{"url":"?config=%7B%7D&cityTime"}' "$session/nav"
+curl -fsS --json '{"fps":24}' "$session/record-start"
+curl -fsS --json '{"seconds":2,"speed":10}' "$session/play"
+curl -fsS --json '{"name":"1 OPEN ISSUES","role":"button"}' "$session/focus"
+curl -fsS --json '{"key":"Enter"}' "$session/press"
+curl -fsS --json '{}' "$session/record-stop" -o journey.webm
+```
+
+Movies are VP8 WebM encoded by Chrome's WebCodecs, so no ffmpeg is needed.
+They are capped at 7,200 frames (five minutes at 24 fps). GitHub plays
+`.webm` attachments in pull request descriptions and comments.
+
 #### Paired playtests
 
 Connect both agents to **the same tab** in an isolated, synthetic local
