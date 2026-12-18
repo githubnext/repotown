@@ -9,8 +9,15 @@ tools:
     - "node scripts/build.mjs"
     - "node scripts/build.mjs --check"
     - "node --test:*"
+    - "node --cpu-prof:*"
+    - "node --input-type=module:*"
     - "git status:*"
+    - "cat:*"
     - "grep:*"
+    - "rg:*"
+    - "mkdir:*"
+    - "mktemp:*"
+    - "for:*"
 safe-outputs:
   create-issue:
     max: 1

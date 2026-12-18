@@ -1099,7 +1099,7 @@ jobs:
           GH_AW_PI_SUBAGENT_ARGS: '["--print","--mode","json","--no-session","--no-approve","--exclude-tools","edit,write"]'
           GH_AW_PI_SYSTEM_PROMPT: /tmp/gh-aw/aw-prompts/system.txt
           GH_AW_PI_TOOL_BUDGET_DIR: /tmp/gh-aw/pi-agent-dir/tool-budget
-          GH_AW_PI_TOOL_POLICY: '{"bash":["echo","printf","ls","pwd","cat","head","tail","grep","wc","sort","uniq","date","yq","node --version","node scripts/build.mjs","node scripts/build.mjs --check","node --test:*","git status:*","grep:*","safeoutputs:*"],"edit":false}'
+          GH_AW_PI_TOOL_POLICY: '{"bash":["echo","printf","ls","pwd","cat","head","tail","grep","wc","sort","uniq","date","yq","node --version","node scripts/build.mjs","node scripts/build.mjs --check","node --test:*","node --cpu-prof:*","node --input-type=module:*","git status:*","cat:*","grep:*","rg:*","mkdir:*","mktemp:*","for:*","safeoutputs:*"],"edit":false}'
           GH_AW_PI_USER_PROMPT: /tmp/gh-aw/aw-prompts/user.txt
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
