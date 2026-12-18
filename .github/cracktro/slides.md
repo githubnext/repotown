@@ -4266,7 +4266,7 @@ ranked: 2026-12-18
 why: The SDK inventory and full JSON bury the decision despite clear narration about the hand-written demo.
 fix: Lead with the puzzle and preview result; disclose JSON separately, then show Approve and Undo. Title: Preview a proposed search before you keep it.
 
-### Play GitHub {#finale}
+### Pick Ada’s next task. See which PR waits. {#finale}
 
 #### Notes
 
@@ -4274,7 +4274,7 @@ illustrative
 
 #### Summary
 
-Switch one developer’s playbook in the same seeded town to see which pull request gets attention and which waits.
+Replay one synthetic morning with two assignments for Ada. Investigating #101 leaves its checks failing and #102 awaiting review. Reviewing #102 lets Developers merge it, while #101 still needs a fix.
 
 #### Keywords
 
@@ -4282,24 +4282,33 @@ finale, replay, triage, investigation, failing checks, review, simulation, Clove
 
 #### Captions
 
-- The timetable is broken, but the platform update is ready. Where would you send our only developer?
-- I’d investigate the timetable first. That still leaves someone waiting for a review.
-- What if we tried the other way around?
-- We can replay the same morning with a different rule. That gives us a question to ask real teams, not an answer about them.
+- Two pull requests are open. Ada can chase down the broken timetable or review the platform update. Where would you send her?
+- Chase down the timetable and you’ll learn what failed, but you haven’t fixed it. The platform update is still waiting for a review.
+- Let’s put Ada on the platform update and start the same morning over. What gets through this time?
+- Ada approves the update, then the town’s Developers merge it. The timetable still needs a fix. That’s a trade-off in this town, not a prescription for yours.
 
 #### Reading
 
 [
-  {"type":"text","text":"Ada has two open pull requests to choose from. Investigate sends her to the failing timetable checks on #101. It reports the failure without fixing it. Review sends her to the platform update on #102, whose checks passed. Switching playbooks restarts the same synthetic town."},
-  {"type":"text","text":"The simulation is not empirical evidence about real teams. Live Clover chat requires the Copilot SDK."}
+  {"type":"text","text":"In the synthetic Night Train town, both pull requests start open and awaiting review: #101, Fix the midnight timetable, has failing checks; #102, Show accessible platforms, has passing checks. Each choice restarts the same morning with one assignment for Ada."},
+  {"type":"text","text":"Investigate #101: Ada investigates without fixing the checks. #101 stays open with its checks failing, and #102 is still waiting for review."},
+  {"type":"text","text":"Review #102: Ada approves the platform update. The town’s Developers then merge it. #101 stays open with its checks failing, waiting for a fix. Approval did not itself merge the PR."},
+  {"type":"text","text":"Take another turn from the Play GitHub band. The simulation is not empirical evidence about real teams. Live Clover chat requires the Copilot SDK."}
 ]
+
+#### Visualization
+
+slide-type: diagram
+techniques: custom:paired-status-cards, table
+composition: panels
+animation: progressive-reveal
 
 #### Evidence
 
-verified: 841be86882bcc48d96da7c1a4c61a5c7cc6dc90b 2026-12-13
+verified: 3c9c0557931a03d21b2a66cf32c631bc953e52d0 2026-12-18
 docs: skills/repotown/references/playbooks.md
 docs: skills/repotown/references/city.md
-code: public/play.js
+code: src/engine/playbooks/simulation.js
 
 #### Rank
 
