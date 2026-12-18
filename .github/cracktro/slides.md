@@ -1852,13 +1852,13 @@ docs: skills/repotown/references/contributes.md
 
 #### Rank
 
-total: 56.1
-scores: thesis 2, arc 1, focus 1, encoding 2, evidence 2, voice 2, memorability 2
-fingerprint: ff75b492a6e1
+total: 86.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 2
+fingerprint: 3cc6a4666f7c
 rubric: 1
 ranked: 2026-12-18
-why: The live inspector adds a concrete Hold the review advisory on failing PR #11, but the six-tab tour buries it.
-fix: Show the same failing PR with and without the extension, highlighting only the advisory row. Title: Failing checks surface review advice without changing review rules.
+why: A matched comparison from failing checks through a right-only note to its removal with review still pending. The inspectors are dense; the table carries most of the explanation. Synthetic and no-CI limits are visible.
+fix: Mute matching inspector fields and emphasize the advice by difference. Title: Extension advice appears only while #11 fails, and review is still required.
 
 ### Action extensions suggest the next step; the player still decides and sends {#ext-actions}
 
