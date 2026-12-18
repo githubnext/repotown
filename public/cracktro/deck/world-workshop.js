@@ -3,21 +3,25 @@ window.CracktroDeck.slide({
   scope: true,
   css: `
     .s-world-workshop .rt-side { gap: 14px; }
+    /* The runtime's lede colour is not mirrored; keep the paused-clock subtitle readable in light mode. */
+    .s-world-workshop .cr-head > .cr-lede { color: light-dark(#424a53, #c9d1d9); }
+    /* Stage overlays sit on the town frame, which stays dark in both schemes, so their colours are pinned. */
+    .s-world-workshop .s-ww-cover { position: absolute; }
     .s-world-workshop .s-ww-beat { display: grid; gap: 10px; padding: 16px 20px; border: 2px solid var(--rt-line); border-radius: 12px; background: var(--rt-panel); }
     .s-world-workshop .s-ww-beat h3 { margin: 0; color: var(--rt-fg); font: 700 28px/1.25 var(--sans); }
     .s-world-workshop .s-ww-beat p { margin: 0; color: var(--rt-muted); font-size: 23px; line-height: 1.4; }
     .s-world-workshop .s-ww-beat b { color: var(--rt-fg); }
     .s-world-workshop .s-ww-strip { position: absolute; z-index: 0; left: 18px; right: 18px; bottom: 18px; display: grid; gap: 8px; }
     .s-world-workshop .s-ww-strip table { width: 100%; border-collapse: separate; border-spacing: 0;
-      padding: 10px 16px; border: 2px solid #3d444d; border-radius: 14px; background: #0d1117; color: #f0f6fc; }
+      padding: 10px 16px; border: 2px solid light-dark(#3d444d, #3d444d); border-radius: 14px; background: light-dark(#0d1117, #0d1117); color: light-dark(#f0f6fc, #f0f6fc); }
     .s-world-workshop .s-ww-strip[hidden] { display: none; }
-    .s-world-workshop .s-ww-strip .s-ww-cap { justify-self: start; padding: 2px 8px; border-radius: 6px; background: #0d1117; text-align: left; color: #9198a1; font: 600 18px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
-    .s-world-workshop .s-ww-strip th { padding: 3px 12px 3px 0; text-align: left; color: #9198a1; font: 400 22px/1.3 var(--sans); white-space: nowrap; }
+    .s-world-workshop .s-ww-strip .s-ww-cap { justify-self: start; padding: 2px 8px; border-radius: 6px; background: light-dark(#0d1117, #0d1117); text-align: left; color: light-dark(#9198a1, #9198a1); font: 600 18px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+    .s-world-workshop .s-ww-strip th { padding: 3px 12px 3px 0; text-align: left; color: light-dark(#9198a1, #9198a1); font: 400 22px/1.3 var(--sans); white-space: nowrap; }
     .s-world-workshop .s-ww-strip td { padding: 3px 32px 3px 0; font: 600 22px/1.3 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .s-world-workshop .s-ww-strip td.after { color: #9198a1; }
-    .s-world-workshop .s-ww-strip td.same { padding-right: 0; text-align: right; font: 700 24px/1.3 var(--sans); color: #3fb950; }
-    .s-world-workshop .s-ww-strip.lit table { border-color: #3fb950; }
-    .s-world-workshop .s-ww-strip.lit td.after { color: #f0f6fc; }
+    .s-world-workshop .s-ww-strip td.after { color: light-dark(#9198a1, #9198a1); }
+    .s-world-workshop .s-ww-strip td.same { padding-right: 0; text-align: right; font: 700 24px/1.3 var(--sans); color: light-dark(#3fb950, #3fb950); }
+    .s-world-workshop .s-ww-strip.lit table { border-color: light-dark(#3fb950, #3fb950); }
+    .s-world-workshop .s-ww-strip.lit td.after { color-scheme: dark; color: light-dark(#f0f6fc, #f0f6fc); }
     .s-world-workshop .s-ww-ctl { display: flex; flex-wrap: wrap; gap: 10px; }
     .s-world-workshop .s-ww-ctl .rt-btn[disabled] { opacity: .5; cursor: default; }
     .s-world-workshop.s-ww-static .s-ww-ctl { display: none; }
@@ -28,16 +32,16 @@ window.CracktroDeck.slide({
     .s-world-workshop .s-ww-stage > .rt-town[hidden], .s-world-workshop .s-ww-rec[hidden] { display: none; }
     .s-world-workshop .s-ww-stage:has(> .s-ww-rec:not([hidden])) .rt-idle { visibility: hidden; }
     .s-world-workshop .s-ww-rec { position: absolute; inset: 0; z-index: 0; display: grid; align-content: end; padding: 16px 18px;
-      border: 2px solid var(--rt-line); border-radius: 18px; background: #0d1117; overflow: hidden; }
+      border: 2px solid var(--rt-line); border-radius: 18px; background: light-dark(#0d1117, #0d1117); overflow: hidden; }
     .s-world-workshop .s-ww-rec > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
     .s-world-workshop .s-ww-clip { position: absolute; z-index: 0; inset: 0; overflow: hidden; border-radius: 18px; pointer-events: none; }
     .s-world-workshop .s-ww-clip[hidden], .s-world-workshop .s-ww-ring[hidden] { display: none; }
     .s-world-workshop .s-ww-clip svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .s-world-workshop .s-ww-clip path { fill: rgb(1 4 9 / .6); fill-rule: evenodd; }
+    .s-world-workshop .s-ww-clip path { fill: light-dark(rgb(1 4 9 / .6), rgb(1 4 9 / .6)); fill-rule: evenodd; }
     .s-world-workshop .s-ww-ring { position: absolute; left: 0; top: 0; }
-    .s-world-workshop .s-ww-ring::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; border-radius: 2px; background: #3fb950; }
+    .s-world-workshop .s-ww-ring::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; border-radius: 2px; background: light-dark(#3fb950, #3fb950); }
     .s-world-workshop .s-ww-ring span { position: absolute; top: 50%; transform: translateY(-50%); padding: 4px 12px; border-radius: 8px; white-space: nowrap;
-      border: 3px solid #3fb950; outline: 3px solid #0d1117; background: #0d1117; color: #f0f6fc; font: 700 20px/1.2 var(--sans); }
+      border: 3px solid light-dark(#3fb950, #3fb950); outline: 3px solid light-dark(#0d1117, #0d1117); background: light-dark(#0d1117, #0d1117); color: light-dark(#f0f6fc, #f0f6fc); font: 700 20px/1.2 var(--sans); }
   `,
   build: (k) => {
     const { h, s, town, slide, tags, button } = k;
@@ -81,12 +85,13 @@ window.CracktroDeck.slide({
 
     // ----- Beats: one board, three things to read on it. `marks` name the board rows a beat rings. -----
     const BEATS = [
-      { title: "Mona would review #4", zoom: true, marks: [["dev01", "would review #4"]],
-        what: () => ["A prediction, not a claim."] },
-      { title: "Ducky can't take #4", zoom: true, marks: [["dev02", "slot taken by Mona's pick"]],
-        what: () => ["Slot held by Mona's pick; alone, Ducky still ", h("b", {}, "can't review"), "."] },
-      { title: "Nothing moved", zoom: true, marks: [["activity", "1 entry: just Enabled"]],
-        what: () => [h("b", {}, "Before = board open."), ...stillMode ? [] : [" Nothing is saved until you press Save."]] },
+      { title: "Mona would review #4", zoom: true, marks: [["dev01", "prediction, not a claim"]],
+        what: () => ["Her best offer. ", h("b", {}, "Nothing is reserved"), " in town."] },
+      { title: "Ducky: Work slot occupied", zoom: true, marks: [["dev02", "occupied in the preview only"]],
+        what: () => ["Inside the preview, not in town: ", h("b", {}, "nobody has claimed #4"), "."] },
+      { title: "Nothing moved", zoom: true,
+        marks: [["dev01", "would review"], ["dev02", "occupied in preview only"], ["activity", "1 entry: just Enabled"]],
+        what: () => [h("b", {}, "Before = board open."), ...stillMode ? [] : [" Save applies playbook edits."]] },
     ];
     const TOTAL = BEATS.length - 1;
     const LEDE = "One synthetic town on a paused clock. Two residents share the Review open PRs playbook; its board previews their next moves.";
@@ -117,8 +122,10 @@ window.CracktroDeck.slide({
     const recorded = h("div", { class: "s-ww-rec", role: "img" }, img);
     // Highlight-and-mute: a slide-owned scrim with holes over the board rows being read, each underlined and labelled.
     const scrim = s("path", {});
-    const rings = [0, 1].map(() => { const tag = h("span", {}); return { tag, el: h("div", { class: "s-ww-ring", hidden: "" }, tag) }; });
-    const clip = h("div", { class: "s-ww-clip", hidden: "", "aria-hidden": "true" }, s("svg", {}, scrim), rings.map(r => r.el));
+    const rings = [0, 1, 2].map(() => { const tag = h("span", {}); return { tag, el: h("div", { class: "s-ww-ring", hidden: "" }, tag) }; });
+    // Mona's row ends in the raw rule id, coins and score; a cover in the panel's own colour hides that tail (Reading lists it).
+    const cover = h("div", { class: "s-ww-cover", hidden: "" });
+    const clip = h("div", { class: "s-ww-clip", hidden: "", "aria-hidden": "true" }, cover, s("svg", {}, scrim), rings.map(r => r.el));
     const stage = h("div", { class: "s-ww-stage" }, t.el, recorded, clip, ledger);
 
     let target = 0, gen = 0, on = false, stillMode = false, live = false, busy = null;
@@ -172,6 +179,29 @@ window.CracktroDeck.slide({
       ? el.querySelector(".ccity-is-timeline li:last-child")
       : [...el.querySelector("[data-preview]").children].find(c => key === "matching" ? c.textContent.startsWith("town.review/review:") : c.textContent.includes(`(${key})`));
     const frame = () => t.el.querySelector("iframe");
+    // Mona's row is read up to "#4"; `cut` splits it into the part the slide shows and the tail it covers.
+    const CUT = { dev01: "#4" };
+    function rowRanges(doc, node, key) {
+      const whole = doc.createRange(); whole.selectNodeContents(node);
+      const marker = CUT[key], text = node.textContent, i = marker ? text.indexOf(marker) : -1;
+      if (i < 0) return { shown: whole, tail: null };
+      let at = i + marker.length;
+      const walk = doc.createTreeWalker(node, 4);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (at <= n.data.length) {
+          const shown = doc.createRange(), tail = doc.createRange();
+          shown.setStart(node, 0); shown.setEnd(n, at);
+          tail.setStart(n, at); tail.setEnd(node, node.childNodes.length);
+          return { shown, tail };
+        }
+        at -= n.data.length;
+      }
+      return { shown: whole, tail: null };
+    }
+    const panelColour = (w, n) => {
+      for (; n; n = n.parentElement) { const c = w.getComputedStyle(n).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; }
+      return "#0d1117";
+    };
 
     // Camera framing only: zoom the slide's view of the frame onto Preview and the board's activity. Play shows the whole board.
     let zoomed = "";
@@ -203,24 +233,26 @@ window.CracktroDeck.slide({
       const view = BEATS[target].zoom && !playing ? viewFor(el, f, Math.min(H, ledger.offsetTop - oy - 10)) : { z: 1, tx: 0, ty: 0 };
       zoomTo(view.z === 1 && !view.tx && !view.ty ? null : view);
       if (playing) return hide();
-      const range = w.document.createRange();
-      const rect = n => { range.selectNodeContents(n); return range.getBoundingClientRect(); };
-      const preview = [...el.querySelector("[data-preview]").children];
-      // Preview labels sit right of the widest preview line, so they never cover another row; the activity label follows its own row.
-      const right = Math.max(...preview.map(c => rect(c).right));
+      const at = r => ({ x: view.tx + r.left * view.z, y: view.ty + r.top * view.z, w: r.width * view.z, h: r.height * view.z });
+      const mona = rowNode(el, "dev01"), tail = mona && rowRanges(w.document, mona, "dev01").tail?.getBoundingClientRect();
+      cover.hidden = !tail || tail.width <= 0;
+      if (!cover.hidden) {
+        const c = at(tail);
+        Object.assign(cover.style, { left: `${ox + c.x}px`, top: `${oy + c.y - 2}px`, width: `${c.w + 4}px`, height: `${c.h + 4}px`, background: panelColour(w, mona) });
+      }
       const holes = [];
       rings.forEach((ring, i) => {
         const [key, label] = BEATS[target].marks[i] ?? [];
         const node = key && rowNode(el, key);
-        const r = node && rect(node);
+        const r = node && rowRanges(w.document, node, key).shown.getBoundingClientRect();
         const pad = 3, x = r && view.tx + (r.left - pad) * view.z, y = r && view.ty + (r.top - pad) * view.z;
         const width = r && (r.width + 2 * pad) * view.z, height = r && (r.height + 2 * pad) * view.z;
         ring.el.hidden = !r || r.width <= 0 || y < 0 || y + height > H || x < 0;
         if (ring.el.hidden) return;
         Object.assign(ring.el.style, { left: `${ox + x}px`, top: `${oy + y}px`, width: `${width}px`, height: `${height}px` });
-        const tagX = key === "activity" ? width + 16 : Math.max(width + 16, (right - r.left + pad) * view.z + 16);
-        ring.tag.style.left = `${Math.min(tagX, W - x - ring.tag.offsetWidth - 12)}px`;
+        // Each label follows its own row, so it never covers another one.
         ring.tag.textContent = label;
+        ring.tag.style.left = `${Math.min(width + 16, W - x - ring.tag.offsetWidth - 12)}px`;
         holes.push(`M${ox + x} ${oy + y}h${width}v${height}h${-width}z`);
       });
       const cw = clip.clientWidth, ch = clip.clientHeight;
@@ -295,7 +327,7 @@ window.CracktroDeck.slide({
         restart();
       },
       leave: () => { on = false; gen++; busy = null; setLive(false); },
-      notes: "What: Synthetic town demo/workshop on a paused clock. Mona (dev01) and Ducky (dev02) share the starter playbook Review open PRs; a third resident runs a custom team.docs book. Open its crafting table: the rule matches both open pull requests and Preview gives each assigned resident a row.\nWhy: Preview runs the residents' own arbitration without reserving anything. Mona would review #4 for 2 coins, her best offer. Ducky's row reads Work slot occupied: #4 has one review slot and Mona's predicted pick holds it. Previewed alone, Ducky's row reads Contributor cannot review.\nWhen: Peak: the board's activity still shows one entry, Enabled at 09:00, and the clock and #4 are unchanged. Nothing was claimed, paid or saved; Play shows the whole board to edit and save for real. All work and coins are simulated. Next: every signal in town has a shape.",
+      notes: "What: Synthetic town demo/workshop on a paused clock. Mona (dev01) and Ducky (dev02) share the starter playbook Review open PRs; a third resident runs a custom team.docs book. Open its crafting table: the rule matches both open pull requests and Preview gives each assigned resident a row.\nWhy: Preview runs the residents' own arbitration without reserving anything. Mona would review #4 for 2 coins, her best offer; the slide covers the raw rule id, coins and score after #4. Ducky's row reads Work slot occupied, inside the preview only: nothing in town is reserved.\nWhen: Peak: the board's activity still shows one entry, Enabled at 09:00, and the clock and #4 are unchanged. Opening Preview claimed no work, moved no coins and saved no edits; Save applies playbook edits. Play shows the whole board. All work and coins are simulated. Next: every signal in town has a shape.",
       extra: {
         stepNav: true,
         steps: () => [target, TOTAL],
