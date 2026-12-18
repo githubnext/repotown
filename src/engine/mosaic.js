@@ -6,68 +6,192 @@ function fields(value, allowed, path) {
   for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(`${path}: unknown field ${key}`);
 }
 
-function pane(value, path) {
-  fields(value, ["id", "rect", "camera"], path);
-  const { id, rect = [0, 0, 1, 1], camera } = value;
+function pane(value, path, index) {
+  fields(value, ["id", "rect", "camera", "target"], path);
+  const { target, id = target === undefined ? undefined : `subject-${index + 1}`, rect = [0, 0, 1, 1], camera = {} } = value;
   if (typeof id !== "string" || !id.trim()) fail(`${path}: expected a nonempty id`);
   if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite) ||
       rect[0] < 0 || rect[1] < 0 || rect[2] <= 0 || rect[3] <= 0 ||
       rect[0] + rect[2] > 1 || rect[1] + rect[3] > 1) fail(`${path}: invalid normalized rect`);
-  fields(camera, ["x", "z", "w", "yaw", "pitch"], `${path}.camera`);
-  const { x, z, w, yaw = 45, pitch = 30 } = camera;
+  if (target !== undefined && (typeof target !== "string" || !target.trim())) fail(`${path}: expected a tile or NPC reference`);
+  fields(camera, target === undefined ? ["x", "z", "w", "yaw", "pitch"] : ["w", "yaw", "pitch"], `${path}.camera`);
+  const { x = target ? 0 : undefined, z = target ? 0 : undefined, w = target ? 9 : undefined, yaw = 45, pitch = 30 } = camera;
   if (![x, z, w, yaw, pitch].every(Number.isFinite) || Math.max(Math.abs(x), Math.abs(z)) > 10000 ||
       w < 1 || w > 10000 || Math.abs(yaw) > 360 || pitch < 5 || pitch > 90) fail(`${path}: invalid camera`);
-  return { id, rect: [...rect], camera: { x, z, w, yaw, pitch } };
+  return { id, rect: [...rect], camera: { x, z, w, yaw, pitch }, ...(target && { target }) };
 }
+
+const turn = (a, b) => (((b - a + 180) % 360 + 360) % 360) - 180;
 
 function move(from, to) {
   const a = from.camera, b = to.camera, route = flight(a, b);
-  const turn = ((b.yaw - a.yaw + 900) % 360) - 180;
+  const yaw = turn(a.yaw, b.yaw);
   return t => ({
-    id: to.id,
+    ...to,
     rect: from.rect.map((v, i) => v + (to.rect[i] - v) * t),
-    camera: { ...route.at(t), yaw: a.yaw + turn * t, pitch: a.pitch + (b.pitch - a.pitch) * t },
+    camera: { ...route.at(t), yaw: a.yaw + yaw * t, pitch: a.pitch + (b.pitch - a.pitch) * t },
   });
 }
 
-// Compile once. Sampling is independent of frame rate and previous samples, including backwards seeks.
+// Project both ground targets through a shared camera. Nearby targets share the
+// shot; as they separate the seam turns perpendicular to their screen direction.
+function splitViews(views, angle, amount = 1) {
+  if (angle === undefined) return views;
+  if (angle === "auto") {
+    const [a, b] = views.map(p => p.camera);
+    const middle = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, w: (a.w + b.w) / 2,
+      yaw: a.yaw + turn(a.yaw, b.yaw) / 2, pitch: (a.pitch + b.pitch) / 2 };
+    const yaw = middle.yaw * Math.PI / 180, dx = b.x - a.x, dz = b.z - a.z;
+    const x = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    const y = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * Math.sin(middle.pitch * Math.PI / 180);
+    angle = Math.atan2(y, x) * 180 / Math.PI;
+    amount = minimumJerk((Math.hypot(x, y) / middle.w - 0.25) / 0.25);
+    if (!amount) return [{ ...views[0], camera: middle }];
+    if (amount < 1) views = views.map(p => {
+      const camera = { ...middle };
+      for (const key of ["x", "z", "w", "pitch"]) camera[key] += (p.camera[key] - middle[key]) * amount;
+      camera.yaw += turn(middle.yaw, p.camera.yaw) * amount;
+      return { ...p, camera };
+    });
+  }
+  return views.map((p, i) => ({ ...p, split: { angle, amount, side: i ? 1 : -1 } }));
+}
+
+function tiled(views) {
+  let area = 0;
+  for (const [i, { rect: [x, y, w, h] }] of views.entries()) {
+    area += w * h;
+    for (const { rect: [u, v, a, b] } of views.slice(0, i))
+      if (Math.min(x + w, u + a) - Math.max(x, u) > 1e-9 && Math.min(y + h, v + b) - Math.max(y, v) > 1e-9) return false;
+  }
+  return Math.abs(1 - area) < 1e-9;
+}
+
+// Start each tile on its exact crop of the shared shot, not a scaled copy of
+// the whole town. Recompute for the current canvas aspect when resizing.
+function crop(camera, rect, aspect) {
+  const [x, y, w, h] = rect, yaw = camera.yaw * Math.PI / 180;
+  const dx = (x + w / 2 - 0.5) * camera.w;
+  const dy = (y + h / 2 - 0.5) * camera.w * aspect / Math.sin(camera.pitch * Math.PI / 180);
+  return { rect, camera: { ...camera, w: w * camera.w,
+    x: camera.x + dx * Math.cos(yaw) + dy * Math.sin(yaw),
+    z: camera.z - dx * Math.sin(yaw) + dy * Math.cos(yaw) } };
+}
+
+function canFly(previous, next) {
+  const from = previous.views, to = next.views;
+  if (from.length === 1 && to.length === 1 && (previous.live || next.live)) return true;
+  if ((from.length === 1) !== (to.length === 1))
+    return (previous.split !== undefined || tiled(from)) && (next.split !== undefined || tiled(to));
+  return typeof previous.split === typeof next.split && from.length === to.length && to.every((p, j) => p.id === from[j].id);
+}
+
+function fly(previous, next) {
+  const { views: from, split: start } = previous, { views, split } = next;
+  if (previous.frame.length !== next.frame.length && (previous.frame.length === 1 || next.frame.length === 1)) {
+    const opening = previous.frame.length === 1;
+    const shared = opening ? previous.frame : next.frame, panes = opening ? next.frame : previous.frame;
+    const seam = panes[0].split;
+    // Use the same path in reverse when joining. Don't reapply the automatic
+    // distance threshold mid-flight: it would compress the opening to a few frames.
+    if (seam) {
+      const moves = panes.map(p => move(shared[0], p));
+      return t => {
+        const progress = opening ? t : 1 - t;
+        return splitViews(moves.map(sample => sample(progress)), seam.angle, progress * seam.amount);
+      };
+    }
+    return (t, aspect) => {
+      const progress = opening ? t : 1 - t;
+      return panes.map(p => ({ ...move(crop(shared[0].camera, p.rect, aspect), p)(progress), gutterScale: progress }));
+    };
+  }
+  if (previous.frame.length === 1 && next.frame.length === 1 && (start !== undefined || split !== undefined)) {
+    const shared = move(previous.frame[0], next.frame[0]);
+    return t => [shared(t)];
+  }
+  const moves = views.map((p, j) => move(from[j], p));
+  return t => {
+    const panes = moves.map(sample => sample(t));
+    if (split === undefined) return panes;
+    return splitViews(panes, start === "auto" ? start : start + turn(start, split) * t);
+  };
+}
+
+function resolveScene(scene, locate) {
+  if (!scene.live) return scene;
+  const views = scene.views.map(p => {
+    if (!p.target) return p;
+    const at = locate?.(p.target);
+    if (!at) fail(`mosaic: no position for ${p.target}`);
+    const yaw = p.camera.yaw * Math.PI / 180, lift = (at.y ?? 0) / Math.tan(p.camera.pitch * Math.PI / 180);
+    return { ...p, camera: { ...p.camera, x: at.x - lift * Math.sin(yaw), z: at.z - lift * Math.cos(yaw) } };
+  });
+  return { ...scene, views, frame: splitViews(views, scene.split) };
+}
+
+// Static flights compile once. Live flights resolve only their two endpoints at the current world instant.
 export function compileMosaic(spec) {
   fields(spec, ["scenes", "gutter"], "mosaic");
   const { gutter = 6 } = spec;
   if (!Number.isFinite(gutter) || gutter < 0 || gutter > 64) fail("mosaic.gutter: expected 0-64 CSS pixels");
   if (!Array.isArray(spec.scenes) || !spec.scenes.length || spec.scenes.length > 256) fail("mosaic: expected 1-256 scenes");
-  const scenes = [];
-  for (const [i, scene] of spec.scenes.entries()) {
+  const scenes = [], targets = new Set();
+  for (const [i, input] of spec.scenes.entries()) {
     const path = `mosaic.scenes[${i}]`, previous = scenes.at(-1);
-    fields(scene, ["at", "panes", "transition"], path);
-    const { at, panes, transition } = scene;
+    fields(input, ["at", "panes", "transition", "split", "target", "targets"], path);
+    const { at, transition } = input;
+    let { panes, split } = input;
+    if (input.target !== undefined || input.targets !== undefined) {
+      if (panes !== undefined || input.target !== undefined && input.targets !== undefined)
+        fail(`${path}: choose only one of target, targets or panes`);
+      const refs = input.target !== undefined ? [input.target] : input.targets;
+      if (!Array.isArray(refs) || !refs.length || refs.length > 2 || new Set(refs).size !== refs.length)
+        fail(`${path}: expected one or two distinct targets`);
+      panes = Array.from(refs, target => ({ target }));
+    }
     if (!Number.isFinite(at) || (i ? at <= previous.at || at < previous.end : at !== 0))
       fail(`${path}: start at zero, then increase without overlapping transitions`);
     if (!Array.isArray(panes) || !panes.length || panes.length > 8) fail(`${path}: expected 1-8 panes`);
-    const views = Array.from(panes, (p, j) => pane(p, `${path}.panes[${j}]`));
+    const views = Array.from(panes, (p, j) => pane(p, `${path}.panes[${j}]`, j));
+    const refs = views.filter(p => p.target).map(p => p.target);
+    for (const ref of refs) targets.add(ref);
+    if (split === undefined && refs.length === 2 && panes.length === 2 && panes.every(p => p.rect === undefined)) split = "auto";
     if (new Set(views.map(p => p.id)).size !== views.length) fail(`${path}: duplicate pane id`);
-    let duration = 0, moves = null;
+    if (split !== undefined && (views.length !== 2 || panes.some(p => p.rect !== undefined) ||
+      split !== "auto" && (!Number.isFinite(split) || Math.abs(split) > 360)))
+      fail(`${path}: split needs two panes without rect and an angle in degrees (-360 to 360) or "auto"`);
+    const live = refs.length > 0;
+    const scene = { at, end: at, views, split, live, frame: live ? null : splitViews(views, split), flightAt: null, wipe: false };
     if (transition !== undefined) {
-      fields(transition, ["type", "duration"], `${path}.transition`);
-      duration = transition.duration;
-      if (!i || !["fly", "wipe"].includes(transition.type) || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(at + duration))
-        fail(`${path}: expected a fly or wipe with positive duration after the first scene`);
-      if (transition.type === "fly") {
-        if (views.length !== previous.views.length || views.some((p, j) => p.id !== previous.views[j].id))
-          fail(`${path}: fly requires the same pane ids in order; use wipe to change the cast`);
-        moves = views.map((p, j) => move(previous.views[j], p));
+      fields(transition, transition?.type === "cut" ? ["type"] : ["type", "duration"], `${path}.transition`);
+      if (!i) fail(`${path}: the first scene cannot have a transition`);
+      if (transition.type !== "cut") {
+        const { type, duration } = transition;
+        if (!["fly", "wipe"].includes(type) || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(at + duration))
+          fail(`${path}: expected a cut, or a fly or wipe with positive duration`);
+        scene.end = at + duration;
+        scene.wipe = type === "wipe";
+        if (!scene.wipe && !canFly(previous, scene)) fail(`${path}: fly requires compatible panes or a full-frame split; use wipe or cut`);
       }
+    } else if (i && (live || previous.live || views.length > 1 || previous.views.length > 1) && canFly(previous, scene)) {
+      scene.end = Math.min(at + 2, spec.scenes[i + 1]?.at ?? Infinity);
     }
-    scenes.push({ at, end: at + duration, views, moves });
+    if (scene.end > at && !scene.wipe && !live && !previous.live) scene.flightAt = fly(previous, scene);
+    scenes.push(scene);
   }
-  function sample(time, still = false) {
+  function sample(time, still = false, aspect = 1, locate = undefined) {
     const i = scenes.findLastIndex(scene => scene.at <= time);
-    const { at, end, views, moves } = scenes[i];
-    if (still || time >= end) return views;
+    const current = resolveScene(scenes[i], locate);
+    const { at, end, frame, flightAt } = current;
+    if (still || time >= end) return frame;
     const t = minimumJerk((time - at) / (end - at));
-    if (moves) return moves.map(sample => sample(t));
+    const previous = resolveScene(scenes[i - 1], locate);
+    if (t === 0) return previous.frame;
+    if (flightAt) return flightAt(t, aspect);
+    if (!current.wipe) return fly(previous, current)(t, aspect);
     // Reveal a new composition without squeezing either image into the moving mask.
-    return [...scenes[i - 1].views.map(p => ({ ...p, left: t })), ...views.map(p => ({ ...p, right: t }))];
+    return [...previous.frame.map(p => ({ ...p, left: t })), ...frame.map(p => ({ ...p, right: t }))];
   }
-  return Object.assign(sample, { gutter });
+  return Object.assign(sample, { gutter, targets });
 }

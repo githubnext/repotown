@@ -25,13 +25,123 @@ test("mosaic flights preserve screen direction, ease the split and seek without 
   assert.deepEqual(sample(3), [a, b]);
 });
 
+test("mosaic subjects glide between live endpoints and split or reunite without another cue", () => {
+  const positions = { tile: { x: -6, z: 0 }, npc: { x: 0, z: 0 } };
+  const timeline = compileMosaic({ scenes: [
+    { at: 0, target: "tile" }, { at: 2, target: "npc" }, { at: 5, targets: ["tile", "npc"] },
+  ] });
+  const sample = time => timeline(time, false, 1, ref => positions[ref]);
+  assert.ok(Math.abs(sample(3)[0].camera.x + 3) < 1e-6);
+  positions.npc.x = 6;
+  assert.ok(Math.abs(sample(3)[0].camera.x) < 1e-6);
+  assert.equal(sample(6)[0].split.amount, 0.5);
+  assert.deepEqual(sample(7).map(p => p.target), ["tile", "npc"]);
+  positions.npc.x = -5;
+  assert.equal(sample(7).length, 1);
+  assert.equal(sample(7)[0].camera.x, -5.5);
+  positions.npc.x = 6;
+  assert.equal(sample(7)[0].split.amount, 1);
+});
+
+test("mosaic rejects missing or ambiguous subjects and conflicting coordinates", () => {
+  const compile = scene => compileMosaic({ scenes: [{ at: 0, ...scene }] });
+  for (const scene of [{ target: "" }, { targets: [] }, { targets: ["a", "a"] }, { targets: ["a", "b", "c"] },
+    { target: "a", panes: [] }, { target: "a", targets: ["b"] }, { panes: [{ target: "a", camera: { x: 2 } }] }])
+    assert.throws(() => compile(scene), /mosaic/);
+  assert.throws(() => compile({ target: "missing" })(0), /no position for missing/);
+});
+
+test("automatic splits share a nearby shot, ease apart and turn with screen direction", () => {
+  const scene = (at, x, z) => ({ at, ...(at && { transition: { type: "cut" } }), split: "auto", panes: [
+    { id: "a", camera: { x: 0, z: 0, w: 8, yaw: 0, pitch: 30 } },
+    { id: "b", camera: { x, z, w: 8, yaw: 0, pitch: 30 } },
+  ] });
+  const sample = compileMosaic({ scenes: [scene(0, 2, 0), scene(1, 3, 0), scene(2, 4, 8), scene(3, 0, -10)] });
+  assert.equal(sample(0).length, 1);
+  assert.equal(sample(0)[0].camera.x, 1);
+  assert.equal(sample(1)[0].split.amount, 0.5);
+  assert.equal(sample(1)[1].camera.x, 2.25);
+  assert.equal(sample(2)[0].split.amount, 1);
+  assert.ok(Math.abs(sample(2)[0].split.angle - 45) < 1e-8);
+  assert.equal(sample(3)[0].split.angle, -90);
+});
+
+test("default splits start on matching crops, rejoin smoothly and respect the next cue", () => {
+  const camera = { x: 0, z: 0, w: 20, yaw: 0, pitch: 30 };
+  const wide = [{ id: "town", camera }];
+  const panes = [
+    { id: "top", rect: [0, 0, 1, 0.5], camera: { ...camera, z: -2 } },
+    { id: "bottom", rect: [0, 0.5, 1, 0.5], camera: { ...camera, z: 2 } },
+  ];
+  const sample = compileMosaic({ scenes: [
+    { at: 0, panes: wide }, { at: 1, panes }, { at: 2, panes: wide }, { at: 5, panes, transition: { type: "cut" } },
+  ] });
+  for (const aspect of [0.5, 1.5]) {
+    const [a, b] = sample(1.0001, false, aspect);
+    assert.ok(Math.abs(a.camera.z + 10 * aspect) < 1e-7);
+    assert.ok(Math.abs(b.camera.z - 10 * aspect) < 1e-7);
+    assert.deepEqual(sample(1.5, false, aspect), sample(3, false, aspect));
+    assert.equal(sample(1.5, false, aspect)[0].gutterScale, 0.5);
+  }
+  assert.deepEqual(sample(1, true), sample(5));
+  assert.deepEqual(sample(4), sample(0));
+});
+
+test("opening and rejoining use the whole flight and retrace the same camera and gutter path", () => {
+  const shared = [{ id: "town", camera: { x: 0, z: 0, w: 18 } }];
+  const panes = [{ id: "a", camera: { x: -4, z: 0, w: 10 } }, { id: "b", camera: { x: 4, z: 0, w: 10 } }];
+  for (const split of ["auto", 30]) {
+    const transition = { type: "fly", duration: 3 };
+    const sample = compileMosaic({ scenes: [
+      { at: 0, panes: shared }, { at: 1, panes, split, transition }, { at: 5, panes: shared, transition },
+    ] });
+    assert.deepEqual(sample(1), sample(8));
+    const automatic = compileMosaic({ scenes: [{ at: 0, panes: shared }, { at: 1, panes, split }, { at: 4, panes: shared }] });
+    assert.deepEqual(automatic(2), sample(2.5));
+    assert.deepEqual(automatic(5), sample(2.5));
+    assert.equal(sample(2.5)[0].split.amount, 0.5);
+    let last = 0;
+    for (let i = 1; i < 72; i++) {
+      const open = sample(1 + i / 24), close = sample(8 - i / 24);
+      const amount = open[0].split.amount;
+      assert.ok(amount > last && amount - last < 0.027);
+      for (const [j, p] of open.entries()) {
+        assert.ok(Math.abs(p.split.amount - close[j].split.amount) < 1e-10);
+        for (const key of ["x", "z", "w", "yaw", "pitch"])
+          assert.ok(Math.abs(p.camera[key] - close[j].camera[key]) < 1e-10);
+      }
+      last = amount;
+    }
+  }
+});
+
+test("a slanted split opens, rotates by the short arc and rejoins without losing pane identity", () => {
+  const panes = [{ id: "a", camera: { x: -4, z: 0, w: 12 } }, { id: "b", camera: { x: 4, z: 0, w: 12 } }];
+  const wide = [{ id: "both", camera: { x: 0, z: 0, w: 18 } }];
+  const transition = { type: "fly", duration: 2 };
+  const sample = compileMosaic({ scenes: [
+    { at: 0, panes: wide }, { at: 1, panes, split: 340, transition },
+    { at: 3, panes, split: 20, transition }, { at: 5, panes: wide, transition },
+  ] });
+  assert.deepEqual(sample(1), sample(7));
+  assert.equal(sample(2)[0].split.amount, 0.5);
+  assert.equal(sample(4)[0].split.angle, 360);
+  assert.deepEqual(sample(6).map(p => p.id), ["a", "b"]);
+  assert.equal(sample(6)[1].split.amount, 0.5);
+  assert.deepEqual(sample(6, true), sample(7));
+});
+
 test("mosaic rejects ambiguous timelines, unsafe cameras and invalid layouts before rendering", () => {
   const p = { id: "a", camera: { x: 0, z: 0, w: 10 } };
   const first = { at: 0, panes: [p] };
+  const pair = [p, { ...p, id: "b" }];
   for (const gutter of [-1, 65, "6", null]) assert.throws(() => compileMosaic({ scenes: [first], gutter }), /mosaic.gutter/);
   const next = { at: 1, panes: [p], transition: { type: "fly", duration: 2 } };
   for (const scenes of [
     [], [next], [first, next, { ...first, at: 2 }], [first, { ...next, panes: [{ ...p, id: "b" }] }],
+    [{ ...first, split: 30 }], [{ ...first, panes: pair, split: "45" }],
+    [{ ...first, split: "auto", panes: [p, { ...pair[1], rect: [0, 0, 1, 1] }] }],
+    [{ ...first, split: 0, panes: pair }, { ...next, split: "auto", panes: pair }],
     [{ ...first, panes: [p, p] }], [{ ...first, panes: Array(9).fill(p) }],
     [{ ...first, panes: [{ ...p, rect: [0.5, 0, 1, 1] }] }],
     ...[NaN, 0, Infinity].map(w => [{ ...first, panes: [{ ...p, camera: { ...p.camera, w } }] }]),

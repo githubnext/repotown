@@ -23,7 +23,7 @@ import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
-import { GUIDES, createRig, measure } from "./cinematography.js";
+import { GUIDES, createRig, measure, smoothDamp } from "./cinematography.js";
 import { compileMosaic } from "./mosaic.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
@@ -152,6 +152,13 @@ function view(container, input, options = {}, surface = {}) {
     if (features[key] === false || key === "sessions" && features.agents === false || key === "players" && features.people === false) options[key] = false;
   }
   let source = world.model, model = source, plan = world.plan, islands = null;
+  const mosaicTargets = new Map();
+  for (const ref of mosaic?.targets ?? []) {
+    const e = resolveRef(model, ref), person = e?.kind === "person";
+    const at = person ? features.people !== false && world.npc(e.id) : e && plan.lots.get(e.id);
+    if (!at) fail(`mosaic: no positioned tile or NPC for ${ref}`);
+    mosaicTargets.set(ref, { id: e.id, person, x: at.x, z: at.z, vx: 0, vz: 0, time: null });
+  }
   const sound = options.sound === false ? null : createSound(defineSound(options.sound ?? true), {
     audio: options.audio, timer: win,
     // Cues about a building pan towards where it stands on screen.
@@ -924,6 +931,28 @@ function view(container, input, options = {}, surface = {}) {
   const director = zen && !mosaic ? createDirector(world) : null, rig = createRig(), footage = [];
   let mosaicStart = 0, heldTime = null;
   const mosaicTime = now => heldTime ?? Math.max(0, now - mosaicStart);
+  function mosaicFrame(now, still, preview = false) {
+    return mosaic(mosaicTime(now), still, canvas.height / canvas.width, ref => {
+      const anchor = mosaicTargets.get(ref);
+      const tracked = preview ? { ...anchor } : anchor;
+      if (tracked.time === now) return tracked;
+      const at = tracked.person ? world.npc(tracked.id) : lotOf(tracked.id);
+      // Hold the last framing while an actor is offstage, rather than jumping to the origin.
+      if (!at) return tracked;
+      const dt = tracked.time == null ? 0 : now - tracked.time;
+      tracked.time = now;
+      const pos = tracked.person ? walkerPosition(at, still ? 1 : world.alpha) : at;
+      if (still || dt <= 0) {
+        tracked.x = pos.x; tracked.z = pos.z; tracked.vx = tracked.vz = 0;
+      } else {
+        [tracked.x, tracked.vx] = smoothDamp(tracked.x, pos.x, tracked.vx, 0.25, dt);
+        [tracked.z, tracked.vz] = smoothDamp(tracked.z, pos.z, tracked.vz, 0.25, dt);
+      }
+      const e = model.byId.get(tracked.id);
+      tracked.y = tracked.person ? 0.3 : e ? heightOf(e, at) / 2 : 0;
+      return tracked;
+    });
+  }
   let take = null, filmedAt = 0, baseYaw = null, overview = null, solo = false;
   function filmStory(now) {
     const dt = filmedAt ? Math.min(0.1, now - filmedAt) : 0;
@@ -1340,6 +1369,10 @@ function view(container, input, options = {}, surface = {}) {
     return glow;
   }
   const mapSpeakers = [];
+  function walkerPosition(n, t) {
+    const side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18;
+    return { x: n.px + (n.x - n.px) * t + (n.dz ? side : 0), z: n.pz + (n.z - n.pz) * t + (n.dx ? side : 0) };
+  }
   function drawResidents(fx, world, model, local) {
     if (world.plan.features?.people === false) return;
     const interactive = local && !islands?.overview;
@@ -1356,14 +1389,14 @@ function view(container, input, options = {}, surface = {}) {
       if (interactive) markDynamic(n.id);
       // Walkers keep to their side of the road; a seated NPC (a coding agent on its issue's plot) sits in the middle
       // of the tile, lower, on a cushion in the agent colour.
-      const seed = hash(n.id), side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18, ox = n.dz ? side : 0, oz = n.dx ? side : 0;
+      const seed = hash(n.id), position = walkerPosition(n, t);
       const group = doors.get(n.lot), index = group?.indexOf(n) ?? -1;
       const offset = index >= 0 && group.length > 1 ?
         (index - (group.length - 1) / 2) * Math.min(1.5 / (group.length - 1), Math.max(0.54, 2 * radius / camera.k)) : 0;
       // Keep the exact click position, even when a shared world's walkers keep moving.
       const spot = interactive && n === greeting?.npc ? greeting.spot : null;
-      let x = spot?.x ?? (n.px + (n.x - n.px) * t + ox + offset * b.right[0]);
-      let z = spot?.z ?? (n.pz + (n.z - n.pz) * t + oz + offset * b.right[2]);
+      let x = spot?.x ?? (position.x + offset * b.right[0]);
+      let z = spot?.z ?? (position.z + offset * b.right[2]);
       const hop = still || n === greeting?.npc || !n.walking ? 0 : Math.abs(Math.sin(time * 7 + seed * 9)) * 0.03;
       let y = (n.seated ? 0.24 : 0.3) + hop, size = Math.max(0.26, radius / camera.k);
       if (interactive && arrival?.id === n.id) {
@@ -1536,9 +1569,8 @@ function view(container, input, options = {}, surface = {}) {
   function drawMosaic(now, still, night) {
     const saved = { ...camera }, fullWidth = width, fullHeight = height;
     const ctx = labels.getContext("2d"), gpu = gl && !gl.isContextLost() ? gl : null;
-    const gap = Math.round(mosaic.gutter * ratio);
     // Split odd device pixels consistently and leave at least one pixel for tiny panes.
-    function inset(start, end, size) {
+    function inset(start, end, size, gap) {
       const half = Math.min(gap, end - start - 1) / 2;
       return [start === 0 ? start : start + Math.ceil(half), end === size ? end : end - Math.floor(half)];
     }
@@ -1552,32 +1584,56 @@ function view(container, input, options = {}, surface = {}) {
       gpu.enable(gpu.SCISSOR_TEST);
     }
     try {
-      for (const { rect, camera: shot, left = 0, right = 1 } of mosaic(mosaicTime(now), still)) {
+      for (const { rect, camera: shot, split, gutterScale = 1, left = 0, right = 1 } of mosaicFrame(now, still)) {
+        const gap = Math.round(mosaic.gutter * ratio * gutterScale);
         // Round shared edges, not widths, so adjacent panes meet even at fractional display scales.
         const [x, y, w, h] = rect;
         const x0 = Math.round(x * canvas.width), y0 = Math.round(y * canvas.height);
         const x1 = Math.round((x + w) * canvas.width), y1 = Math.round((y + h) * canvas.height);
         const maskLeft = Math.max(x0, Math.round(left * canvas.width)), maskRight = Math.min(x1, Math.round(right * canvas.width));
         if (maskRight <= maskLeft || y1 <= y0) continue;
-        const [px, end] = inset(x0, x1, canvas.width), [py, bottom] = inset(y0, y1, canvas.height);
+        const [px, end] = inset(x0, x1, canvas.width, gap), [py, bottom] = inset(y0, y1, canvas.height, gap);
         const lo = Math.max(px, maskLeft), hi = Math.min(end, maskRight);
         // Paint beneath the labels so an inset also separates from an overlapping shot.
-        if (ctx && gap) {
+        if (ctx && gap && !split) {
           ctx.fillStyle = hex(theme.line);
           ctx.fillRect(maskLeft, y0, maskRight - maskLeft, y1 - y0);
         }
         if (hi <= lo) continue;
         width = (end - px) / ratio; height = (bottom - py) / ratio;
         Object.assign(camera, { x: shot.x, z: shot.z, k: width / shot.w, yaw: shot.yaw * Math.PI / 180, pitch: shot.pitch * Math.PI / 180 });
+        const angle = (split?.angle ?? 0) * Math.PI / 180, nx = Math.cos(angle), ny = Math.sin(angle);
+        if (split) {
+          const offset = split.side * split.amount / (4 * Math.hypot(nx / width, ny / height));
+          Object.assign(camera, ground(basis(), width / 2 - nx * offset, height / 2 - ny * offset));
+        }
         gpu?.viewport(px, canvas.height - bottom, end - px, bottom - py);
         gpu?.scissor(lo, canvas.height - bottom, hi - lo, bottom - py);
         ctx?.save();
         try {
           ctx?.beginPath(); ctx?.rect(lo, py, hi - lo, bottom - py); ctx?.clip();
-          drawPane(now, still, night, px, py);
+          if (ctx && split) {
+            const span = canvas.width + canvas.height;
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(angle);
+            ctx.beginPath(); ctx.rect(0, -span, split.side * span, 2 * span); ctx.clip();
+            try { drawPane(now, still, night, px, py, split.side === -1); }
+            finally { ctx.restore(); }
+            if (split.side === 1 && gap && split.amount > 0) {
+              ctx.translate(canvas.width / 2, canvas.height / 2);
+              ctx.rotate(angle);
+              ctx.fillStyle = hex(theme.line);
+              ctx.fillRect(-gap * split.amount / 2, -span, gap * split.amount, 2 * span);
+            }
+          } else {
+            ctx?.clearRect(lo, py, hi - lo, bottom - py);
+            drawPane(now, still, night, px, py);
+          }
           total += triangles;
           for (const bar of bars) {
             const bx = px + bar.x * ratio, by = py + bar.y * ratio;
+            if (split && split.side * ((bx - canvas.width / 2) * nx + (by - canvas.height / 2) * ny) < gap * split.amount / 2) continue;
             if (bx >= lo && bx < hi && by >= py && by < bottom) allBars.push({ ...bar, x: bx / ratio, y: by / ratio });
           }
         } finally { ctx?.restore(); }
@@ -1588,7 +1644,7 @@ function view(container, input, options = {}, surface = {}) {
       bars = allBars; triangles = total;
     }
   }
-  function drawPane(now, still, night, px = 0, py = 0) {
+  function drawPane(now, still, night, px = 0, py = 0, preserve = false) {
     // Billboards and resident spacing depend on this pane's camera.
     const glow = buildDynamic(simTime, still);
     if (director && !islands?.overview && width > 1 && height > 1) filmStory(now);
@@ -1625,6 +1681,12 @@ function view(container, input, options = {}, surface = {}) {
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynAlpha.view(), gl.DYNAMIC_DRAW); prog.bind(); drawBuffer(dynAlpha);
       gl.depthMask(true);
       triangles = (staticSolid.count + staticAlpha.count + dynSolid.count + dynAlpha.count + spriteCount) / 3;
+      // Keep the first half beneath its labels before the second camera reuses the WebGL buffer.
+      if (preserve) {
+        const ctx = labels.getContext("2d");
+        ctx.resetTransform();
+        ctx.drawImage(canvas, 0, 0);
+      }
     }
     drawLabels(b, still, px, py);
     islands?.draw((x, z) => project(b, x, 0, z), width, height, camera.k);
@@ -1686,7 +1748,8 @@ function view(container, input, options = {}, surface = {}) {
     };
     ctx.filter = "none";
     filter(null);
-    ctx.setTransform(ratio, 0, 0, ratio, px, py); ctx.clearRect(0, 0, width, height);
+    ctx.setTransform(ratio, 0, 0, ratio, px, py);
+    if (!mosaic) ctx.clearRect(0, 0, width, height);
     if (islands) {
       const tile = islandPointer && islandAt(islandPointer);
       canvas.classList.toggle("ccity-island-hit", !!tile);
@@ -3992,7 +4055,7 @@ function view(container, input, options = {}, surface = {}) {
     // Manual clocks draw on demand, so an operator's sky needs its own repaint.
     setWeather(weather) { world.setWeather(weather); schedule(); return true; },
     mosaic: mosaic && {
-      state: () => structuredClone(mosaic(mosaicTime(clock()), reducedMotion())),
+      state: () => structuredClone(mosaicFrame(clock(), reducedMotion(), true)),
       seek(seconds) {
         if (!Number.isFinite(seconds) || seconds < 0) fail("mosaic.seek: expected nonnegative seconds");
         heldTime = seconds; schedule();

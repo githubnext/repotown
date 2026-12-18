@@ -5,6 +5,34 @@ import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest, pageEvaluator } from "./city-browser.mjs";
 import { MOTION_TRAIL, MOTION_TRAIL_SPEED, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 
+cityTest("mosaic resolves issue tiles and follows moving NPCs while the edit is held", async ({ navigate, evaluate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const mosaic = { scenes: [{ at: 0, target: "#1" }, { at: 2, target: "m" }, { at: 5, targets: ["m", "d"] }] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ view: { mosaic } }))}`);
+  const result = await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer, edit = v.mosaic;
+    const tile = edit.state()[0];
+    edit.seek(4);
+    const start = edit.state()[0];
+    RepoTown.advanceTime(v.debugId, { wall: 4 });
+    const moved = edit.state()[0], frame = v.world.frame;
+    v.snapshot();
+    const repeated = edit.state()[0], after = v.world.frame;
+    edit.seek(7);
+    RepoTown.advanceTime(v.debugId, { wall: 3 });
+    const pair = edit.state();
+    RepoTown.advanceTime(v.debugId, { wall: 2 });
+    return { tile, start, moved, repeated, frame, after, pair, joined: edit.state() };
+  });
+  assert.equal(result.tile.target, "#1");
+  assert.equal(result.moved.target, "m");
+  assert.ok(result.start.camera.x - result.moved.camera.x > 2);
+  assert.deepEqual(result.repeated, result.moved);
+  assert.equal(result.after, result.frame);
+  assert.deepEqual(result.pair.map(p => p.target), ["m", "d"]);
+  assert.equal(result.joined.length, 1);
+});
+
 cityTest("mosaic wipes reveal the new camera without rescaling either half or advancing the town", async ({ navigate, evaluate, send }) => {
   const mosaic = { scenes: [
     { at: 0, panes: [{ id: "wide", camera: { x: 0, z: 0, w: 28 } }] },
@@ -45,6 +73,50 @@ cityTest("mosaic wipes reveal the new camera without rescaling either half or ad
       after[0] !== after[1], during[0] === after[0], during[1] === before[1]];
   });
   assert.deepEqual(result, ["webgl", 0.5, 12, true, true, true, true, true, true]);
+});
+
+cityTest("slanted splits clip both live shots and keep a constant-width rotating gutter", async ({ navigate, evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 800, height: 500, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const panes = [{ id: "west", camera: { x: -3, z: 0, w: 20 } }, { id: "east", camera: { x: 3, z: 0, w: 20 } }];
+  const mosaic = { gutter: 10, scenes: [
+    { at: 0, panes, split: 45 }, { at: 2, panes, split: -45, transition: { type: "fly", duration: 2 } },
+    { at: 5, panes: [panes[0]] },
+  ] };
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ view: { mosaic } }))}`);
+  const result = await evaluate(async ({ town, document, RepoTown }) => {
+    const v = town.viewer, results = [];
+    RepoTown.advanceTime(v.debugId, { wall: 4 });
+    const ctx = document.createElement("canvas").getContext("2d");
+    for (const time of [0, 3, 4, 7, 0]) {
+      v.mosaic.seek(time);
+      const image = new Image(); image.src = v.snapshot(); await image.decode();
+      ctx.canvas.width = image.width; ctx.canvas.height = image.height;
+      ctx.drawImage(image, 0, 0);
+      const x = image.width / 2, y = image.height / 2;
+      const row = new Uint32Array(ctx.getImageData(0, y - 100, image.width, 1).data.buffer);
+      const center = new Uint32Array(ctx.getImageData(x, y, 1, 1).data.buffer)[0];
+      const seam = x + (time === 0 ? 100 : time === 4 ? -100 : 0);
+      const solid = row.slice(seam - 12, seam + 12).filter(color => color === center).length;
+      const layer = v.el.querySelector(".ccity-labels").getContext("2d");
+      const opaque = offset => {
+        const pixels = layer.getImageData(x + offset, y - 100, 60, 200).data;
+        let count = 0;
+        for (let i = 3; i < pixels.length; i += 4) if (pixels[i] === 255) count++;
+        return count;
+      };
+      results.push([solid, opaque(-220), opaque(160)]);
+    }
+    return results;
+  });
+  for (const index of [0, 2, 4]) {
+    assert.ok(result[index][0] >= 12 && result[index][0] <= 15, JSON.stringify(result));
+    assert.equal(result[index][1], 12000);
+    assert.ok(result[index][2] < 6000);
+  }
+  assert.equal(result[1][0], 10);
+  assert.ok(result[3][1] < 6000);
+  assert.equal(result[0][0], result[4][0]);
 });
 
 test("cityTest and browser evaluation reject script strings before contacting Chrome", async () => {
