@@ -246,9 +246,24 @@ if (preview.room) await import("./engine/room.js");
     run?.();
   }
   for (const button of buttons) button.addEventListener("click", () => choose(button.dataset.choice, button));
+  // Mirrors the engine's stored sound preference (sound.js STORAGE_KEY) until the town hands over its player.
+  const soundButton = /** @type {HTMLButtonElement} */ (root.querySelector(".landing-sound"));
+  const soundKey = "repotown-city-sound";
+  let soundOn = (() => { try { return localStorage.getItem(soundKey) === "on"; } catch { return false; } })();
+  const showSound = () => {
+    soundButton.setAttribute("aria-pressed", String(soundOn));
+    soundButton.title = soundOn ? "Sound is on" : "Sound is off";
+  };
+  showSound();
+  soundButton.addEventListener("click", () => {
+    soundOn = !soundOn;
+    if (info?.sound) soundOn = info.sound(soundOn);
+    else try { localStorage.setItem(soundKey, soundOn ? "on" : "off"); } catch { /* storage may be blocked */ }
+    showSound();
+  });
   root.addEventListener("keydown", event => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const list = buttons.filter(button => button.checkVisibility());
+    const list = [...buttons, soundButton].filter(button => button.checkVisibility());
     const index = list.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
     list[(index + (event.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]?.focus();
     event.preventDefault();
@@ -279,7 +294,8 @@ if (preview.room) await import("./engine/room.js");
       floor = Math.max(floor, 0.75);
       progress();
     },
-    // `choices` holds the menu actions when play.js admits the player; null skips the menu.
+    // `choices` holds the menu actions when play.js admits the player; null skips the menu. With sound, `soundOn` is
+    // the player's state and `sound(on)` sets it, returning whether sound is now on.
     ready(choices) {
       if (done) return;
       if (!menu || !choices) return dismiss();
@@ -288,6 +304,10 @@ if (preview.room) await import("./engine/room.js");
       progress();
       root.classList.add("landing-live");
       clearInterval(pulse);
+      if (choices.sound) {
+        if (soundOn !== choices.soundOn) soundOn = choices.sound(soundOn);
+        showSound();
+      } else soundButton.hidden = true;
       if (choices.tutorialLabel) root.querySelector('[data-choice="tutorial"] small').textContent = choices.tutorialLabel;
       const focused = buttons.includes(/** @type {HTMLButtonElement} */ (document.activeElement));
       if (pending) choose(pending, buttons.find(button => button.dataset.choice === pending));

@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { parseArgs } from "node:util";
 import { isMain } from "../is-main.mjs";
 import { findChrome, launch } from "./browser.mjs";
+import { createRecorder } from "./record.mjs";
 
 const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [key=value...]]]
   actions | navigation       Discover destinations or inspect recent player steps
@@ -21,7 +22,16 @@ const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [
   --game seconds | --wall seconds   Advance a local simulation (0-3600)
   --out FILE                 Save a screenshot or tile PNG (default: city.png or tile.png)
 
-  node src/runtime/diagnose.mjs session --preview http://127.0.0.1:PORT/ --port 0
+Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N] [--fit ID,ID] [--out FILE]
+  Record a WebM movie of a fresh local simulation, stepping ?cityTime one frame at a time
+  --seconds N                Movie length (default 5, up to 300)
+  --speed N                  Wall-clock seconds simulated per movie second (default 1, up to 1000)
+  --fps N                    Frames per second (default 24, 1-60)
+  --size WxH                 Viewport size (default 1280x720)
+  --fit ID,ID                Frame entities before recording
+  --out FILE                 Save the movie (default: repotown.webm)
+
+  node src/runtime/diagnose.mjs session --preview http://127.0.0.1:PORT/ --port 0 [--size 640x400]
   POST JSON to the printed session URL, one command at a time:
   nav        {"url":"?config=%7B%7D&cityTime"} (relative to --preview)
   press      {"key":"Alt+Enter"} (or a single key such as Escape)
@@ -31,7 +41,54 @@ const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [
   query      {"args":["town","navigation","after=0"],"limit":10} (same args as city)
   shot       {} (640x400 PNG response; redirect to a file)
   logs       {} (drain recent console warnings and errors)
+  record-start {"fps":24} (record the tab in real time until record-stop)
+  play       {"seconds":3,"speed":1,"city":"town"} (while recording, step ?cityTime one frame at a time;
+             without ?cityTime, wait in real time)
+  record-stop  {} (WebM response; redirect to a file)
   close      {} (close this browser and session server)`;
+
+/** "1280x720" -> { width, height } */
+export function parseSize(raw) {
+  const match = /^(\d{2,4})x(\d{2,4})$/.exec(raw);
+  const [width, height] = match ? [Number(match[1]), Number(match[2])] : [];
+  if (!match || width < 64 || height < 64 || width > 3840 || height > 2160) throw new Error("Expected --size WxH between 64x64 and 3840x2160");
+  return { width, height };
+}
+
+const number = (raw, name, ok) => {
+  const n = Number(raw);
+  if (!raw.trim() || !ok(n)) throw new Error(`Invalid ${name}: ${raw}`);
+  return n;
+};
+
+function parseURL(raw) {
+  const url = new URL(raw);
+  if (!["http:", "https:", "file:"].includes(url.protocol)) throw new Error("Expected an HTTP, HTTPS or file URL");
+  return url;
+}
+
+/** <url> record [id] [--seconds N] [--speed N] [--fps N] [--size WxH] [--fit ID,ID] [--out FILE] */
+export function parseRecordCLI(args) {
+  const { values, positionals: [raw, command, ...rest] } = parseArgs({
+    args, allowPositionals: true, options: {
+      seconds: { type: "string" }, speed: { type: "string" }, fps: { type: "string" },
+      size: { type: "string" }, fit: { type: "string" }, out: { type: "string" },
+    },
+  });
+  if (!raw || command !== "record") throw new Error(HELP);
+  if (rest.length > 1) throw new Error(`record: unexpected argument "${rest[1]}".`);
+  const url = parseURL(raw);
+  url.searchParams.set("cityTime", "");
+  return {
+    url: url.href, city: rest[0] ?? null,
+    seconds: number(values.seconds ?? "5", "--seconds", n => n > 0 && n <= 300),
+    speed: number(values.speed ?? "1", "--speed", n => n > 0 && n <= 1000),
+    fps: number(values.fps ?? "24", "--fps", n => Number.isInteger(n) && n >= 1 && n <= 60),
+    size: parseSize(values.size ?? "1280x720"),
+    fit: values.fit ? values.fit.split(",").map(ref => ref.trim()).filter(Boolean) : null,
+    out: values.out ?? "repotown.webm",
+  };
+}
 
 export function parseCLI(args) {
   const { values, positionals: [raw, command, ...rest] } = parseArgs({
@@ -43,8 +100,7 @@ export function parseCLI(args) {
   });
   if (values.help) return { help: true };
   if (!raw || command !== "city") throw new Error(HELP);
-  const url = new URL(raw), limit = Number(values.limit);
-  if (!["http:", "https:", "file:"].includes(url.protocol)) throw new Error("Expected an HTTP, HTTPS or file URL");
+  const url = parseURL(raw), limit = Number(values.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("Expected --limit between 1 and 500");
   let advance;
   if (values.wall != null || values.game != null) {
@@ -147,7 +203,7 @@ async function pressKey(send, shortcut) {
   return { key };
 }
 
-export async function startSession({ preview, port = 0 }) {
+export async function startSession({ preview, port = 0, size = { width: 640, height: 400 } }) {
   const base = previewURL(preview);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Expected --port between 0 and 65535");
   const chrome = findChrome();
@@ -193,7 +249,12 @@ export async function startSession({ preview, port = 0 }) {
     await send("Network.enable");
     await send("Network.setBlockedURLs", { urls: ["ws://*", "wss://*"] });
     await send("Fetch.enable");
-    await send("Emulation.setDeviceMetricsOverride", { width: 640, height: 400, deviceScaleFactor: 1, mobile: false });
+    await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
+    let recorder = null;
+    const recording = () => {
+      if (!recorder?.recording) throw new Error("Not recording; send record-start first");
+      return recorder;
+    };
 
     /** @type {Map<string, (args: object) => unknown>} */
     const handlers = new Map(Object.entries({
@@ -257,7 +318,17 @@ export async function startSession({ preview, port = 0 }) {
       },
       async shot() {
         const { data } = await send("Page.captureScreenshot", { format: "png" });
-        return Buffer.from(data, "base64");
+        return { contentType: "image/png", body: Buffer.from(data, "base64") };
+      },
+      async "record-start"({ fps = 24 }) {
+        if (recorder?.recording) throw new Error("Already recording");
+        recorder = createRecorder({ send, on: browser.on, sessionId, browser, fps });
+        return recorder.start();
+      },
+      play: ({ seconds, speed, city = null }) => recording().play({ seconds, speed, city }),
+      async "record-stop"() {
+        const body = await recording().stop();
+        return { contentType: "video/webm", body };
       },
       logs: () => logs.splice(0),
       close: () => ({ closed: true }),
@@ -289,8 +360,8 @@ export async function startSession({ preview, port = 0 }) {
         const args = JSON.parse(body);
         if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Expected a JSON object");
         if (interceptionError && req.url !== "/close") throw interceptionError;
-        const result = await handler(args);
-        if (Buffer.isBuffer(result)) res.writeHead(200, { "content-type": "image/png" }).end(result);
+        const result = /** @type {any} */ (await handler(args));
+        if (Buffer.isBuffer(result?.body)) res.writeHead(200, { "content-type": result.contentType }).end(result.body);
         else json(200, result);
         if (req.url === "/close") void close();
       } catch (error) {
@@ -341,16 +412,41 @@ async function run(options) {
   } finally { await browser.close(); }
 }
 
+async function record({ url, city, seconds, speed, fps, size, fit, out }) {
+  const chrome = findChrome();
+  if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
+  const browser = launch(chrome, []);
+  try {
+    const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
+    const send = (method, params) => browser.send(method, params, sessionId);
+    await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
+    const loaded = new Promise(done => browser.on(e => { if (e.sessionId === sessionId && e.method === "Page.loadEventFired") done(); }));
+    const { errorText } = await send("Page.navigate", { url });
+    if (errorText) throw new Error(errorText);
+    await loaded;
+    const state = await inspectCity(send, { target: city, query: fit ? { what: "fit", fit } : { what: "state" } });
+    const recorder = createRecorder({ send, on: browser.on, sessionId, browser, fps });
+    const { frames } = await recorder.play({ seconds, speed, city });
+    await writeFile(out, await recorder.stop());
+    const summary = await inspectCity(send, { target: city, query: { what: "state" } });
+    console.log(JSON.stringify({ file: out, frames, seconds, speed, fps, ...size, ...(fit && { framed: state }), city: summary }));
+    if (summary.errors) process.exitCode = 1;
+  } finally { await browser.close(); }
+}
+
 if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args[0] === "session") {
     const { values } = parseArgs({ args: args.slice(1), options: {
       help: { type: "boolean" }, preview: { type: "string" }, port: { type: "string", default: "0" },
+      size: { type: "string", default: "640x400" },
     } });
     if (values.help) console.log(HELP);
     else {
       if (!values.preview || !/^\d+$/.test(values.port)) throw new Error("Expected --preview URL and numeric --port");
-      const session = await startSession({ preview: values.preview, port: Number(values.port) });
+      const session = await startSession({ preview: values.preview, port: Number(values.port), size: parseSize(values.size) });
       const stop = () => void session.close();
       process.once("SIGINT", stop);
       process.once("SIGTERM", stop);
@@ -360,6 +456,8 @@ if (isMain(import.meta.url)) {
         process.off("SIGTERM", stop);
       }
     }
+  } else if (args[1] === "record" && !args.includes("--help")) {
+    await record(parseRecordCLI(args));
   } else {
     const options = parseCLI(args);
     if (options.help) console.log(HELP);

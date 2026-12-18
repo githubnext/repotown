@@ -512,6 +512,7 @@ window.citySim = citySim;
           creative: document.getElementById("creative").getAttribute("href"),
           levels: () => /** @type {HTMLElement} */ (menu.querySelector("#levels a"))?.focus(),
           random: () => document.getElementById("generate").click(),
+          ...(viewer.sound && { soundOn: !viewer.sound.muted, sound: on => viewer.setSound(on) }),
         });
         return;
       }
