@@ -33,9 +33,14 @@ legacy compatibility or migration work. Prefer the simplest direct
 implementation for the current state and do not preserve old APIs, data
 formats, or behavior unless explicitly requested.
 
-## Pull request screenshots
+## Pull request videos and screenshots
+
+For visible or interactive changes, record a short video showing the changed
+behavior in a local, synthetic town. Show the action and its result, or the
+key sequence for an animation. Upload the video to GitHub and put its URL
+on its own line in the PR description so reviewers can play it inline.
 
 Always try to embed an **After** screenshot in the PR description. When
 changing an existing feature, capture a **Before** screenshot before editing
 and include it alongside **After**. If capture or upload fails, include any
-screenshots you have and proceed without blocking the PR.
+available media and proceed without blocking the PR.
