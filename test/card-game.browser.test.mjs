@@ -174,6 +174,21 @@ cityTest("card control transfers agree between browser and server", async ({ eva
   assert.equal(actual.snapshot.zones["mat:1"][0].controller, null);
 });
 
+cityTest("stalled browser experiments can be cancelled", async ({ evaluate }) => {
+  const definition = { ...duel, victory: [], actions: [{
+    id: "blocked", phases: ["play"], when: "result = 1 == 0", effects: [{ type: "advance" }],
+  }] };
+  const result = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/experiment-client.js";
+    const { startCardExperiments } = await import(modulePath);
+    const players = [{ name: "a", policy: { kind: "random" } }, { name: "b", policy: { kind: "random" } }];
+    const job = startCardExperiments(data, players, { seeds: Array.from({ length: 1000 }, (_, i) => i) });
+    job.cancel();
+    try { await job.result; return "completed"; } catch (error) { return error.name; }
+  }, definition);
+  assert.equal(result, "AbortError");
+});
+
 cityTest("the card table displays and submits the selected target", async ({ evaluate }) => {
   const result = await evaluate(async ({ document }, definition) => {
     const modulePath = "/engine/modules/cards/match.js";

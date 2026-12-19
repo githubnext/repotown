@@ -498,6 +498,17 @@ test("experiments can be cancelled and reject unknown definition fields", async 
   assert.throws(() => defineCardGame(bad), /unknown zone field/);
 });
 
+test("experiments with no legal actions remain cancellable between matches", async () => {
+  const definition = { ...duel, victory: [], actions: [{
+    id: "blocked", phases: ["play"], when: "result = 1 == 0", effects: [{ type: "advance" }],
+  }] };
+  const players = [{ name: "a", policy: { kind: "random" } }, { name: "b", policy: { kind: "random" } }];
+  const abort = new AbortController();
+  const pending = runCardExperiments(definition, players, { seeds: Array.from({ length: 1000 }, (_, i) => i), signal: abort.signal });
+  setTimeout(() => abort.abort(), 0);
+  await assert.rejects(pending, { name: "AbortError" });
+});
+
 test("matching rules validate and move multiple selected cards atomically", async () => {
   const gameDefinition = validate(combinations, new Set()).cardGames.get("match");
   const compiled = defineCardGame(gameDefinition.definition), game = compiled.create(5);

@@ -91,6 +91,7 @@ export async function runCardExperiments(definition, players, options = {}) {
       turns: final.turn, actions: final.history.length, cardUsage: usage, resourcesConsumed: resources,
       finalResources: final.players, invalidActions, ...(failure && { failure, invalidSeat }), invariantViolations: violations, history: final.history });
     if (totalActions >= 1000000) break matches;
+    if (results.length % 16 === 0) await new Promise(resolve => setTimeout(resolve, 0));
   }
   const requested = seeds.length * (options.swap ? 2 : 1);
   const summary = { games: results.length, requested, truncated: results.length < requested,
