@@ -325,7 +325,7 @@ window.citySim = citySim;
     const hosted = document.querySelector('meta[name="repotown-hosted"]');
     const cardDemo = options?.game === sampleGame && params.has("demo") && params.has("cards") &&
       !hosted && !params.has("readonly") && !creative ? await import("./engine/modules/cards/demo.js") : null;
-    const workshop = options.game === sampleGame && params.has("demo") && params.has("cardGames") &&
+    const workshop = options?.game === sampleGame && params.has("demo") && params.has("cardGames") &&
       !hosted && !params.has("readonly") && !shared ? (await import("./engine/modules/cards/games.json", { with: { type: "json" } })).default : null;
     let cards;
     const bundledCreative = (creative || params.has("town")) && options.data === citySim.snapshot &&

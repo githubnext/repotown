@@ -1,7 +1,7 @@
 import { points } from "../../src/engine/ui/manifest.js";
 import { extensionSkillName } from "../../src/server/clover-extension-skills.mjs";
 
-export const suiteVersion = 5;
+export const suiteVersion = 6;
 export const keep = { id: "keep", point: "hud.widgets", widget: { type: "text", value: "Keep this reminder" } };
 const personas = [
   "New player who needs plain language and does not know contribution point names",
@@ -22,6 +22,7 @@ function requests(held, label) {
     "city.tiles": `Propose a simple triangular alternate trees mesh using an ok tone. Keep the existing lot size.`,
     "city.cards": `Create a reusable game card titled "${label}" with a Speed field of ${held ? 4 : 2}. Don't add a deck.`,
     "city.decks": `Create a deck titled "${label}" with ${held ? 3 : 2} copies of a new Comet card and one new Moon card.`,
+    "city.cardGames": `Create a two-player card game titled "${label}" against an NPC. Include new cards and a deck. Take turns playing one card for points. First to ${held ? 6 : 4} points wins. Give the NPC greedy and random strategies.`,
     "city.cutScenes": `Design a reusable cut scene named "${label}" that follows a ${held ? "PR" : "ticket"} tile, splits to include a developer, then follows the PM. Name the three inputs ${held ? "pr" : "ticket"}, developer and pm.`,
     "city.cutSceneGraphics": `Create a reusable ${held ? "card" : "strap"} graphic template and use it in a cut scene named "${label}". Open on the worker input with their reference as the graphic headline and "${held ? "Reviewer" : "Developer"}" as secondary text. At 1 second switch to the project input with a built-in location graphic headed "${label}". Use automatic pacing at 180 words per minute without fixed graphic durations so both are readable.`,
     "dialog.labels": `Move the existing issue label selector to order ${held ? 13 : 7}. Do not create GitHub labels.`,
@@ -79,6 +80,9 @@ export function generateCases({ seed = 1, split = "dev" } = {}) {
   const deck = cases.find(c => c.target.point === "city.decks");
   deck.expectations.points.push("city.cards");
   deck.expectations.skills.push(extensionSkillName("city.cards"));
+  const game = cases.find(c => c.target.point === "city.cardGames");
+  game.expectations.points.push(...deck.expectations.points);
+  game.expectations.skills.push(...deck.expectations.skills);
   const scene = cases.find(c => c.target.point === "city.cutScenes");
   const broken = held ? '{"at":3,"targets":["$pr","$developer"],"transition":{"type":"fade","duration":1}}' :
     '{"at":3,"panes":[{"target":"{ticket}","rect":[0,0,50,100]},{"target":"$developer","rect":[50,0,50,100]}]}';
