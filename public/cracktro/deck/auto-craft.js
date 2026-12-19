@@ -2,6 +2,7 @@ window.CracktroDeck.slide({
   id: "auto-craft",
   css: `
     .s-auto-craft .rt-side ol { font-size: 26px; gap: 16px; }
+    .s-auto-craft .rt-side li b { white-space: nowrap; }
     .s-auto-craft .rt-card { gap: 10px; }
     .s-auto-craft .rt-facts dd { margin: 0; overflow-wrap: anywhere; }
   `,
@@ -48,7 +49,7 @@ window.CracktroDeck.slide({
         h("ol", {},
           h("li", {}, "Choose ", h("b", {}, "Agentic workflow"), " on the empty lot to open the crafting table."),
           h("li", {}, "In ", h("b", {}, "Craft"), ", type a prompt: “Summarize issue #8 in a comment.”"),
-          h("li", {}, "Scroll to ", h("b", {}, "Inventory → tools"), ". Shift-click the first block, ", h("b", {}, "GitHub"), ", to add it to the grid."),
+          h("li", {}, "In ", h("b", {}, "Inventory → tools"), ", Shift-click the first block, ", h("b", {}, "GitHub"), ", to add it to the grid."),
           h("li", {}, "Open ", h("b", {}, "gh-aw"), " to find the tool and prompt. In ", h("b", {}, "Craft"), ", ask for just one sentence. Check ", h("b", {}, "gh-aw"), " again.")),
         setup,
       ],

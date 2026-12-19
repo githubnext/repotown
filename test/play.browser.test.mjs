@@ -2446,6 +2446,34 @@ cityTest("interactive towns on the review-quality slide merge matched work after
   for (const r of result.reviewers) assert.equal(r, "code-review,tests-review/create-pull-request-review-comment");
 });
 
+cityTest("interactive towns show the full-size Craft inventory without scrolling on the workflow slide", async ({ evaluate, send, waitForNavigation }) => {
+  const base = await evaluate(({ location }) => location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: base + "/cracktro/index.html#auto-craft" });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const slide = document.querySelector(".s-auto-craft");
+    const town = () => slide.querySelector("iframe")?.contentWindow;
+    const build = () => town()?.document.querySelector('.ccity-build:not([hidden]) [data-kind="agent"]');
+    for (let i = 0; i < 150 && !build(); i++) await new Promise(resolve => setTimeout(resolve, 50));
+    slide.querySelector(".rt-primary").click();
+    build().click();
+    const table = town().document.querySelector('[data-table="agent"]');
+    const panel = table.querySelector('[role="tabpanel"]:not([hidden])');
+    const fits = () => table.scrollHeight === table.clientHeight && table.scrollWidth === table.clientWidth;
+    const blocks = [...panel.querySelectorAll("[data-inv]")];
+    const bounds = table.getBoundingClientRect();
+    const visible = blocks.filter(block => {
+      const { top, bottom, left, right, width, height } = block.getBoundingClientRect();
+      const fullSize = block.closest(".ccity-wf-named") ? width >= 236 && height >= 36 : width >= 43 && height >= 43;
+      return fullSize && top >= bounds.top && bottom <= bounds.bottom && left >= bounds.left && right <= bounds.right;
+    }).length;
+    panel.querySelector('[data-inv="do:github"]').dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    return { visible, placed: !!panel.querySelector('.ccity-wf-grid [data-block="do:github"]'), fits: fits() };
+  });
+  assert.deepEqual(result, { visible: 45, placed: true, fits: true });
+});
+
 cityTest("interactive towns on the recipes slide use slide controls outside the frame", async ({ evaluate, send, waitForNavigation }) => {
   const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
