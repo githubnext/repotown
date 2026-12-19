@@ -7,6 +7,7 @@ export function cardGameChannel(getChannel, game) {
     snapshot: () => getChannel().call(request("Snapshot"), { game }),
     legal: () => getChannel().call(request("Legal"), { game }),
     history: () => getChannel().call(request("History"), { game }),
+    explain: command => getChannel().call(request("Explain"), { game, command }),
     submit: command => getChannel().call(request("Command"), { game, command }),
     act: command => getChannel().call(request("Act"), { game, ...command }),
     watch(receive) {

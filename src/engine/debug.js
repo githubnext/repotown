@@ -7,7 +7,7 @@ import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "specifications", "git", "ui", "navigation", "actions", "chat", "screenshot", "tile",
-  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic"]);
+  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames", "cardGame", "cardGameExplain"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -156,7 +156,7 @@ function advanceTime(id, delta) {
  * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit, customOnly, offset }): what is one of QUERIES;
  * ref names an NPC or building (an id or GitHub reference); kind, state, script, type and match (case-insensitive
  * text) filter lists; limit caps them (default 50). city is an id, or omitted when one city is live.
- * @param {string | {what?: string, limit?: number, customOnly?: boolean, hidden?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, tile?: object, compare?: boolean}} [q]
+ * @param {string | {what?: string, limit?: number, customOnly?: boolean, hidden?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, cards?: string[], tile?: object, compare?: boolean}} [q]
  */
 function query(id, q = {}) {
   return read(cityOf(id), q);
@@ -174,8 +174,11 @@ function read(entry, q) {
   if (q.hidden !== undefined && (!["repairs", "specifications"].includes(what) || typeof q.hidden !== "boolean")) bad("hidden requires a repairs or specifications query and a boolean");
   if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
   if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
-  if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
+  if (q.action !== undefined && (!["ui", "cardGameExplain"].includes(what) || typeof q.action !== "string" || !q.action || q.action.length > 128))
+    bad("action requires ui or cardGameExplain and an action ID");
+  if (q.cards !== undefined && (what !== "cardGameExplain" || !Array.isArray(q.cards) || q.cards.length > 4 ||
+      q.cards.some(card => typeof card !== "string" || !card || card.length > 128))) bad("cards requires up to four card IDs for cardGameExplain");
+  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic", "cardGames"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -183,6 +186,29 @@ function read(entry, q) {
   const end = offset + limit;
   const page = list => ({ total: list.length, ...(list.length > end && { more: list.length - end }), items: list.slice(offset, end) });
   switch (what) {
+    case "cardGameExplain": {
+      if (!q.action) bad("cardGameExplain needs an action");
+      const active = entry.cardGames?.().active;
+      if (!active || q.ref !== undefined && q.ref !== active.id) bad("cardGameExplain needs the active match");
+      return Promise.resolve(active.explain(q.action, q.cards ?? [])).then(result => ({ city: entry.id, game: active.id, ...result }));
+    }
+    case "cardGames": {
+      const cards = entry.cardGames?.();
+      if (!cards) bad(`Card games unavailable for city ${entry.id}`);
+      return { city: entry.id, active: cards.active?.id ?? null,
+        ...page(cards.games.filter(game => matches(q.match, game.id, game.title))
+          .map(({ id, title, strategies }) => ({ id, title, strategies: Object.keys(strategies) }))) };
+    }
+    case "cardGame": {
+      const cards = entry.cardGames?.();
+      if (!cards) bad(`Card games unavailable for city ${entry.id}`);
+      const ref = q.ref ?? cards.active?.id;
+      if (!ref) bad("cardGame needs ref when no match is active");
+      const game = cards.games.find(item => item.id === ref);
+      if (!game) bad(`unknown card game ${ref}`);
+      return Promise.resolve(cards.active?.id === ref ? cards.active.inspect() : null)
+        .then(match => ({ city: entry.id, ...game, match }));
+    }
     case "levels":
     case "level": {
       const { attempt = null, progress = [], catalog = campaign } = entry.campaign?.() ?? {};
@@ -406,14 +432,16 @@ export function diagnosticTools(viewers = cities) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Render a city.tiles JSON view as a PNG image with what=tile. Read state, levels (campaign progress), level (design, TownByte sources and active attempt), navigation (current selection, panels and recent player steps), actions (searchable viewer.guide IDs), chat (Clover status and messages, newest first), NPCs, buildings, repairs (simulated PR effort and outcomes), recent events (newest first), script errors, economy, production (telemetry, incidents and on-call duty), ui (extensions, visibility, picker counts, map and diagnostics) or a screenshot (map and labels as a PNG dataUrl).",
+      description: "Inspect a running RepoTown game without advancing it. Read cardGames and cardGame for contributed definitions and the viewer's projected match, legal moves and history. Use cardGameExplain with action and optional cards to validate a move without committing it. Also read state, levels, navigation, actions, chat, NPCs, buildings, repairs, events, errors, economy, production, ui, or a screenshot.",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: cityId,
         tile: { type: "object", description: "For what=tile: a city.tiles view with kind and draws (TRIANGLES or LINES, vertices as interleaved XYZ, normal XYZ, RGBA, glow, optional indices). Returns a 512x512 PNG image without installation. Omit to sample by kind or building ref." },
         compare: { type: "boolean", description: "With a tile draft, return two PNG images at the same scale: current first, proposed second." },
-        ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For level, use a level ID or omit for the active lesson. For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
-        action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
+        ref: { type: "string", description: "Required for npc and entity. For cardGame use an extension-qualified game ID or omit for the active match. For level omit for the active lesson. For ui resolve prompts for this item." },
+        action: { type: "string", description: "For ui: extension:action ID. For cardGameExplain: the contributed action ID." },
+        cards: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 128 },
+          description: "For cardGameExplain: ordered selected card instance IDs." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
         kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue." },
         state: { type: "string", description: "Entity state such as open or merged; for npcs: walking, seated, idle or error." },

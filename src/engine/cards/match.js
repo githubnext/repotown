@@ -2,8 +2,8 @@ import { createCardTable } from "./table.js";
 import { spawnCardGame } from "./game-client.js";
 
 // A local player and an algorithmic opponent share the worker's command interface.
-export function createCardMatch({ map, game, strategy, seed, changed, onClose }) {
-  const session = spawnCardGame(game.definition, seed, [null, game.strategies[strategy]], game.environment);
+export function createCardMatch({ id, map, game, strategy, seed, changed, onClose, authority = null }) {
+  const session = authority ? null : spawnCardGame(game.definition, seed, [null, game.strategies[strategy]], game.environment);
   let closed = false, human, npc, watch, latest, choices = [], busy = false, pumping = false, failure = "", generation = 0, serial = 0;
   const table = createCardTable(map, intent);
   const title = text => text.replace(/[-_.]/g, " ").replace(/^./, c => c.toUpperCase());
@@ -11,9 +11,9 @@ export function createCardMatch({ map, game, strategy, seed, changed, onClose })
     if (closed) return;
     closed = true;
     watch?.cancel?.();
-    human?.close();
-    npc?.close();
-    session.close();
+    human?.close?.();
+    if (npc !== human) npc?.close?.();
+    session?.close();
     table.destroy();
     onClose();
   }
@@ -22,6 +22,7 @@ export function createCardMatch({ map, game, strategy, seed, changed, onClose })
     if (!latest) return table.update({ zones: [], status: failure || "Starting card game…",
       commands: [{ id: "close", label: "Close game" }] });
     const zones = [], visibleCards = new Map();
+    const viewer = latest.viewer;
     for (const zone of game.definition.zones) {
       if (zone.visibility === "hidden") continue;
       for (const seat of zone.scope === "shared" ? ["shared"] : [0, 1]) {
@@ -30,8 +31,8 @@ export function createCardMatch({ map, game, strategy, seed, changed, onClose })
           visibleCards.set(card.id, card.definition.title);
           return { id: card.id, ...card.definition };
         });
-        zones.push({ id: key, label: `${seat === "shared" ? "Shared" : seat === 0 ? "Your" : "Opponent"} ${title(zone.id)}`,
-          placement: seat === 0 && zone.visibility === "owner" ? "bottom" : seat === 1 ? "left" : "right", cards });
+        zones.push({ id: key, label: `${seat === "shared" ? "Shared" : seat === viewer ? "Your" : "Opponent"} ${title(zone.id)}`,
+          placement: seat === viewer && zone.visibility === "owner" ? "bottom" : seat !== viewer && seat !== "shared" ? "left" : "right", cards });
       }
     }
     const commands = choices.map((choice, index) => {
@@ -41,11 +42,12 @@ export function createCardMatch({ map, game, strategy, seed, changed, onClose })
     });
     commands.push({ id: "close", label: "Close game", disabled: false });
     const player = resources => Object.entries(resources).map(([name, value]) => `${title(name)} ${value}`).join(", ");
-    const hint = `You: ${player(latest.players[0]) || "no resources"} · Opponent: ${player(latest.players[1]) || "no resources"}` +
+    const hint = viewer === null ? `Player 1: ${player(latest.players[0])} · Player 2: ${player(latest.players[1])}` :
+      `You: ${player(latest.players[viewer]) || "no resources"} · Opponent: ${player(latest.players[1 - viewer]) || "no resources"}` +
       (latest.town ? ` · Town: ${player(latest.town.values)}` : "");
     const status = failure || (latest.status === "finished" ?
-      latest.outcome === "draw" ? "Draw." : latest.outcome === 0 ? "You won." : "Opponent won." :
-      latest.status !== "playing" ? "Game reached its action limit." : latest.active === 0 ?
+      latest.outcome === "draw" ? "Draw." : viewer === null ? `Player ${latest.outcome + 1} won.` : latest.outcome === viewer ? "You won." : "Opponent won." :
+      latest.status !== "playing" ? "Game reached its action limit." : viewer === null ? "Watching game." : latest.active === viewer ?
         choices.length ? `Your turn · ${title(latest.phase)}` : "No legal actions." : "Opponent is playing.");
     table.update({ zones, commands, status, hint });
   }
@@ -61,11 +63,11 @@ export function createCardMatch({ map, game, strategy, seed, changed, onClose })
     choices = [];
     render();
     try {
-      const moves = snapshot.status === "playing" && snapshot.active === 0 ? (await human.legal()).actions : [];
+      const moves = snapshot.status === "playing" && snapshot.viewer !== null && snapshot.active === snapshot.viewer ? (await human.legal()).actions : [];
       if (closed || version !== generation) return;
       choices = moves;
       render();
-      if (snapshot.status === "playing" && snapshot.active === 1) pump().catch(report);
+      if (snapshot.status === "playing" && snapshot.viewer !== null && snapshot.active !== snapshot.viewer) pump().catch(report);
     } catch (error) { report(error); }
   }
   async function pump() {
@@ -74,20 +76,21 @@ export function createCardMatch({ map, game, strategy, seed, changed, onClose })
     try {
       for (let i = 0; i < 128 && !closed; i++) {
         const snapshot = await npc.snapshot();
-        if (closed || snapshot.status !== "playing" || snapshot.active !== 1) return;
+        if (closed || snapshot.status !== "playing" || snapshot.active === latest.viewer) return;
         const decision = await npc.act({ id: `step:${snapshot.revision}`, revision: snapshot.revision });
-        if (!decision.action) throw new Error("Opponent has no legal action.");
+        if (decision.waiting) return;
+        if (!decision.acted) throw new Error("Opponent has no legal action.");
       }
       if (!closed) {
         const snapshot = await npc.snapshot();
-        if (snapshot.status === "playing" && snapshot.active === 1) throw new Error("Opponent exceeded the turn action budget.");
+        if (snapshot.status === "playing" && snapshot.active !== latest.viewer) throw new Error("Opponent exceeded the turn action budget.");
       }
     } finally { pumping = false; }
   }
   function intent({ actionId }) {
     if (actionId === "close") return close();
     const choice = choices[Number(actionId.slice(5))];
-    if (!choice || busy || !latest || latest.active !== 0) return;
+    if (!choice || busy || !latest || latest.active !== latest.viewer) return;
     busy = true;
     failure = "";
     render();
@@ -97,13 +100,29 @@ export function createCardMatch({ map, game, strategy, seed, changed, onClose })
     );
   }
   render();
-  const ready = session.ready.then(() => {
+  const ready = (session?.ready ?? Promise.resolve()).then(async () => {
     if (closed) return;
-    human = session.connect(0);
-    npc = session.connect(1);
+    human = authority ?? session.connect(0);
+    npc = authority ?? session.connect(1);
+    await human.snapshot();
+    if (closed) return;
     watch = human.watch(snapshot => { update(snapshot).catch(report); });
     watch.catch(error => { if (!closed) report(error); });
   }).catch(error => { report(error); throw error; });
   changed();
-  return { ready, close, draw: frame => table.draw(frame) };
+  return {
+    id, ready, close, draw: frame => table.draw(frame),
+    async inspect() {
+      if (!latest || !human) return { id, ready: false, error: failure || null };
+      const snapshot = structuredClone(latest), moves = structuredClone(choices);
+      const { entries } = await human.history();
+      if (closed || latest.revision !== snapshot.revision) throw new Error("Card game changed during inspection; retry.");
+      return { id, ready: true, snapshot, legal: moves, history: entries, error: failure || null };
+    },
+    explain(action, cards) {
+      if (!latest || !human || latest.viewer === null) throw new Error("No player card-game projection is available.");
+      return human.explain({ id: `diagnostic:${crypto.randomUUID()}`, revision: latest.revision, action,
+        ...(cards.length === 1 && { cardId: cards[0] }), ...(cards.length > 1 && { cardIds: cards }) });
+    },
+  };
 }

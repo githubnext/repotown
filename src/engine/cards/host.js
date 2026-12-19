@@ -17,7 +17,7 @@ const moves = {
 
 // `art(kind)` returns an image URL for a face that names a tile kind, or null while none is available.
 /** @param {(kind: string) => string | null} [art] */
-export function createCardHost(map, seed, changed, art = () => null) {
+export function createCardHost(map, seed, changed, art = () => null, authority = null) {
   const zones = new Map(areas.map(area => [area.id, []]));
   const catalog = Object.create(null), decks = new Map(), games = new Map(), sessions = new Set(), experiments = new Set();
   const awards = new Map();
@@ -102,12 +102,12 @@ export function createCardHost(map, seed, changed, art = () => null) {
     },
     async playGame(id, strategy, seed = Date.now()) {
       const game = games.get(id);
-      if (!game || !Object.hasOwn(game.strategies, strategy)) fail("Unknown card game or strategy");
+      if (!game || !authority && !Object.hasOwn(game.strategies, strategy)) fail("Unknown card game or strategy");
       match?.close();
       table?.show(false);
       let next;
       try {
-        next = createCardMatch({ map, game, strategy, seed, changed, onClose() {
+        next = createCardMatch({ id, map, game, strategy, seed, changed, authority: authority?.(id), onClose() {
           if (match === next) match = null;
           table?.show(true);
           changed();
@@ -162,6 +162,7 @@ export function createCardHost(map, seed, changed, art = () => null) {
   };
   return {
     api, replace,
+    diagnostics() { return { games: api.games(), active: match ? { id: match.id, inspect: match.inspect, explain: match.explain } : null }; },
     refresh() { if (table) publish(); },
     get active() { return !!table || !!match; },
     draw(frame) {

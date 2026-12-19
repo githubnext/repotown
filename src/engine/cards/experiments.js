@@ -21,7 +21,8 @@ export async function runCardExperiments(definition, players, options = {}) {
     throw new TypeError("Card experiments require two named policies.");
   const seeds = options.seeds;
   if (!Array.isArray(seeds) || !seeds.length || seeds.length > 1000 ||
-      seeds.some(seed => typeof seed !== "string" && !Number.isSafeInteger(seed) || typeof seed === "string" && seed.length > 128))
+      seeds.some(seed => typeof seed !== "string" && !Number.isSafeInteger(seed) ||
+        typeof seed === "string" && (!seed.length || seed.length > 128)))
     throw new TypeError("Card experiments require 1 to 1000 seeds.");
   const maxActions = options.maxActions ?? 1000, maxTurns = options.maxTurns ?? 500;
   if (!Number.isSafeInteger(maxActions) || maxActions < 1 || maxActions > 10000 ||

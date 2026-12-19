@@ -22,6 +22,7 @@ function requests(held, label) {
     "city.tiles": `Propose a simple triangular alternate trees mesh using an ok tone. Keep the existing lot size.`,
     "city.cards": `Create a reusable game card titled "${label}" with a Speed field of ${held ? 4 : 2}. Don't add a deck.`,
     "city.decks": `Create a deck titled "${label}" with ${held ? 3 : 2} copies of a new Comet card and one new Moon card.`,
+    "city.cardGames": `Create a simple two-player card game titled "${label}" with a scoring action, a victory condition, and an algorithmic NPC strategy.`,
     "city.cutScenes": `Design a reusable cut scene named "${label}" that follows a ${held ? "PR" : "ticket"} tile, splits to include a developer, then follows the PM. Name the three inputs ${held ? "pr" : "ticket"}, developer and pm.`,
     "city.cutSceneGraphics": `Create a reusable ${held ? "card" : "strap"} graphic template and use it in a cut scene named "${label}". Open on the worker input with their reference as the graphic headline and "${held ? "Reviewer" : "Developer"}" as secondary text. At 1 second switch to the project input with a built-in location graphic headed "${label}". Use automatic pacing at 180 words per minute without fixed graphic durations so both are readable.`,
     "dialog.labels": `Move the existing issue label selector to order ${held ? 13 : 7}. Do not create GitHub labels.`,

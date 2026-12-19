@@ -32,6 +32,7 @@ service CardGame {
   rpc Snapshot(CardGameRequest) returns (CardGameSnapshot);
   rpc Legal(CardGameRequest) returns (CardGameMoves);
   rpc History(CardGameRequest) returns (CardGameHistory);
+  rpc Explain(CardGameCommand) returns (CardGameExplanation);
   rpc Command(CardGameCommand) returns (CardGameResult);
   rpc Act(CardGamePolicyRequest) returns (CardGameDecision);
   rpc Watch(CardGameRequest) returns (stream CardGameDelta);
@@ -48,6 +49,13 @@ message CardGameCommand {
 
 message CardGameResult {
   uint64 revision = 1;
+}
+
+message CardGameExplanation {
+  bool valid = 1;
+  string reason = 2;
+  bool requires_town_commit = 3;
+  bool duplicate = 4;
 }
 
 message CardGamePolicyRequest {
@@ -68,6 +76,8 @@ message CardGameDecision {
   uint64 revision = 1;
   google.protobuf.Value action = 2;
   repeated google.protobuf.Struct candidates = 3;
+  bool acted = 4;
+  bool waiting = 5;
 }
 
 message CardGameSnapshot {
@@ -80,6 +90,7 @@ message CardGameSnapshot {
   repeated google.protobuf.Struct players = 7;
   google.protobuf.Struct zones = 8;
   google.protobuf.Value town = 9;      // authorized input values and independent town revision, if configured
+  google.protobuf.Value viewer = 10;   // seat 0 or 1, or null for a spectator
 }
 
 message CardGameDelta {

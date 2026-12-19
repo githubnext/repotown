@@ -40,7 +40,8 @@ function roomActive(room) {
 
 /**
  * Hosts target (a createServer() server or a spawn() handle) for the participants of the live room. options: room
- * (defaults to the page's room), channel (pipe channel, default "city"), onError(err).
+ * (defaults to the page's room), channel (pipe channel, default "city"), onError(err), cardSeats(participantId)
+ * (trusted host-assigned game-to-seat map).
  * Each participant gets its own endpoint, bound to its participant id, when its first frame arrives; it ends when the
  * participant leaves the channel, and a participant's new Watch (a reconnect) replaces it, since the participant id
  * names one replica. Returns { close() }.
@@ -69,7 +70,14 @@ function hostRoom(target, options = {}) {
         link = { watching: m?.k === "call" && m.m === WATCH, deliver: d => { for (const fn of [...listeners]) fn(d); } };
         links.set(from, link);
         const endpoint = { post: d => sendFrame(pipe, from, d), listen(fn) { listeners.add(fn); return () => listeners.delete(fn); } };
-        try { link.served = target.serve(endpoint, { clientId: from }); } catch (err) {
+        try {
+          const seats = options.cardSeats?.(from);
+          if (seats !== undefined && (!seats || typeof seats !== "object" || Array.isArray(seats) ||
+              Object.keys(seats).length > 32 || Object.values(seats).some(seat => ![0, 1, null].includes(seat))))
+            throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: invalid card-game seat assignments");
+          const cardSeat = seats === undefined ? undefined : id => Object.hasOwn(seats, id) ? seats[id] : undefined;
+          link.served = target.serve(endpoint, { clientId: from, cardSeats: seats, cardSeat });
+        } catch (err) {
           links.delete(from);
           pipe.send(from, frame({ k: "fatal", s: toStatus(err) }));
           return;

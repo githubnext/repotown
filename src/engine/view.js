@@ -512,7 +512,8 @@ function view(container, input, options = {}, surface = {}) {
     cardArt.clear();
     cards.refresh();
   }
-  const cards = createCardHost(map, world.seed, () => { refitTown(); schedule(); }, tileArt);
+  const cards = createCardHost(map, world.seed, () => { refitTown(); schedule(); }, tileArt,
+    typeof world.cardGame === "function" ? id => world.cardGame(id) : null);
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
@@ -3139,20 +3140,22 @@ function view(container, input, options = {}, surface = {}) {
         } }, octicon("stack", "currentColor"), `Draw from ${deck.title} · ${deck.remaining} left`));
       const cardGames = cards.api.games().filter(game => game.id.startsWith(`${e.id}:`)).map(game => {
         const strategies = Object.keys(game.strategies);
-        const opponent = h("select", { "aria-label": `Opponent strategy for ${game.title}` },
+        const connected = typeof world.cardGame === "function";
+        const opponent = !connected && h("select", { "aria-label": `Opponent strategy for ${game.title}` },
           strategies.map(name => h("option", { value: name }, name)));
         const error = h("span", { role: "alert" });
-        const play = h("button", { type: "button", class: "ccity-session", disabled: !strategies.length,
+        const play = h("button", { type: "button", class: "ccity-session", disabled: !connected && !strategies.length,
           "data-card-game": game.id, async onclick() {
             play.disabled = true;
             error.textContent = "";
             try {
-              await cards.api.playGame(game.id, opponent.value);
+              await cards.api.playGame(game.id, opponent ? opponent.value : null);
               details.close();
             } catch (err) { error.textContent = err.message; }
             finally { play.disabled = false; }
           } }, octicon("stack", "currentColor"), `Play ${game.title}`);
-        return h("div", { class: "ccity-memory-files" }, h("label", {}, "Opponent strategy ", opponent), play, error);
+        return h("div", { class: "ccity-memory-files" },
+          connected ? "Server-hosted game" : h("label", {}, "Opponent strategy ", opponent), play, error);
       });
       const scenes = cutScenes.filter(scene => scene.id.startsWith(`${e.id}:`)).map(scene => {
         const inputs = scene.parameters.map(name => h("input", { type: "text", name,
@@ -4766,6 +4769,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
+    cardGames: cards.diagnostics,
     mosaic: () => currentMosaic() && { timeline: mosaic.analysis, graphics: broadcast.inspect() },
     tile: q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
       T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q),

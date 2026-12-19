@@ -89,7 +89,11 @@ projection deltas, coalescing updates for a slow reader. A new `Watch` or
 discard a stream with a mismatched base revision. Hidden cards have neither
 identities nor ordering on the wire.
 The host must authenticate seat bindings; the service is not enabled by
-default and does not persist matches across server restarts.
+default and does not persist matches across server restarts. A City worker
+may register data-only games at `spawn({ cardGames })`. Each trusted worker
+port can receive a `cardSeats` map; `hostRoom` can assign that map using its
+host-supplied `cardSeats(participantId)` callback. Missing assignments deny
+access. Participant RPCs cannot change these bindings.
 
 ## 3. Connections and RPC
 

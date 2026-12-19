@@ -12,13 +12,27 @@ Install one as a Planetarium extension. Inspect that Planetarium, select an
 opponent strategy and choose **Play**. The local worker owns the match; the
 town keeps running independently. The player can close the match at any time.
 An installed extension does not start a match on its own.
+When the viewer is connected to a City server, **Play** instead connects to
+that server's pre-registered game with the same extension-qualified ID.
+The server controls seats and opponent policies; a missing game or seat
+assignment is reported rather than silently starting a local match.
 
 The public `viewer.cards.games()` lists installed definitions and strategies.
+`RepoTown.query(city, { what: "cardGames" })` lists game contributions;
+`await RepoTown.query(city, { what: "cardGame", ref: gameId })` inspects a
+definition and, when open, the viewer's projected match, legal moves and
+history. Clover's `ui` tool supports the same queries. These diagnostics never
+reveal another seat's private projection or NPC candidate scores.
+`await RepoTown.query(city, { what: "cardGameExplain", action, cards })`
+checks a proposed move against the latest visible match without committing it.
+The optional `cards` array contains selected instance IDs in order. A valid
+result with `requiresTownCommit: true` still needs the town adapter to
+authorize and commit the effect when the actual command is submitted.
 `await viewer.cards.playGame(id, strategy, seed)` starts a local human match;
 `viewer.cards.stopGame()` closes it. `viewer.cards.startGame(id, seed,
 controllers)` creates a worker-backed session without a table. Await `ready`,
 then connect with seat `0`, `1`, or `null` for a spectator. A connection has
-`snapshot()`, `legal()`, `history()`, `submit(command)`, `watch(callback)` and
+`snapshot()`, `legal()`, `history()`, `explain(command)`, `submit(command)`, `watch(callback)` and
 `close()`; a configured algorithmic seat also has `act({ id, revision })`,
 with the same retry and revision requirements as other commands. Controllers are
 an array of two strategy names or nulls. Close connections and sessions when
@@ -153,6 +167,19 @@ does not directly edit GitHub. Register the service with `createServer` via
 `{ cardGames }`, then bind a connection's `cardSeat(gameId)` to `0`, `1`,
 `null` for a spectator, or an unauthorized value. Never derive that binding
 from a request. City clocks and card revisions are independent.
+
+For the standard City worker, pass `cardGames: [{ id, definition, seed,
+controllers, environment }]` to `RepoTown.spawn`. `controllers` contains two
+policy configurations or nulls, and `environment` is an optional isolated
+synthetic town. Assign a trusted connection with
+`server.connect({ id, cardSeats: { [gameId]: 0 } })`; for rooms, pass
+`cardSeats: participantId => ({ [gameId]: seat })` to `hostRoom`. These are
+host-owned assignments, never claims in participant RPCs. The connected
+table can ask the authority to advance a configured NPC opponent, without
+receiving that opponent's private candidate moves. If the opponent is human,
+the table waits for their command. Updating a worker match's definition
+requires restarting the worker. Hosts using `createCardGameService` directly
+can register additional matches.
 
 Every action reads fresh town inputs before evaluating its predicate and
 stages all card and resource changes. The adapter must synchronously check

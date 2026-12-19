@@ -267,6 +267,9 @@ export function defineCardGame(input) {
   }
 
   function create(seed, options = {}) {
+    const gameSeed = seed === undefined ? crypto.randomUUID() : seed;
+    if (!(Number.isSafeInteger(gameSeed) || typeof gameSeed === "string" && gameSeed.length > 0 && gameSeed.length <= 128))
+      invalid("invalid game seed");
     if (options.maxActions !== undefined && !integer(options.maxActions, 1, 10000)) invalid("invalid execution action limit");
     const actionLimit = Math.min(maxActions, options.maxActions ?? maxActions);
     const identitySeed = options.replayIdentitySeed;
@@ -302,7 +305,7 @@ export function defineCardGame(input) {
       }
       return { revision: observed.revision, values };
     }
-    const rng = randomStream(seed), state = {
+    const rng = randomStream(gameSeed), state = {
       revision: 0, rng: 0, turn: 1, phase: 0, active: 0, status: "playing", outcome: null,
       players: [copy(resources), copy(resources)], zones: {}, cards: {}, history: [], actionCounts: {},
     };
@@ -408,7 +411,7 @@ export function defineCardGame(input) {
         visible[zoneKey] = current.zones[zoneKey].map(cardId => show ?
           { ...copy(current.cards[cardId]), definition: copy(cards[current.cards[cardId].definitionId]) } : { hidden: true });
       }
-      return { revision: current.revision, turn: current.turn, phase: phases[current.phase], active: current.active,
+      return { revision: current.revision, viewer: player, turn: current.turn, phase: phases[current.phase], active: current.active,
         status: current.status, outcome: current.outcome, players: copy(current.players), zones: visible,
         ...(town && { town: readTown() }) };
     }
@@ -431,16 +434,7 @@ export function defineCardGame(input) {
           if (++examined > 4096) throw new RangeError("Card-game legal action budget exceeded.");
           const cardId = ids.length === 1 ? ids[0] : undefined, cardIds = ids.length > 1 ? ids : undefined;
           try {
-            const probe = copy({ ...current, history: [] });
-            const commands = apply(probe, player, action, cardId, cardIds, observed, budget);
-            probe.revision++;
-            probe.history = Array(current.history.length + 1);
-            if (probe.status === "playing" && probe.history.length >= actionLimit) {
-              probe.status = "limit";
-              probe.outcome = "draw";
-            }
-            commands.push(...runAutomatic(probe, observed, budget));
-            if (commands.length > 16) throw new InvalidCardAction("Town command limit exceeded.");
+            preview(player, action, cardId, cardIds, observed, budget);
           }
           catch (error) {
             if (!(error instanceof InvalidCardAction)) throw error;
@@ -451,7 +445,20 @@ export function defineCardGame(input) {
       }
       return choices;
     }
-    function submit(player, command) {
+    function preview(player, action, cardId, cardIds, observed, budget) {
+      const probe = copy({ ...current, history: [] });
+      const commands = apply(probe, player, action, cardId, cardIds, observed, budget);
+      probe.revision++;
+      probe.history = Array(current.history.length + 1);
+      if (probe.status === "playing" && probe.history.length >= actionLimit) {
+        probe.status = "limit";
+        probe.outcome = "draw";
+      }
+      commands.push(...runAutomatic(probe, observed, budget));
+      if (commands.length > 16) throw new InvalidCardAction("Town command limit exceeded.");
+      return commands;
+    }
+    function validateCommand(player, command) {
       if (player !== 0 && player !== 1) throw new TypeError("Invalid card-game player.");
       record(command, "command");
       if (typeof command.id !== "string" || !command.id || command.id.length > 128 ||
@@ -461,10 +468,31 @@ export function defineCardGame(input) {
             command.cardIds.some(id => typeof id !== "string" || id.length > 128)) ||
           Object.keys(command).some(name => !["id", "revision", "action", "cardId", "cardIds"].includes(name)))
         throw new TypeError("Invalid card-game command.");
-      const fingerprint = JSON.stringify([player, command.revision, command.action, command.cardId ?? null, command.cardIds ?? null]);
+    }
+    const fingerprint = (player, command) => JSON.stringify([player, command.revision, command.action,
+      command.cardId ?? null, command.cardIds ?? null]);
+    function explain(player, command) {
+      validateCommand(player, command);
+      if (receipts.has(command.id)) return receipts.get(command.id).fingerprint === fingerprint(player, command) ?
+        { valid: true, duplicate: true, requiresTownCommit: false } : { valid: false, reason: "Conflicting command ID." };
+      if (command.revision !== current.revision) return { valid: false, reason: "Stale card-game revision." };
+      const action = actionMap.get(command.action);
+      if (!action) return { valid: false, reason: "Unknown card-game action." };
+      if (action.automatic) return { valid: false, reason: "Automatic actions cannot be submitted." };
+      try {
+        const commands = preview(player, action, command.cardId, command.cardIds, readTown(), { remaining: 100000 });
+        return { valid: true, requiresTownCommit: commands.length > 0 };
+      } catch (error) {
+        if (!(error instanceof InvalidCardAction)) throw error;
+        return { valid: false, reason: error.message };
+      }
+    }
+    function submit(player, command) {
+      validateCommand(player, command);
+      const signature = fingerprint(player, command);
       if (receipts.has(command.id)) {
         const receipt = receipts.get(command.id);
-        if (receipt.fingerprint !== fingerprint) throw new Error("Conflicting command ID.");
+        if (receipt.fingerprint !== signature) throw new Error("Conflicting command ID.");
         return copy(receipt.result);
       }
       if (command.revision !== current.revision) throw new Error("Stale card-game revision.");
@@ -485,7 +513,7 @@ export function defineCardGame(input) {
       if (townCommands.length > 16) throw new InvalidCardAction("Town command limit exceeded.");
       const result = { revision: next.revision };
       if (townCommands.length) adapter.commit(observed.revision, townCommands);
-      receipts.set(command.id, { fingerprint, result });
+      receipts.set(command.id, { fingerprint: signature, result });
       current = next;
       return copy(result);
     }
@@ -526,7 +554,7 @@ export function defineCardGame(input) {
       const observed = readTown(), commands = runAutomatic(current, observed, { remaining: 100000 });
       if (commands.length) adapter.commit(observed.revision, commands);
     }
-    return { project, legal, submit, history, inspect: () => copy(current) };
+    return { project, legal, explain, submit, history, inspect: () => copy(current) };
   }
   function policy(options, seed) {
     options = copy(record(options, "policy"));
@@ -549,7 +577,7 @@ export function defineCardGame(input) {
         return { weight: entry.weight, run: compileRule(entry.rule, action.inputs, "number", `policy:${name}`) };
       }));
     }
-    const rng = randomStream(seed);
+    let rng = randomStream(seed);
     function decide(game, player) {
       const view = game.project(player), legal = game.legal(player);
       const common = { event_turn: view.turn, event_phase: phases.indexOf(view.phase) };
@@ -597,7 +625,14 @@ export function defineCardGame(input) {
       const { action, cardId, cardIds } = candidates[chosen];
       return { action: { action, ...(cardId === undefined ? {} : { cardId }), ...(cardIds === undefined ? {} : { cardIds }) }, candidates };
     }
-    return { decide, state: () => rng.state() };
+    return {
+      decide,
+      state: () => rng.state(),
+      restore(state) {
+        if (!integer(state, 0, 0xffffffff)) throw new TypeError("Invalid card-game policy random state.");
+        rng = randomStream(state);
+      },
+    };
   }
   return { create, policy };
 }

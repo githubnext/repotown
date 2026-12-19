@@ -92,6 +92,79 @@ cityTest("automatic turn transitions agree between browser and server", async ({
   assert.deepEqual(actual, { snapshot: game.project(0), history: { entries: game.history(0) } });
 });
 
+cityTest("the city worker serves authoritative card games to assigned seats", async ({ evaluate }) => {
+  const result = await evaluate(async ({ RepoTown }, definition) => {
+    const host = RepoTown.spawn({ data: { name: "sample/cards", issues: [], pulls: [], people: [] },
+      cardGames: [{ id: "duel", definition, seed: 8, replayIdentitySeed: "city-parity" }] });
+    await host.ready;
+    const first = host.connect({ id: "first", cardSeats: { duel: 0 } });
+    const second = host.connect({ id: "second", cardSeats: { duel: 1 } });
+    try {
+      await Promise.all([first.ready, second.ready]);
+      await first.cardGame("duel").submit({ id: "draw", revision: 0, action: "draw" });
+      return { own: await first.cardGame("duel").snapshot(), other: await second.cardGame("duel").snapshot() };
+    } finally { first.close(); second.close(); host.terminate(); }
+  }, duel);
+  const game = defineCardGame(duel).create(8, { replayIdentitySeed: "city-parity" });
+  game.submit(0, { id: "draw", revision: 0, action: "draw" });
+  assert.deepEqual(result, { own: game.project(0), other: game.project(1) });
+});
+
+cityTest("a connected card table submits to the city authority and advances its configured NPC", async ({ evaluate }) => {
+  const game = validate(pack, new Set()).cardGames.get("duel");
+  const result = await evaluate(async ({ RepoTown, document }, data) => {
+    const id = "sample.resource-duel:duel";
+    const host = RepoTown.spawn({ data: { name: "sample/cards", issues: [], pulls: [], people: [] },
+      cardGames: [{ id, definition: data.definition, seed: 4, controllers: [null, data.strategy] }] });
+    await host.ready;
+    const first = host.connect({ id: "first", cardSeats: { [id]: 0 } });
+    const second = host.connect({ id: "second", cardSeats: { [id]: 1 } });
+    await Promise.all([first.ready, second.ready]);
+    const box = document.createElement("div");
+    box.style.cssText = "width:800px;height:600px";
+    document.body.append(box);
+    const viewer = RepoTown.view(box, null, { world: first, renderer: "none" });
+    const extension = viewer.ui.install(data.pack);
+    await extension.ready;
+    const wait = async predicate => {
+      for (let i = 0; i < 300; i++) {
+        if (await predicate()) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("Timed out waiting for connected card table.");
+    };
+    const button = label => [...box.querySelectorAll(".card-controls button")].find(item => item.textContent === label);
+    try {
+      await viewer.cards.playGame(id, null);
+      await wait(() => button("Draw"));
+      button("Draw").click();
+      await wait(async () => (await first.cardGame(id).snapshot()).revision === 1);
+      await wait(async () => (await RepoTown.query(viewer.debugId, { what: "cardGame", ref: id })).match?.snapshot?.revision === 1);
+      const catalog = RepoTown.query(viewer.debugId, { what: "cardGames" });
+      const diagnostic = await RepoTown.query(viewer.debugId, { what: "cardGame", ref: id });
+      const explanation = await RepoTown.query(viewer.debugId, { what: "cardGameExplain", action: "play" });
+      const hidden = (await second.cardGame(id).snapshot()).zones["hand:0"];
+      await wait(() => button("End") && !button("End").disabled);
+      button("End").click();
+      await wait(async () => {
+        const snapshot = await first.cardGame(id).snapshot();
+        return snapshot.revision > 2 && (snapshot.active === 0 || snapshot.status !== "playing");
+      });
+      return { hidden, revision: (await second.cardGame(id).snapshot()).revision, catalog,
+        ownHand: diagnostic.match.snapshot.zones["hand:0"], legal: diagnostic.match.legal, history: diagnostic.match.history, explanation };
+    } finally { viewer.destroy(); box.remove(); first.close(); second.close(); host.terminate(); }
+  }, { pack, definition: game.definition, strategy: game.strategies.quick });
+  assert.deepEqual(result.hidden, [{ hidden: true }]);
+  assert.ok(result.revision > 2);
+  assert.equal(result.catalog.active, "sample.resource-duel:duel");
+  assert.equal(result.catalog.items[0].title, "Resource duel");
+  assert.equal(result.ownHand.length, 1);
+  assert.ok(result.legal.some(move => move.action === "end"));
+  assert.equal(result.history[0].action, "draw");
+  assert.equal(result.explanation.valid, false);
+  assert.match(result.explanation.reason, /Select/);
+});
+
 cityTest("browser-worker NPC experiments match Node on the same seeds", async ({ evaluate }) => {
   const options = { seeds: [1, 2, 3, 4], swap: true };
   const result = await evaluate(async ({ town }, data) => {

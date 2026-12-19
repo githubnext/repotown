@@ -68,6 +68,19 @@ test("commands are atomic, revisioned and idempotent and enforce turns", () => {
   }
 });
 
+test("move explanations validate without committing and distinguish stale or duplicate commands", () => {
+  const game = defineCardGame(duel).create(9), before = game.inspect();
+  const draw = { id: "draw", revision: 0, action: "draw" };
+  assert.deepEqual(game.explain(0, draw), { valid: true, requiresTownCommit: false });
+  assert.match(game.explain(0, { id: "bad", revision: 0, action: "play" }).reason, /Select/);
+  assert.match(game.explain(1, { id: "wrong", revision: 0, action: "draw" }).reason, /turn/);
+  assert.deepEqual(game.inspect(), before);
+  game.submit(0, draw);
+  assert.deepEqual(game.explain(0, draw), { valid: true, duplicate: true, requiresTownCommit: false });
+  assert.match(game.explain(0, { ...draw, action: "end" }).reason, /Conflicting/);
+  assert.match(game.explain(0, { id: "stale", revision: 0, action: "draw" }).reason, /Stale/);
+});
+
 test("illegal effects leave cards, resources and revisions unchanged", () => {
   const broken = { ...duel, actions: [{ ...duel.actions[0], effects: [...duel.actions[0].effects,
     { type: "resource", seat: "player", resource: "energy", value: "result = -100" }] }, ...duel.actions.slice(1)] };

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCardGameService, CARD_GAME_SERVICE } from "../src/engine/cards/game-service.js";
-import { channel, serve } from "../src/engine/net/rpc.js";
+import { channel, serve, frame } from "../src/engine/net/rpc.js";
 import { createServer } from "../src/engine/net/server.js";
 import { connect as connectCity } from "../src/engine/net/client.js";
 import { duel } from "./fixtures/card-game.js";
 import intervention from "../src/engine/cards/town-intervention.json" with { type: "json" };
 import { validate } from "../src/engine/ui/manifest.js";
-import { createCityCardTown } from "../src/engine/cards/town.js";
+import { createCityCardTown, createSyntheticCardTown } from "../src/engine/cards/town.js";
 import { cardGameChannel } from "../src/engine/cards/game-client.js";
+import { worker as cityWorker } from "../src/engine/net/worker.js";
 
 test("card-game RPC binds seats, synchronizes projections and supports reconnect", async t => {
   const service = createCardGameService();
@@ -34,6 +35,8 @@ test("card-game RPC binds seats, synchronizes projections and supports reconnect
   await until(() => frames.length === 1);
   await assert.rejects(call(spectator, "Command", { command: { id: "x", revision: 0, action: "draw" } }), { status: "PERMISSION_DENIED" });
   const command = { id: "draw", revision: 0, action: "draw" };
+  assert.deepEqual(await call(first, "Explain", { command }), { valid: true, requiresTownCommit: false });
+  await assert.rejects(call(spectator, "Explain", { command }), { status: "PERMISSION_DENIED" });
   await call(first, "Command", { command });
   await until(() => frames.at(-1)?.revision === 1);
   assert.deepEqual(frames.at(-1).zones["hand:0"], [{ hidden: true }]);
@@ -88,6 +91,46 @@ test("algorithmic decisions use revisioned, idempotent commands", async t => {
   await assert.rejects(client.call(`${CARD_GAME_SERVICE}/Act`, { ...request, revision: 1 }), { status: "ABORTED" });
 });
 
+test("a player can advance the configured opponent without receiving its private decision", async t => {
+  const service = createCardGameService();
+  service.add("duel", duel, 4, [null, { kind: "priority", priority: { draw: 2, end: 1 } }]);
+  const { port1, port2 } = new MessageChannel();
+  const server = serve(port2, service.bind(() => 0)), client = channel(port1);
+  t.after(() => { client.close(); server.close(true); port1.close(); port2.close(); });
+  const call = (method, data = {}) => client.call(`${CARD_GAME_SERVICE}/${method}`, { game: "duel", ...data });
+  await call("Command", { command: { id: "end", revision: 0, action: "end" } });
+  const request = { id: "opponent", revision: 1 };
+  assert.deepEqual(await call("Act", request), { acted: true, revision: 2 });
+  assert.deepEqual(await call("Act", request), { acted: true, revision: 2 });
+  const snapshot = await call("Snapshot");
+  assert.ok(snapshot && typeof snapshot === "object" && "zones" in snapshot);
+  assert.deepEqual(snapshot.zones["hand:1"], [{ hidden: true }]);
+});
+
+test("a rejected town transaction does not advance the policy random stream", () => {
+  const contribution = validate(intervention, new Set()).cardGames.get("intervention");
+  const definition = { ...contribution.definition, victory: [],
+    zones: contribution.definition.zones.map(zone => zone.id === "hand" ? { ...zone, cards: ["signal", "signal"] } : zone),
+    actions: contribution.definition.actions.filter(action => action.id === "signal") };
+  const services = [createCardGameService(), createCardGameService()];
+  let reject = true;
+  for (const [index, service] of services.entries()) {
+    const town = createSyntheticCardTown(contribution.environment);
+    service.add("town", definition, 1, [{ kind: "random" }, null], {
+      read: town.read,
+      commit(revision, commands) {
+        if (index === 0 && reject) { reject = false; throw new Error("Town refused."); }
+        town.commit(revision, commands);
+      },
+    }, { replayIdentitySeed: "policy-replay" });
+  }
+  const first = services[0].bind(() => 0)[`${CARD_GAME_SERVICE}/Act`].handler;
+  const baseline = services[1].bind(() => 0)[`${CARD_GAME_SERVICE}/Act`].handler;
+  const request = { game: "town", id: "move", revision: 0 };
+  assert.throws(() => first(request), /Town refused/);
+  assert.deepEqual(first(request), baseline(request));
+});
+
 test("the city server hosts the same card authority without coupling its clock", async t => {
   const service = createCardGameService();
   service.add("duel", duel, 4);
@@ -106,6 +149,40 @@ test("the city server hosts the same card authority without coupling its clock",
   await cards.submit({ id: "draw", revision: 0, action: "draw" });
   assert.equal(server.world.time, time);
   assert.equal((await cards.snapshot()).revision, 1);
+});
+
+test("the city worker registers card games and binds seats to trusted ports", async () => {
+  const control = new MessageChannel(), host = cityWorker(control.port2), clients = [];
+  control.port1.postMessage(frame({ k: "init", p: {
+    data: { name: "sample/cards", issues: [], pulls: [], people: [] },
+    cardGames: [{ id: "duel", definition: duel, seed: 4 }],
+  } }));
+  const join = (id, seats, n) => {
+    const { port1, port2 } = new MessageChannel();
+    control.port1.postMessage(frame({ k: "port", p: { clientId: id, cardSeats: seats, n } }), [port2]);
+    const client = connectCity(port1, { id });
+    clients.push(client);
+    return client;
+  };
+  const first = join("first", { duel: 0 }, 1), second = join("second", { duel: 1 }, 2);
+  const spectator = join("spectator", { duel: null }, 3), unauthorized = join("outsider", {}, 4);
+  try {
+    await Promise.all(clients.map(client => client.ready));
+    const firstGame = first.cardGame("duel"), secondGame = second.cardGame("duel");
+    await assert.rejects(unauthorized.cardGame("duel").snapshot(), { status: "PERMISSION_DENIED" });
+    await assert.rejects(spectator.cardGame("duel").submit({ id: "bad", revision: 0, action: "draw" }),
+      { status: "PERMISSION_DENIED" });
+    await firstGame.submit({ id: "draw", revision: 0, action: "draw" });
+    assert.ok((await firstGame.snapshot()).zones["hand:0"][0].definition);
+    assert.deepEqual((await secondGame.snapshot()).zones["hand:0"], [{ hidden: true }]);
+    assert.equal((await secondGame.snapshot()).revision, 1);
+  } finally {
+    for (const client of clients) client.close();
+    control.port1.postMessage(frame({ k: "close" }));
+    host.server?.close();
+    control.port1.close();
+    control.port2.close();
+  }
 });
 
 test("an authorized card event observes the current city and does not commit after the town changes", () => {

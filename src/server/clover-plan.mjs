@@ -13,10 +13,12 @@ const plan = {
 };
 const ui = {
   name: "ui", title: "Inspect RepoTown UI",
-  description: "Read the player's current WebMCP diagnostics. Use levels for campaign progress, level with ref for a lesson's design, TownByte sources and current attempt (omit ref for active lesson). UI includes supported contribution points and the approved Clover manifest, if any. For dashboardSnapshot pass nextOffset as offset until null; compare simulationStateRevision across pages. For imported policyReport, omit ref to list cards and qualification evidence, then pass one ref.",
+  description: "Read the player's current WebMCP diagnostics. Use cardGames to list contributed games, cardGame to inspect a definition and projected match, and cardGameExplain to validate a move without committing it. Use levels for campaign progress and level for lesson design. UI includes supported contribution points and the approved Clover manifest, if any.",
   inputSchema: { type: "object", additionalProperties: false, properties: {
-    what: { type: "string", enum: ["ui", "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport"] },
+    what: { type: "string", enum: ["ui", "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "cardGames", "cardGame", "cardGameExplain"] },
     ref: { type: "string" }, panel: { type: "string" },
+    action: { type: "string", minLength: 1, maxLength: 128 },
+    cards: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 128 } },
     match: { type: "string", description: "Substring of extension, contribution ID, point, lesson ID or goal." },
     customOnly: { type: "boolean" }, offset: { type: "integer", minimum: 0 },
     limit: { type: "integer", minimum: 1, maximum: 500 },
@@ -43,9 +45,11 @@ async function respond({ method, params, id }) {
   const text = value => ({ ...reply, result: { content: [{ type: "text", text: value }] } });
   // The SDK post-tool hook supplies the result from the current chat's viewer.
   if (params?.name === ui.name) {
-    const { what = "ui", ref, panel, match, customOnly, offset = 0, limit = 50 } = params.arguments ?? {};
+    const { what = "ui", ref, panel, match, customOnly, action, cards, offset = 0, limit = 50 } = params.arguments ?? {};
     if (!ui.inputSchema.properties.what.enum.includes(what) || ref !== undefined && typeof ref !== "string" ||
       panel !== undefined && typeof panel !== "string" || match !== undefined && typeof match !== "string" || customOnly !== undefined && typeof customOnly !== "boolean" ||
+      action !== undefined && (typeof action !== "string" || !action || action.length > 128) ||
+      cards !== undefined && (!Array.isArray(cards) || cards.length > 4 || cards.some(card => typeof card !== "string" || !card || card.length > 128)) ||
       !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500)
       return { ...reply, error: { code: -32602, message: "Invalid UI query filters" } };
     return text("UI unavailable.");

@@ -13,13 +13,17 @@ import { defineGame } from "../world.js";
 import { bindTownByteWorker } from "../townbyte/client.js";
 import { gameSource } from "../townbyte/history.js";
 import { createTownByteHost } from "../townbyte/host.js";
+import { createCardGameService } from "../cards/game-service.js";
+import { createSyntheticCardTown } from "../cards/town.js";
 
 const root = globalThis;
 const WORKER_NAME = "repotown-city";
 
 /**
  * Starts a city server in a Web Worker. options: data (repository state); game, a game id or data options (see
- * defineGame; never code); rate (snapshot Hz). Returns { ready, worker, serve(endpoint, options),
+ * defineGame; never code); rate (snapshot Hz); cardGames (host-supplied data definitions).
+ * Each trusted serve/connect call can bind a cardSeats map for that connection.
+ * Returns { ready, worker, serve(endpoint, options),
  * connect(options), terminate() }.
  */
 function spawn(options = {}) {
@@ -41,7 +45,7 @@ function spawn(options = {}) {
     failed = new CityError(Code.INTERNAL, `RepoTown: worker failed: ${e.message || "could not load the engine module"}`);
     settle.reject(failed);
   });
-  host.post(frame({ k: "init", p: { data: options.data, game, rate: options.rate } }));
+  host.post(frame({ k: "init", p: { data: options.data, game, rate: options.rate, cardGames: options.cardGames } }));
   const clients = new Set();
   let served = 0;
   const handle = {
@@ -55,7 +59,7 @@ function spawn(options = {}) {
     serve(endpoint, serveOptions = {}) {
       endpoint = portEndpoint(endpoint);
       const { port1, port2 } = new root.MessageChannel(), n = ++served;
-      host.post(frame({ k: "port", p: { clientId: serveOptions.clientId, n } }), [port2]);
+      host.post(frame({ k: "port", p: { clientId: serveOptions.clientId, cardSeats: serveOptions.cardSeats, n } }), [port2]);
       port1.onmessage = e => endpoint.post(e.data);
       const unlisten = endpoint.listen(d => port1.postMessage(d));
       return { close() { unlisten(); port1.close(); host.post(frame({ k: "drop", p: { n } })); } };
@@ -63,7 +67,7 @@ function spawn(options = {}) {
     /** Connects a new client replica over its own MessageChannel; await client.ready before using it. */
     connect(clientOptions) {
       const { port1, port2 } = new root.MessageChannel();
-      host.post(frame({ k: "port" }), [port2]);
+      host.post(frame({ k: "port", p: { cardSeats: clientOptions?.cardSeats } }), [port2]);
       const client = connect(port1, clientOptions);
       bindTownByteWorker(client, w);
       clients.add(client);
@@ -104,7 +108,12 @@ function worker(scope = root) {
   // A bad clientId refuses only that port.
   const serve = (port, opts) => {
     try {
-      const s = server.serve(port, { ...opts, subscribeGame });
+      const seats = opts.cardSeats;
+      if (seats !== undefined && (!seats || typeof seats !== "object" || Array.isArray(seats) ||
+          Object.keys(seats).length > 32 || Object.values(seats).some(seat => ![0, 1, null].includes(seat))))
+        throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: invalid card-game seat assignments");
+      const cardSeat = seats === undefined ? undefined : id => Object.hasOwn(seats, id) ? seats[id] : undefined;
+      const s = server.serve(port, { ...opts, subscribeGame, cardSeat });
       if (opts.n) served.set(opts.n, s);
     } catch (err) { refuse(port, toStatus(err)); }
   };
@@ -132,7 +141,18 @@ function worker(scope = root) {
     if (m.k === "init" && !server && !fatal) {
       try {
         if (m.p?.file != null) throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: custom game files are not supported");
-        server = createServer(m.p?.data, m.p?.game ?? null, { rate: m.p?.rate ?? undefined }).start();
+        const definitions = m.p?.cardGames ?? [];
+        if (!Array.isArray(definitions) || definitions.length > 32)
+          throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: invalid card-game registrations");
+        const cardGames = definitions.length ? createCardGameService() : null;
+        for (const entry of definitions) {
+          if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+              Object.keys(entry).some(key => !["id", "definition", "seed", "controllers", "environment", "replayIdentitySeed"].includes(key)))
+            throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: invalid card-game registration");
+          const town = entry.environment ? createSyntheticCardTown(entry.environment) : null;
+          cardGames.add(entry.id, entry.definition, entry.seed, entry.controllers, town, { replayIdentitySeed: entry.replayIdentitySeed });
+        }
+        server = createServer(m.p?.data, m.p?.game ?? null, { rate: m.p?.rate ?? undefined, cardGames }).start();
         host.post(frame({ k: "ready" }));
       } catch (err) {
         fatal = toStatus(err);
@@ -142,7 +162,7 @@ function worker(scope = root) {
     } else if (m.k === "port") {
       const port = event?.ports?.[0];
       if (!port) return;
-      const opts = { clientId: m.p?.clientId, n: Number.isInteger(m.p?.n) ? m.p.n : 0 };
+      const opts = { clientId: m.p?.clientId, cardSeats: m.p?.cardSeats, n: Number.isInteger(m.p?.n) ? m.p.n : 0 };
       if (server) serve(port, opts);
       else if (fatal) refuse(port);
       else queued.push([port, opts]);

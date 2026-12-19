@@ -7,6 +7,8 @@ import C from "../public/engine/city.js";
 import { hostPlayers } from "../src/engine/net/play.js";
 import { pipelineSample } from "./fixtures/pipeline.mjs";
 import { choice, decisionModel } from "./fixtures/decisions.mjs";
+import { duel } from "./fixtures/card-game.js";
+import { createCardGameService } from "../public/engine/modules/cards/game-service.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/net",
@@ -1347,6 +1349,22 @@ test("hostRoom binds each room participant to its id, frees it on leave and lets
   } finally { for (const c of open) c.close(); hosted.close(); server.close(); }
 });
 
+test("room host assigns card seats independently of participant requests", async () => {
+  const cardGames = createCardGameService();
+  cardGames.add("duel", duel, 1);
+  const server = C.createServer(state(), null, { cardGames }), room = fakeRoom();
+  const hosted = C.hostRoom(server, { room, cardSeats: id => id === "p1" ? { duel: 0 } : { duel: null } });
+  const first = C.connect(room.endpoint("p1"), { id: "p1" });
+  const observer = C.connect(room.endpoint("p2"), { id: "p2" });
+  try {
+    await Promise.all([first.ready, observer.ready]);
+    await first.cardGame("duel").submit({ id: "draw", revision: 0, action: "draw" });
+    assert.deepEqual((await observer.cardGame("duel").snapshot()).zones["hand:0"], [{ hidden: true }]);
+    await assert.rejects(observer.cardGame("duel").submit({ id: "move", revision: 1, action: "end" }),
+      { status: "PERMISSION_DENIED" });
+  } finally { first.close(); observer.close(); hosted.close(); server.close(); }
+});
+
 test("room responses reassemble escaped Unicode once and fail closed on a missing fragment", async () => {
   const { LIMITS } = await import("../src/room/server.mjs");
   const parts = [], frames = [];
@@ -1459,5 +1477,5 @@ test("maps round-trip through the wire format and city.proto matches the service
   const methods = name => [...proto.match(new RegExp(`service ${name} \\{([^}]+)\\}`))[1].matchAll(/\brpc (\w+)\(/g)].map(m => m[1]);
   assert.deepEqual(methods(service), [...C.protocol.methods]);
   assert.deepEqual(methods("TownByte"), ["Watch", "Command"]);
-  assert.deepEqual(methods("CardGame"), ["Snapshot", "Legal", "History", "Command", "Act", "Watch"]);
+  assert.deepEqual(methods("CardGame"), ["Snapshot", "Legal", "History", "Explain", "Command", "Act", "Watch"]);
 });
