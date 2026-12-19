@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { heightOf } from "../src/engine/layout.js";
+import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
 cityTest("a sinking boat centers before opening details, even after moving away from a selection", async ({ send, evaluate }) => {
@@ -730,15 +731,19 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     key("b"); const out = { keyed: !menu.hidden && menu.contains(document.activeElement) };
     key("Escape"); out.escaped = menu.hidden && document.activeElement === canvas;
     out.opened = town.viewer.buildMenu(targetLot);
-    menu.querySelector('[data-kind="agent"]').click();
+    const button = menu.querySelector('[data-kind="agent"]');
+    out.menuIcon = button.querySelector("svg path").getAttribute("d");
+    button.click();
     const id = town.viewer.editing(), lot = town.viewer.layout.lots.get(id);
     out.factory = town.viewer.model.byId.get(id)?.kind === "agent";
     out.placed = lot && [lot.bx, lot.bz, lot.slot].join() === expectedLot;
+    out.craftIcon = el.querySelector('.ccity-wf[data-table="agent"] [data-tab="craft"] svg path').getAttribute("d");
     town.viewer.closeEditor();
     return out;
   }, workflowLot?.lot ?? null, workflowLot ? [workflowLot.lot.bx, workflowLot.lot.bz, workflowLot.lot.slot].join() : "");
   assert.ok(workflowLot, "a free lot in the agentic workflows district is on screen");
-  assert.deepEqual(built, { keyed: true, escaped: true, opened: true, factory: true, placed: true });
+  const [workflowIcon] = OCTICONS["workflow-ai"];
+  assert.deepEqual(built, { keyed: true, escaped: true, opened: true, menuIcon: workflowIcon, factory: true, placed: true, craftIcon: workflowIcon });
   // Clicking a vital sign lists its buildings; choosing one selects it and centres the view on its lot.
   const chipAt = await evaluate(({ town }) => { town.viewer.fit(); const r = town.viewer.el.querySelector('.ccity-stats [data-pick="issues"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...chipAt });

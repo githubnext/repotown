@@ -48,7 +48,7 @@
       "fields": [{ "label": "GitHub", "value": "Release" }, { "label": "District", "value": "River bank" }, { "label": "States", "value": "published, prerelease" }]
     } },
     { "id": "agent", "point": "city.cards", "view": {
-      "tile": "agent", "title": "Agent factory", "subtitle": "Agentic workflow", "icon": "agent",
+      "tile": "agent", "title": "Agent factory", "subtitle": "Agentic workflow", "icon": "workflow-ai",
       "body": "An agentic workflow with a greenhouse and X-ray machine. Its agent runs on triggers and proposes safe outputs.",
       "fields": [{ "label": "GitHub", "value": "Agentic workflow" }, { "label": "District", "value": "Agents" }, { "label": "Footprint", "value": "2 × 1" }, { "label": "States", "value": "idle, running, success, failure" }]
     } },

@@ -67,7 +67,7 @@ export function projectBoard({ h, panels, tools, status, close, model, database,
     const list = h("ul", { "aria-label": column.title });
     const hint = workflowHints[column.workflow] ?? column.query ?? (column.label ? `Label: ${column.label}` : "No project label");
     const lane = h("section", { "data-column": column.id, "aria-label": column.title },
-      h("h3", { title: hint }, octicon(column.workflow ? "agent" : column.query ? "search" : "tag", "currentColor"), column.title, count), list);
+      h("h3", { title: hint }, octicon(column.workflow ? "workflow-ai" : column.query ? "search" : "tag", "currentColor"), column.title, count), list);
     lane.addEventListener("dragover", event => {
       if (!dragging?.targets.includes(column.id)) return;
       event.preventDefault();

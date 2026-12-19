@@ -74,6 +74,7 @@ const ATLAS_ROWS = Math.ceil(ATLAS_SLOTS.length / ATLAS_COLS);
 // that it blocks its building.
 function signOf(e) {
   if (e.kind === "hall") return `run:${e.state === "pending" ? "queued" : e.state}`;
+  if (e.kind === "agent" && e.lab && (e.state === "idle" || e.state === "running")) return `lab:${e.state}`;
   if (e.kind === "playbook" && e.state === "disabled") return `playbook:${e.action}`;
   if (e.kind === "issue" && e.closeReason === "not planned") return "issue:not-planned";
   if (e.kind === "pull" && e.stack?.conflict) return "pull:conflict";
