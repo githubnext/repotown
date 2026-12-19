@@ -117,6 +117,29 @@ test("oversized card selections are rejected before processing", () => {
   assert.equal(game.project(0).revision, 0);
 });
 
+test("zone aggregates follow visible cards and never expose hidden property sums", () => {
+  const definition = {
+    ...duel,
+    actions: duel.actions.map(action => action.id === "end" ? {
+      ...action, when: "result = event_zone_player_hand_sum_value >= 4 and event_zone_opponent_hand_count == 0",
+    } : action),
+  };
+  const compiled = defineCardGame(definition), game = compiled.create(2);
+  assert.equal(game.legal(0).some(move => move.action === "end"), false);
+  for (let i = 0; i < 3; i++) command(game, 0, "draw");
+  assert.equal(game.legal(0).some(move => move.action === "end"), true);
+  const policy = compiled.policy({ kind: "greedy", rules: {
+    end: [{ rule: "result = event_zone_player_hand_sum_value", weight: 1 }],
+  } }, 0);
+  assert.equal(policy.decide(game, 0).action.action, "end");
+  const hidden = { ...definition, actions: definition.actions.map(action => action.id === "end" ?
+    { ...action, when: "result = event_zone_opponent_hand_sum_value > 0" } : action) };
+  assert.throws(() => defineCardGame(hidden), /not defined/);
+  const deck = { ...definition, actions: definition.actions.map(action => action.id === "end" ?
+    { ...action, when: "result = event_zone_player_deck_sum_value > 0" } : action) };
+  assert.throws(() => defineCardGame(deck), /not defined/);
+});
+
 test("legal actions and victory depend on the contributed rules", () => {
   const game = defineCardGame(duel).create(2);
   assert.deepEqual(game.legal(1), []);

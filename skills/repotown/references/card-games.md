@@ -60,6 +60,11 @@ are `event_card2_name`, and so on. Predicates and numeric effects can also
 read `event_turn`, zero-based `event_phase`, `event_resource_name`,
 `event_opponent_name`, and declared `event_town_name` inputs. All effects
 evaluate their expressions against the same pre-action observation.
+For zone IDs made of letters, digits and underscores, rules can read
+`event_zone_player_hand_count` (or `opponent`/`shared`) and, where card faces
+are visible to that player, numeric sums such as
+`event_zone_player_hand_sum_value`. Counts do not reveal card identities;
+hidden and opponent-private zones do not expose property sums.
 Each rule assigns `result` on every path. Boolean expressions use comparisons
 and `and`/`or`; numeric expressions use TownByte arithmetic. RuleByte checks
 types, finite intermediate numbers, and TownByte's statement limit.
@@ -139,7 +144,7 @@ re-read on the next card query or command.
 ## Current limits
 
 This is not yet a complete general-purpose game language. There are no
-collection-valued card properties, dynamic filtering/aggregation,
+collection-valued card properties, dynamic filtering,
 arbitrary targets, automatic phase transitions,
 automatic child-session creation, or saved match recovery after an authority restarts.
 Server seat assignment and game registration are host responsibilities.

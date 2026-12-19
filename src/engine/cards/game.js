@@ -106,6 +106,22 @@ export function defineCardGame(input) {
     commonInputs[`event_resource_${key}`] = "number";
     commonInputs[`event_opponent_${key}`] = "number";
   }
+  const zoneInputs = [];
+  for (const zone of zones) {
+    if (!VARIABLE.test(zone.id)) continue;
+    for (const relative of zone.scope === "shared" ? ["shared"] : ["player", "opponent"]) {
+      const prefix = `event_zone_${relative}_${zone.id}`;
+      const add = (name, property = null) => {
+        if (own(commonInputs, name)) invalid(`ambiguous zone input ${name}`);
+        commonInputs[name] = "number";
+        zoneInputs.push({ name, zone: zone.id, relative, property });
+      };
+      add(`${prefix}_count`);
+      const visible = zone.visibility === "public" || zone.visibility === "owner" && relative === "player";
+      if (visible) for (const [name, type] of Object.entries(properties))
+        if (type === "number") add(`${prefix}_sum_${name}`, name);
+    }
+  }
   const town = definition.town ?? null;
   if (town) {
     record(town, "town");
@@ -200,6 +216,19 @@ export function defineCardGame(input) {
   const maxActions = definition.maxActions ?? 10000;
   if (!integer(maxActions, 1, 10000)) invalid("invalid action limit");
 
+  const key = (name, seat) => `${name}:${seat === "shared" ? "shared" : seat}`;
+  const seatNumber = (seat, active) => seat === "shared" ? "shared" : seat === "player" ? active : 1 - active;
+  const zoneKey = (name, seat, active) => key(name, seatNumber(seat, active));
+  function addZoneInputs(result, player, zoneContents, definitionFor) {
+    for (const input of zoneInputs) {
+      const contents = zoneContents[zoneKey(input.zone, input.relative, player)];
+      const value = input.property === null ? contents.length :
+        contents.reduce((sum, card) => sum + definitionFor(card).properties[input.property], 0);
+      if (!Number.isFinite(value)) throw new RangeError(`Card-game zone aggregate ${input.name} is not finite.`);
+      result[input.name] = value;
+    }
+  }
+
   function create(seed, options = {}) {
     const adapter = options.town ?? null;
     if (town && (!adapter || typeof adapter.read !== "function" || typeof adapter.commit !== "function"))
@@ -225,7 +254,6 @@ export function defineCardGame(input) {
       players: [copy(resources), copy(resources)], zones: {}, cards: {}, history: [], actionCounts: {},
     };
     let serial = 0;
-    const key = (name, seat) => `${name}:${seat === "shared" ? "shared" : seat}`;
     for (const zone of zones) {
       for (const seat of zone.scope === "shared" ? ["shared"] : [0, 1]) {
         const zoneKey = key(zone.id, seat), contents = [];
@@ -246,14 +274,13 @@ export function defineCardGame(input) {
     state.rng = rng.state();
     let current = state;
     const receipts = new Map();
-    const seatNumber = (seat, active) => seat === "shared" ? "shared" : seat === "player" ? active : 1 - active;
-    const zoneKey = (name, seat, active) => key(name, seatNumber(seat, active));
     function context(snapshot, player, selected = [], observed = null) {
       const result = { event_turn: snapshot.turn, event_phase: snapshot.phase };
       for (const name of Object.keys(resources)) {
         result[`event_resource_${name}`] = snapshot.players[player][name];
         result[`event_opponent_${name}`] = snapshot.players[1 - player][name];
       }
+      addZoneInputs(result, player, snapshot.zones, cardId => cards[snapshot.cards[cardId].definitionId]);
       selected.forEach((card, i) => {
         for (const name of Object.keys(properties))
           result[`event_card${i ? i + 1 : ""}_${name}`] = cards[card.definitionId].properties[name];
@@ -431,6 +458,7 @@ export function defineCardGame(input) {
           facts[`event_resource_${name}`] = view.players[player][name];
           facts[`event_opponent_${name}`] = view.players[1 - player][name];
         }
+        addZoneInputs(facts, player, view.zones, card => card.definition);
         if (town) for (const name of Object.keys(town.inputs)) facts[`event_town_${name}`] = view.town.values[name];
         const selected = move.cardId ? [move.cardId] : move.cardIds ?? [];
         selected.forEach((id, i) => {

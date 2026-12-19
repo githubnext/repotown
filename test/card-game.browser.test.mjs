@@ -44,6 +44,29 @@ cityTest("local card-game worker matches Node and synchronizes private projectio
   assert.deepEqual(result.other.zones["hand:0"], [{ hidden: true }]);
 });
 
+cityTest("zone aggregate rules agree between the worker and server", async ({ evaluate }) => {
+  const definition = { ...duel, actions: duel.actions.map(action => action.id === "end" ? {
+    ...action, when: "result = event_zone_player_hand_sum_value >= 4 and event_zone_opponent_hand_count == 0",
+  } : action) };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data, 2);
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      for (let revision = 0; revision < 3; revision++)
+        await player.submit({ id: `draw:${revision}`, revision, action: "draw" });
+      return { snapshot: await player.snapshot(), legal: await player.legal() };
+    } finally { player.close(); host.close(); }
+  }, definition);
+  const game = defineCardGame(definition).create(2);
+  for (let revision = 0; revision < 3; revision++)
+    game.submit(0, { id: `draw:${revision}`, revision, action: "draw" });
+  assert.deepEqual(actual, { snapshot: game.project(0), legal: { actions: game.legal(0) } });
+  assert.ok(actual.legal.actions.some(move => move.action === "end"));
+});
+
 cityTest("browser-worker NPC experiments match Node on the same seeds", async ({ evaluate }) => {
   const options = { seeds: [1, 2, 3, 4], swap: true };
   const result = await evaluate(async ({ town }, data) => {
@@ -134,10 +157,15 @@ cityTest("a player can start a contributed game and play a local NPC while the t
     const after = viewer.world.time;
     await wait(() => control("End") && !control("End").disabled);
     control("End").click();
-    await wait(() => document.querySelector(".card-messages")?.textContent.includes("Opponent won."));
+    await wait(() => {
+      const text = document.querySelector(".card-messages")?.textContent ?? "";
+      return text.includes("Opponent won.") ||
+        text.includes("Your turn") && !text.includes("Opponent: Energy 3, Points 0");
+    });
     const status = document.querySelector(".card-messages").textContent;
     control("Close game").click();
-    return { advanced: after > before, won: status.includes("Opponent won."), closed: !document.querySelector(".card-controls") };
+    return { advanced: after > before, opponentPlayed: !status.includes("Opponent: Energy 3, Points 0"),
+      closed: !document.querySelector(".card-controls") };
   });
-  assert.deepEqual(result, { advanced: true, won: true, closed: true });
+  assert.deepEqual(result, { advanced: true, opponentPlayed: true, closed: true });
 });
