@@ -279,6 +279,8 @@ test("measure reports flow, shot lengths and framing", () => {
 
 test("the director follows one story from issue to merge before cutting to another", () => {
   const town = randomWorld({ seed: 5, repos: 1, size: 6, affinity: 50, experience: 50, workload: 2 }, 1);
+  // Follow issues filed while the director is watching, not a pre-existing backlog with no opening event.
+  town.data.issues = [];
   const world = C.createWorld(town.data, town.game);
   enableStarters(world);
   const director = createDirector(world), shots = [];

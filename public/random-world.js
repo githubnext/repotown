@@ -1,4 +1,4 @@
-import { DOMAINS, whole, STARTERS, PM_ACTIONS } from "./engine/modules/playbooks/manifest.js";
+import { ACTION_TARGETS, DOMAINS, whole, STARTERS, PM_ACTIONS } from "./engine/modules/playbooks/manifest.js";
 import { MAX_RECIPE_BYTES, PER_REPO, mapProfile, readRecipe, recipe, samplePull } from "./engine/modules/random-recipe.js";
 import recipes from "./engine/recipes.json" with { type: "json" };
 import { random } from "./engine/modules/util.js";
@@ -76,7 +76,9 @@ export function enableStarters(world, profile = undefined) {
   const managers = roster.filter(id => developers[id]?.role === "pm");
   for (const book of STARTERS) {
     if (["town.assign", "town.chat", "town.ready", "town.codeDraft", "town.delegateDraft"].includes(book.id)) continue;
-    const planning = PM_ACTIONS.includes(book.contributes.find(row => row.rule).rule.action.id);
+    const action = book.contributes.find(row => row.rule).rule.action.id;
+    if (ACTION_TARGETS[action] === "work" && !world.game.simulation.specifications.length) continue;
+    const planning = PM_ACTIONS.includes(action);
     const ids = planning ? managers : staff.filter((id, index) => {
       if (profile && book.id === "town.review") return index < profile.reviewers;
       const agent = developers[id]?.sessionLimit > 0;

@@ -87,6 +87,20 @@ test("generated towns bind PM playbooks only to PMs and preserve the requested d
   }
 });
 
+test("generated starters assign specification work only when a scenario supplies it", () => {
+  const town = randomWorld({ seed: 42, size: 2, affinity: 50, experience: 50, workload: 1 });
+  for (const specifications of [[], [{ issue: town.data.issues[0].id, behaviors: [{ id: "result", expected: "ok" }] }]]) {
+    const world = RepoTown.createWorld(town.data, {
+      ...town.game, simulation: { ...town.game.simulation, specifications },
+    });
+    enableStarters(world);
+    const books = world.playbooks.entries();
+    assert.equal(books.some(b => b.manifest.id === "town.specify"), specifications.length > 0);
+    assert.equal(books.some(b => b.manifest.id === "town.checkBehavior"), specifications.length > 0);
+    assert.ok(books.some(b => b.manifest.id === "town.review"));
+  }
+});
+
 test("tutorial text reload rejects invalid or structural edits before touching the active lesson", () => {
   const campaign = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
   const edited = structuredClone(catalog);
