@@ -376,6 +376,7 @@ function validateManifest(input, picks) {
         phases: view.phases, actions: view.actions, victory: view.victory ?? [], maxActions: view.maxActions ?? 10000,
         ...(view.stateProperties && { stateProperties: view.stateProperties }),
         ...(view.gameProperties && { gameProperties: view.gameProperties }),
+        ...(view.turnOrder && { turnOrder: view.turnOrder }),
         ...(view.aggregates && { aggregates: view.aggregates }),
         ...(view.town && { town: view.town }) };
       try {

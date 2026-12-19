@@ -374,6 +374,57 @@ cityTest("Clover diagnostics explain contributed card targets", async ({ evaluat
   assert.match(result.reason, /target/);
 });
 
+cityTest("configured turn orders agree between browser and server", async ({ evaluate }) => {
+  const definition = { ...duel, victory: [], turnOrder: [1, 0, 0],
+    actions: [duel.actions.find(action => action.id === "end")] };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data, 7, [null, null], null, { replayIdentitySeed: "order-parity" });
+    await host.ready;
+    const first = host.connect(0), second = host.connect(1);
+    try {
+      await second.submit({ id: "end:0", revision: 0, action: "end" });
+      await first.submit({ id: "end:1", revision: 1, action: "end" });
+      return await first.snapshot();
+    } finally { first.close(); second.close(); host.close(); }
+  }, definition);
+  const game = defineCardGame(definition).create(7, { replayIdentitySeed: "order-parity" });
+  game.submit(1, { id: "end:0", revision: 0, action: "end" });
+  game.submit(0, { id: "end:1", revision: 1, action: "end" });
+  assert.deepEqual(actual, game.project(0));
+  assert.equal(actual.active, 0);
+});
+
+cityTest("the local NPC completes consecutive configured turns", async ({ evaluate }) => {
+  const definition = { ...duel, victory: [], turnOrder: [1, 1, 0],
+    actions: [duel.actions.find(action => action.id === "end")] };
+  const result = await evaluate(async ({ document }, data) => {
+    const modulePath = "/engine/modules/cards/match.js";
+    const { createCardMatch } = await import(modulePath);
+    const box = document.createElement("div");
+    box.style.cssText = "width:800px;height:600px";
+    document.body.append(box);
+    const match = createCardMatch({ id: "order", map: box,
+      game: { definition: data, strategies: { random: { kind: "random" } } }, strategy: "random", seed: 5,
+      changed() {}, onClose() {} });
+    try {
+      await match.ready;
+      for (let i = 0; i < 200; i++) {
+        try {
+          const value = await match.inspect();
+          if (value.snapshot?.active === 0) return { turn: value.snapshot.turn, revision: value.snapshot.revision };
+        } catch (error) {
+          if (!error.message.includes("changed during inspection")) throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("Consecutive NPC turns did not finish.");
+    } finally { match.close(); box.remove(); }
+  }, definition);
+  assert.deepEqual(result, { turn: 3, revision: 2 });
+});
+
 cityTest("automatic turn transitions agree between browser and server", async ({ evaluate }) => {
   const definition = { ...duel, phases: ["draw", "play"], actions: [
     { ...duel.actions[0], id: "automaticDraw", phases: ["draw"], automatic: true, limitPerTurn: 1 },

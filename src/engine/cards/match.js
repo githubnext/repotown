@@ -77,16 +77,16 @@ export function createCardMatch({ id, map, game, strategy, seed, changed, onClos
     if (pumping || closed) return;
     pumping = true;
     try {
-      for (let i = 0; i < 128 && !closed; i++) {
+      let turn = null, actions = 0;
+      while (!closed) {
         const snapshot = await npc.snapshot();
         if (closed || snapshot.status !== "playing" || snapshot.active === latest.viewer) return;
+        if (snapshot.turn !== turn) { turn = snapshot.turn; actions = 0; }
+        if (actions >= 128) throw new Error("Opponent exceeded the turn action budget.");
         const decision = await npc.act({ id: `step:${snapshot.revision}`, revision: snapshot.revision });
         if (decision.waiting) return;
         if (!decision.acted) throw new Error("Opponent has no legal action.");
-      }
-      if (!closed) {
-        const snapshot = await npc.snapshot();
-        if (snapshot.status === "playing" && snapshot.active !== latest.viewer) throw new Error("Opponent exceeded the turn action budget.");
+        actions++;
       }
     } finally { pumping = false; }
   }

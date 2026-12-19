@@ -48,7 +48,7 @@ an extension changes subsequent matches, not a match in progress.
 ## Authoring
 
 A `city.cardGames` view supplies `title`, `properties`, `cardProperties`,
-`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `gameProperties`, `aggregates`, `victory`,
+`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `gameProperties`, `turnOrder`, `aggregates`, `victory`,
 `maxActions`, `strategies`, `town`, and `syntheticTown`. Card-property keys
 name `city.cards` contributions in the same extension. A zone supplies either
 an explicit `cards` list or `deck`, naming a `city.decks` contribution.
@@ -60,7 +60,9 @@ Properties can be `number`, `boolean` or `string`, and every face supplies each
 declared property. Strings support equality between inputs, but not string
 literals or ordering. String-valued effects copy one of the current rule
 inputs; they cannot create arbitrary strings. Resources are finite nonnegative numbers. Phases are
-ordered names. Each action declares its allowed `phases`, a boolean `when`
+ordered names. `turnOrder` is a cyclic list of seat numbers containing both
+0 and 1, defaulting to `[0, 1]`; repeated seats and either starting seat are
+supported. Each action declares its allowed `phases`, a boolean `when`
 RuleByte program and one or more effects:
 
 - `move` moves the top card, a selected card, or a target card between named
@@ -127,8 +129,8 @@ silently advanced. A command has a unique `id`, the expected `revision`, an
 and committed atomically. Repeating an identical ID and payload returns the
 original receipt; reusing an ID for a different payload or submitting a stale
 revision fails. Legal-action enumeration is capped at 4096 candidates.
-An action can also specify a positive `limitPerTurn`, reset when the turn
-passes to the other seat.
+An action can also specify a positive `limitPerTurn`, reset at the start of
+each turn even when the same seat acts again.
 
 Set `automatic: true` on an action without selections or targets to run it whenever its
 phase and predicate permit, including at game creation and after submitted
@@ -197,7 +199,8 @@ projection is sent to the configured model service; do not invoke this adapter
 without the host's authorization. It is not needed for local policies.
 For a complete turn, `driveCopilotCardTurn` accepts the same options plus
 `maxActions` (default 32, maximum 128), repeatedly creates restricted sessions
-and stops when control passes or the game ends. It fails explicitly if the
+and stops when the turn changes or the game ends, including consecutive turns
+by the same seat. It fails explicitly if the
 budget is exhausted. The host chooses when to invoke it and supplies a unique
 ID prefix.
 For a host-authorized persistent seat, `scheduleCopilotCardPlayer` watches

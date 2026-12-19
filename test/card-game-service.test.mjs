@@ -161,6 +161,31 @@ test("scheduled Copilot failures are surfaced and do not submit a move", async t
   assert.equal(game.project(0).revision, 0);
 });
 
+test("a scheduled Copilot player handles consecutive turns as separate budgets", async t => {
+  const service = createCardGameService(), game = service.add("duel", { ...duel, victory: [], turnOrder: [0, 0, 1] }, 4);
+  const { port1, port2 } = new MessageChannel();
+  const server = serve(port2, service.bind(() => 0)), rpc = channel(port1);
+  t.after(() => { rpc.close(); server.close(true); port1.close(); port2.close(); });
+  let sessions = 0;
+  const sdk = {
+    async createSession() {
+      sessions++;
+      return { sessionId: `turn:${sessions}`, async sendAndWait({ prompt }) {
+        const observation = JSON.parse(prompt.slice(prompt.indexOf("\n") + 1));
+        return { data: { content: JSON.stringify({ choice: observation.actions.findIndex(move => move.action === "end") }) } };
+      }, async abort() {}, async disconnect() {} };
+    },
+    async deleteSession() {},
+  };
+  const scheduled = scheduleCopilotCardPlayer(sdk, cardGameChannel(() => rpc, "duel"), { id: "host:seat0", maxActions: 1 });
+  t.after(() => scheduled.stop());
+  for (let i = 0; i < 100 && game.project(0).active === 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(game.project(0).active, 1);
+  assert.equal(game.project(0).turn, 3);
+  await scheduled.stop();
+  assert.equal(sessions, 2);
+});
+
 test("algorithmic decisions use revisioned, idempotent commands", async t => {
   const service = createCardGameService();
   service.add("duel", duel, 4, [{ kind: "random" }, null]);

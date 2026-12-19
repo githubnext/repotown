@@ -87,7 +87,7 @@ export async function runCardExperiments(definition, players, options = {}) {
     }
     const final = game.inspect();
     violations.push(...invariants(final));
-    results.push({ seed, swapped, players: seats.map(player => player.name), status, outcome: final.outcome,
+    results.push({ seed, swapped, players: seats.map(player => player.name), firstSeat: definition.turnOrder?.[0] ?? 0, status, outcome: final.outcome,
       turns: final.turn, actions: final.history.length, cardUsage: usage, resourcesConsumed: resources,
       finalResources: final.players, invalidActions, ...(failure && { failure, invalidSeat }), invariantViolations: violations, history: final.history });
     if (totalActions >= 1000000) break matches;
@@ -99,8 +99,8 @@ export async function runCardExperiments(definition, players, options = {}) {
     totalTurns: 0, totalActions: 0,
     strategies: Object.fromEntries(players.map(player => [player.name, { games: 0, wins: 0, losses: 0, draws: 0, limits: 0, stalled: 0, invalidActions: 0 }])) };
   for (const result of results) {
-    if (result.outcome === 0) summary.firstPlayerWins++;
-    else if (result.outcome === 1) summary.secondPlayerWins++;
+    if (result.outcome === result.firstSeat) summary.firstPlayerWins++;
+    else if (result.outcome === 1 - result.firstSeat) summary.secondPlayerWins++;
     else if (result.outcome === "draw" || result.status === "limit") summary.draws++;
     if (result.status === "limit") summary.limits++;
     if (result.status === "stalled") summary.stalled++;

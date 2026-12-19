@@ -267,7 +267,7 @@ test("actions can target players and evaluate their resources", () => {
     target: { kind: "player", seat: "any" }, effects: [{ type: "cardControl", card: "target", owner: "player" }] }] }), /card control/);
 });
 
-test("per-turn action limits reset only when control changes", () => {
+test("per-turn action limits reset when the turn changes", () => {
   const limited = { ...duel, actions: [{ ...duel.actions[0], limitPerTurn: 1 }, ...duel.actions.slice(1)] };
   const game = defineCardGame(limited).create(1);
   command(game, 0, "draw");
@@ -276,6 +276,34 @@ test("per-turn action limits reset only when control changes", () => {
   command(game, 1, "end");
   command(game, 0, "draw");
   assert.equal(game.project(0).zones["hand:0"].length, 2);
+});
+
+test("extensions define the starting seat and repeated-seat turn order", async () => {
+  const extension = { ...pack, contributes: pack.contributes.map(item => item.id === "duel" ?
+    { ...item, view: { ...item.view, turnOrder: [1, 0, 0] } } : item) };
+  assert.deepEqual(validate(extension, new Set()).cardGames.get("duel").definition.turnOrder, [1, 0, 0]);
+  const definition = { ...duel, victory: [], turnOrder: [1, 0, 0],
+    actions: [{ ...duel.actions.find(action => action.id === "end"), limitPerTurn: 1 }] };
+  const compiled = defineCardGame(definition), game = compiled.create(2);
+  assert.equal(game.project(1).active, 1);
+  command(game, 1, "end");
+  assert.equal(game.project(0).active, 0);
+  command(game, 0, "end");
+  assert.equal(game.project(0).active, 0);
+  assert.equal(game.legal(0)[0].action, "end");
+  const restored = compiled.create(2, { checkpoint: game.checkpoint() });
+  command(restored, 0, "end");
+  assert.equal(restored.project(1).active, 1);
+  assert.throws(() => defineCardGame({ ...definition, turnOrder: [0, 0] }), /turn order/);
+
+  const winning = { ...definition, victory: [{ when: "result = event_resource_points >= 1", winner: "player" }],
+    actions: [{ id: "win", phases: ["play"], when: "result = 1 == 1",
+      effects: [{ type: "resource", seat: "player", resource: "points", value: "result = 1" }] }] };
+  const report = await runCardExperiments(winning,
+    [{ name: "a", policy: { kind: "random" } }, { name: "b", policy: { kind: "random" } }], { seeds: [1], swap: true });
+  assert.equal(report.summary.firstPlayerWins, 2);
+  assert.equal(report.summary.secondPlayerWins, 0);
+  assert.ok(report.results.every(result => result.firstSeat === 1 && result.outcome === 1));
 });
 
 test("automatic phases run at creation and turn changes through the same authority", () => {

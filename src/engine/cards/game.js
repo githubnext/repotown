@@ -38,7 +38,7 @@ function fields(value, allowed, where) {
  */
 export function defineCardGame(input) {
   const definition = copy(record(input, "definition"));
-  fields(definition, ["properties", "stateProperties", "gameProperties", "resources", "cards", "zones", "phases", "actions", "victory", "maxActions", "town", "aggregates"], "definition");
+  fields(definition, ["properties", "stateProperties", "gameProperties", "resources", "cards", "zones", "phases", "turnOrder", "actions", "victory", "maxActions", "town", "aggregates"], "definition");
   const properties = record(definition.properties ?? {}, "properties");
   const stateProperties = record(definition.stateProperties ?? {}, "state properties");
   const gameProperties = record(definition.gameProperties ?? {}, "game properties");
@@ -113,6 +113,10 @@ export function defineCardGame(input) {
   const phases = array(definition.phases, "phases", 16);
   for (const phase of phases) id(phase, "phase");
   if (new Set(phases).size !== phases.length) invalid("duplicate phase");
+  const turnOrder = definition.turnOrder ?? [0, 1];
+  if (!Array.isArray(turnOrder) || !turnOrder.length || turnOrder.length > 16 ||
+      turnOrder.some(seat => seat !== 0 && seat !== 1) || !turnOrder.includes(0) || !turnOrder.includes(1))
+    invalid("invalid turn order");
   const commonInputs = { event_turn: "number", event_phase: "number", event_player: "number", event_opponent: "number" };
   for (const [name, spec] of Object.entries(gameProperties)) commonInputs[`event_game_${name}`] = spec.type;
   for (const key of Object.keys(resources)) {
@@ -374,7 +378,7 @@ export function defineCardGame(input) {
       return sample[0] % length;
     }
     const state = {
-      revision: 0, rng: rng?.state() ?? null, turn: 1, phase: 0, active: 0, status: "playing", outcome: null,
+      revision: 0, rng: rng?.state() ?? null, turn: 1, phase: 0, active: turnOrder[0], status: "playing", outcome: null,
       players: [copy(resources), copy(resources)],
       gameState: Object.fromEntries(Object.entries(gameProperties).map(([name, spec]) => [name, spec.initial])),
       zones: {}, cards: {}, history: [], actionCounts: {},
@@ -410,7 +414,7 @@ export function defineCardGame(input) {
       if (!integer(restored.revision, 0, actionLimit) || !integer(restored.turn, 1, Number.MAX_SAFE_INTEGER) ||
           turnLimit !== null && restored.turn > turnLimit ||
           !integer(restored.phase, 0, phases.length - 1) || ![0, 1].includes(restored.active) ||
-          restored.active !== (restored.turn - 1) % 2 ||
+          restored.active !== turnOrder[(restored.turn - 1) % turnOrder.length] ||
           !(restored.rng === null || integer(restored.rng, 0, 0xffffffff)) ||
           !["playing", "finished", "limit"].includes(restored.status) ||
           restored.status === "playing" && restored.outcome !== null ||
@@ -601,7 +605,7 @@ export function defineCardGame(input) {
             } else {
               snapshot.phase = 0;
               snapshot.turn++;
-              snapshot.active = 1 - snapshot.active;
+              snapshot.active = turnOrder[(snapshot.turn - 1) % turnOrder.length];
               snapshot.actionCounts = {};
             }
           }
