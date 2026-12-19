@@ -303,6 +303,9 @@ function createEditor(env, profile = AGENT) {
       : st.id === "search" ? [search, h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown])))]));
   if (profile.kind === "agent" && !readOnly) panels.craft.classList.add("ccity-wf-workbench");
+  if (profile.kind === "run" && !readOnly) {
+    for (const st of SHOWN) if (st.groups) panels[st.id].classList.add("ccity-wf-actions");
+  }
   const el = h(custom.submit ? "form" : "div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, "data-table": profile.kind,
     ...(!env.embedded && { role: "dialog", "aria-modal": "true", "aria-labelledby": header.id }),
     ...(custom.submit && { noValidate: true }),
