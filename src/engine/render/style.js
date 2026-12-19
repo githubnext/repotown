@@ -734,6 +734,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
   .ccity .ccity-back-bar .ccity-back{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--_cc-fg) 10%,var(--_cc-bg));box-shadow:none;color:var(--_cc-fg)}
   .ccity .ccity-back-bar .ccity-back:active{background:color-mix(in srgb,var(--_cc-fg) 18%,var(--_cc-bg))}
   .ccity .ccity-back-bar .ccity-back .ccity-oct{width:22px;height:22px;margin:0}
+  .ccity .ccity-back-bar [data-control="inspector.camera"]{margin-left:auto;width:44px;height:44px}
   .ccity :is(.ccity-is .ccity-wf-x,[data-control="inspector.close"],[data-control="inspector.back"],.ccity-chat .ccity-details-bar>button:last-child){display:none}
 }
 @media(max-width:640px) and (prefers-reduced-motion:no-preference){

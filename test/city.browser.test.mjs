@@ -24,6 +24,23 @@ cityTest("a story can cue an installed cut scene, seek it and recast without rem
   }), ["#1", "m", "RepoTown: mosaic: no positioned tile or NPC for missing", "m", "d"]);
 });
 
+cityTest("inspector camera stays reachable when resizing an open inspector", async ({ evaluate, send }) => {
+  await evaluate(({ town }) => {
+    town.viewer.update({ name: "town/cameras", pulls: [{ id: "change", title: "Adjust paddle speed" }] });
+    town.viewer.inspect("change");
+  });
+  for (const width of [375, 1200]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 667, deviceScaleFactor: 1, mobile: false });
+    assert.ok(await evaluate(async ({ document, frames2 }) => {
+      await frames2();
+      const buttons = document.querySelectorAll('.ccity-details[open] [data-control="inspector.camera"]');
+      if (buttons.length !== 1) return false;
+      const { x, y, width, height } = buttons[0].getBoundingClientRect();
+      return buttons[0].contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }));
+  }
+});
+
 cityTest("inspector cameras track tiles and NPCs and return to play", async ({ navigate, evaluate }) => {
   await navigate("?cityTime&config=%7B%7D");
   const result = await evaluate(({ town, RepoTown, document }) => {

@@ -10,7 +10,7 @@ import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
-import { backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
+import { PHONE, backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
 import { createCityLayers } from "./ui/layers.js";
 import { extensionPreview } from "./ui/preview.js";
 import { town, repository, economy, polling, entities, minimapState, eventState } from "./ui/state.js";
@@ -2768,6 +2768,14 @@ function view(container, input, options = {}, surface = {}) {
     if (detailsReturn?.isConnected && !detailsReturn.hidden) detailsReturn.click();
     else slideClose(details, () => details.close());
   });
+  const phone = win.matchMedia?.(PHONE);
+  function placeInspectorCamera() {
+    const button = details.querySelector('[data-control="inspector.camera"]');
+    if (!button) return;
+    if (phone?.matches) detailsBack.el.append(button);
+    else details.querySelector('[data-control="inspector.close"]').before(button);
+  }
+  if (phone) on(phone, "change", placeInspectorCamera);
   function showDetails(e, origin = null) {
     hideTooltip();
     gameEditor?.close();
@@ -3010,7 +3018,9 @@ function view(container, input, options = {}, surface = {}) {
       details.append(hall.tabs, ...hall.panels);
     }
     if (review && e.kind === "pull") details.append(review.form);
+    detailsBack.el.replaceChildren(detailsBack.button);
     details.prepend(detailsBack.el);
+    placeInspectorCamera();
     refreshDetails();
     if (chat || simChat) hud.command("session.create", e.kind === "hall" ? null : {
       run() {
