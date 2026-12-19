@@ -3947,7 +3947,8 @@ In a source checkout use `.github/skills/record-agent-playtest/SKILL.md`
 to assign a player task and capture both formats. In the same session,
 POST `{}` to `trace-start` before `record-start`, then `trace-stop` before
 `record-stop`. The JSON includes initial `state`, successful `inputs` with
-elapsed milliseconds (use `type` to omit text; `press` logs key names),
+elapsed milliseconds and the selection and camera just before each input
+(use `type` to omit text; `press` logs full shortcuts, including modifiers),
 `navigation` since start and a `createTrace` snapshot in `replay`. Check
 `complete`: the replay frame cap or expired navigation makes it false.
 For replay, parse the trusted local export with a JSON reviver that restores
