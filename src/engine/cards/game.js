@@ -38,11 +38,13 @@ function fields(value, allowed, where) {
  */
 export function defineCardGame(input) {
   const definition = copy(record(input, "definition"));
-  fields(definition, ["properties", "stateProperties", "resources", "cards", "zones", "phases", "actions", "victory", "maxActions", "town", "aggregates"], "definition");
+  fields(definition, ["properties", "stateProperties", "gameProperties", "resources", "cards", "zones", "phases", "actions", "victory", "maxActions", "town", "aggregates"], "definition");
   const properties = record(definition.properties ?? {}, "properties");
   const stateProperties = record(definition.stateProperties ?? {}, "state properties");
+  const gameProperties = record(definition.gameProperties ?? {}, "game properties");
   const resources = record(definition.resources ?? {}, "resources");
-  if (Object.keys(properties).length > 32 || Object.keys(stateProperties).length > 32 || Object.keys(resources).length > 32)
+  if (Object.keys(properties).length > 32 || Object.keys(stateProperties).length > 32 ||
+      Object.keys(gameProperties).length > 32 || Object.keys(resources).length > 32)
     invalid("too many properties or resources");
   for (const [name, type] of Object.entries(properties)) {
     id(name, "property");
@@ -61,6 +63,13 @@ export function defineCardGame(input) {
     fields(spec, ["type", "initial"], "state property");
     if (!["number", "boolean"].includes(spec.type) || typeof spec.initial !== spec.type ||
         spec.type === "number" && !Number.isFinite(spec.initial)) invalid(`invalid state property ${name}`);
+  }
+  for (const [name, spec] of Object.entries(gameProperties)) {
+    if (!VARIABLE.test(name)) invalid(`invalid game property ${name}`);
+    record(spec, "game property");
+    fields(spec, ["type", "initial"], "game property");
+    if (!["number", "boolean"].includes(spec.type) || typeof spec.initial !== spec.type ||
+        spec.type === "number" && !Number.isFinite(spec.initial)) invalid(`invalid game property ${name}`);
   }
   const cards = record(definition.cards, "cards");
   if (!Object.keys(cards).length || Object.keys(cards).length > 256) invalid("invalid cards");
@@ -102,6 +111,7 @@ export function defineCardGame(input) {
   for (const phase of phases) id(phase, "phase");
   if (new Set(phases).size !== phases.length) invalid("duplicate phase");
   const commonInputs = { event_turn: "number", event_phase: "number" };
+  for (const [name, spec] of Object.entries(gameProperties)) commonInputs[`event_game_${name}`] = spec.type;
   for (const key of Object.keys(resources)) {
     commonInputs[`event_resource_${key}`] = "number";
     commonInputs[`event_opponent_${key}`] = "number";
@@ -228,6 +238,11 @@ export function defineCardGame(input) {
               !integer(effect.index ?? 0, 0, (action.select?.count ?? 1) - 1))) invalid("invalid card state effect");
         return { ...effect, evaluate: compileRule(effect.value, inputs, stateProperties[effect.property].type, action.id) };
       }
+      if (effect.type === "gameState") {
+        fields(effect, ["type", "property", "value"], "game state effect");
+        if (!own(gameProperties, effect.property) || typeof effect.value !== "string") invalid("invalid game state effect");
+        return { ...effect, evaluate: compileRule(effect.value, inputs, gameProperties[effect.property].type, action.id) };
+      }
       if (effect.type === "advance") {
         fields(effect, ["type"], "advance");
         return { type: "advance" };
@@ -326,7 +341,9 @@ export function defineCardGame(input) {
     }
     const state = {
       revision: 0, rng: rng?.state() ?? null, turn: 1, phase: 0, active: 0, status: "playing", outcome: null,
-      players: [copy(resources), copy(resources)], zones: {}, cards: {}, history: [], actionCounts: {},
+      players: [copy(resources), copy(resources)],
+      gameState: Object.fromEntries(Object.entries(gameProperties).map(([name, spec]) => [name, spec.initial])),
+      zones: {}, cards: {}, history: [], actionCounts: {},
     };
     for (const zone of zones) {
       for (const seat of zone.scope === "shared" ? ["shared"] : [0, 1]) {
@@ -354,7 +371,7 @@ export function defineCardGame(input) {
       if (saved.version !== 1 || JSON.stringify(saved.definition) !== JSON.stringify(definition) || saved.actionLimit !== actionLimit)
         invalid("checkpoint does not match the game definition or action limit");
       const restored = record(saved.state, "checkpoint state");
-      fields(restored, ["revision", "rng", "turn", "phase", "active", "status", "outcome", "players", "zones", "cards", "history", "actionCounts"], "checkpoint state");
+      fields(restored, ["revision", "rng", "turn", "phase", "active", "status", "outcome", "players", "gameState", "zones", "cards", "history", "actionCounts"], "checkpoint state");
       if (!integer(restored.revision, 0, actionLimit) || !integer(restored.turn, 1, Number.MAX_SAFE_INTEGER) ||
           !integer(restored.phase, 0, phases.length - 1) || ![0, 1].includes(restored.active) ||
           restored.active !== (restored.turn - 1) % 2 ||
@@ -371,6 +388,11 @@ export function defineCardGame(input) {
             Object.keys(resources).some(name => !own(player, name) || typeof player[name] !== "number" ||
               !Number.isFinite(player[name]) || player[name] < 0)) invalid("invalid checkpoint resources");
       }
+      record(restored.gameState, "checkpoint game state");
+      if (Object.keys(restored.gameState).length !== Object.keys(gameProperties).length ||
+          Object.entries(gameProperties).some(([name, spec]) => !own(restored.gameState, name) ||
+            typeof restored.gameState[name] !== spec.type || spec.type === "number" && !Number.isFinite(restored.gameState[name])))
+        invalid("invalid checkpoint game state");
       record(restored.zones, "checkpoint zones");
       record(restored.cards, "checkpoint cards");
       if (Object.keys(restored.zones).length !== Object.keys(state.zones).length ||
@@ -441,6 +463,7 @@ export function defineCardGame(input) {
     }
     function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }, target = null) {
       const result = { event_turn: snapshot.turn, event_phase: snapshot.phase };
+      for (const name of Object.keys(gameProperties)) result[`event_game_${name}`] = snapshot.gameState[name];
       for (const name of Object.keys(resources)) {
         result[`event_resource_${name}`] = snapshot.players[player][name];
         result[`event_opponent_${name}`] = snapshot.players[1 - player][name];
@@ -508,6 +531,8 @@ export function defineCardGame(input) {
           if (spent && change < 0) spent.push({ resource: effect.resource, amount: -change });
         } else if (effect.type === "cardState") {
           (effect.card === "target" ? target : selected[effect.index ?? 0]).state[effect.property] = effect.evaluate(facts);
+        } else if (effect.type === "gameState") {
+          snapshot.gameState[effect.property] = effect.evaluate(facts);
         } else if (effect.type === "town") {
           townCommands.push(effect.command);
         } else {
@@ -536,7 +561,7 @@ export function defineCardGame(input) {
           { ...copy(current.cards[cardId]), definition: copy(cards[current.cards[cardId].definitionId]) } : { hidden: true });
       }
       return { revision: current.revision, viewer: player, turn: current.turn, phase: phases[current.phase], active: current.active,
-        status: current.status, outcome: current.outcome, players: copy(current.players), zones: visible,
+        status: current.status, outcome: current.outcome, players: copy(current.players), gameState: copy(current.gameState), zones: visible,
         ...(town && { town: readTown() }) };
     }
     function legal(player) {
@@ -715,6 +740,7 @@ export function defineCardGame(input) {
     function decide(game, player) {
       const view = game.project(player), legal = game.legal(player);
       const common = { event_turn: view.turn, event_phase: phases.indexOf(view.phase) };
+      for (const name of Object.keys(gameProperties)) common[`event_game_${name}`] = view.gameState[name];
       for (const name of Object.keys(resources)) {
         common[`event_resource_${name}`] = view.players[player][name];
         common[`event_opponent_${name}`] = view.players[1 - player][name];

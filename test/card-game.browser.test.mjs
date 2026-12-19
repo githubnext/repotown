@@ -131,6 +131,27 @@ cityTest("targeted card rules and policy scores agree between browser and server
   assert.deepEqual(result, { legal, decision, explanation, snapshot: game.project(0) });
 });
 
+cityTest("shared game state and policy evaluation agree between browser and server", async ({ evaluate }) => {
+  const definition = { ...duel, gameProperties: { count: { type: "number", initial: 0 } }, victory: [],
+    actions: [{ id: "increment", phases: ["play"], when: "result = event_game_count < 2",
+      effects: [{ type: "gameState", property: "count", value: "result = event_game_count + 1" }] }] };
+  const policy = { kind: "greedy", rules: { increment: [{ rule: "result = event_game_count", weight: 1 }] } };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data.definition, 5, [data.policy, null], null, { replayIdentitySeed: "state-parity" });
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      await player.submit({ id: "increment", revision: 0, action: "increment" });
+      return { snapshot: await player.snapshot(), decision: await player.decide() };
+    } finally { player.close(); host.close(); }
+  }, { definition, policy });
+  const compiled = defineCardGame(definition), game = compiled.create(5, { replayIdentitySeed: "state-parity" });
+  game.submit(0, { id: "increment", revision: 0, action: "increment" });
+  assert.deepEqual(actual, { snapshot: game.project(0), decision: { ...compiled.policy(policy, "5:policy:0").decide(game, 0), revision: 1 } });
+});
+
 cityTest("the card table displays and submits the selected target", async ({ evaluate }) => {
   const result = await evaluate(async ({ document }, definition) => {
     const modulePath = "/engine/modules/cards/match.js";

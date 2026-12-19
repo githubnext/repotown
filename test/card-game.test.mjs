@@ -149,6 +149,41 @@ test("illegal effects leave cards, resources and revisions unchanged", () => {
   conservation(game.inspect());
 });
 
+test("extension-defined shared state is typed, transactional, projected and restored", () => {
+  const gameProperties = { rounds: { type: "number", initial: 0 }, ready: { type: "boolean", initial: false } };
+  const actions = [
+    { id: "count", phases: ["play"], when: "result = event_game_rounds < 2", effects: [
+      { type: "gameState", property: "rounds", value: "result = event_game_rounds + 1" },
+      { type: "gameState", property: "ready", value: "result = event_game_rounds >= 1" },
+    ] },
+    { id: "fail", phases: ["play"], when: "result = 1 == 1", effects: [
+      { type: "gameState", property: "rounds", value: "result = 99" },
+      { type: "resource", seat: "player", resource: "energy", value: "result = -100" },
+    ] },
+  ];
+  const strategies = { counter: { kind: "greedy", rules: { count: [{ rule: "result = event_game_rounds", weight: 1 }] } } };
+  const extension = { ...pack, contributes: pack.contributes.map(item => item.id === "duel" ?
+    { ...item, view: { ...item.view, gameProperties, actions, victory: [{ when: "result = event_game_ready", winner: "player" }], strategies } } :
+    item) };
+  const contribution = validate(extension, new Set()).cardGames.get("duel");
+  const compiled = defineCardGame(contribution.definition), game = compiled.create(3);
+  assert.deepEqual(game.project(null).gameState, { rounds: 0, ready: false });
+  assert.throws(() => command(game, 0, "fail"), /Resource/);
+  assert.deepEqual(game.project(0).gameState, { rounds: 0, ready: false });
+  command(game, 0, "count");
+  assert.deepEqual(game.project(1).gameState, { rounds: 1, ready: false });
+  assert.equal(compiled.policy(strategies.counter, 1).decide(game, 0).candidates[0].score, 1);
+  const checkpoint = game.checkpoint(), restored = compiled.create(3, { checkpoint });
+  assert.deepEqual(restored.project(0), game.project(0));
+  checkpoint.state.gameState.ready = 1;
+  assert.throws(() => compiled.create(3, { checkpoint }), /checkpoint game state/);
+  command(restored, 0, "count");
+  assert.deepEqual(restored.project(null).gameState, { rounds: 2, ready: true });
+  assert.equal(restored.project(null).outcome, 0);
+  actions[0].effects[0].value = "result = event_game_ready";
+  assert.throws(() => validate(extension, new Set()), /type/i);
+});
+
 test("per-turn action limits reset only when control changes", () => {
   const limited = { ...duel, actions: [{ ...duel.actions[0], limitPerTurn: 1 }, ...duel.actions.slice(1)] };
   const game = defineCardGame(limited).create(1);

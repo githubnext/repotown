@@ -375,6 +375,7 @@ function validateManifest(input, picks) {
       const definition = { properties: view.properties, cards: definitions, zones, resources: view.resources,
         phases: view.phases, actions: view.actions, victory: view.victory ?? [], maxActions: view.maxActions ?? 10000,
         ...(view.stateProperties && { stateProperties: view.stateProperties }),
+        ...(view.gameProperties && { gameProperties: view.gameProperties }),
         ...(view.aggregates && { aggregates: view.aggregates }),
         ...(view.town && { town: view.town }) };
       try {

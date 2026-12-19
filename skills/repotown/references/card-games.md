@@ -47,7 +47,7 @@ an extension changes subsequent matches, not a match in progress.
 ## Authoring
 
 A `city.cardGames` view supplies `title`, `properties`, `cardProperties`,
-`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `aggregates`, `victory`,
+`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `gameProperties`, `aggregates`, `victory`,
 `maxActions`, `strategies`, `town`, and `syntheticTown`. Card-property keys
 name `city.cards` contributions in the same extension. A zone supplies either
 an explicit `cards` list or `deck`, naming a `city.decks` contribution.
@@ -70,6 +70,10 @@ RuleByte program and one or more effects:
   selected instance, or the target with `"card": "target"`. `stateProperties`
   declares each property's `type` and
   `initial` value; rules read it as `event_card_state_name`.
+- `gameState` sets a shared, public numeric or boolean property. Declare it in
+  `gameProperties` as `{ "type": "number", "initial": 0 }` (or boolean).
+  Rules and policies read it as `event_game_name`; all players and spectators
+  receive it in the `gameState` projection.
 - `advance` moves to the next phase; advancing past the last phase starts the
   next player's turn.
 - `town` stages a host-authorized town command.
