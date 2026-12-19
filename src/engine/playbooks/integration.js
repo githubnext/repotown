@@ -9,6 +9,7 @@ import { mergeFiles } from "./coding.js";
 import { finishAttempt, startBuild } from "./attention.js";
 import { cancelRun, H, same } from "./runners.js";
 import { overlap } from "./review-path.js";
+import { runSpecificationTree, specificationTree, validateSpecificationTree } from "./specification.js";
 
 const group = machine(definition);
 export function validateTree(model) {
@@ -137,7 +138,11 @@ function dispatch(ctx) {
       expires: ctx.now + timeoutMinutes * 60, phase: group.start };
     const suite = suiteFor(ctx, entries);
     group.step(g, suite ? "queue" : "missing");
-    if (suite) g.run = startBuild(ctx, null, suite, "group", g.id);
+    if (suite) {
+      g.run = startBuild(ctx, null, suite, "group", g.id);
+      if (ctx.config.specifications.length) g.run.specifications = specificationTree(ctx.specificationMain,
+        entries.map(e => ctx.items.get(e.id)), `group:${JSON.stringify(g.id)}`);
+    }
     s.groups.push(g);
     if (ctx.note) g.cause = ctx.note("queue", g.phase, { target: entry.id, ref: ["group", g.id], cause: entry.cause,
       ...(!suite && { gate: { reason: "Missing merge_group checks" } }) });
@@ -156,7 +161,10 @@ export function settleGroups(ctx) {
   for (const g of s.groups) if (g.phase === "running" && g.run.due <= ctx.now) {
     const candidate = new Map(ctx.main);
     for (const e of s.queue.slice(0, g.prefix.length)) mergeFiles(candidate, ctx.items.get(e.id).files);
-    results.set(g, finishAttempt(ctx, g.run, ["merge_group", g.id], [...candidate.values()]));
+    const files = [...candidate.values()];
+    const failure = finishAttempt(ctx, g.run, ["merge_group", g.id], files, g.run.specifications?.length ?
+      () => runSpecificationTree(g.run.specifications, g.run, ctx.now, files, ctx.seed) : null);
+    results.set(g, failure);
   }
   for (let i = 0; i < s.groups.length; i++) {
     const g = s.groups[i], entry = s.queue[i];
@@ -258,6 +266,7 @@ export function validateQueue(ctx, validBuild) {
     count(l.at, p.opened, ctx.now);
   }
   for (const [i, g] of s.groups.entries()) {
+    if (g.run?.specifications) validateSpecificationTree(g.run.specifications);
     const entries = s.queue.slice(0, i + 1), seq = g.id?.[2];
     count(seq, 1, s.nextGroup - 1);
     count(g.sentAt, s.queue[i].admittedAt, ctx.now);

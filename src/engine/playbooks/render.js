@@ -76,8 +76,10 @@ export function renderPlaybook(h, input, expanded = false) {
           parameters.op === "is" ? value ? "Yes" : "No" : `${value} ${parameters.unit}`.trim())));
       }
       const policy = action.policy ?? "adaptive";
-      card.append(lane(h, action.meeting ? "Schedule" : "Offer", tile(action.id), "on", inline.has(action.targets) ? queryTiles(byId.get(action.targets).row.query) : ref(action.targets)),
+      card.append(...[lane(h, action.meeting ? "Schedule" : "Offer", tile(action.id), "on", inline.has(action.targets) ? queryTiles(byId.get(action.targets).row.query) : ref(action.targets)),
         action.id === "repair" ? lane(h, "Repair policy", tile(policy, specs.get(policy).label)) : null,
+        action.development ? lane(h, "Development order", tile("development", action.development)) : null,
+        action.artifact ? lane(h, "Repair artifact", tile("artifact", action.artifact)) : null,
         action.id === "chat" ? h("p", {}, CHAT_TEMPLATES[action.template]) : null,
         action.focus?.length ? h("details", { open: expanded }, h("summary", {}, "Focus policy"),
           action.focus.map(row => lane(h, "If", tile("focusTest", row.when), tile("focusAction", row.do)))) : null,
@@ -86,7 +88,7 @@ export function renderPlaybook(h, input, expanded = false) {
         action.meeting ? null : lane(h, tile("score", priority), tile("cooldownMinutes", `${cooldownMinutes} min`), action.strategy ? tile(action.strategy) : null),
         action.meeting ? h("p", {}, `Weekdays at minute ${action.meeting.start}, ${action.meeting.minutes} min. `,
           `${action.meeting.mandatory !== false ? "Mandatory" : "Optional"}; knowledge sharing ${action.meeting.sharingPercent ?? 80}%`,
-          action.id === "standup" ? " divided by team size." : ".") : weights(h, rule, expanded));
+          action.id === "standup" ? " divided by team size." : ".") : weights(h, rule, expanded)].filter(Boolean));
       if (rule.townbyte && rule.townbyte !== OFFER)
         card.append(h("details", {}, h("summary", {}, "TownByte trigger"), h("pre", {}, rule.townbyte)));
     }

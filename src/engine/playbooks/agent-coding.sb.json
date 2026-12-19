@@ -7,7 +7,8 @@
     "retry": [false, true],
     "written": [false, true],
     "built": [false, true],
-    "tested": [false, true]
+    "tested": [false, true],
+    "pushed": [false, true]
   },
   "transitions": [
     { "from": "think", "on": "plan", "to": "edit" },
@@ -15,16 +16,18 @@
     { "from": "writeTests", "on": "write", "to": "build", "set": { "written": true } },
     { "from": "build", "on": "pass", "to": "test", "set": { "built": true } },
     { "from": "build", "on": "fail", "to": "debug", "when": { "retry": false } },
-    { "from": "build", "on": "fail", "to": "complete", "when": { "retry": true } },
-    { "from": "test", "on": "pass", "to": "complete", "set": { "tested": true } },
+    { "from": "build", "on": "fail", "to": "commitPush", "when": { "retry": true } },
+    { "from": "test", "on": "pass", "to": "commitPush", "set": { "tested": true } },
     { "from": "test", "on": "fail", "to": "debug", "when": { "retry": false } },
-    { "from": "test", "on": "fail", "to": "complete", "when": { "retry": true } },
-    { "from": "debug", "on": "retry", "to": "think", "set": { "retry": true, "written": false, "built": false } }
+    { "from": "test", "on": "fail", "to": "commitPush", "when": { "retry": true } },
+    { "from": "debug", "on": "retry", "to": "think", "set": { "retry": true, "written": false, "built": false } },
+    { "from": "commitPush", "on": "push", "to": "complete", "set": { "pushed": true } }
   ],
   "never": [
     { "state": "build", "written": false },
     { "state": "test", "built": false },
     { "state": "debug", "retry": true },
+    { "state": "complete", "pushed": false },
     { "state": "complete", "retry": false, "tested": false }
   ],
   "reach": [

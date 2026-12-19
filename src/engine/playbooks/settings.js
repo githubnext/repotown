@@ -4,6 +4,7 @@ import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } fro
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
+import { specificationSettings } from "./specification.js";
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
 export const STEERING = freeze({
@@ -133,7 +134,7 @@ export function settings(input = {}) {
   const at = "game.simulation";
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
-    "runnerSlots", "mergeQueue", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain"], at);
+    "runnerSlots", "mergeQueue", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
   oneOf(agentReviewRoute, routes, `${at}.agentReviewRoute`);
@@ -185,7 +186,7 @@ export function settings(input = {}) {
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
   return freeze(structuredClone({ ...values, coverage, developers, meetings, repair: repairSettings(input.repair),
-    community: communitySettings(input.community), ...extensions }));
+    community: communitySettings(input.community), specifications: specificationSettings(input.specifications), ...extensions }));
 }
 
 export function developer(config, id) {

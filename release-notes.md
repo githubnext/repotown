@@ -8,6 +8,38 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Spec-driven development and Git publication.** Synthetic towns can opt
+into independently versioned specs, assertions and code with
+`game.simulation.specifications`. New playbook actions, development-order
+and repair-artifact controls, inspector evidence and `specifications`/`git`
+diagnostics support explicit clarification, exploration and artifact repair.
+Human/agent coding and repair now include one **Commit & push** phase;
+local artifact edits do not publish themselves. Branch `push`, PR
+`opened`/`synchronize`, draft `ready_for_review`, merge-group and post-merge
+test evidence keep their own run and head provenance.
+
+Unfiltered Actions `push`/`pull_request` triggers now match all branches.
+Use `workflow.branches` to retain a main-only subscription. Opening and
+readiness runs share capacity but run independently, including when a
+previous check failed; passing readiness does not erase that failure.
+Separate push and PR runs consume separate time. See
+[repository checks and spec-driven scenarios](skills/repotown/references/playbooks.md#repository-checks-and-merge-rules).
+
+**Test stability and behavior coverage.** Modeled assertions accept
+`stability: 0..100` (seeded initial default: 95–100%). Seeded random failures are recorded as
+flakes, not product defects or valid test-first red evidence. Test suites
+report their intrinsic stability and the percentage of distinct product
+behaviors they exercise; stable mock-only assertions can remain green at
+zero coverage. The inspector exposes both metrics and flaky results.
+Test instability is also exposed as `stabilityDebt`, a percentage risk rather
+than invented remediation minutes. An assigned NPC can `stabilizeTests` on a
+PR: attempts cost work, capability controls success, and successful gains are
+random and bounded at 100%. Changes remain local until commit & push; they
+never fix product defects or inflate behavior coverage.
+Per-assertion stability replaces the coarse run-level `flakePercent` for
+modeled tests. Restart older spec-driven simulation saves, whose assertions
+and evidence do not yet include stability and flake fields.
+
 ## v0.2.0
 
 **Simulating GitHub work.** Active playbook saves now use **version 7**.

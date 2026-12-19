@@ -63,6 +63,12 @@ Ducky 2, `town.ready` to both and `town.review` to Mona. Supply
 `reviews` on PRs. If only some actions have recorded history, name those
 playbooks explicitly instead of supplying made-up nonresponses.
 
+Generated and scanned towns assign specification starter playbooks only when
+`game.simulation.specifications` supplies a scenario. Local specification
+actions have no GitHub history collection; fit them with synthetic scenarios,
+not invented repository events. Explicitly fitting those actions to GitHub
+history is rejected.
+
 ### First open in the Copilot canvas
 
 Opening a live town starts a local, exploratory fit in the background. The

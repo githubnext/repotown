@@ -69,7 +69,9 @@ const KIND_NAMES = { hall: "Default branch", issue: "Issue", pull: "Pull request
 const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction", feature: "construction stack", run: "factory", deployment: "airport", release: "Shipyard dock", agent: "agent factory", dependency: "docked boat", scan: "hazard plot", advisory: "quarantine plot", memory: "data center", bank: "bank vault", queue: "crate stack", person: "walker", planetarium: "planetarium", playbook: "crafting table", meeting: "meeting room" };
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", ready: "git-pull-request-draft", repair: "tools", code: "code", delegate: "agent",
-  createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", closeEpic: "issue-closed", meeting: "calendar", standup: "comment-discussion", chat: "comment" };
+  createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", closeEpic: "issue-closed", meeting: "calendar", standup: "comment-discussion", chat: "comment",
+  specify: "file-code", clarify: "comment-discussion", reviewSpec: "eye", writeTests: "file-code", checkBehavior: "check-circle", explore: "search", commitPush: "repo-push",
+  stabilizeTests: "tools" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
   "issue:open": ["issue-opened", "open"], "issue:closed": ["issue-closed", "done"], "issue:not-planned": ["circle-slash", "idle"],

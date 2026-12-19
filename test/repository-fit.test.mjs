@@ -109,7 +109,7 @@ test("development can replace the profile roster with a smaller, differently bal
     tolerances: { staffing: .5, queue: 100, response: 100, participation: 100, flow: 100 } }, root);
   const { profile, assignments, development, holdout } = result;
   assert.deepEqual(profile.slots, ["author", "author", "reviewer", "reviewer"]);
-  assert.deepEqual(assignments.map(a => a.persona), ["author", "reviewer", "reviewer"]);
+  assert.deepEqual(assignments.map(a => a.persona), ["author", "reviewer", "unknown"]);
   assert.ok(development.trials.some(t => t.method === "roster" && t.accepted));
   assert.ok(development.best.families.staffing < development.trials[0].families.staffing);
   assert.deepEqual(development.best.slots, assignments.map(a => a.persona));

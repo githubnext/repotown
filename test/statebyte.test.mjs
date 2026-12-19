@@ -23,14 +23,14 @@ test("checked-in specs require a green review path and all three developer check
   const developer = reports.find(r => r.name === "DeveloperCoding");
   for (const [profile, checks] of Object.entries({ test: ["test"], use: ["use"], both: ["test", "use"] })) {
     const { trace } = developer.witnesses.find(w => w.goal.localChecks === profile && !w.goal.retry);
-    assert.deepEqual(trace.map(s => s.config.state), ["select", "think", "edit", "build", ...checks, "complete"]);
+    assert.deepEqual(trace.map(s => s.config.state), ["select", "think", "edit", "build", ...checks, "commitPush", "complete"]);
   }
 });
 
 test("two failed builds end local agent work after one timed repair, with the second file still broken", () => {
   const { trace } = checkMachine(agentCoding).witnesses.find(w => w.goal.retry);
   const attempt = ["think", "edit", "writeTests", "build"];
-  assert.deepEqual(trace.map(step => step.config.state), [...attempt, "debug", ...attempt, "complete"]);
+  assert.deepEqual(trace.map(step => step.config.state), [...attempt, "debug", ...attempt, "commitPush", "complete"]);
   const job = { action: "delegate", phase: "think", retry: false, localChecks: "test", key: ["witness"], effort: 120, left: 60,
     files: ["ui:a", "ui:b"].map(path => ({ path, build: false, test: true, use: true })) };
   const durations = [];
@@ -39,13 +39,13 @@ test("two failed builds end local agent work after one timed repair, with the se
     job.left = 0;
     assert.equal(advanceCoding(job, 7) ?? job.phase, step.config.state);
   }
-  assert.deepEqual(durations, [60, 120, 60, 67, 60, 60, 60, 60, 67]);
+  assert.deepEqual(durations, [60, 120, 60, 67, 60, 60, 60, 60, 67, 60]);
   assert.deepEqual(job.files.map(f => f.build), [true, false]);
 });
 
 test("the agent contract rejects completing on the first failed test even after a successful build", () => {
   const bypass = structuredClone(agentCoding);
-  bypass.transitions.find(t => t.from === "test" && t.on === "fail" && !t.when.retry).to = "complete";
+  bypass.transitions.find(t => t.from === "test" && t.on === "fail" && !t.when.retry).to = "commitPush";
   assert.throws(() => checkMachine(bypass), /Forbidden .*"tested":false/);
 });
 

@@ -12,6 +12,8 @@ import { machine } from "./statebyte.js";
 import { completeRun, requestRun } from "./runners.js";
 import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
+import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
+import { commitAndPush } from "./git.js";
 
 const TTL = 5 * 60;
 export const DINNER_WALK = 5 * 60;
@@ -182,6 +184,8 @@ export function assignment(ctx, offer) {
     ...(offer.draft && { draft: true }),
     ...(offer.broadcast && { broadcast: offer.broadcast }),
     ...(offer.reviewRoute && { reviewRoute: offer.reviewRoute }),
+    ...(offer.development && { development: offer.development }),
+    ...(offer.artifact && { artifact: offer.artifact }),
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,
     phase: task.start, ready: ctx.now, productiveSeconds: 0,
     left: delay + (agent ? steering.brief * 60 : cognitive ? ctx.config.setupMinutes * 60 : 0),
@@ -192,6 +196,7 @@ export function assignment(ctx, offer) {
     ...(!agent && (coding(action) || action === "review") && { task: taskKey(item, action) }),
     outcome: cognitive ? null : sample(model.outcome, ...samples, "outcome"),
     ...task.initial,
+    ...((item.workingSpecification ?? item.specification) && { specification: structuredClone(item.workingSpecification ?? item.specification) }),
   };
   if (action === "repair") {
     job.policy = offer.policy;
@@ -213,6 +218,22 @@ export function assignment(ctx, offer) {
   return job;
 }
 
+function advanceLocal(ctx, job) {
+  const phase = job.phase;
+  if (phase === "commitPush") commitAndPush(ctx, job);
+  const result = advanceCoding(job, checkOverhead(ctx));
+  if (job.specification) {
+    if (phase === "edit" && !job.specificationEdited) {
+      const skill = competency(developer(ctx.config, job.owner), job.domain);
+      if (job.action === "repair") repairSpecification(job.specification, job.artifact ?? "code", job.owner, job.productiveSeconds);
+      else implementSpecification(job.specification, skill, job.key, job.productiveSeconds);
+      job.specificationEdited = true;
+    }
+    if (phase === "test") checkSpecification(job.specification, "local", job.specification.head, ctx.now, null, job.key);
+  }
+  return result;
+}
+
 // Each automated phase scans main and pays for outstanding remediation work.
 const checkOverhead = ctx => ctx.main.size + Math.ceil((ctx.model.debt?.principal ?? 0) / 3);
 export function ciSeconds(ctx, checks = ctx.ci) {
@@ -229,15 +250,19 @@ export function startBuild(ctx, owner = null, checks = ctx.ci, kind = "pr", ref 
   const quote = { ...checks, attempt: 0, seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
   return ctx.pool ? requestRun(ctx, quote, kind, ref) : { ...quote, start: ctx.now, due: ctx.now + seconds };
 }
-export function finishAttempt(ctx, ci, key, files) {
+export function finishAttempt(ctx, ci, key, files, evaluate = null) {
   // Count time beyond one four-minute run, including the full cost of retries.
   ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
   let failure = failedStep(ci, files);
+  const behavioral = evaluate?.();
   if (ci.test && failure !== "build") {
-    const prefix = ci.kind === "group" ? "group" : ci.target != null ? "main" : "pr";
+    const prefix = ci.kind === "branch" ? "branch" : ci.kind === "group" ? "group" : ci.target != null ? "main" : "pr";
     ctx.stats[`${prefix}Tests`]++;
     if (failure) ctx.stats[`${prefix}TestBreaks`]++;
-    else if (draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
+    else if (behavioral) {
+      failure = behavioral;
+      ctx.stats[`${prefix}${failure === "flake" ? "Flakes" : "FindingRuns"}`]++;
+    } else if (!evaluate && draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
       ctx.stats[`${prefix}Flakes`]++;
       failure = "flake";
     }
@@ -274,20 +299,21 @@ function agentPhase(ctx, job) {
     job.effort = 30 * 60;
     event = "answered";
   } else if (job.phase === "ci") {
-    job.ciFailure = finishAttempt(ctx, job.ci, job.key, job.files);
+    if (job.pushRun ? !job.ciFinished : false) return;
+    if (!job.pushRun) job.ciFailure = finishAttempt(ctx, job.ci, job.key, job.files);
     charge(ctx, ctx.now - (job.ci.queuedAt ?? job.ci.start), job);
     if (job.assisted) ctx.items.get(job.target).repair.ciSeconds += job.ci.seconds;
   } else if (inCoding(job)) {
     if (job.phase === "edit" && job.clarify) event = "clarify";
     else {
-      if (advanceCoding(job, checkOverhead(ctx)) !== "complete") return;
+      if (advanceLocal(ctx, job) !== "complete") return;
       charge(ctx, Infinity, job);
-      event = ctx.ci ? "runCI" : "skipCI";
+      event = job.pushRun ? "runCI" : "skipCI";
     }
   }
   const result = advanceTask(job, event);
   if (result) return result;
-  if (job.phase === "ci") job.ci = startBuild(ctx, null, ctx.ci, "agent", job.key);
+  if (job.phase === "ci") job.ci = ctx.branchRuns.get(job.pushRun);
   job.ready = ctx.now;
   if (!suspended(job)) {
     const profile = STEERING[developer(ctx.config, job.owner).proficiency];
@@ -340,7 +366,7 @@ export function transition(ctx, job, host) {
       if (job.left) return;
     }
   }
-  if (inCoding(job) && advanceCoding(job, checkOverhead(ctx)) !== "complete") return;
+  if (inCoding(job) && advanceLocal(ctx, job) !== "complete") return;
   return advanceTask(job, job.draft ? "draft" : job.action === "ready" ? "ready" : "done");
 }
 

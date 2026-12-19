@@ -140,7 +140,7 @@ export function cityQuery(args, limit) {
     } else if (what === "ui" && key === "action") {
       if (!value) throw new Error("city: action requires an extension:action ID");
       query.action = value;
-    } else if ((what === "ui" && key === "customOnly") || (what === "repairs" && key === "hidden")) {
+    } else if ((what === "ui" && key === "customOnly") || (["repairs", "specifications"].includes(what) && key === "hidden")) {
       if (value !== "true" && value !== "false") throw new Error(`city: ${key} must be true or false`);
       query[key] = value === "true";
     } else if (key === "offset" || key === "after") {

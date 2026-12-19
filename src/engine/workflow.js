@@ -9,7 +9,7 @@ import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop, linesForRegions } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
-import { createActions, DEFAULT_ACTIONS, deploysPages } from "./actions.js";
+import { createActions, DEFAULT_ACTIONS, deploysPages, workflowCI } from "./actions.js";
 import { isPages } from "./deployments.js";
 import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
 import { lotAt } from "./layout.js";
@@ -334,7 +334,8 @@ function createRunner(host) {
   // Capture subscriptions at the state transition. Dispatching Actions edits the town, so drain on tick.
   function readyForReview(target) {
     fire("ready_for_review", target, { source: createdBy.get(target)?.runId });
-    for (const run of host.model.entities) if (run.kind === "run" && run.workflow.on.includes("ready_for_review")) {
+    const suite = workflowCI(host.model, "ready_for_review", host.model.byId.get(target)?.base || host.model.branch.label);
+    for (const run of suite?.workflows ?? []) {
       if (!readyRuns.has(run.id)) readyRuns.set(run.id, []);
       readyRuns.get(run.id).push(target);
     }

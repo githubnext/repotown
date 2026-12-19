@@ -8,7 +8,8 @@
     "retry": [false, true],
     "built": [false, true],
     "tested": [false, true],
-    "used": [false, true]
+    "used": [false, true],
+    "pushed": [false, true]
   },
   "transitions": [
     { "from": "select", "on": "use", "to": "think", "set": { "localChecks": "use" } },
@@ -20,15 +21,16 @@
     { "from": "build", "on": "pass", "to": "test", "when": { "localChecks": "both" }, "set": { "built": true } },
     { "from": "build", "on": "pass", "to": "test", "when": { "localChecks": "test" }, "set": { "built": true } },
     { "from": "build", "on": "fail", "to": "debug", "when": { "retry": false } },
-    { "from": "build", "on": "fail", "to": "complete", "when": { "retry": true } },
+    { "from": "build", "on": "fail", "to": "commitPush", "when": { "retry": true } },
     { "from": "test", "on": "pass", "to": "use", "when": { "localChecks": "both" }, "set": { "tested": true } },
-    { "from": "test", "on": "pass", "to": "complete", "when": { "localChecks": "test" }, "set": { "tested": true } },
+    { "from": "test", "on": "pass", "to": "commitPush", "when": { "localChecks": "test" }, "set": { "tested": true } },
     { "from": "test", "on": "fail", "to": "debug", "when": { "retry": false } },
-    { "from": "test", "on": "fail", "to": "complete", "when": { "retry": true } },
-    { "from": "use", "on": "pass", "to": "complete", "set": { "used": true } },
+    { "from": "test", "on": "fail", "to": "commitPush", "when": { "retry": true } },
+    { "from": "use", "on": "pass", "to": "commitPush", "set": { "used": true } },
     { "from": "use", "on": "fail", "to": "debug", "when": { "retry": false } },
-    { "from": "use", "on": "fail", "to": "complete", "when": { "retry": true } },
-    { "from": "debug", "on": "retry", "to": "think", "set": { "retry": true, "built": false, "tested": false } }
+    { "from": "use", "on": "fail", "to": "commitPush", "when": { "retry": true } },
+    { "from": "debug", "on": "retry", "to": "think", "set": { "retry": true, "built": false, "tested": false } },
+    { "from": "commitPush", "on": "push", "to": "complete", "set": { "pushed": true } }
   ],
   "never": [
     { "state": "test", "built": false },
@@ -37,6 +39,7 @@
     { "state": "use", "localChecks": "test" },
     { "state": "use", "localChecks": "both", "tested": false },
     { "state": "debug", "retry": true },
+    { "state": "complete", "pushed": false },
     { "state": "complete", "retry": false, "built": false },
     { "state": "complete", "retry": false, "localChecks": "test", "tested": false },
     { "state": "complete", "retry": false, "localChecks": "both", "used": false },

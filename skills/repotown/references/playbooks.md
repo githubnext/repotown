@@ -1091,17 +1091,41 @@ not additional principal: running CI never makes the next run slower.
 
 ## Repository checks and merge rules
 
-The local task ends when it hands off its files. The repository, not the
+Local editing ends with an explicit **Commit & push** phase, shared by
+human and delegated coding and repairs. This is one atomic simulated Git
+operation: publish a new head and its file/artifact snapshot, then emit
+`git:commit-push`. Merely editing, writing tests or running local checks
+never dispatches Actions. A branch push can run `push` workflows before
+a PR exists. Opening the PR separately triggers `pull_request` (`opened`);
+pushing a revision to an open or draft PR triggers `synchronize`.
+The new PR uses the actual published branch and head, not an unrelated
+generated branch. Failed local checks can still be published after the
+existing bounded debug attempt; commit & push does not make them pass.
+
+The repository, not the
 developer's `localChecks` preference, determines what happens next.
 For example, `runs: [{ id: "ci", status: "success" }]` supplies the default
 Actions workflow with build and test steps. `pull_request` checks run on
 submission, including drafts. A `ready_for_review` workflow adds a check
-only when a draft becomes open. On managed heads the board waits for any
-opening check to pass before running the extra check. An existing failure
-still needs an explicit remedy. A `build` step catches `build: false`;
+only when a draft becomes open. `ready_for_review` is shorthand for
+`pull_request` with that activity type, not a separate GitHub webhook event.
+Opening and readiness runs are independent, share runner capacity and may
+overlap. Readiness still runs when an earlier check is red; its success
+cannot erase that earlier failure. Editing or pushing a draft does not mark
+it ready. An existing failure still needs an explicit remedy. A `build` step catches `build: false`;
 `test`, `pytest`, `go-test` and `playwright` catch `test: false`. No step
 checks `use`. A push-only workflow does not start a PR check or hold the
-developer's coding slot. A lint-only workflow cannot detect a build break.
+human developer's coding slot. A delegated session can wait for its branch
+push run before human verification; opening its PR still requests separate
+PR checks. A lint-only workflow cannot detect a build break.
+
+An unfiltered `push` or `pull_request` subscription matches all branches,
+as on GitHub. Optional `workflow.branches` selects push branches or PR
+**base** branches, for example
+`{"push":["main","work/**"],"pull_request":["main"]}`. Exact names and
+`*`, `**`, `?` globs are supported; exclusions and character classes are
+rejected. These filters round-trip through the editor/state and YAML export.
+No matching subscription means no run, not an assumed green result.
 
 Set `branch.requireCI` for the repository or override it with `work.requireCI`
 on a PR. Issues pass their override to the PR created for them.
@@ -1134,11 +1158,197 @@ playbook board. Omit both for direct merges and unlimited runners.
 }
 ```
 
-Each timed PR, delegated pre-submission, merge group or push suite takes
+Each timed PR, readiness, merge group or branch/default-branch push suite takes
 one slot. `runnerSlots` accepts 1–100 and defaults to four with a queue.
 Waiting runs have no start or due time. `board.snapshot().runners` separates
 queued, running, completed and cancelled attempts, including wasted service.
 Local checks, manual dispatch and deployment do not use these slots.
+
+### Model specifications, tests and code
+
+Opt in per issue with `game.simulation.specifications`. An issue and the
+PR closing it carry independently versioned written statements, assertions,
+implementation outcomes, observations and work costs. A scenario supplies
+underlying intended outcomes separately from the developer's assumptions.
+This models finite simulated behaviors, **not** execution or interpretation
+of arbitrary prose, source code or a real test runner.
+
+For example, use the following town data and game fragment:
+
+```json
+{
+  "data": {
+    "name": "sample/spec-driven",
+    "people": [
+      { "id": "mona", "avatar": "mona", "script": "idle" },
+      { "id": "ducky", "avatar": "ducky", "script": "idle" }
+    ],
+    "issues": [{ "id": "paddle", "title": "Keep the paddle inside" }],
+    "runs": [{
+      "id": "ci",
+      "workflow": {
+        "on": ["push", "pull_request", "ready_for_review"],
+        "branches": { "push": ["main", "work/**"], "pull_request": ["main"] },
+        "jobs": [
+          { "id": "build" },
+          { "id": "test", "needs": ["build"] }
+        ]
+      }
+    }]
+  },
+  "game": {
+    "simulation": {
+      "specifications": [{
+        "issue": "paddle",
+        "behaviors": [{
+          "id": "edge", "title": "Paddle at the edge",
+          "expected": "inside", "assumed": "outside", "question": true
+        }]
+      }]
+    }
+  }
+}
+```
+
+`expected` is hidden experimental intent. `assumed` defaults to `expected`;
+an incorrect assumption can propagate into the spec, tests and code.
+Optional `specified` and `implementation` seed already-existing artifacts;
+otherwise both are absent. Optional `tests` seed assertions, for example
+`[{"id":"boundary","expected":"inside","reaches":true,"stability":100}]`.
+`stability` is an integer percentage from 0 to 100. When omitted, it is
+assigned uniformly from **95–100%** once, using the town seed and test identity:
+the chance an assertion avoids an independent random failure on each execution.
+Stable tests are deterministic for the same product behavior. A test with
+`reaches:false` models a mock or assertion disconnected from the product:
+it can pass without exercising the behavior, even when the product is broken.
+Stability and product reach are independent. IDs must be
+unique within their feature/test set. Limits are 128 features, 32 behaviors
+per feature and eight assertions per behavior.
+
+The inspector and public `specification.testing` report assertion count,
+`coveredBehaviors`, `behaviorCoverage`, suite `stability` and `stabilityDebt`. Coverage is the
+percentage of distinct finite behaviors with at least one product-reaching
+assertion, not line coverage, raw test count or correctness of the test oracle.
+Each public test also reports its own derived `behaviorCoverage`: one linked
+behavior's fraction of the feature, or zero when it does not reach the product.
+Duplicate assertions cannot inflate it; a completely mocked-out suite can
+be 100% stable and green with 0% behavior coverage. Suite stability is the
+product of independent per-test stability probabilities for one complete
+assertion pass, or `null` with no assertions. It is not a prediction that the
+product is correct, nor the chance that all configured workflow steps pass.
+`stabilityDebt` is the complementary percentage risk of a random failure
+(`100 - stability`), also exposed on each public test. It is a test-related
+technical-debt indicator, not additional remediation minutes in the
+[region debt ledger](#manage-technical-debt). With no assertions both
+stability and its debt risk are `null`; zero stability debt does not imply
+useful behavior coverage. Actual failed attempts and reruns still consume
+the configured Actions time and runner capacity.
+
+Failure draws use the town seed, test identity and execution provenance and
+replay across saves. Evidence labels random failures `flaky`; they do not
+invent implementation findings or satisfy the relevant red assertion needed
+for test-first development. Actions flakes fail the actual run and require
+explicit investigation/rerun or further work. Imported successful results
+are not resampled. Modeled assertions replace the coarse `flakePercent`
+fallback for their runs; runs without specification scenarios retain that setting.
+Generated tests receive the same seeded 95–100% initial stability,
+independently of author capability; capability controls product reach.
+Explicit exploration can reveal unstable or disconnected
+tests; a tests-artifact repair fixes only those observed test findings.
+
+Use the **Spec-first development**, **Test-first development** and
+**Inspect intent and repair artifacts** gallery examples, or add explicit
+rules to the same issue/PR query:
+
+| Action | Work performed |
+| --- | --- |
+| `specify` | Write one missing statement from the current assumption. |
+| `clarify` | Answer one open question using intended behavior; do not implement it. |
+| `reviewSpec` | An independent resident reviews the written intent once per spec revision. |
+| `writeTests` | Add an assertion with seeded 95–100% initial stability; capability determines product reach. |
+| `stabilizeTests` | Work on one unstable assertion. Capability determines success; a successful attempt adds a random positive number of percentage points up to 100%. |
+| `checkBehavior` | Run local assertions once for the current artifact/head cut. |
+| `explore` | Inspect intended behavior, with capability-dependent discovery of spec, test or code gaps. |
+| `commitPush` | Publish dirty local artifacts in one commit & push operation and dispatch matching Actions. |
+
+These actions accept issue or PR queries. Imports, previews and templates
+remain inert until the player enables a playbook or assigns it.
+Artifact work and coding/review/repair cannot reserve the same target at
+the same time. There is no free automatic clarification, test repair or retry.
+
+To assign an NPC to reduce test stability debt on an open PR, enable a
+`stabilizeTests` rule targeting an open-pull query, followed by a lower-priority
+`commitPush` rule on the same query. Each attempt consumes scheduled NPC work;
+success and improvement are seeded and replayable, and unsuccessful work
+still costs time. Stabilization stops at 100%, changes only one assertion's
+stability, and cannot rewrite its oracle, bypass mocks, fix product code or
+increase behavior coverage. It creates local edits only on successful work;
+the remote head, approvals and Actions remain unchanged until commit & push.
+
+`code` and `delegate` accept `action.development`:
+`code-first` (default), `spec-first` (complete statements, no open questions)
+or `test-first` (also require reached, requirement-linked assertions and
+current **failing local assertion** evidence before implementation).
+This changes eligibility, not skill, speed or implementation correctness.
+The development-order editor control and rule help expose the same options.
+
+On a PR, spec/test edits remain in `workingSpecification` until
+`commitPush`. They do not change the remote head, approvals or GitHub checks.
+Publishing installs the new artifacts, clears approvals and requests the
+configured `push` and PR `synchronize` runs. Coding and repair jobs include
+the same commit & push phase after their local editing/check loop.
+`repair` accepts `action.artifact: "code" | "spec" | "tests"` and fixes
+only observed findings for that artifact. Fixing an oracle withdraws
+obsolete assertion findings rather than falsely counting them as code fixes.
+
+All linked assertions are run by each configured automated test step
+(`test`, `pytest`, `go-test`, `playwright`). Remote evidence identifies the
+event, PR activity, workflow, job, step, run/attempt, head, artifact revisions
+and assertion results. Jobs respect `needs` and preceding failing steps:
+a failing build skips its dependent tests, not independent workflows.
+Imported already-green runs are explicitly marked `imported`; they are not
+assigned fictional run numbers. Local checks are recorded separately and
+do not satisfy a GitHub required check.
+
+Branch `push`, PR and `ready_for_review` evidence remain distinct even
+when they test the same head. PR branch filters match the base branch,
+including on `synchronize` and `ready_for_review`. Opening and readiness
+failures survive reload independently; an explicitly configured investigation
+reruns the failed activity without clearing another activity's failure.
+`merge_group` tests check the queue's candidate
+tree. After merge, a configured default-branch `push` tests that merged tree,
+not the old PR head. A failed push stays red until explicit further work;
+neither a rerun nor merging grants a repair. Evidence for an older head or
+changed artifact/intent revision is stale; historical results never change.
+
+The issue/PR inspector displays local/remote artifacts, findings and
+Actions provenance without exposing undiscovered intent. Read-only diagnostics:
+
+```js
+RepoTown.query("town", { what: "specifications", ref: "paddle" })
+RepoTown.query("town", { what: "git", match: "work/" })
+town.viewer.world.playbooks.specifications()
+town.viewer.world.playbooks.git()
+```
+
+For an explicitly privileged synthetic study, `specifications(true)` or
+`{what:"specifications",hidden:true}` returns aggregate truth metrics:
+fulfilled behaviors, violations, spec/test gaps, misleading greens, stale
+evidence, findings and work seconds. Rows with `state:"main"` describe
+the default branch; `merged` rows preserve the PR result. Do not sum both
+as separate delivered features. Ordinary policies never receive these
+truth metrics. `changeRequirement(target, behavior, expected)` injects
+intent drift on an active item, opens a question and invalidates relevance;
+it does not rewrite tests, implementation, approvals or GitHub check results.
+
+Compare policies on the same initial artifacts, capabilities and ordered
+seeds, including incorrect assumptions and changed requirements. Measure
+fulfillment, escapes, rework and time, not just test pass rate. A shared
+mistake can produce a perfectly green but wrong feature. The new artifact
+actions are synthetic-only: GitHub repository-history fitting rejects
+them rather than inventing evidence of spec or exploration work.
+
+### Merge-queue execution
 
 `mergeQueue: {}` protects the home repository's default branch, even before
 the first assignment. Use **Add to merge queue** on a ready PR or pass

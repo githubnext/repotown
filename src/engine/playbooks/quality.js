@@ -184,7 +184,7 @@ export function revise(ctx, p, fixer, job) {
     totals.knownPending--;
     return false;
   });
-  introduce(ctx, p, ctx.model.byId.get(p.id), job.changedLines, ability);
+  introduce(ctx, p, ctx.model.byId.get(p.id), job.artifact && job.artifact !== "code" ? 0 : job.changedLines, ability);
   updateQuality(p);
   p.repair.lastSubmission = ctx.now;
   p.repair.requestedAt = null;

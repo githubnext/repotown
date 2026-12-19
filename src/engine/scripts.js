@@ -147,7 +147,7 @@ function* coder(npc, api) {
     npc.memory.coding = true;
     api.say("On it!");
     yield api.sit(issueId);
-    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 0, test: 1 };
+    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 0, test: 1, commitPush: 0.5 };
     let pr;
     for (const phase of agentLoop) {
       npc.memory.phase = phase;
@@ -193,7 +193,7 @@ function* revise(npc, api, pullId) {
     yield api.walkTo(pullId);
     npc.memory.coding = true;
     npc.memory.editing = pullId;
-    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 1, test: 1 };
+    const durations = { think: 0.5, edit: 0.5 + api.random(), writeTests: 1, build: 1, test: 1, commitPush: 0.5 };
     for (const phase of agentLoop) {
       npc.memory.phase = phase;
       yield durations[phase] ?? 0.5;

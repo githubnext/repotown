@@ -682,7 +682,7 @@ test("draft filters and submission options are limited to their target types", (
   assert.throws(() => C.definePlaybook(invalid), /draft/);
 });
 
-test("opening and ready checks queue on the same head, even across a save mid-build", () => {
+test("opening and ready checks run independently on the same head across a save mid-build", () => {
   const options = game({ buildMinutes: 10 }, "drafts");
   const w = C.createWorld(data({ issues: [{ id: "x" }], runs: [
     { id: "ci", status: "success", workflow: { on: ["pull_request", "ready_for_review"], jobs: ["test"] } },
@@ -695,8 +695,8 @@ test("opening and ready checks queue on the same head, even across a save mid-bu
   assert.ok(w.markReady(id));
   const resumed = restore(json(saveOf(w)), options);
   ticks(resumed, 12);
-  assert.equal(resumed.playbooks.snapshot().stats.prTests, 1);
-  assert.equal(resumed.resolve(id).checks, "pending");
+  assert.equal(resumed.playbooks.snapshot().stats.prTests, 2);
+  assert.equal(resumed.resolve(id).checks, "success");
   const finished = restore(json(saveOf(resumed)), options);
   ticks(finished, 15);
   assert.equal(finished.playbooks.snapshot().stats.prTests, 2);
@@ -1749,14 +1749,14 @@ test("personal edits debug one build break, replay the retry and carry the remai
   assert.throws(() => restore(saved, options), /coding state/);
   for (const world of [w, copy]) {
     const board = world.playbooks;
-    for (const phase of ["think", "edit", "build", undefined]) {
+    for (const phase of ["think", "edit", "build", "commitPush", undefined]) {
       world.step();
       assert.equal(board.currentWork("ducky")?.phase, phase);
     }
     assert.equal(board.status("ducky").awaitingCI, undefined);
     const id = world.model.entities.find(e => e.closes === "x").id;
     assert.equal(world.model.byId.get(id).checks, "");
-    assert.match(world.model.byId.get(id).branch, /^work\/[a-z]+-[a-z]+-\d+$/);
+    assert.equal(world.model.byId.get(id).branch, board.git()[0].branch);
     assert.equal(world.model.byId.get(id).base, "main");
     assert.equal(world.model.byId.get(id).size, 181, "the retry adds one line to the two-region edit, including after restore");
     assert.deepEqual(board.snapshot().main, []);
@@ -1779,7 +1779,7 @@ test("a failed automated test returns through edit and build before manual use",
     const phase = w.playbooks.currentWork("ducky")?.phase;
     if (phase && phase !== phases.at(-1)) phases.push(phase);
   }
-  assert.deepEqual(phases, ["preparing", "traveling", "concentrating", "think", "edit", "build", "test", "debug", "think", "edit", "build", "test", "use"]);
+  assert.deepEqual(phases, ["preparing", "traveling", "concentrating", "think", "edit", "build", "test", "debug", "think", "edit", "build", "test", "use", "commitPush"]);
 });
 
 test("a delegated agent writes and runs automated tests independently of a manual-only supervisor", () => {
@@ -1798,7 +1798,7 @@ test("a delegated agent writes and runs automated tests independently of a manua
     if (phase === "think" || phase === "writeTests") w = restore(json(saveOf(w)), options);
   }
   const loop = ["think", "edit", "writeTests", "build", "test"];
-  assert.deepEqual(phases, ["brief", ...loop, "debug", ...loop, "verify"]);
+  assert.deepEqual(phases, ["brief", ...loop, "debug", ...loop, "commitPush", "verify"]);
   const pull = w.model.entities.find(e => e.closes === "x");
   assert.ok(pull.work.files.every(f => f.test));
   assert.ok(pull.work.files.some(f => !f.use));
@@ -1832,10 +1832,12 @@ test("Copilot waits for its supervisor to arrive and answer before retry, CI and
   }
   const loop = ["think", "edit", "writeTests", "build", "test"];
   assert.deepEqual(response, ["traveling", "answering"]);
-  assert.deepEqual(phases, ["brief", "think", "edit", "ask", ...loop, "debug", ...loop, "ci", "verify"]);
+  assert.deepEqual(phases, ["brief", "think", "edit", "ask", ...loop, "debug", ...loop, "commitPush", "ci", "verify"]);
   const pull = w.model.entities.find(e => e.closes === "x");
   assert.ok(pull.work.files.every(f => f.test));
-  assert.equal(pull.checks, "failure");
+  assert.equal(pull.checks, "pending", "opening the PR requests its own checks, not the branch push result");
+  ticks(w, 10);
+  assert.equal(w.model.byId.get(pull.id).checks, "failure");
   const { calls, prFlakes, retries } = w.playbooks.snapshot().stats;
   assert.deepEqual([calls, prFlakes, retries], [2, 1, 0]);
 });
@@ -1916,7 +1918,7 @@ test("manual-only developers skip automated failures across a retry and reload",
       }
     }
   }
-  assert.deepEqual(phases.slice(phases.indexOf("think")), ["think", "edit", "build", "use", "debug", "think", "edit", "build", "use"]);
+  assert.deepEqual(phases.slice(phases.indexOf("think")), ["think", "edit", "build", "use", "debug", "think", "edit", "build", "use", "commitPush"]);
   assert.deepEqual(w.model.byId.get("p").work.files, [{ ...file, use: true }]);
   assert.throws(() => C.createWorld(input, game({ developers: { ducky: { localChecks: "use" } } })), /manualMinutes/);
 });
@@ -1934,7 +1936,7 @@ test("manual use can diagnose a repair without mutating the published head until
   assert.equal(board.inspect("p").files[0].use, true);
   assert.equal(w.model.byId.get("p").work.files[0].use, false);
   assert.equal(w.resolve("p").size, 19);
-  ticks(w, 4);
+  for (let i = 0; i < 10 && !board.snapshot().stats.repairs; i++) w.step();
   assert.equal(w.model.byId.get("p").work.files[0].use, true);
   assert.equal(w.resolve("p").size, 21);
   assert.ok(w.resolve("p").stack.top > draftHeight);
@@ -2065,7 +2067,7 @@ test("merged files and debt slow local checks and CI; repayment speeds up future
   ticks(copy, 6);
   const { trace, stats } = copy.playbooks.snapshot();
   assert.equal(trace.find(e => e.type === "checks").time, ci.due);
-  assert.equal(stats.ciDebtSeconds, 66 + 6, "the original PR and the refactor's push both consumed CI time");
+  assert.equal(stats.ciDebtSeconds, 66 + 66 + 6, "branch push, PR opening and the refactor's default-branch push each consume CI time");
 });
 
 test("a manual-only repair cannot retry a broken automated test as a flake", () => {
@@ -2850,7 +2852,7 @@ test("assisted repairs replay through CI and verification; failed attempts consu
     assert.equal(row.revisions, 1);
     assert.equal(row.humanMinutes, 0);
     assert.equal(row.agentMinutes, 20);
-    assert.equal(row.ciMinutes, 4);
+    assert.equal(row.ciMinutes, 8, "branch push and pull-request synchronization are separate runs");
     assert.ok(row.verificationMinutes > 0 && world.playbooks.snapshot().stats.tokenCost > 0);
     assert.equal(row.assignedMinutes, row.completedMinutes);
     assert.equal(row.repaired, 0);

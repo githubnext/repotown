@@ -15,13 +15,60 @@ export function becameReady(before, model, pull) {
 }
 
 // Automatic checks are independent of manual dispatch and local developer checks.
-export function workflowCI(model, trigger) {
-  const steps = new Set();
+export function workflowCI(model, trigger, branch = model.branch?.label) {
+  const steps = new Set(), workflows = [];
   for (const run of model.entities) {
-    if (run.kind !== "run" || !run.workflow.on.includes(trigger)) continue;
+    if (run.kind !== "run" || !run.workflow.on.includes(trigger) ||
+        !matchesBranches(run.workflow.branches?.[trigger === "ready_for_review" ? "pull_request" : trigger], branch)) continue;
     for (const job of run.workflow.jobs) for (const step of job.steps) steps.add(step);
+    workflows.push({ id: run.id, jobs: run.workflow.jobs.map(job => ({ id: job.id,
+      needs: [...job.needs], steps: [...job.steps] })) });
   }
-  return steps.size ? { build: steps.has("build"), test: ["test", "pytest", "go-test", "playwright"].some(s => steps.has(s)) } : null;
+  return steps.size ? { build: steps.has("build"), test: TEST_STEPS.some(s => steps.has(s)),
+    event: trigger === "ready_for_review" ? "pull_request" : trigger,
+    ...(trigger === "ready_for_review" && { activity: trigger }), workflows } : null;
+}
+export const TEST_STEPS = Object.freeze(["test", "pytest", "go-test", "playwright"]);
+export function validateWorkflowSuite(suite) {
+  if (!["push", "pull_request", "merge_group"].includes(suite.event) || !Array.isArray(suite.workflows) ||
+      !suite.workflows.length || suite.workflows.length > 1000) fail("Invalid saved Actions suite");
+  const ids = new Set(), steps = new Set();
+  for (const workflow of suite.workflows) {
+    if (typeof workflow.id !== "string" || !workflow.id || ids.has(workflow.id)) fail("Invalid saved Actions workflow");
+    ids.add(workflow.id);
+    const spec = defineActions({ on: [suite.event], jobs: workflow.jobs });
+    for (const job of spec.jobs) for (const step of job.steps) steps.add(step);
+  }
+  if (suite.build !== steps.has("build") || suite.test !== TEST_STEPS.some(s => steps.has(s)) ||
+      suite.activity !== undefined && !["opened", "synchronize", "reopened", "ready_for_review"].includes(suite.activity))
+    fail("Invalid saved Actions coverage or activity");
+  return true;
+}
+function matchesBranches(patterns, branch) {
+  if (!patterns || branch == null) return true;
+  return patterns.some(pattern => {
+    const expression = pattern.split(/(\*\*|\*|\?)/).map(part => part === "**" ? ".*" :
+      part === "*" ? "[^/]*" : part === "?" ? "[^/]" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("");
+    return new RegExp(`^${expression}$`).test(branch);
+  });
+}
+
+// Other workflows and independent jobs still run when a build fails elsewhere.
+export function workflowTestSteps(suite, files, evaluate) {
+  for (const workflow of suite.workflows ?? []) {
+    const failed = new Set();
+    for (const job of order(workflow.jobs, "workflow")) {
+      if (job.needs.some(id => failed.has(id))) { failed.add(job.id); continue; }
+      for (const step of job.steps) {
+        const test = TEST_STEPS.includes(step);
+        const behavioral = test && evaluate({ workflow: workflow.id, job: job.id, step });
+        if (behavioral || step === "build" && files.some(f => !f.build) || test && files.some(f => !f.test)) {
+          failed.add(job.id);
+          break;
+        }
+      }
+    }
+  }
 }
 
 export function checksAllowMerge(pull) {
@@ -164,6 +211,17 @@ function defineActions(input, where = "workflow") {
   let permissions = list(input.permissions, ACTION_PERMISSIONS, `${where}.permissions`);
   permissions = permissions.filter(p => !(p.endsWith(":read") && permissions.includes(p.replace(/:read$/, ":write"))));
   const timeout = input.timeoutMinutes ?? null, concurrency = input.concurrency ?? "", cron = input.cron ?? "";
+  const branches = {};
+  if (input.branches !== undefined) {
+    if (!isObject(input.branches) || Object.keys(input.branches).some(k => !["push", "pull_request"].includes(k)))
+      fail(`${where}.branches supports push and pull_request`);
+    for (const [event, patterns] of Object.entries(input.branches)) {
+      if (!Array.isArray(patterns) || !patterns.length || patterns.length > 32 || patterns.some(pattern =>
+        typeof pattern !== "string" || !pattern || pattern.length > 120 || /[\s!+[\]{}\\]/.test(pattern)))
+        fail(`${where}.branches.${event} needs branch names or * / ** / ? patterns`);
+      branches[event] = Object.freeze([...new Set(patterns)]);
+    }
+  }
   if (timeout != null && !(Number.isInteger(timeout) && timeout >= 1 && timeout <= MAX_TIMEOUT)) fail(`${where}.timeoutMinutes must be a whole number of minutes from 1 to ${MAX_TIMEOUT}`);
   if (typeof concurrency !== "string" || concurrency.length > MAX_CONCURRENCY || /[\r\n"\\]/.test(concurrency)) fail(`${where}.concurrency must be a one-line group name of at most ${MAX_CONCURRENCY} characters`);
   if (typeof input.cancelInProgress !== "boolean" && input.cancelInProgress != null) fail(`${where}.cancelInProgress must be true or false`);
@@ -173,12 +231,13 @@ function defineActions(input, where = "workflow") {
     jobs: Object.freeze(jobs.map(j => Object.freeze({ id: j.id, needs: Object.freeze(j.needs), steps: Object.freeze(j.steps) }))),
     permissions: Object.freeze(permissions), timeoutMinutes: timeout, concurrency: concurrency.trim(),
     cancelInProgress: !!input.cancelInProgress, cron: cron.trim(),
+    ...(input.branches !== undefined && { branches: Object.freeze(branches) }),
   });
 }
 
 const TRIGGER_YAML = {
-  push: ["push:", "  branches: [{branch}]"], pull_request: ["pull_request:", "  branches: [{branch}]"], workflow_dispatch: ["workflow_dispatch:"],
-  ready_for_review: ["pull_request:", "  branches: [{branch}]", "  types: [ready_for_review]"],
+  push: ["push:"], pull_request: ["pull_request:"], workflow_dispatch: ["workflow_dispatch:"],
+  ready_for_review: ["pull_request:", "  types: [ready_for_review]"],
   schedule: ["schedule:", "  - cron: \"{cron}\""], merge_group: ["merge_group:"], release: ["release:", "  types: [published]"],
   workflow_call: ["workflow_call:"], workflow_run: ["workflow_run:", "  workflows: [CI]", "  types: [completed]"], issues: ["issues:", "  types: [opened]"],
 };
@@ -194,12 +253,15 @@ export function actionTriggerYaml(trigger, on) {
 }
 
 /** Exports an Actions run { label | name, workflow } as a GitHub Actions workflow YAML file. */
-function toYaml(run, branch = "main") {
+function toYaml(run, _branch = "main") {
   if (!isObject(run)) fail("toYaml: expects an Actions run");
   const spec = defineActions(run.workflow);
   const name = String(run.label ?? run.name ?? "CI").replace(/\s+/g, " ").trim() || "CI";
-  const lines = [`name: ${JSON.stringify(name)}`, "on:", ...actionTriggers(spec.on).flatMap(t => actionTriggerYaml(t, spec.on)
-    .map(l => `  ${l.replace("{branch}", branch).replace("{cron}", spec.cron || DEFAULT_CRON)}`))];
+  const lines = [`name: ${JSON.stringify(name)}`, "on:", ...actionTriggers(spec.on).flatMap(t => {
+    const lines = [...actionTriggerYaml(t, spec.on)], patterns = spec.branches?.[t === "ready_for_review" ? "pull_request" : t];
+    if (patterns) lines.splice(1, 0, `  branches: [${patterns.map(p => JSON.stringify(p)).join(", ")}]`);
+    return lines.map(l => `  ${l.replace("{cron}", spec.cron || DEFAULT_CRON)}`);
+  })];
   if (spec.permissions.length) lines.push("permissions:", ...spec.permissions.map(p => `  ${p.replace(":", ": ")}`));
   if (spec.concurrency) lines.push("concurrency:", `  group: ${JSON.stringify(spec.concurrency)}`, `  cancel-in-progress: ${spec.cancelInProgress}`);
   lines.push("jobs:");

@@ -3,7 +3,7 @@ import { whole } from "./manifest.js";
 
 export const H = p => [p.key, p.head];
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-export const kinds = ["pr", "agent", "push", "group"];
+export const kinds = ["pr", "agent", "push", "group", "branch"];
 export function runnerPool() {
   return { nextRun: 1, counts: Object.fromEntries(kinds.map(kind => [kind, {
     requested: 0, completed: 0, failed: 0, cancelled: 0, service: 0, wasted: 0, wait: 0,
@@ -14,8 +14,10 @@ export function runnerPool() {
 export function runs(ctx) {
   const active = [];
   if (ctx.mainCI) active.push(ctx.mainCI);
+  active.push(...ctx.branchRuns?.values() ?? []);
   for (const p of ctx.items.values()) if (p.ci) active.push(p.ci);
-  for (const job of ctx.jobs.values()) if (job.phase === "ci") active.push(job.ci);
+  for (const p of ctx.items.values()) if (p.readyRun) active.push(p.readyRun);
+  for (const job of ctx.jobs.values()) if (job.phase === "ci" && !job.pushRun) active.push(job.ci);
   for (const group of ctx.integration?.groups ?? []) if (group.run && group.phase !== "green") active.push(group.run);
   return active.sort((a, b) => a.queuedAt - b.queuedAt || a.serial - b.serial);
 }
@@ -93,16 +95,18 @@ export function validatePool(ctx) {
     const count = ctx.integration ? whole(ctx.mainCI.ref?.[1], 1, ctx.stats.merges, "saved push merge count") : ctx.stats.merges;
     check(ctx.mainCI, "push", [ctx.mainCI.target, count]);
   }
+  for (const run of ctx.branchRuns.values()) check(run, "branch", [run.branch, run.head]);
   for (const p of ctx.items.values()) {
     check(p.ci, "pr", H(p));
+    check(p.readyRun, "pr", H(p));
     if (p.ci?.owner != null && !p.contributors.includes(p.ci.owner)) fail("Invalid saved PR run owner");
-    for (const r of [p.failedRun, p.agentCI]) if (r) {
+    for (const r of [p.failedRun, p.failedReadyRun, p.agentCI]) if (r) {
       if (r.kind === "agent" && Array.isArray(r.ref) && r.ref[1] === p.sponsor) check(r, "agent", r.ref, true);
-      else if (r === p.failedRun) check(r, "pr", H(p), true);
+      else if (r === p.failedRun || r === p.failedReadyRun) check(r, "pr", H(p), true);
       else fail("Invalid saved agent run");
     }
   }
-  for (const job of ctx.jobs.values()) if (job.ci) check(job.ci, "agent", job.key, job.phase === "verify");
+  for (const job of ctx.jobs.values()) if (job.ci && !job.pushRun) check(job.ci, "agent", job.key, job.phase === "verify");
   for (const group of ctx.integration?.groups ?? []) check(group.run, "group", group.id, group.phase === "green");
   const active = runs(ctx);
   if (ctx.config.runnerSlots && active.filter(r => r.start != null).length > ctx.config.runnerSlots) fail("Invalid runner capacity");

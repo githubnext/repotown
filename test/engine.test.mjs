@@ -481,7 +481,7 @@ test("Actions workflows validate jobs, steps and needs and export GitHub Actions
   assert.throws(() => C.defineActions({ cron: "daily" }), /cron/);
   const model = C.normalize(state({ runs: [{ id: "r1", status: "success", workflow: wf }] }));
   const yaml = C.toYaml(model.byId.get("r1"), "main");
-  assert.match(yaml, /on:\n {2}push:\n {4}branches: \[main\]\n {2}schedule:\n {4}- cron: "0 6 \* \* \*"\n/);
+  assert.match(yaml, /on:\n {2}push:\n {2}schedule:\n {4}- cron: "0 6 \* \* \*"\n/);
   assert.match(yaml, /permissions:\n {2}contents: write\n/);
   assert.match(yaml, /concurrency:\n {2}group: "ci"\n {2}cancel-in-progress: true\n/);
   assert.match(yaml, / {2}test:\n {4}needs: \[build\]\n {4}runs-on: ubuntu-latest\n/);
@@ -683,6 +683,21 @@ test("ready for review targets the transitioned PR once, separately from opening
   assert.deepEqual(actions, [["check", "ready_for_review", a], ["check", "ready_for_review", b]]);
   assert.equal(world.resolve("check").for, b);
   assert.deepEqual(world.errors, []);
+});
+
+test("ready Actions dispatch respects the pull request base branch filter", () => {
+  const world = C.createWorld(state({ people: [], pulls: [
+    { id: "main", state: "draft", base: "main" },
+    { id: "release", state: "draft", base: "release" },
+  ], runs: [{ id: "ci", status: "success", workflow: {
+    on: "ready_for_review", branches: { pull_request: ["release"] }, jobs: ["test"],
+  } }] }));
+  const targets = [];
+  world.on("actions:dispatched", e => targets.push(e.target));
+  world.markReady("main");
+  world.markReady("release");
+  run(world, 20);
+  assert.deepEqual(targets, ["release"]);
 });
 
 test("ready events wait for busy Actions runs and dispatch again after completion", () => {
@@ -1324,7 +1339,7 @@ test("task agents walk to pending labs in FIFO order independently of workflow c
     if (worker.memory.phase !== phases.at(-1)) phases.push(worker.memory.phase);
     world.step();
   }
-  assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test"]);
+  assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test", "commitPush"]);
   assert.equal(world.economy().broken, true);
   assert.deepEqual(sessions(), ["running", "success", 1, 2]);
   assert.deepEqual(world.npcs.map(n => n.target || n.lot), ["a", "c"]);
@@ -1489,7 +1504,7 @@ test("a coding agent walks out of Town Hall, works seated on its issue and walks
     const phase = npc()?.memory.phase;
     if (phase && phase !== phases.at(-1)) phases.push(phase);
   }
-  assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test"]);
+  assert.deepEqual(phases, ["think", "edit", "writeTests", "build", "test", "commitPush"]);
   assert.deepEqual(construction.map(c => c.event), ["pull:built", "pull:edited", "pull:ready"]);
   const [start, edit, ready] = construction;
   assert.equal(start.size, 0);
@@ -2259,7 +2274,7 @@ test("repair diagnostics opt into hidden findings separately from the inspector,
     assert.match(details(), /100% now/);
     assert.doesNotMatch(details() + JSON.stringify(D.query(id, { what: "entity", ref: "#12" })), /Severity|generated|defects/);
     assert.throws(() => query({ hidden: "true" }), /boolean/);
-    assert.throws(() => D.query(id, { what: "entity", ref: "#12", hidden: true }), /requires a repairs query/);
+    assert.throws(() => D.query(id, { what: "entity", ref: "#12", hidden: true }), /requires a repairs or specifications query/);
     assert.deepEqual(board.save(), before);
     for (let i = 0; i < 720 && !board.inspect("p1")?.findings.length; i++) world.step();
     const seen = board.inspect("p1").findings;

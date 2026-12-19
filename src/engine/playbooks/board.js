@@ -8,8 +8,10 @@ import { agentJob, coding, inCoding, localMinutes } from "./coding.js";
 import { checksAllowMerge } from "../actions.js";
 import { observeDecision, compareUtility, QUANTUM, reviewerScores, reviewPaths } from "./decision.js";
 import { requestFor, response, sufficient, taskKey } from "./flow.js";
+import { SPEC_ACTIONS, specificationBlocked, specificationBlocker, specificationFindings } from "./specification.js";
 
-export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" : ["review", "repair", "ready"].includes(action) ? "pull" : "issue"}:${id}`;
+export const seat = (action, id) => `${action === "chat" ? "chat" : action === "investigate" ? "alert" :
+  SPEC_ACTIONS.includes(action) ? "artifact" : ["review", "repair", "ready"].includes(action) ? "pull" : "issue"}:${id}`;
 export const cooldownKey = (rule, target) => JSON.stringify([rule, target]);
 export const suspended = job => !!agentJob(job) && (job.phase === "ci" || inCoding(job));
 export const sessions = (ctx, id) => [...ctx.jobs.values()].filter(j => j.owner === id && agentJob(j));
@@ -47,7 +49,7 @@ export function overflow(ctx) {
 // Switched-off features and targets of the wrong shape (epics to implement, plain issues to close as epics) are never
 // claimable; never let them hide a blocker on actual work.
 const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled", "Implement the child issues", "Assign the child issues", "Not an epic"]);
-export const needsRepair = (p, e, findings = known(p)) => findings.some(b => b.blocking && (b.found === "review" || e.requireCI !== false)) ||
+export const needsRepair = (p, e, findings = known(p)) => specificationBlocked(p.specification, e.requireCI !== false) || findings.some(b => b.blocking && (b.found === "review" || e.requireCI !== false)) ||
   !!((p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= (p.humanGoal ?? p.required));
 
 export function pruneReceipts(ctx) {
@@ -69,7 +71,8 @@ const conflictMinutes = p => 432 * p.conflicts;
 export function repairFacts(ctx, d, p, busy = assigned(ctx, d.id), agents = sessions(ctx, d.id), ci = awaitingCI(ctx, d.id)) {
   const e = ctx.model.byId.get(p.id), config = ctx.config.repair;
   const findings = known(p), blocking = needsRepair(p, e, findings), pending = blocking || findings.length > 0;
-  const workload = findings.reduce((sum, b) => sum + b.remainingMinutes, 0);
+  const behavioral = specificationFindings(p.specification);
+  const workload = findings.reduce((sum, b) => sum + b.remainingMinutes, 0) + behavioral.length;
   const own = d.id === p.author || d.id === p.sponsor;
   const regions = busy && (busy.regions ?? ctx.items.get(busy.target)?.regions);
   const sameRepo = busy && (ctx.model.byId.get(busy.target)?.repo || ctx.model.name) === (e.repo || ctx.model.name);
@@ -84,7 +87,8 @@ export function repairFacts(ctx, d, p, busy = assigned(ctx, d.id), agents = sess
   const estimateMinutes = Math.ceil(workload + conflictMinutes(p));
   const replacementMinutes = Math.ceil(p.repair?.implementationSeconds / 60) || 60 * sizeOf(e);
   const expensive = active + estimateMinutes >= config.budgetMinutes || iterationExceeded;
-  const next = findings.find(b => b.blocking) ?? findings[0];
+  const next = findings.find(b => b.blocking) ?? findings[0] ??
+    (behavioral[0] && { id: `specification:${behavioral[0].id}`, remainingMinutes: 1 });
   return {
     pending, blocking, assigned: pending && own,
     codingFlow: related && currentCodingFlow, reviewFlow: related && currentReviewFlow, currentCodingFlow, currentReviewFlow,
@@ -94,9 +98,9 @@ export function repairFacts(ctx, d, p, busy = assigned(ctx, d.id), agents = sess
     agentEligible: blocking && !!ctx.canDelegate && !ci && !p.ci && agents.length < d.sessionLimit && next?.remainingMinutes > 0 &&
       draw(100, ctx.seed, p.key, next.id, "agentCoverage") < config.agentCoverage,
     readyForReview: p.revision > 0 && !blocking && !p.ci && checksAllowMerge(e) && p.votes.length < p.required,
-    workload, findings: findings.length, size: e.size ?? 0, observedQuality: p.repair?.observedQuality ?? null,
+    workload, findings: findings.length + behavioral.length, size: e.size ?? 0, observedQuality: p.repair?.observedQuality ?? null,
     iterations: p.revision, ageMinutes: Math.floor((ctx.now - (p.repair?.requestedAt ?? p.opened)) / 60),
-    estimateMinutes, replacementMinutes, familiarity, expensive, nextMinutes: next?.remainingMinutes,
+    estimateMinutes, replacementMinutes, familiarity, expensive, nextMinutes: next?.remainingMinutes ?? (behavioral.length ? 1 : undefined),
   };
 }
 
@@ -116,7 +120,7 @@ function repairPlan(ctx, p, facts, policy = "adaptive", interruptible) {
   };
 }
 
-export function eligible(ctx, d, p, action) {
+export function eligible(ctx, d, p, action, options = {}) {
   const e = ctx.model.byId.get(p.id);
   if (!e || e.kind !== "hall" && e.state !== "open" && e.state !== "draft") return "No longer open";
   if (action === "chat") return ctx.canChat ? null : "Clover chat disabled";
@@ -124,6 +128,10 @@ export function eligible(ctx, d, p, action) {
   if (planning || PM_ACTIONS.includes(action)) return planning;
   // Generated skills always qualify; draw the actual skill only when its value matters.
   if (d.skills && d.skills[p.domain] == null) return `Not qualified for ${p.domain}`;
+  if (SPEC_ACTIONS.includes(action)) {
+    if (p.kind === "issue" && ctx.linked.has(p.id)) return "Continue specification work on the pull request";
+    return specificationBlocker(p.workingSpecification ?? p.specification, action, d.id);
+  }
   if (action === "ready") {
     if (e.state !== "draft") return "Not a draft";
     return ctx.editing(p.id) ? "Draft still being edited" : null;
@@ -141,12 +149,18 @@ export function eligible(ctx, d, p, action) {
       e.assignee && e.assignee !== ctx.model.byId.get(d.id)?.avatar) return "Already assigned";
     if (ctx.linked.has(p.id)) return "Already has a pull request";
     if (action === "delegate" && !ctx.canDelegate) return "Agent sessions disabled";
-    return null;
+    return specificationBlocker(p.workingSpecification ?? p.specification, action, d.id, options.development);
   }
-  if (p.ci && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
+  if ((p.ci || p.readyRun) && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
   const findings = known(p), blocked = needsRepair(p, e, findings);
   if (action === "repair") {
-    if (!blocked && !findings.length) return "No findings to repair";
+    if (p.workingSpecification?.dirty) return "Commit & push local artifact edits before repairing";
+    if (!blocked && !findings.length && !specificationFindings(p.specification).length) return "No findings to repair";
+    const artifact = options.artifact ?? "code";
+    const behaviorFindings = specificationFindings(p.specification);
+    if (artifact !== "code" || behaviorFindings.length && !findings.length && !p.failedCheck) {
+      if (!behaviorFindings.some(f => f.artifact === artifact)) return `No observed ${artifact} findings`;
+    }
     return ctx.integration && !protectedPull(ctx.model, e) ? "Repairs require the home repository's default branch" : null;
   }
   if (blocked) return "Changes requested";
@@ -202,6 +216,8 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
     ...plan,
     focus: rule.action.focus, assignment: rule.action.assignment, request: null,
+    ...(rule.action.development && { development: rule.action.development }),
+    ...(rule.action.artifact && { artifact: rule.action.artifact }),
     ...(rule.action.reviewRoute && { reviewRoute: rule.action.reviewRoute }),
     ...(rule.action.draft && { draft: true }),
     ...(action === "chat" && { template: rule.action.template }),
@@ -214,11 +230,12 @@ function order(a, b) {
     a.opened - b.opened || compare(a.seat, b.seat) || compare(a.rule, b.rule);
 }
 export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when, reviewRoute, arbitration, draft,
-  policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes }) {
+  policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes, development, artifact }) {
   return { action, target, rule, owner, pay, ...(when && { when }),
     ...(reviewRoute && { reviewRoute }), ...(arbitration && { arbitration }),
     ...(policy && { policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes }),
     ...(draft && { draft }),
+    ...(development && { development }), ...(artifact && { artifact }),
     parts: { ...parts, rewardRate: 60000 * pay / expectedMinutes100 },
     score, expectedMinutes: expectedMinutes100 / 100 };
 }
@@ -227,6 +244,9 @@ export const chatRef = e => e.ref || (e.id.startsWith("#") ? e.id : `#${e.id}`);
 const claimText = {
   investigate: "investigate PR", review: "review PR", repair: "repair PR",
   code: "work on issue", delegate: "delegate issue", assign: "assign issue", place: "place issue", closeEpic: "close epic",
+  specify: "specify", clarify: "clarify", reviewSpec: "review the specification for", writeTests: "write tests for",
+  checkBehavior: "check behavior on", explore: "explore", commitPush: "commit & push",
+  stabilizeTests: "stabilize tests on",
 };
 
 function prepareBroadcast(ctx, person, pick) {
@@ -316,6 +336,9 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const heard = announced.get(person.id)?.get(offer.target);
     if (heard) return `Claimed by ${heard}`;
     if (occupied.has(offer.seat)) return "Work slot occupied";
+    const item = ctx.items.get(offer.target);
+    const other = SPEC_ACTIONS.includes(offer.action) ? `${item.kind === "pull" ? "pull" : "issue"}:${offer.target}` : `artifact:${offer.target}`;
+    if (occupied.has(other)) return "Work slot occupied";
     if (offer.pay > available) return "Not enough payroll";
     return null;
   }
@@ -391,7 +414,9 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           // Neighbors avoid the entire target. Even a missed broadcast cannot double-book a seat.
           const owner = occupied.get(seat(action, target))?.owner;
           const claimant = heard.get(target) ?? (owner === id || p.kind === "hall" ? owner : null);
-          let reason = claimant ? `Claimed by ${claimant}` : owner ? "Work slot occupied" : eligible(ctx, person, p, action);
+          const artifactWork = SPEC_ACTIONS.includes(action);
+          const otherSeat = artifactWork ? (p.kind === "pull" ? "pull" : "issue") + `:${target}` : `artifact:${target}`;
+          let reason = claimant ? `Claimed by ${claimant}` : owner || occupied.has(otherSeat) ? "Work slot occupied" : eligible(ctx, person, p, action, rule.action);
           if (!reason && ci && (action === "code" || action === "repair")) {
             reject(rule, `Waiting for CI on ${ci}`, target, 1);
             continue;

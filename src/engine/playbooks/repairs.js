@@ -23,7 +23,7 @@ export function waitFor(p, now, queue) {
 }
 
 export function assignFindings(job, p) {
-  const findings = known(p).sort((a, b) => Number(b.blocking) - Number(a.blocking));
+  const findings = (job.artifact && job.artifact !== "code" ? [] : known(p)).sort((a, b) => Number(b.blocking) - Number(a.blocking));
   const selected = job.policy === "batched" ? findings : findings.slice(0, 1);
   job.findings = selected.map(b => b.id);
   // The exclusive PR seat keeps indexes stable until revision or cancellation.

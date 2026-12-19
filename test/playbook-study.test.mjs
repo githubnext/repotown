@@ -5,7 +5,7 @@ import { frontier } from "../scripts/tune-playbooks.mjs";
 import { pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
 import { checkApprovals } from "../scripts/check-approvals.mjs";
 import { deliveryScreen, extensionDesign, extensions, horizon } from "../scripts/extension-design.mjs";
-import { checkCut, cohort } from "../scripts/extension-study.mjs";
+import { checkCut, cohort, runExtension } from "../scripts/extension-study.mjs";
 import { fixture, recipeWorkload } from "../scripts/extension-recipe-study.mjs";
 import { mergeInterval, recipe } from "../scripts/explore-delegation.mjs";
 import { behaviorPlan, behaviorReport } from "../scripts/explore-behaviors.mjs";
@@ -216,9 +216,19 @@ test("extension replay reproduces a paired smoke run and rejects changed cells",
 
 test("high-risk delay follows frozen requests, including new submissions, through landing or the cutoff", () => {
   const { seeds, policies } = extensionDesign("integration"), trace = [];
-  const { metrics } = run(seeds[2], policies.risk30, trace);
+  const workload = () => {
+    const town = studyWorkload(true, 1);
+    town.pulls = town.pulls.slice(0, 1);
+    town.issues[0].work.regions = ["new-a", "new-b", "new-c", "new-d"];
+    return town;
+  };
+  const initial = new Set(workload().pulls.map(p => p.id));
+  const { metrics } = runExtension(seeds[2], {
+    ...policies.risk30, repair: { defectDensity: 0 }, flakePercent: 0,
+  }, workload, trace);
   const requests = trace.filter(e => e.type === "merge_queue:requested" && e.risk >= 4);
-  assert.ok(requests.some(e => !studyWorkload().pulls.some(p => p.id === e.id)));
+  assert.ok(requests.some(e => initial.has(e.id)));
+  assert.ok(requests.some(e => !initial.has(e.id)));
   const waits = requests.map(r => {
     const end = trace.find(e => ["playbook:merged", "merge_queue:removed"].includes(e.type) &&
       e.H[0] === r.H[0] && e.H[1] === r.H[1] && (e.time ?? e.at) >= r.at);

@@ -481,12 +481,11 @@ function normalize(input, previous = null) {
 // Imported simulated heads may not have a board. Apply the active workflows
 // after editor overrides and feature filtering. Pending runs own their timers.
 export function withPullCI(model, before = null) {
-  const ci = workflowCI(model, "pull_request");
-  const ready = before && workflowCI(model, "ready_for_review");
-  if (!ci && !ready) return model;
   const updates = new Map();
   for (const e of model.entities) {
     if (e.kind !== "pull" || !["open", "draft"].includes(e.state) || !e.work?.files || e.checks && e.checks !== "success") continue;
+    const ci = workflowCI(model, "pull_request", e.base || model.branch.label);
+    const ready = before && workflowCI(model, "ready_for_review", e.base || model.branch.label);
     const extra = ready && becameReady(before, model, e) ? ready : null;
     if (!ci && !extra) continue;
     const checks = failedStep(ci, e.work.files) || failedStep(extra, e.work.files) ? "failure" : "success";
