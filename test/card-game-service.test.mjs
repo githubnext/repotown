@@ -131,6 +131,19 @@ test("a rejected town transaction does not advance the policy random stream", ()
   assert.deepEqual(first(request), baseline(request));
 });
 
+test("invalid policies are rejected before automatic town effects at registration", () => {
+  const contribution = validate(intervention, new Set()).cardGames.get("intervention");
+  const definition = { ...contribution.definition, actions: [{
+    id: "automatic", phases: ["act"], automatic: true, limitPerTurn: 1,
+    when: "result = 1 == 1", effects: [{ type: "town", command: "signal" }],
+  }] };
+  const town = createSyntheticCardTown(contribution.environment), service = createCardGameService();
+  assert.throws(() => service.add("town", definition, 1, [{ kind: "not-a-policy" }, null], town));
+  assert.equal(town.read().values.signals, 0);
+  service.add("town", definition, 1, [{ kind: "random" }, null], town);
+  assert.equal(town.read().values.signals, 1);
+});
+
 test("the city server hosts the same card authority without coupling its clock", async t => {
   const service = createCardGameService();
   service.add("duel", duel, 4);
@@ -183,6 +196,49 @@ test("the city worker registers card games and binds seats to trusted ports", as
     control.port1.close();
     control.port2.close();
   }
+});
+
+test("the city worker binds explicit live-town inputs and authorized events", async () => {
+  const control = new MessageChannel(), host = cityWorker(control.port2), { port1, port2 } = new MessageChannel();
+  const definition = validate(intervention, new Set()).cardGames.get("intervention").definition;
+  control.port1.postMessage(frame({ k: "init", p: {
+    data: { name: "sample/cards", issues: [{ id: "i1", state: "open" }], pulls: [], people: [] },
+    cardGames: [{ id: "town", definition, seed: 4, cityTown: {
+      inputs: { openIssues: { kind: "issue", state: "open" }, signals: { value: 0 } },
+      events: { signal: "cardgame:signal" },
+    } }],
+  } }));
+  control.port1.postMessage(frame({ k: "port", p: { clientId: "player", cardSeats: { town: 0 } } }), [port2]);
+  const client = connectCity(port1, { id: "player" });
+  try {
+    await client.ready;
+    const game = client.cardGame("town"), events = [];
+    host.server.world.on("cardgame:signal", event => events.push(event));
+    const move = (await game.legal()).actions.find(action => action.action === "signal");
+    host.server.transact({ clientId: "writer", seq: 1, ops: [{ op: "merge", key: "issues/i1", value: { state: "closed" } }] });
+    await assert.rejects(game.submit({ id: "closed", revision: 0, ...move }));
+    assert.equal((await game.snapshot()).revision, 0);
+    host.server.transact({ clientId: "writer", seq: 2, ops: [{ op: "merge", key: "issues/i1", value: { state: "open" } }] });
+    await game.submit({ id: "open", revision: 0, ...move });
+    host.server.step();
+    assert.equal(events.length, 1);
+    assert.equal(events[0].cardCommand, "signal");
+    const finished = await game.snapshot();
+    assert.equal(finished.status, "finished");
+    assert.equal(finished.outcome, 0);
+  } finally {
+    client.close();
+    control.port1.postMessage(frame({ k: "close" }));
+    host.server?.close();
+    control.port1.close();
+    control.port2.close();
+  }
+});
+
+test("a duplicate City transaction is not reported as a successful town effect", () => {
+  const server = { revision: 1, world: { frame: 1 }, model: {}, transact: () => ({ duplicate: true }) };
+  const town = createCityCardTown(server, { clientId: "cards", readValues: () => ({}), events: { signal: "cardgame:signal" } });
+  assert.throws(() => town.commit(town.read().revision, ["signal"]), /already acknowledged/);
 });
 
 test("an authorized card event observes the current city and does not commit after the town changes", () => {

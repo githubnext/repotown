@@ -67,7 +67,34 @@ export function createCityCardTown(server, { readValues, events, clientId }) {
         requested.some(name => typeof name !== "string" || !Object.hasOwn(allowed, name)))
       throw new Error("Town command is not authorized.");
     const ops = requested.map(name => ({ op: "emit", type: allowed[name], detail: { cardCommand: name } }));
-    server.transact({ clientId, seq: ++seq, ops });
+    const result = server.transact({ clientId, seq: ++seq, ops });
+    if (result.duplicate) throw new Error("Town transaction was already acknowledged.");
   }
   return { read, commit };
+}
+
+/** A data-only City binding for worker hosts; extensions cannot grant themselves access. */
+export function createWorkerCardTown(server, spec) {
+  if (!object(spec) || Object.keys(spec).some(key => !["inputs", "events"].includes(key)) ||
+      !object(spec.inputs) || !object(spec.events) || Object.keys(spec.inputs).length > 32)
+    throw new TypeError("Invalid worker card-town binding.");
+  const inputs = structuredClone(spec.inputs);
+  for (const [name, source] of Object.entries(inputs)) {
+    if (!NAME.test(name) || !object(source)) throw new TypeError("Invalid worker card-town input.");
+    if (Object.hasOwn(source, "value")) {
+      if (Object.keys(source).length !== 1 || !scalar(source.value)) throw new TypeError("Invalid worker card-town constant.");
+    } else if (Object.keys(source).some(key => !["kind", "state"].includes(key)) ||
+        typeof source.kind !== "string" || !NAME.test(source.kind) ||
+        source.state !== undefined && (typeof source.state !== "string" || !NAME.test(source.state))) {
+      throw new TypeError("Invalid worker card-town entity count.");
+    }
+  }
+  return createCityCardTown(server, {
+    clientId: `card:${crypto.randomUUID()}`,
+    events: spec.events,
+    readValues: model => Object.fromEntries(Object.entries(inputs).map(([name, source]) => [name,
+      Object.hasOwn(source, "value") ? source.value :
+        model.entities.filter(entity => entity.kind === source.kind &&
+          (source.state === undefined || entity.state === source.state)).length])),
+  });
 }

@@ -123,8 +123,9 @@ export function createCardGameService() {
       if (typeof id !== "string" || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(id) || games.has(id) || games.size >= 32)
         throw new TypeError("Invalid or duplicate card-game ID.");
       if (!Array.isArray(controllers) || controllers.length !== 2) throw new TypeError("Expected two card-game controllers.");
-      const compiled = defineCardGame(definition), game = compiled.create(seed, { ...options, town });
+      const compiled = defineCardGame(definition);
       const policies = controllers.map((controller, seat) => controller === null ? null : compiled.policy(controller, `${seed}:policy:${seat}`));
+      const game = compiled.create(seed, { ...options, town });
       games.set(id, { game, policies, acts: new Map() });
       return game;
     },

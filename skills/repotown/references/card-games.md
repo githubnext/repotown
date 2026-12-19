@@ -171,15 +171,31 @@ from a request. City clocks and card revisions are independent.
 For the standard City worker, pass `cardGames: [{ id, definition, seed,
 controllers, environment }]` to `RepoTown.spawn`. `controllers` contains two
 policy configurations or nulls, and `environment` is an optional isolated
-synthetic town. Assign a trusted connection with
+synthetic town. Alternatively, the trusted host may supply `cityTown` instead
+of `environment`, for example:
+
+```js
+cityTown: {
+  inputs: { openIssues: { kind: "issue", state: "open" }, signals: { value: 0 } },
+  events: { signal: "cardgame:signal" }
+}
+```
+
+Each input is a scalar constant or a count of city entities of the specified
+kind and optional state. The host chooses the inputs and event allowlist;
+an extension cannot grant itself access. Each match has its own internal City
+transaction identity. Assign a trusted connection with
 `server.connect({ id, cardSeats: { [gameId]: 0 } })`; for rooms, pass
 `cardSeats: participantId => ({ [gameId]: seat })` to `hostRoom`. These are
 host-owned assignments, never claims in participant RPCs. The connected
 table can ask the authority to advance a configured NPC opponent, without
 receiving that opponent's private candidate moves. If the opponent is human,
-the table waits for their command. Updating a worker match's definition
-requires restarting the worker. Hosts using `createCardGameService` directly
-can register additional matches.
+the table waits for their command. A trusted host can also call
+`await server.registerCardGame({ id, definition, seed, controllers, cityTown })`
+to add an independent match after startup. IDs must be unique; a running match
+keeps its original definition, so use a new ID for a revised game. Seat
+assignments remain host-controlled. Hosts using `createCardGameService`
+directly can likewise register additional matches.
 
 Every action reads fresh town inputs before evaluating its predicate and
 stages all card and resource changes. The adapter must synchronously check

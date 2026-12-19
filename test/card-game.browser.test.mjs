@@ -110,6 +110,53 @@ cityTest("the city worker serves authoritative card games to assigned seats", as
   assert.deepEqual(result, { own: game.project(0), other: game.project(1) });
 });
 
+cityTest("trusted hosts register independent games without restarting the City worker", async ({ evaluate }) => {
+  const result = await evaluate(async ({ RepoTown }, definition) => {
+    const host = RepoTown.spawn({ data: { name: "sample/cards", issues: [], pulls: [], people: [] } });
+    await host.ready;
+    const client = host.connect({ id: "player", cardSeats: { first: 0, second: 0 } });
+    try {
+      await client.ready;
+      await host.registerCardGame({ id: "first", definition, seed: 1 });
+      await client.cardGame("first").submit({ id: "draw", revision: 0, action: "draw" });
+      await host.registerCardGame({ id: "second", definition, seed: 2 });
+      let duplicateRejected = false;
+      try { await host.registerCardGame({ id: "first", definition, seed: 3 }); } catch { duplicateRejected = true; }
+      return { duplicateRejected, first: (await client.cardGame("first").snapshot()).revision,
+        second: (await client.cardGame("second").snapshot()).revision };
+    } finally { client.close(); host.terminate(); }
+  }, duel);
+  assert.deepEqual(result, { duplicateRejected: true, first: 1, second: 0 });
+});
+
+cityTest("the browser City worker applies host-authorized live-town card effects", async ({ evaluate }) => {
+  const definition = validate(intervention, new Set()).cardGames.get("intervention").definition;
+  const result = await evaluate(async ({ RepoTown }, definition) => {
+    const host = RepoTown.spawn({ data: { name: "sample/cards", issues: [{ id: "i1", state: "open" }], pulls: [], people: [] },
+      cardGames: [{ id: "town", definition, seed: 4, cityTown: {
+        inputs: { openIssues: { kind: "issue", state: "open" }, signals: { value: 0 } },
+        events: { signal: "cardgame:signal" },
+      } }] });
+    await host.ready;
+    const client = host.connect({ id: "player", cardSeats: { town: 0 } });
+    try {
+      await client.ready;
+      const events = [];
+      client.on("cardgame:signal", event => events.push(event));
+      const game = client.cardGame("town"), move = (await game.legal()).actions.find(action => action.action === "signal");
+      await client.transact([{ op: "merge", key: "issues/i1", value: { state: "closed" } }]);
+      let rejected = false;
+      try { await game.submit({ id: "closed", revision: 0, ...move }); } catch { rejected = true; }
+      const afterRejection = await game.snapshot();
+      await client.transact([{ op: "merge", key: "issues/i1", value: { state: "open" } }]);
+      await game.submit({ id: "open", revision: 0, ...move });
+      for (let i = 0; i < 200 && !events.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      return { rejected, revision: afterRejection.revision, event: events[0]?.cardCommand, outcome: (await game.snapshot()).outcome };
+    } finally { client.close(); host.terminate(); }
+  }, definition);
+  assert.deepEqual(result, { rejected: true, revision: 0, event: "signal", outcome: 0 });
+});
+
 cityTest("a connected card table submits to the city authority and advances its configured NPC", async ({ evaluate }) => {
   const game = validate(pack, new Set()).cardGames.get("duel");
   const result = await evaluate(async ({ RepoTown, document }, data) => {
