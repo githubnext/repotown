@@ -103,6 +103,7 @@ export function createCardTable(map, onIntent) {
     const label = hand ? button("card-handle", () => {
       if (row.contains(selected)) dismiss();
       row.hidden = !row.hidden;
+      row.inert = row.hidden;
       label.setAttribute("aria-expanded", String(!row.hidden));
       label.focus({ preventScroll: true });
     }) : h("strong", { class: "card-label" });

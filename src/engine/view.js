@@ -611,6 +611,7 @@ function view(container, input, options = {}, surface = {}) {
     schedule();
   }
   const systemReduced = win.matchMedia?.("(prefers-reduced-motion: reduce)");
+  if (options.motion === false || options.staticScene) host.classList.add("ccity-no-motion");
   const reduceCameraMotion = () => options.motion === false || systemReduced?.matches;
   const reducedMotion = () => options.staticScene || reduceCameraMotion();
   const gameRate = options.realTime === true ? 1 : GAME_SECONDS_PER_SECOND;

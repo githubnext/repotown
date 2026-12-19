@@ -215,11 +215,13 @@ read-only City debug queries.
 
 ### Card prototype
 
-Open `/?demo&cards` on the local preview. **Show Hand** opens over the
-synthetic town. Inspect a card, then choose **Play** or **Toss**. Select a
+Open `/?demo&cards` on the local preview. **Show Hand** slides the cards
+up over the synthetic town. Inspect a card, then choose **Play** or **Toss**. Select a
 tossed card to **Return to hand**. Use **Escape** to close the inspector,
-then **Hide Hand** to retract the row. The town keeps running. The side
-cards lie flat beside the town, each occupying 2 × 3 world units.
+then **Hide Hand** to slide the row back down. The handle stays fixed.
+With reduced motion the hand opens and closes instantly. The town keeps
+running. Played and tossed cards lie flat on labeled, stitched mats on
+opposite sides of the town, each card occupying 2 × 3 world units.
 Pan, zoom or rotate to see them from a
 different angle. Press **0** to fit the town and its card areas again.
 Card moves don't run workflows or change the repository.

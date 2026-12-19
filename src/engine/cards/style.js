@@ -35,9 +35,22 @@ export const CSS = `
   align-items:center;gap:3px;max-height:calc(100% - 94px);
 }
 .card-bottom {max-width:100%;min-height:0;overflow:auto;scrollbar-width:thin}
-.card-bottom .card-zone {display:flex;flex-direction:column-reverse;align-items:center;gap:6px;padding:3px}
-.card-bottom .card-row:not([hidden]) {display:flex;max-width:100%;overflow-x:auto;overscroll-behavior:contain;padding:3px;gap:8px}
+.card-bottom .card-zone {display:flex;flex-direction:column-reverse;align-items:center;gap:6px;padding:3px;overflow:clip}
+.card-bottom .card-row {max-width:100%;overflow-x:auto;overscroll-behavior:contain;padding:3px;gap:8px}
+.card-bottom .card-row:not([hidden]):not(:empty) {display:flex}
 .card-bottom .card-row:empty {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .ccity:not(.ccity-no-motion) .card-bottom .card-row:not(:empty) {
+    transform:translateY(0);clip-path:inset(0);
+    transition:transform 220ms ease-out,clip-path 220ms ease-out,display 220ms allow-discrete;
+  }
+  .ccity:not(.ccity-no-motion) .card-bottom .card-row[hidden] {
+    transform:translateY(100%);clip-path:inset(0 0 100%);transition-timing-function:ease-in;
+  }
+  @starting-style {
+    .ccity:not(.ccity-no-motion) .card-bottom .card-row:not([hidden]) {transform:translateY(100%);clip-path:inset(0 0 100%)}
+  }
+}
 .ccity-cards .card-bottom .card-face {width:178px;height:206px;box-shadow:inset 0 3px var(--_cc-accent)}
 .ccity-cards .card-handle {padding:8px 16px;border-radius:24px;border-color:var(--_cc-accent);background:var(--_cc-bg)}
 .card-handle .ccity-oct {vertical-align:middle;margin-right:8px}

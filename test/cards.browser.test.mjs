@@ -52,19 +52,22 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
     const pixel = labels.getContext("2d").getImageData(x * scale, y * scale, 1, 1).data;
     const { pitch, zoom } = town.viewer.camera();
     const { a, b, c, d } = new DOMMatrix(getComputedStyle(card).transform);
+    const felt = labels.getContext("2d").getImageData((x + a * card.offsetWidth) * scale, (y + b * card.offsetWidth) * scale, 1, 1).data;
     const units = (dx, dy, size) => Math.hypot(dx, dy / Math.sin(pitch * Math.PI / 180)) * size / zoom;
-    return { x, y, width: rect.width, painted: pixel[3] === 255, hit: document.elementFromPoint(x, y)?.closest("button") === card,
+    const mat = felt[3] === 255 && felt[1] !== pixel[1] && Math.max(...felt.slice(0, 3)) - Math.min(...felt.slice(0, 3)) < 16;
+    return { x, y, width: rect.width, painted: pixel[3] === 255, mat,
+      hit: document.elementFromPoint(x, y)?.closest("button") === card,
       footprint: [units(a, b, card.offsetWidth), units(c, d, card.offsetHeight)].map(n => Number(n.toFixed(3))) };
   });
   const left = await projected();
-  assert.ok(left.painted && left.hit && left.x < 600);
+  assert.ok(left.mat && left.painted && left.hit && left.x < 600);
   assert.deepEqual(left.footprint, [2, 3]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "r", code: "KeyR" });
   const right = await projected();
-  assert.ok(right.painted && right.hit && right.x > 600);
+  assert.ok(right.mat && right.painted && right.hit && right.x > 600);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "-", code: "Minus" });
   const zoomed = await projected();
-  assert.ok(zoomed.painted && zoomed.hit && zoomed.width < right.width);
+  assert.ok(zoomed.mat && zoomed.painted && zoomed.hit && zoomed.width < right.width);
   assert.deepEqual(zoomed.footprint, [2, 3]);
   for (const type of ["mousePressed", "mouseReleased"])
     await send("Input.dispatchMouseEvent", { type, x: zoomed.x, y: zoomed.y, button: "left", clickCount: 1 });
@@ -85,6 +88,36 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
   await evaluate(({ document }) => document.querySelector(".card-action").click());
   assert.deepEqual(await count(), [false, 10, 0, 0]);
   assert.equal(await evaluate(({ document }) => document.activeElement === document.querySelector(".card-handle")), true);
+});
+
+cityTest("the hand slides up and down above a fixed handle and skips motion when requested", async ({ evaluate, navigate, send }) => {
+  await navigate("?demo&cards&cityTime");
+  const toggle = () => evaluate(async ({ document }) => {
+    const row = document.querySelector(".card-bottom .card-row"), handle = document.querySelector(".card-handle");
+    const top = handle.getBoundingClientRect().top;
+    handle.click();
+    const animations = row.getAnimations();
+    const slide = animations.find(animation => animation.transitionProperty === "transform");
+    const positions = [];
+    if (slide) {
+      slide.pause();
+      for (const fraction of [0, 0.5, 0.99]) {
+        slide.currentTime = slide.effect.getTiming().duration * fraction;
+        positions.push(row.getBoundingClientRect().top);
+      }
+    }
+    for (const animation of animations) animation.finish();
+    await Promise.all(animations.map(animation => animation.finished));
+    return { positions, visible: row.checkVisibility(), fixed: handle.getBoundingClientRect().top === top,
+      focused: document.activeElement === handle, inert: row.inert };
+  });
+  assert.deepEqual(await toggle(), { positions: [], visible: true, fixed: true, focused: true, inert: false });
+  assert.deepEqual(await toggle(), { positions: [], visible: false, fixed: true, focused: true, inert: true });
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const up = await toggle(), down = await toggle();
+  const [start, middle, end] = up.positions, [from, midway, to] = down.positions;
+  assert.ok(start > middle && middle > end && up.fixed && up.visible && up.focused && !up.inert);
+  assert.ok(from < midway && midway < to && down.fixed && !down.visible && down.focused && down.inert);
 });
 
 cityTest("custom views send opaque intents; rejected and invalid updates leave cards in place", async ({ evaluate }) => {
