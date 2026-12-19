@@ -1,30 +1,34 @@
 {
-  "catalog": {
-    "review": {
+  "version": 1,
+  "id": "demo.cards",
+  "contributes": [
+    { "id": "review", "point": "city.cards", "view": {
       "title": "Fresh eyes", "subtitle": "Code review", "icon": "git-pull-request",
       "body": "A second reader spots the edge case hiding in plain sight.",
       "fields": [{ "label": "Desk", "value": "Review Row" }]
-    },
-    "release": {
+    } },
+    { "id": "release", "point": "city.cards", "view": {
       "title": "Launch day", "subtitle": "Release", "icon": "rocket",
       "body": "The changelog is ready. The whole town gathers at the docks.",
       "fields": [{ "label": "Port", "value": "Shipyard" }]
-    },
-    "workflow": {
+    } },
+    { "id": "workflow", "point": "city.cards", "view": {
       "title": "Green build", "subtitle": "Actions", "icon": "workflow",
       "body": "All checks passed on the same commit.",
       "fields": [{ "label": "Run", "value": "Continuous integration" }]
-    },
-    "docs": {
+    } },
+    { "id": "docs", "point": "city.cards", "view": {
       "title": "Field notes", "subtitle": "Documentation", "icon": "book",
       "body": "A short example shows the next contributor where to start.",
       "fields": [{ "label": "File", "value": "README.md" }]
-    },
-    "issue": {
+    } },
+    { "id": "issue", "point": "city.cards", "view": {
       "title": "Trailblazer", "subtitle": "Issue filed", "icon": "issue-opened",
       "body": "You put a new idea on the map.",
       "fields": [{ "label": "District", "value": "Issues" }]
-    }
-  },
-  "pools": { "town": ["review", "workflow", "docs", "release", "docs", "review"] }
+    } },
+    { "id": "town", "point": "city.decks", "view": {
+      "title": "Town", "cards": ["review", "workflow", "docs", "release", "docs", "review"]
+    } }
+  ]
 }

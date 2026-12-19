@@ -4,6 +4,10 @@ import dashboardSchema from "../engine/ui/dashboard.schema.json" with { type: "j
 export const extensionSkillName = point => `extension-${point.replaceAll(".", "-").toLowerCase()}`;
 
 export const recipes = {
+  "city.cards": `Define one reusable card face per ID, not a queue card or a HUD widget. Example: {"id":"comet","point":"city.cards","view":{"title":"Comet","subtitle":"Night sky","icon":"rocket","body":"A bright trail over the docks.","fields":[{"label":"Speed","value":3}]}}.
+Only title is required. Keep text short. Use a built-in Octicon or omit icon. Up to eight fields have a label and a text or numeric value. The face is descriptive, not an action, trigger or game rule.`,
+  "city.decks": `Example: {"id":"sky","point":"city.decks","view":{"title":"Night sky","cards":["comet","comet"]}}.
+Include the referenced city.cards entries in the same Planetarium. List 1-128 local card IDs, not titles, nested faces or extension:id. Repeat an ID for each copy. A draw takes one random copy without replacement. Editing the list resets that deck and removes its dealt copies; changing only a title or face preserves them.`,
   "city.cutScenes": `Design reusable camera mosaics, not scripted outcomes. Inspect the town for real PR and NPC refs before proposing defaults.
 Example: {"id":"handoff","point":"city.cutScenes","view":{"title":"Follow a PR","scenes":[{"at":0,"target":"$pr"},{"at":3,"targets":["$pr","$worker"]},{"at":7,"target":"$pm"}]}}.
 Start at zero seconds and increase at without overlapping transitions. Choose one of target, targets (up to two, auto split), or panes with target and [x,y,width,height] rect in 0-1 units. Left half: [0,0,0.5,1]. After the first shot use {"type":"cut"} or fly/wipe with a positive duration in seconds.
@@ -73,14 +77,25 @@ Preserve unrelated entries and stable IDs. Explain the smallest correction and h
 };
 
 // Canvas sampling has no SDK skill loader. Only these built-in guides can be selected there.
-export function sceneSkills(canvas = false) {
-  return new Map(Object.entries(sceneGuides).map(([name, { description, body }]) => [name, `---
+export function authoringSkills(canvas = false) {
+  const guides = new Map(Object.entries(sceneGuides).map(([name, { description, body }]) => [name, `---
 name: ${name}
 description: ${description}
 ---
 
 ${body}
 ${canvas ? "" : `${shared}\n${recipes["city.cutScenes"]}\n${recipes["city.cutSceneGraphics"]}`}`]));
+  guides.set("cards", `---
+name: cards
+description: Add or revise custom cards and create decks for the town.
+---
+
+${canvas ? "Read ui.approved.contributes first. Preserve unrelated entries and stable IDs in one complete repotown-extension proposal for validation and player approval." : shared}
+${recipes["city.cards"]}
+${recipes["city.decks"]}
+Reuse matching faces. Use separate, unique lowercase IDs starting with a letter, with digits, dots or hyphens allowed. When asked to add to a deck, update its list as well as defining any new faces. For a new playable card without a specified deck, offer a one-card deck unless the player only wants a definition.
+Explain the requested changes and copy counts. After approval, the player opens the Planetarium, chooses Draw from the deck, then Show Hand. A standalone face is available to the host but is not dealt automatically. Never promise repository changes or automatic effects.`);
+  return guides;
 }
 
 /** Generate self-contained declarations: the SDK receives no checkout paths or scripts. */

@@ -1,18 +1,82 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Planetariums draw independent copies, retain face edits and retire only the changed deck", async ({ navigate, evaluate }) => {
+  const planetariums = ["north", "south"].map(id => ({ id, name: id, contributes: [
+    { id: "sky", point: "city.decks", view: { title: "Night sky", cards: ["comet", "comet"] } },
+    { id: "comet", point: "city.cards", view: { title: `${id} comet`, icon: "rocket" } },
+  ] }));
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify({ data: { name: "local/sky", planetariums } }))}`);
+  const result = await evaluate(async ({ town, RepoTown, document }) => {
+    const v = town.viewer, { cards } = v;
+    await v.planetariums.ready;
+    const q = selector => document.querySelector(selector);
+    const visible = () => Array.from(document.querySelectorAll(".card-zone .card-face strong"), el => el.textContent);
+    const quiet = !q(".ccity-cards");
+    const entries = RepoTown.query("town", { what: "ui", customOnly: true, match: "city.decks" }).contributions.items;
+    v.inspect("north");
+    const button = q('[data-deck="north:sky"]');
+    const label = button.textContent;
+    button.click();
+    q(".card-handle").click();
+    q(".card-bottom .card-face").click();
+    q(".card-action").click();
+    cards.draw("north:sky");
+    const unique = new Set(Array.from(document.querySelectorAll(".card-face"), el => el.dataset.key)).size;
+    v.inspect("north");
+    const exhausted = q('[data-deck="north:sky"]').disabled && cards.draw("north:sky").empty;
+    v.closeInspector();
+    cards.draw("south:sky");
+    const state = RepoTown.toState(v.world.model);
+    const update = async () => { v.update(state); await v.planetariums.sync(); };
+    state.planetariums[0].contributes[1].view.title = "Revised";
+    await update();
+    const revised = [visible(), cards.remaining("north:sky")];
+    state.planetariums[0].contributes[0].view.cards.pop();
+    await update();
+    const reset = [visible(), cards.remaining("north:sky"), cards.remaining("south:sky")];
+    state.planetariums = [];
+    await update();
+    return { quiet, decks: entries.map(entry => entry.extension).sort(), label, unique, exhausted, revised, reset,
+      removed: !q(".ccity-cards") && !cards.list().length && !cards.decks().length };
+  });
+  assert.deepEqual(result, { quiet: true, decks: ["north", "south"], label: "Draw from Night sky · 2 left", unique: 2,
+    exhausted: true, revised: [["Revised", "Revised", "south comet"], 0], reset: [["south comet"], 1, 1], removed: true });
+});
+
+cityTest("tossing the last earned copy leaves no pile and retrying the award cannot recover it", async ({ evaluate }) => {
+  const result = await evaluate(({ town, document }) => {
+    const { ui, cards } = town.viewer;
+    const handle = ui.install({ version: 1, id: "awards", contributes: [
+      { id: "moon", point: "city.cards", view: { title: "Moon" } },
+    ] });
+    const award = () => cards.award("awards:moon", "night-1");
+    const first = award();
+    document.querySelector(".card-handle").click();
+    document.querySelector(".card-face").click();
+    document.querySelector('[data-swipe="down"]').click();
+    const same = award() === first;
+    const status = document.querySelector(".card-messages").textContent;
+    const copies = document.querySelectorAll(".card-face").length;
+    handle.dispose();
+    return { same, status, copies, removed: !document.querySelector(".ccity-cards") };
+  });
+  assert.deepEqual(result, { same: true, status: "Tossed Moon", copies: 0, removed: true });
+});
+
 cityTest("live demo deals quietly, rewards issue filing and moves individual copies over the same town", async ({ evaluate, navigate, send }) => {
   assert.equal(await evaluate(({ document }) => !!document.querySelector(".ccity-cards")), false);
   await navigate("?demo&cards&cityTime");
   const count = () => evaluate(({ document }) => [
     document.querySelector(".card-bottom .card-row").checkVisibility(),
-    ...["bottom", "left", "right"].map(side => document.querySelectorAll(`.card-${side} .card-face`).length),
+    ...["bottom", "right"].map(side => document.querySelectorAll(`.card-${side} .card-face`).length),
+    document.querySelectorAll(".ccity-cards .card-zone").length,
   ]);
   const advance = wall => evaluate(({ RepoTown }, wall) => { RepoTown.advanceTime("town", { wall }); }, wall);
   await advance(9.9);
-  assert.deepEqual(await count(), [false, 3, 0, 0]);
+  assert.deepEqual(await count(), [false, 3, 0, 2]);
   await advance(0.1);
-  assert.deepEqual(await count(), [false, 4, 0, 0]);
+  assert.deepEqual(await count(), [false, 4, 0, 2]);
   assert.deepEqual(await evaluate(({ document }) => {
     const count = document.querySelector(".card-count");
     return [count.textContent, count.getAnimations({ subtree: true }).length];
@@ -25,9 +89,9 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
     document.querySelector('[data-control="issue.submit"]').click();
   });
   await advance(0.1);
-  assert.deepEqual(await count(), [false, 5, 0, 0]);
+  assert.deepEqual(await count(), [false, 5, 0, 2]);
   assert.match(await evaluate(({ document }) => document.querySelector(".card-messages").innerText), /Received Trailblazer/);
-  // Filing zooms to the new issue. Return to town scale to see both world edges.
+  // Filing zooms to the new issue. Return to town scale to see the active cards.
   await evaluate(({ document }) => document.querySelector(".ccity-gl").focus());
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "0", code: "Digit0" });
   assert.deepEqual(await evaluate(({ document, RepoTown }) => {
@@ -41,17 +105,17 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
     RepoTown.advanceTime("town", { wall: 60 });
     const focused = document.activeElement === play;
     play.click();
-    const moved = q(".card-left .card-face");
+    const moved = q(".card-right .card-face");
     const after = canvas.getBoundingClientRect();
     return [focused, moved.dataset.key === first.dataset.key, document.activeElement === moved,
       canvas === q(".ccity-gl"), before.width === after.width, before.height === after.height];
   }), [true, true, true, true, true, true]);
-  assert.deepEqual(await count(), [true, 9, 1, 0]);
+  assert.deepEqual(await count(), [true, 9, 1, 2]);
   assert.equal(await evaluate(({ document }) => !!document.querySelector(".card-exit")), false);
   await evaluate(({ document }) => document.querySelector(".card-handle").click());
   const projected = () => evaluate(({ document, RepoTown, town }) => {
     RepoTown.advanceTime("town", { wall: 0 });
-    const card = document.querySelector(".card-left .card-face"), rect = card.getBoundingClientRect();
+    const card = document.querySelector(".card-right .card-face"), rect = card.getBoundingClientRect();
     const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
     const labels = document.querySelector(".ccity-labels"), scale = labels.width / labels.clientWidth;
     const pixel = labels.getContext("2d").getImageData(x * scale, y * scale, 1, 1).data;
@@ -63,20 +127,20 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
       hit: document.elementFromPoint(x, y)?.closest("button") === card,
       footprint: [units(a, b, card.offsetWidth), units(c, d, card.offsetHeight)].map(n => Number(n.toFixed(3))) };
   });
-  const left = await projected();
-  assert.ok(left.painted && left.hit && left.x < 600);
-  assert.deepEqual(left.footprint, [2, 3]);
+  const near = await projected();
+  assert.ok(near.painted && near.hit && near.x > 600 && near.y > 400);
+  assert.deepEqual(near.footprint, [2, 3]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "r", code: "KeyR" });
-  const right = await projected();
-  assert.ok(right.painted && right.hit && right.x > 600);
+  const rotated = await projected();
+  assert.ok(rotated.painted && rotated.hit && rotated.x < 600);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "-", code: "Minus" });
   const zoomed = await projected();
-  assert.ok(zoomed.painted && zoomed.hit && zoomed.width < right.width);
+  assert.ok(zoomed.painted && zoomed.hit && zoomed.width < rotated.width);
   assert.deepEqual(zoomed.footprint, [2, 3]);
   for (const type of ["mousePressed", "mouseReleased"])
     await send("Input.dispatchMouseEvent", { type, x: zoomed.x, y: zoomed.y, button: "left", clickCount: 1 });
-  await evaluate(({ document }) => document.querySelector(".card-action").click());
-  assert.deepEqual(await count(), [false, 9, 0, 1]);
+  assert.equal(await evaluate(({ document }) => document.querySelector(".card-action").textContent), "Toss");
+  await evaluate(({ document }) => document.querySelector(".card-selected .card-face").click());
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await evaluate(async ({ document, town, RepoTown }) => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -90,7 +154,7 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
     return document.elementFromPoint(rect.x + 8, rect.bottom - 2) === action && rect.bottom < document.querySelector("main footer").getBoundingClientRect().top;
   }), true);
   await evaluate(({ document }) => document.querySelector(".card-action").click());
-  assert.deepEqual(await count(), [false, 10, 0, 0]);
+  assert.deepEqual(await count(), [false, 9, 0, 2]);
   assert.equal(await evaluate(({ document }) => document.activeElement === document.querySelector(".card-handle")), true);
 });
 
@@ -104,7 +168,7 @@ cityTest("hand and world cards share a subtly tinted surface in both themes", as
       q(".card-action").click();
       RepoTown.advanceTime("town", { wall: 0 });
       const canvas = q(".ccity-labels"), scale = canvas.width / canvas.clientWidth;
-      const card = q(".card-left .card-face"), { a, b, c, d, e, f } = new DOMMatrix(getComputedStyle(card).transform);
+      const card = q(".card-right .card-face"), { a, b, c, d, e, f } = new DOMMatrix(getComputedStyle(card).transform);
       const x = e + a * card.offsetWidth * 0.12 + c * card.offsetHeight * 0.14;
       const y = f + b * card.offsetWidth * 0.12 + d * card.offsetHeight * 0.14;
       const ground = Array.from(canvas.getContext("2d").getImageData(x * scale, y * scale, 1, 1).data);
@@ -195,16 +259,17 @@ cityTest("Play slides up and Toss slides down without delaying focus or closing 
     document.querySelector(".card-handle").click();
     await Promise.all(document.querySelector(".card-bottom .card-row").getAnimations().map(a => a.finished));
   });
-  for (const [action, side] of [["Play", "left"], ["Toss", "right"]]) {
-    const result = await evaluate(async ({ document, RepoTown }, action, side) => {
+  for (const action of ["Play", "Toss"]) {
+    const result = await evaluate(async ({ document, RepoTown }, action) => {
       const first = document.querySelector(".card-bottom .card-face");
       first.click();
       RepoTown.advanceTime("town", { wall: 10 });
       const quiet = !document.querySelector(".card-exit");
       Array.from(document.querySelectorAll(".card-action")).find(button => button.textContent === action).click();
       const exit = document.querySelector(".card-exit");
-      const moved = document.querySelector(`.card-${side} .card-face`);
-      const focused = document.activeElement === moved && first.dataset.key === moved.dataset.key;
+      const moved = document.querySelector(`.card-zone .card-face[data-key="${first.dataset.key}"]`);
+      const focused = action === "Play" ? document.activeElement === moved && !!moved.closest(".card-right") :
+        !moved && document.activeElement === document.querySelector(".card-handle");
       const slides = exit.getAnimations({ subtree: true });
       const downward = slides.map(animation => {
         animation.pause();
@@ -217,7 +282,7 @@ cityTest("Play slides up and Toss slides down without delaying focus or closing 
       for (const animation of slides) animation.finish();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return { quiet, focused, inert, downward, removed: !exit.isConnected, open: document.querySelector(".card-bottom .card-row").checkVisibility() };
-    }, action, side);
+    }, action);
     assert.deepEqual(result, { quiet: true, focused: true, inert: true, downward: [action === "Toss"], removed: true, open: true });
   }
 });
@@ -241,8 +306,7 @@ cityTest("vertical swipes move one hand card; short, cancelled and horizontal ge
   };
   const state = () => evaluate(({ document }) => ({
     hand: document.querySelector(".card-count").textContent,
-    played: document.querySelector(".card-left .card-face")?.dataset.key,
-    tossed: document.querySelector(".card-right .card-face")?.dataset.key,
+    played: document.querySelector(".card-right .card-face")?.dataset.key,
     selected: !!document.querySelector(".card-selected"),
   }));
   await swipe(0, -30);
@@ -255,7 +319,8 @@ cityTest("vertical swipes move one hand card; short, cancelled and horizontal ge
   assert.deepEqual(await state(), { hand: "2", played, selected: false });
   await evaluate(({ document }) => document.querySelector(".card-bottom .card-face").click());
   const tossed = await swipe(-4, 85);
-  assert.deepEqual(await state(), { hand: "1", played, tossed, selected: false });
+  assert.deepEqual(await state(), { hand: "1", played, selected: false });
+  assert.equal(await evaluate(({ document }, id) => !!document.querySelector(`.card-face[data-key="${id}"]`), tossed), false);
 });
 
 cityTest("a drag uses the host's current action and snaps back on rejection", async ({ evaluate, send }) => {

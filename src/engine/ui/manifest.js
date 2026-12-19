@@ -137,6 +137,7 @@ function validateManifest(input, picks) {
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], cityLayers = [], tiles = [], locales = new Map(), settings = new Map();
   const dashboards = [], metrics = [], projects = [], cutScenes = [];
+  const cards = new Map(), decks = new Map();
   const graphics = graphicTemplates(manifest.contributes);
   let attention, queueCards, projection;
   const interactions = {};
@@ -144,6 +145,11 @@ function validateManifest(input, picks) {
     const path = `extension.contributes[${index}]`;
     check(!ids.has(id), `${path}.id: duplicate contribution ${id}`);
     ids.add(id);
+    if (point === "city.cards") {
+      check(view.icon == null || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown card icon`);
+      cards.set(id, view);
+      nodes++;
+    }
     if (point === "dashboards" || point === "metrics") {
       check(/^[a-z][a-z0-9.-]{0,63}$/.test(manifest.id), `${path}: analytics extension id must be lowercase`);
       const entries = point === "dashboards" ? dashboards : metrics;
@@ -343,6 +349,13 @@ function validateManifest(input, picks) {
       projects.push({ ...view, id: `${manifest.id}:${id}`, columns, labels, ...(when && { whenCompiled: when }) });
       continue;
     }
+    if (point === "city.cards") continue;
+    if (point === "city.decks") {
+      view.cards.forEach((key, i) => check(cards.has(key), `${path}.view.cards[${i}]: unknown card ${key} in this extension`));
+      decks.set(id, view);
+      nodes++;
+      continue;
+    }
     if (point === "city.cutSceneGraphics") { nodes++; continue; }
     if (point === "city.cutScenes") {
       try { cutScenes.push({ id: `${manifest.id}:${id}`, ...defineCutScene(view, graphics) }); }
@@ -499,5 +512,5 @@ function validateManifest(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects, cutScenes };
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects, cutScenes, cards, decks };
 }

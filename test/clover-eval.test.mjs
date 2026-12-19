@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { definePlaybook, materialize } from "../src/engine/playbooks/manifest.js";
-import { cloverExtensionSkills, extensionSkillName, sceneSkills } from "../src/server/clover-extension-skills.mjs";
+import { authoringSkills, cloverExtensionSkills, extensionSkillName } from "../src/server/clover-extension-skills.mjs";
 import { cloverSkills } from "../src/server/clover.mjs";
 import { fixture, generateCases, keep } from "../scripts/clover-eval/cases.mjs";
 import { aggregate, gradeTrajectory, points, validateSample, verifyBehavior } from "../scripts/clover-eval/grade.mjs";
@@ -55,7 +55,7 @@ test("Clover injects a bounded self-contained skill for every supported contribu
   }
   const cwd = await mkdtemp(join(tmpdir(), "clover-skills-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  assert.equal((await cloverSkills(cwd)).size, points.length + sceneSkills().size, "Built-ins also load outside this source checkout");
+  assert.equal((await cloverSkills(cwd)).size, points.length + authoringSkills().size, "Built-ins also load outside this source checkout");
   await mkdir(join(cwd, ".repotown/skills/extension-lots"), { recursive: true });
   await writeFile(join(cwd, ".repotown/skills/extension-lots/SKILL.md"), "Override");
   await assert.rejects(cloverSkills(cwd), /built in and cannot be replaced/);

@@ -224,11 +224,12 @@ slides the card in the indicated direction and leaves the rest of the
 hand open. **Hide Hand** retracts the row above its fixed handle.
 Reduced motion skips these animations. The town keeps running.
 
-Played and tossed cards lie directly on opposite sides of town, each
-occupying 2 × 3 world units. Select one to read it upright and use its
-actions, including **Return to hand** on tossed cards.
-Pan, zoom or rotate to see them from a
-different angle. Press **0** to fit the town and its card areas again.
+Only active cards lie beside town, on the near-right edge in the default
+view. Each occupies 2 × 3 world units and stays put as the camera rotates.
+Select one to read it upright or **Toss** it. Tossing removes that copy
+from play, with no discard pile or return action. Pan, zoom or rotate
+to see the cards from a different angle. Press **0** to fit the town
+and its active cards again.
 Card moves don't run workflows or change the repository.
 
 The demo starts with three cards and draws one random entry without
@@ -240,8 +241,14 @@ updates the count immediately without animating it. Reloading
 starts over, including the seeded draw sequence. This local example has
 no persistence, multiplayer, or offline clock.
 
-For a custom host, see `src/engine/cards/demo.js` and `demo.json`. These
-are prototype modules, not a public `RepoTown` API:
+Use [card and deck contributions](contributes.md#cards-and-decks) in
+any town. `viewer.cards.list()` and `viewer.cards.decks()` return faces
+and deck inventories with `extension:id` keys. `viewer.cards.draw("studio:sky")`
+draws into the hand and returns an empty receipt when exhausted.
+`viewer.cards.award("studio:comet", "event-1", "Discovery")` delivers once
+per face and event ID, independently of deck stock. The demo manifest
+and its timing and reward logic live in `src/engine/cards/demo.json` and
+`demo.js`. For a custom host, see `host.js` and these prototype modules:
 
 - `createCardTable(map, onIntent)` mounts inside the existing `.ccity-map`.
   Call `update({ zones, status, hint })` with ordered `{ id, label, placement,
@@ -253,8 +260,8 @@ are prototype modules, not a public `RepoTown` API:
   For a hidden copy send only `{ id, face: "down" }` and permitted actions.
   The host checks `{ type: "card-action", zoneId, cardId, actionId }` against
   current state and publishes the next view. No action moves a card by itself.
-  Connect `table.draw` to the viewer's `groundLayer.draw` and use the
-  `margin` from `ground.js` to include the world cards in the camera fit.
+  The viewer passes its projection to `table.draw` and reserves the
+  `margin` from `ground.js` on the active side when fitting the town.
 - `createCardSupply({ catalog, pools, zones, random })` delivers into the
   host's map of zone arrays. Call `award({ id, zoneId, definitionId, reason })`
   or `draw({ id, zoneId, poolId, reason })` with a stable event ID. Identical

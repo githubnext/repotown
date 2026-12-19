@@ -12,7 +12,7 @@ import { RUNTIME_FILES } from "../scripts/runtime-files.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
 import { labTasks } from "./clover-lab.mjs";
-import { cloverExtensionSkills, sceneSkills } from "../src/server/clover-extension-skills.mjs";
+import { authoringSkills, cloverExtensionSkills } from "../src/server/clover-extension-skills.mjs";
 
 test("Clover accepts alternate tile geometry only inside the target dimensions", () => {
   const vertices = [-0.5, 0, -0.5, 0, 1, 0, 1, 1, 1, 1, 0, 0.5, 1, 0.5, 0, 1, 0, 1, 1, 1, 1, 0];
@@ -448,8 +448,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   await mkdir(join(dir, "other"));
   await symlink(join(dir, "other"), join(root, "outside"), "junction");
   const skills = await cloverSkills(dir);
-  assert.deepEqual([...skills.keys()].sort(), [...cloverExtensionSkills().keys(), ...sceneSkills().keys(), "aw", "dev", "extension", "level-design", "research"].sort());
-  for (const [name, text] of sceneSkills()) {
+  assert.deepEqual([...skills.keys()].sort(), [...cloverExtensionSkills().keys(), ...authoringSkills().keys(), "aw", "dev", "extension", "level-design", "research"].sort());
+  for (const [name, text] of authoringSkills()) {
     await mkdir(join(root, name));
     await writeFile(join(root, name, "SKILL.md"), text);
   }
@@ -548,6 +548,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.match(JSON.stringify(prompts.at(-1).messages.at(-1)), /campaign\.levels.*Review paddle movement/);
   await askClover(session, skills, "/scene-layout Keep both reviewers visible", turn);
   assert.match(JSON.stringify(prompts.at(-1).messages.at(-1)), /persistent left\/right comparison.*Keep both reviewers visible/);
+  await askClover(session, skills, "/cards Add a comet deck", turn);
+  assert.match(JSON.stringify(prompts.at(-1).messages.at(-1)), /repotown-validate_extension.*city\.cards.*city\.decks.*Add a comet deck/);
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
     "docs-lookup", "docs-write", "docs-unknown",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",

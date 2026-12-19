@@ -613,10 +613,6 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
-        ...(cardDemo && {
-          groundLayer: { margin: cardDemo.margin, draw: frame => cards?.draw(frame) },
-          inset: rect => ({ bottom: rect.width < rect.height ? rect.height * 0.06 : 100 }),
-        }),
         resolveReplayItem: session?.client.replay && replayKey && (async id => {
           const response = await fetch(`/.repotown/replay?id=${encodeURIComponent(id)}`, {
             mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${replayKey}` },

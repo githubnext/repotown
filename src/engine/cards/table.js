@@ -220,7 +220,7 @@ export function createCardTable(map, onIntent) {
     if (count.textContent === String(next)) return;
     const increased = count.textContent !== "" && next > Number(count.textContent);
     for (const animation of count.getAnimations()) animation.cancel();
-    if (!increased || !canAnimate()) {
+    if (!increased || !schedule || !canAnimate()) {
       count.textContent = String(next);
       return;
     }
@@ -268,7 +268,8 @@ export function createCardTable(map, onIntent) {
     if (pending) {
       const { control, cardId, zoneId, direction } = pending;
       pending = null;
-      if (view.zones.some(zone => zone.placement !== "bottom" && zone.id !== zoneId && zone.cards.some(card => card.id === cardId)))
+      const destination = view.zones.find(zone => zone.cards.some(card => card.id === cardId));
+      if (!destination || (destination.placement !== "bottom" && destination.id !== zoneId))
         slideOut(control.parentElement, direction);
     }
     ground.left.length = ground.right.length = 0;

@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles", "city.cutScenes", "city.cutSceneGraphics"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles", "city.cutScenes", "city.cutSceneGraphics", "city.cards", "city.decks"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -77,6 +77,8 @@
           "brand": { "$ref": "#/definitions/brand" }
         },
         "oneOf": [
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cards" }, "view": { "$ref": "#/definitions/card" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.decks" }, "view": { "$ref": "#/definitions/deck" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cutSceneGraphics" }, "view": { "$ref": "#/definitions/graphicTemplate" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.tiles" }, "view": { "$ref": "#/definitions/tile" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cutScenes" }, "view": { "$ref": "#/definitions/cutScene" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
@@ -186,6 +188,27 @@
             "accept": { "type": "string", "pattern": "\\S", "maxLength": 512 }
           }
         } }
+      }
+    },
+    "card": {
+      "type": "object", "additionalProperties": false, "required": ["title"],
+      "properties": {
+        "title": { "$ref": "#/definitions/caption" }, "subtitle": { "$ref": "#/definitions/caption" },
+        "body": { "type": "string", "maxLength": 512 }, "icon": { "type": "string" },
+        "fields": { "type": "array", "maxItems": 8, "items": {
+          "type": "object", "additionalProperties": false, "required": ["label", "value"],
+          "properties": {
+            "label": { "$ref": "#/definitions/caption" },
+            "value": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "type": "number" }] }
+          }
+        } }
+      }
+    },
+    "deck": {
+      "type": "object", "additionalProperties": false, "required": ["title", "cards"],
+      "properties": {
+        "title": { "$ref": "#/definitions/caption" },
+        "cards": { "type": "array", "minItems": 1, "maxItems": 128, "items": { "$ref": "#/definitions/id" } }
       }
     },
     "graphicTone": { "enum": ["success", "info", "danger", "attention", "agent"] },

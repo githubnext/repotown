@@ -29,6 +29,14 @@ operator level 2 or higher. Only the local player has operator privileges
 (level 4). NPC commands never reach Copilot, local model downloads or checkout
 skills.
 
+## Card skill
+
+In connected Clover chat (Copilot canvas or SDK preview), use `/cards`
+to propose [cards and decks](contributes.md#cards-and-decks). For example:
+`/cards Create a Night sky deck with two Comets and one Moon` or
+`/cards Add a Meteor card to Night sky`. Review the copy counts and
+approve the proposal, then open the Planetarium to draw.
+
 ## Cut scene skills
 
 Type `/scene-` in connected Clover chat, either in the Copilot canvas or
