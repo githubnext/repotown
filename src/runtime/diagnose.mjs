@@ -40,6 +40,9 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   wait-game  {"game":2,"city":"town"} (simulation seconds, requires ?cityTime)
   query      {"args":["town","navigation","after=0"],"limit":10} (same args as city)
   shot       {} (640x400 PNG response; redirect to a file)
+  controls   {} (accessible names and roles of focusable controls)
+  trace-start {} (start a local town replay and player input log)
+  trace-stop  {} (return replay, timed inputs and navigation as JSON)
   logs       {} (drain recent console warnings and errors)
   record-start {"fps":24} (record the tab in real time until record-stop)
   play       {"seconds":3,"speed":1,"city":"town"} (while recording, step ?cityTime one frame at a time;
@@ -180,6 +183,7 @@ function previewURL(raw) {
 const KEYS = {
   Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Home: 36, End: 35,
   PageUp: 33, PageDown: 34, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Space: 32,
+  "=": 187, "-": 189,
 };
 const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
@@ -194,7 +198,7 @@ async function pressKey(send, shortcut) {
   if (!char && !Object.hasOwn(KEYS, name)) throw new Error(`Unknown key: ${name}`);
   const upper = name.toUpperCase();
   const key = name === "Space" ? " " : char && (modifiers & 8) ? upper : name;
-  const code = char ? (/^\d$/.test(name) ? `Digit${name}` : `Key${upper}`) : name;
+  const code = char ? (/^\d$/.test(name) ? `Digit${name}` : `Key${upper}`) : name === "=" ? "Equal" : name === "-" ? "Minus" : name;
   const windowsVirtualKeyCode = char ? upper.charCodeAt(0) : KEYS[name];
   const text = modifiers & 7 ? "" : name === "Enter" ? "\r" : char || name === "Space" ? key : "";
   const event = { key, code, windowsVirtualKeyCode, modifiers };
@@ -250,7 +254,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
     await send("Network.setBlockedURLs", { urls: ["ws://*", "wss://*"] });
     await send("Fetch.enable");
     await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
-    let recorder = null;
+    let recorder = null, trace = null;
     const recording = () => {
       if (!recorder?.recording) throw new Error("Not recording; send record-start first");
       return recorder;
@@ -259,6 +263,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
     /** @type {Map<string, (args: object) => unknown>} */
     const handlers = new Map(Object.entries({
       async nav({ url = "" }) {
+        if (trace) throw new Error("Stop the trace before navigating");
         if (typeof url !== "string") throw new Error("nav requires a URL string");
         const page = previewURL(new URL(url, base).href);
         if (page.origin !== base.origin) throw new Error("Navigation must stay on the preview origin");
@@ -320,6 +325,55 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         const { data } = await send("Page.captureScreenshot", { format: "png" });
         return { contentType: "image/png", body: Buffer.from(data, "base64") };
       },
+      async controls() {
+        const { nodes } = await send("Accessibility.getFullAXTree");
+        return nodes.filter(node => !node.ignored && node.properties?.some(p => p.name === "focusable" && p.value.value))
+          .map(node => ({
+            role: node.role?.value, name: node.name?.value,
+            focused: node.properties.some(p => p.name === "focused" && p.value.value),
+            disabled: node.properties.some(p => p.name === "disabled" && p.value.value),
+          }));
+      },
+      async "trace-start"() {
+        if (trace) throw new Error("Already tracing");
+        // Keep the recorder in a remote closure, not on the game's window.
+        const { result, exceptionDetails } = await send("Runtime.evaluate", {
+          expression: `(() => {
+            const viewer = window.town.viewer;
+            const state = RepoTown.query(viewer.debugId, "state");
+            if (state.live !== false || state.replica || state.replay) throw new Error("Tracing requires a simulated town");
+            const world = viewer.world;
+            const replay = RepoTown.createTrace(world);
+            return () => {
+              replay.stop();
+              if (window.town.viewer !== viewer || viewer.world !== world) throw new Error("Town changed during trace");
+              const navigation = RepoTown.query(viewer.debugId, { what: "navigation", after: state.navigationStep, limit: 100 });
+              // CDP's by-value transport would otherwise turn the model and lot indexes into {}.
+              return JSON.stringify({ state, navigation, replay: replay.snapshot() }, (_, value) =>
+                value instanceof Map ? { $map: [...value] } : value instanceof Set ? { $set: [...value] } : value);
+            };
+          })()`,
+        });
+        if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+        trace = { objectId: result.objectId, start: performance.now(), inputs: [] };
+        return { tracing: true };
+      },
+      async "trace-stop"() {
+        if (!trace) throw new Error("Not tracing");
+        const { objectId, inputs } = trace;
+        trace = null;
+        try {
+          const { result, exceptionDetails } = await send("Runtime.callFunctionOn", {
+            objectId, functionDeclaration: "function () { return this(); }", returnByValue: true,
+          });
+          if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+          const { state, navigation, replay } = JSON.parse(result.value);
+          const complete = replay.reason === "stopped" && navigation.navigationStep - state.navigationStep === navigation.items.length;
+          return { complete, inputs, state, navigation, replay };
+        } finally {
+          await send("Runtime.releaseObject", { objectId });
+        }
+      },
       async "record-start"({ fps = 24 }) {
         if (recorder?.recording) throw new Error("Already recording");
         recorder = createRecorder({ send, on: browser.on, sessionId, browser, fps });
@@ -361,6 +415,9 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Expected a JSON object");
         if (interceptionError && req.url !== "/close") throw interceptionError;
         const result = /** @type {any} */ (await handler(args));
+        if (trace && ["/focus", "/press", "/type"].includes(req.url)) {
+          trace.inputs.push({ ms: Math.round(performance.now() - trace.start), ...result });
+        }
         if (Buffer.isBuffer(result?.body)) res.writeHead(200, { "content-type": result.contentType }).end(result.body);
         else json(200, result);
         if (req.url === "/close") void close();

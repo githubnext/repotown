@@ -3943,6 +3943,18 @@ Movies are VP8 WebM encoded by Chrome's WebCodecs, so no ffmpeg is needed.
 They are capped at 7,200 frames (five minutes at 24 fps). GitHub plays
 `.webm` attachments in pull request descriptions and comments.
 
+In a source checkout use `.github/skills/record-agent-playtest/SKILL.md`
+to assign a player task and capture both formats. In the same session,
+POST `{}` to `trace-start` before `record-start`, then `trace-stop` before
+`record-stop`. The JSON includes initial `state`, successful `inputs` with
+elapsed milliseconds (use `type` to omit text; `press` logs key names),
+`navigation` since start and a `createTrace` snapshot in `replay`. Check
+`complete`: the replay frame cap or expired navigation makes it false.
+For replay, parse the trusted local export with a JSON reviver that restores
+`{ "$map": entries }` to `new Map(entries)` and `{ "$set": values }` to
+`new Set(values)`. `controls` returns focusable accessibility roles, names,
+focus and disabled state without reading field values.
+
 #### Paired playtests
 
 Connect both agents to **the same tab** in an isolated, synthetic local
