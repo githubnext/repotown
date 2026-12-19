@@ -82,6 +82,7 @@ test("diagnose session replays player input and time on the same loopback tab", 
   assert.deepEqual(await call("trace-start"), { tracing: true });
   assert.equal((await request("trace-start")).status, 400);
   assert.equal((await request("nav")).status, 400);
+  await call("press", { key: "Shift+Tab" });
   await call("focus", { name: "1 OPEN ISSUES", role: "button" });
   await call("press", { key: "Enter" });
   const navigation = after => call("query", { args: ["town", "navigation", `after=${after}`] });
@@ -100,8 +101,9 @@ test("diagnose session replays player input and time on the same loopback tab", 
   assert.equal(state.frame, stepped.frame);
   const trace = await call("trace-stop");
   assert.equal(trace.complete, true);
-  assert.deepEqual(trace.inputs.map(({ ms, ...input }) => input), [
-    { focused: "1 OPEN ISSUES" }, { key: "Enter" }, { typed: true }, { key: "Escape" },
+  assert.deepEqual(trace.inputs[0].before, { selected: null, camera: initial.cities[0].camera });
+  assert.deepEqual(trace.inputs.map(({ ms, before, ...input }) => input), [
+    { key: "Shift+Tab" }, { focused: "1 OPEN ISSUES" }, { key: "Enter" }, { typed: true }, { key: "Escape" },
   ]);
   assert.ok(trace.navigation.items.some(step => step.type === "closePicker"));
   assert.equal(trace.replay.frames.at(-1).frame, stepped.frame);

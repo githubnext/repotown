@@ -183,8 +183,9 @@ function previewURL(raw) {
 const KEYS = {
   Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Home: 36, End: 35,
   PageUp: 33, PageDown: 34, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Space: 32,
-  "=": 187, "-": 189,
+  "=": 187, "-": 189, "[": 219, "]": 221,
 };
+const KEY_CODES = { "=": "Equal", "-": "Minus", "[": "BracketLeft", "]": "BracketRight" };
 const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
 async function pressKey(send, shortcut) {
@@ -198,7 +199,7 @@ async function pressKey(send, shortcut) {
   if (!char && !Object.hasOwn(KEYS, name)) throw new Error(`Unknown key: ${name}`);
   const upper = name.toUpperCase();
   const key = name === "Space" ? " " : char && (modifiers & 8) ? upper : name;
-  const code = char ? (/^\d$/.test(name) ? `Digit${name}` : `Key${upper}`) : name === "=" ? "Equal" : name === "-" ? "Minus" : name;
+  const code = char ? (/^\d$/.test(name) ? `Digit${name}` : `Key${upper}`) : KEY_CODES[name] ?? name;
   const windowsVirtualKeyCode = char ? upper.charCodeAt(0) : KEYS[name];
   const text = modifiers & 7 ? "" : name === "Enter" ? "\r" : char || name === "Space" ? key : "";
   const event = { key, code, windowsVirtualKeyCode, modifiers };
@@ -414,9 +415,14 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         const args = JSON.parse(body);
         if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Expected a JSON object");
         if (interceptionError && req.url !== "/close") throw interceptionError;
+        const captureInput = trace && ["/focus", "/press", "/type"].includes(req.url);
+        // Sample before dispatch so the previous camera move has time to settle.
+        const before = captureInput && await inspectCity(send, { target: null, query: { what: "state" } });
         const result = /** @type {any} */ (await handler(args));
-        if (trace && ["/focus", "/press", "/type"].includes(req.url)) {
-          trace.inputs.push({ ms: Math.round(performance.now() - trace.start), ...result });
+        if (captureInput) {
+          const input = req.url === "/press" ? { key: args.key } : result;
+          trace.inputs.push({ ms: Math.round(performance.now() - trace.start), ...input,
+            before: { selected: before.selected, camera: before.camera } });
         }
         if (Buffer.isBuffer(result?.body)) res.writeHead(200, { "content-type": result.contentType }).end(result.body);
         else json(200, result);
