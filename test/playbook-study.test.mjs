@@ -7,9 +7,58 @@ import { checkApprovals } from "../scripts/check-approvals.mjs";
 import { deliveryScreen, extensionDesign, extensions, horizon } from "../scripts/extension-design.mjs";
 import { checkCut, cohort, runExtension } from "../scripts/extension-study.mjs";
 import { fixture, recipeWorkload } from "../scripts/extension-recipe-study.mjs";
+import { capacityInputs } from "../scripts/extension-capacity-study.mjs";
 import { mergeInterval, recipe } from "../scripts/explore-delegation.mjs";
 import { behaviorPlan, behaviorReport } from "../scripts/explore-behaviors.mjs";
 import flow from "../spec/experiments/2026-12-14-flow.json" with { type: "json" };
+
+test("capacity crosses five factors and changes only one per paired reference", () => {
+  const { policies, references, seeds } = extensionDesign("capacity");
+  assert.equal(seeds.length, 32);
+  assert.equal(Object.keys(policies).length, 216);
+  const factors = ["intensity", "capacity", "runnerSlots", "dispatch", "agentReviewRoute"];
+  assert.equal(new Set(Object.values(policies).map(p => factors.map(k => p[k]).join("/"))).size, 216);
+  for (const [arm, base] of Object.entries(references))
+    assert.equal(factors.filter(k => policies[arm][k] !== policies[base][k]).length, 1);
+});
+
+test("capacity replays two matched towns, retaining upstream delay and censored review demand", () => {
+  const design = extensionDesign("capacity");
+  const seeds = ["capacity-fixture-a", "capacity-fixture-b"];
+  const policies = Object.fromEntries(["unbounded", "fixed", "adaptive"].map(dispatch =>
+    [dispatch, design.policies[`4x-low-2-${dispatch}-mixed`]]));
+  const recipe = { seeds, policies, reference: "unbounded", id: flow.id, question: flow.question, commit: flow.commit, node: flow.node };
+  const rows = simulate(recipe);
+  replay(pack(recipe, rows));
+  for (const [i, seed] of seeds.entries()) {
+    const { incoming } = capacityInputs(seed);
+    for (const group of Object.values(rows)) {
+      const m = group[i].metrics;
+      assert.equal(m.submissions + m.unsubmitted, incoming.length);
+      assert.equal(m.agentCost - m.botSeconds, incoming.slice(0, m.submissions).reduce((s, t) => s + t.seconds, 0));
+      assert.equal(m.arrivals, m.merges + m.open + m.abandonedPulls);
+      assert.equal(m.requestsForReview, m.reviews + m.backlog + m.inReview + m.withdrawn);
+      assert.equal(m.delivered, m.merges - m.defectiveMerges);
+      assert.equal(m.totalCost, m.agentCost + m.reviewCost + m.busySeconds);
+      assert(m.botPosts > 0 && m.reviewSeconds > 0 && m.reviewSeconds <= m.availableSeconds);
+    }
+    assert(rows.adaptive[i].metrics.dispatchWait > rows.unbounded[i].metrics.dispatchWait);
+  }
+});
+
+test("changing runner capacity preserves unrelated opening-head CI tickets", () => {
+  const { policies } = extensionDesign("capacity");
+  function checks(slots) {
+    const trace = [];
+    run("capacity-isolation", policies[`2x-baseline-${slots}-unbounded-human`], trace);
+    const first = new Map();
+    for (const e of trace) if (e.type === "playbook:checks" && e.checks !== "pending" && !first.has(e.target))
+      first.set(e.target, [e.checks, e.findings]);
+    assert.equal(first.size, 26);
+    return first;
+  }
+  assert.deepEqual(checks(1), checks(4));
+});
 
 test("a blocked review cohort stays in the wait metric but has no measured review or escape rate", () => {
   const row = run("blocked", { weeklyCoins: 0 });
