@@ -383,6 +383,43 @@ cityTest("a building born during a time-travel jump has grown in when the jump e
   assert.ok(jumped >= settled * 0.5, `drawn area ${jumped} right after the jump, ${settled} once settled`);
 });
 
+cityTest("fitting a sparse town keeps its outer streets and parkland inside the viewport", async ({ evaluate }) => {
+  const frames = await evaluate(async ({ document, RepoTown, frames2 }) => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:918px;height:534px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "sample/camera", issues: [{ id: "issue", title: "Station clock" }] },
+      { game: { seed: 1, economy: false }, sound: false, minimap: false, motion: false, inset: { top: 48, bottom: 36 } });
+    try {
+      const canvas = box.querySelector(".ccity-gl");
+      const edges = () => {
+        const { clientWidth: width, clientHeight: height } = canvas;
+        const { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
+        const { x, z, yaw, pitch, zoom } = v.camera();
+        const angle = yaw * Math.PI / 180, tilt = pitch * Math.PI / 180;
+        const corners = [3 * minBx - 2.5, 3 * maxBx + 2.5].flatMap(px => [3 * minBz - 2.5, 3 * maxBz + 2.5].map(pz => [
+          width / 2 + ((px - x) * Math.cos(angle) - (pz - z) * Math.sin(angle)) * zoom,
+          height / 2 + ((px - x) * Math.sin(angle) + (pz - z) * Math.cos(angle)) * Math.sin(tilt) * zoom,
+        ]));
+        return { selected: v.selected ?? null, margins: corners.flatMap(([sx, sy]) => [sx, width - sx, sy - 48, height - 36 - sy]) };
+      };
+      await frames2();
+      const initial = edges();
+      v.zoom(2);
+      v.rotate();
+      canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }));
+      const fitted = edges();
+      box.style.height = "320px";
+      await frames2();
+      return { initial, fitted, resized: edges() };
+    } finally { v.destroy(); box.remove(); }
+  });
+  for (const [name, { selected, margins }] of Object.entries(frames)) {
+    assert.equal(selected, null);
+    assert.ok(Math.min(...margins) > 0, `${name}: minimum clearance ${Math.min(...margins)}px`);
+  }
+});
+
 cityTest("the fitted camera follows a growing town until the player moves it", async ({ evaluate }) => {
   const [start, grown, moved, kept] = await evaluate(async ({ document, RepoTown, frames2 }) => {
     const box = document.createElement("div");

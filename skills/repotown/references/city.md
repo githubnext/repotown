@@ -3852,7 +3852,8 @@ side and a maximum zoom of 180.
 Pass 1–500 string IDs or GitHub references. The result is `{ city, ids, camera }`
 with duplicate targets removed. An invalid or unplaced target rejects the
 whole command without moving the camera. Use `viewer.fit()` or **0** to
-return to the overview.
+frame the whole town, including its outer streets and parkland. A fitted
+view adjusts when the viewport changes size; manually positioned views stay put.
 
 On the standalone page, open `?config=%7B%7D&cityFit=bug,%232` to frame the
 station clock issue and pull request at startup. Repeat `cityFit` or separate

@@ -792,6 +792,9 @@ function view(container, input, options = {}, surface = {}) {
     const { minBx, maxBx, minBz, maxBz } = layout.bounds;
     return { x0: PITCH * minBx - 1.5, x1: PITCH * maxBx + 1.5, z0: PITCH * minBz - 1.5, z1: PITCH * maxBz + 1.5 };
   }
+  function townGround(layout, { x0, x1, z0, z1 } = extent(layout)) {
+    return { x0: x0 - 1, x1: x1 + 1, z0: islands && layout.river ? layout.river.bank : z0 - 1, z1: z1 + 1 };
+  }
   function insets() {
     if (overlay) return { top: 0, bottom: 0 };
     const raw = typeof options.inset === "function" ? options.inset(canvas.getBoundingClientRect()) : options.inset;
@@ -821,20 +824,29 @@ function view(container, input, options = {}, surface = {}) {
     else moveTo(next, duration);
   }
   function fitCamera(yaw = camera.yaw) {
-    // Frame the built-up lots (plus a street of margin), not the parkland around them.
-    let e = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
-    const lots = lotAction ? [...plan.lots.values(), ...actionLots.filter(lotAction)] : plan.lots.values();
-    for (const lot of lots) e = { x0: Math.min(e.x0, lot.x - 1.6), x1: Math.max(e.x1, lot.x + 1.6), z0: Math.min(e.z0, lot.z - 1.6), z1: Math.max(e.z1, lot.z + 1.6) };
-    if (!Number.isFinite(e.x0)) e = extent();
-    if (plan.river) e.z0 = Math.min(e.z0, plan.river.z0);
     const saved = { ...camera };
     Object.assign(camera, { yaw, x: 0, z: 0, k: 1 });
     const b = basis(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const overview = islands?.overview;
-    const roof = overview ? 0 : model.entities.reduce((top, item) => Math.max(top, heightOf(item, plan.lots.get(item.id)) + 0.9), 2.5);
-    const areas = overview ? islands.tiles.map(t => ({ x0: t.x - t.w, x1: t.x + t.w, z0: t.z - t.h, z1: t.z + t.h })) : [e];
-    for (const area of areas) for (const x of [area.x0, area.x1]) for (const z of [area.z0, area.z1]) for (const y of [0, roof]) {
-      const p = project(b, x, y, z); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+    function include(area, y) {
+      for (const x of [area.x0, area.x1]) for (const z of [area.z0, area.z1]) {
+        const p = project(b, x, y, z); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+      }
+    }
+    if (overview) {
+      for (const { x, z, w, h } of islands.tiles) include({ x0: x - w, x1: x + w, z0: z - h, z1: z + h }, 0);
+    } else {
+      include(townGround(plan), -0.02);
+      const river = plan.river;
+      if (river) include({ x0: river.x0, x1: river.x1, z0: islands ? river.z1 : river.z0 - 0.32, z1: river.bank }, 0);
+      // Fit roofs above the built-up area, not above the surrounding parkland.
+      const lots = lotAction ? [...plan.lots.values(), ...actionLots.filter(lotAction)] : plan.lots.values();
+      for (const { id, x, z } of lots) {
+        const item = model.byId.get(id), roof = item ? heightOf(item, plan.lots.get(id)) + 0.9 : 0;
+        const area = { x0: x - 1.6, x1: x + 1.6, z0: z - 1.6, z1: z + 1.6 };
+        include(area, 0);
+        if (roof > 0) include(area, roof);
+      }
     }
     // inset: screen bands (CSS px) covered by host controls.
     const inset = insets(), top = inset.top + (overview ? 54 : 0);
@@ -1222,7 +1234,8 @@ function view(container, input, options = {}, surface = {}) {
     const local = tiles === localTiles, { tileFor, lotStyles } = tiles;
     const T = theme, e = extent(plan), ALWAYS = -1000;
     const track = local && (spotlight || fading);
-    flat(staticSolid, e.x0 - 1, islands && plan.river ? plan.river.bank : e.z0 - 1, e.x1 + 1, e.z1 + 1, -0.02, c(T.ground), ALWAYS);
+    const ground = townGround(plan, e);
+    flat(staticSolid, ground.x0, ground.z0, ground.x1, ground.z1, -0.02, c(T.ground), ALWAYS);
     const { minBx, maxBx, minBz, maxBz } = plan.bounds;
     for (let k = minBx; k <= maxBx + 1; k++) flat(staticSolid, roadAt(k) - 0.5, e.z0, roadAt(k) + 0.5, e.z1, 0, c(T.road), ALWAYS);
     for (let k = minBz; k <= maxBz + 1; k++) flat(staticSolid, e.x0, roadAt(k) - 0.5, e.x1, roadAt(k) + 0.5, 0.001, c(T.road), ALWAYS);
@@ -3773,7 +3786,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!pickMenu.hidden && pickAnchor === minimap?.listButton) positionPick();
     if (lastFit && width > 1 && (width !== previousWidth || height !== previousHeight)) {
       if (previousWidth === 1 || islands?.overview) Object.assign(camera, fitCamera());
-      else if (minimap?.open) refitTown(0);
+      else refitTown(0);
     }
     schedule();
   }
