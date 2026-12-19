@@ -34,13 +34,15 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   node src/runtime/diagnose.mjs session --preview http://127.0.0.1:PORT/ --port 0 [--size 640x400]
   POST JSON to the printed session URL, one command at a time:
   nav        {"url":"?config=%7B%7D&cityTime"} (relative to --preview)
-  press      {"key":"Alt+Enter"} (or a single key such as Escape)
+  press      {"key":"Alt+Enter"} (or a single key such as Escape; optional holdMs 0-2000)
   type       {"text":"search text"}
   focus      {"name":"Buildings","role":"button"} (exact accessible name; role optional)
   wait-game  {"game":2,"city":"town"} (simulation seconds, requires ?cityTime)
   query      {"args":["town","navigation","after=0"],"limit":10} (same args as city)
   shot       {} (640x400 PNG response; redirect to a file)
   controls   {} (accessible names and roles of focusable controls)
+             {"mode":"snapshot"} or {"mode":"changes"} (active dialog or page)
+             Add "controls":"changes" or "controls":"snapshot" to press, focus or type for inline results.
   trace-start {} (start a local town replay and player input log)
   trace-stop  {} (return replay, timed inputs and navigation as JSON)
   logs       {} (drain recent console warnings and errors)
@@ -188,8 +190,9 @@ const KEYS = {
 const KEY_CODES = { "=": "Equal", "-": "Minus", "[": "BracketLeft", "]": "BracketRight" };
 const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
-async function pressKey(send, shortcut) {
+async function pressKey(send, shortcut, holdMs = 0) {
   if (typeof shortcut !== "string") throw new Error("press requires a key");
+  if (!Number.isInteger(holdMs) || holdMs < 0 || holdMs > 2000) throw new Error("Expected holdMs from 0 to 2000");
   const parts = shortcut.split("+"), name = parts.pop();
   const modifiers = parts.reduce((mask, part) => {
     if (!Object.hasOwn(MODIFIERS, part)) throw new Error(`Unknown modifier: ${part}`);
@@ -204,8 +207,57 @@ async function pressKey(send, shortcut) {
   const text = modifiers & 7 ? "" : name === "Enter" ? "\r" : char || name === "Space" ? key : "";
   const event = { key, code, windowsVirtualKeyCode, modifiers };
   await send("Input.dispatchKeyEvent", { ...event, type: text ? "keyDown" : "rawKeyDown", text });
+  if (holdMs) await new Promise(resolve => setTimeout(resolve, holdMs));
   await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
   return { key };
+}
+
+function accessibleSnapshot(nodes) {
+  const byId = new Map(nodes.map(node => [node.nodeId, node]));
+  const focused = nodes.findLast(node => !node.ignored && node.properties?.some(p => p.name === "focused" && p.value.value));
+  let root = focused;
+  while (root && (root.ignored || !["dialog", "alertdialog"].includes(root.role?.value))) root = byId.get(root.parentId);
+  root ??= nodes[0];
+  const rows = [];
+  for (const node of nodes) {
+    if (node.ignored || node === root) continue;
+    const role = node.role?.value, name = node.name?.value;
+    const props = Object.fromEntries((node.properties ?? []).map(p => [p.name, p.value.value]));
+    if (!props.focusable && !props.disabled && role !== "StaticText") continue;
+    const groups = [];
+    let parent = byId.get(node.parentId), live;
+    while (parent && parent !== root) {
+      const kind = parent.role?.value;
+      if (!parent.ignored && kind === "group" && parent.name?.value) groups.unshift(parent.name.value);
+      if (!parent.ignored && (kind === "alert" || kind === "status")) live = kind;
+      parent = byId.get(parent.parentId);
+    }
+    if (!parent || (role === "StaticText" && (!live || !name))) continue;
+    const row = { role: role === "StaticText" ? live : role, name };
+    if (groups.length) row.groups = groups;
+    for (const key of ["focused", "disabled", "pressed", "selected", "checked", "expanded"]) {
+      const value = props[key];
+      if (value === undefined || (!value && ["focused", "disabled"].includes(key))) continue;
+      row[key] = value === "true" ? true : value === "false" ? false : value;
+    }
+    rows.push(row);
+  }
+  return { scope: { role: root.role.value, name: root.name?.value }, rows };
+}
+
+// Compare by accessible content, not Chrome IDs: crafting can rebuild the entire grid.
+function difference(rows, previous) {
+  const counts = new Map();
+  for (const row of previous) {
+    const key = JSON.stringify(row);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return rows.filter(row => {
+    const key = JSON.stringify(row), count = counts.get(key);
+    if (!count) return true;
+    counts.set(key, count - 1);
+    return false;
+  });
 }
 
 export async function startSession({ preview, port = 0, size = { width: 640, height: 400 } }) {
@@ -255,7 +307,20 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
     await send("Network.setBlockedURLs", { urls: ["ws://*", "wss://*"] });
     await send("Fetch.enable");
     await send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: 1, mobile: false });
-    let recorder = null, trace = null;
+    let recorder = null, trace = null, previousControls;
+    async function controls(mode) {
+      const { nodes } = await send("Accessibility.getFullAXTree");
+      if (!mode) return nodes.filter(node => !node.ignored && node.properties?.some(p => p.name === "focusable" && p.value.value))
+        .map(node => ({
+          role: node.role?.value, name: node.name?.value,
+          focused: node.properties.some(p => p.name === "focused" && p.value.value),
+          disabled: node.properties.some(p => p.name === "disabled" && p.value.value),
+        }));
+      const previous = previousControls;
+      const current = previousControls = accessibleSnapshot(nodes);
+      if (mode === "snapshot" || !previous || JSON.stringify(previous.scope) !== JSON.stringify(current.scope)) return current;
+      return { added: difference(current.rows, previous.rows), removed: difference(previous.rows, current.rows) };
+    }
     const recording = () => {
       if (!recorder?.recording) throw new Error("Not recording; send record-start first");
       return recorder;
@@ -278,6 +343,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
           timer = setTimeout(() => resolve(false), 30000);
         });
         try {
+          previousControls = undefined;
           const result = await send("Page.navigate", { url: page.href });
           if (result.errorText) throw new Error(result.errorText);
           loaderId = result.loaderId;
@@ -288,7 +354,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
           onLoad = undefined;
         }
       },
-      press: ({ key }) => pressKey(send, key),
+      press: ({ key, holdMs }) => pressKey(send, key, holdMs),
       async type({ text }) {
         if (typeof text !== "string") throw new Error("type requires text");
         await send("Input.insertText", { text });
@@ -326,15 +392,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         const { data } = await send("Page.captureScreenshot", { format: "png" });
         return { contentType: "image/png", body: Buffer.from(data, "base64") };
       },
-      async controls() {
-        const { nodes } = await send("Accessibility.getFullAXTree");
-        return nodes.filter(node => !node.ignored && node.properties?.some(p => p.name === "focusable" && p.value.value))
-          .map(node => ({
-            role: node.role?.value, name: node.name?.value,
-            focused: node.properties.some(p => p.name === "focused" && p.value.value),
-            disabled: node.properties.some(p => p.name === "disabled" && p.value.value),
-          }));
-      },
+      controls: ({ mode }) => controls(mode),
       async "trace-start"() {
         if (trace) throw new Error("Already tracing");
         // Keep the recorder in a remote closure, not on the game's window.
@@ -415,15 +473,20 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         const args = JSON.parse(body);
         if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Expected a JSON object");
         if (interceptionError && req.url !== "/close") throw interceptionError;
-        const captureInput = trace && ["/focus", "/press", "/type"].includes(req.url);
+        const isInput = ["/focus", "/press", "/type"].includes(req.url);
+        const mode = req.url === "/controls" ? args.mode : isInput ? args.controls : undefined;
+        if (mode !== undefined && mode !== "snapshot" && mode !== "changes") throw new Error("Expected snapshot or changes");
+        const captureInput = trace && isInput;
         // Sample before dispatch so the previous camera move has time to settle.
         const before = captureInput && await inspectCity(send, { target: null, query: { what: "state" } });
+        const ms = captureInput && Math.round(performance.now() - trace.start);
         const result = /** @type {any} */ (await handler(args));
         if (captureInput) {
-          const input = req.url === "/press" ? { key: args.key } : result;
-          trace.inputs.push({ ms: Math.round(performance.now() - trace.start), ...input,
+          const input = req.url === "/press" ? { key: args.key, holdMs: args.holdMs } : result;
+          trace.inputs.push({ ms, ...input,
             before: { selected: before.selected, camera: before.camera } });
         }
+        if (isInput && mode) result.controls = await controls(mode);
         if (Buffer.isBuffer(result?.body)) res.writeHead(200, { "content-type": result.contentType }).end(result.body);
         else json(200, result);
         if (req.url === "/close") void close();

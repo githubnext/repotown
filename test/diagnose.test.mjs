@@ -79,18 +79,27 @@ test("diagnose session replays player input and time on the same loopback tab", 
   assert.partialDeepStrictEqual(initial.cities[0], { id: "town", live: false, frame: 0 });
 
   assert.ok((await call("controls")).some(control => control.name === "1 OPEN ISSUES" && !control.disabled));
+  const snapshot = await call("controls", { mode: "changes" });
+  assert.ok(snapshot.rows.some(row => row.name === "1 OPEN ISSUES"));
+  assert.deepEqual(await call("controls", { mode: "changes" }), { added: [], removed: [] });
   assert.deepEqual(await call("trace-start"), { tracing: true });
   assert.equal((await request("trace-start")).status, 400);
   assert.equal((await request("nav")).status, 400);
   await call("press", { key: "Shift+Tab" });
-  await call("focus", { name: "1 OPEN ISSUES", role: "button" });
+  assert.equal((await request("press", { key: "Enter", controls: "invalid" })).status, 400);
+  assert.equal((await request("press", { key: "Enter", holdMs: -1 })).status, 400);
+  const focus = await call("focus", { name: "1 OPEN ISSUES", role: "button", controls: "changes" });
+  assert.ok(focus.controls.added.some(row => row.name === "1 OPEN ISSUES" && row.focused));
   await call("press", { key: "Enter" });
   const navigation = after => call("query", { args: ["town", "navigation", `after=${after}`] });
   const opened = await navigation(initial.cities[0].navigationStep);
   assert.equal(opened.picker, "issues");
   assert.ok(opened.items.some(step => step.type === "picker"));
-  await call("type", { text: "private search" });
-  await call("press", { key: "Escape" });
+  const typed = await call("type", { text: "private search", controls: "snapshot" });
+  assert.ok(!JSON.stringify(typed.controls).includes("private search"));
+  const started = performance.now();
+  await call("press", { key: "Escape", holdMs: 60 });
+  assert.ok(performance.now() - started >= 55);
   const closed = await navigation(opened.navigationStep);
   assert.partialDeepStrictEqual(closed, { picker: null, focused: { id: "issues" } });
   assert.ok(closed.items.some(step => step.type === "closePicker"));
@@ -103,7 +112,7 @@ test("diagnose session replays player input and time on the same loopback tab", 
   assert.equal(trace.complete, true);
   assert.deepEqual(trace.inputs[0].before, { selected: null, camera: initial.cities[0].camera });
   assert.deepEqual(trace.inputs.map(({ ms, before, ...input }) => input), [
-    { key: "Shift+Tab" }, { focused: "1 OPEN ISSUES" }, { key: "Enter" }, { typed: true }, { key: "Escape" },
+    { key: "Shift+Tab" }, { focused: "1 OPEN ISSUES" }, { key: "Enter" }, { typed: true }, { key: "Escape", holdMs: 60 },
   ]);
   assert.ok(trace.navigation.items.some(step => step.type === "closePicker"));
   assert.equal(trace.replay.frames.at(-1).frame, stepped.frame);
@@ -115,6 +124,42 @@ test("diagnose session replays player input and time on the same loopback tab", 
   const png = Buffer.from(await shot.arrayBuffer());
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [640, 400]);
   assert.ok(Array.isArray(await call("logs")));
+  await call("nav", { url: "?config=%7B%7D" });
+  const town = await call("controls", { mode: "changes" });
+  await call("focus", { name: town.rows.find(row => row.name?.includes("repository city")).name });
+  await call("press", { key: "]" });
+  const enter = async name => {
+    if (name) await call("focus", { name });
+    return (await call("press", { key: "Enter", controls: "changes" })).controls;
+  };
+  await enter(null);
+  const code = await enter("Code");
+  assert.ok(code.added.some(row => row.name === "Code" && row.selected));
+  const editor = await enter("Create TownByte game");
+  assert.equal(editor.scope.name, "PromptByte crafting table");
+  assert.ok(!editor.rows.some(row => row.name === "1 OPEN ISSUES"));
+  const waitForControl = async name => {
+    for (let i = 0; i < 50; i++) {
+      const { rows } = await call("controls", { mode: "snapshot" });
+      if (rows.some(row => row.name === name)) return rows;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.fail(`Missing control: ${name}`);
+  };
+  await waitForControl("Paddle example");
+  await enter("Paddle example");
+  const paddle = await waitForControl("When y >= 120: Set y, 0");
+  assert.ok(paddle.some(row => row.groups?.includes("D-pad")));
+  await enter("When y >= 120: Set y, 0");
+  const held = await enter("When · Hold A");
+  assert.ok(held.added.some(row => row.role === "status" && row.name.includes("Place the block")));
+  const placed = await enter("Empty rule slot 5: place When · Hold A");
+  assert.ok(placed.added.some(row => row.name.includes("Hold A, slot 5")));
+  assert.ok(placed.added.some(row => row.name === "Empty rule slot 1"));
+  assert.ok(placed.added.some(row => row.name === "When · Hold A" && row.pressed));
+  const restored = await enter("When y >= 120: Set y, 0");
+  assert.ok(restored.removed.some(row => row.name.includes("Hold A, slot 5")));
+  assert.ok(restored.added.some(row => row.name === "Empty rule slot 5"));
   assert.deepEqual(await call("close"), { closed: true });
   await session.finished;
   await assert.rejects(() => request("query"));
