@@ -515,10 +515,10 @@ export async function cloverConsole(viewer, key, footer) {
       if (response.ok && Array.isArray(result.reasoning))
         for (const text of result.reasoning) if (typeof text === "string" && text.trim()) onReasoning(text);
       if (!response.ok || !result.queryId) return { response, result };
-      const { chat, queryId, ui: { what = "ui", ref, panel, match, customOnly, action, cards, limit, offset } } = result;
+      const { chat, queryId, ui: { what = "ui", ref, panel, match, customOnly, action, cards, target, limit, offset } } = result;
       try {
         const inspection = await query(viewer.debugId, what === "ui" ? { what, match, customOnly, limit, offset } :
-          { what, ref, panel, limit, match, ...(what === "cardGameExplain" && { action, cards }),
+          { what, ref, panel, limit, match, ...(what === "cardGameExplain" && { action, cards, target }),
             ...(["levels", "dashboardSnapshot", "cardGames"].includes(what) && { offset: offset ?? 0 }) });
         body = { chat, queryId, result: what === "ui" ?
           { ...inspection, points: viewer.ui.points, approved: planetariums.manifest(tileId), projection: viewer.ui.cloverProjection } : inspection };

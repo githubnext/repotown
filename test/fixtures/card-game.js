@@ -27,3 +27,13 @@ export const duel = {
   victory: [{ when: "result = event_resource_points >= 4", winner: "player" }],
   maxActions: 100,
 };
+
+export const targeting = { ...duel, victory: [], stateProperties: { durability: { type: "number", initial: 2 } },
+  zones: duel.zones.map(zone => zone.id === "hand" ? { ...zone, cards: ["small"] } : zone)
+    .concat([{ id: "mat", scope: "player", visibility: "public", cards: ["large"] }]),
+  actions: [{ id: "strike", phases: ["play"], select: { zone: "hand", seat: "player" },
+    target: { zone: "mat", seat: "opponent" }, when: "result = event_target_value > event_card_value",
+    effects: [
+      { type: "cardState", card: "target", property: "durability", value: "result = event_target_state_durability - 1" },
+      { type: "move", card: "target", from: "mat", fromSeat: "opponent", to: "discard", toSeat: "opponent" },
+    ] }] };

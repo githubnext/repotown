@@ -10,7 +10,7 @@ import intervention from "../src/engine/cards/town-intervention.json" with { typ
 import { createSyntheticCardTown } from "../src/engine/cards/town.js";
 import { childSessionCardController, replayCardController, runCardController } from "../src/engine/cards/controllers.js";
 import { runCopilotCardTurn } from "../src/server/card-game-controller.mjs";
-import { duel } from "./fixtures/card-game.js";
+import { duel, targeting } from "./fixtures/card-game.js";
 
 function command(game, player, action, cardId) {
   const revision = game.project(player).revision;
@@ -431,6 +431,46 @@ test("matching rules validate and move multiple selected cards atomically", asyn
   const report = await runCardExperiments(gameDefinition.definition, players, { seeds: [1, 2, 3], swap: true });
   assert.equal(report.summary.firstPlayerWins, 6);
   assert.equal(report.summary.invariantViolations, 0);
+});
+
+test("actions target a visible card in another zone and policies evaluate its typed properties", () => {
+  const definition = targeting;
+  const compiled = defineCardGame(definition), game = compiled.create(5);
+  const snapshot = game.project(0), selected = snapshot.zones["hand:0"][0].id, target = snapshot.zones["mat:1"][0].id;
+  const move = { action: "strike", cardId: selected, targetId: target };
+  assert.deepEqual(game.legal(0), [move]);
+  const policy = compiled.policy({ kind: "greedy", rules: { strike: [
+    { rule: "result = event_target_value - event_card_value", weight: 1 },
+  ] } }, 1);
+  const decision = policy.decide(game, 0);
+  assert.deepEqual(decision.action, move);
+  assert.equal(decision.candidates[0].score, 2);
+  const before = game.inspect();
+  assert.throws(() => game.submit(0, { id: "bad", revision: 0, ...move, targetId: selected }), /target/);
+  assert.deepEqual(game.inspect(), before);
+  assert.equal(game.explain(0, { id: "valid", revision: 0, ...move }).valid, true);
+  const command = { id: "valid", revision: 0, ...move };
+  game.submit(0, command);
+  assert.throws(() => game.submit(0, { ...command, targetId: selected }), /Conflicting/);
+  assert.equal(game.project(0).zones["discard:1"][0].state.durability, 1);
+  assert.equal(game.history(0)[0].targetId, target);
+  assert.equal(Object.hasOwn(game.history(1)[0], "targetId"), false);
+  const restored = compiled.create(5, { checkpoint: JSON.parse(JSON.stringify(game.checkpoint())) });
+  assert.deepEqual(restored.submit(0, command), { revision: 1 });
+  const hidden = { ...definition, zones: definition.zones.map(zone => zone.id === "mat" ? { ...zone, visibility: "hidden" } : zone) };
+  assert.throws(() => defineCardGame(hidden), /not visible/);
+});
+
+test("target enumeration is bounded and skips empty target zones", () => {
+  const definition = { ...duel, victory: [], zones: duel.zones.map(zone => zone.id === "hand" ?
+    { ...zone, cards: Array(70).fill("small") } : zone).concat([
+    { id: "mat", scope: "player", visibility: "public", cards: [] },
+  ]), actions: [{ id: "target", phases: ["play"], select: { zone: "hand", seat: "player", count: 4 },
+    target: { zone: "mat", seat: "opponent" }, when: "result = 1 == 1", effects: [{ type: "advance" }] }] };
+  assert.deepEqual(defineCardGame(definition).create(1).legal(0), []);
+  const busy = { ...definition, zones: definition.zones.map(zone => zone.id === "mat" ?
+    { ...zone, cards: ["large"] } : zone) };
+  assert.throws(() => defineCardGame(busy).create(1).legal(0), /legal action budget/);
 });
 
 test("town inputs are revalidated and denied town effects do not spend cards", async () => {

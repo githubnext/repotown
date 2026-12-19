@@ -19,6 +19,7 @@ const ui = {
     ref: { type: "string" }, panel: { type: "string" },
     action: { type: "string", minLength: 1, maxLength: 128 },
     cards: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 128 } },
+    target: { type: "string", minLength: 1, maxLength: 128 },
     match: { type: "string", description: "Substring of extension, contribution ID, point, lesson ID or goal." },
     customOnly: { type: "boolean" }, offset: { type: "integer", minimum: 0 },
     limit: { type: "integer", minimum: 1, maximum: 500 },

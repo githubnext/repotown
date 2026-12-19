@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { defineCardGame } from "../src/engine/cards/game.js";
 import { cityTest } from "./city-browser.mjs";
-import { duel } from "./fixtures/card-game.js";
+import { duel, targeting } from "./fixtures/card-game.js";
 import pack from "../src/engine/cards/resource-duel.json" with { type: "json" };
 import combinations from "../src/engine/cards/card-combinations.json" with { type: "json" };
 import intervention from "../src/engine/cards/town-intervention.json" with { type: "json" };
@@ -107,6 +107,104 @@ cityTest("zone aggregate rules agree between the worker and server", async ({ ev
     game.submit(0, { id: `draw:${revision}`, revision, action: "draw" });
   assert.deepEqual(actual, { snapshot: game.project(0), legal: { actions: game.legal(0) } });
   assert.ok(actual.legal.actions.some(move => move.action === "end"));
+});
+
+cityTest("targeted card rules and policy scores agree between browser and server", async ({ evaluate }) => {
+  const policy = { kind: "greedy", rules: { strike: [{ rule: "result = event_target_value - event_card_value", weight: 1 }] } };
+  const result = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data.definition, 5, [data.policy, null], null, { replayIdentitySeed: "target-parity" });
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      const legal = await player.legal(), decision = await player.decide();
+      const explanation = await player.explain({ id: "move", revision: 0, ...decision.action });
+      await player.submit({ id: "move", revision: 0, ...decision.action });
+      return { legal, decision, explanation, snapshot: await player.snapshot() };
+    } finally { player.close(); host.close(); }
+  }, { definition: targeting, policy });
+  const compiled = defineCardGame(targeting), game = compiled.create(5, { replayIdentitySeed: "target-parity" });
+  const legal = { actions: game.legal(0) }, decision = { ...compiled.policy(policy, "5:policy:0").decide(game, 0), revision: 0 };
+  const explanation = game.explain(0, { id: "move", revision: 0, ...decision.action });
+  game.submit(0, { id: "move", revision: 0, ...decision.action });
+  assert.deepEqual(result, { legal, decision, explanation, snapshot: game.project(0) });
+});
+
+cityTest("the card table displays and submits the selected target", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document }, definition) => {
+    const modulePath = "/engine/modules/cards/match.js";
+    const { createCardMatch } = await import(modulePath);
+    const box = document.createElement("div");
+    box.style.cssText = "width:800px;height:600px";
+    document.body.append(box);
+    const match = createCardMatch({ id: "target", map: box,
+      game: { definition, strategies: { random: { kind: "random" } } }, strategy: "random", seed: 5,
+      changed() {}, onClose() {} });
+    const wait = async predicate => {
+      for (let i = 0; i < 200; i++) {
+        const value = await predicate();
+        if (value) return value;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("Targeted card action did not become ready.");
+    };
+    try {
+      await match.ready;
+      const button = await wait(() => [...box.querySelectorAll(".card-controls button")]
+        .find(item => item.textContent.startsWith("Strike")));
+      const label = button.textContent;
+      button.click();
+      const inspected = await wait(async () => {
+        try {
+          const value = await match.inspect();
+          return value.snapshot?.revision === 1 && value;
+        } catch (error) {
+          if (!error.message.includes("changed during inspection")) throw error;
+          return false;
+        }
+      });
+      return { label, durability: inspected.snapshot.zones["discard:1"][0].state.durability };
+    } finally { match.close(); box.remove(); }
+  }, targeting);
+  assert.deepEqual(result, { label: "Strike · Small → Large", durability: 1 });
+});
+
+cityTest("Clover diagnostics explain contributed card targets", async ({ evaluate }) => {
+  const extension = { version: 1, id: "test.targets", contributes: [
+    { id: "small", point: "city.cards", view: { title: "Small" } },
+    { id: "large", point: "city.cards", view: { title: "Large" } },
+    { id: "game", point: "city.cardGames", view: {
+      title: "Target demo", properties: targeting.properties, stateProperties: targeting.stateProperties,
+      cardProperties: { small: targeting.cards.small.properties, large: targeting.cards.large.properties },
+      zones: targeting.zones, resources: targeting.resources, phases: targeting.phases, actions: targeting.actions,
+      victory: targeting.victory, strategies: { random: { kind: "random" } },
+    } },
+  ] };
+  validate(extension, new Set());
+  const result = await evaluate(async ({ RepoTown, town }, extension) => {
+    const viewer = town.viewer, handle = viewer.ui.install(extension);
+    await handle.ready;
+    try {
+      await viewer.cards.playGame("test.targets:game", "random", 5);
+      for (let i = 0; i < 200; i++) {
+        const info = await RepoTown.query(viewer.debugId, { what: "cardGame", ref: "test.targets:game" });
+        const move = info.match?.legal?.[0];
+        if (move) {
+          const valid = await RepoTown.query(viewer.debugId, { what: "cardGameExplain", action: move.action,
+            cards: [move.cardId], target: move.targetId });
+          const invalid = await RepoTown.query(viewer.debugId, { what: "cardGameExplain", action: move.action,
+            cards: [move.cardId], target: move.cardId });
+          return { valid: valid.valid, invalid: invalid.valid, reason: invalid.reason };
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("Targeted card-game diagnostics did not become ready.");
+    } finally { viewer.cards.stopGame(); await handle.dispose(); }
+  }, extension);
+  assert.equal(result.valid, true);
+  assert.equal(result.invalid, false);
+  assert.match(result.reason, /target/);
 });
 
 cityTest("automatic turn transitions agree between browser and server", async ({ evaluate }) => {

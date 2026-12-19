@@ -27,9 +27,10 @@ reveal another seat's private projection or NPC candidate scores.
 viewer seat's configured policy and candidate scores without consuming its
 random stream. It is unavailable to spectators, human-controlled seats and
 other seats.
-`await RepoTown.query(city, { what: "cardGameExplain", action, cards })`
+`await RepoTown.query(city, { what: "cardGameExplain", action, cards, target })`
 checks a proposed move against the latest visible match without committing it.
-The optional `cards` array contains selected instance IDs in order. A valid
+The optional `cards` array contains selected instance IDs in order; `target`
+is the separately targeted card's instance ID. A valid
 result with `requiresTownCommit: true` still needs the town adapter to
 authorize and commit the effect when the actual command is submitted.
 `await viewer.cards.playGame(id, strategy, seed)` starts a local human match;
@@ -60,13 +61,14 @@ literals or ordering. Resources are finite nonnegative numbers. Phases are
 ordered names. Each action declares its allowed `phases`, a boolean `when`
 RuleByte program and one or more effects:
 
-- `move` moves the top card, or a selected card, between named zones. Zone
-  seats are `player`, `opponent` or `shared`. Selected cards must come from
-  the declared selection zone.
+- `move` moves the top card, a selected card, or a target card between named
+  zones. Zone seats are `player`, `opponent` or `shared`. Selected and target
+  cards must come from their declared zones.
 - `resource` adds a numeric RuleByte result to a player's or opponent's
   resource. A negative result that would make a resource negative is rejected.
 - `cardState` sets a declared mutable numeric or boolean property on a
-  selected instance. `stateProperties` declares each property's `type` and
+  selected instance, or the target with `"card": "target"`. `stateProperties`
+  declares each property's `type` and
   `initial` value; rules read it as `event_card_state_name`.
 - `advance` moves to the next phase; advancing past the last phase starts the
   next player's turn.
@@ -74,7 +76,10 @@ RuleByte program and one or more effects:
 
 An action can select one card or a fixed `count` of two to four distinct
 visible cards. The first card's properties are `event_card_name`, the second's
-are `event_card2_name`, and so on. Predicates and numeric effects can also
+are `event_card2_name`, and so on. An optional `target: { zone, seat }`
+selects one distinct visible card, which can be in another zone. Its
+properties and state are `event_target_name` and `event_target_state_name`.
+Predicates and numeric effects can also
 read `event_turn`, zero-based `event_phase`, `event_resource_name`,
 `event_opponent_name`, and declared `event_town_name` inputs. All effects
 evaluate their expressions against the same pre-action observation.
@@ -98,14 +103,14 @@ Victory rules are checked in order after the effects; each has a boolean
 `when` and a `winner` of `player`, `opponent` or `draw`. A game reaching
 `maxActions` stops with a limit result. A game with no legal action is not
 silently advanced. A command has a unique `id`, the expected `revision`, an
-`action`, and optionally `cardId` or ordered `cardIds`. Commands are validated
+`action`, optionally `cardId` or ordered `cardIds`, and optionally `targetId`. Commands are validated
 and committed atomically. Repeating an identical ID and payload returns the
 original receipt; reusing an ID for a different payload or submitting a stale
 revision fails. Legal-action enumeration is capped at 4096 candidates.
 An action can also specify a positive `limitPerTurn`, reset when the turn
 passes to the other seat.
 
-Set `automatic: true` on a selection-free action to run it whenever its
+Set `automatic: true` on an action without selections or targets to run it whenever its
 phase and predicate permit, including at game creation and after submitted
 commands. Automatic actions are evaluated in declaration order, use the same
 effects and victory rules, and are included in history and action budgets.
@@ -243,6 +248,6 @@ re-read on the next card query or command.
 
 This is not yet a complete general-purpose game language. There are no
 collection-valued card properties, general-purpose collection expressions,
-arbitrary targets or automatic scheduling of child-session decisions.
+non-card targets or automatic scheduling of child-session decisions.
 Server seat assignment and game registration are host responsibilities.
 The three examples exercise the available mechanics, not game balancing.

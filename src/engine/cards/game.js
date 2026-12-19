@@ -165,14 +165,14 @@ export function defineCardGame(input) {
   for (const aggregate of aggregates) commonInputs[`event_aggregate_${aggregate.id}`] = "number";
   for (const action of actions) {
     record(action, "action");
-    fields(action, ["id", "phases", "select", "when", "effects", "limitPerTurn", "automatic"], "action");
+    fields(action, ["id", "phases", "select", "target", "when", "effects", "limitPerTurn", "automatic"], "action");
     id(action.id, "action");
     if (actionMap.has(action.id)) invalid(`duplicate action ${action.id}`);
     if (!Array.isArray(action.phases) || !action.phases.length || action.phases.some(phase => !phases.includes(phase)))
       invalid(`invalid phases for ${action.id}`);
     if (action.limitPerTurn !== undefined && !integer(action.limitPerTurn, 1, 100))
       invalid(`invalid turn limit for ${action.id}`);
-    if (action.automatic !== undefined && typeof action.automatic !== "boolean" || action.automatic && action.select)
+    if (action.automatic !== undefined && typeof action.automatic !== "boolean" || action.automatic && (action.select || action.target))
       invalid(`invalid automatic action ${action.id}`);
     const inputs = { ...commonInputs };
     if (action.select) {
@@ -188,6 +188,15 @@ export function defineCardGame(input) {
       for (let i = 0; i < count; i++) for (const [name, spec] of Object.entries(stateProperties))
         inputs[`event_card${i ? i + 1 : ""}_state_${name}`] = spec.type;
     }
+    if (action.target) {
+      record(action.target, "target");
+      fields(action.target, ["zone", "seat"], "target");
+      const zone = zoneFor(action.target.zone, action.target.seat);
+      if (zone.visibility === "hidden" || zone.visibility === "owner" && action.target.seat !== "player")
+        invalid(`target in ${zone.id} is not visible`);
+      for (const [name, type] of Object.entries(properties)) inputs[`event_target_${name}`] = type;
+      for (const [name, spec] of Object.entries(stateProperties)) inputs[`event_target_state_${name}`] = spec.type;
+    }
     if (typeof action.when !== "string") invalid(`missing predicate for ${action.id}`);
     const when = compileRule(action.when, inputs, "boolean", action.id);
     const effects = array(action.effects, `effects for ${action.id}`, 16).map(effect => {
@@ -196,9 +205,11 @@ export function defineCardGame(input) {
         fields(effect, ["type", "from", "fromSeat", "to", "toSeat", "card", "index"], "move");
         zoneFor(effect.from, effect.fromSeat);
         zoneFor(effect.to, effect.toSeat);
-        if (!["selected", "top"].includes(effect.card)) invalid("invalid move");
+        if (!["selected", "target", "top"].includes(effect.card)) invalid("invalid move");
         if (effect.card === "selected" && (!action.select || effect.from !== action.select.zone || effect.fromSeat !== action.select.seat))
           invalid("selected move must use the selection zone");
+        if (effect.card === "target" && (!action.target || effect.from !== action.target.zone || effect.fromSeat !== action.target.seat))
+          invalid("target move must use the target zone");
         if (effect.index !== undefined && (effect.card !== "selected" || !integer(effect.index, 0, (action.select?.count ?? 1) - 1)))
           invalid("invalid selected card index");
         return { ...effect };
@@ -210,9 +221,11 @@ export function defineCardGame(input) {
         return { ...effect, evaluate: compileRule(effect.value, inputs, "number", action.id) };
       }
       if (effect.type === "cardState") {
-        fields(effect, ["type", "property", "index", "value"], "card state effect");
-        if (!action.select || !own(stateProperties, effect.property) || typeof effect.value !== "string" ||
-            !integer(effect.index ?? 0, 0, (action.select.count ?? 1) - 1)) invalid("invalid card state effect");
+        fields(effect, ["type", "property", "index", "card", "value"], "card state effect");
+        if (!own(stateProperties, effect.property) || typeof effect.value !== "string" ||
+            (effect.card === "target" ? !action.target || effect.index !== undefined :
+              effect.card !== undefined && effect.card !== "selected" || !action.select ||
+              !integer(effect.index ?? 0, 0, (action.select?.count ?? 1) - 1))) invalid("invalid card state effect");
         return { ...effect, evaluate: compileRule(effect.value, inputs, stateProperties[effect.property].type, action.id) };
       }
       if (effect.type === "advance") {
@@ -407,7 +420,8 @@ export function defineCardGame(input) {
           invalid("invalid checkpoint history entry");
         if (!automatic) {
           validateCommand(entry.player, { id: entry.id, revision: entry.revision, action: entry.action,
-            ...(entry.cardId !== undefined && { cardId: entry.cardId }), ...(entry.cardIds !== undefined && { cardIds: entry.cardIds }) });
+            ...(entry.cardId !== undefined && { cardId: entry.cardId }), ...(entry.cardIds !== undefined && { cardIds: entry.cardIds }),
+            ...(entry.targetId !== undefined && { targetId: entry.targetId }) });
           revision++;
         }
       }
@@ -418,14 +432,14 @@ export function defineCardGame(input) {
         if (!entry || entry.revision !== index || ![0, 1].includes(entry.player) || typeof entry.id !== "string" ||
             !actionMap.has(entry.action) || receipts.has(entry.id)) invalid("invalid checkpoint command");
         const [id, receipt] = saved.receipts[index] ?? [];
-        const signature = JSON.stringify([entry.player, entry.revision, entry.action, entry.cardId ?? null, entry.cardIds ?? null]);
+        const signature = JSON.stringify([entry.player, entry.revision, entry.action, entry.cardId ?? null, entry.cardIds ?? null, entry.targetId ?? null]);
         if (id !== entry.id || receipt?.fingerprint !== signature || receipt?.result?.revision !== index + 1)
           invalid("invalid checkpoint receipt");
         receipts.set(id, receipt);
       }
       current = restored;
     }
-    function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }) {
+    function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }, target = null) {
       const result = { event_turn: snapshot.turn, event_phase: snapshot.phase };
       for (const name of Object.keys(resources)) {
         result[`event_resource_${name}`] = snapshot.players[player][name];
@@ -443,9 +457,13 @@ export function defineCardGame(input) {
         for (const name of Object.keys(stateProperties))
           result[`event_card${i ? i + 1 : ""}_state_${name}`] = card.state[name];
       });
+      if (target) {
+        for (const name of Object.keys(properties)) result[`event_target_${name}`] = cards[target.definitionId].properties[name];
+        for (const name of Object.keys(stateProperties)) result[`event_target_state_${name}`] = target.state[name];
+      }
       return result;
     }
-    function apply(snapshot, player, action, cardId, cardIds, observed, budget, spent = null) {
+    function apply(snapshot, player, action, cardId, cardIds, observed, budget, spent = null, targetId = undefined) {
       if (snapshot.status !== "playing") throw new InvalidCardAction("Game is finished.");
       if (player !== snapshot.active) throw new InvalidCardAction("Not your turn.");
       if (!action.phases.includes(phases[snapshot.phase])) throw new InvalidCardAction("Action is unavailable in this phase.");
@@ -462,14 +480,22 @@ export function defineCardGame(input) {
           throw new InvalidCardAction("Select the required available cards.");
         selected = ids.map(id => snapshot.cards[id]);
       } else if (cardId !== undefined || cardIds !== undefined) throw new InvalidCardAction("This action does not select a card.");
-      const facts = context(snapshot, player, selected, observed, budget), townCommands = [];
+      let target = null;
+      if (action.target) {
+        const available = snapshot.zones[zoneKey(action.target.zone, action.target.seat, player)];
+        if (typeof targetId !== "string" || !available.includes(targetId) || selected.some(card => card.id === targetId))
+          throw new InvalidCardAction("Select an available target card.");
+        target = snapshot.cards[targetId];
+      } else if (targetId !== undefined) throw new InvalidCardAction("This action does not target a card.");
+      const facts = context(snapshot, player, selected, observed, budget, target), townCommands = [];
       if (!action.when(facts)) throw new InvalidCardAction("Action predicate is false.");
       if (action.limitPerTurn !== undefined) snapshot.actionCounts[action.id] = actionCount + 1;
       for (const effect of action.effects) {
         if (effect.type === "move") {
           const fromKey = zoneKey(effect.from, effect.fromSeat, player), toKey = zoneKey(effect.to, effect.toSeat, player);
           const from = snapshot.zones[fromKey], to = snapshot.zones[toKey];
-          const index = effect.card === "selected" ? from.indexOf(selected[effect.index ?? 0].id) : from.length - 1;
+          const index = effect.card === "selected" ? from.indexOf(selected[effect.index ?? 0].id) :
+            effect.card === "target" ? from.indexOf(target.id) : from.length - 1;
           if (index < 0) throw new InvalidCardAction("No card is available to move.");
           const [moved] = from.splice(index, 1);
           to.push(moved);
@@ -481,7 +507,7 @@ export function defineCardGame(input) {
           snapshot.players[seat][effect.resource] = value;
           if (spent && change < 0) spent.push({ resource: effect.resource, amount: -change });
         } else if (effect.type === "cardState") {
-          selected[effect.index ?? 0].state[effect.property] = effect.evaluate(facts);
+          (effect.card === "target" ? target : selected[effect.index ?? 0]).state[effect.property] = effect.evaluate(facts);
         } else if (effect.type === "town") {
           townCommands.push(effect.command);
         } else {
@@ -528,24 +554,29 @@ export function defineCardGame(input) {
         if (action.automatic || !action.phases.includes(phases[current.phase])) continue;
         const count = action.select?.count ?? 1;
         const candidates = action.select ? selections(current.zones[zoneKey(action.select.zone, action.select.seat, player)], count) : [[]];
+        const targets = action.target ? current.zones[zoneKey(action.target.zone, action.target.seat, player)] : [undefined];
+        if (!targets.length) continue;
         for (const ids of candidates) {
-          if (++examined > 4096) throw new RangeError("Card-game legal action budget exceeded.");
           const cardId = ids.length === 1 ? ids[0] : undefined, cardIds = ids.length > 1 ? ids : undefined;
-          try {
-            preview(player, action, cardId, cardIds, observed, budget);
+          for (const targetId of targets) {
+            if (++examined > 4096) throw new RangeError("Card-game legal action budget exceeded.");
+            try {
+              preview(player, action, cardId, cardIds, observed, budget, targetId);
+            }
+            catch (error) {
+              if (!(error instanceof InvalidCardAction)) throw error;
+              continue;
+            }
+            choices.push({ action: action.id, ...(cardId === undefined ? {} : { cardId }),
+              ...(cardIds === undefined ? {} : { cardIds }), ...(targetId === undefined ? {} : { targetId }) });
           }
-          catch (error) {
-            if (!(error instanceof InvalidCardAction)) throw error;
-            continue;
-          }
-          choices.push({ action: action.id, ...(cardId === undefined ? {} : { cardId }), ...(cardIds === undefined ? {} : { cardIds }) });
         }
       }
       return choices;
     }
-    function preview(player, action, cardId, cardIds, observed, budget) {
+    function preview(player, action, cardId, cardIds, observed, budget, targetId = undefined) {
       const probe = copy({ ...current, history: [] });
-      const commands = apply(probe, player, action, cardId, cardIds, observed, budget);
+      const commands = apply(probe, player, action, cardId, cardIds, observed, budget, null, targetId);
       probe.revision++;
       probe.history = Array(current.history.length + 1);
       if (probe.status === "playing" && probe.history.length >= actionLimit) {
@@ -562,13 +593,14 @@ export function defineCardGame(input) {
       if (typeof command.id !== "string" || !command.id || command.id.length > 128 ||
           !integer(command.revision, 0, Number.MAX_SAFE_INTEGER) || typeof command.action !== "string" || command.action.length > 64 ||
           command.cardId !== undefined && (typeof command.cardId !== "string" || command.cardId.length > 128) ||
+          command.targetId !== undefined && (typeof command.targetId !== "string" || command.targetId.length > 128) ||
           command.cardIds !== undefined && (!Array.isArray(command.cardIds) || command.cardIds.length > 4 ||
             command.cardIds.some(id => typeof id !== "string" || id.length > 128)) ||
-          Object.keys(command).some(name => !["id", "revision", "action", "cardId", "cardIds"].includes(name)))
+          Object.keys(command).some(name => !["id", "revision", "action", "cardId", "cardIds", "targetId"].includes(name)))
         throw new TypeError("Invalid card-game command.");
     }
     const fingerprint = (player, command) => JSON.stringify([player, command.revision, command.action,
-      command.cardId ?? null, command.cardIds ?? null]);
+      command.cardId ?? null, command.cardIds ?? null, command.targetId ?? null]);
     function explain(player, command) {
       validateCommand(player, command);
       if (receipts.has(command.id)) return receipts.get(command.id).fingerprint === fingerprint(player, command) ?
@@ -578,7 +610,7 @@ export function defineCardGame(input) {
       if (!action) return { valid: false, reason: "Unknown card-game action." };
       if (action.automatic) return { valid: false, reason: "Automatic actions cannot be submitted." };
       try {
-        const commands = preview(player, action, command.cardId, command.cardIds, readTown(), { remaining: 100000 });
+        const commands = preview(player, action, command.cardId, command.cardIds, readTown(), { remaining: 100000 }, command.targetId);
         return { valid: true, requiresTownCommit: commands.length > 0 };
       } catch (error) {
         if (!(error instanceof InvalidCardAction)) throw error;
@@ -601,7 +633,7 @@ export function defineCardGame(input) {
       const observed = readTown();
       const budget = { remaining: 100000 };
       const spent = [];
-      const townCommands = apply(next, player, action, command.cardId, command.cardIds, observed, budget, spent);
+      const townCommands = apply(next, player, action, command.cardId, command.cardIds, observed, budget, spent, command.targetId);
       next.revision++;
       next.history = [...current.history, { player, ...copy(command), resourceSpends: spent, ...(observed && { town: copy(observed) }) }];
       if (next.status === "playing" && next.history.length >= actionLimit) {
@@ -623,6 +655,7 @@ export function defineCardGame(input) {
         ...(entry.automatic && { automatic: true }),
         ...(player === entry.player && entry.cardId !== undefined && { cardId: entry.cardId }),
         ...(player === entry.player && entry.cardIds !== undefined && { cardIds: copy(entry.cardIds) }),
+        ...(player === entry.player && entry.targetId !== undefined && { targetId: entry.targetId }),
         ...(entry.town && { town: copy(entry.town) }),
       }));
     }
@@ -698,6 +731,12 @@ export function defineCardGame(input) {
           for (const name of Object.keys(properties)) facts[`event_card${i ? i + 1 : ""}_${name}`] = card.definition.properties[name];
           for (const name of Object.keys(stateProperties)) facts[`event_card${i ? i + 1 : ""}_state_${name}`] = card.state[name];
         });
+        if (move.targetId !== undefined) {
+          const target = Object.values(view.zones).flat().find(item => item.id === move.targetId);
+          if (!target?.definition) throw new Error("Policy cannot inspect its target card.");
+          for (const name of Object.keys(properties)) facts[`event_target_${name}`] = target.definition.properties[name];
+          for (const name of Object.keys(stateProperties)) facts[`event_target_state_${name}`] = target.state[name];
+        }
         const scores = (criteria.get(move.action) ?? []).map(criterion => criterion.run(facts) * criterion.weight);
         const score = scores.reduce((sum, value) => sum + value, 0);
         if (!Number.isFinite(score)) throw new RangeError("Card-game policy score must be finite.");
@@ -723,8 +762,9 @@ export function defineCardGame(input) {
         const field = options.kind === "priority" ? "priority" : "score";
         for (let i = 1; i < candidates.length; i++) if (candidates[i][field] > candidates[chosen][field]) chosen = i;
       }
-      const { action, cardId, cardIds } = candidates[chosen];
-      return { action: { action, ...(cardId === undefined ? {} : { cardId }), ...(cardIds === undefined ? {} : { cardIds }) }, candidates };
+      const { action, cardId, cardIds, targetId } = candidates[chosen];
+      return { action: { action, ...(cardId === undefined ? {} : { cardId }), ...(cardIds === undefined ? {} : { cardIds }),
+        ...(targetId === undefined ? {} : { targetId }) }, candidates };
     }
     return {
       decide,

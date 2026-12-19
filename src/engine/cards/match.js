@@ -38,7 +38,8 @@ export function createCardMatch({ id, map, game, strategy, seed, changed, onClos
     const commands = choices.map((choice, index) => {
       const selected = choice.cardId ? [choice.cardId] : choice.cardIds ?? [];
       const names = selected.map(id => visibleCards.get(id) ?? "card").join(" + ");
-      return { id: `move:${index}`, label: `${title(choice.action)}${names ? ` · ${names}` : ""}`, disabled: busy };
+      const target = choice.targetId ? visibleCards.get(choice.targetId) ?? "card" : "";
+      return { id: `move:${index}`, label: `${title(choice.action)}${names ? ` · ${names}` : ""}${target ? ` → ${target}` : ""}`, disabled: busy };
     });
     commands.push({ id: "close", label: "Close game", disabled: false });
     const player = resources => Object.entries(resources).map(([name, value]) => `${title(name)} ${value}`).join(", ");
@@ -119,10 +120,11 @@ export function createCardMatch({ id, map, game, strategy, seed, changed, onClos
       if (closed || latest.revision !== snapshot.revision) throw new Error("Card game changed during inspection; retry.");
       return { id, ready: true, snapshot, legal: moves, history: entries, error: failure || null };
     },
-    explain(action, cards) {
+    explain(action, cards, target) {
       if (!latest || !human || latest.viewer === null) throw new Error("No player card-game projection is available.");
       return human.explain({ id: `diagnostic:${crypto.randomUUID()}`, revision: latest.revision, action,
-        ...(cards.length === 1 && { cardId: cards[0] }), ...(cards.length > 1 && { cardIds: cards }) });
+        ...(cards.length === 1 && { cardId: cards[0] }), ...(cards.length > 1 && { cardIds: cards }),
+        ...(target !== undefined && { targetId: target }) });
     },
     decide() {
       if (!latest || !human || latest.viewer === null) throw new Error("No player card-game projection is available.");

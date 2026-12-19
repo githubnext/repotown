@@ -156,7 +156,7 @@ function advanceTime(id, delta) {
  * Read-only game queries. query(city, { what, ref, kind, state, script, type, match, limit, customOnly, offset }): what is one of QUERIES;
  * ref names an NPC or building (an id or GitHub reference); kind, state, script, type and match (case-insensitive
  * text) filter lists; limit caps them (default 50). city is an id, or omitted when one city is live.
- * @param {string | {what?: string, limit?: number, customOnly?: boolean, hidden?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, cards?: string[], tile?: object, compare?: boolean}} [q]
+ * @param {string | {what?: string, limit?: number, customOnly?: boolean, hidden?: boolean, offset?: number, after?: number, state?: string, kind?: string, script?: string, type?: string, match?: string, ref?: string, panel?: string, action?: string, cards?: string[], target?: string, tile?: object, compare?: boolean}} [q]
  */
 function query(id, q = {}) {
   return read(cityOf(id), q);
@@ -178,6 +178,8 @@ function read(entry, q) {
     bad("action requires ui or cardGameExplain and an action ID");
   if (q.cards !== undefined && (what !== "cardGameExplain" || !Array.isArray(q.cards) || q.cards.length > 4 ||
       q.cards.some(card => typeof card !== "string" || !card || card.length > 128))) bad("cards requires up to four card IDs for cardGameExplain");
+  if (q.target !== undefined && (what !== "cardGameExplain" || typeof q.target !== "string" || !q.target || q.target.length > 128))
+    bad("target requires a card ID for cardGameExplain");
   if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic", "cardGames"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
@@ -195,7 +197,7 @@ function read(entry, q) {
       if (!q.action) bad("cardGameExplain needs an action");
       const active = entry.cardGames?.().active;
       if (!active || q.ref !== undefined && q.ref !== active.id) bad("cardGameExplain needs the active match");
-      return Promise.resolve(active.explain(q.action, q.cards ?? [])).then(result => ({ city: entry.id, game: active.id, ...result }));
+      return Promise.resolve(active.explain(q.action, q.cards ?? [], q.target)).then(result => ({ city: entry.id, game: active.id, ...result }));
     }
     case "cardGames": {
       const cards = entry.cardGames?.();
@@ -447,6 +449,7 @@ export function diagnosticTools(viewers = cities) {
         action: { type: "string", description: "For ui: extension:action ID. For cardGameExplain: the contributed action ID." },
         cards: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 128 },
           description: "For cardGameExplain: ordered selected card instance IDs." },
+        target: { type: "string", minLength: 1, maxLength: 128, description: "For cardGameExplain: the target card instance ID." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
         kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue." },
         state: { type: "string", description: "Entity state such as open or merged; for npcs: walking, seated, idle or error." },

@@ -1,4 +1,4 @@
-const moveKey = move => JSON.stringify([move.action, move.cardId ?? null, move.cardIds ?? null]);
+const moveKey = move => JSON.stringify([move.action, move.cardId ?? null, move.cardIds ?? null, move.targetId ?? null]);
 
 /** Drive any controller through the same revisioned command interface as a human. */
 export async function runCardController(client, controller, id, signal) {
@@ -7,7 +7,7 @@ export async function runCardController(client, controller, id, signal) {
   if (!Array.isArray(actions) || !actions.length) throw new Error("No legal card-game action.");
   const move = await controller.choose(structuredClone({ snapshot, actions }), signal);
   signal?.throwIfAborted();
-  if (!move || typeof move !== "object" || Object.keys(move).some(key => !["action", "cardId", "cardIds"].includes(key)) ||
+  if (!move || typeof move !== "object" || Object.keys(move).some(key => !["action", "cardId", "cardIds", "targetId"].includes(key)) ||
       !actions.some(action => moveKey(action) === moveKey(move))) throw new Error("Controller selected an illegal card-game action.");
   const result = await client.submit({ id, revision: snapshot.revision, ...move });
   controller.confirm?.();
