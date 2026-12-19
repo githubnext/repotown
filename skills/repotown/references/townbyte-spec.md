@@ -714,10 +714,12 @@ at the first error; never replace an invalid program with a previous one.
 
 ## PromptByte crafting table
 
-In a simulated town, choose **PromptByte crafting table** under the Simulator to
-remix the selected revision. Without a game, start from Town Hall's **Code**
-tab or a deployment airport to try the paddle example. **New game** starts with
-an empty black screen. **Open .tb** loads a local game.
+In an editable simulated town, open **Capital → Code → Create TownByte game**
+to start a local draft without repository source. **Blank game** starts with
+an empty black screen. **Paddle example** loads a working game, and **Open .tb**
+loads a local file. Choose **Resume TownByte draft** to return to your work.
+For an existing game, choose **PromptByte crafting table** under the Simulator
+to remix the selected revision.
 
 **On start** runs once. The **Game loop** reads its blocks left to right,
 top to bottom, shows the picture, then repeats. Try changing the paddle:
@@ -725,15 +727,18 @@ top to bottom, shows the picture, then repeats. Try changing the paddle:
 1. Choose a rule to load it into the 3×3 grid, or **+** to make a new one.
 2. Pick up **Hold Right** from the inventory and place it in the grid.
    Place **Change** beside it. You can also drag or Shift-click a block.
-3. Lift **By**, pick `2` from the value blocks, and take the green check
-   in the result slot. The crafted rule moves `x` by two each frame while
+3. Lift **By**, pick `2` from the value blocks, choose **Done**, then
+   **Apply rule**. The crafted rule moves `x` by two each frame while
    you hold Right. **Press** moves it just once per press.
 4. Use the ordering arrows to run the rule before drawing the paddle.
    Focus the preview for keyboard controls or use its on-screen pad.
 
 Lift a value or **Test** to build an expression from blocks or type it.
 Try `0.5` or `1 / 2` in **By** for half-pixel movement.
-Escape puts the held block back. The result slot is what changes the game.
+After clicking a digit or typing, Enter activates **Done** without changing
+the game. Review the rule, then choose **Apply rule** to update the preview.
+Enter and Space activate a keypad button you focus with the keyboard.
+Escape puts the held block back.
 
 The editor accepts one `while 1:` loop ending in a single `flip()`. It
 retains nested `if` / `else` groups. A rejected edit leaves the previous
@@ -742,6 +747,8 @@ second, independent of the town clock. They never change the repository,
 the published site, a shared game or lesson progress. **Original game** reloads
 the inspected source. The viewer remembers drafts while the same source
 is open; **Download main.tb** to keep a copy across page loads.
+If the editor worker fails, **Retry** opens a new worker with the last
+accepted draft. Unapplied edits are not restored.
 
 ## Simulator
 

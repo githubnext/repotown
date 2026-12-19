@@ -1,5 +1,162 @@
 import assert from "node:assert/strict";
+import { createScreen } from "../src/engine/townbyte/screen.js";
 import { cityTest } from "./city-browser.mjs";
+
+cityTest("PromptByte retries failed workers without losing the last accepted game or undo history", async ({ evaluate }) => {
+  const result = await evaluate(async window => {
+    const v = window.town.viewer;
+    v.update({ name: "sample/retry" });
+    v.inspect("branch");
+    const Worker = window.Worker;
+    const workers = [];
+    let attempts = 0;
+    window.Worker = class extends Worker {
+      constructor(url, options) {
+        if (options?.name === "promptbyte" && ++attempts === 1) throw Error("Worker blocked");
+        super(url, options);
+        if (options?.name === "promptbyte") workers.push(this);
+      }
+    };
+    try {
+      v.el.querySelector('[data-control="promptbyte.edit"]').click();
+      const dialog = v.el.querySelector(".ccity-pb-game");
+      const alert = dialog.querySelector("[role=alert]");
+      const button = label => [...dialog.querySelectorAll("button")].find(b => b.offsetWidth && (b.ariaLabel || b.textContent) === label);
+      const source = () => dialog.querySelector("details pre").textContent;
+      const wait = async check => {
+        for (let i = 0; i < 150; i++) {
+          if (check()) return;
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        throw Error(dialog.innerText);
+      };
+      const first = alert.textContent;
+      button("Retry").click();
+      await wait(() => button("Paddle example"));
+      const blank = source();
+      button("Paddle example").click();
+      await wait(() => source().includes("rect("));
+      const paddle = source();
+      workers.at(-1).dispatchEvent(new Event("error"));
+      const message = alert.textContent;
+      [...dialog.querySelectorAll("button")].find(b => b.textContent === "Blank game").click();
+      const blocked = !button("Blank game") && !button("Apply rule") && alert.textContent === message;
+      button("Retry").click();
+      await wait(() => button("Undo") && dialog.innerText.includes("Playing"));
+      const restored = source() === paddle && !alert.textContent;
+      button("Undo").click();
+      await wait(() => source() === blank);
+      return { first, message, blocked, restored, attempts };
+    } finally { window.Worker = Worker; }
+  });
+  assert.match(result.first, /Worker blocked/);
+  assert.match(result.message, /Cannot load PromptByte: .*worker.*Retry/);
+  assert.doesNotMatch(result.message, /undefined/);
+  assert.deepEqual([result.blocked, result.restored, result.attempts], [true, true, 3]);
+});
+
+cityTest("Five Taps: pan and zoom to Capital, build a counter, play and restart", async ({ navigate, send, evaluate }) => {
+  const config = { data: { name: "sample/five-taps" }, game: { game: "town", seed: "five-taps" } };
+  await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}&cityTime`);
+  assert.equal(await evaluate(async ({ town, RepoTown }) => {
+    await town.viewer.ui.ready;
+    return RepoTown.query("town", { what: "state" }).live;
+  }), false);
+  const mouse = (type, x, y, options = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...options });
+  const tap = async ({ x, y }, modifiers = 0) => {
+    await mouse("mousePressed", x, y, { modifiers });
+    await mouse("mouseReleased", x, y, { modifiers });
+  };
+  const enter = async () => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter",
+      windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+  };
+  const click = async (label, shift = false) => tap(await evaluate(async ({ document }, label) => {
+    for (let i = 0; i < 100; i++) {
+      const control = [...document.querySelectorAll("button")].find(b => b.offsetWidth && !b.disabled &&
+        (b.ariaLabel || b.innerText) === label);
+      if (control) {
+        control.scrollIntoView({ block: "nearest" });
+        const rect = control.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw Error(`Missing ${label}: ${document.querySelector("dialog[open]:last-of-type")?.innerText}`);
+  }, label), shift ? 8 : 0);
+  await mouse("mousePressed", 600, 400);
+  await mouse("mouseMoved", 665, 350, { buttons: 1 });
+  await mouse("mouseReleased", 665, 350);
+  await mouse("mouseWheel", 600, 400, { button: "none", deltaX: 0, deltaY: -120 });
+  const capital = () => evaluate(async ({ town }) => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return town.viewer.locate("branch");
+  });
+  await tap(await capital());
+  if (!await evaluate(({ document }) => !!document.querySelector("dialog[open]"))) await tap(await capital());
+  await click("Code");
+  await click("Create TownByte game");
+  await click("Add rule to On start");
+  await click("Do · Set", true);
+  await click("Value: 76 · Value, slot 4: pick up");
+  await click("0");
+  const focused = () => evaluate(({ document }) => document.activeElement.ariaLabel);
+  assert.equal(await focused(), "Done");
+  await enter();
+  assert.equal(await focused(), "Apply rule");
+  assert.equal(await evaluate(({ document }) => document.querySelector(".pb-stage details pre").textContent.includes("x =")), false);
+  await enter();
+  await click("Set x, 0");
+  await click("Add rule to Game loop");
+  await click("When · Press A", true);
+  await click("Do · Change", true);
+  await click("Apply rule");
+  await click("When pressed(A): Change x, 1");
+  await click("Add rule to Game loop");
+  await click("Do · Draw #", true);
+  await click("Value: 0 · Value, slot 3: pick up");
+  await click("x");
+  await click("Done");
+  await click("Apply rule");
+  await click("Draw # x, 4, 4, 1");
+  // Wait for each displayed digit: two presses in one preview tick are a single edge.
+  async function digit(value) {
+    const screen = createScreen();
+    screen.number(value, 0, 0, 1);
+    screen.flip();
+    const expected = Array.from({ length: 35 }, (_, i) => {
+      const x = i % 5, y = 6 - Math.floor(i / 5);
+      return (screen.front[y * 80 + (x >> 1)] >> (x % 2 ? 0 : 4)) & 15;
+    }).join(",");
+    assert.equal(await evaluate(async ({ document }, expected) => {
+      const gl = document.querySelector(".pb-stage canvas").getContext("webgl");
+      const pixels = new Uint8Array(5 * 7 * 4);
+      let glyph;
+      for (let i = 0; i < 100; i++) {
+        gl.readPixels(4, 120 - 4 - 7, 5, 7, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        glyph = pixels.filter((_, i) => i % 4 === 0).map(red => red ? 1 : 15).join(",");
+        if (glyph === expected) break;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      return glyph;
+    }, expected), expected, `preview displays ${value}`);
+  }
+  await digit(0);
+  for (let i = 1; i <= 5; i++) { await click("A"); await digit(i); }
+  await click("Restart");
+  await digit(0);
+  await click("Close PromptByte");
+  await click("Resume TownByte draft");
+  await click("Draw # x, 4, 4, 1");
+  await click("Value: x · Value, slot 3: pick up");
+  await evaluate(({ document }) => document.querySelector('[data-value="2"]').focus());
+  await enter();
+  assert.equal(await focused(), "2");
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: " ", code: "Space",
+    windowsVirtualKeyCode: 32, text: type === "keyDown" ? " " : "" });
+  await click("Done");
+  await click("Value: 22 · Value, slot 3: pick up");
+});
 
 cityTest("PromptByte crafts a local loop from inventory blocks without changing the inspected game", async ({ evaluate, send }) => {
   const original = "x = 76\nwhile 1:\n    clear(15)\n    rect(x, 108, 8, 4, 7)\n    flip()\n";
@@ -39,7 +196,7 @@ cityTest("PromptByte crafts a local loop from inventory blocks without changing 
     click('[data-value="0"]');
     click('[data-value="."]');
     click('[data-value="5"]');
-    click('[aria-label="Return to inventory"]');
+    click('[aria-label="Done"]');
     click('[data-block="arg4:value"]');
     click('[aria-label="Color 3"]');
     craft();
