@@ -191,6 +191,11 @@ For a complete turn, `driveCopilotCardTurn` accepts the same options plus
 and stops when control passes or the game ends. It fails explicitly if the
 budget is exhausted. The host chooses when to invoke it and supplies a unique
 ID prefix.
+For a host-authorized persistent seat, `scheduleCopilotCardPlayer` watches
+the seat-bound connection and invokes the same bounded driver whenever it is
+that seat's turn. The host must observe its `done` promise, handle errors, and
+call and await `stop()` at shutdown. Cancellation aborts the active session.
+The scheduler is opt-in; it does not grant access or start a model service.
 
 ## Town and server boundary
 

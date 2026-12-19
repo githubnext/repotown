@@ -10,6 +10,7 @@ import { validate } from "../src/engine/ui/manifest.js";
 import { createCityCardTown, createSyntheticCardTown } from "../src/engine/cards/town.js";
 import { cardGameChannel } from "../src/engine/cards/game-client.js";
 import { worker as cityWorker } from "../src/engine/net/worker.js";
+import { scheduleCopilotCardPlayer } from "../src/server/card-game-controller.mjs";
 
 test("card-game RPC binds seats, synchronizes projections and supports reconnect", async t => {
   const service = createCardGameService();
@@ -74,6 +75,90 @@ test("card-game watchers start with a snapshot and then send redacted revision d
   assert.equal(frames[1].revision, 1);
   assert.deepEqual(frames[1].changes.zones["hand:0"], [{ hidden: true }]);
   watch.cancel();
+});
+
+test("an explicitly scheduled Copilot seat plays only its turns and cleans up", async t => {
+  const service = createCardGameService();
+  service.add("duel", duel, 4);
+  const { port1, port2 } = new MessageChannel();
+  const server = serve(port2, service.bind(() => 1)), rpc = channel(port1);
+  t.after(() => { rpc.close(); server.close(true); port1.close(); port2.close(); });
+  const opponent = cardGameChannel(() => rpc, "duel"), human = service.bind(() => 0);
+  const sessions = [], disconnected = [], deleted = [];
+  const sdk = {
+    async createSession() {
+      const sessionId = `copilot:${sessions.length}`;
+      sessions.push(sessionId);
+      return { sessionId, async sendAndWait({ prompt }) {
+        const observation = JSON.parse(prompt.slice(prompt.indexOf("\n") + 1));
+        assert.equal(observation.snapshot.viewer, 1);
+        assert.deepEqual(observation.snapshot.zones["deck:0"], [{ hidden: true }, { hidden: true }, { hidden: true }]);
+        return { data: { content: JSON.stringify({ choice: observation.actions.findIndex(move => move.action === "end") }) } };
+      }, async abort() {}, async disconnect() { disconnected.push(sessionId); } };
+    },
+    async deleteSession(id) { deleted.push(id); },
+  };
+  const scheduled = scheduleCopilotCardPlayer(sdk, opponent, { id: "host:seat1" });
+  t.after(() => scheduled.stop());
+  const waitFor = async revision => {
+    for (let i = 0; i < 100; i++) {
+      if ((await opponent.snapshot()).revision >= revision) return;
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    throw new Error("Timed out waiting for the scheduled Copilot turn.");
+  };
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(sessions.length, 0);
+  human[`${CARD_GAME_SERVICE}/Command`].handler({ game: "duel", command: { id: "human:0", revision: 0, action: "end" } });
+  await waitFor(2);
+  human[`${CARD_GAME_SERVICE}/Command`].handler({ game: "duel", command: { id: "human:2", revision: 2, action: "end" } });
+  await waitFor(4);
+  await scheduled.stop();
+  assert.equal(sessions.length, 2);
+  assert.deepEqual(disconnected, sessions);
+  assert.deepEqual(deleted, sessions);
+  assert.equal((await opponent.snapshot()).active, 0);
+});
+
+test("stopping a scheduled Copilot seat aborts its in-flight session before resolving", async t => {
+  const service = createCardGameService(), game = service.add("duel", duel, 4);
+  const { port1, port2 } = new MessageChannel();
+  const server = serve(port2, service.bind(() => 0)), rpc = channel(port1);
+  t.after(() => { rpc.close(); server.close(true); port1.close(); port2.close(); });
+  let started, rejectSend;
+  const ready = new Promise(resolve => { started = resolve; }), calls = [];
+  const sdk = {
+    async createSession() {
+      return { sessionId: "pending", sendAndWait() {
+        started();
+        return new Promise((_resolve, reject) => { rejectSend = reject; });
+      }, async abort() { calls.push("abort"); rejectSend(new Error("aborted")); },
+      async disconnect() { calls.push("disconnect"); } };
+    },
+    async deleteSession() { calls.push("delete"); },
+  };
+  const scheduled = scheduleCopilotCardPlayer(sdk, cardGameChannel(() => rpc, "duel"), { id: "host:seat0" });
+  await ready;
+  await scheduled.stop();
+  assert.deepEqual(calls, ["abort", "disconnect", "delete"]);
+  assert.equal(game.project(0).revision, 0);
+});
+
+test("scheduled Copilot failures are surfaced and do not submit a move", async t => {
+  const service = createCardGameService(), game = service.add("duel", duel, 4);
+  const { port1, port2 } = new MessageChannel();
+  const server = serve(port2, service.bind(() => 0)), rpc = channel(port1);
+  t.after(() => { rpc.close(); server.close(true); port1.close(); port2.close(); });
+  const calls = [];
+  const sdk = {
+    async createSession() { return { sessionId: "invalid", async sendAndWait() { return { data: { content: '{"choice":999}' } }; },
+      async abort() { calls.push("abort"); }, async disconnect() { calls.push("disconnect"); } }; },
+    async deleteSession() { calls.push("delete"); },
+  };
+  const scheduled = scheduleCopilotCardPlayer(sdk, cardGameChannel(() => rpc, "duel"), { id: "host:seat0" });
+  await assert.rejects(scheduled.done, /invalid card-game choice/);
+  assert.deepEqual(calls, ["abort", "disconnect", "delete"]);
+  assert.equal(game.project(0).revision, 0);
 });
 
 test("algorithmic decisions use revisioned, idempotent commands", async t => {
