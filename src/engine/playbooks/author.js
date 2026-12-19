@@ -1,4 +1,4 @@
-import { ACTION_TARGETS, CHAT_DEFAULT, CHAT_TEMPLATES, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, isMeeting, meetingDefaults,
+import { ACTION_TARGETS, acceptsTarget, CHAT_DEFAULT, CHAT_TEMPLATES, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, isMeeting, meetingDefaults,
   REPAIR_CONDITIONS, REPAIR_POLICIES, STRATEGIES } from "./manifest.js";
 import { distributionId, filtersFor, modelOf, rename, sourcesFor, specs } from "./language.js";
 import { lane, renderTile, tileButton, tileTips } from "./render.js";
@@ -11,6 +11,7 @@ function replaceOffer(rule, next) {
   delete rule.action.meeting;
   delete rule.action.template;
   delete rule.action.policy;
+  delete rule.action.artifact;
   if (next !== "review" && next !== "repair") delete rule.repair;
   if (!FOCUS_WORK.includes(next)) delete rule.action.focus;
   if (next !== "assign") delete rule.action.assignment;
@@ -18,6 +19,7 @@ function replaceOffer(rule, next) {
     delete rule.action.strategy;
     delete rule.action.reviewRoute;
     delete rule.action.draft;
+    delete rule.action.development;
   }
   if (next === "chat") rule.action.template = CHAT_DEFAULT;
   if (isMeeting(next)) rule.action.meeting = meetingDefaults(next);
@@ -31,7 +33,7 @@ export function authorTiles(h, graph, change, report) {
   const { nodes, byId } = graph;
   const queries = nodes.filter(n => n.row.query), metrics = nodes.filter(n => n.row.metric);
   const queryIds = kind => queries.filter(n => n.kind === kind).map(n => n.row.id);
-  const offers = kind => Object.keys(ACTION_TARGETS).filter(id => ACTION_TARGETS[id] === kind);
+  const offers = kind => Object.keys(ACTION_TARGETS).filter(id => acceptsTarget(id, kind));
   const tile = (id, ...children) => renderTile(h, id, ...children);
   const line = (...children) => lane(h, ...children);
   const button = (label, text, onclick, disabled = false) => h("button", {
@@ -212,6 +214,8 @@ export function authorTiles(h, graph, change, report) {
       tile("cooldownMinutes", line(number(`${id} cooldown (min)`, rule.cooldownMinutes, specs.get("cooldownMinutes").parameters,
         v => { rule.cooldownMinutes = v; }), "min")));
     if (["code", "delegate"].includes(action.id)) {
+      params.append(tile("development", menu(`${id} development order`, specs.get("development").parameters.values,
+        action.development ?? "code-first", v => { action.development = v; })));
       params.append(tile(action.strategy ?? "standard", menu(`${id} strategy`, ["", ...STRATEGIES], action.strategy ?? "", v => {
         if (v) action.strategy = v;
         else delete action.strategy;
@@ -240,6 +244,8 @@ export function authorTiles(h, graph, change, report) {
       const policy = action.policy ?? "adaptive";
       card.append(line(h("strong", {}, "Repair policy"), tile(policy, menu(`${id} repair policy`, REPAIR_POLICIES, policy,
         v => { action.policy = v; }, v => specs.get(v).label))), h("p", {}, specs.get(policy).help));
+      card.append(line("Repair", tile("artifact", menu(`${id} repair artifact`, specs.get("artifact").parameters.values,
+        action.artifact ?? "code", v => { action.artifact = v; }))));
     }
     if (action.id === "repair" || action.id === "review") repairConditions(card, id, rule);
     if (action.id === "assign") card.append(line("Prefer", menu(`${id} assignment`, ["load", "available"],

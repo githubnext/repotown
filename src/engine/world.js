@@ -942,8 +942,8 @@ function createWorld(state, gameInput, options = {}) {
       get production() { return production?.state ?? null; },
       editing: id => [...npcs.values()].some(n => n.memory.editing === id),
       markReady: workflows.markReady,
-      submit: (id, producer, by, work, checks, debtPlan, size, body, state) => workflows.code(id, producer, by, {
-        debtPlan, base: model.branch.label, work, checks, size, state,
+      submit: (id, producer, by, work, checks, debtPlan, size, body, state, branch) => workflows.code(id, producer, by, {
+        debtPlan, base: model.branch.label, work, checks, size, state, ...(branch && { branch }),
       }, body),
       merge: id => workflows.merge(id, "Developers"),
     }, options.playbookState);

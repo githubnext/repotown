@@ -2,6 +2,7 @@
 import { fail, isObject, oneOf, random } from "../util.js";
 import { AVATARS, CHECKS, ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { decideTarget, OFFER, offerTrigger, queryTrigger, repairTrigger } from "./townbyte.js";
+import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS } from "./specification.js";
 
 export const MAX_BOOKS = 32, MAX_BYTES = 32768;
 export const FOCUS_TESTS = Object.freeze(["always", "sufficient", "concentrating", "inFlow", "recovering",
@@ -31,6 +32,10 @@ export const ACTIONS = Object.freeze({
   meeting: "Attend a meeting", standup: "Attend team standup",
   chat: "Post a message in chat",
   ready: "Mark draft PRs ready for review",
+  specify: "Write a behavior specification", clarify: "Clarify a requirement",
+  reviewSpec: "Review specification intent", writeTests: "Write requirement-linked tests",
+  checkBehavior: "Run behavior assertions", explore: "Explore intended behavior",
+  commitPush: "Commit & push local edits",
 });
 export const CHAT_DEFAULT = "greeting";
 export const CHAT_TEMPLATES = Object.freeze({
@@ -64,7 +69,9 @@ export const REPAIR_CONDITIONS = freeze(Object.fromEntries([
 ]));
 export const INVESTIGATION_OUTCOMES = ["investigated", "inconclusive", "blocked", "rerun"];
 export const ACTION_TARGETS = { investigate: "pull", review: "pull", repair: "pull", ready: "pull", code: "issue", delegate: "issue",
-  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall" };
+  createIssue: "hall", createEpic: "hall", assign: "issue", place: "issue", closeEpic: "issue", meeting: "hall", standup: "hall", chat: "hall",
+  ...Object.fromEntries(SPEC_ACTIONS.map(id => [id, "work"])) };
+export const acceptsTarget = (action, kind) => ACTION_TARGETS[action] === kind || ACTION_TARGETS[action] === "work" && ["issue", "pull"].includes(kind);
 // Recorded goals also include transitions not offered in a simulation.
 const transitions = {
   closeIssue: { kind: "issue", from: "open", to: "closed" },
@@ -157,7 +164,7 @@ function profile(action, input, at) {
   const investigating = action === "investigate", agent = action === "delegate", planning = PM_ACTIONS.includes(action);
   if (input === undefined) input = {
     version: 1, preferenceOffset: [[-3, 20], [0, 60], [3, 20]],
-    ...(action === "chat" || action === "ready" ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
+    ...(action === "chat" || action === "ready" || SPEC_ACTIONS.includes(action) ? { startDelayMinutes: [[0, 80], [1, 20]], workMinutes: [[1, 80], [2, 20]] } :
       agent || planning ? { startDelayMinutes: [[0, 80], [2, 20]], workMinutes: action === "place" || action === "closeEpic" ? [[5, 50], [10, 50]] : [[30, 25], [60, 50], [120, 25]] } :
       { startDelayHours: [[0, 50], [2, 35], [8, 15]], workHours: action === "review" ? [[2, 50], [3, 35], [7, 15]] : [[3, 50], [6, 35], [18, 15]] }),
     ...(investigating && { outcome: [["investigated", 80], ["inconclusive", 15], ["blocked", 5]] }),
@@ -210,7 +217,7 @@ function graph(rows, replay = false) {
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
       fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte", "fit"], id);
-      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "draft", "meeting", "template", "policy", "focus", "assignment"], `${id}.action`);
+      fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "draft", "meeting", "template", "policy", "focus", "assignment", "development", "artifact"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
         fail(`${id}.action.draft requires a boolean on code or delegate`);
@@ -220,6 +227,8 @@ function graph(rows, replay = false) {
       }
       if ("assignment" in rule.action) oneOf(rule.action.assignment, action === "assign" ? ["available", "load"] : [], `${id}.action.assignment`);
       if ("policy" in rule.action) oneOf(rule.action.policy, action === "repair" ? REPAIR_POLICIES : [], `${id}.action.policy`);
+      if ("development" in rule.action) oneOf(rule.action.development, ["code", "delegate"].includes(action) ? DEVELOPMENT : [], `${id}.action.development`);
+      if ("artifact" in rule.action) oneOf(rule.action.artifact, action === "repair" ? ARTIFACTS : [], `${id}.action.artifact`);
       if ("repair" in rule) {
         if (action !== "repair" && action !== "review") fail(`${id}.repair requires a repair or review action`);
         validateRepair(rule.repair, `${id}.repair`);
@@ -237,7 +246,8 @@ function graph(rows, replay = false) {
       if ("strategy" in rule.action) oneOf(rule.action.strategy, ["code", "delegate"].includes(action) ? STRATEGIES : [], `${id}.action.strategy`);
       if ("reviewRoute" in rule.action) oneOf(rule.action.reviewRoute, ["code", "delegate"].includes(action) ? REVIEW_ROUTES : [], `${id}.action.reviewRoute`);
       const target = replay ? transitions[action].kind : ACTION_TARGETS[action];
-      if (ref(rule.action.targets, "query", `${id}.action.targets`) !== target) fail(`${id} needs ${target} targets`);
+      const kind = ref(rule.action.targets, "query", `${id}.action.targets`);
+      if (replay ? kind !== target : !acceptsTarget(action, kind)) fail(`${id} needs ${target} targets`);
       if ("when" in rule) {
         fields(rule.when, ["metric", "abovePercent"], `${id}.when`);
         ref(rule.when.metric, "metric", `${id}.when.metric`);
@@ -264,6 +274,7 @@ function fitProfile({ action: { id, draft, meeting }, model, fit }, at) {
     code: draft ? "draftPulls" : "pulls", delegate: draft ? "draftDelegations" : "delegations",
     createIssue: "issues", createEpic: "epics", assign: "assignments", place: "placements",
     closeEpic: "closures", meeting: "meetings", standup: "standups", chat: "messages", ready: "readyForReview",
+    ...Object.fromEntries(SPEC_ACTIONS.map(id => [id, id])),
   };
   const defaults = {
     events: events[id], timestamp: "createdAt", horizons: isMeeting(id) ? [1, 3, 6] : [8, 24, 48],
@@ -282,7 +293,7 @@ function fitProfile({ action: { id, draft, meeting }, model, fit }, at) {
   fields(fit, ["events", "timestamp", "states", "ignored", "pending", "horizons", "opportunity",
     ...(isMeeting(id) ? ["starts"] : ["preferences", "priorityOffsets", "timings"])], at);
   const result = { ...defaults, ...fit };
-  const opportunities = { pull: ["draft", "failing"], issue: ["backlog", "epic"], hall: [] };
+  const opportunities = { pull: ["draft", "failing"], issue: ["backlog", "epic"], hall: [], work: [] };
   oneOf(result.opportunity, ["standard", ...opportunities[ACTION_TARGETS[id]]], `${at}.opportunity`);
   for (const key of ["events", "timestamp", "pending"]) if (key in result) identifier(result[key], `${at}.${key}`);
   function choices(key, validate) {
@@ -366,7 +377,7 @@ function starter(action, draft = false) {
   const triage = action === "investigate", planning = ACTION_TARGETS[action] === "hall";
   const state = action === "ready" ? "draft" : "open";
   return definePlaybook({ version: 1, id: triage ? "town.triage" : `town.${action}${draft ? "Draft" : ""}`, contributes: [
-    { id: state, point: "simulation.queries", query: { kind: ACTION_TARGETS[action], ...(!planning && { state }) } },
+    { id: state, point: "simulation.queries", query: { kind: ACTION_TARGETS[action] === "work" ? "issue" : ACTION_TARGETS[action], ...(!planning && { state }) } },
     ...(triage ? [
       { id: "red", point: "simulation.queries", query: { from: "open", checks: "failure" } },
       { id: "risk", point: "simulation.metrics", metric: { ratioOfCounts: ["red", "open"] } },

@@ -25,6 +25,7 @@ export const DEV_STATE = {
   test: { label: "Running automated tests", icon: "check-circle" },
   use: { label: "Testing manually", icon: "browser" },
   debug: { label: "Debugging", icon: "search" },
+  commitPush: { label: "Commit & push", icon: "repo-push" },
 };
 const phaseLabel = phase => DEV_STATE[phase]?.label ?? phase;
 const ref = (world, id) => world.model.byId.get(id)?.ref || id;
@@ -527,6 +528,28 @@ export function workDetails(world, item) {
   const work = board.inspect(item.id);
   if (!work) return [];
   const rows = work.reason ? [["Playbook", work.reason]] : [];
+  const specification = work.workingSpecification ?? work.specification;
+  if (specification) {
+    rows.push(["Working tree", specification.dirty ? "Local edits — commit & push to trigger Actions" : "No unpushed artifact edits"]);
+    rows.push(["Specification revisions", `Spec ${specification.specRevision} · Tests ${specification.testRevision} · Code ${specification.codeRevision}`]);
+    for (const b of specification.behaviors) {
+      rows.push([b.title, `Spec: ${b.specified ?? "Unspecified"} · Code: ${b.implementation ?? "Not implemented"}${b.question ? " · Open question" : ""}`]);
+      rows.push([`Tests: ${b.id}`, b.tests.length ? b.tests.map(t =>
+        `${t.id}: expect ${t.expected}${t.reaches ? "" : " (does not exercise behavior)"}`).join("; ") : "No linked tests"]);
+    }
+    const last = specification.evidence.at(-1);
+    if (last) rows.push(["Behavior evidence", `${last.source} · ${last.head || "local branch"} · ${last.current ? "Current" : "Stale"} · ` +
+      `${last.results.filter(r => r.pass).length}/${last.results.length} passing`]);
+    if (last?.actions) {
+      const a = last.actions;
+      rows.push(["Actions test execution", `${a.event}${a.activity ? ` (${a.activity})` : ""} · ${a.workflow}/${a.job}/${a.step} · ` +
+        `${a.imported ? "Imported result" : `Run ${a.run}, attempt ${a.attempt + 1}`}`]);
+    }
+    for (const f of specification.findings.filter(f => !f.resolved && !f.withdrawn))
+      rows.push([`Observed ${f.artifact} finding: ${f.behavior}`, `${f.source}: expected ${f.expected}, observed ${f.actual ?? "Missing"}`]);
+    rows.push(["Specification boundary", "Passing assertions show agreement with tests, not proof of the user's intent."]);
+  }
+  if (work.git) rows.push(["Git branch", `${work.git.branch} · ${work.git.head} · ${work.git.checks ?? "No push workflow"}`]);
   if (work.files) rows.push(["Branch files", work.files.map(f => f.path).join(", ")]);
   for (const { region, recent, prior } of work.history ?? []) {
     if (recent >= 2) rows.push([`Merges at opening: ${region}`, `${recent} in the last day, ${prior} in the previous 6 days`]);

@@ -6,7 +6,7 @@ import { summarize } from "./model.js";
 import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "ui", "navigation", "actions", "chat", "screenshot", "tile",
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "specifications", "git", "ui", "navigation", "actions", "chat", "screenshot", "tile",
   "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
@@ -171,11 +171,11 @@ function read(entry, q) {
   const { world, viewer } = entry, model = viewer?.model ?? world.model, plan = viewer?.layout ?? world.plan, limit = limitOf(q.limit);
   const { customOnly = false, offset = 0 } = q;
   if (what !== "ui" && q.customOnly !== undefined) bad("customOnly requires ui");
-  if (q.hidden !== undefined && (what !== "repairs" || typeof q.hidden !== "boolean")) bad("hidden requires a repairs query and a boolean");
+  if (q.hidden !== undefined && (!["repairs", "specifications"].includes(what) || typeof q.hidden !== "boolean")) bad("hidden requires a repairs or specifications query and a boolean");
   if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
   if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -309,10 +309,16 @@ function read(entry, q) {
       return { city: entry.id, economy: plain(world.economy?.() ?? null) };
     case "production":
       return { city: entry.id, production: structuredClone(world.production ?? null) };
-    case "repairs": {
+    case "git": {
+      const id = q.ref == null ? null : world.resolve?.(q.ref)?.id ?? q.ref;
+      return { city: entry.id, ...page((world.playbooks?.git() ?? []).filter(row =>
+        (id == null || row.target === id || row.branch === id) && matches(q.match, row.branch, row.head, row.target))) };
+    }
+    case "repairs":
+    case "specifications": {
       const hidden = q.hidden === true;
       const id = q.ref == null ? null : world.resolve?.(q.ref)?.id ?? q.ref;
-      const rows = world.playbooks?.repairs(hidden) ?? [];
+      const rows = (what === "repairs" ? world.playbooks?.repairs(hidden) : world.playbooks?.specifications(hidden)) ?? [];
       const result = page(rows.filter(row => (id == null || row.id === id) && (!q.state || row.state === q.state) &&
         matches(q.match, row.id, model.byId.get(row.id)?.label)));
       return { city: entry.id, time: r3(world.time), hidden, ...structuredClone(result) };
@@ -415,7 +421,7 @@ export function diagnosticTools(viewers = cities) {
         type: { type: "string", description: "Navigation step type or event type such as npc:arrived. Events also accept a prefix ending in a colon, e.g. npc:." },
         match: { type: "string", description: "Case-insensitive substring of a list item's id, label or message." },
         customOnly: { type: "boolean", description: "UI only: exclude built-in extensions, contributions, pickers and runtime diagnostics." },
-        hidden: { type: "boolean", description: "Repairs diagnostics only: explicitly include hidden defects on open pull requests. Off by default." },
+        hidden: { type: "boolean", description: "Explicit study diagnostics: include hidden repair defects, or aggregate specification truth metrics. Off by default." },
         offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "Skip this many matches in each list (default 0)." },
         after: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "Navigation only: return steps newer than this viewer's previous navigationStep." },
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: `Maximum listed items (default ${DEFAULT_LIMIT}).` },

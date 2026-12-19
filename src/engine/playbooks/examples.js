@@ -16,6 +16,15 @@ const repair = (policy, title, conditions) => book(`repair.${policy}`, title, op
   offer("fix", "repair", "open", 12, { action: { id: "repair", targets: "open", policy }, repair: conditions }));
 
 export const EXAMPLES = [
+  ...["spec-first", "test-first"].map(development => book(development, development === "spec-first" ? "Spec-first development" : "Test-first development",
+    open("issue"),
+    offer("specify", "specify", "open", 18), offer("clarify", "clarify", "open", 22),
+    offer("tests", "writeTests", "open", 16), offer("check", "checkBehavior", "open", 14),
+    offer("implement", "code", "open", 10, { action: { id: "code", targets: "open", development } }))),
+  book("spec-repair", "Inspect intent and repair artifacts", open("pull"),
+    offer("explore", "explore", "open", 20),
+    ...["spec", "tests", "code"].map((artifact, i) => offer(`repair-${artifact}`, "repair", "open", 18 - i,
+      { action: { id: "repair", targets: "open", artifact } }))),
   ...["immediate", "batched"].map(mode => book(mode, mode === "immediate" ? "Immediate reviews" : "Batched reviews",
     open("pull"), offer("review", "review", "open", 12, { action: { id: "review", targets: "open",
       focus: focusPlan(mode === "immediate" ? [{ when: "always", do: "suspend" }] :

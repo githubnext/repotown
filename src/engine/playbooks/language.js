@@ -1,12 +1,13 @@
 import { CHECKS, PLAYBOOK_ICONS } from "../catalog.js";
 import { ACTIONS, ACTION_TARGETS, definePlaybook, DOMAINS, FOCUS_ACTIONS, FOCUS_TESTS, FOCUS_WORK, freeze, INVESTIGATION_OUTCOMES, isMeeting,
   AUTHOR_KINDS, REPAIR_CONDITIONS, REPAIR_POLICIES, REVIEW_ROUTES, STARTERS, STRATEGIES } from "./manifest.js";
+import { ARTIFACTS, DEVELOPMENT } from "./specification.js";
 
 const integer = (min, max, unit = "") => ({ min, max, unit });
 const priority = integer(-100, 100), minutes = integer(0, 10080, "min");
 const weighted = value => ({ value, choices: [2, 8], weight: integer(1, 100, "%"), total: 100 });
 const duration = min => weighted({ Hours: integer(min, 168, "h"), Minutes: integer(min, 10080, "min") });
-const entity = kind => kind === "pull" ? "PullRequest" : kind === "hall" ? "TownHall" : "Issue";
+const entity = kind => kind === "pull" ? "PullRequest" : kind === "hall" ? "TownHall" : kind === "work" ? "WorkItem" : "Issue";
 const tile = (id, label, icon, inputs, output, parameters, help) => ({ id, label, icon, inputs, output, parameters, help });
 const filter = (id, label, icon, parameters, help, type = "T") =>
   tile(id, label, icon, [`Query<${type}>`], `Filter<${type}>`, parameters, help);
@@ -79,6 +80,10 @@ export const TILES = freeze([
   }),
   tile("rule", "Rule", "book", ["Condition?", "Action<T>", "Priority", "Duration", "Model?"], "Rule", {}, "An independent offer, not an instruction."),
   tile("draft", "Draft PR", "git-pull-request-draft", [], "Draft", {}, "Publish a draft. A separate action must mark it ready for review."),
+  tile("development", "Development order", "workflow", [], "Development", { values: DEVELOPMENT },
+    "Code directly, wait for a specification, or require a relevant failing assertion before implementing."),
+  tile("artifact", "Repair artifact", "file-code", [], "Artifact", { values: ARTIFACTS },
+    "Repair observed implementation, specification or test findings. No hidden intent is available to the policy."),
   tile("score", "Priority", "star-fill", [], "Priority", priority, "Base score before personal overrides."),
   tile("cooldownMinutes", "Cooldown", "hourglass", [], "Duration", minutes, "Minimum wait in minutes."),
   ...STRATEGIES.map((id, i) => tile(id, ["Standard", "Rapid", "Refactor"][i], ["gear", "zap", "sync"][i], [], "Strategy",

@@ -2,7 +2,11 @@ import { ACTION_TARGETS, isMeeting } from "../../src/engine/playbooks/manifest.j
 import { HOUR } from "../../src/engine/playbooks/settings.js";
 
 const collections = { pull: "pulls", issue: "issues", hall: "windows" };
-export const collectionFor = action => collections[ACTION_TARGETS[action]];
+export const collectionFor = action => {
+  const collection = collections[ACTION_TARGETS[action]];
+  if (!collection) throw new Error(`${action} needs synthetic specification scenarios; GitHub history does not record this action`);
+  return collection;
+};
 const rates = (times, horizons) => horizons.map(h => times.filter(t => t < h).length / times.length);
 
 export function timestamp(value) {

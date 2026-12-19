@@ -8,6 +8,23 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Spec-driven development and Git publication.** Synthetic towns can opt
+into independently versioned specs, assertions and code with
+`game.simulation.specifications`. New playbook actions, development-order
+and repair-artifact controls, inspector evidence and `specifications`/`git`
+diagnostics support explicit clarification, exploration and artifact repair.
+Human/agent coding and repair now include one **Commit & push** phase;
+local artifact edits do not publish themselves. Branch `push`, PR
+`opened`/`synchronize`, draft `ready_for_review`, merge-group and post-merge
+test evidence keep their own run and head provenance.
+
+Unfiltered Actions `push`/`pull_request` triggers now match all branches.
+Use `workflow.branches` to retain a main-only subscription. Opening and
+readiness runs share capacity but run independently, including when a
+previous check failed; passing readiness does not erase that failure.
+Separate push and PR runs consume separate time. See
+[repository checks and spec-driven scenarios](skills/repotown/references/playbooks.md#repository-checks-and-merge-rules).
+
 ## v0.2.0
 
 **Simulating GitHub work.** Active playbook saves now use **version 7**.

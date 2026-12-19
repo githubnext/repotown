@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { OCTICONS } from "../src/engine/octicons.js";
 import { TILES } from "../src/engine/playbooks/language.js";
+import { STARTERS } from "../src/engine/playbooks/manifest.js";
+import { EXAMPLES } from "../src/engine/playbooks/examples.js";
+import { SPEC_ACTIONS } from "../src/engine/playbooks/specification.js";
 import creative from "../src/engine/ui/creative-dashboard.json" with { type: "json" };
 import { cityTest } from "./city-browser.mjs";
 import { deflateRawSync } from "node:zlib";
@@ -38,6 +41,94 @@ async function fixture({ navigate, evaluate }, data = rows, simulation = {}, the
     await window.paint();
   });
 }
+
+cityTest("development-order and repair-artifact controls persist without enabling a playbook", async browser => {
+  await fixture(browser);
+  const result = await browser.evaluate(({ v, board, find, act, input, bookNav }) => {
+    v.editPlaybooks();
+    find('[data-template="blank"]').click();
+    act("rules");
+    input(find('[aria-label="work development order"]'), "test-first");
+    act("save");
+    const id = board.entries().find(e => e.manifest.id === "my.playbook").manifest.id;
+    const development = board.entries().find(e => e.manifest.id === id).manifest.contributes.at(-1).rule.action.development;
+    v.editPlaybooks(bookNav().selected);
+    act("queries");
+    input(find('[aria-label="open source"]'), "pull");
+    act("rules");
+    input(find('[aria-label="work offer"]'), "repair");
+    input(find('[aria-label="work repair artifact"]'), "tests");
+    act("save");
+    const entry = board.entries().find(e => e.manifest.id === id);
+    v.inspect(bookNav().selected);
+    return { development, action: entry.manifest.contributes.at(-1).rule.action, enabled: entry.enabled,
+      details: v.el.querySelector("dialog[open]").innerText };
+  });
+  assert.equal(result.development, "test-first");
+  assert.equal(result.action.id, "repair");
+  assert.equal(result.action.artifact, "tests");
+  assert.equal(result.action.development, undefined);
+  assert.equal(result.enabled, false);
+  assert.match(result.details, /Repair artifact\s+tests/);
+  assert.doesNotMatch(result.details, /nullnull/);
+});
+
+for (const theme of ["night", "daylight"]) cityTest(`specification inspector distinguishes local edits and push/ready Actions evidence (${theme})`, async browser => {
+  const data = { ...rows, issues: [{ id: "feature", number: 12, title: "Handle a boundary" }],
+    pulls: [{ id: "p", number: 13, state: "draft", closes: "feature", checks: "success", branch: "work/boundary" }],
+    runs: [{ id: "ci", workflow: { on: ["push", "ready_for_review"], jobs: ["test"] } }] };
+  await fixture(browser, data, { setupMinutes: 0, manualMinutes: 0, flakePercent: 0,
+    specifications: [{ issue: "feature", behaviors: [{ id: "edge", title: "Boundary behavior",
+      expected: "private-study-intent", assumed: "inside", specified: "inside", implementation: "inside" }] }] }, theme);
+  const result = await browser.evaluate(async ({ v, board, RepoTown, paint }) => {
+    const fast = { version: 1, preferenceOffset: [[0, 99], [1, 1]], startDelayMinutes: [[0, 99], [1, 1]],
+      workMinutes: [[1, 99], [2, 1]] };
+    const run = (action, state) => {
+      board.enable({ version: 1, id: "test." + action, contributes: [
+        { id: "target", point: "simulation.queries", query: { kind: "pull", state } },
+        { id: "work", point: "simulation.rules", rule: { action: { id: action, targets: "target" },
+          priority: 99, cooldownMinutes: 0, model: fast } },
+      ] }, ["mona"]);
+    };
+    const until = predicate => {
+      for (let i = 0; i < 2000 && !predicate(); i++) v.world.step();
+      if (!predicate()) throw new Error("Specification browser scenario did not finish");
+      v.sync();
+    };
+    const details = () => {
+      v.inspect("p");
+      const dialog = v.el.querySelector(".ccity-details[open]");
+      const text = dialog.innerText;
+      dialog.close();
+      return text;
+    };
+    run("writeTests", "draft");
+    until(() => board.inspect("p").workingSpecification?.dirty);
+    const local = details(), remoteCount = board.inspect("p").specification.behaviors[0].tests.length;
+    const localQuery = RepoTown.query("town", { what: "specifications", ref: "p" });
+    const before = RepoTown.query("town", { what: "git" }).total;
+    run("commitPush", "draft");
+    until(() => board.inspect("p").specification.evidence.some(e => e.actions?.event === "push"));
+    const pushed = details();
+    run("ready", "draft");
+    until(() => board.inspect("p").specification.evidence.some(e => e.actions?.activity === "ready_for_review"));
+    v.inspect("p");
+    await paint();
+    const ready = v.el.querySelector(".ccity-details[open]").innerText;
+    const git = RepoTown.query("town", { what: "git", ref: "work/boundary" });
+    const observable = JSON.stringify([localQuery, git, board.inspect("p"), local, pushed, ready]);
+    return { local, remoteCount, localQuery, before, pushed, ready, git, leaked: observable.includes("private-study-intent") };
+  });
+  assert.match(result.local, /Local edits.*commit & push/);
+  assert.equal(result.remoteCount, 0);
+  assert.ok(result.localQuery.items[0].workingSpecification.dirty);
+  assert.equal(result.before, 0);
+  assert.match(result.pushed, /Actions test execution[\s\S]*push[\s\S]*ci\/test\/test/);
+  assert.match(result.ready, /pull_request \(ready_for_review\)/);
+  assert.equal(result.git.items[0].checks, "success");
+  assert.equal(result.git.items[0].dirty, false);
+  assert.equal(result.leaked, false);
+});
 
 cityTest("pull details show merge history at opening, not latent defects", async browser => {
   const data = { ...rows, pulls: ["a", "b"].map((id, i) => ({ id, number: i + 1, checks: "success", work: { regions: ["form"] } })) };
@@ -474,11 +565,11 @@ for (const theme of ["night", "day"]) cityTest(`developer tooltip and badge foll
       }
       return result;
     } finally { window.Path2D = Path; }
-  }, Object.fromEntries(["comment-discussion", "pencil", "tools", "check-circle", "search", "browser", "clock"].map(k => [OCTICONS[k][0], k])));
+  }, Object.fromEntries(["comment-discussion", "pencil", "tools", "check-circle", "search", "browser", "repo-push", "clock"].map(k => [OCTICONS[k][0], k])));
   const edit = ["edit", "Editing", "pencil"], build = ["build", "Building", "tools"], test = ["test", "Running automated tests", "check-circle"];
   const think = ["think", "Thinking", "comment-discussion"];
   assert.deepEqual(states, [think, edit, build, test, ["debug", "Debugging", "search"], think, edit, build, test,
-    ["use", "Testing manually", "browser"], [null, null, "clock"]]);
+    ["use", "Testing manually", "browser"], ["commitPush", "Commit & push", "repo-push"], [null, null, "clock"]]);
 });
 
 cityTest("simulated agent tooltips follow automated work without manual testing", async browser => {
@@ -490,16 +581,16 @@ cityTest("simulated agent tooltips follow automated work without manual testing"
     const canvas = v.el.querySelector(".ccity-gl"), rect = canvas.getBoundingClientRect(), p = v.locate("bot");
     canvas.dispatchEvent(new PointerEvent("pointermove", { clientX:rect.left + p.x, clientY:rect.top + p.y }));
     const tip = v.el.querySelector(".ccity-tip"), result = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) {
       const field = [...tip.querySelectorAll("dt")].find(dt => dt.textContent === "Developer state");
       const label = field?.nextElementSibling.textContent;
       if (label !== result.at(-1)) result.push(label);
-      if (result.length === 6) break;
+      if (result.length === 7) break;
       tick();
     }
     return result;
   });
-  assert.deepEqual(labels, ["Thinking", "Editing", "Writing tests", "Building", "Running automated tests", "Thinking"]);
+  assert.deepEqual(labels, ["Thinking", "Editing", "Writing tests", "Building", "Running automated tests", "Commit & push", "Thinking"]);
 });
 
 cityTest("the review badge stays on the side away from the PR as the camera turns", async browser => {
@@ -577,7 +668,7 @@ cityTest("typed slots preserve shared references and independent conditions thro
       strategy:!!window.field("rule strategy"), missingNames:[...window.pb.querySelectorAll(".ccity-program :is(input,select,button)")]
         .filter(e => !e.getAttribute("aria-label")).length };
   });
-  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", actions:["code", "delegate", "assign", "place", "closeEpic"],
+  assert.deepEqual(choices, { palette:true, hover:true, moved:"work", undone:"rule", actions:["code", "delegate", "assign", "place", "closeEpic", ...SPEC_ACTIONS],
     targets:["failures", "query2"], checks:false, sources:["pull"], denominator:["failures", "query2"],
     locked:true, strategy:false, missingNames:0 });
   for (const type of ["keyDown", "keyUp"])
@@ -671,7 +762,7 @@ cityTest("gallery covers every tile and template, fits mobile in both themes and
   });
   assert.ok(result.contrast >= 7, JSON.stringify(result));
   assert.ok(result.iconContrast >= 3, JSON.stringify(result));
-  assert.deepEqual(result, { count:37, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
+  assert.deepEqual(result, { count:STARTERS.length + EXAMPLES.length + 1, tiles:TILES.map(t => t.id), icons:true, described:true, compact:true, overflow:[],
     contrast:result.contrast, iconContrast:result.iconContrast, entries:[], active:null });
 });
 
@@ -760,7 +851,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   const { evaluate, send } = browser;
   await fixture(browser);
   const ids = await evaluate(({ tables }) => tables().map(t => t.id));
-  assert.equal(ids.length, 17);
+  assert.equal(ids.length, STARTERS.length + 1);
   assert.deepEqual(await evaluate(async ({ v, tables }) => {
     v.world.setPlanetarium({ id:"lesson", name:"Lesson", contributes:[
       { id:"books", point:"navigation.groups", view:{ kind:"playbook", row:"Rule: {itemLabel}" } }
@@ -799,7 +890,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
     ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.closeEpic", "town.meeting", "town.standup", "town.chat",
-      "town.ready", "town.codeDraft", "town.delegateDraft"]);
+      "town.ready", "town.specify", "town.clarify", "town.reviewSpec", "town.writeTests", "town.checkBehavior", "town.explore", "town.commitPush", "town.codeDraft", "town.delegateDraft"]);
 });
 
 cityTest("playbooks share the workflow craft table, and keyboard saves never assign work", async browser => {
@@ -1062,7 +1153,7 @@ cityTest("the empty table makes independent template copies and blank designs wi
   assert.deepEqual(result.changed, [{ kind: "issue", state: "open", domain: "ui" }, "delegate", "refactor", true, true]);
   assert.equal(result.active, null);
   assert.deepEqual(result.pins, [["my.triage", false, []], ["team.investigate", false, []]]);
-  assert.equal(result.count, 19);
+  assert.equal(result.count, STARTERS.length + 3);
 });
 
 cityTest("saving shared rules preserves existing resident assignments and personal priorities", async browser => {
@@ -1195,7 +1286,7 @@ cityTest("delayed checkout tiles join the open inventory by ID without enrolling
         source:book.innerText.includes("Checkout"), simulation:board.snapshot() };
     } finally { v.destroy(); box.remove(); }
   }, rows);
-  assert.deepEqual(result, { fits:true, added:true, count:19, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
+  assert.deepEqual(result, { fits:true, added:true,   count:STARTERS.length + 3, draft:"playbook:town.code", separate:true, robot:false, pinned:true,
     locked:[true, true, true], warning:true, assignmentHint:true, source:true, simulation:null });
 });
 

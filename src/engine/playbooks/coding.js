@@ -9,7 +9,7 @@ export const coding = action => action === "code" || action === "repair";
 export const copilotPullBody = copilotCoding.pullRequestBody;
 export const copilotReadyBody = issue => copilotCoding.readyBody.replace("{issue}", issue);
 const checks = ["build", "test", "use"];
-const events = { think: "plan", edit: "edit", writeTests: "write", debug: "retry" };
+const events = { think: "plan", edit: "edit", writeTests: "write", debug: "retry", commitPush: "push" };
 const success = phase => checks.includes(phase) ? "pass" : events[phase];
 const personal = machine(developerCoding), agent = machine(agentCoding);
 export const agentJob = job => job.action === "delegate" || job.assisted;
@@ -84,7 +84,8 @@ export function validateCoding(job, item) {
   if (phase === "debug" && files[fault.index][fault.check] ||
       fault && !loop.includes(fault.check) ||
       inCoding(job) && phase !== "debug" && index < 0 ||
-      index >= 0 && loop.slice(0, index).some(check => checks.includes(check) && files.some(file => !file[check])))
+      index >= 0 && !(phase === "commitPush" && retry) &&
+      loop.slice(0, index).some(check => checks.includes(check) && files.some(file => !file[check])))
     fail("Invalid saved coding phase");
 }
 
@@ -92,6 +93,10 @@ export const linesForRegions = count => count >= 4 ? 650 : count >= 2 ? 180 : 40
 
 function editFiles(job) {
   const count = job.files.length;
+  if (job.artifact && job.artifact !== "code") {
+    job.changedLines++;
+    return;
+  }
   job.changedLines += job.action === "repair" ? job.patchLines || count : linesForRegions(count);
   for (const file of job.files) {
     const roll = draw(20, ...job.key, "edit", file.path);
