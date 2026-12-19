@@ -130,7 +130,7 @@ test("campaign lessons seed the previous game and installed workflows without me
   for (const [index, level] of campaign.entries()) {
     const world = RepoTown.createWorld(level.config.data, level.config.game);
     assert.equal(world.model.name, campaign[0].config.data.name);
-    assert.ok(![...world.plan.lots.values()].some(lot => lot.kind === "meeting"));
+    assert.ok(!world.plan.lots.has(RepoTown.MEETING_ROOM));
     assert.deepEqual(world.game.simulation.meetings, []);
     if (!index) continue;
     const previous = campaign[index - 1];

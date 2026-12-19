@@ -1,5 +1,6 @@
 import { accept, accumulate, cognitive, focusDeadline, prepare, requestFor, sufficient, taskKey } from "./flow.js";
 import { failedStep } from "../actions.js";
+import { CAFETERIA } from "../catalog.js";
 import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
 import { quoteDebt } from "../debt.js";
 import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
@@ -13,6 +14,9 @@ import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 
 const TTL = 5 * 60;
+export const DINNER_WALK = 5 * 60;
+const DINNER = 18 * HOUR;
+export const morale = (ctx, id) => ctx.morale.get(id) ?? 50;
 const personal = machine(developerTask), session = machine(agentSession);
 const taskOf = job => agentJob(job) ? session : personal;
 export const onDuty = t => t % WEEK < 5 * DAY && t % DAY >= 9 * HOUR && t % DAY < 17 * HOUR;
@@ -31,6 +35,7 @@ export function scheduledMeetings(ctx, eligibleOnly = true) {
 export function calendarDeadline(ctx) {
   const midnight = ctx.now - ctx.now % DAY;
   let next = midnight + DAY;
+  if (!ctx.history && ctx.now < midnight + DINNER - DINNER_WALK) next = midnight + DINNER - DINNER_WALK;
   const { reviewStart, reviewMinutes } = ctx.config;
   for (const offset of [9 * HOUR, 17 * HOUR, reviewStart * 60, (reviewStart + reviewMinutes) * 60, ...scheduledMeetings(ctx).map(m => 60 * m.start)]) {
     if (midnight + offset > ctx.now) next = Math.min(next, midnight + offset);
@@ -45,6 +50,16 @@ function interrupt(ctx, id, source, activity, target, seconds = 0) {
   accept(ctx, job, requestFor(ctx, id, source, activity, target, "routine", seconds));
 }
 
+function share(ctx, reports) {
+  const { now, config } = ctx;
+  for (const report of reports) {
+    if (draw(100, ctx.seed, now, report.key, "share") >= (report.sharingPercent ?? config.sharingPercent)) continue;
+    for (const r of ctx.reports) if (r.key === report.key) r.to = r.to.filter(id => !report.to.includes(id));
+    ctx.reports = ctx.reports.filter(r => r.to.length);
+    ctx.reports.push({ ...report, expires: now + config.retentionHours * HOUR });
+  }
+}
+
 export function calendar(ctx) {
   const { now, config, payroll } = ctx;
   const period = Math.floor(now / WEEK);
@@ -56,17 +71,19 @@ export function calendar(ctx) {
     ctx.dirty = true;
   }
   if (ctx.meeting && ctx.meeting.end <= now) {
-    for (const report of ctx.meeting.reports) {
-      if (draw(100, ctx.seed, now, report.key, "share") >= (report.sharingPercent ?? config.sharingPercent)) continue;
-      for (const r of ctx.reports) if (r.key === report.key) r.to = r.to.filter(id => !report.to.includes(id));
-      ctx.reports = ctx.reports.filter(r => r.to.length);
-      ctx.reports.push({ ...report, expires: now + config.retentionHours * HOUR });
-    }
+    share(ctx, ctx.meeting.reports);
     ctx.meeting = null;
     ctx.dirty = true;
   }
   if (!onDuty(now)) {
     if (now % DAY === 17 * HOUR) for (const id of ctx.held) interrupt(ctx, id, "shift", "off duty", "shift");
+    if (!ctx.history && !ctx.meeting && now % DAY === DINNER - DINNER_WALK) {
+      const invited = ctx.roster();
+      const people = invited.filter(id => ctx.capacity(id) && (ctx.held.has(id) || ctx.ready(id)));
+      ctx.meeting = { id: "calendar:dinner", action: "dinner", mandatory: false, invited, people,
+        diners: people, reports: [], end: now + HOUR + 2 * DINNER_WALK };
+      ctx.dirty = true;
+    }
     return;
   }
   if (now % DAY === 9 * HOUR || now % DAY === config.reviewStart * 60 ||
@@ -79,19 +96,26 @@ export function calendar(ctx) {
   const people = roster.filter(id => attends(id) && ctx.capacity(id) &&
     (scheduled.mandatory !== false || !attention(ctx, id)));
   for (const id of people) interrupt(ctx, id, "meeting", scheduled.action, scheduled.id, scheduled.minutes * 60);
-  const reports = [];
-  for (const p of ctx.items.values()) {
-    if (p.kind !== "pull" || ((p.author || p.sponsor) && !people.includes(p.author || p.sponsor))) continue;
-    if (scheduled.action === "standup" && !p.author && !p.sponsor) continue;
-    const team = developer(config, p.author || p.sponsor || people[0]).team;
-    const teamSize = roster.filter(id => developer(config, id).team === team).length;
-    const sharingPercent = Math.floor((scheduled.sharingPercent ?? config.sharingPercent) /
-      (scheduled.action === "standup" ? Math.max(1, teamSize) : 1));
-    reports.push({ key: p.key, head: p.head, domain: p.domain, regions: p.regions, to: people, sharingPercent });
-  }
+  const reports = briefing(ctx, scheduled, people, roster);
   ctx.meeting = { id: scheduled.id, action: scheduled.action, mandatory: scheduled.mandatory !== false,
     people, reports, end: now - now % DAY + 60 * (scheduled.start + scheduled.minutes) };
   ctx.dirty = true;
+}
+
+function briefing(ctx, scheduled, people, roster) {
+  const { config } = ctx, reports = [];
+  for (const p of ctx.items.values()) {
+    if (p.kind !== "pull" || ((p.author || p.sponsor) && !people.includes(p.author || p.sponsor))) continue;
+    if (scheduled.action === "standup" && !p.author && !p.sponsor) continue;
+    let sharingPercent = scheduled.sharingPercent ?? config.sharingPercent;
+    if (scheduled.action === "standup") {
+      const team = developer(config, p.author || p.sponsor).team;
+      const teamSize = roster.filter(id => developer(config, id).team === team).length;
+      sharingPercent = Math.floor(sharingPercent / Math.max(1, teamSize));
+    }
+    reports.push({ key: p.key, head: p.head, domain: p.domain, regions: p.regions, to: people, sharingPercent });
+  }
+  return reports;
 }
 
 // Only reports available at planning time may influence a choice. Actual occupancy is used at merge.
@@ -369,7 +393,12 @@ export function interval(ctx, end, host) {
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
   accountDuty(ctx, dt);
-  if (ctx.meeting) ctx.stats.meetingSeconds += dt * ctx.meeting.people.length;
+  const m = ctx.meeting;
+  if (m?.action === "dinner") {
+    if (ctx.now >= m.room.leave - HOUR && ctx.now < m.room.leave) {
+      m.diners = m.diners.filter(id => ctx.held.has(id) && host.capacity(id) && host.arrived(id, CAFETERIA));
+    }
+  } else if (m) ctx.stats.meetingSeconds += dt * m.people.length;
   // Walks to and from the meeting room take place inside the meeting, so they never delay work.
   for (const [id, left] of Object.entries(walkers)) {
     if (ctx.held.has(id)) host.move(id, dt, left);
@@ -410,4 +439,14 @@ export function interval(ctx, end, host) {
     }
   }
   ctx.now += dt;
+  if (m?.action === "dinner" && ctx.now === m.room.leave) {
+    const together = m.diners.length >= 2;
+    const roster = ctx.roster();
+    for (const id of m.invited) if (roster.includes(id)) {
+      const change = together && m.diners.includes(id) ? 5 : -5;
+      ctx.morale.set(id, Math.max(0, Math.min(100, morale(ctx, id) + change)));
+    }
+    if (together) share(ctx, briefing(ctx, { action: "dinner", sharingPercent: 100 }, m.diners, roster));
+    ctx.dirty = true;
+  }
 }

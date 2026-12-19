@@ -1,4 +1,4 @@
-import { residentName as nameOf, PLAYBOOK_ICONS } from "../catalog.js";
+import { CAFETERIA, residentName as nameOf, PLAYBOOK_ICONS } from "../catalog.js";
 import { createEditor } from "../editor.js";
 import { stateBadge } from "../ui/dialog.js";
 import { createTimeline } from "../ui/timeline.js";
@@ -480,8 +480,15 @@ export function workDetails(world, item) {
   const board = world.playbooks;
   const task = job => `${job.action} ${ref(world, job.target)}`;
   if (item.kind === "meeting") {
-    const { meetings, session } = board.room(), at = m => `${String(Math.floor(m.start / 60)).padStart(2, "0")}:${String(m.start % 60).padStart(2, "0")}`;
+    const { meetings, session: current } = board.room(), at = m => `${String(Math.floor(m.start / 60)).padStart(2, "0")}:${String(m.start % 60).padStart(2, "0")}`;
     const people = ids => ids.map(id => world.model.byId.get(id)?.label || id).join(", ") || "Nobody";
+    const dinner = current?.action === "dinner";
+    if (item.id === CAFETERIA) return [
+      ["Dinner", "Daily 18:00–19:00"],
+      ["At the table", people(dinner ? current.present : [])],
+      ["Morale", "Share an hour of dinner and PR knowledge with another resident: +5. Miss dinner or eat alone: −5."],
+    ];
+    const session = dinner ? null : current;
     return [
       ["Schedule", meetings.map(m => `${m.action === "standup" ? "Standup: " : ""}Weekdays ${at(m)}, ${m.minutes} min, ` +
         `${m.mandatory !== false ? "mandatory" : "optional"}, knowledge ${m.sharingPercent ?? board.settings.sharingPercent}%` +
@@ -500,6 +507,7 @@ export function workDetails(world, item) {
     const { doing, paused, interrupted, awaitingCI, sessions, todo, reason, last, cognition: mind } = status;
     return [
       ["Doing", [paused, doing && `${task(doing)} (${phaseLabel(doing.phase)}${doing.flow ? ", in flow" : ""})`].filter(Boolean).join(" - ") || "Idle"],
+      ["Morale", `${status.morale}/100`],
       ...(mind ? [["Focus", `${phaseLabel(mind.cognitiveState)} · ${Math.floor(mind.flowLevel * 100)}%` +
         (mind.cognitiveTask ? ` on ${ref(world, mind.cognitiveTask)} · needs ${Math.round(mind.flowThreshold * 100)}%` : "")],
       ...(mind.cognitiveState === "recovering" ? [["Context recovery", `${Math.floor(mind.recoveryProgress * 100)}%`]] : []),

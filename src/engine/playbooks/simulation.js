@@ -4,7 +4,7 @@ import { pullStatus, updatePullStatus } from "../model.js";
 import { defineQuality } from "../quality.js";
 import { readQuote } from "../debt.js";
 import { DAY as GAME_DAY, VALUE } from "../economy.js";
-import { AVATARS, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
+import { AVATARS, CAFETERIA, HALL, MAX_ENTITIES, MAX_PEOPLE } from "../catalog.js";
 import { ACTIONS, bindings, CHAT_TEMPLATES, compare, definePlaybook, DOMAINS, draw, fields, materialize, MAX_BOOKS, PM_ACTIONS, validateChat, whole } from "./manifest.js";
 import { DAY, HOUR, WEEK, competency, developer, domainOf, headOf, localChecks, protectedPull, regionsOf, settings } from "./settings.js";
 import { assigned, attention, awaitingCI, chatRef, cooldownKey, decide, describe, eligible, needsRepair, overflow, pruneReceipts, recordVerdict, rememberedClaims, seat, sessions, threshold } from "./board.js";
@@ -12,7 +12,7 @@ import { byHead, enroll, goal, identity, overlap, validateRoute } from "./review
 import { cancelRun, grant, H, requestRun, runnerPool, runnerTotals, same, validatePool } from "./runners.js";
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
-import { assignment, buildBand, calendar, ciSeconds, finishAttempt, humanPhase, idle, interval, meeting, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
+import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
 import { changeHistory, defectLedger, findDefects, known, migrateDefects, produce, retire, revise, suites, validateDefects } from "./quality.js";
 import { agentJob, coding, copilotPullBody, fork, inCoding, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
 import { assignFindings, consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
@@ -77,7 +77,7 @@ function fresh(host, step) {
   const ctx = {
     model, config, ci: workflowCI(model, "pull_request"), mainCI: null, seed: game.seed ?? model.name, quality: game.quality, suites: suites(config),
     roster: host.roster, actor: host.actor, editing: host.editing, capacity: host.capacity, canSubmit: host.canSubmit, canPlan: host.canPlan, emit: host.emit,
-    minds: new Map(), waiting: new Set(),
+    minds: new Map(), waiting: new Set(), morale: new Map(), ready: host.ready,
     canDelegate: game.features.agents && game.features.sessions, canChat: game.features.clover, now, fraction: elapsed % SCALE,
     books: new Map(), items: new Map(), epochs: new Map(), jobs: new Map(), cooldowns: new Map(), last: new Map(), main: new Map(),
     linked: linked(model), held: new Set(), meeting: null, reports: [], trace: [], dirty: true, wake: Infinity, nextChoice: null, error: null,
@@ -428,6 +428,12 @@ function restore(host, step, input) {
     }
   }
   const people = new Set(host.roster()), busy = new Set(), actors = new Map(saved.actors);
+  for (const [id, value] of saved.morale ?? []) {
+    if (!people.has(id)) fail("Invalid saved dinner resident");
+    ctx.morale.set(id, whole(value, 0, 100, "saved morale"));
+  }
+  if (ctx.meeting?.action === "dinner" && (!Array.isArray(ctx.meeting.invited) || !Array.isArray(ctx.meeting.diners) ||
+      !ctx.meeting.diners.every(id => ctx.meeting.people.includes(id)))) fail("Invalid saved dinner");
   if (typeof saved.dirty !== "boolean" || !Array.isArray(saved.waiting) || new Set(saved.waiting).size !== saved.waiting.length ||
       saved.waiting.some(id => !people.has(id))) fail("Invalid saved decision state");
   ctx.waiting = new Set(saved.waiting);
@@ -680,6 +686,7 @@ export function createPlaybooks(host, saved) {
     ctx.ci = ci;
     const ids = new Set([...(landing ?? []), ...[...before.entities, ...model.entities].filter(e => isWork(e) || e.kind === "hall").map(e => e.id)]);
     const people = new Set(host.roster());
+    for (const id of ctx.morale.keys()) if (!people.has(id)) ctx.morale.delete(id);
     for (const id of ctx.minds.keys()) if (!people.has(id)) {
       ctx.minds.delete(id);
       ctx.waiting.delete(id);
@@ -986,11 +993,13 @@ export function createPlaybooks(host, saved) {
     if (!m) return;
     if (!m.room) {
       if (m.people.length && !m.id.startsWith("calendar:")) record("meeting", { rule: m.id, action: m.action });
-      const ids = m.people.filter(id => ctx.held.has(id)), walk = Math.floor((m.end - ctx.now) / 4);
+      const dinner = m.action === "dinner";
+      if (dinner) for (const id of m.people) ctx.held.add(id);
+      const ids = m.people.filter(id => ctx.held.has(id)), walk = dinner ? DINNER_WALK : Math.floor((m.end - ctx.now) / 4);
       m.room = { leave: m.end - walk, seats: {}, walkers: {} };
       if (walk) ids.forEach((id, i) => {
         const { lot, seated } = host.actor(id), job = onSite(ctx, id);
-        if (!host.meet(id, i, ids.length)) return;
+        if (!host.meet(id, i, ids.length, dinner ? CAFETERIA : undefined)) return;
         m.room.seats[id] = { lot, sit: !!lot && seated === lot, trip: travelLeft(job) > 0 };
         m.room.walkers[id] = walk;
       });
@@ -1195,6 +1204,7 @@ export function createPlaybooks(host, saved) {
       if (!host.capacity(id)) blocked.add(id);
       if (!ctx.held.has(id) && host.ready(id)) { ctx.held.add(id); ctx.dirty = true; }
       if (!ctx.held.has(id) || ctx.config.developers[id]?.role === "pm") continue;
+      if (ctx.meeting?.action === "dinner" && !staff.has(id) && !ctx.minds.has(id)) continue;
       const m = resident(ctx, id), incident = host.incident(id);
       if (incident && incident !== m.incident) {
         accept(ctx, assigned(ctx, id), requestFor(ctx, id, "incident", "respond", `incident:${incident}`, "emergency"));
@@ -1346,7 +1356,9 @@ export function createPlaybooks(host, saved) {
     return { action: job.action, target: job.target, cognitiveState: state,
       phase: !job.returning && state && state !== "inFlow" ? state : humanPhase(job) };
   };
-  const paused = id => !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" :
+  const paused = id => ctx.meeting?.action === "dinner" && ctx.meeting.diners.includes(id) ?
+    (host.arrived(id, CAFETERIA) && ctx.now < ctx.meeting.room.leave ? "Eating dinner" : "Walking to or from dinner") :
+    !onDuty(ctx.now) ? "Off shift" : !host.capacity(id) ? "On-call recovery" : meeting(ctx, id) ? "In a meeting" :
     ctx.minds.get(id)?.until > ctx.now ? "Handling an interruption" : null;
   // The map needs current work without ranking offers or copying the inspector history each frame.
   function currentWork(id) {
@@ -1357,7 +1369,7 @@ export function createPlaybooks(host, saved) {
   function status(id) {
     if (!ctx || !host.roster().includes(id)) return null;
     const claims = rememberedClaims(ctx, id);
-    if (!claims.length && !ctx.last.has(id) && !ctx.held.has(id) && !activeIds(ctx).includes(id)) return null;
+    if (!claims.length && !ctx.last.has(id) && !ctx.held.has(id) && !ctx.morale.has(id) && !activeIds(ctx).includes(id)) return null;
     const [result] = ctx.error ? [{ reason: ctx.error, todo: [], reasons: [] }] : decide(ctx, [id], d => unavailable(ctx, d, ready));
     const doing = attention(ctx, id), personal = assigned(ctx, id), preempted = onDuty(ctx.now) && !host.capacity(id);
     const details = job => ({ rule: job.rule, ...activity(job),
@@ -1366,7 +1378,7 @@ export function createPlaybooks(host, saved) {
       uninterruptedSeconds: job.task && ctx.minds.get(id)?.task === job.task ? ctx.minds.get(id).seconds : 0, pay: job.pay });
     const parked = [...ctx.jobs.values()].find(j => j.owner === id && j.parked);
     return structuredClone({
-      cognition: cognition(ctx, id),
+      cognition: cognition(ctx, id), morale: morale(ctx, id),
       doing: !preempted && doing ? details(doing) : null,
       interrupted: preempted && doing ? details(doing) : personal && personal !== doing ? details(personal) : parked ? details(parked) : null,
       awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(job => ({ ...details(job), phase: job.phase })),
@@ -1440,14 +1452,15 @@ export function createPlaybooks(host, saved) {
     return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration: ctx.integration,
       overlaps: ctx.overlaps, receipts: ctx.receipts, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
       delivery: delivery(), community: communitySummary(ctx), repairs: repairs(),
-      main: [...ctx.main.values()], meeting: briefing?.end ?? null, onDuty: onDuty(now),
+      main: [...ctx.main.values()], meeting: briefing?.action === "dinner" ? null : briefing?.end ?? null, onDuty: onDuty(now),
+      morale: Object.fromEntries(ctx.roster().map(id => [id, morale(ctx, id)])),
       error: ctx.error, ciSeconds: seconds, flakePercent: testFlakePercent(ctx), mainCI: ctx.mainCI, build: buildBand(seconds / 60) });
   }
   function save() {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: 7, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
-      pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
+      morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       observingSince: ctx.observingSince, merges: ctx.merges.filter(m => m.time >= now - WEEK),
       quality: ctx.quality, dirty: ctx.dirty || ctx.wake <= now, waiting: [...ctx.waiting], nextChoice: ctx.nextChoice, work: host.saveWork(),
@@ -1459,7 +1472,8 @@ export function createPlaybooks(host, saved) {
     return structuredClone({ meetings: ctx ? scheduledMeetings(ctx) : host.game.simulation.meetings, now: ctx?.now ?? null,
       session: m ? { id: m.id, action: m.action, mandatory: m.mandatory, end: m.end, people: m.people,
         knowledge: m.reports.map(r => ({ target: r.key, sharingPercent: r.sharingPercent ?? ctx.config.sharingPercent })),
-        present: Object.keys(m.room?.seats ?? {}) } : null });
+        present: m.action === "dinner" ? m.diners.filter(id => host.arrived(id, CAFETERIA) && ctx.now < m.room.leave) :
+          Object.keys(m.room?.seats ?? {}) } : null });
   }
   function request(id, input) {
     requireEditor();

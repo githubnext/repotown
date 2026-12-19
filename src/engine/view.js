@@ -1,7 +1,7 @@
 // The WebGL viewer: renders a world (see world.js) as an isometric city with a DOM HUD, keyboard-navigable building
 // list, tooltips and camera controls. Building meshes come from city.tiles; NPCs are drawn from the world.
 import { fail, clamp, hash } from "./util.js";
-import { ENGINE_NAMES, AVATARS, AVATAR_FILES, AVATAR_NAMES, HALL, MEETING_ROOM, KINDS, KIND_NAMES, BUILDINGS, SIGNS, PLAYBOOK_ICONS } from "./catalog.js";
+import { ENGINE_NAMES, AVATARS, AVATAR_FILES, AVATAR_NAMES, HALL, MEETING_ROOM, CAFETERIA, KINDS, KIND_NAMES, BUILDINGS, SIGNS, PLAYBOOK_ICONS } from "./catalog.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
@@ -289,7 +289,10 @@ function view(container, input, options = {}, surface = {}) {
   const catalog = board && npcEditor ? createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
   if (catalog) ({ model, plan } = catalog.project(null));
   // The board's meeting room is a local lot like the playbook tables; its state follows the current briefing.
-  const meetingState = () => board?.room().session ? "active" : "idle";
+  const meetingState = () => {
+    const session = board?.room().session;
+    return session?.action === "dinner" ? (session.present.length ? CAFETERIA : "idle") : session ? MEETING_ROOM : "idle";
+  };
   let meetingNow = null;
   function furnish() {
     const portal = world.portal;
@@ -298,10 +301,13 @@ function view(container, input, options = {}, surface = {}) {
       for (const p of model.people) if (world.isAway(p.id)) byId.delete(p.id);
       model = { ...model, byId, people: model.people.filter(p => byId.has(p.id)), entities: model.entities.concat(portal) };
     }
-    if (!plan.lots.has(MEETING_ROOM) || model.byId.has(MEETING_ROOM)) return;
+    if (!plan.lots.has(MEETING_ROOM) && !plan.lots.has(CAFETERIA)) return;
     meetingNow = meetingState();
-    const room = { id: MEETING_ROOM, kind: "meeting", label: "Meeting room", state: meetingNow };
-    model = { ...model, byId: new Map(model.byId).set(MEETING_ROOM, room), entities: model.entities.concat(room) };
+    for (const [id, label] of [[MEETING_ROOM, "Meeting room"], [CAFETERIA, "Cafeteria"]]) {
+      if (!plan.lots.has(id) || model.byId.has(id)) continue;
+      const room = { id, kind: "meeting", label, state: meetingNow === id ? "active" : "idle" };
+      model = { ...model, byId: new Map(model.byId).set(id, room), entities: model.entities.concat(room) };
+    }
   }
   furnish();
   const bookEnv = { ...tableEnv, catalog, face: avatar => face(avatar), entity: id => model.byId.get(id),
@@ -1470,7 +1476,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   const mapSpeakers = [];
   function walkerPosition(n, t) {
-    const side = n.seated || n.lot === MEETING_ROOM ? 0 : 0.18;
+    const side = n.seated || n.lot === MEETING_ROOM || n.lot === CAFETERIA ? 0 : 0.18;
     return { x: n.px + (n.x - n.px) * t + (n.dz ? side : 0), z: n.pz + (n.z - n.pz) * t + (n.dx ? side : 0) };
   }
   function drawResidents(fx, world, model, local) {
@@ -1481,7 +1487,7 @@ function view(container, input, options = {}, surface = {}) {
     const radius = islands?.overview ? Math.min(7, camera.k * 0.52) : 11;
     // Residents can wait at the same door. Spread their sprites, never their simulated positions.
     const doors = new Map();
-    if (world.playbooks) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && !n.seated && model.byId.has(n.id)) {
+    if (world.playbooks) for (const n of walkers) if (n.lot && n.lot !== MEETING_ROOM && n.lot !== CAFETERIA && !n.seated && model.byId.has(n.id)) {
       if (!doors.has(n.lot)) doors.set(n.lot, []);
       doors.get(n.lot).push(n);
     }
@@ -2215,6 +2221,7 @@ function view(container, input, options = {}, surface = {}) {
     const ref = e.ref && e.ref !== e.label ? ` ${e.ref}` : "";
     if (e.kind === "person") return `${who(e.avatar)} (${e.label})${e.visits.length ? `, working on ${e.visits.length} lot${e.visits.length === 1 ? "" : "s"}` : ""}`;
     if (e.kind === "hall") return `${model.name}: CI ${stateText(e)} on ${e.label}`;
+    if (e.id === CAFETERIA) return `Cafeteria: ${e.state === "active" ? "dinner in progress" : "dinner daily at 18:00"}`;
     if (e.kind === "meeting") return `Meeting room: ${e.state === "active" ? "briefing in session" : "free"}`;
     if (e.kind === "portal") return "Repository portal: teleport a developer between simulated towns";
     if (e.sessionPrompt) return `Simulated Copilot session: ${e.label}, ${sessionStatus(e)}`;

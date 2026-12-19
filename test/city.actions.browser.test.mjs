@@ -462,6 +462,30 @@ cityTest("engine and model blocks show their marks without offering the auto ali
   });
 });
 
+cityTest("Actions inventories fit beside wide grids and stack below narrow grids", async ({ evaluate, send }) => {
+  await evaluate(({ town }) => {
+    const v = town.viewer;
+    v.editActions(v.model.entities.find(e => e.kind === "run").id);
+  });
+  for (const width of [1200, 390]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await evaluate(({ town }, wide) => {
+      const dialog = town.viewer.el.querySelector('[data-table="run"]');
+      for (const tab of ["jobs", "steps", "needs", "triggers", "runner", "permissions"]) {
+        dialog.querySelector(`[data-tab="${tab}"]`).click();
+        const panel = dialog.querySelector('[role="tabpanel"]:not([hidden])');
+        const grid = panel.querySelector(".ccity-wf-grid").getBoundingClientRect();
+        const inv = panel.querySelector(".ccity-wf-inv").getBoundingClientRect();
+        const picker = panel.querySelector(".ccity-wf-jobs");
+        if (picker && picker.getBoundingClientRect().bottom > grid.top) throw Error(`${tab}: misplaced job picker`);
+        if (wide ? inv.left < grid.right : inv.top < grid.bottom) throw Error(`${tab}: misplaced inventory`);
+        if (dialog.scrollWidth > dialog.clientWidth || (wide && dialog.scrollHeight > dialog.clientHeight))
+          throw Error(`${tab}: dialog overflow`);
+      }
+    }, width === 1200);
+  }
+});
+
 cityTest("crafting tables and the issue permit are flat and themed in a narrow embed", async ({ evaluate }) => {
   const styles = await evaluate(async ({ document, RepoTown, citySim, frames2 }) => {
     const box = document.createElement("div");

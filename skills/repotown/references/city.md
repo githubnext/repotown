@@ -2579,7 +2579,9 @@ Choose a card to review it, then **Apply recipe** to fill the table without runn
 
 Clicking a centred Actions run (or pressing `Enter` on it in the building list) opens
 the same crafting table for its GitHub Actions workflow. It has the same
-interactions, and its result slot dispatches the run.
+interactions, and its result slot dispatches the run. On wide screens, editable
+grids show the inventory on the right. In narrower towns it stacks below the
+grid. The job picker stays above the Steps and Needs grids in both layouts.
 
 | Tab | Grid | GitHub Actions |
 | --- | --- | --- |
