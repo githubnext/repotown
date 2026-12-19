@@ -98,7 +98,12 @@ test("diagnose session replays player input and time on the same loopback tab", 
   const initial = await call("nav", { url: "?config=%7B%7D&cityTime" });
   assert.partialDeepStrictEqual(initial.cities[0], { id: "town", live: false, frame: 0 });
 
-  assert.ok((await call("controls")).some(control => control.name === "1 OPEN ISSUES" && !control.disabled));
+  // Clover loads asynchronously; include it before taking the first diff baseline.
+  await t.waitFor(async () => {
+    const controls = await call("controls");
+    assert.ok(controls.some(control => control.name === "Chat with Clover"), "Clover did not finish loading");
+    assert.ok(controls.some(control => control.name === "1 OPEN ISSUES" && !control.disabled));
+  }, { timeout: 15000 });
   const snapshot = await call("controls", { mode: "changes" });
   assert.ok(snapshot.rows.some(row => row.name === "1 OPEN ISSUES"));
   assert.deepEqual(await call("controls", { mode: "changes" }), { added: [], removed: [] });
@@ -169,25 +174,23 @@ test("diagnose session replays player input and time on the same loopback tab", 
     }
     assert.fail(`Missing control: ${name}`);
   };
-  await waitForControl("Paddle example");
-  await enter("Paddle example");
-  const paddle = await waitForControl("When y >= 120: Set y, 0");
-  assert.ok(paddle.some(row => row.groups?.includes("D-pad")));
-  await enter("When y >= 120: Set y, 0");
+  const blank = await waitForControl("Clear 15");
+  assert.ok(blank.some(row => row.groups?.includes("D-pad")));
+  await enter("Clear 15");
   const held = await enter("When · Hold A");
   assert.ok(held.added.some(row => row.role === "status" && row.name.includes("Place the block")));
   const placed = await enter("Empty rule slot 5: place When · Hold A");
   assert.ok(placed.added.some(row => row.name.includes("Hold A, slot 5")));
   assert.ok(placed.added.some(row => row.name === "Empty rule slot 1"));
   assert.ok(placed.added.some(row => row.name === "When · Hold A" && row.pressed));
-  const restored = await enter("When y >= 120: Set y, 0");
+  const restored = await enter("Clear 15");
   assert.ok(restored.removed.some(row => row.name.includes("Hold A, slot 5")));
   assert.ok(restored.added.some(row => row.name === "Empty rule slot 5"));
   await call("trace-start");
-  await enter("Value: 0 · Value, slot 4: pick up");
+  await enter("Color: 15 · Value, slot 3: pick up");
   const expression = "probe_1 + (2.5*3/4%2)";
   const typedKeys = await call("type", { mode: "keys", text: expression, controls: "snapshot" });
-  const heldValue = typedKeys.controls.rows.find(row => row.name.includes(`${expression} · Value, slot 4`));
+  const heldValue = typedKeys.controls.rows.find(row => row.name.includes(`${expression} · Value, slot 3`));
   assert.ok(heldValue);
   await call("focus", { name: heldValue.name });
   for (const key of ["+", "<", ">", "!", "="]) await call("press", { key });
@@ -195,7 +198,7 @@ test("diagnose session replays player input and time on the same loopback tab", 
   assert.equal((await request("press", { key: "private-modifier+a" })).status, 400);
   assert.equal((await request("type", { mode: "keys", text: "private#input" })).status, 400);
   const editTrace = await call("trace-stop");
-  assert.equal(editTrace.inputs[4].before.focus.name, "Slot 4");
+  assert.equal(editTrace.inputs[4].before.focus.name, "Slot 3");
   assert.equal(editTrace.inputs[5].before.focus.name, "Done");
   assert.deepEqual(editTrace.rejected.map(item => item.reason), ["Unknown key", "Unknown modifier", "Expected 1-256 expression characters"]);
   assert.doesNotMatch(JSON.stringify(editTrace), /probe_1|private[-#]/);
@@ -480,9 +483,12 @@ test("tile diagnostics preview drafts without installation and follow scoped ove
     return [draft.ref === pull.id, draft.state, draft.dimensions.height === target.dimensions.height, draft.dataUrl === target.dataUrl];
   });
   assert.deepEqual(scoped, [true, "merged", true, true]);
-  const result = await js(async ({ webMcpTools, town, RepoTown }) => {
+  const result = await js(async ({ webMcpTools, town, RepoTown, document }) => {
     const v = town.viewer;
     await v.ui.ready;
+    await document.fonts.ready;
+    // Let the initial resize settle before framing the lot for pixel comparisons.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const item = v.model.entities.find(e => e.kind === "issue" && e.state === "open");
     v.fitEntities([item.id]);
     const render = args => webMcpTools.get("repotown_city_query").execute({ what: "tile", ...args });
