@@ -316,7 +316,8 @@ payload. Combine entries only when the player needs both behaviors.
 
 ### Turn-based card games
 
-Open `/?demo&cardGames` on the local preview and select **Play Resource
+Choose **Card games** on the local preview's title screen (or open
+`/?demo&cardGames`) and select **Play Resource
 duel**, **Play Card combinations** or **Play Town intervention**. Select
 a card and then an action (including the second card for a pair). The
 town keeps running. **Leave game** closes the match. This is separate

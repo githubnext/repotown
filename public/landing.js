@@ -224,15 +224,17 @@ if (preview.room) await import("./engine/room.js");
     status.textContent = "RepoTown couldn't load. Reload the page to try again.";
   }, true);
 
+  if (preview.meta["repotown-hosted"]) root.querySelector('[data-choice="cardGames"]').remove();
   const buttons = /** @type {HTMLButtonElement[]} */ ([...root.querySelectorAll("button[data-choice]")]);
   let info = null, pending = null, stopTour = null;
   function choose(choice, button) {
     if (done) return;
-    if (choice === "creative") {
+    if (choice === "creative" || choice === "cardGames") {
       const query = new URLSearchParams();
       for (const key of display) if (params.has(key)) query.set(key, params.get(key));
       if (theme && !params.has("theme")) query.set("theme", theme);
-      location.assign(info?.creative ?? `?creative${query.size ? `&${query}` : ""}`);
+      const suffix = query.size ? `&${query}` : "";
+      location.assign(choice === "cardGames" ? `?demo&cardGames${suffix}` : info?.creative ?? `?creative${suffix}`);
       return;
     }
     if (!info) {

@@ -4,6 +4,31 @@ import { gameCatalog } from "../src/engine/cards/service.js";
 import { study } from "../src/engine/cards/study.js";
 import pack from "../src/engine/cards/games.json" with { type: "json" };
 
+cityTest("Card games on the title screen opens the Workshop and starts a playable match", async ({ navigate, evaluate, waitForNavigation }) => {
+  await navigate("?theme=daylight&counters=issues&navigationButtons=0");
+  const loaded = waitForNavigation();
+  await evaluate(({ document }) => {
+    const button = document.querySelector('#landing [data-choice="cardGames"]');
+    if (!button?.checkVisibility()) throw new Error("Missing Card games choice");
+    button.click();
+  });
+  await loaded;
+  const result = await evaluate(async window => {
+    const { document, location } = window;
+    for (let i = 0; i < 250 && !document.querySelector('[data-game="workshop:duel"]'); i++) await new Promise(r => setTimeout(r, 20));
+    const games = [...document.querySelectorAll("[data-game]")].map(button => button.dataset.game);
+    document.querySelector('[data-game="workshop:duel"]').click();
+    const board = window.town.viewer.cardGames;
+    for (let i = 0; i < 250 && !board.inspect().match?.legal.some(move => !move.auto); i++) await new Promise(r => setTimeout(r, 20));
+    const { game, legal, seat, active } = board.inspect().match;
+    return { games, game, playable: seat === active && legal.some(move => !move.auto), params: Object.fromEntries(new URLSearchParams(location.search)) };
+  });
+  assert.deepEqual(result.games, ["workshop:duel", "workshop:pairs", "workshop:intervention"]);
+  assert.equal(result.game, "workshop:duel");
+  assert.ok(result.playable);
+  assert.deepEqual(result.params, { demo: "", cardGames: "", theme: "daylight", counters: "issues", navigationButtons: "0" });
+});
+
 cityTest("connected tables reattach to the existing City authority rather than starting a local game", async ({ evaluate }) => {
   const result = await evaluate(async ({ RepoTown, document }) => {
     const server = RepoTown.spawn({ data: { name: "local/workshop", host: false } });

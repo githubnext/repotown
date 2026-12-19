@@ -109,7 +109,8 @@ in Solar cycles.
 The browser remembers your choice. Lighting changes neither the interface
 theme nor the simulation clock. Embeds can call `viewer.setLighting("day")`,
 `viewer.setLighting("night")` or `viewer.setLighting("solar")`.
-The landing page offers predefined levels, **Random town**, or **Creative**, which starts with
+The landing page offers predefined levels, **Random town**, [**Card games**](contributes.md#turn-based-card-games)
+in standalone play, or **Creative**, which starts with
 every feature enabled. Creative adds four Settings tabs: **Town** for town hall
 size, maps, animation and sound; **Work** for issues, pull requests, people
 and [NPC behavior editing](playbooks.md#lock-npc-behavior);
@@ -1101,7 +1102,8 @@ A bare load opens the title screen (`public/landing.js`). It loads
 and any sign-out form with DOM operations, and starts the room presenter
 only when configured. Static sites ship empty preview settings. The title
 screen shows the engine's loading progress. **Tutorial** resumes at the
-first unfinished unlocked level. **Creative** opens Creative mode, **All levels** opens the in-game
+first unfinished unlocked level. **Card games** opens the Workshop Planetarium
+in a simulated town (`?demo&cardGames`). **Creative** opens Creative mode, **All levels** opens the in-game
 menu and **Random town** generates a new town. The speaker button turns sound on or off
 and shares the in-game **M** preference. Deep links, embeds and live rooms
 show only the loading bar, which closes once the town is ready. The Copilot
