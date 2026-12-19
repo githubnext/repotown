@@ -57,6 +57,7 @@ const HALL = "branch";
 const BANK = "actions:secrets", MAX_SECRETS = 100, MAX_VARIABLES = 500, MAX_VARIABLE_VALUE = 4000;
 // The local lot residents walk to for a playbook briefing. Repository ids never use the reserved prefix.
 const MEETING_ROOM = "meeting:room";
+const CAFETERIA = "meeting:cafeteria";
 // Keep the dependency district for existing maps; boats and release docks ignore land zoning.
 const KINDS = ["issue", "pull", "run", "agent", "dependency", "queue", "deployment"];
 // Building kinds that take a lot in another kind's district: a feature building stands with the pull requests.
@@ -150,7 +151,7 @@ const MEMORY_TOOLS = ["cache-memory", "repo-memory", "comment-memory"], MAX_MEMO
 const MEMORY_BRANCH = "memory/default", MAX_MEMORY_FILES = 16, MAX_MEMORY_FILE = 4000;
 
 export {
-  STATES, SEVERITIES, SCAN_SEVERITIES, CVE_STATES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, BANK, MAX_SECRETS, MAX_VARIABLES, MAX_VARIABLE_VALUE, MEETING_ROOM, KINDS, ZONE_OF, zoneOf, ZONES,
+  STATES, SEVERITIES, SCAN_SEVERITIES, CVE_STATES, CHECKS, REVIEWS, BRANCH_STATES, ENGINES, ENGINE_NAMES, DECLARATIVE_ENGINES, MODEL_ROUTERS, AVATARS, AVATAR_FILES, HALL, BANK, MAX_SECRETS, MAX_VARIABLES, MAX_VARIABLE_VALUE, MEETING_ROOM, CAFETERIA, KINDS, ZONE_OF, zoneOf, ZONES,
   KIND_NAMES, BUILDINGS, DISTRICTS, SIGNS, TRIGGERS, TOOLS, OUTPUTS, AW_OUTPUTS, NETWORK, PERMISSIONS, REACTIONS, MAX_ENTITIES, MAX_PEOPLE, MAX_FLOWS, MAX_EVENTS,
   MEMORY_TOOLS, MAX_MEMORY, MEMORY_BRANCH, MAX_MEMORY_FILES, MAX_MEMORY_FILE,
 };

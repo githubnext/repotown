@@ -1498,7 +1498,8 @@ test("playbook lots respect terrain, zoning, pins and repository lots without oc
   assert.ok(lots.every(lot => lot.bz > 1));
   assert.deepEqual(C.lotsOf(first.plan), C.lotsOf(w.plan));
   assert.deepEqual(C.toState(first.model), C.toState(w.model));
-  assert.deepEqual(C.layout(first.model, first.plan).lots, first.plan.lots);
+  const furnished = { ...first.model, entities: first.model.entities.concat({ id: C.CAFETERIA, kind: "meeting" }) };
+  assert.deepEqual(C.layout(furnished, first.plan).lots, first.plan.lots);
   const target = w.fileIssue({ title: "New lot" }, "You", { lot: lots[0] });
   const next = catalog.project(first.plan);
   assert.equal(next.plan.lots.get(target).x, lots[0].x);
@@ -2933,6 +2934,48 @@ test("frame size and a reload after incremental reordering do not change the dec
   const normal = run(1 / 60, false);
   assert.ok(normal.stats.calls && normal.stats.reviews);
   assert.deepEqual(run(0.25, true), normal);
+});
+
+test("dinner takes a full hour at the cafeteria, shares reports and survives a mid-meal save", () => {
+  const options = game(), w = C.createWorld(data({ pulls: [green("p")] }), options);
+  w.playbooks.enable(triage, both);
+  ticks(w, 540);
+  assert.ok(both.every(id => w.npc(id).lot === C.CAFETERIA));
+  assert.equal(w.playbooks.status("ducky").paused, "Eating dinner");
+  ticks(w, 30);
+  const copy = restore(json(saveOf(w)), options);
+  for (const town of [w, copy]) {
+    ticks(town, 29);
+    const board = town.playbooks;
+    assert.equal(board.status("mona").morale, 50);
+    assert.deepEqual(board.save().reports, []);
+    town.step();
+    assert.deepEqual(board.snapshot().morale, { ducky: 55, mona: 55 });
+    assert.deepEqual(board.save().reports.map(r => r.to), [["ducky", "mona"]]);
+    assert.equal(board.snapshot().stats.meetingSeconds, 0);
+    ticks(town, 6);
+    assert.ok(both.every(id => town.npc(id).lot === C.HALL));
+  }
+  assert.deepEqual(copy.playbooks.save(), w.playbooks.save());
+});
+
+test("losing a dinner companion halfway through the hour prevents a shared meal", () => {
+  const w = C.createWorld(data({ pulls: [green("p")] }), game());
+  w.playbooks.enable(triage, ["mona"]);
+  ticks(w, 570);
+  assert.deepEqual(w.playbooks.room().session.present, ["ducky", "mona"]);
+  w.update(data({ people: [{ id: "mona", avatar: "mona" }], pulls: [green("p")] }));
+  ticks(w, 30);
+  assert.equal(w.playbooks.status("mona").morale, 45);
+  assert.deepEqual(w.playbooks.save().reports, []);
+});
+
+test("eating alone costs morale every day including weekends and creates no knowledge", () => {
+  const w = C.createWorld(data({ people: [{ id: "mona", avatar: "mona" }], pulls: [green("p")] }), game());
+  w.playbooks.enable(triage, ["mona"]);
+  ticks(w, 600 + 6 * 1440);
+  assert.equal(w.playbooks.status("mona").morale, 15);
+  assert.deepEqual(w.playbooks.save().reports, []);
 });
 
 test("briefed residents walk to the meeting room and back within the meeting, resuming interrupted trips", () => {

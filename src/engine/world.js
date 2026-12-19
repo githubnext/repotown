@@ -2,7 +2,7 @@
 // and a deterministic event queue. It is the proven sim-game shape (accumulator loop with interpolation, a seeded
 // RNG, systems run in a fixed order, entity scripts as coroutines) and runs headless in Node for tests.
 import { fail, text, isObject, oneOf, random } from "./util.js";
-import { HALL, MEETING_ROOM, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
+import { HALL, MEETING_ROOM, CAFETERIA, AVATARS, MAX_ENTITIES, MAX_PEOPLE, MEMORY_TOOLS } from "./catalog.js";
 import { filterModel, normalize, planetariumOf, withFeatures, withPlanetariums, withPullCI } from "./model.js";
 import { defineFeatures } from "./features.js";
 import { defineMap } from "./map.js";
@@ -133,6 +133,7 @@ function createWorld(state, gameInput, options = {}) {
   const away = new Set();
   function furnish(next, entities, previous) {
     const tiles = [];
+    if (simulated && !options.history && !entities.byId.has(CAFETERIA)) tiles.push({ id: CAFETERIA, kind: "meeting" });
     if (meets && !entities.byId.has(MEETING_ROOM)) tiles.push({ id: MEETING_ROOM, kind: "meeting" });
     if (portal) {
       while (entities.byId.has(portal.id) || next.lots.has(portal.id)) portal = { ...portal, id: portal.id + ":" };
@@ -886,9 +887,10 @@ function createWorld(state, gameInput, options = {}) {
         const r = runtime.get(id);
         if (r.walk && left > 0) move(npcs.get(id), r, seconds, (r.walk.length - r.walk.d) / left);
       },
-      meet(id, index, count) {
+      meet(id, index, count, room = MEETING_ROOM) {
+        if (plan.lots.get(room)?.kind !== "meeting") return false;
         const a = -Math.PI / 4 + 2 * Math.PI * index / count;
-        const signal = go(npcs.get(id), runtime.get(id), MEETING_ROOM, false, { x: 0.3 * Math.cos(a), z: 0.26 * Math.sin(a) });
+        const signal = go(npcs.get(id), runtime.get(id), room, false, { x: 0.3 * Math.cos(a), z: 0.26 * Math.sin(a) });
         return !signal.done() || signal.value();
       },
       walk(id, lot, sit) {
