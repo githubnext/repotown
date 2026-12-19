@@ -21,12 +21,9 @@ export function drawSide({ ctx, bounds, project, theme }, side, zones) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const paper = hex(mix(theme.bg, theme.fg, paperTint / 100)), ink = hex(theme.fg), edge = hex(theme.ok);
-  for (const [i, { label, cards }] of zones.entries()) {
+  for (const [i, cards] of zones.entries()) {
     if (!cards.length) continue;
     const center = span * (i + 0.5);
-    ctx.fillStyle = ink;
-    ctx.font = `700 42px ${theme.mono}`;
-    ctx.fillText(label, center, top / 2, span - gap);
     const step = Math.min(width + gap, Math.max(0, span - gap - width) / Math.max(1, cards.length - 1));
     for (const [j, { card, button }] of cards.entries()) {
       const left = center + (j - (cards.length - 1) / 2) * step - width / 2;

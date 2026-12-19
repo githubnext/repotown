@@ -206,7 +206,7 @@ export function createCardTable(map, onIntent) {
       row.inert = row.hidden;
       label.setAttribute("aria-expanded", String(!row.hidden));
       label.focus({ preventScroll: true });
-    }) : h("strong", { class: "card-label" });
+    }) : null;
     if (hand) {
       label.setAttribute("aria-expanded", "false");
       label.append(icon("stack"), h("span", { class: "card-show" }, "Show "), h("span", { class: "card-hide" }, "Hide "),
@@ -229,10 +229,9 @@ export function createCardTable(map, onIntent) {
     count.animate([{ scale: 1 }, { scale: 1.18, offset: 0.4 }, { scale: 1 }], { duration: 300, easing: "ease-out" });
   }
   function updateZone(node, zone) {
-    const [label, row] = node.children;
+    const row = node.lastElementChild;
     node.setAttribute("aria-label", zone.label);
-    if (zone.placement === "bottom") updateHand(label, zone);
-    else label.textContent = `${zone.label} · ${zone.cards.length}`;
+    if (zone.placement === "bottom") updateHand(node.firstElementChild, zone);
     const cards = [];
     reconcile(row, zone.cards, () => h("div", { class: "card-slot" }, button("card-face", null)), (slot, card) => {
       const control = slot.firstElementChild;
@@ -252,7 +251,7 @@ export function createCardTable(map, onIntent) {
       control.onclick = () => select(control, card);
       if (control === selected) showActions(card);
     });
-    if (zone.placement !== "bottom") ground[zone.placement].push({ label: label.textContent, cards });
+    if (zone.placement !== "bottom") ground[zone.placement].push(cards);
   }
   root.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;

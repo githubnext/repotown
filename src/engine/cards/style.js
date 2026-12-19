@@ -10,7 +10,6 @@ export const CSS = `
 .ccity-cards [hidden],.card-handle[aria-expanded=false] .card-hide,.card-handle[aria-expanded=true] .card-show {display:none}
 .ccity-cards button {background:var(--paper);border-color:var(--edge);pointer-events:auto;min-height:44px;font-size:14px}
 .ccity-cards button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:var(--_cc-accent)}
-.card-label {display:none}
 .card-bottom .card-slot,.card-exit .card-slot,.card-slot.card-selected {
   display:flex;flex-direction:column;position:relative;flex:none;overflow:clip;
   width:var(--card-width);height:var(--card-height);background:var(--paper);
