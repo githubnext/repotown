@@ -115,20 +115,8 @@ function fly(previous, next) {
   if (previous.frame.length !== next.frame.length && (previous.frame.length === 1 || next.frame.length === 1)) {
     const opening = previous.frame.length === 1;
     const shared = opening ? previous.frame : next.frame, panes = opening ? next.frame : previous.frame;
-    const seam = panes[0].split;
-    // Use the same path in reverse when joining. Don't reapply the automatic
-    // distance threshold mid-flight: it would compress the opening to a few frames.
-    if (seam) {
-      const moves = panes.map(p => move(shared[0], p));
-      return t => {
-        const progress = opening ? t : 1 - t;
-        return splitViews(moves.map(sample => sample(progress)), seam.angle, progress * seam.amount);
-      };
-    }
-    return (t, aspect) => {
-      const progress = opening ? t : 1 - t;
-      return panes.map(p => ({ ...move(crop(shared[0].camera, p.rect, aspect), p)(progress), gutterScale: progress }));
-    };
+    const sample = unfoldMosaic(shared[0].camera, panes);
+    return opening ? sample : (t, aspect) => sample(1 - t, aspect);
   }
   if (previous.frame.length === 1 && next.frame.length === 1 && (start !== undefined || split !== undefined)) {
     const shared = move(previous.frame[0], next.frame[0]);
@@ -140,6 +128,23 @@ function fly(previous, next) {
     if (split === undefined) return panes;
     return splitViews(panes, start === "auto" ? start : start + turn(start, split) * t);
   };
+}
+
+// Use the same path in reverse when joining. The live viewer can resample both
+// endpoints as subjects move or the player centers a new town view.
+export function unfoldMosaic(camera, panes) {
+  const shared = { camera, rect: [0, 0, 1, 1] };
+  if (panes.length === 1) {
+    const sample = move(shared, panes[0]);
+    return t => [sample(t)];
+  }
+  const seam = panes[0].split;
+  if (seam) {
+    // Reapplying the distance threshold mid-flight compresses the split to a few frames.
+    const moves = panes.map(p => move(shared, p));
+    return t => splitViews(moves.map(sample => sample(t)), seam.angle, t * seam.amount);
+  }
+  return (t, aspect) => panes.map(p => ({ ...move(crop(camera, p.rect, aspect), p)(t), gutterScale: t }));
 }
 
 function resolveScene(scene, locate) {

@@ -277,14 +277,22 @@ the safe-area fraction and the mean distance from the frame centre. The debug
 ### Camera mosaics
 
 In a playable town, open a tile or NPC's details and choose **Attach camera**
-beside **Close**. Use **Cameras** to search for another subject, open its
-details and attach a camera, or choose **Detach camera** on a tracked subject.
-Up to eight subjects share the automatic layout described below. **Exit mosaic**,
-Escape or detaching the last camera returns to the town.
+beside **Close**. Keep playing normally. After 10 seconds without input,
+the town shows the attached cameras in the automatic layout described below.
+Open **Cameras** in the toolbar to change the idle delay (5, 10, 30 or 60
+seconds) or search for another subject. You can attach up to four cameras.
+
+Click or tap a pane, or Tab to it and press Enter, to return to play centered
+on that subject. **Exit mosaic** or Escape returns to the previous view.
+The town smoothly splits into live views and rejoins on return. Reduced
+motion skips both transitions without changing the idle delay.
+The cameras stay attached and reappear the next time you're idle. Choose
+**Detach camera** in a tracked subject's details to remove it. Detaching the
+last camera turns off the idle mosaic.
 
 Give `RepoTown.mount` or `RepoTown.view` a `mosaic` option, or encode a
 whole example below as `?config=` JSON.
-Mosaics use Zen's read-only presentation in **one town**, replacing the
+These scripted mosaics use Zen's read-only presentation in **one town**, replacing the
 automatic story camera and repository island map. All panes share one
 simulation, clock and snapshot.
 
