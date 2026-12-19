@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { crc32, inflateRawSync } from "node:zlib";
 import { findChrome, launch } from "../src/runtime/browser.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
 import { OCTICONS } from "../src/engine/octicons.js";
@@ -2938,6 +2939,69 @@ cityTest("menu theme icons switch palettes and carry the choice to levels and Cr
   assert.deepEqual(await evaluate(selection), ["daylight", "light", "#level=poem-generator&theme=daylight", "?creative&theme=daylight"]);
   await evaluate(({ document }) => document.querySelector('#theme input[value="night"]').click());
   assert.deepEqual(await evaluate(selection), ["night", "dark", "#level=poem-generator&theme=night", "?creative"]);
+});
+
+cityTest("Physical game downloads share one snapshot, with cards for PR floors but one solid per lot", async ({ evaluate, navigate, send }) => {
+  const data = { name: "octo/test", features: [{ id: "f", title: "Search" }],
+    pulls: [{ id: "pr", feature: "f", title: "Find cafés" }], people: [{ id: "m", avatar: "mona", label: "Creator" }],
+    issues: Array.from({ length: 4 }, (_, i) => ({ id: `issue-${i}`, title: `Task ${i}` })) };
+  const game = { game: "town", features: { npcEditor: false, dependencies: false, releases: false }, map: { ring: 0 } };
+  await navigate("?cityTime&config=" + encodeURIComponent(JSON.stringify({ data, game })));
+  const dir = await mkdtemp(join(tmpdir(), "repotown-physical-"));
+  try {
+    await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
+    await evaluate(async ({ town, document }) => {
+      await town.viewer.ui.ready;
+      document.querySelector("button.settings").click();
+      document.querySelector("#settings-tab-physical").click();
+      for (const key of ["board", "cards", "models"]) {
+        const button = document.querySelector(`#settings [data-setting=${key}] button`);
+        if (!button.checkVisibility()) throw new Error(`Missing ${key} button`);
+        button.click();
+        while (button.disabled) await new Promise(resolve => setTimeout(resolve, 20));
+        const message = document.querySelector("#settings-panel > small").textContent;
+        if (!message.includes(`repotown-${key}`)) throw new Error(message);
+        if (key === "board") town.viewer.update({ name: "octo/next" });
+      }
+    });
+    for (let i = 0; i < 100 && !(await readdir(dir)).includes("repotown-models.zip"); i++)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    for (const [name, pages] of [["board", 1], ["cards", 2]]) {
+      const pdf = (await readFile(join(dir, `repotown-${name}.pdf`))).toString("latin1");
+      assert.ok(pdf.startsWith("%PDF-"));
+      assert.equal(pdf.match(/\/Type \/Page /g)?.length, pages);
+      assert.ok(pdf.slice(Number(/startxref\n(\d+)/.exec(pdf)[1])).startsWith("xref\n"));
+    }
+    const zip = await readFile(join(dir, "repotown-models.zip"));
+    const models = new Map();
+    let pos = 0;
+    while (zip.readUInt32LE(pos) === 0x04034b50) {
+      const start = pos + 30 + zip.readUInt16LE(pos + 26);
+      const end = start + zip.readUInt32LE(pos + 18);
+      const stl = inflateRawSync(zip.subarray(start, end));
+      assert.equal(crc32(stl), zip.readUInt32LE(pos + 14));
+      assert.equal(stl.length, 84 + stl.readUInt32LE(80) * 50);
+      models.set(zip.toString("utf8", pos + 30, start), stl);
+      pos = end;
+    }
+    assert.equal(zip.readUInt32LE(zip.length - 6), pos, "central directory offset");
+    const kinds = [...models.keys()].filter(name => !name.startsWith("terrain-")).map(name => name.split("-")[1]);
+    assert.deepEqual(kinds, ["hall.stl", "feature.stl", ...Array(4).fill("issue.stl"), "meeting.stl", "meeting.stl", "npc.stl"]);
+    // Each oriented edge must meet exactly one opposite edge, including along the flat base.
+    const solid = models.get("2-feature.stl"), edges = new Set();
+    for (let i = 84; i < solid.length; i += 50) {
+      const points = [12, 24, 36].map(k => solid.toString("hex", i + k, i + k + 12));
+      for (let j = 0; j < 3; j++) {
+        const a = points[j], b = points[(j + 1) % 3];
+        assert.notEqual(a, b);
+        assert.ok(!edges.has(a + b));
+        edges.add(a + b);
+      }
+    }
+    for (const edge of edges) assert.ok(edges.has(edge.slice(24) + edge.slice(0, 24)));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 cityTest("Settings tabs filter by category and search returns one list across tabs", async ({ evaluate, navigate }) => {

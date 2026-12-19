@@ -38,6 +38,7 @@ import { program, meshProgram } from "./render/webgl.js";
 import { releaseBoat, drawBoat, dependencyVoyage, drawRain, lightning } from "./render/buildings.js";
 import { terrainContext, tileResolver } from "./render/tiles.js";
 import { tileSample } from "./render/tile-sample.js";
+import { physicalGame } from "./ui/physical-game.js";
 import { drawFreeLot, drawDistrictLot, drawRiver } from "./render/lots.js";
 import { FACTIONS, factionHues, factionOfDistrict, factionTheme } from "./render/factions.js";
 import { buildDescendantLinks, drawSignals } from "./render/layers.js";
@@ -4486,6 +4487,10 @@ function view(container, input, options = {}, surface = {}) {
     },
     get model() { return model; },
     get layout() { return plan; },
+    physicalGame() {
+      const viewers = islands ? islands.tiles.filter(t => t.viewer).map(t => t.viewer) : [api];
+      return physicalGame(viewers, tileSets, theme ?? readTheme());
+    },
     advanceNeighbor(dt) {
       const before = model;
       simTime += dt;

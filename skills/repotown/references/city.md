@@ -58,10 +58,31 @@ with `npm run build` and rebuild after engine edits. Open
 No installation, room or GitHub access is needed. Press **F** for browser
 full screen. Reload to reset the local simulation. The **Settings** gear in
 the toolbar opens **Preferences** for [language](contributes.md#localize-the-ux)
-and **Audio** for music and sound. Search settings across all available tabs
+and **Audio** for music and sound. **Physical game** exports the loaded towns
+for tabletop play. Search settings across all available tabs
 in one list. Clear the search to return to the selected tab.
 Language changes apply without restarting. Choose **Default** to
 clear the saved language and follow the scenario or browser.
+
+**Build a physical game.** Download all three files before closing Settings.
+The first download captures the loaded islands together, including local
+playbook tiles, without stopping the simulation. Reopen Settings for a new
+snapshot. Files are generated locally and can contain repository titles and
+resident names.
+
+1. **Print the world** on A4 at **100%** (actual size, not fit to page).
+   For a large town, use its assembly guide to trim and join the numbered
+   sheets. One grid cell measures 15 mm.
+2. **Print cards** and cut along the lines to make 60 × 80 mm cards. A
+   feature and its PR floors share a piece number but have separate cards.
+   Items without a lot, such as unplaced backlog work, aren't board pieces.
+3. **Download 3D models** and unzip the archive. Import each binary STL in
+   millimeters, flat side down. Buildings are solid reliefs of the town's
+   tile geometry, not open rendering meshes. Match the raised numbers to the
+   board and cards. Set each NPC pawn beside its starting tile (the nearest
+   tile for a walker in transit). Print extra copies of the unnumbered
+   terrain as needed.
+
 Turn off **Preferences → Show issue labels** to hide the Labels section when
 filing or editing issues. The browser remembers this choice. Hiding the picker
 doesn't change assigned labels or template defaults. Embeds can call

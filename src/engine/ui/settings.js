@@ -1,5 +1,7 @@
 import { elements } from "../dom.js";
 import { OCTICONS, octiconSvg } from "../octicons.js";
+import { gamePdf } from "./game-pdf.js";
+import { gameModels } from "./game-models.js";
 
 const storageKey = "repotown-language";
 const lightingKey = "repotown-lighting";
@@ -147,6 +149,38 @@ export function createSettings(dialog, game, apply, options = {}) {
     }
   }
 
+  const physical = category("physical", OCTICONS.package);
+  const downloads = ["board", "cards", "models"];
+  const status = h("small", { role: "status" });
+  panel.append(status);
+  let snapshot, busy = false;
+  dialog.addEventListener("close", () => { snapshot = null; });
+  for (const key of downloads) {
+    const button = h("button", { type: "button" });
+    row(physical, key, button);
+    button.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      for (const id of downloads) rows.get(id).input.disabled = true;
+      const t = viewer.ui.message;
+      status.textContent = t("settings.preparing");
+      try {
+        snapshot ??= viewer.physicalGame();
+        const file = key === "models" ? await gameModels(snapshot) : await gamePdf(dialog.ownerDocument, snapshot, key, t);
+        const href = URL.createObjectURL(file);
+        const download = `repotown-${key}.${key === "models" ? "zip" : "pdf"}`;
+        h("a", { href, download }).click();
+        setTimeout(() => URL.revokeObjectURL(href), 30000);
+        status.textContent = `${download} · ${t("settings.snapshot")}`;
+      } catch (error) {
+        status.textContent = `${t("settings.exportFailed")} ${error.message}`;
+      } finally {
+        busy = false;
+        for (const id of downloads) rows.get(id).input.disabled = false;
+      }
+    };
+  }
+
   let viewer;
   const defaults = new WeakMap();
   function filter() {
@@ -164,7 +198,8 @@ export function createSettings(dialog, game, apply, options = {}) {
     for (const { tab, el, label, hint, input } of rows.values()) {
       if (!el.parentNode) continue;
       const creative = input === hall || input.hasAttribute("data-feature");
-      el.hidden = query ? ![tab.textContent, label.textContent, hint.textContent, creative ? heading.textContent : ""]
+      el.hidden = query ? ![tab.textContent, label.textContent, hint.textContent, creative ? heading.textContent : "",
+        tab === physical ? input.textContent : ""]
         .some(text => text.toLowerCase().includes(query)) : tab.dataset.tab !== active;
       if (!el.hidden) {
         matches++;
@@ -173,6 +208,7 @@ export function createSettings(dialog, game, apply, options = {}) {
     }
     list.hidden = !matches;
     empty.hidden = !!matches;
+    status.hidden = downloads.every(key => rows.get(key).el.hidden);
   }
   search.oninput = () => { panel.scrollTop = 0; filter(); };
   function render() {
@@ -243,6 +279,13 @@ export function createSettings(dialog, game, apply, options = {}) {
       } else {
         place(control, label, hint, control === "sound" ? facts.soundEnabled : null);
       }
+    }
+    for (const key of downloads) {
+      const { input } = rows.get(key);
+      const label = t(`settings.${key}`);
+      input.textContent = key === "models" ? "ZIP" : "PDF";
+      place(key, label, t(`settings.${key}Hint`));
+      input.setAttribute("aria-label", `${label} (${input.textContent})`);
     }
     filter();
     if (dialog.contains(focused) && focused !== dialog.ownerDocument.activeElement) focused.focus({ preventScroll: true });
@@ -335,6 +378,7 @@ export function createSettings(dialog, game, apply, options = {}) {
     town.setCommand("settings", {
       run() {
         viewer = town;
+        if (!busy) status.textContent = "";
         search.value = "";
         refresh();
         dialog.showModal();
