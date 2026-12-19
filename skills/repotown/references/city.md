@@ -3939,7 +3939,7 @@ rendering is slow. `--speed` sets wall-clock seconds simulated per movie
 second; use it for time-lapses:
 
 ```sh
-node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' record town --seconds 6 --speed 20 --fit bug,fix --out merge.webm
+node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' record town --seconds 6 --speed 20 --fit bug,fix --sound --out merge.webm
 ```
 
 To film a player journey, record in a [CLI session](#paired-playtests).
@@ -3958,10 +3958,11 @@ curl -fsS --json '{"key":"Enter"}' "$session/press"
 curl -fsS --json '{}' "$session/record-stop" -o journey.webm
 ```
 
-Movies are VP8 WebM encoded by Chrome's WebCodecs, with the town's WebAudio
-music and effects recorded as an Opus track when sound is available. Recording
-temporarily enables sound without changing the saved mute preference; no
-ffmpeg is needed.
+Movies are VP8 WebM with Opus audio when the town supports sound. Recording
+follows the town's mute, music and effects settings, including changes made
+during capture. Turn on Sound in the session to hear it in the movie, or pass
+`--sound` to enable it in the fresh tab opened by the standalone command.
+No ffmpeg is needed.
 They are capped at 7,200 frames (five minutes at 24 fps). GitHub plays
 `.webm` attachments in pull request descriptions and comments.
 
