@@ -735,6 +735,8 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
   .ccity .ccity-back-bar .ccity-back:active{background:color-mix(in srgb,var(--_cc-fg) 18%,var(--_cc-bg))}
   .ccity .ccity-back-bar .ccity-back .ccity-oct{width:22px;height:22px;margin:0}
   .ccity .ccity-back-bar [data-control="inspector.camera"]{margin-left:auto;width:44px;height:44px}
+  /* Keep the header stable until the media query listener moves the camera to the back bar. */
+  .ccity .ccity-details-bar [data-control="inspector.camera"]{display:none}
   .ccity :is(.ccity-is .ccity-wf-x,[data-control="inspector.close"],[data-control="inspector.back"],.ccity-chat .ccity-details-bar>button:last-child){display:none}
 }
 @media(max-width:640px) and (prefers-reduced-motion:no-preference){
