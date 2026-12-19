@@ -85,10 +85,11 @@
   #landing button:active { transform:translateY(0) scale(.98) }
   #landing button[aria-busy=true] small::after { content:" · Starting when the town is ready…" }
   .landing-more { display:flex; gap:10px }
-  #landing .landing-more button { display:block; padding:10px 14px; font-weight:600; text-align:center }
-  #landing .landing-more .landing-sound { display:grid; place-items:center; flex:none; width:auto; padding:10px 12px; color:var(--l-muted) }
-  #landing .landing-sound[aria-pressed=true] { color:var(--l-accent) }
-  #landing .landing-sound svg { grid-area:1 / 1; width:20px; height:20px }
+  #landing .landing-more button { display:block; flex:auto; width:auto; padding:10px 14px; font-weight:600; text-align:center }
+  #landing .landing-more .landing-sound { display:flex; justify-content:center; align-self:center; flex:none; width:46px; aspect-ratio:1; padding:0; color:var(--l-body) }
+  #landing .landing-sound[aria-pressed=true] { color:var(--l-accent); border-color:currentColor; background:color-mix(in srgb,currentColor 12%,var(--l-card)) }
+  #landing .landing-sound svg { width:22px; height:22px }
+  #landing .landing-sound:is(:hover,:focus-visible) svg { transform:scale(1.08) }
   #landing .landing-sound[aria-pressed=true] .landing-mute, #landing .landing-sound[aria-pressed=false] .landing-unmute, #landing .landing-sound[hidden] { display:none }
   .landing-load { position:relative; grid-column:1 / -1; display:flex; align-items:center; gap:14px; padding:16px clamp(24px,6vw,72px) 24px; color:var(--l-muted); font:12px var(--mono,ui-monospace,monospace) }
   .landing-bar { flex:0 1 280px; height:8px; background:var(--l-line);

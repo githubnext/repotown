@@ -106,7 +106,16 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
   assert.deepEqual(await evaluate(async ({ town, document, localStorage }) => {
     const button = document.querySelector("#landing .landing-sound");
     while (!document.querySelector("#landing.landing-live")) await new Promise(resolve => setTimeout(resolve, 50));
-    const state = () => [button.getAttribute("aria-pressed"), town.viewer.sound.muted, localStorage.getItem("repotown-city-sound")];
+    const state = () => {
+      const box = button.getBoundingClientRect();
+      const icons = [...button.querySelectorAll("svg")].filter(icon => icon.checkVisibility());
+      const icon = icons[0].getBoundingClientRect();
+      if (icons.length !== 1 || box.width !== box.height ||
+        Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2) > 1 ||
+        Math.abs(icon.y + icon.height / 2 - box.y - box.height / 2) > 1)
+        throw new Error("Expected one centered speaker icon in a square button");
+      return [button.getAttribute("aria-pressed"), town.viewer.sound.muted, localStorage.getItem("repotown-city-sound")];
+    };
     const states = [state()];
     button.click();
     states.push(state());
