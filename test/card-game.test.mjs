@@ -184,6 +184,38 @@ test("extension-defined shared state is typed, transactional, projected and rest
   assert.throws(() => validate(extension, new Set()), /type/i);
 });
 
+test("card ownership and control can change through validated rules and survive recovery", () => {
+  const definition = { ...targeting, aggregates: [{ id: "owned", zone: "mat", seat: "opponent",
+    where: "result = event_card_meta_owner == event_player" }], actions: [{
+    id: "take", phases: ["play"], select: { zone: "hand", seat: "player" }, target: { zone: "mat", seat: "opponent" },
+    when: "result = event_target_meta_owner == event_opponent and event_card_meta_controller == event_player",
+    effects: [{ type: "cardControl", card: "target", owner: "player", controller: "none" }],
+  }, {
+    id: "use", phases: ["play"], target: { zone: "mat", seat: "opponent" },
+    when: "result = event_aggregate_owned == 1 and event_target_meta_controller == -1",
+    effects: [{ type: "cardControl", card: "target", controller: "player" }],
+  }] };
+  const compiled = defineCardGame(definition), game = compiled.create(5);
+  const take = game.legal(0).find(move => move.action === "take");
+  game.submit(0, { id: "take", revision: 0, ...take });
+  const target = game.project(0).zones["mat:1"][0];
+  assert.equal(target.owner, 0);
+  assert.equal(target.controller, null);
+  assert.equal(game.legal(0).some(move => move.action === "take"), false);
+  const policy = compiled.policy({ kind: "greedy", rules: { use: [
+    { rule: "result = event_target_meta_owner + event_aggregate_owned", weight: 1 },
+  ] } }, 1);
+  assert.equal(policy.decide(game, 0).candidates[0].score, 1);
+  const restored = compiled.create(5, { checkpoint: game.checkpoint() });
+  assert.deepEqual(restored.project(0), game.project(0));
+  const use = restored.legal(0).find(move => move.action === "use");
+  restored.submit(0, { id: "use", revision: 1, ...use });
+  assert.equal(restored.project(1).zones["mat:1"][0].controller, 0);
+  const invalid = restored.checkpoint();
+  invalid.state.cards[target.id].owner = 2;
+  assert.throws(() => compiled.create(5, { checkpoint: invalid }), /checkpoint card/);
+});
+
 test("per-turn action limits reset only when control changes", () => {
   const limited = { ...duel, actions: [{ ...duel.actions[0], limitPerTurn: 1 }, ...duel.actions.slice(1)] };
   const game = defineCardGame(limited).create(1);

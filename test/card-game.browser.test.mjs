@@ -152,6 +152,28 @@ cityTest("shared game state and policy evaluation agree between browser and serv
   assert.deepEqual(actual, { snapshot: game.project(0), decision: { ...compiled.policy(policy, "5:policy:0").decide(game, 0), revision: 1 } });
 });
 
+cityTest("card control transfers agree between browser and server", async ({ evaluate }) => {
+  const definition = { ...targeting, actions: [{ id: "take", phases: ["play"],
+    target: { zone: "mat", seat: "opponent" }, when: "result = event_target_meta_owner == event_opponent",
+    effects: [{ type: "cardControl", card: "target", owner: "player", controller: "none" }] }] };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data, 5, [null, null], null, { replayIdentitySeed: "control-parity" });
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      const { actions } = await player.legal();
+      await player.submit({ id: "take", revision: 0, ...actions[0] });
+      return { snapshot: await player.snapshot(), legal: await player.legal() };
+    } finally { player.close(); host.close(); }
+  }, definition);
+  const game = defineCardGame(definition).create(5, { replayIdentitySeed: "control-parity" });
+  game.submit(0, { id: "take", revision: 0, ...game.legal(0)[0] });
+  assert.deepEqual(actual, { snapshot: game.project(0), legal: { actions: game.legal(0) } });
+  assert.equal(actual.snapshot.zones["mat:1"][0].controller, null);
+});
+
 cityTest("the card table displays and submits the selected target", async ({ evaluate }) => {
   const result = await evaluate(async ({ document }, definition) => {
     const modulePath = "/engine/modules/cards/match.js";

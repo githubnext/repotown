@@ -74,6 +74,9 @@ RuleByte program and one or more effects:
   `gameProperties` as `{ "type": "number", "initial": 0 }` (or boolean).
   Rules and policies read it as `event_game_name`; all players and spectators
   receive it in the `gameState` projection.
+- `cardControl` changes the `owner` and/or `controller` of a selected card
+  (with optional `index`) or `"card": "target"`. Each supplied value is
+  `player`, `opponent` or `none`. Moving a card does not itself change either.
 - `advance` moves to the next phase; advancing past the last phase starts the
   next player's turn.
 - `town` stages a host-authorized town command.
@@ -83,6 +86,12 @@ visible cards. The first card's properties are `event_card_name`, the second's
 are `event_card2_name`, and so on. An optional `target: { zone, seat }`
 selects one distinct visible card, which can be in another zone. Its
 properties and state are `event_target_name` and `event_target_state_name`.
+Selected cards also expose `event_card_meta_owner` and
+`event_card_meta_controller` (using `event_card2_...` for the second card);
+targets use `event_target_meta_owner` and `event_target_meta_controller`.
+These values are seat 0, seat 1, or -1 for none. Compare them with
+`event_player` and `event_opponent`, the acting and opposing seat numbers.
+Card properties named `meta_owner` and `meta_controller` are reserved.
 Predicates and numeric effects can also
 read `event_turn`, zero-based `event_phase`, `event_resource_name`,
 `event_opponent_name`, and declared `event_town_name` inputs. All effects

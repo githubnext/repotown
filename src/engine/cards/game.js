@@ -49,6 +49,7 @@ export function defineCardGame(input) {
   for (const [name, type] of Object.entries(properties)) {
     id(name, "property");
     if (!VARIABLE.test(name)) invalid(`invalid property ${name}`);
+    if (["meta_owner", "meta_controller"].includes(name)) invalid(`reserved property ${name}`);
     if (!["number", "boolean", "string"].includes(type)) invalid(`invalid type for ${name}`);
   }
   for (const [name, value] of Object.entries(resources)) {
@@ -110,7 +111,7 @@ export function defineCardGame(input) {
   const phases = array(definition.phases, "phases", 16);
   for (const phase of phases) id(phase, "phase");
   if (new Set(phases).size !== phases.length) invalid("duplicate phase");
-  const commonInputs = { event_turn: "number", event_phase: "number" };
+  const commonInputs = { event_turn: "number", event_phase: "number", event_player: "number", event_opponent: "number" };
   for (const [name, spec] of Object.entries(gameProperties)) commonInputs[`event_game_${name}`] = spec.type;
   for (const key of Object.keys(resources)) {
     commonInputs[`event_resource_${key}`] = "number";
@@ -157,6 +158,7 @@ export function defineCardGame(input) {
   const aggregateInputs = { ...commonInputs };
   for (const [name, type] of Object.entries(properties)) aggregateInputs[`event_card_${name}`] = type;
   for (const [name, spec] of Object.entries(stateProperties)) aggregateInputs[`event_card_state_${name}`] = spec.type;
+  for (const name of ["owner", "controller"]) aggregateInputs[`event_card_meta_${name}`] = "number";
   const aggregateNames = new Set();
   const aggregates = (definition.aggregates ?? []).map(aggregate => {
     record(aggregate, "aggregate");
@@ -197,6 +199,10 @@ export function defineCardGame(input) {
         inputs[`event_card${i ? i + 1 : ""}_${name}`] = type;
       for (let i = 0; i < count; i++) for (const [name, spec] of Object.entries(stateProperties))
         inputs[`event_card${i ? i + 1 : ""}_state_${name}`] = spec.type;
+      for (let i = 0; i < count; i++) {
+        inputs[`event_card${i ? i + 1 : ""}_meta_owner`] = "number";
+        inputs[`event_card${i ? i + 1 : ""}_meta_controller`] = "number";
+      }
     }
     if (action.target) {
       record(action.target, "target");
@@ -206,6 +212,7 @@ export function defineCardGame(input) {
         invalid(`target in ${zone.id} is not visible`);
       for (const [name, type] of Object.entries(properties)) inputs[`event_target_${name}`] = type;
       for (const [name, spec] of Object.entries(stateProperties)) inputs[`event_target_state_${name}`] = spec.type;
+      for (const name of ["owner", "controller"]) inputs[`event_target_meta_${name}`] = "number";
     }
     if (typeof action.when !== "string") invalid(`missing predicate for ${action.id}`);
     const when = compileRule(action.when, inputs, "boolean", action.id);
@@ -242,6 +249,17 @@ export function defineCardGame(input) {
         fields(effect, ["type", "property", "value"], "game state effect");
         if (!own(gameProperties, effect.property) || typeof effect.value !== "string") invalid("invalid game state effect");
         return { ...effect, evaluate: compileRule(effect.value, inputs, gameProperties[effect.property].type, action.id) };
+      }
+      if (effect.type === "cardControl") {
+        fields(effect, ["type", "index", "card", "owner", "controller"], "card control effect");
+        if ((effect.card === "target" ? !action.target || effect.index !== undefined :
+          effect.card !== undefined && effect.card !== "selected" || !action.select ||
+          !integer(effect.index ?? 0, 0, (action.select?.count ?? 1) - 1)) ||
+          effect.owner === undefined && effect.controller === undefined ||
+          effect.owner !== undefined && !["player", "opponent", "none"].includes(effect.owner) ||
+          effect.controller !== undefined && !["player", "opponent", "none"].includes(effect.controller))
+          invalid("invalid card control effect");
+        return { ...effect };
       }
       if (effect.type === "advance") {
         fields(effect, ["type"], "advance");
@@ -287,6 +305,8 @@ export function defineCardGame(input) {
         const card = cardFor(item), facts = { ...result };
         for (const name of Object.keys(properties)) facts[`event_card_${name}`] = card.definition.properties[name];
         for (const name of Object.keys(stateProperties)) facts[`event_card_state_${name}`] = card.state[name];
+        facts.event_card_meta_owner = card.owner ?? -1;
+        facts.event_card_meta_controller = card.controller ?? -1;
         if (aggregate.when(facts)) total += aggregate.evaluate ? aggregate.evaluate(facts) : 1;
         if (!Number.isFinite(total)) throw new RangeError(`Card-game aggregate ${aggregate.id} is not finite.`);
       }
@@ -401,7 +421,7 @@ export function defineCardGame(input) {
       const counts = entries => {
         const totals = new Map();
         for (const card of Object.values(entries)) {
-          const label = JSON.stringify([card.definitionId, card.owner, card.controller]);
+          const label = card.definitionId;
           totals.set(label, (totals.get(label) ?? 0) + 1);
         }
         return [...totals].sort(([a], [b]) => a.localeCompare(b));
@@ -413,7 +433,8 @@ export function defineCardGame(input) {
         seen.add(cardId);
         const card = record(restored.cards[cardId], "checkpoint card");
         fields(card, ["id", "definitionId", "owner", "controller", "zone", "state"], "checkpoint card");
-        if (card.id !== cardId || card.zone !== zone || !own(cards, card.definitionId)) invalid("invalid checkpoint card");
+        if (card.id !== cardId || card.zone !== zone || !own(cards, card.definitionId) ||
+            ![0, 1, null].includes(card.owner) || ![0, 1, null].includes(card.controller)) invalid("invalid checkpoint card");
         record(card.state, "checkpoint card state");
         if (Object.keys(card.state).length !== Object.keys(stateProperties).length ||
             Object.entries(stateProperties).some(([name, spec]) => !own(card.state, name) || typeof card.state[name] !== spec.type ||
@@ -462,7 +483,7 @@ export function defineCardGame(input) {
       current = restored;
     }
     function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }, target = null) {
-      const result = { event_turn: snapshot.turn, event_phase: snapshot.phase };
+      const result = { event_turn: snapshot.turn, event_phase: snapshot.phase, event_player: player, event_opponent: 1 - player };
       for (const name of Object.keys(gameProperties)) result[`event_game_${name}`] = snapshot.gameState[name];
       for (const name of Object.keys(resources)) {
         result[`event_resource_${name}`] = snapshot.players[player][name];
@@ -472,17 +493,21 @@ export function defineCardGame(input) {
       if (observed) for (const name of Object.keys(town.inputs)) result[`event_town_${name}`] = observed.values[name];
       addAggregates(result, player, snapshot.zones, id => {
         const card = snapshot.cards[id];
-        return { definition: cards[card.definitionId], state: card.state };
+        return { definition: cards[card.definitionId], state: card.state, owner: card.owner, controller: card.controller };
       }, budget);
       selected.forEach((card, i) => {
         for (const name of Object.keys(properties))
           result[`event_card${i ? i + 1 : ""}_${name}`] = cards[card.definitionId].properties[name];
         for (const name of Object.keys(stateProperties))
           result[`event_card${i ? i + 1 : ""}_state_${name}`] = card.state[name];
+        result[`event_card${i ? i + 1 : ""}_meta_owner`] = card.owner ?? -1;
+        result[`event_card${i ? i + 1 : ""}_meta_controller`] = card.controller ?? -1;
       });
       if (target) {
         for (const name of Object.keys(properties)) result[`event_target_${name}`] = cards[target.definitionId].properties[name];
         for (const name of Object.keys(stateProperties)) result[`event_target_state_${name}`] = target.state[name];
+        result.event_target_meta_owner = target.owner ?? -1;
+        result.event_target_meta_controller = target.controller ?? -1;
       }
       return result;
     }
@@ -533,6 +558,10 @@ export function defineCardGame(input) {
           (effect.card === "target" ? target : selected[effect.index ?? 0]).state[effect.property] = effect.evaluate(facts);
         } else if (effect.type === "gameState") {
           snapshot.gameState[effect.property] = effect.evaluate(facts);
+        } else if (effect.type === "cardControl") {
+          const card = effect.card === "target" ? target : selected[effect.index ?? 0];
+          for (const field of ["owner", "controller"]) if (effect[field] !== undefined)
+            card[field] = effect[field] === "none" ? null : seatNumber(effect[field], player);
         } else if (effect.type === "town") {
           townCommands.push(effect.command);
         } else {
@@ -739,7 +768,7 @@ export function defineCardGame(input) {
     let rng = randomStream(seed);
     function decide(game, player) {
       const view = game.project(player), legal = game.legal(player);
-      const common = { event_turn: view.turn, event_phase: phases.indexOf(view.phase) };
+      const common = { event_turn: view.turn, event_phase: phases.indexOf(view.phase), event_player: player, event_opponent: 1 - player };
       for (const name of Object.keys(gameProperties)) common[`event_game_${name}`] = view.gameState[name];
       for (const name of Object.keys(resources)) {
         common[`event_resource_${name}`] = view.players[player][name];
@@ -756,12 +785,15 @@ export function defineCardGame(input) {
           if (!card?.definition) throw new Error("Policy cannot inspect its selected card.");
           for (const name of Object.keys(properties)) facts[`event_card${i ? i + 1 : ""}_${name}`] = card.definition.properties[name];
           for (const name of Object.keys(stateProperties)) facts[`event_card${i ? i + 1 : ""}_state_${name}`] = card.state[name];
+          facts[`event_card${i ? i + 1 : ""}_meta_owner`] = card.owner ?? -1;
+          facts[`event_card${i ? i + 1 : ""}_meta_controller`] = card.controller ?? -1;
         });
         if (move.targetId !== undefined) {
           const target = Object.values(view.zones).flat().find(item => item.id === move.targetId);
           if (!target?.definition) throw new Error("Policy cannot inspect its target card.");
           for (const name of Object.keys(properties)) facts[`event_target_${name}`] = target.definition.properties[name];
           for (const name of Object.keys(stateProperties)) facts[`event_target_state_${name}`] = target.state[name];
+          for (const name of ["owner", "controller"]) facts[`event_target_meta_${name}`] = target[name] ?? -1;
         }
         const scores = (criteria.get(move.action) ?? []).map(criterion => criterion.run(facts) * criterion.weight);
         const score = scores.reduce((sum, value) => sum + value, 0);
