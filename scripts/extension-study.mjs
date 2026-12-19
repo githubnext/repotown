@@ -12,11 +12,9 @@ import { checkApprovals } from "./check-approvals.mjs";
 import { defaults, horizon, timedCI } from "./extension-design.mjs";
 import { recipeWorkload } from "./extension-recipe-study.mjs";
 import { capacityStudy } from "./extension-capacity-study.mjs";
-import { series } from "./scan-town.mjs";
+import { mean, nearestRank, sum } from "./policy/statistics.mjs";
 
 const ticks = GAME_DAY / horizon.step;
-const sum = values => values.reduce((a, b) => a + b, 0);
-const mean = values => values.length ? sum(values) / values.length : null;
 const book = name => RepoTown.playbooks.find(b => b.id === `town.${name}`);
 const json = x => JSON.parse(JSON.stringify(x));
 // A restored diagnostic log may number observations differently. Compare
@@ -24,13 +22,13 @@ const json = x => JSON.parse(JSON.stringify(x));
 const authoritative = x => JSON.parse(JSON.stringify(x, (key, value) => key === "cause" ? undefined : value));
 
 export function cohort(ids, times, stillOpen, end) {
-  const served = ids.filter(id => times.has(id)).map(id => times.get(id) - horizon.start);
+  const served = ids.filter(id => times.has(id)).map(id => times.get(id) - horizon.start).sort((a, b) => a - b);
   const waiting = ids.filter(id => !times.has(id) && stillOpen.has(id)).length;
   const unserved = ids.length - served.length, age = end - horizon.start;
   const capped = served.concat(Array(unserved).fill(age));
-  const { p50, p90 } = series(served);
   return { served: served.length, unserved, waiting, abandoned: unserved - waiting, waitingAge: waiting ? age : null,
-    cappedSeconds: mean(capped), cappedP90: series(capped).p90, servedP50: p50, servedP90: p90 };
+    cappedSeconds: mean(capped), cappedP90: nearestRank(capped, .9),
+    servedP50: nearestRank(served, .5), servedP90: nearestRank(served, .9) };
 }
 
 export function checkCut(saved, snapshot) {
@@ -92,7 +90,7 @@ function integrationMetrics(saved, snapshot, highRisk) {
     admitted: integration?.queue.length ?? 0, removedRequests: integration?.stats.removed ?? 0,
     landed: integration?.stats.landed ?? 0,
     highRiskRequests: highRisk.length,
-    highRiskP90: series(highRisk.map(({ landed, at }) => (landed ?? now) - at)).p90,
+    highRiskP90: nearestRank(highRisk.map(({ landed, at }) => (landed ?? now) - at).sort((a, b) => a - b), .9),
   };
   for (const [kind, row] of Object.entries(runners))
     for (const [name, value] of Object.entries(row)) metrics[`${kind}_${name}`] = value;

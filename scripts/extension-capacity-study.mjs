@@ -6,14 +6,10 @@ import { scheduledSeconds } from "../src/engine/playbooks/repairs.js";
 import { runs } from "../src/engine/playbooks/runners.js";
 import { DAY, sizeOf } from "../src/engine/playbooks/settings.js";
 import { horizon, timedCI } from "./extension-design.mjs";
+import { coefficientOfVariation, sum } from "./policy/statistics.mjs";
 
 const ticks = GAME_DAY / horizon.step;
 const step = DAY / ticks;
-const sum = rows => rows.reduce((a, b) => a + b, 0);
-function variation(rows) {
-  const mean = sum(rows) / rows.length;
-  return rows.length > 1 && mean ? Math.sqrt(sum(rows.map(x => (x - mean) ** 2)) / rows.length) / mean : null;
-}
 const reviewMinutes = [[15, 20], [120, 60], [240, 20]];
 const meanSeconds = sum(reviewMinutes.map(([m, weight]) => m * 60 * weight / 100));
 
@@ -165,7 +161,8 @@ export function capacityStudy(seed, workload, { capacity, intensity, dispatch, r
       unservedPulls: submitted.length - reviewed.size, abandonedPulls: stats.closed, backlog: waiting.size,
       initialBacklog, backlogGrowth: (waiting.size - initialBacklog) / ((now - horizon.start - 8 * step) / DAY),
       oldestReview: Math.max(0, ...ages), withdrawn, inReview: active.size,
-      arrivalCV: variation(arrivals.slice(1).map((t, i) => t - arrivals[i])), serviceCV: variation(service),
+      arrivalCV: coefficientOfVariation(arrivals.slice(1).map((t, i) => t - arrivals[i])),
+      serviceCV: coefficientOfVariation(service),
       requestsForReview, demandSeconds, availableSeconds, reviewWaitSeconds, reviewSeconds, botSeconds, botPosts, botReadSeconds,
       approvals, silentApprovals, substantivePulls: substantive.size, changes, concentration,
       interruptions: sum(flow.map(r => r.interruptions)), recoverySeconds: sum(flow.map(r => r.recoverySeconds)),

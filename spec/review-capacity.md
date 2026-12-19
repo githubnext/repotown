@@ -198,7 +198,11 @@ steady-state extrapolation inappropriate. No Little's Law constraint.
 
 Run `node scripts/experiments.mjs show 2026-12-19-review-capacity` for all
 215 reference contrasts, pair counts and rate denominators; substitute
-`replay` to rerun. The original run partitioned `measure` by groups of
+`replay` to rerun. The [shared statistics engine](../scripts/policy/statistics.mjs)
+reuses whole-town bootstrap draws across endpoints and uses nearest-rank
+intervals for this archive. Pooled rates are recomputed on each draw;
+a draw without exposure makes the interval unavailable. The original
+run partitioned `measure` by groups of
 six arms on one revision, verified policies, runtime and seed order and
 combined `unpack` rows with `pack` and `saveExperiment`. For the extra
 contrasts use the following from the checkout with `node --input-type=module`:
