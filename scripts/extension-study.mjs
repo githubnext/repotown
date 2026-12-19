@@ -11,11 +11,10 @@ import { toState } from "../src/engine/workflow.js";
 import { checkApprovals } from "./check-approvals.mjs";
 import { defaults, horizon, timedCI } from "./extension-design.mjs";
 import { recipeWorkload } from "./extension-recipe-study.mjs";
-import { series } from "./scan-town.mjs";
+import { capacityStudy } from "./extension-capacity-study.mjs";
+import { mean, nearestRank, sum } from "./policy/statistics.mjs";
 
 const ticks = GAME_DAY / horizon.step;
-const sum = values => values.reduce((a, b) => a + b, 0);
-const mean = values => values.length ? sum(values) / values.length : null;
 const book = name => RepoTown.playbooks.find(b => b.id === `town.${name}`);
 const json = x => JSON.parse(JSON.stringify(x));
 // A restored diagnostic log may number observations differently. Compare
@@ -23,13 +22,13 @@ const json = x => JSON.parse(JSON.stringify(x));
 const authoritative = x => JSON.parse(JSON.stringify(x, (key, value) => key === "cause" ? undefined : value));
 
 export function cohort(ids, times, stillOpen, end) {
-  const served = ids.filter(id => times.has(id)).map(id => times.get(id) - horizon.start);
+  const served = ids.filter(id => times.has(id)).map(id => times.get(id) - horizon.start).sort((a, b) => a - b);
   const waiting = ids.filter(id => !times.has(id) && stillOpen.has(id)).length;
   const unserved = ids.length - served.length, age = end - horizon.start;
   const capped = served.concat(Array(unserved).fill(age));
-  const { p50, p90 } = series(served);
   return { served: served.length, unserved, waiting, abandoned: unserved - waiting, waitingAge: waiting ? age : null,
-    cappedSeconds: mean(capped), cappedP90: series(capped).p90, servedP50: p50, servedP90: p90 };
+    cappedSeconds: mean(capped), cappedP90: nearestRank(capped, .9),
+    servedP50: nearestRank(served, .5), servedP90: nearestRank(served, .9) };
 }
 
 export function checkCut(saved, snapshot) {
@@ -91,7 +90,7 @@ function integrationMetrics(saved, snapshot, highRisk) {
     admitted: integration?.queue.length ?? 0, removedRequests: integration?.stats.removed ?? 0,
     landed: integration?.stats.landed ?? 0,
     highRiskRequests: highRisk.length,
-    highRiskP90: series(highRisk.map(({ landed, at }) => (landed ?? now) - at)).p90,
+    highRiskP90: nearestRank(highRisk.map(({ landed, at }) => (landed ?? now) - at).sort((a, b) => a - b), .9),
   };
   for (const [kind, row] of Object.entries(runners))
     for (const [name, value] of Object.entries(row)) metrics[`${kind}_${name}`] = value;
@@ -115,17 +114,23 @@ function overlapMetrics({ stats, overlaps, items }, startingPulls) {
   return metrics;
 }
 
-function assignmentMetrics(receipts, paths, expertise, departed) {
-  const reviewers = new Map(), coverage = new Map([...paths].map(path => [path, new Set()]));
-  for (const { owner, paths } of receipts) {
+function reviewerMetrics(receipts) {
+  const reviewers = new Map();
+  for (const { owner } of receipts)
     reviewers.set(owner, (reviewers.get(owner) ?? 0) + 1);
+  return { reviewers: reviewers.size,
+    concentration: receipts.length ? sum([...reviewers.values()].map(n => (n / receipts.length) ** 2)) : null };
+}
+
+function assignmentMetrics(receipts, paths, expertise, departed) {
+  const coverage = new Map([...paths].map(path => [path, new Set()]));
+  for (const { owner, paths } of receipts) {
     if (owner !== departed) for (const path of paths) coverage.get(path)?.add(owner);
   }
   const thin = [...coverage.values()].filter(people => people.size < 2).length;
   return { meanExpertise: mean(expertise), expertiseSum: sum(expertise), reviewClaims: expertise.length,
     startingPaths: paths.size, unreviewedPaths: [...coverage.values()].filter(people => !people.size).length,
-    thinPaths: thin, thinShare: thin / paths.size, reviewers: reviewers.size,
-    concentration: receipts.length ? sum([...reviewers.values()].map(n => (n / receipts.length) ** 2)) : null };
+    thinPaths: thin, thinShare: thin / paths.size, ...reviewerMetrics(receipts) };
 }
 
 function observer() {
@@ -159,7 +164,8 @@ function observer() {
 
 function prepare(seed, options, workload) {
   const { experiment, layout, simultaneous, turnover: _turnover, slowWatch: _slow, burst,
-    timing, mapping, tailCap, distribution, reviewPriority = 12, triage, ...policy } = options;
+    timing, mapping, tailCap, distribution, reviewPriority = 12, triage, capacity, intensity, dispatch, ...policy } = options;
+  if (experiment === "capacity") return capacityStudy(seed, workload, { capacity, intensity, dispatch, reviewPriority, ...policy }, book);
   const town = experiment === "recipe" ? recipeWorkload(seed, workload, { timing, mapping, tailCap, distribution }) : workload(false, 24);
   const { people, developers, pulls } = town;
   const fixed = layout === "disjoint" || layout === "shared";
@@ -229,7 +235,7 @@ function scriptedInput(world, options, tick, input) {
 
 export function runExtension(seed, options, workload, trace) {
   const { experiment, turnover, burst, explain, slowWatch, layout } = options;
-  const { world, server, game, input, enable, metrics: fixture } = prepare(seed, options, workload);
+  const { world, server, game, input, enable, metrics: fixture, study } = prepare(seed, options, workload);
   const board = world.playbooks, { pulls } = input;
   const ids = pulls.map(p => p.id), agents = new Set(pulls.filter(p => ENGINES.includes(p.author)).map(p => p.id));
   const paths = new Set(pulls.flatMap(p => p.work.regions.map(r => JSON.stringify([input.name, p.work.domain, r]))));
@@ -290,6 +296,7 @@ export function runExtension(seed, options, workload, trace) {
   const cpu = process.cpuUsage();
   let shadow, saved, snapshot;
   for (let tick = 0; tick < 5 * ticks; tick++) {
+    const submit = study?.batch(tick, merged.size, sum(Object.values(closures)));
     // Checkpoint after enrollment and at subsequent daily cuts, including mid-flight work.
     // Production has its own worker state and is replayed from the input log.
     if (!burst && (tick === 1 || tick > 0 && tick % ticks === 0)) {
@@ -299,6 +306,11 @@ export function runExtension(seed, options, workload, trace) {
     for (const w of shadow ? [world, shadow] : [world]) {
       if (tick === 2 * ticks && departed) enable(w.playbooks, departed);
       scriptedInput(w, options, tick, input);
+      if (submit?.length) {
+        const data = toState(w.model);
+        data.pulls.push(...structuredClone(submit));
+        w.update(data);
+      }
       w.step();
     }
     if (subscription) {
@@ -326,6 +338,7 @@ export function runExtension(seed, options, workload, trace) {
   const eligibleUnserved = experiment === "routing" && saved.items.filter(([, p]) => p.kind === "pull" && p.managed && p.firstHumanAt == null &&
     board.roster().some(id => !eligible(ctx, developer(saved.config, id), p, "review"))).length;
   const { stats, payroll, flow, ledger, now } = snapshot;
+  const principal = world.model.debt?.principal;
   const freezes = world.production?.metrics.freezes ?? 0;
   if (burst) assert(freezes, "Expected a production freeze");
   // Events are delivered one tick late; use only the frozen cut above for stock.
@@ -363,6 +376,7 @@ export function runExtension(seed, options, workload, trace) {
       interruptions: sum(flow.map(r => r.interruptions)), recoverySeconds: sum(flow.map(r => r.recoverySeconds)),
     }),
     ...fixture,
+    ...(study && { ...study.metrics(saved, snapshot, principal, first.size), concentration: reviewerMetrics(saved.receipts).concentration }),
     ...(experiment === "explanation" && { ...watch.metrics(), freezes, actions,
       peakRetained: saved.explanation?.rows.length ?? 0, evicted: saved.explanation?.evicted ?? 0 }),
   };

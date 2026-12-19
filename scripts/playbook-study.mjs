@@ -9,7 +9,7 @@ import { seat } from "../src/engine/playbooks/board.js";
 import { random } from "../src/engine/util.js";
 import { burst, intensity } from "../src/engine/playbooks/quality.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
-import { summarize } from "./production-study.mjs";
+import { bootstrap, describe, nearestRank } from "./policy/statistics.mjs";
 import { checkApprovals } from "./check-approvals.mjs";
 import { extensions } from "./extension-design.mjs";
 import { runExtension } from "./extension-study.mjs";
@@ -241,7 +241,7 @@ export function run(seed, options = {}, trace = null, observe = null) {
       ...Object.fromEntries(Object.keys(Object.values(ledger)[0]).map(k => [k, total(k)])),
     } };
   }
-  const waits = [...first.values()], served = summarize(waits), unreviewed = pulls.length - first.size;
+  const waits = [...first.values()], served = waits.toSorted((a, b) => a - b), unreviewed = pulls.length - first.size;
   const horizon = (now - start) / HOUR;
   return { seed, metrics: { firstDayReviews, reviews, repairs, submissions, merges, open,
     unsubmitted: issues.length + filed - (community ? built : submissions),
@@ -249,7 +249,7 @@ export function run(seed, options = {}, trace = null, observe = null) {
     paid, reserved, available, exhaustedHours, collisions, rerouted, calls, cancelled, revisits, flowBreaks: stats.flowBreaks,
     reviewers: byReviewer.size, busiestShare: reviews ? Math.max(...byReviewer.values()) / reviews : null, recoveryHours,
     idleWithOffers, payrollBlocked,
-    unreviewed, medianHours: served.median ?? null, p95Hours: served.p95 ?? null,
+    unreviewed, medianHours: nearestRank(served, .5), p95Hours: nearestRank(served, .95),
     cappedHours: (waits.reduce((a, b) => a + b, 0) + unreviewed * horizon) / pulls.length,
     detected: total("test") + total("review"), removed: total("removed"), pending: total("pending"), escaped: total("escaped") } };
 }
@@ -273,6 +273,10 @@ const extensionRates = {
   meanExpertise: ["expertiseSum", "reviewClaims", 1], thinShare: ["thinPaths", "startingPaths", 1],
   bytesPerSample: ["bytes", "samples", 1], secondsPerAgent: ["agentSeconds", "startingAgents", 1],
   collisionPerHead: ["collisionSeconds", "startingPulls", 1],
+  humanUtilization: ["reviewSeconds", "availableSeconds", 1], offeredLoad: ["demandSeconds", "availableSeconds", 1],
+  substantiveCoverage: ["substantivePulls", "arrivals", 1], silentShare: ["silentApprovals", "approvals", 1],
+  meanReviewWait: ["reviewWaitSeconds", "requestsForReview", 1], meanCIWait: ["runnerWait", "ciRequests", 1],
+  meanQueueWait: ["queueSeconds", "queueRequests", 1],
 };
 
 function ratesFor(metrics, experiment) {
@@ -297,7 +301,7 @@ function ratesFor(metrics, experiment) {
 
 export function scorecard(rows) {
   const means = Object.fromEntries(Object.keys(rows[0].metrics).map(key =>
-    [key, summarize(rows.map(row => row.metrics[key])).mean ?? null]));
+    [key, describe(rows.map(row => row.metrics[key])).mean]));
   for (const [key, rate] of Object.entries(ratesFor(means, rows[0].experiment))) means[key] = rate(field => means[field]);
   return means;
 }
@@ -309,9 +313,7 @@ export function contrast(...groups) {
   const seeds = groups[0].map(row => row.seed);
   assert.equal(new Set(seeds).size, seeds.length);
   for (const rows of groups) assert.deepEqual(rows.map(row => row.seed), seeds);
-  const rng = random("review-bootstrap");
   const indices = seeds.map((_, i) => i);
-  const samples = Array.from({ length: 1000 }, () => indices.map(() => Math.floor(rng() * seeds.length)));
   const { metrics, experiment } = groups[0][0], rates = ratesFor(metrics, experiment);
   assert(groups.every(rows => rows.every(row => row.experiment === experiment)), "Incompatible experiment selectors");
   return Object.fromEntries([...new Set([...Object.keys(metrics), ...Object.keys(rates)])].map(key => {
@@ -331,8 +333,7 @@ export function contrast(...groups) {
       return (values[1] - values[0]) - (groups.length === 4 ? values[3] - values[2] : 0);
     }
     const delta = effect(indices);
-    const draws = n > 1 && delta != null ? samples.map(effect).filter(v => v != null).sort((a, b) => a - b) : [];
-    const ci95 = draws.length === samples.length ? [.025, .975].map(p => draws[Math.ceil(p * draws.length) - 1]) : null;
+    const ci95 = n > 1 && delta != null ? bootstrap(indices, "review-bootstrap", 1000, .05, effect, nearestRank) : null;
     const denominators = exposure ? groups.map(rows => rows.every(row => row.metrics[exposure] == null) ? null :
       rows.reduce((total, row) => total + (row.metrics[exposure] ?? 0), 0)) : null;
     return [key, { n, delta, ci95, ...(denominators && { denominators }) }];

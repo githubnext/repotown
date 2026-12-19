@@ -2,6 +2,10 @@ import { random } from "../../src/engine/util.js";
 
 export const sum = xs => xs.reduce((s, x) => s + x, 0);
 export const mean = xs => xs.length ? sum(xs) / xs.length : null;
+export function coefficientOfVariation(xs) {
+  const average = mean(xs);
+  return xs.length > 1 && average ? Math.sqrt(mean(xs.map(x => (x - average) ** 2))) / average : null;
+}
 export const ratio = (a, b) => b ? a / b : null;
 export const counts = xs => group(xs, String, rows => rows.length);
 export function group(rows, key, fn) {
@@ -40,6 +44,11 @@ function percentile(xs, p) {
   return xs[i] + (xs[Math.ceil(k)] - xs[i]) * (k - i);
 }
 export const quantile = (values, p) => percentile(sorted(values), p);
+// Archived studies use order statistics rather than interpolation.
+export function nearestRank(xs, p) {
+  if (!(p >= 0 && p <= 1)) throw new RangeError("Expected a probability");
+  return xs.length ? xs[Math.max(0, Math.ceil(xs.length * p) - 1)] : null;
+}
 export const variance = xs => covariance(xs, xs);
 
 function complete(x, y) {
@@ -146,7 +155,7 @@ export function distance(reference, current, categorical = false, smoothing = .5
     quantileShifts: [.1, .5, .9].map(p => percentile(y, p) - percentile(x, p)) };
 }
 
-export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = mean) {
+export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = mean, endpoint = percentile) {
   if (values.length < 2) return null;
   const rng = random(seed), samples = new Float64Array(draws);
   for (let i = 0; i < draws; i++) {
@@ -155,7 +164,7 @@ export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = m
     samples[i] = x;
   }
   samples.sort();
-  return [percentile(samples, alpha / 2), percentile(samples, 1 - alpha / 2)];
+  return [endpoint(samples, alpha / 2), endpoint(samples, 1 - alpha / 2)];
 }
 
 export function permutation(differences, seed, draws = 4096) {

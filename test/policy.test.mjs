@@ -21,7 +21,7 @@ import { historyTargets } from "../scripts/policy/history.mjs";
 import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
 import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
 import { coverage, decisions, digest, partition, splitDataset, validateDataset } from "../scripts/policy/data.mjs";
-import { bootstrap, describe, distance, holm, paired, planSamples, spearman } from "../scripts/policy/statistics.mjs";
+import { bootstrap, coefficientOfVariation, describe, distance, holm, mean, nearestRank, paired, planSamples, spearman } from "../scripts/policy/statistics.mjs";
 import { calibration, evaluate, inCohort, loggedValue, predict, rankingMetrics } from "../scripts/policy/metrics.mjs";
 import { baselinePolicies, crossValidate, firstFit, search } from "../scripts/policy/selection.mjs";
 import { train } from "../scripts/policy/train.mjs";
@@ -651,6 +651,14 @@ test("coverage finds gaps between well represented marginals and proposes target
   assert.ok(report.matrix.payroll.low.count > 2 && report.matrix.debt.high.count > 2);
   assert.equal(gap.count, 0);
   assert.deepEqual(targetConditions(gap), { debt: true, coins: 10 });
+});
+
+test("archive endpoints use observed ranks and reject missing resampled exposure", () => {
+  const values = [1, 3, 8, 21];
+  assert.deepEqual(bootstrap(values, "matched", 10, .1, mean, nearestRank), [2, 17.75]);
+  assert.equal(bootstrap(values, "matched", 100, .1, xs => xs.includes(1) ? null : mean(xs), nearestRank), null);
+  assert.equal(coefficientOfVariation([1, 3]), .5);
+  assert.equal(coefficientOfVariation([0, 0]), null);
 });
 
 test("statistics use independent seed blocks, handle ties and missing exposure and control comparisons", () => {
