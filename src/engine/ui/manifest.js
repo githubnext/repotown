@@ -15,6 +15,8 @@ import { contrast, rgbHex } from "../render/palette.js";
 import { buildingStates, compileTile } from "../render/tiles.js";
 import { jsonPropertyPath } from "../util.js";
 import { error } from "./schema-error.js";
+import { defineCardGame } from "../cards/game.js";
+import { createSyntheticCardTown } from "../cards/town.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -137,7 +139,7 @@ function validateManifest(input, picks) {
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], cityLayers = [], tiles = [], locales = new Map(), settings = new Map();
   const dashboards = [], metrics = [], projects = [], cutScenes = [];
-  const cards = new Map(), decks = new Map();
+  const cards = new Map(), decks = new Map(), cardGames = new Map();
   const graphics = graphicTemplates(manifest.contributes);
   let attention, queueCards, projection;
   const interactions = {};
@@ -319,6 +321,10 @@ function validateManifest(input, picks) {
     w.series?.forEach((b, i) => binding(b, `${path}.series[${i}]`));
     w.children?.forEach((child, i) => node(child, point, `${path}.children[${i}]`, true));
   }
+  for (const [index, { id, point, view }] of manifest.contributes.entries()) if (point === "city.decks") {
+    view.cards.forEach((key, i) => check(cards.has(key), `extension.contributes[${index}].view.cards[${i}]: unknown card ${key} in this extension`));
+    decks.set(id, view);
+  }
   for (const [index, { id, point, widget, item, layer, action, dialog, view, recipe }] of manifest.contributes.entries()) {
     if (point === "dashboards" || point === "metrics" || point === "brands" || point === "picker.views" || point === "interactions" || point === "lots" ||
         point === "navigation.groups" || point === "lots.actions" || point === "issue.templates") continue;
@@ -351,8 +357,42 @@ function validateManifest(input, picks) {
     }
     if (point === "city.cards") continue;
     if (point === "city.decks") {
-      view.cards.forEach((key, i) => check(cards.has(key), `${path}.view.cards[${i}]: unknown card ${key} in this extension`));
-      decks.set(id, view);
+      nodes++;
+      continue;
+    }
+    if (point === "city.cardGames") {
+      const definitions = {};
+      for (const [key, properties] of Object.entries(view.cardProperties)) {
+        check(cards.has(key), `${path}.view.cardProperties: unknown card ${key} in this extension`);
+        definitions[key] = { ...cards.get(key), properties };
+      }
+      const zones = view.zones.map(zone => {
+        if (zone.deck === undefined) return zone;
+        check(zone.cards === undefined && decks.has(zone.deck), `${path}.view.zones: invalid deck ${zone.deck}`);
+        const { deck, ...rest } = zone;
+        return { ...rest, cards: decks.get(deck).cards };
+      });
+      const definition = { properties: view.properties, cards: definitions, zones, resources: view.resources,
+        phases: view.phases, actions: view.actions, victory: view.victory ?? [], maxActions: view.maxActions ?? 10000,
+        ...(view.stateProperties && { stateProperties: view.stateProperties }),
+        ...(view.town && { town: view.town }) };
+      try {
+        const compiled = defineCardGame(definition);
+        if (view.syntheticTown) {
+          check(view.town, `${path}.view.syntheticTown: requires a town interface`);
+          const adapter = createSyntheticCardTown(view.syntheticTown);
+          for (const command of view.town.commands)
+            check(Object.hasOwn(view.syntheticTown.commands, command), `${path}.view.syntheticTown: missing command ${command}`);
+          compiled.create(0, { town: adapter }).project(0);
+        }
+        for (const [name, strategy] of Object.entries(view.strategies ?? {})) {
+          check(/^[a-z][a-z0-9.-]{0,63}$/.test(name), `${path}.view.strategies: invalid strategy ${name}`);
+          compiled.policy(strategy, 0);
+        }
+      } catch (error) {
+        throw new TypeError(`${path}.view: ${error.message}`);
+      }
+      cardGames.set(id, { title: view.title, definition, strategies: view.strategies ?? {}, environment: view.syntheticTown ?? null });
       nodes++;
       continue;
     }
@@ -512,5 +552,5 @@ function validateManifest(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects, cutScenes, cards, decks };
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects, cutScenes, cards, decks, cardGames };
 }

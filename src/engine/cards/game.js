@@ -1,0 +1,473 @@
+import { randomStream } from "../util.js";
+import { compileRule } from "./rulebyte.js";
+
+const ID = /^[a-z][a-zA-Z0-9._-]{0,63}$/;
+const VARIABLE = /^[a-z][a-zA-Z0-9_]{0,31}$/;
+const own = (value, key) => Object.hasOwn(value, key);
+const copy = value => structuredClone(value);
+const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+class InvalidCardAction extends Error {}
+
+function invalid(message) {
+  throw new TypeError(`Card game: ${message}`);
+}
+
+function id(value, where) {
+  if (typeof value !== "string" || !ID.test(value)) invalid(`invalid ${where}`);
+  return value;
+}
+
+function record(value, where) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype)
+    invalid(`${where} must be an object`);
+  return value;
+}
+
+function array(value, where, max) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > max) invalid(`invalid ${where}`);
+  return value;
+}
+
+function fields(value, allowed, where) {
+  for (const name of Object.keys(value)) if (!allowed.includes(name)) invalid(`unknown ${where} field ${name}`);
+}
+
+/**
+ * Compile a data-only card game definition. This internal API does not expose a network endpoint.
+ * The host must authenticate the seat before calling submit or project.
+ */
+export function defineCardGame(input) {
+  const definition = copy(record(input, "definition"));
+  fields(definition, ["properties", "stateProperties", "resources", "cards", "zones", "phases", "actions", "victory", "maxActions", "town"], "definition");
+  const properties = record(definition.properties ?? {}, "properties");
+  const stateProperties = record(definition.stateProperties ?? {}, "state properties");
+  const resources = record(definition.resources ?? {}, "resources");
+  if (Object.keys(properties).length > 32 || Object.keys(stateProperties).length > 32 || Object.keys(resources).length > 32)
+    invalid("too many properties or resources");
+  for (const [name, type] of Object.entries(properties)) {
+    id(name, "property");
+    if (!VARIABLE.test(name)) invalid(`invalid property ${name}`);
+    if (!["number", "boolean", "string"].includes(type)) invalid(`invalid type for ${name}`);
+  }
+  for (const [name, value] of Object.entries(resources)) {
+    id(name, "resource");
+    if (!VARIABLE.test(name)) invalid(`invalid resource ${name}`);
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) invalid(`invalid resource ${name}`);
+  }
+  for (const [name, spec] of Object.entries(stateProperties)) {
+    if (!VARIABLE.test(name)) invalid(`invalid state property ${name}`);
+    if (own(properties, `state_${name}`)) invalid(`state property ${name} conflicts with a card property`);
+    record(spec, "state property");
+    fields(spec, ["type", "initial"], "state property");
+    if (!["number", "boolean"].includes(spec.type) || typeof spec.initial !== spec.type ||
+        spec.type === "number" && !Number.isFinite(spec.initial)) invalid(`invalid state property ${name}`);
+  }
+  const cards = record(definition.cards, "cards");
+  if (!Object.keys(cards).length || Object.keys(cards).length > 256) invalid("invalid cards");
+  for (const [name, card] of Object.entries(cards)) {
+    id(name, "card");
+    record(card, `card ${name}`);
+    fields(card, ["title", "subtitle", "body", "icon", "tile", "fields", "type", "tags", "properties"], "card");
+    if (typeof card.title !== "string" || !card.title.trim()) invalid(`invalid title for ${name}`);
+    if (card.type !== undefined && (typeof card.type !== "string" || !card.type.trim() || card.type.length > 64))
+      invalid(`invalid type for ${name}`);
+    if (card.tags !== undefined && (!Array.isArray(card.tags) || card.tags.length > 16 ||
+        card.tags.some(tag => typeof tag !== "string" || !tag.trim() || tag.length > 64) || new Set(card.tags).size !== card.tags.length))
+      invalid(`invalid tags for ${name}`);
+    const values = record(card.properties ?? {}, `properties for ${name}`);
+    if (Object.keys(values).length !== Object.keys(properties).length) invalid(`invalid properties for ${name}`);
+    for (const [key, type] of Object.entries(properties)) {
+      if (!own(values, key) || typeof values[key] !== type || type === "number" && !Number.isFinite(values[key]) ||
+          type === "string" && values[key].length > 512)
+        invalid(`invalid ${key} for ${name}`);
+    }
+  }
+  const zones = array(definition.zones, "zones", 32), zoneMap = new Map();
+  let count = 0;
+  for (const zone of zones) {
+    record(zone, "zone");
+    fields(zone, ["id", "scope", "visibility", "cards", "shuffle"], "zone");
+    id(zone.id, "zone");
+    if (zoneMap.has(zone.id) || !["player", "shared"].includes(zone.scope) ||
+        !["public", "owner", "hidden"].includes(zone.visibility) || zone.scope === "shared" && zone.visibility === "owner")
+      invalid(`invalid zone ${zone.id}`);
+    if (!Array.isArray(zone.cards) || zone.cards.some(card => typeof card !== "string" || !own(cards, card)))
+      invalid(`invalid initial cards in ${zone.id}`);
+    if (zone.shuffle !== undefined && typeof zone.shuffle !== "boolean") invalid(`invalid shuffle in ${zone.id}`);
+    count += zone.cards.length * (zone.scope === "player" ? 2 : 1);
+    zoneMap.set(zone.id, zone);
+  }
+  if (count > 1024) invalid("too many cards");
+  const phases = array(definition.phases, "phases", 16);
+  for (const phase of phases) id(phase, "phase");
+  if (new Set(phases).size !== phases.length) invalid("duplicate phase");
+  const commonInputs = { event_turn: "number", event_phase: "number" };
+  for (const key of Object.keys(resources)) {
+    commonInputs[`event_resource_${key}`] = "number";
+    commonInputs[`event_opponent_${key}`] = "number";
+  }
+  const town = definition.town ?? null;
+  if (town) {
+    record(town, "town");
+    fields(town, ["inputs", "commands"], "town");
+    record(town.inputs, "town inputs");
+    if (Object.keys(town.inputs).length > 32 || !Array.isArray(town.commands) || town.commands.length > 32 ||
+        new Set(town.commands).size !== town.commands.length) invalid("invalid town interface");
+    for (const [name, type] of Object.entries(town.inputs)) {
+      if (!VARIABLE.test(name) || !["number", "boolean", "string"].includes(type)) invalid(`invalid town input ${name}`);
+      commonInputs[`event_town_${name}`] = type;
+    }
+    for (const command of town.commands) id(command, "town command");
+  }
+  const actions = array(definition.actions, "actions", 64), actionMap = new Map();
+  const zoneFor = (name, seat) => {
+    const zone = zoneMap.get(name);
+    if (!zone || !["player", "opponent", "shared"].includes(seat) ||
+        (zone.scope === "shared") !== (seat === "shared")) invalid(`invalid zone reference ${name}`);
+    return zone;
+  };
+  for (const action of actions) {
+    record(action, "action");
+    fields(action, ["id", "phases", "select", "when", "effects", "limitPerTurn"], "action");
+    id(action.id, "action");
+    if (actionMap.has(action.id)) invalid(`duplicate action ${action.id}`);
+    if (!Array.isArray(action.phases) || !action.phases.length || action.phases.some(phase => !phases.includes(phase)))
+      invalid(`invalid phases for ${action.id}`);
+    if (action.limitPerTurn !== undefined && !integer(action.limitPerTurn, 1, 100))
+      invalid(`invalid turn limit for ${action.id}`);
+    const inputs = { ...commonInputs };
+    if (action.select) {
+      record(action.select, "selection");
+      fields(action.select, ["zone", "seat", "count"], "selection");
+      const zone = zoneFor(action.select.zone, action.select.seat);
+      if (zone.visibility === "hidden" || zone.visibility === "owner" && action.select.seat !== "player")
+        invalid(`selection in ${zone.id} is not visible`);
+      const count = action.select.count ?? 1;
+      if (!integer(count, 1, 4)) invalid("selection count must be between 1 and 4");
+      for (let i = 0; i < count; i++) for (const [name, type] of Object.entries(properties))
+        inputs[`event_card${i ? i + 1 : ""}_${name}`] = type;
+      for (let i = 0; i < count; i++) for (const [name, spec] of Object.entries(stateProperties))
+        inputs[`event_card${i ? i + 1 : ""}_state_${name}`] = spec.type;
+    }
+    if (typeof action.when !== "string") invalid(`missing predicate for ${action.id}`);
+    const when = compileRule(action.when, inputs, "boolean", action.id);
+    const effects = array(action.effects, `effects for ${action.id}`, 16).map(effect => {
+      record(effect, "effect");
+      if (effect.type === "move") {
+        fields(effect, ["type", "from", "fromSeat", "to", "toSeat", "card", "index"], "move");
+        zoneFor(effect.from, effect.fromSeat);
+        zoneFor(effect.to, effect.toSeat);
+        if (!["selected", "top"].includes(effect.card)) invalid("invalid move");
+        if (effect.card === "selected" && (!action.select || effect.from !== action.select.zone || effect.fromSeat !== action.select.seat))
+          invalid("selected move must use the selection zone");
+        if (effect.index !== undefined && (effect.card !== "selected" || !integer(effect.index, 0, (action.select?.count ?? 1) - 1)))
+          invalid("invalid selected card index");
+        return { ...effect };
+      }
+      if (effect.type === "resource") {
+        fields(effect, ["type", "resource", "seat", "value"], "resource effect");
+        if (!own(resources, effect.resource) || !["player", "opponent"].includes(effect.seat) || typeof effect.value !== "string")
+          invalid("invalid resource effect");
+        return { ...effect, evaluate: compileRule(effect.value, inputs, "number", action.id) };
+      }
+      if (effect.type === "cardState") {
+        fields(effect, ["type", "property", "index", "value"], "card state effect");
+        if (!action.select || !own(stateProperties, effect.property) || typeof effect.value !== "string" ||
+            !integer(effect.index ?? 0, 0, (action.select.count ?? 1) - 1)) invalid("invalid card state effect");
+        return { ...effect, evaluate: compileRule(effect.value, inputs, stateProperties[effect.property].type, action.id) };
+      }
+      if (effect.type === "advance") {
+        fields(effect, ["type"], "advance");
+        return { type: "advance" };
+      }
+      if (effect.type === "town") {
+        fields(effect, ["type", "command"], "town effect");
+        if (!town?.commands.includes(effect.command)) invalid("unknown town command");
+        return { ...effect };
+      }
+      invalid(`unknown effect ${effect.type}`);
+    });
+    actionMap.set(action.id, { ...action, inputs, when, effects });
+  }
+  if (!Array.isArray(definition.victory ?? [])) invalid("victory must be an array");
+  const victory = (definition.victory ?? []).map(rule => {
+    record(rule, "victory");
+    fields(rule, ["when", "winner"], "victory");
+    if (!["player", "opponent", "draw"].includes(rule.winner) || typeof rule.when !== "string") invalid("invalid victory");
+    return { winner: rule.winner, when: compileRule(rule.when, commonInputs, "boolean", "victory") };
+  });
+  if (victory.length > 16) invalid("too many victory conditions");
+  const maxActions = definition.maxActions ?? 10000;
+  if (!integer(maxActions, 1, 10000)) invalid("invalid action limit");
+
+  function create(seed, options = {}) {
+    const adapter = options.town ?? null;
+    if (town && (!adapter || typeof adapter.read !== "function" || typeof adapter.commit !== "function"))
+      invalid("town adapter required");
+    function readTown() {
+      if (!town) return null;
+      const observed = adapter.read();
+      if (!observed || !["string", "number"].includes(typeof observed.revision) ||
+          typeof observed.revision === "number" && !Number.isSafeInteger(observed.revision) ||
+          !observed.values || typeof observed.values !== "object") throw new TypeError("Invalid card-game town observation.");
+      const values = {};
+      for (const [name, type] of Object.entries(town.inputs)) {
+        const value = observed.values[name];
+        if (!own(observed.values, name) || typeof value !== type || type === "number" && !Number.isFinite(value) ||
+            type === "string" && value.length > 512)
+          throw new TypeError(`Invalid town input ${name}.`);
+        values[name] = value;
+      }
+      return { revision: observed.revision, values };
+    }
+    const rng = randomStream(seed), state = {
+      revision: 0, rng: 0, turn: 1, phase: 0, active: 0, status: "playing", outcome: null,
+      players: [copy(resources), copy(resources)], zones: {}, cards: {}, history: [], actionCounts: {},
+    };
+    let serial = 0;
+    const key = (name, seat) => `${name}:${seat === "shared" ? "shared" : seat}`;
+    for (const zone of zones) {
+      for (const seat of zone.scope === "shared" ? ["shared"] : [0, 1]) {
+        const zoneKey = key(zone.id, seat), contents = [];
+        for (const definitionId of zone.cards) {
+          const cardId = `card:${++serial}`;
+          state.cards[cardId] = { id: cardId, definitionId, owner: seat === "shared" ? null : seat,
+            controller: seat === "shared" ? null : seat, zone: zoneKey,
+            state: Object.fromEntries(Object.entries(stateProperties).map(([name, spec]) => [name, spec.initial])) };
+          contents.push(cardId);
+        }
+        if (zone.shuffle) for (let i = contents.length - 1; i > 0; i--) {
+          const j = Math.floor(rng.next() * (i + 1));
+          [contents[i], contents[j]] = [contents[j], contents[i]];
+        }
+        state.zones[zoneKey] = contents;
+      }
+    }
+    state.rng = rng.state();
+    let current = state;
+    const receipts = new Map();
+    const seatNumber = (seat, active) => seat === "shared" ? "shared" : seat === "player" ? active : 1 - active;
+    const zoneKey = (name, seat, active) => key(name, seatNumber(seat, active));
+    function context(snapshot, player, selected = [], observed = null) {
+      const result = { event_turn: snapshot.turn, event_phase: snapshot.phase };
+      for (const name of Object.keys(resources)) {
+        result[`event_resource_${name}`] = snapshot.players[player][name];
+        result[`event_opponent_${name}`] = snapshot.players[1 - player][name];
+      }
+      selected.forEach((card, i) => {
+        for (const name of Object.keys(properties))
+          result[`event_card${i ? i + 1 : ""}_${name}`] = cards[card.definitionId].properties[name];
+        for (const name of Object.keys(stateProperties))
+          result[`event_card${i ? i + 1 : ""}_state_${name}`] = card.state[name];
+      });
+      if (observed) for (const name of Object.keys(town.inputs)) result[`event_town_${name}`] = observed.values[name];
+      return result;
+    }
+    function apply(snapshot, player, action, cardId, cardIds, observed) {
+      if (snapshot.status !== "playing") throw new InvalidCardAction("Game is finished.");
+      if (player !== snapshot.active) throw new InvalidCardAction("Not your turn.");
+      if (!action.phases.includes(phases[snapshot.phase])) throw new InvalidCardAction("Action is unavailable in this phase.");
+      const actionCount = own(snapshot.actionCounts, action.id) ? snapshot.actionCounts[action.id] : 0;
+      if (action.limitPerTurn !== undefined && actionCount >= action.limitPerTurn)
+        throw new InvalidCardAction("Action turn limit reached.");
+      let selected = [];
+      if (action.select) {
+        const list = snapshot.zones[zoneKey(action.select.zone, action.select.seat, player)];
+        const count = action.select.count ?? 1;
+        const ids = count === 1 ? cardIds === undefined && typeof cardId === "string" ? [cardId] : null :
+          cardId === undefined && Array.isArray(cardIds) && cardIds.length === count ? cardIds : null;
+        if (!ids || ids.some(id => typeof id !== "string" || !list.includes(id)) || new Set(ids).size !== count)
+          throw new InvalidCardAction("Select the required available cards.");
+        selected = ids.map(id => snapshot.cards[id]);
+      } else if (cardId !== undefined || cardIds !== undefined) throw new InvalidCardAction("This action does not select a card.");
+      const facts = context(snapshot, player, selected, observed), townCommands = [];
+      if (!action.when(facts)) throw new InvalidCardAction("Action predicate is false.");
+      if (action.limitPerTurn !== undefined) snapshot.actionCounts[action.id] = actionCount + 1;
+      for (const effect of action.effects) {
+        if (effect.type === "move") {
+          const fromKey = zoneKey(effect.from, effect.fromSeat, player), toKey = zoneKey(effect.to, effect.toSeat, player);
+          const from = snapshot.zones[fromKey], to = snapshot.zones[toKey];
+          const index = effect.card === "selected" ? from.indexOf(selected[effect.index ?? 0].id) : from.length - 1;
+          if (index < 0) throw new InvalidCardAction("No card is available to move.");
+          const [moved] = from.splice(index, 1);
+          to.push(moved);
+          snapshot.cards[moved].zone = toKey;
+        } else if (effect.type === "resource") {
+          const seat = seatNumber(effect.seat, player), value = snapshot.players[seat][effect.resource] + effect.evaluate(facts);
+          if (!Number.isFinite(value) || value < 0) throw new InvalidCardAction("Resource effect is invalid.");
+          snapshot.players[seat][effect.resource] = value;
+        } else if (effect.type === "cardState") {
+          selected[effect.index ?? 0].state[effect.property] = effect.evaluate(facts);
+        } else if (effect.type === "town") {
+          townCommands.push(effect.command);
+        } else {
+          snapshot.phase++;
+          if (snapshot.phase === phases.length) {
+            snapshot.phase = 0;
+            snapshot.turn++;
+            snapshot.active = 1 - snapshot.active;
+            snapshot.actionCounts = {};
+          }
+        }
+      }
+      for (const rule of victory) if (rule.when(context(snapshot, player, [], observed))) {
+        snapshot.status = "finished";
+        snapshot.outcome = rule.winner === "draw" ? "draw" : seatNumber(rule.winner, player);
+        break;
+      }
+      return townCommands;
+    }
+    function project(player) {
+      if (player !== null && player !== 0 && player !== 1) throw new TypeError("Invalid card-game viewer.");
+      const visible = {};
+      for (const zone of zones) for (const seat of zone.scope === "shared" ? ["shared"] : [0, 1]) {
+        const zoneKey = key(zone.id, seat), show = zone.visibility === "public" || zone.visibility === "owner" && seat === player;
+        visible[zoneKey] = current.zones[zoneKey].map(cardId => show ?
+          { ...copy(current.cards[cardId]), definition: copy(cards[current.cards[cardId].definitionId]) } : { hidden: true });
+      }
+      return { revision: current.revision, turn: current.turn, phase: phases[current.phase], active: current.active,
+        status: current.status, outcome: current.outcome, players: copy(current.players), zones: visible,
+        ...(town && { town: readTown() }) };
+    }
+    function legal(player) {
+      if (player !== 0 && player !== 1) throw new TypeError("Invalid card-game player.");
+      if (current.status !== "playing" || player !== current.active) return [];
+      const choices = [];
+      const observed = readTown();
+      let examined = 0;
+      function* selections(list, count, chosen = []) {
+        if (!count) { yield chosen; return; }
+        for (const id of list) if (!chosen.includes(id)) yield* selections(list, count - 1, [...chosen, id]);
+      }
+      for (const action of actionMap.values()) {
+        if (!action.phases.includes(phases[current.phase])) continue;
+        const count = action.select?.count ?? 1;
+        const candidates = action.select ? selections(current.zones[zoneKey(action.select.zone, action.select.seat, player)], count) : [[]];
+        for (const ids of candidates) {
+          if (++examined > 4096) throw new RangeError("Card-game legal action budget exceeded.");
+          const cardId = ids.length === 1 ? ids[0] : undefined, cardIds = ids.length > 1 ? ids : undefined;
+          try { apply(copy({ ...current, history: [] }), player, action, cardId, cardIds, observed); }
+          catch (error) {
+            if (!(error instanceof InvalidCardAction)) throw error;
+            continue;
+          }
+          choices.push({ action: action.id, ...(cardId === undefined ? {} : { cardId }), ...(cardIds === undefined ? {} : { cardIds }) });
+        }
+      }
+      return choices;
+    }
+    function submit(player, command) {
+      if (player !== 0 && player !== 1) throw new TypeError("Invalid card-game player.");
+      record(command, "command");
+      if (typeof command.id !== "string" || !command.id || command.id.length > 128 ||
+          !integer(command.revision, 0, Number.MAX_SAFE_INTEGER) || typeof command.action !== "string" || command.action.length > 64 ||
+          command.cardId !== undefined && (typeof command.cardId !== "string" || command.cardId.length > 128) ||
+          command.cardIds !== undefined && (!Array.isArray(command.cardIds) || command.cardIds.length > 4 ||
+            command.cardIds.some(id => typeof id !== "string" || id.length > 128)) ||
+          Object.keys(command).some(name => !["id", "revision", "action", "cardId", "cardIds"].includes(name)))
+        throw new TypeError("Invalid card-game command.");
+      const fingerprint = JSON.stringify([player, command.revision, command.action, command.cardId ?? null, command.cardIds ?? null]);
+      if (receipts.has(command.id)) {
+        const receipt = receipts.get(command.id);
+        if (receipt.fingerprint !== fingerprint) throw new Error("Conflicting command ID.");
+        return copy(receipt.result);
+      }
+      if (command.revision !== current.revision) throw new Error("Stale card-game revision.");
+      const action = actionMap.get(command.action);
+      if (!action) throw new Error("Unknown card-game action.");
+      const next = copy({ ...current, history: [] });
+      const observed = readTown();
+      const townCommands = apply(next, player, action, command.cardId, command.cardIds, observed);
+      next.revision++;
+      next.history = [...current.history, { player, ...copy(command), ...(observed && { town: copy(observed) }) }];
+      if (next.status === "playing" && next.history.length >= maxActions) {
+        next.status = "limit";
+        next.outcome = "draw";
+      }
+      const result = { revision: next.revision };
+      if (townCommands.length) adapter.commit(observed.revision, townCommands);
+      receipts.set(command.id, { fingerprint, result });
+      current = next;
+      return copy(result);
+    }
+    function history(player) {
+      if (player !== null && player !== 0 && player !== 1) throw new TypeError("Invalid card-game viewer.");
+      return current.history.map(entry => ({
+        revision: entry.revision + 1, player: entry.player, action: entry.action,
+        ...(player === entry.player && entry.cardId !== undefined && { cardId: entry.cardId }),
+        ...(player === entry.player && entry.cardIds !== undefined && { cardIds: copy(entry.cardIds) }),
+        ...(entry.town && { town: copy(entry.town) }),
+      }));
+    }
+    return { project, legal, submit, history, inspect: () => copy(current) };
+  }
+  function policy(options, seed) {
+    options = copy(record(options, "policy"));
+    fields(options, ["kind", "rules", "priority"], "policy");
+    if (!["random", "priority", "greedy", "weighted", "multi"].includes(options.kind)) invalid("invalid policy kind");
+    const rules = record(options.rules ?? {}, "policy rules"), priority = record(options.priority ?? {}, "policy priority");
+    for (const [name, value] of Object.entries(priority)) {
+      if (!actionMap.has(name) || typeof value !== "number" || !Number.isFinite(value)) invalid(`invalid policy priority ${name}`);
+    }
+    const criteria = new Map();
+    for (const [name, entries] of Object.entries(rules)) {
+      const action = actionMap.get(name);
+      if (!action) invalid(`unknown policy action ${name}`);
+      if (!Array.isArray(entries) || entries.length > 16) invalid(`invalid policy criteria ${name}`);
+      criteria.set(name, entries.map(entry => {
+        record(entry, "policy criterion");
+        fields(entry, ["rule", "weight"], "policy criterion");
+        if (typeof entry.rule !== "string" || typeof entry.weight !== "number" || !Number.isFinite(entry.weight))
+          invalid("invalid policy criterion");
+        return { weight: entry.weight, run: compileRule(entry.rule, action.inputs, "number", `policy:${name}`) };
+      }));
+    }
+    const rng = randomStream(seed);
+    function decide(game, player) {
+      const view = game.project(player), legal = game.legal(player);
+      const candidates = legal.map(move => {
+        const facts = { event_turn: view.turn, event_phase: phases.indexOf(view.phase) };
+        for (const name of Object.keys(resources)) {
+          facts[`event_resource_${name}`] = view.players[player][name];
+          facts[`event_opponent_${name}`] = view.players[1 - player][name];
+        }
+        if (town) for (const name of Object.keys(town.inputs)) facts[`event_town_${name}`] = view.town.values[name];
+        const selected = move.cardId ? [move.cardId] : move.cardIds ?? [];
+        selected.forEach((id, i) => {
+          const card = Object.values(view.zones).flat().find(item => item.id === id);
+          if (!card?.definition) throw new Error("Policy cannot inspect its selected card.");
+          for (const name of Object.keys(properties)) facts[`event_card${i ? i + 1 : ""}_${name}`] = card.definition.properties[name];
+          for (const name of Object.keys(stateProperties)) facts[`event_card${i ? i + 1 : ""}_state_${name}`] = card.state[name];
+        });
+        const scores = (criteria.get(move.action) ?? []).map(criterion => criterion.run(facts) * criterion.weight);
+        const score = scores.reduce((sum, value) => sum + value, 0);
+        if (!Number.isFinite(score)) throw new RangeError("Card-game policy score must be finite.");
+        return { ...move, score, priority: own(priority, move.action) ? priority[move.action] : 0, scores };
+      });
+      if (!candidates.length) return { action: null, candidates };
+      let chosen = 0;
+      if (options.kind === "random") chosen = Math.floor(rng.next() * candidates.length);
+      else if (options.kind === "weighted") {
+        const weights = candidates.map(candidate => Math.max(0, candidate.score));
+        const total = weights.reduce((sum, value) => sum + value, 0);
+        if (!Number.isFinite(total)) throw new RangeError("Card-game policy weights must be finite.");
+        if (!total) chosen = Math.floor(rng.next() * candidates.length);
+        else {
+          let sample = rng.next() * total;
+          chosen = weights.length - 1;
+          for (let i = 0; i < weights.length; i++) {
+            sample -= weights[i];
+            if (sample < 0) { chosen = i; break; }
+          }
+        }
+      } else {
+        const field = options.kind === "priority" ? "priority" : "score";
+        for (let i = 1; i < candidates.length; i++) if (candidates[i][field] > candidates[chosen][field]) chosen = i;
+      }
+      const { action, cardId, cardIds } = candidates[chosen];
+      return { action: { action, ...(cardId === undefined ? {} : { cardId }), ...(cardIds === undefined ? {} : { cardIds }) }, candidates };
+    }
+    return { decide, state: () => rng.state() };
+  }
+  return { create, policy };
+}

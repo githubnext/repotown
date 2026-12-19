@@ -1,0 +1,146 @@
+# Card games
+
+`city.cardGames` is an experimental, data-only contribution. It reuses faces
+from `city.cards`, compositions from `city.decks`, and the TownByte trigger
+parser and runtime. See the three source examples:
+
+- `src/engine/cards/resource-duel.json` draws and spends resources.
+- `src/engine/cards/card-combinations.json` matches two typed cards.
+- `src/engine/cards/town-intervention.json` sends an authorized town event.
+
+Install one as a Planetarium extension. Inspect that Planetarium, select an
+opponent strategy and choose **Play**. The local worker owns the match; the
+town keeps running independently. The player can close the match at any time.
+An installed extension does not start a match on its own.
+
+The public `viewer.cards.games()` lists installed definitions and strategies.
+`await viewer.cards.playGame(id, strategy, seed)` starts a local human match;
+`viewer.cards.stopGame()` closes it. `viewer.cards.startGame(id, seed,
+controllers)` creates a worker-backed session without a table. Await `ready`,
+then connect with seat `0`, `1`, or `null` for a spectator. A connection has
+`snapshot()`, `legal()`, `history()`, `submit(command)`, `watch(callback)` and
+`close()`; a configured algorithmic seat also has `act({ id, revision })`,
+with the same retry and revision requirements as other commands. Controllers are
+an array of two strategy names or nulls. Close connections and sessions when
+finished. Running matches retain the definition they started with; reloading
+an extension changes subsequent matches, not a match in progress.
+
+## Authoring
+
+A `city.cardGames` view supplies `title`, `properties`, `cardProperties`,
+`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `victory`,
+`maxActions`, `strategies`, `town`, and `syntheticTown`. Card-property keys
+name `city.cards` contributions in the same extension. A zone supplies either
+an explicit `cards` list or `deck`, naming a `city.decks` contribution.
+Player-scoped zones are copied for each seat; shared zones have one copy.
+Visibility is `public`, `owner` for player zones, or `hidden`. The hidden
+projection contains only the number of cards, not their IDs or order.
+
+Properties can be `number`, `boolean` or `string`, and every face supplies each
+declared property. Strings support equality between inputs, but not string
+literals or ordering. Resources are finite nonnegative numbers. Phases are
+ordered names. Each action declares its allowed `phases`, a boolean `when`
+RuleByte program and one or more effects:
+
+- `move` moves the top card, or a selected card, between named zones. Zone
+  seats are `player`, `opponent` or `shared`. Selected cards must come from
+  the declared selection zone.
+- `resource` adds a numeric RuleByte result to a player's or opponent's
+  resource. A negative result that would make a resource negative is rejected.
+- `cardState` sets a declared mutable numeric or boolean property on a
+  selected instance. `stateProperties` declares each property's `type` and
+  `initial` value; rules read it as `event_card_state_name`.
+- `advance` moves to the next phase; advancing past the last phase starts the
+  next player's turn.
+- `town` stages a host-authorized town command.
+
+An action can select one card or a fixed `count` of two to four distinct
+visible cards. The first card's properties are `event_card_name`, the second's
+are `event_card2_name`, and so on. Predicates and numeric effects can also
+read `event_turn`, zero-based `event_phase`, `event_resource_name`,
+`event_opponent_name`, and declared `event_town_name` inputs. All effects
+evaluate their expressions against the same pre-action observation.
+Each rule assigns `result` on every path. Boolean expressions use comparisons
+and `and`/`or`; numeric expressions use TownByte arithmetic. RuleByte checks
+types, finite intermediate numbers, and TownByte's statement limit.
+
+Victory rules are checked in order after the effects; each has a boolean
+`when` and a `winner` of `player`, `opponent` or `draw`. A game reaching
+`maxActions` stops with a limit result. A game with no legal action is not
+silently advanced. A command has a unique `id`, the expected `revision`, an
+`action`, and optionally `cardId` or ordered `cardIds`. Commands are validated
+and committed atomically. Repeating an identical ID and payload returns the
+original receipt; reusing an ID for a different payload or submitting a stale
+revision fails. Legal-action enumeration is capped at 4096 candidates.
+An action can also specify a positive `limitPerTurn`, reset when the turn
+passes to the other seat.
+
+Strategies are named data. `kind` is `random`, `priority`, `greedy`, `weighted`
+or `multi`; `priority` maps action IDs to finite numbers. `rules` maps action
+IDs to arrays of `{ "rule": "...", "weight": 1 }` numeric criteria. Greedy
+and multi maximize the weighted sum; priority maximizes priority; weighted
+samples nonnegative scores and falls back to uniform choice when all are
+zero. Ties in deterministic strategies use legal-action order. All random
+choices use seeded streams. `act()` returns candidate scores and submits the
+chosen move through the normal authoritative command path.
+
+## Experiments and replay
+
+`viewer.cards.experiment(id, [strategyA, strategyB], options)` returns
+`{ result, cancel }`. Options include `seeds`, `swap`, `maxTurns`, and
+`maxActions`. Await `result` for JSON results including winners, first-player
+wins, limits, stalls, turns, actions, card usage, resource consumption, final
+resources, invariant violations and command history. Cancellation rejects with
+`AbortError`. This runs actual game transitions in a separate worker, with
+bounded total work. The Node export `runCardExperiments` in
+`src/engine/cards/experiments.js` runs the same engine and policies.
+
+Seed, definition, strategy configurations and the controlled town inputs are
+needed for replay. `history()` is a seat-specific projection: opponents'
+selected card IDs are omitted. Only the trusted host may inspect the complete
+authoritative state and history.
+
+An optional host-supplied, restricted child session can choose for a seat:
+wrap it with `childSessionCardController` and call `runCardController` with
+that seat's connection and a fresh command ID. The adapter sends only that
+seat's projection and legal moves, validates the returned choice and submits
+it with the observed revision. The host must explicitly create and authorize
+the session, restrict its tools and permissions, and close it afterward.
+`replayCardController` uses the same path for recorded moves. Neither
+controller is required by the engine or the algorithmic players.
+
+## Town and server boundary
+
+A town interface declares typed `inputs` and a list of allowed command names.
+For standalone games, `syntheticTown` defines initial `values` and a
+`commands` map of numeric additions. This environment is isolated from the
+live city and recreated for every experiment. Its values are visible to rules
+and policies through `event_town_*`.
+
+For a real city, the trusted host can supply `createCityCardTown` from
+`src/engine/cards/town.js` when registering a match with
+`createCardGameService`. The host supplies the read-only input function,
+explicit command-to-event allowlist and a unique client ID. The adapter emits
+only those mapped city events through the existing city transaction path; it
+does not directly edit GitHub. Register the service with `createServer` via
+`{ cardGames }`, then bind a connection's `cardSeat(gameId)` to `0`, `1`,
+`null` for a spectator, or an unauthorized value. Never derive that binding
+from a request. City clocks and card revisions are independent.
+
+Every action reads fresh town inputs before evaluating its predicate and
+stages all card and resource changes. The adapter must synchronously check
+the town revision and atomically commit the entire batch, or throw without
+changing the town. If it rejects, no card is spent. The city adapter uses
+the city revision and frame and emits one validated transaction. Accepted
+history records the town observation. Card-game watch streams update after
+card actions; city-only changes arrive through the city's own stream and are
+re-read on the next card query or command.
+
+## Current limits
+
+This is not yet a complete general-purpose game language. There are no
+collection-valued card properties, dynamic filtering/aggregation,
+arbitrary targets, automatic phase transitions,
+automatic child-session creation, or saved match recovery after an authority restarts.
+Server seat assignment and game registration are host responsibilities.
+The three examples exercise the available mechanics, not game balancing.

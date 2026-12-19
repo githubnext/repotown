@@ -27,6 +27,69 @@ service TownByte {
   rpc Command(GameCommand) returns (GameResult);
 }
 
+// Optional card-game authority. The server binds a seat to each connection; requests cannot choose one.
+service CardGame {
+  rpc Snapshot(CardGameRequest) returns (CardGameSnapshot);
+  rpc Legal(CardGameRequest) returns (CardGameMoves);
+  rpc History(CardGameRequest) returns (CardGameHistory);
+  rpc Command(CardGameCommand) returns (CardGameResult);
+  rpc Act(CardGamePolicyRequest) returns (CardGameDecision);
+  rpc Watch(CardGameRequest) returns (stream CardGameDelta);
+}
+
+message CardGameRequest {
+  string game = 1;
+}
+
+message CardGameCommand {
+  string game = 1;
+  google.protobuf.Struct command = 2;  // id, revision, action and optional cardId or cardIds
+}
+
+message CardGameResult {
+  uint64 revision = 1;
+}
+
+message CardGamePolicyRequest {
+  string game = 1;
+  string id = 2;
+  uint64 revision = 3;
+}
+
+message CardGameMoves {
+  repeated google.protobuf.Struct actions = 1;
+}
+
+message CardGameHistory {
+  repeated google.protobuf.Struct entries = 1;
+}
+
+message CardGameDecision {
+  uint64 revision = 1;
+  google.protobuf.Value action = 2;
+  repeated google.protobuf.Struct candidates = 3;
+}
+
+message CardGameSnapshot {
+  uint64 revision = 1;
+  uint64 turn = 2;
+  string phase = 3;
+  uint32 active = 4;
+  string status = 5;
+  google.protobuf.Value outcome = 6;
+  repeated google.protobuf.Struct players = 7;
+  google.protobuf.Struct zones = 8;
+  google.protobuf.Value town = 9;      // authorized input values and independent town revision, if configured
+}
+
+message CardGameDelta {
+  bool full = 1;
+  uint64 revision = 2;
+  optional uint64 base_revision = 3;
+  CardGameSnapshot state = 4;
+  google.protobuf.Struct changes = 5;
+}
+
 message GameRequest {
   uint64 subscription = 1;
   string repo = 2;

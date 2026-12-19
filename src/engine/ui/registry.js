@@ -367,7 +367,8 @@ export function createUI(host) {
     if (lotsChanged) host.lotsChanged(lots);
     if (previous?.tiles.length || next?.tiles.length) host.tilesChanged([...extensions.values()].flatMap(ext => ext.tiles));
     if (previous?.cutScenes.length || next?.cutScenes.length) host.cutScenesChanged([...extensions.values()].flatMap(ext => ext.cutScenes));
-    if (previous?.cards.size || next?.cards.size) host.cardsChanged((next ?? previous).manifest.id, next?.cards, next?.decks);
+    if (previous?.cards.size || next?.cards.size || previous?.cardGames.size || next?.cardGames.size)
+      host.cardsChanged((next ?? previous).manifest.id, next?.cards, next?.decks, next?.cardGames);
     if (changeLocale || previous?.cityLayers.length || next?.cityLayers.length) {
       host.cityLayers.replace([...extensions.values()].flatMap(ext => ext.cityLayers), message);
     }
@@ -785,7 +786,7 @@ export function createUI(host) {
       const contributions = [], pickers = [], owners = new Map();
       for (const { manifest, snapshots, cutScenes } of extensions.values()) {
         for (const { id, point, action, view } of manifest.contributes) {
-          if (point === "city.cards" || point === "city.decks") {
+          if (point === "city.cards" || point === "city.decks" || point === "city.cardGames") {
             contributions.push({ extension: manifest.id, id, point, title: view.title, ...(view.cards && { cards: [...view.cards] }), mounted: true });
             continue;
           }

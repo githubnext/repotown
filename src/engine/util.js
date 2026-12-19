@@ -22,16 +22,22 @@ const jsonPropertyPath = (path, key) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ?
 // Deterministic per-string hash in [0, 1): tree placement, crane phases and default world seeds.
 const hash = value => { let h = 2166136261; for (const ch of String(value)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 
-/** Seeded PRNG (mulberry32): the same seed replays the same simulation. Returns () => number in [0, 1). */
-function random(seed) {
+/** Seeded PRNG (mulberry32). Its state can be saved and passed to randomStream to continue the stream. */
+function randomStream(seed) {
   let a = typeof seed === "number" && Number.isFinite(seed) ? seed >>> 0 : Math.floor(hash(seed) * 4294967296) >>> 0;
-  return () => {
+  const next = () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  return { next, state: () => a };
 }
 
-export { fail, text, oneOf, link, isObject, clamp, jsonPropertyPath, hash, random };
+/** Seeded PRNG: the same seed replays the same simulation. Returns () => number in [0, 1). */
+function random(seed) {
+  return randomStream(seed).next;
+}
+
+export { fail, text, oneOf, link, isObject, clamp, jsonPropertyPath, hash, random, randomStream };

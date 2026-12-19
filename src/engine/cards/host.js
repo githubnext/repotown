@@ -1,6 +1,9 @@
 import { fail, random } from "../util.js";
 import { createCardSupply } from "./supply.js";
 import { createCardTable } from "./table.js";
+import { spawnCardGame } from "./game-client.js";
+import { startCardExperiments } from "./experiment-client.js";
+import { createCardMatch } from "./match.js";
 export { margin } from "./ground.js";
 
 const areas = [
@@ -16,12 +19,13 @@ const moves = {
 /** @param {(kind: string) => string | null} [art] */
 export function createCardHost(map, seed, changed, art = () => null) {
   const zones = new Map(areas.map(area => [area.id, []]));
-  const catalog = Object.create(null), decks = new Map();
+  const catalog = Object.create(null), decks = new Map(), games = new Map(), sessions = new Set(), experiments = new Set();
   const awards = new Map();
-  let table, hint = () => "";
+  let table, match, hint = () => "";
   function publish(status = "") {
     if (!table) {
       table = createCardTable(map, submit);
+      if (match) table.show(false);
       changed();
     }
     table.update({
@@ -44,10 +48,12 @@ export function createCardHost(map, seed, changed, art = () => null) {
     if (actionId === "play") zones.get("active").push(card);
     publish(`${actionId === "play" ? "Played" : "Tossed"} ${catalog[card.definitionId].title}`);
   }
-  function replace(extension, cards = new Map(), definitions = new Map()) {
+  function replace(extension, cards = new Map(), definitions = new Map(), gameDefinitions = new Map()) {
     const prefix = `${extension}:`;
     for (const key of Object.keys(catalog)) if (key.startsWith(prefix)) delete catalog[key];
     for (const [key, face] of cards) catalog[prefix + key] = face;
+    for (const key of games.keys()) if (key.startsWith(prefix)) games.delete(key);
+    for (const [key, game] of gameDefinitions) games.set(prefix + key, structuredClone(game));
     for (const key of awards.keys()) if (!catalog[key]) awards.delete(key);
     // Keep stock and dealt copies when Clover only edits a face or an unrelated contribution.
     const retired = new Set();
@@ -83,6 +89,50 @@ export function createCardHost(map, seed, changed, art = () => null) {
   }
   const api = {
     list: () => structuredClone(Object.entries(catalog).map(([id, face]) => ({ id, ...face }))),
+    games: () => structuredClone(Array.from(games, ([id, game]) => ({ id, ...game }))),
+    startGame(id, seed, controllers = [null, null]) {
+      const game = games.get(id);
+      if (!game) fail(`Unknown card game: ${id}`);
+      if (!Array.isArray(controllers) || controllers.length !== 2 ||
+          controllers.some(name => name !== null && !Object.hasOwn(game.strategies, name)))
+        fail("Invalid card-game controllers");
+      const session = spawnCardGame(game.definition, seed, controllers.map(name => name === null ? null : game.strategies[name]), game.environment);
+      sessions.add(session);
+      return { ...session, close() { sessions.delete(session); session.close(); } };
+    },
+    async playGame(id, strategy, seed = Date.now()) {
+      const game = games.get(id);
+      if (!game || !Object.hasOwn(game.strategies, strategy)) fail("Unknown card game or strategy");
+      match?.close();
+      table?.show(false);
+      let next;
+      try {
+        next = createCardMatch({ map, game, strategy, seed, changed, onClose() {
+          if (match === next) match = null;
+          table?.show(true);
+          changed();
+        } });
+      } catch (error) {
+        table?.show(true);
+        changed();
+        throw error;
+      }
+      match = next;
+      try { await next.ready; }
+      catch (error) { next.close(); throw error; }
+    },
+    stopGame() { match?.close(); },
+    experiment(id, names, options) {
+      const game = games.get(id);
+      if (!game) fail(`Unknown card game: ${id}`);
+      if (!Array.isArray(names) || names.length !== 2 || names.some(name => !Object.hasOwn(game.strategies, name)))
+        fail("Choose two defined card-game strategies");
+      const job = startCardExperiments(game.definition, names.map(name => ({ name, policy: game.strategies[name] })),
+        { ...options, environment: game.environment });
+      experiments.add(job);
+      job.result.then(() => experiments.delete(job), () => experiments.delete(job));
+      return job;
+    },
     decks: () => Array.from(decks, ([id, entry]) => ({
       id, title: entry.title, cards: entry.cards.map(key => `${entry.extension}:${key}`), remaining: entry.supply.remaining(id),
     })),
@@ -113,8 +163,18 @@ export function createCardHost(map, seed, changed, art = () => null) {
   return {
     api, replace,
     refresh() { if (table) publish(); },
-    get active() { return !!table; },
-    draw: frame => table?.draw(frame),
-    destroy() { table?.destroy(); table = null; },
+    get active() { return !!table || !!match; },
+    draw(frame) {
+      table?.draw(frame);
+      match?.draw(frame);
+    },
+    destroy() {
+      match?.close();
+      for (const session of sessions) session.close();
+      sessions.clear();
+      for (const experiment of experiments) experiment.cancel();
+      experiments.clear();
+      table?.destroy(); table = null;
+    },
   };
 }

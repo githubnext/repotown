@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "id": "sample.resource-duel",
+  "contributes": [
+    { "id": "spark", "point": "city.cards", "view": { "title": "Spark", "subtitle": "Resource duel", "body": "Spend one energy to score one point.", "icon": "zap" } },
+    { "id": "surge", "point": "city.cards", "view": { "title": "Surge", "subtitle": "Resource duel", "body": "Spend two energy to score two points.", "icon": "rocket" } },
+    { "id": "duel-deck", "point": "city.decks", "view": { "title": "Resource duel", "cards": ["spark", "surge", "spark", "surge"] } },
+    { "id": "duel", "point": "city.cardGames", "view": {
+      "title": "Resource duel",
+      "properties": { "cost": "number", "value": "number" },
+      "cardProperties": { "spark": { "cost": 1, "value": 1 }, "surge": { "cost": 2, "value": 2 } },
+      "resources": { "energy": 3, "points": 0 },
+      "zones": [
+        { "id": "deck", "scope": "player", "visibility": "hidden", "deck": "duel-deck", "shuffle": true },
+        { "id": "hand", "scope": "player", "visibility": "owner", "cards": [] },
+        { "id": "discard", "scope": "player", "visibility": "public", "cards": [] }
+      ],
+      "phases": ["play"],
+      "actions": [
+        { "id": "draw", "phases": ["play"], "when": "result = 1 == 1",
+          "effects": [{ "type": "move", "card": "top", "from": "deck", "fromSeat": "player", "to": "hand", "toSeat": "player" }] },
+        { "id": "play", "phases": ["play"], "select": { "zone": "hand", "seat": "player" },
+          "when": "result = event_card_cost <= event_resource_energy",
+          "effects": [
+            { "type": "resource", "seat": "player", "resource": "energy", "value": "result = -event_card_cost" },
+            { "type": "resource", "seat": "player", "resource": "points", "value": "result = event_card_value" },
+            { "type": "move", "card": "selected", "from": "hand", "fromSeat": "player", "to": "discard", "toSeat": "player" }
+          ] },
+        { "id": "end", "phases": ["play"], "when": "result = 1 == 1", "effects": [
+          { "type": "resource", "seat": "player", "resource": "energy", "value": "result = 3" },
+          { "type": "advance" }
+        ] }
+      ],
+      "victory": [{ "when": "result = event_resource_points >= 3", "winner": "player" }],
+      "maxActions": 100,
+      "strategies": {
+        "quick": { "kind": "priority", "priority": { "play": 3, "draw": 2, "end": 1 } },
+        "greedy": { "kind": "greedy", "rules": {
+          "play": [{ "rule": "result = event_card_value", "weight": 1 }],
+          "draw": [{ "rule": "result = 1", "weight": 1 }]
+        } }
+      }
+    } }
+  ]
+}

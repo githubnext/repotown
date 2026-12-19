@@ -44,6 +44,9 @@ function createServer(data, gameInput, options = {}) {
   const rows = new Map(), tombstones = new Map(), clients = new Map(), watchers = new Map(), events = [];
   let revision = 1, ord = 0, evSeq = 0, timer = null, soon = null, paused = false;
   const replay = options.replay === true;
+  const cardGames = options.cardGames ?? null;
+  if (cardGames && (replay || typeof cardGames.bind !== "function"))
+    throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: cardGames requires a live card-game service");
   for (const [key, value] of rowsOf(data, { replay })) rows.set(key, { ord: ++ord, rev: revision, value, lot: null });
   const entries = function* () { for (const [key, row] of rows) yield [key, row.value]; };
   if (options.issueDecisions != null && (typeof options.issueDecisions.listModels !== "function" ||
@@ -332,6 +335,7 @@ function createServer(data, gameInput, options = {}) {
       };
       const rpc = rpcServe(endpoint, {
         ...(options.subscribeGame && gameMethods(options.subscribeGame, as)),
+        ...(cardGames && typeof options.cardSeat === "function" && cardGames.bind(options.cardSeat)),
         [`/${SERVICE}/Transact`]: { handler(request) {
           if (replay) throw replayDenied();
           return transact(as(request));

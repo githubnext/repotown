@@ -100,6 +100,9 @@ export const CSS = `
 .card-action[data-swipe=up]::before {content:"↑ " / ""}
 .card-action[data-swipe=down]::before {content:"↓ " / ""}
 .card-actions button:disabled {color:var(--_cc-muted);cursor:default}
+.card-controls:not(:empty) {display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-height:140px;overflow:auto;pointer-events:auto}
+.card-controls .card-action {padding:6px 12px;border-radius:8px;background:var(--_cc-bg)}
+.card-controls button:disabled {color:var(--_cc-muted);cursor:default}
 @container ccity (max-width:760px) {
   .card-messages span {display:block}
 }

@@ -289,6 +289,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Film a repeatable handoff | `city.cutScenes` | [Camera mosaic with named targets](#cut-scenes) |
 | Design a cinematic title | `city.cutSceneGraphics` | [Broadcast graphics](#broadcast-graphics) |
 | Design game cards and draw from a deck | `city.cards`, `city.decks` | [Reusable faces and local card IDs](#cards-and-decks) |
+| Define a turn-based card game | `city.cardGames` | [Card games and RuleByte](card-games.md) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |

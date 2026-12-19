@@ -38,3 +38,12 @@ test("RuleByte preserves trigger execution limits and rejects non-finite results
   const predicate = compileRule("result = event_cost / 0 > 0", { event_cost: "number" }, "boolean");
   assert.throws(() => predicate({ event_cost: 1 }), { code: "NUMBER" });
 });
+
+test("RuleByte compares typed string properties without treating them as numbers", () => {
+  const inputs = { event_card_family: "string", event_card2_family: "string" };
+  const match = compileRule("result = event_card_family == event_card2_family", inputs, "boolean");
+  assert.equal(match({ event_card_family: "spark", event_card2_family: "spark" }), true);
+  assert.equal(match({ event_card_family: "spark", event_card2_family: "launch" }), false);
+  assert.throws(() => match({ event_card_family: "x", event_card2_family: 1 }), /string/);
+  assert.throws(() => compileRule("result = event_card_family + 1", inputs, "number"), /requires numbers/);
+});

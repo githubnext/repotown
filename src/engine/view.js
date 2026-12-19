@@ -3137,6 +3137,23 @@ function view(container, input, options = {}, surface = {}) {
           cards.api.draw(deck.id);
           details.close();
         } }, octicon("stack", "currentColor"), `Draw from ${deck.title} · ${deck.remaining} left`));
+      const cardGames = cards.api.games().filter(game => game.id.startsWith(`${e.id}:`)).map(game => {
+        const strategies = Object.keys(game.strategies);
+        const opponent = h("select", { "aria-label": `Opponent strategy for ${game.title}` },
+          strategies.map(name => h("option", { value: name }, name)));
+        const error = h("span", { role: "alert" });
+        const play = h("button", { type: "button", class: "ccity-session", disabled: !strategies.length,
+          "data-card-game": game.id, async onclick() {
+            play.disabled = true;
+            error.textContent = "";
+            try {
+              await cards.api.playGame(game.id, opponent.value);
+              details.close();
+            } catch (err) { error.textContent = err.message; }
+            finally { play.disabled = false; }
+          } }, octicon("stack", "currentColor"), `Play ${game.title}`);
+        return h("div", { class: "ccity-memory-files" }, h("label", {}, "Opponent strategy ", opponent), play, error);
+      });
       const scenes = cutScenes.filter(scene => scene.id.startsWith(`${e.id}:`)).map(scene => {
         const inputs = scene.parameters.map(name => h("input", { type: "text", name,
           value: Object.hasOwn(scene.defaults, name) ? scene.defaults[name] : "", placeholder: "Reference or caption text" }));
@@ -3157,7 +3174,7 @@ function view(container, input, options = {}, surface = {}) {
       });
       const button = !readOnly && planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
-      details.append(h("div", { class: "ccity-memory-files" }, extension.summary, decks, scenes,
+      details.append(h("div", { class: "ccity-memory-files" }, extension.summary, decks, cardGames, scenes,
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
     }
     if (canEditPlaybooks(e)) {

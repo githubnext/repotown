@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "id": "sample.town-intervention",
+  "contributes": [
+    { "id": "signal", "point": "city.cards", "view": { "title": "Signal", "subtitle": "Town intervention", "body": "Send an authorized signal when the town has open issues.", "icon": "issue-opened" } },
+    { "id": "signals", "point": "city.decks", "view": { "title": "Signals", "cards": ["signal"] } },
+    { "id": "intervention", "point": "city.cardGames", "view": {
+      "title": "Town intervention",
+      "properties": {},
+      "cardProperties": { "signal": {} },
+      "resources": { "points": 0 },
+      "zones": [
+        { "id": "hand", "scope": "player", "visibility": "owner", "deck": "signals" },
+        { "id": "discard", "scope": "player", "visibility": "public", "cards": [] }
+      ],
+      "town": { "inputs": { "openIssues": "number", "signals": "number" }, "commands": ["signal"] },
+      "syntheticTown": { "values": { "openIssues": 1, "signals": 0 }, "commands": { "signal": { "signals": 1 } } },
+      "phases": ["act"],
+      "actions": [
+        { "id": "signal", "phases": ["act"], "select": { "zone": "hand", "seat": "player" },
+          "when": "result = event_town_openIssues > 0",
+          "effects": [
+            { "type": "move", "card": "selected", "from": "hand", "fromSeat": "player", "to": "discard", "toSeat": "player" },
+            { "type": "resource", "seat": "player", "resource": "points", "value": "result = 1" },
+            { "type": "town", "command": "signal" }
+          ] },
+        { "id": "end", "phases": ["act"], "when": "result = 1 == 1", "effects": [{ "type": "advance" }] }
+      ],
+      "victory": [{ "when": "result = event_resource_points >= 1", "winner": "player" }],
+      "maxActions": 20,
+      "strategies": {
+        "first": { "kind": "priority", "priority": { "signal": 2, "end": 1 } },
+        "aware": { "kind": "greedy", "rules": {
+          "signal": [{ "rule": "result = event_town_openIssues", "weight": 1 }]
+        } }
+      }
+    } }
+  ]
+}

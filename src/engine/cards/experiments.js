@@ -1,0 +1,86 @@
+import { defineCardGame } from "./game.js";
+import { createSyntheticCardTown } from "./town.js";
+
+function invariants(state) {
+  const found = new Set(), problems = [];
+  for (const [zone, cards] of Object.entries(state.zones)) for (const id of cards) {
+    if (found.has(id) || !state.cards[id] || state.cards[id].zone !== zone) problems.push(`Invalid location for ${id}`);
+    found.add(id);
+  }
+  if (found.size !== Object.keys(state.cards).length) problems.push("Card conservation failed");
+  if (state.players.some(player => Object.values(player).some(value => typeof value !== "number" || !Number.isFinite(value) || value < 0)))
+    problems.push("Invalid player resource");
+  return problems;
+}
+
+/** Run actual production games with independent policies; signal cancellation is checked between actions. */
+export async function runCardExperiments(definition, players, options = {}) {
+  if (!Array.isArray(players) || players.length !== 2 ||
+      players.some(player => typeof player?.name !== "string" || !player.name || player.name.length > 64 || !player.policy) ||
+      players[0].name === players[1].name)
+    throw new TypeError("Card experiments require two named policies.");
+  const seeds = options.seeds;
+  if (!Array.isArray(seeds) || !seeds.length || seeds.length > 1000 ||
+      seeds.some(seed => typeof seed !== "string" && !Number.isSafeInteger(seed) || typeof seed === "string" && seed.length > 128))
+    throw new TypeError("Card experiments require 1 to 1000 seeds.");
+  const maxActions = options.maxActions ?? 1000, maxTurns = options.maxTurns ?? 500;
+  if (!Number.isSafeInteger(maxActions) || maxActions < 1 || maxActions > 10000 ||
+      !Number.isSafeInteger(maxTurns) || maxTurns < 1 || maxTurns > 10000 ||
+      options.swap !== undefined && typeof options.swap !== "boolean")
+    throw new TypeError("Invalid card experiment budget.");
+  const compiled = defineCardGame(definition), results = [];
+  // Validate both policies before starting the first match.
+  players.forEach(player => compiled.policy(player.policy, 0));
+  let totalActions = 0;
+  const signal = options.signal;
+  matches: for (const seed of seeds) for (const swapped of options.swap ? [false, true] : [false]) {
+    if (signal?.aborted) throw new DOMException("Card experiment cancelled.", "AbortError");
+    const seats = swapped ? [players[1], players[0]] : players;
+    const town = options.environment ? createSyntheticCardTown(options.environment) : null;
+    const game = compiled.create(seed, { town });
+    const policies = seats.map(player => compiled.policy(player.policy, `${seed}:${player.name}`));
+    const usage = {}, resources = {}, violations = [];
+    let status = "playing";
+    while (status === "playing") {
+      if (signal?.aborted) throw new DOMException("Card experiment cancelled.", "AbortError");
+      const state = game.inspect();
+      violations.push(...invariants(state));
+      if (violations.length) { status = "invariant"; break; }
+      if (state.revision >= maxActions || state.turn > maxTurns || totalActions >= 1000000) { status = "limit"; break; }
+      const choice = policies[state.active].decide(game, state.active);
+      if (!choice.action) { status = "stalled"; break; }
+      const move = choice.action;
+      for (const id of move.cardId ? [move.cardId] : move.cardIds ?? []) {
+        const card = state.cards[id];
+        usage[card.definitionId] = (usage[card.definitionId] ?? 0) + 1;
+      }
+      game.submit(state.active, { id: `step:${state.revision}`, revision: state.revision, ...move });
+      const after = game.inspect();
+      for (let seat = 0; seat < 2; seat++) for (const [name, value] of Object.entries(state.players[seat])) {
+        const spent = value - after.players[seat][name];
+        if (spent > 0) resources[name] = (resources[name] ?? 0) + spent;
+      }
+      status = after.status;
+      totalActions++;
+      if (totalActions % 64 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    const final = game.inspect();
+    violations.push(...invariants(final));
+    results.push({ seed, swapped, players: seats.map(player => player.name), status, outcome: final.outcome,
+      turns: final.turn, actions: final.revision, cardUsage: usage, resourcesConsumed: resources,
+      finalResources: final.players, invalidActions: 0, invariantViolations: violations, history: final.history });
+    if (totalActions >= 1000000) break matches;
+  }
+  const requested = seeds.length * (options.swap ? 2 : 1);
+  const summary = { games: results.length, requested, truncated: results.length < requested,
+    firstPlayerWins: 0, secondPlayerWins: 0, draws: 0, limits: 0, stalled: 0, invariantViolations: 0 };
+  for (const result of results) {
+    if (result.outcome === 0) summary.firstPlayerWins++;
+    else if (result.outcome === 1) summary.secondPlayerWins++;
+    else if (result.outcome === "draw" || result.status === "limit") summary.draws++;
+    if (result.status === "limit") summary.limits++;
+    if (result.status === "stalled") summary.stalled++;
+    summary.invariantViolations += result.invariantViolations.length;
+  }
+  return { summary, results };
+}

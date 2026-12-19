@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createCardGameService, CARD_GAME_SERVICE } from "../src/engine/cards/game-service.js";
+import { channel, serve } from "../src/engine/net/rpc.js";
+import { createServer } from "../src/engine/net/server.js";
+import { connect as connectCity } from "../src/engine/net/client.js";
+import { duel } from "./fixtures/card-game.js";
+import intervention from "../src/engine/cards/town-intervention.json" with { type: "json" };
+import { validate } from "../src/engine/ui/manifest.js";
+import { createCityCardTown } from "../src/engine/cards/town.js";
+import { cardGameChannel } from "../src/engine/cards/game-client.js";
+
+test("card-game RPC binds seats, synchronizes projections and supports reconnect", async t => {
+  const service = createCardGameService();
+  service.add("duel", duel, 4);
+  const connect = seat => {
+    const { port1, port2 } = new MessageChannel();
+    const server = serve(port2, service.bind(() => seat)), client = channel(port1);
+    t.after(() => { client.close(); server.close(true); port1.close(); port2.close(); });
+    return client;
+  };
+  const first = connect(0), second = connect(1), spectator = connect(null);
+  const call = (client, method, data = {}) => client.call(`${CARD_GAME_SERVICE}/${method}`, { game: "duel", ...data });
+  const frames = [];
+  const watch = cardGameChannel(() => second, "duel").watch(frame => frames.push(frame));
+  watch.catch(() => {});
+  const until = async predicate => {
+    for (let i = 0; i < 100; i++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    throw new Error("Timed out waiting for card-game snapshot.");
+  };
+  await until(() => frames.length === 1);
+  await assert.rejects(call(spectator, "Command", { command: { id: "x", revision: 0, action: "draw" } }), { status: "PERMISSION_DENIED" });
+  const command = { id: "draw", revision: 0, action: "draw" };
+  await call(first, "Command", { command });
+  await until(() => frames.at(-1)?.revision === 1);
+  assert.deepEqual(frames.at(-1).zones["hand:0"], [{ hidden: true }]);
+  assert.equal((await call(first, "Snapshot")).zones["hand:0"][0].definition.title.length > 0, true);
+  assert.deepEqual(await call(first, "Command", { command }), { revision: 1 });
+  const reconnected = connect(1);
+  assert.deepEqual(await call(reconnected, "Snapshot"), frames.at(-1));
+  const rival = connect(0);
+  const attempts = await Promise.allSettled([
+    call(first, "Command", { command: { id: "concurrent-a", revision: 1, action: "draw" } }),
+    call(rival, "Command", { command: { id: "concurrent-b", revision: 1, action: "end" } }),
+  ]);
+  assert.equal(attempts.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(attempts.filter(result => result.status === "rejected").length, 1);
+  assert.equal((await call(first, "Snapshot")).revision, 2);
+  watch.cancel();
+});
+
+test("card-game watchers start with a snapshot and then send redacted revision deltas", async t => {
+  const service = createCardGameService();
+  service.add("duel", duel, 4);
+  const { port1, port2 } = new MessageChannel();
+  const server = serve(port2, service.bind(() => 1)), client = channel(port1), frames = [];
+  t.after(() => { client.close(); server.close(true); port1.close(); port2.close(); });
+  const watch = client.call(`${CARD_GAME_SERVICE}/Watch`, { game: "duel" }, { onMessage: frame => frames.push(frame) });
+  watch.catch(() => {});
+  const game = service.bind(() => 0);
+  for (let i = 0; i < 50 && !frames.length; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(frames.length, 1);
+  game[`${CARD_GAME_SERVICE}/Command`].handler({ game: "duel", command: { id: "draw", revision: 0, action: "draw" } });
+  for (let i = 0; i < 50 && frames.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(frames[0].full, true);
+  assert.equal(frames[1].full, false);
+  assert.equal(frames[1].baseRevision, 0);
+  assert.equal(frames[1].revision, 1);
+  assert.deepEqual(frames[1].changes.zones["hand:0"], [{ hidden: true }]);
+  watch.cancel();
+});
+
+test("algorithmic decisions use revisioned, idempotent commands", async t => {
+  const service = createCardGameService();
+  service.add("duel", duel, 4, [{ kind: "random" }, null]);
+  const { port1, port2 } = new MessageChannel();
+  const server = serve(port2, service.bind(() => 0)), client = channel(port1);
+  t.after(() => { client.close(); server.close(true); port1.close(); port2.close(); });
+  const request = { game: "duel", id: "step", revision: 0 };
+  const first = await client.call(`${CARD_GAME_SERVICE}/Act`, request);
+  assert.deepEqual(await client.call(`${CARD_GAME_SERVICE}/Act`, request), first);
+  const snapshot = await client.call(`${CARD_GAME_SERVICE}/Snapshot`, { game: "duel" });
+  assert.ok(snapshot && typeof snapshot === "object" && "revision" in snapshot);
+  assert.equal(snapshot.revision, 1);
+  await assert.rejects(client.call(`${CARD_GAME_SERVICE}/Act`, { ...request, revision: 1 }), { status: "ABORTED" });
+});
+
+test("the city server hosts the same card authority without coupling its clock", async t => {
+  const service = createCardGameService();
+  service.add("duel", duel, 4);
+  const server = createServer({ name: "sample/cards", issues: [], pulls: [], people: [] }, {}, { cardGames: service });
+  const { port1, port2 } = new MessageChannel();
+  const served = server.serve(port2, { clientId: "player", cardSeat: () => 0 });
+  const client = connectCity(port1, { id: "player" });
+  t.after(() => { client.close(); served.close(true); server.close(); port1.close(); port2.close(); });
+  await client.ready;
+  const cards = client.cardGame("duel");
+  const before = server.world.time;
+  server.step();
+  assert.ok(server.world.time > before);
+  assert.equal((await cards.snapshot()).revision, 0);
+  const time = server.world.time;
+  await cards.submit({ id: "draw", revision: 0, action: "draw" });
+  assert.equal(server.world.time, time);
+  assert.equal((await cards.snapshot()).revision, 1);
+});
+
+test("an authorized card event observes the current city and does not commit after the town changes", () => {
+  const definition = validate(intervention, new Set()).cardGames.get("intervention");
+  const service = createCardGameService();
+  const server = createServer({ name: "sample/cards", issues: [{ id: "i1", state: "open" }], pulls: [], people: [] }, {}, { cardGames: service });
+  try {
+    const town = createCityCardTown(server, {
+      clientId: "card-town",
+      readValues: model => ({ openIssues: model.entities.filter(entity => entity.kind === "issue" && entity.state === "open").length, signals: 0 }),
+      events: { signal: "cardgame:signal" },
+    });
+    const game = service.add("town", definition.definition, 4, [null, null], town), events = [];
+    server.world.on("cardgame:signal", event => events.push(event));
+    const move = game.legal(0).find(action => action.action === "signal");
+    server.transact({ clientId: "writer", seq: 1, ops: [{ op: "merge", key: "issues/i1", value: { state: "closed" } }] });
+    assert.throws(() => game.submit(0, { id: "closed", revision: 0, ...move }), /predicate/);
+    assert.equal(game.inspect().revision, 0);
+    server.transact({ clientId: "writer", seq: 2, ops: [{ op: "merge", key: "issues/i1", value: { state: "open" } }] });
+    game.submit(0, { id: "open", revision: 0, ...move });
+    server.step();
+    assert.equal(events.length, 1);
+    assert.equal(events[0].cardCommand, "signal");
+  } finally { server.close(); }
+});

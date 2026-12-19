@@ -61,14 +61,16 @@ means a head without `main.tb`, including a proposed deletion.
 
 The source checkout includes a scalar rule compiler for card-game engine work
 at `src/engine/cards/rulebyte.js`. `compileRule(source, inputs, output)` checks
-read-only `event_` inputs and `result` as `number` or `boolean`, then executes
+read-only `event_` inputs as `number`, `boolean` or `string`, and `result` as
+`number` or `boolean`, then executes
 the rule using the bounded TownByte trigger runtime. Numbers must be finite,
 including intermediate results. Boolean inputs are JavaScript booleans;
-comparisons and logical operators produce boolean results.
+comparisons and logical operators produce boolean results. Strings support
+equality with other string inputs, not literals or ordering.
 
-This is an internal foundation, not a game contribution or playable game.
-It does not yet expose cards, collections, effects, game state, or town
-commands, and is not connected to Clover or multiplayer.
+Card games map selected card properties, resources and authorized town inputs
+to these scalar bindings. See the [card-game guide](card-games.md) for the
+contribution format, effects, worker hosting and current limitations.
 
 ## Language
 

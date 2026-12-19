@@ -52,6 +52,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   view with the `tile` diagnostic before installing it.
   For human-directed agent work, start with [the handoff recipe](references/contributes.md#design-a-human-directed-agent-handoff).
   Show the proposed scope and review criteria; leave the message and decision to start to the player.
+- **Define or test card games:** use the [card-game guide](references/card-games.md)
+  for `city.cardGames`, RuleByte, local workers, seeded NPC matches and the
+  explicit boundary between card actions and authorized town events.
 - **Design a scenario or modify the engine:** start with the
   [design guide](references/design.md) and [engine manual](references/city.md).
   See [GitHub branding](references/branding.md) for visuals and

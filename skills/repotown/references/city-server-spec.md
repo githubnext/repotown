@@ -80,6 +80,17 @@ is `flows/<from>><to>` (for example `flows/a>b`), with nonempty trimmed
 endpoints. The key determines the stored identity, not fields supplied
 in the value. See [repository data](city.md#data) for model constraints.
 
+The optional `CardGame` service has a separate revision and turn clock.
+An embedding host installs the service and binds each connection to a seat
+or spectator before serving it; RPC requests cannot choose their seat.
+Its `Watch` starts with a seat-specific snapshot, then sends revisioned
+projection deltas, coalescing updates for a slow reader. A new `Watch` or
+`Snapshot` recovers the current projection after reconnection; clients must
+discard a stream with a mismatched base revision. Hidden cards have neither
+identities nor ordering on the wire.
+The host must authenticate seat bindings; the service is not enabled by
+default and does not persist matches across server restarts.
+
 ## 3. Connections and RPC
 
 An adapter MUST preserve frame order in each direction and isolate calls

@@ -6,6 +6,8 @@ import { validate } from "../src/engine/ui/manifest.js";
 import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
 import npcs from "../src/engine/cards/npcs.json" with { type: "json" };
 import tiles from "../src/engine/cards/tiles.json" with { type: "json" };
+import duel from "../src/engine/cards/resource-duel.json" with { type: "json" };
+import { defineCardGame } from "../src/engine/cards/game.js";
 
 function setup(random) {
   const hand = [], zones = new Map([["hand", hand], ["table", []]]);
@@ -63,4 +65,16 @@ test("built-in decks deal one card for every NPC and every tile kind, each tile 
     for (const id of expected) assert.ok(cards.has(id), `${pack.id} lacks ${id}`);
   }
   for (const [id, face] of validate(tiles, new Set()).cards) assert.equal(face.tile, id, `${id} renders another tile`);
+});
+
+test("card-game contributions reuse card faces and decks and validate strategies", () => {
+  const shuffled = { ...duel, contributes: [...duel.contributes].reverse() };
+  const game = validate(shuffled, new Set()).cardGames.get("duel");
+  assert.equal(game.definition.cards.spark.title, "Spark");
+  assert.deepEqual(game.definition.zones[0].cards, ["spark", "surge", "spark", "surge"]);
+  const compiled = defineCardGame(game.definition);
+  for (const strategy of Object.values(game.strategies)) compiled.policy(strategy, 42);
+  const invalid = structuredClone(duel);
+  invalid.contributes.at(-1).view.zones[0].deck = "missing";
+  assert.throws(() => validate(invalid, new Set()), /invalid deck/);
 });

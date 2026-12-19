@@ -9,7 +9,7 @@ export function compileRule(source, inputs, output, revision = null) {
     throw new TypeError("RuleByte output must be number or boolean.");
   const entries = Object.entries(inputs), types = new Map();
   for (const [name, type] of entries) {
-    if (!/^event_[A-Za-z0-9_]+$/.test(name) || !["number", "boolean"].includes(type))
+    if (!/^event_[A-Za-z0-9_]+$/.test(name) || !["number", "boolean", "string"].includes(type))
       throw new TypeError(`Invalid RuleByte input: ${name}`);
     types.set(name, type);
   }
@@ -64,12 +64,16 @@ export function compileRule(source, inputs, output, revision = null) {
   if (result.get("result") !== output) throw new TypeError(`RuleByte result must be ${output} on every path.`);
   const run = compileTrigger(source, entries.map(([name]) => name), ["result"], revision, { finite: true });
   return values => {
-    const event = {};
+    const event = {}, strings = new Map();
     for (const [name, type] of entries) {
       if (!Object.hasOwn(values ?? {}, name) ||
-          (type === "number" ? typeof values[name] !== "number" || !Number.isFinite(values[name]) : typeof values[name] !== "boolean"))
+          (type === "number" ? typeof values[name] !== "number" || !Number.isFinite(values[name]) :
+            type === "string" ? typeof values[name] !== "string" || values[name].length > 512 : typeof values[name] !== "boolean"))
         throw new TypeError(`RuleByte input ${name} must be ${type}.`);
-      event[name] = type === "boolean" ? Number(values[name]) : values[name];
+      if (type === "string") {
+        if (!strings.has(values[name])) strings.set(values[name], strings.size + 1);
+        event[name] = strings.get(values[name]);
+      } else event[name] = type === "boolean" ? Number(values[name]) : values[name];
     }
     const [value] = run(event);
     if (!Number.isFinite(value)) throw new RangeError("RuleByte result must be finite.");

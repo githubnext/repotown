@@ -19,6 +19,7 @@ import { replayDenied, SERVICE } from "./server.js";
 import { dataOf, applyOps, diffOps, clone } from "./store.js";
 import { pipelineGap, readPipeline } from "./pipeline.js";
 import { bindTownByteChannel } from "../townbyte/stream.js";
+import { cardGameChannel } from "../cards/game-client.js";
 
 const KIND = { features: "feature", issues: "issue", pulls: "pull", runs: "run", deployments: "deployment", agents: "agent", memories: "memory", queues: "queue", codeScanning: "scan", advisories: "advisory" };
 const MAX_ERRORS = 50, MAX_SAMPLES = 8, MAX_EXTRAPOLATE = 0.25;
@@ -208,6 +209,7 @@ function connect(endpoint, options = {}) {
 
   const client = {
     id, ready,
+    cardGame: game => cardGameChannel(() => ch, game),
     get model() { return model; },
     get plan() { return plan; },
     /** The server's predefined game id, once ready. */

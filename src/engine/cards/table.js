@@ -19,8 +19,11 @@ function unique(items, seen = new Set()) {
     seen.add(item.id);
   }
 }
-function validate({ zones, status = "", hint = "" }) {
+function validate({ zones, status = "", hint = "", commands = [] }) {
   unique(zones);
+  unique(commands);
+  for (const command of commands)
+    if (!text(command.label) || command.disabled !== undefined && typeof command.disabled !== "boolean") fail(`Invalid card command: ${command.id}`);
   if (typeof status !== "string" || typeof hint !== "string") fail("Invalid card table message");
   const ids = new Set();
   for (const zone of zones) {
@@ -63,10 +66,11 @@ export function createCardTable(map, onIntent) {
   const icon = name => octiconSvg(doc, OCTICONS[name], "currentColor");
   const button = (className, onclick, ...children) => h("button", { type: "button", class: className, onclick }, children);
   const actions = h("div", { class: "card-actions", role: "group" });
+  const commands = h("div", { class: "card-controls", role: "group", "aria-label": "Game actions" });
   const status = h("span", { role: "status" }), hint = h("span", { class: "card-hint" });
   const area = name => h("div", { class: `card-${name}` });
   const left = area("left"), right = area("right"), bottom = area("bottom");
-  const hud = h("div", { class: "card-hud" }, bottom, h("div", { class: "card-messages" }, status, hint));
+  const hud = h("div", { class: "card-hud" }, bottom, commands, h("div", { class: "card-messages" }, status, hint));
   const root = h("div", { class: "ccity-cards" }, h("style", { textContent: CSS }), left, right, hud);
   map.append(root);
   let selected, schedule, updateNumberLabel, pending;
@@ -264,6 +268,11 @@ export function createCardTable(map, onIntent) {
     validate(view);
     const focused = doc.activeElement;
     const hadFocus = root.contains(focused);
+    reconcile(commands, view.commands ?? [], () => button("card-action", null), (control, command) => {
+      control.textContent = command.label;
+      control.disabled = !!command.disabled;
+      control.onclick = () => onIntent({ type: "game-control", actionId: command.id });
+    });
     const currentId = selected?.dataset.key ?? focused?.dataset?.key;
     if (pending) {
       const { control, cardId, zoneId, direction } = pending;
@@ -292,7 +301,9 @@ export function createCardTable(map, onIntent) {
   }
   return {
     update,
+    show(visible) { root.hidden = !visible; },
     draw(frame) {
+      if (root.hidden) return;
       schedule = frame.schedule;
       updateNumberLabel = frame.updateNumberLabel;
       for (const side of ["left", "right"]) if (ground[side].length) drawSide(frame, side, ground[side]);

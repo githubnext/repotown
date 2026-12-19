@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "sample.combinations",
+  "contributes": [
+    { "id": "spark", "point": "city.cards", "view": { "title": "Spark", "subtitle": "Pair", "icon": "zap" } },
+    { "id": "launch", "point": "city.cards", "view": { "title": "Launch", "subtitle": "Pair", "icon": "rocket" } },
+    { "id": "pairs", "point": "city.decks", "view": { "title": "Pairs", "cards": ["spark", "launch", "spark", "launch"] } },
+    { "id": "match", "point": "city.cardGames", "view": {
+      "title": "Card combinations",
+      "properties": { "family": "string", "value": "number" },
+      "cardProperties": { "spark": { "family": "spark", "value": 1 }, "launch": { "family": "launch", "value": 2 } },
+      "resources": { "pairs": 0 },
+      "zones": [
+        { "id": "hand", "scope": "player", "visibility": "owner", "deck": "pairs", "shuffle": true },
+        { "id": "mat", "scope": "player", "visibility": "public", "cards": [] }
+      ],
+      "phases": ["match"],
+      "actions": [
+        { "id": "pair", "phases": ["match"], "select": { "zone": "hand", "seat": "player", "count": 2 },
+          "when": "result = event_card_family == event_card2_family",
+          "effects": [
+            { "type": "move", "card": "selected", "index": 0, "from": "hand", "fromSeat": "player", "to": "mat", "toSeat": "player" },
+            { "type": "move", "card": "selected", "index": 1, "from": "hand", "fromSeat": "player", "to": "mat", "toSeat": "player" },
+            { "type": "resource", "seat": "player", "resource": "pairs", "value": "result = 1" }
+          ] },
+        { "id": "end", "phases": ["match"], "when": "result = 1 == 1", "effects": [{ "type": "advance" }] }
+      ],
+      "victory": [{ "when": "result = event_resource_pairs >= 2", "winner": "player" }],
+      "maxActions": 40,
+      "strategies": {
+        "first": { "kind": "priority", "priority": { "pair": 2, "end": 1 } },
+        "valuable": { "kind": "greedy", "rules": {
+          "pair": [{ "rule": "result = event_card_value + event_card2_value", "weight": 1 }]
+        } }
+      }
+    } }
+  ]
+}

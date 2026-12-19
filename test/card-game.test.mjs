@@ -1,0 +1,278 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { defineCardGame } from "../src/engine/cards/game.js";
+import { random, randomStream } from "../src/engine/util.js";
+import { runCardExperiments } from "../src/engine/cards/experiments.js";
+import { validate } from "../src/engine/ui/manifest.js";
+import pack from "../src/engine/cards/resource-duel.json" with { type: "json" };
+import combinations from "../src/engine/cards/card-combinations.json" with { type: "json" };
+import intervention from "../src/engine/cards/town-intervention.json" with { type: "json" };
+import { createSyntheticCardTown } from "../src/engine/cards/town.js";
+import { childSessionCardController, replayCardController, runCardController } from "../src/engine/cards/controllers.js";
+import { duel } from "./fixtures/card-game.js";
+
+function command(game, player, action, cardId) {
+  const revision = game.project(player).revision;
+  return game.submit(player, { id: `c${revision}`, revision, action, ...(cardId && { cardId }) });
+}
+
+function conservation(state) {
+  const locations = Object.entries(state.zones).flatMap(([zone, ids]) => ids.map(id => [zone, id]));
+  assert.equal(locations.length, Object.keys(state.cards).length);
+  assert.equal(new Set(locations.map(([, id]) => id)).size, locations.length);
+  for (const [zone, id] of locations) assert.equal(state.cards[id].zone, zone);
+}
+
+test("card games shuffle reproducibly and expose only authorized cards", () => {
+  const game = defineCardGame(duel).create(42), same = defineCardGame(duel).create(42);
+  assert.deepEqual(game.inspect(), same.inspect());
+  command(game, 0, "draw");
+  assert.deepEqual(game.project(1).zones["hand:0"], [{ hidden: true }]);
+  assert.deepEqual(game.project(null).zones["deck:0"], [{ hidden: true }, { hidden: true }]);
+  assert.equal(game.project(0).zones["hand:0"][0].definition.title.length > 0, true);
+  const own = game.project(0);
+  own.zones["hand:0"][0].definition.title = "changed";
+  assert.notEqual(game.project(0).zones["hand:0"][0].definition.title, "changed");
+  conservation(game.inspect());
+});
+
+test("commands are atomic, revisioned and idempotent and enforce turns", () => {
+  const game = defineCardGame(duel).create(9);
+  const draw = { id: "draw", revision: 0, action: "draw" };
+  assert.deepEqual(game.submit(0, draw), { revision: 1 });
+  assert.deepEqual(game.submit(0, draw), { revision: 1 });
+  assert.throws(() => game.submit(0, { ...draw, action: "end" }), /Conflicting/);
+  assert.throws(() => game.submit(0, { id: "stale", revision: 0, action: "end" }), /Stale/);
+  assert.throws(() => game.submit(1, { id: "other", revision: 1, action: "end" }), /turn/);
+  const card = game.project(0).zones["hand:0"][0];
+  command(game, 0, "play", card.id);
+  assert.equal(game.project(0).players[0].points, card.definition.properties.value);
+  assert.equal(game.history(0).at(-1).cardId, card.id);
+  assert.equal(Object.hasOwn(game.history(1).at(-1), "cardId"), false);
+  assert.equal(Object.hasOwn(game.history(null).at(-1), "cardId"), false);
+  conservation(game.inspect());
+  if (game.project(0).status === "playing") {
+    command(game, 0, "end");
+    assert.equal(game.project(1).active, 1);
+    assert.equal(game.project(1).turn, 2);
+  }
+});
+
+test("illegal effects leave cards, resources and revisions unchanged", () => {
+  const broken = { ...duel, actions: [{ ...duel.actions[0], effects: [...duel.actions[0].effects,
+    { type: "resource", seat: "player", resource: "energy", value: "result = -100" }] }, ...duel.actions.slice(1)] };
+  const game = defineCardGame(broken).create(1), before = game.inspect();
+  assert.throws(() => command(game, 0, "draw"), /Resource/);
+  assert.deepEqual(game.inspect(), before);
+  assert.equal(game.legal(0).some(action => action.action === "draw"), false);
+  conservation(game.inspect());
+});
+
+test("per-turn action limits reset only when control changes", () => {
+  const limited = { ...duel, actions: [{ ...duel.actions[0], limitPerTurn: 1 }, ...duel.actions.slice(1)] };
+  const game = defineCardGame(limited).create(1);
+  command(game, 0, "draw");
+  assert.throws(() => command(game, 0, "draw"), /limit/);
+  command(game, 0, "end");
+  command(game, 1, "end");
+  command(game, 0, "draw");
+  assert.equal(game.project(0).zones["hand:0"].length, 2);
+});
+
+test("card state is typed, instance-specific and evaluated by rules and policies", () => {
+  const gameDefinition = {
+    ...duel,
+    stateProperties: { damage: { type: "number", initial: 0 }, marked: { type: "boolean", initial: false } },
+    actions: [...duel.actions, {
+      id: "mark", phases: [duel.phases[0]], select: { zone: "hand", seat: "player" },
+      when: "result = event_card_state_damage < 2",
+      effects: [
+        { type: "cardState", property: "damage", value: "result = event_card_state_damage + 1" },
+        { type: "cardState", property: "marked", value: "result = 1 == 1" },
+      ],
+    }],
+  };
+  const compiled = defineCardGame(gameDefinition), game = compiled.create(1);
+  command(game, 0, "draw");
+  command(game, 0, "draw");
+  const [first, second] = game.project(0).zones["hand:0"];
+  command(game, 0, "mark", first.id);
+  assert.deepEqual(game.project(0).zones["hand:0"].map(card => card.state),
+    [{ damage: 1, marked: true }, { damage: 0, marked: false }]);
+  const policy = compiled.policy({ kind: "greedy", rules: {
+    mark: [{ rule: "result = event_card_state_damage", weight: 1 }],
+  } }, 1);
+  assert.equal(policy.decide(game, 0).action.cardId, first.id);
+  command(game, 0, "mark", first.id);
+  assert.throws(() => command(game, 0, "mark", first.id), /predicate/);
+  assert.deepEqual(game.project(1).zones["hand:0"], [{ hidden: true }, { hidden: true }]);
+  assert.notEqual(first.id, second.id);
+  assert.throws(() => defineCardGame({ ...gameDefinition, properties: { ...duel.properties, state_damage: "number" } }), /conflicts/);
+});
+
+test("oversized card selections are rejected before processing", () => {
+  const game = defineCardGame(duel).create(1);
+  assert.throws(() => game.submit(0, { id: "bad", revision: 0, action: "draw", cardIds: Array(5).fill("card:1") }),
+    /Invalid card-game command/);
+  assert.equal(game.project(0).revision, 0);
+});
+
+test("legal actions and victory depend on the contributed rules", () => {
+  const game = defineCardGame(duel).create(2);
+  assert.deepEqual(game.legal(1), []);
+  for (let i = 0; i < 3; i++) command(game, 0, "draw");
+  const card = game.project(0).zones["hand:0"].find(item => item.definition.properties.value === 4);
+  assert.ok(game.legal(0).some(item => item.action === "play" && item.cardId === card.id));
+  command(game, 0, "play", card.id);
+  assert.equal(game.project(0).status, "finished");
+  assert.equal(game.project(0).outcome, 0);
+  assert.deepEqual(game.legal(0), []);
+  conservation(game.inspect());
+});
+
+test("the shared simulation random stream can be resumed without changing its sequence", () => {
+  const stream = randomStream(7), original = random(7);
+  assert.equal(stream.next(), original());
+  const resumed = randomStream(stream.state());
+  assert.deepEqual([resumed.next(), resumed.next()], [original(), original()]);
+});
+
+test("algorithmic policies use legal actions and projected card properties", () => {
+  const definition = defineCardGame(duel), game = definition.create(10);
+  for (let i = 0; i < 3; i++) command(game, 0, "draw");
+  const greedy = definition.policy({ kind: "multi", rules: {
+    play: [{ rule: "result = event_card_value", weight: 2 }, { rule: "result = event_card_cost", weight: -1 }],
+    end: [{ rule: "result = -1", weight: 1 }],
+  } }, 7);
+  const decision = greedy.decide(game, 0);
+  const card = game.project(0).zones["hand:0"].find(item => item.id === decision.action.cardId);
+  assert.equal(card.definition.properties.value, 4);
+  assert.equal(decision.candidates.find(item => item.cardId === card.id).score, 6);
+  const a = definition.policy({ kind: "random" }, 17), b = definition.policy({ kind: "random" }, 17);
+  assert.deepEqual(Array.from({ length: 10 }, () => a.decide(game, 0).action),
+    Array.from({ length: 10 }, () => b.decide(game, 0).action));
+});
+
+test("seeded policy games terminate using the production command interface", () => {
+  const definition = defineCardGame({ ...duel, victory: [{ when: "result = event_resource_points >= 2", winner: "player" }] });
+  for (let seed = 0; seed < 300; seed++) {
+    const game = definition.create(seed);
+    const policies = [0, 1].map(player => definition.policy({ kind: "priority", priority: { play: 3, draw: 2, end: 1 } }, seed + player));
+    while (game.project(null).status === "playing") {
+      const { active, revision } = game.project(null);
+      const decision = policies[active].decide(game, active);
+      assert.ok(decision.action);
+      game.submit(active, { id: `c${revision}`, revision, ...decision.action });
+    }
+    assert.equal(game.project(null).status, "finished");
+    conservation(game.inspect());
+  }
+});
+
+test("repeated swapped experiments report deterministic complete games", async () => {
+  const game = validate(pack, new Set()).cardGames.get("duel");
+  const players = ["quick", "greedy"].map(name => ({ name, policy: game.strategies[name] }));
+  const options = { seeds: Array.from({ length: 500 }, (_, seed) => seed), swap: true };
+  const report = await runCardExperiments(game.definition, players, options);
+  assert.equal(report.summary.games, 1000);
+  assert.equal(report.summary.truncated, false);
+  assert.equal(report.summary.firstPlayerWins + report.summary.secondPlayerWins, 1000);
+  assert.equal(report.summary.limits, 0);
+  assert.equal(report.summary.invariantViolations, 0);
+  const replay = await runCardExperiments(game.definition, players, { seeds: [0], swap: true });
+  assert.deepEqual(replay.results, report.results.slice(0, 2));
+});
+
+test("experiments can be cancelled and reject unknown definition fields", async () => {
+  const game = validate(pack, new Set()).cardGames.get("duel");
+  const players = ["quick", "greedy"].map(name => ({ name, policy: game.strategies[name] }));
+  const abort = new AbortController();
+  const pending = runCardExperiments(game.definition, players, { seeds: Array.from({ length: 1000 }, (_, i) => i), signal: abort.signal });
+  setTimeout(() => abort.abort(), 0);
+  await assert.rejects(pending, { name: "AbortError" });
+  const bad = structuredClone(game.definition);
+  bad.zones[0].shuffel = true;
+  assert.throws(() => defineCardGame(bad), /unknown zone field/);
+});
+
+test("matching rules validate and move multiple selected cards atomically", async () => {
+  const gameDefinition = validate(combinations, new Set()).cardGames.get("match");
+  const compiled = defineCardGame(gameDefinition.definition), game = compiled.create(5);
+  const hand = game.project(0).zones["hand:0"];
+  const spark = hand.find(card => card.definitionId === "spark");
+  const launch = hand.find(card => card.definitionId === "launch");
+  const invalid = { id: "bad", revision: 0, action: "pair", cardIds: [spark.id, launch.id] };
+  assert.throws(() => game.submit(0, invalid), /predicate/);
+  assert.equal(game.project(0).revision, 0);
+  const pair = game.legal(0).find(move => move.action === "pair");
+  assert.equal(pair.cardIds.length, 2);
+  game.submit(0, { id: "good", revision: 0, ...pair });
+  assert.equal(game.project(0).zones["mat:0"].length, 2);
+  conservation(game.inspect());
+  const players = ["first", "valuable"].map(name => ({ name, policy: gameDefinition.strategies[name] }));
+  const report = await runCardExperiments(gameDefinition.definition, players, { seeds: [1, 2, 3], swap: true });
+  assert.equal(report.summary.firstPlayerWins, 6);
+  assert.equal(report.summary.invariantViolations, 0);
+});
+
+test("town inputs are revalidated and denied town effects do not spend cards", async () => {
+  const definition = validate(intervention, new Set()).cardGames.get("intervention");
+  const town = createSyntheticCardTown(definition.environment);
+  const compiled = defineCardGame(definition.definition), game = compiled.create(3, { town });
+  const action = game.legal(0).find(move => move.action === "signal");
+  assert.ok(action);
+  town.update({ openIssues: 0 });
+  assert.throws(() => game.submit(0, { id: "denied", revision: 0, ...action }), /predicate/);
+  assert.equal(game.project(0).zones["hand:0"].length, 1);
+  town.update({ openIssues: 1 });
+  const rejecting = compiled.create(3, { town: { read: town.read, commit() { throw new Error("Not authorized"); } } });
+  assert.throws(() => rejecting.submit(0, { id: "rejected", revision: 0, ...action }), /Not authorized/);
+  assert.equal(rejecting.project(0).zones["hand:0"].length, 1);
+  assert.equal(town.read().values.signals, 0);
+  game.submit(0, { id: "accepted", revision: 0, ...action });
+  assert.equal(town.read().values.signals, 1);
+  assert.equal(game.inspect().history[0].town.values.openIssues, 1);
+  assert.equal(game.project(0).zones["discard:0"].length, 1);
+  const players = ["first", "aware"].map(name => ({ name, policy: definition.strategies[name] }));
+  const report = await runCardExperiments(definition.definition, players, { seeds: [1, 2], swap: true, environment: definition.environment });
+  assert.equal(report.summary.firstPlayerWins, 4);
+});
+
+test("replay and optional child-session controllers submit only projected legal moves", async () => {
+  const game = defineCardGame(duel).create(4);
+  const client = {
+    snapshot: async () => game.project(0),
+    legal: async () => ({ actions: game.legal(0) }),
+    submit: async command => game.submit(0, command),
+  };
+  const replay = replayCardController([{ action: "draw" }]);
+  await runCardController(client, replay, "recorded");
+  assert.equal(replay.remaining, 0);
+  const observations = [];
+  const child = childSessionCardController({
+    async sendAndWait({ prompt }) {
+      const observed = JSON.parse(prompt.slice(prompt.indexOf("\n") + 1));
+      observations.push(observed);
+      const choice = observed.actions.findIndex(action => action.action === "end");
+      return { data: { content: JSON.stringify({ choice }) } };
+    },
+    async abort() {},
+  });
+  await runCardController(client, child, "child");
+  assert.deepEqual(observations[0].snapshot.zones["deck:0"], [{ hidden: true }, { hidden: true }]);
+  assert.equal(game.project(0).active, 1);
+});
+
+test("stale controller decisions are rejected without advancing replay", async () => {
+  const game = defineCardGame(duel).create(4);
+  const client = { snapshot: async () => game.project(0), legal: async () => ({ actions: game.legal(0) }),
+    submit: async command => game.submit(0, command) };
+  const replay = replayCardController([{ action: "draw" }]);
+  const slowClient = { ...client, async submit(command) {
+    game.submit(0, { id: "intervening", revision: 0, action: "end" });
+    return client.submit(command);
+  } };
+  await assert.rejects(runCardController(slowClient, replay, "stale"), /Stale/);
+  assert.equal(replay.remaining, 1);
+  assert.equal(game.project(0).revision, 1);
+});

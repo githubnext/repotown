@@ -1,0 +1,121 @@
+import { Code, CityError } from "../net/rpc.js";
+import { defineCardGame } from "./game.js";
+
+const SERVICE = "/cracktro.city.v1.CardGame";
+
+// Connections are assigned seats by the hosting application, never by an RPC request.
+export function createCardGameService() {
+  const games = new Map(), watchers = new Set();
+  function get(id) {
+    if (typeof id !== "string" || !games.has(id)) throw new CityError(Code.NOT_FOUND, "Card game not found.");
+    return games.get(id);
+  }
+  function broadcast(id) {
+    for (const watcher of [...watchers]) {
+      if (watcher.game !== id) continue;
+      try { watcher.update(); }
+      catch (error) {
+        watchers.delete(watcher);
+        console.error("Card-game stream failed:", error.message);
+      }
+    }
+  }
+  function bind(resolveSeat) {
+    function access(request) {
+      const { game, policies, acts } = get(request.game);
+      const seat = resolveSeat(request.game);
+      if (seat !== null && seat !== 0 && seat !== 1) throw new CityError(Code.PERMISSION_DENIED, "No card-game access.");
+      return { game, policies, acts, seat };
+    }
+    return {
+      [`${SERVICE}/Snapshot`]: { handler(request) {
+        const { game, seat } = access(request);
+        return game.project(seat);
+      } },
+      [`${SERVICE}/Legal`]: { handler(request) {
+        const { game, seat } = access(request);
+        return { actions: seat === null ? [] : game.legal(seat) };
+      } },
+      [`${SERVICE}/History`]: { handler(request) {
+        const { game, seat } = access(request);
+        return { entries: game.history(seat) };
+      } },
+      [`${SERVICE}/Command`]: { handler(request) {
+        const { game, seat } = access(request);
+        if (seat === null) throw new CityError(Code.PERMISSION_DENIED, "Spectators cannot submit card-game commands.");
+        if (typeof request.command?.id === "string" && request.command.id.startsWith("@npc:"))
+          throw new CityError(Code.INVALID_ARGUMENT, "Reserved card-game command ID.");
+        const before = game.project(seat).revision;
+        const result = game.submit(seat, request.command);
+        if (game.project(seat).revision !== before) broadcast(request.game);
+        return result;
+      } },
+      [`${SERVICE}/Act`]: { handler(request) {
+        const { game, policies, acts, seat } = access(request);
+        if (seat === null || !policies[seat]) throw new CityError(Code.PERMISSION_DENIED, "No card-game policy for this seat.");
+        if (typeof request.id !== "string" || !request.id || request.id.length > 80 ||
+            !Number.isSafeInteger(request.revision) || request.revision < 0)
+          throw new CityError(Code.INVALID_ARGUMENT, "A policy action requires an ID and expected revision.");
+        const key = JSON.stringify([seat, request.id]), previous = acts.get(key);
+        if (previous) {
+          if (previous.expected !== request.revision) throw new CityError(Code.ABORTED, "Conflicting policy action ID.");
+          return structuredClone(previous.result);
+        }
+        if (acts.size >= 10000) throw new CityError(Code.UNAVAILABLE, "Card-game policy action budget exceeded.");
+        const snapshot = game.project(seat), revision = snapshot.revision;
+        if (request.revision !== revision) throw new CityError(Code.ABORTED, "Stale card-game revision.");
+        if (snapshot.status !== "playing" || snapshot.active !== seat)
+          throw new CityError(Code.FAILED_PRECONDITION, "The policy seat is not active.");
+        const decision = policies[seat].decide(game, seat);
+        const result = { ...decision, revision: revision + Number(!!decision.action) };
+        if (decision.action) {
+          game.submit(seat, { id: `@npc:${seat}:${request.id}`, revision, ...decision.action });
+          broadcast(request.game);
+        }
+        acts.set(key, { expected: revision, result });
+        return structuredClone(result);
+      } },
+      [`${SERVICE}/Watch`]: { stream: true, handler(request, ctx) {
+        const { game, seat } = access(request);
+        if (watchers.size >= 128) throw new CityError(Code.UNAVAILABLE, "Too many card-game watchers.");
+        let outstanding = 0, pending = false, previous = null;
+        const watcher = { game: request.game, update() {
+          if (outstanding >= 4) { pending = true; return; }
+          pending = false;
+          const current = game.project(seat);
+          let delta;
+          if (!previous) delta = { full: true, revision: current.revision, state: current };
+          else {
+            const changes = {};
+            for (const [key, value] of Object.entries(current))
+              if (JSON.stringify(value) !== JSON.stringify(previous[key])) changes[key] = value;
+            delta = { full: false, revision: current.revision, baseRevision: previous.revision, changes };
+          }
+          if (ctx.stream.send(delta)) { outstanding++; previous = current; }
+          else watchers.delete(watcher);
+        } };
+        watchers.add(watcher);
+        ctx.onCancel(() => watchers.delete(watcher));
+        ctx.stream.onAck = n => {
+          outstanding = Math.max(0, outstanding - n);
+          if (pending) watcher.update();
+        };
+        watcher.update();
+      } },
+    };
+  }
+  return {
+    add(id, definition, seed, controllers = [null, null], town = null) {
+      if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(id) || games.has(id) || games.size >= 32)
+        throw new TypeError("Invalid or duplicate card-game ID.");
+      if (!Array.isArray(controllers) || controllers.length !== 2) throw new TypeError("Expected two card-game controllers.");
+      const compiled = defineCardGame(definition), game = compiled.create(seed, { town });
+      const policies = controllers.map((controller, seat) => controller === null ? null : compiled.policy(controller, `${seed}:policy:${seat}`));
+      games.set(id, { game, policies, acts: new Map() });
+      return game;
+    },
+    bind,
+  };
+}
+
+export { SERVICE as CARD_GAME_SERVICE };

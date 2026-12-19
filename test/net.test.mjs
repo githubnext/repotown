@@ -1459,4 +1459,5 @@ test("maps round-trip through the wire format and city.proto matches the service
   const methods = name => [...proto.match(new RegExp(`service ${name} \\{([^}]+)\\}`))[1].matchAll(/\brpc (\w+)\(/g)].map(m => m[1]);
   assert.deepEqual(methods(service), [...C.protocol.methods]);
   assert.deepEqual(methods("TownByte"), ["Watch", "Command"]);
+  assert.deepEqual(methods("CardGame"), ["Snapshot", "Legal", "History", "Command", "Act", "Watch"]);
 });
