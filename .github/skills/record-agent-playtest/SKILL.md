@@ -70,8 +70,9 @@ than substituting a scripted success.
 > Use 2–4 words, one line, at most 48 characters. Describe only the visible
 > goal, never internal deliberation, field values or private data. Each
 > message replaces the movie's lower third, not the town UI or chat. Allow
-> at least 10 real seconds (2 movie seconds) per goal, including gameplay;
-> don't narrate every key. Report any broadcast failure. Broadcasts are
+> at least 10 real seconds (2 movie seconds) per goal, including gameplay.
+> Await each broadcast: it waits out the previous goal's minimum while the
+> town runs. Group related steps; don't narrate every key. Report any broadcast failure. Broadcasts are
 > captions, not gameplay inputs. POST one JSON command at a time with
 > `curl -fsS --json '{"mode":"snapshot"}' "$session/controls"` for the
 > active dialog or page, grouped controls, states and messages,
@@ -95,6 +96,8 @@ than substituting a scripted success.
 > visible map and building controls. Do not bypass exploration with search
 > if the task requires finding something on the map. Show each dialog, the
 > original grid, the edited grid and the restored grid for at least 5 real seconds each.
+> If focus scrolled the restored grid out of view, refocus a visible slot
+> without activating it and confirm the layout with `/shot` before leaving.
 > Keep the town camera on your current point of interest. Before opening
 > each dialog, use the visible HUD picker to select the relevant lot, or
 > step through buildings with `[` and `]` on the town canvas. Wait for the
@@ -113,7 +116,8 @@ than substituting a scripted success.
 > change (speed is not catch feedback). If blocked, report the exact control,
 > attempted operation and visible failure without values. Before gameplay
 > focus Game screen by its full accessible name, request `controls:"snapshot"`
-> and confirm `focused:true` there, not on Apply rule. Compare `/shot` before
+> and confirm `focused:true` there, not on Apply rule. Only for games with
+> directional movement, compare `/shot` before
 > and after `{"key":"ArrowRight","holdMs":300,"controls":"snapshot"}`.
 > If motion is missing, check focus again and retry in a free direction.
 > Verify the task outcome separately from movement. Report successful input

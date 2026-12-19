@@ -47,7 +47,7 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   trace-stop  {} (return replay, timed inputs and navigation as JSON)
   logs       {} (drain recent console warnings and errors)
   record-start {"fps":24} (record the tab in real time; add "playtest":true during a trace for 5x playback)
-  broadcast    {"text":"Inspect station clock"} (playtest movie only; replaces the current goal)
+  broadcast    {"text":"Inspect station clock"} (playtest only; waits for 10 real seconds per goal before replacement)
   play       {"seconds":3,"speed":1,"city":"town"} (while recording, step ?cityTime one frame at a time;
              without ?cityTime, wait in real time)
   record-stop  {} (WebM response; redirect to a file)
@@ -349,6 +349,12 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
       if (!recorder?.recording) throw new Error("Not recording; send record-start first");
       return recorder;
     };
+    async function finishGoal() {
+      const last = trace?.movie?.broadcasts.at(-1);
+      if (!last || !recorder?.recording) return;
+      const remaining = trace.start + last.ms + 10000 - performance.now();
+      if (remaining > 0) await new Promise(resolve => setTimeout(resolve, Math.ceil(remaining)));
+    }
 
     /** @type {Map<string, (args: object) => unknown>} */
     const handlers = new Map(Object.entries({
@@ -448,6 +454,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
       async "trace-stop"() {
         if (!trace) throw new Error("Not tracing");
         const { objectId, inputs, rejected, movie } = trace;
+        await finishGoal();
         if (movie) movie.elapsedMs = Math.round(performance.now() - trace.start - movie.offsetMs);
         trace = null;
         try {
@@ -481,6 +488,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
           throw new Error("Expected a one-line goal of 1 to 48 characters");
         const { offsetMs, broadcasts } = trace.movie;
         if (broadcasts.length >= 25) throw new Error("Playtest exceeds 25 broadcasts");
+        await finishGoal();
         const ms = offsetMs + await recording().broadcast(text);
         broadcasts.push({ ms, text });
         return { ms };

@@ -219,9 +219,11 @@ test("playtest broadcasts caption the 5x movie without becoming gameplay inputs"
   assert.equal((await request("broadcast", { text: " " })).status, 400);
   const { ms } = await call("broadcast", { text: "Inspect" });
   await call("press", { key: "Tab", holdMs: 100, controls: "changes" });
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  const { ms: next } = await call("broadcast", { text: "Check focus" });
   const { inputs, movie } = await call("trace-stop");
-  assert.deepEqual(movie.broadcasts, [{ ms, text: "Inspect" }]);
+  assert.deepEqual(movie.broadcasts, [{ ms, text: "Inspect" }, { ms: next, text: "Check focus" }]);
+  assert.ok(next - ms >= 10000);
+  assert.ok(movie.offsetMs + movie.elapsedMs - next >= 10000);
   assert.equal(inputs.length, 1);
   assert.equal(inputs[0].holdMs, 100);
   assert.ok(!Object.hasOwn(inputs[0], "controls"));

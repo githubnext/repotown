@@ -3965,6 +3965,9 @@ For a real-time traced playtest without `?cityTime`, POST
 `{"text":"Inspect station clock"}` to `broadcast` when the player's goal
 changes. Each short message replaces the previous broadcast in a strip below
 the recorded viewport, without covering controls or changing the game.
+`broadcast` and `trace-stop` wait out any remaining part of the current
+goal's 10 real seconds (2 movie seconds). The town keeps running during
+that wait. Await the response before sending the next input.
 Only the WebM plays at 5×. The trace's `movie` records `rate`, `offsetMs`
 from trace start to capture start, `elapsedMs` from capture start through
 trace-stop, and `broadcasts` with `text` and trace-relative `ms`. Convert
