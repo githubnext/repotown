@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import RepoTown from "../src/engine/index.js";
 import { contrast, run, scorecard, studyWorkload } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
 import { pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
@@ -58,6 +59,30 @@ test("changing runner capacity preserves unrelated opening-head CI tickets", () 
     return first;
   }
   assert.deepEqual(checks(1), checks(4));
+});
+
+test("review waits respond to clustered offers and variable service at equal nominal work", () => {
+  function probe(hours, sizes) {
+    const pulls = sizes.map((size, i) => ({ id: `p${i}`, size, checks: "success", author: "copilot",
+      work: { domain: "ui", regions: [`r${i}`], responsePlan: { first: "human", seconds: hours[i] * 3600 } } }));
+    const world = RepoTown.createWorld({ name: "sample/variability", host: false, pulls,
+      people: studyWorkload().people.slice(0, 1) }, { seed: "capacity-queue-fixture", step: horizon.step,
+      simulation: { meetings: [], requiredReviewers: 1, repair: { defectDensity: 0 } } });
+    const review = structuredClone(RepoTown.playbooks.find(b => b.id === "town.review"));
+    review.contributes.find(c => c.rule).rule.model = { version: 1, preferenceOffset: [[0, 50], [1, 50]],
+      startDelayMinutes: [[0, 50], [1, 50]], workMinutes: [[30, 50], [31, 50]] };
+    world.playbooks.enable(review, [{ id: "ada", priority: 12 }]);
+    const waits = [];
+    world.on("playbook:claimed", e => waits.push(e.time - horizon.start - hours[Number(e.target.slice(1))] * 3600));
+    for (let tick = 0; tick < 80; tick++) world.step();
+    assert.deepEqual(world.errors, []);
+    assert.equal(waits.length, 3);
+    return waits.reduce((a, b) => a + b);
+  }
+  // Kernel size factors 2+2+2 and 4+1+1. Hold first/last offer times fixed.
+  const regular = probe([0, 2, 4], [120, 120, 120]);
+  assert(probe([0, 0, 4], [120, 120, 120]) > regular);
+  assert(probe([0, 2, 4], [500, 60, 60]) > regular);
 });
 
 test("a blocked review cohort stays in the wait metric but has no measured review or escape rate", () => {

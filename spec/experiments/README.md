@@ -90,6 +90,15 @@ town starts with ten developers, 20 PRs and 24 issues. The committed
   stock reconstruction, and compares ordered actions and final counters
   across capture modes. `run` reports CPU microseconds per day separately
   from deterministic measurements; machine timings cannot replay exactly.
+- `capacity`: [review-capacity study](../review-capacity.md) and
+  [aligned measurements](2026-12-19-review-capacity.json). This overrides
+  the default town with six starting PRs, a repair sponsor and 1/2/4
+  reviewers. The [external workload](../../scripts/extension-capacity-study.mjs)
+  dispatches from the same five arrival batches in all 216 arms. `show`
+  compares throttles with unbounded dispatch on the same route, unbounded
+  mixed with human, and adjacent unbounded human intensities. The lowest
+  intensity human arms compare runner counts to two, then reviewer counts
+  to baseline. Use `contrast` on `unpack` rows for other matched edges.
 
 Board-only runs resume a JSON checkpoint after the first tick and again at
 each daily boundary. They compare work, decisions, the ledger, payroll,
