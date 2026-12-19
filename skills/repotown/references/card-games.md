@@ -173,6 +173,11 @@ and permission grants disabled, submits its choice through the same revisioned
 controller path, and disconnects and deletes the session afterward. The
 projection is sent to the configured model service; do not invoke this adapter
 without the host's authorization. It is not needed for local policies.
+For a complete turn, `driveCopilotCardTurn` accepts the same options plus
+`maxActions` (default 32, maximum 128), repeatedly creates restricted sessions
+and stops when control passes or the game ends. It fails explicitly if the
+budget is exhausted. The host chooses when to invoke it and supplies a unique
+ID prefix.
 
 ## Town and server boundary
 

@@ -9,7 +9,7 @@ import combinations from "../src/engine/cards/card-combinations.json" with { typ
 import intervention from "../src/engine/cards/town-intervention.json" with { type: "json" };
 import { createSyntheticCardTown } from "../src/engine/cards/town.js";
 import { childSessionCardController, replayCardController, runCardController } from "../src/engine/cards/controllers.js";
-import { runCopilotCardTurn } from "../src/server/card-game-controller.mjs";
+import { driveCopilotCardTurn, runCopilotCardTurn } from "../src/server/card-game-controller.mjs";
 import { duel, targeting } from "./fixtures/card-game.js";
 
 function command(game, player, action, cardId) {
@@ -580,6 +580,40 @@ test("a failed Copilot card choice disposes the session without changing the gam
   await assert.rejects(runCopilotCardTurn(sdk, client, { id: "bad" }), /invalid card-game choice/);
   assert.equal(game.inspect().revision, 0);
   assert.deepEqual(calls, ["abort", "disconnect", "delete:bad"]);
+});
+
+test("the opt-in Copilot driver completes a turn or reports its action budget", async () => {
+  const game = defineCardGame(duel).create(4), sessions = [], disconnected = [], deleted = [];
+  const client = { snapshot: async () => game.project(0), legal: async () => ({ actions: game.legal(0) }),
+    submit: async command => game.submit(0, command) };
+  const sdk = {
+    async createSession() {
+      const sessionId = `session:${sessions.length}`;
+      sessions.push(sessionId);
+      return { sessionId, async sendAndWait({ prompt }) {
+        const observation = JSON.parse(prompt.slice(prompt.indexOf("\n") + 1));
+        const action = observation.snapshot.revision === 0 ? "draw" : "end";
+        return { data: { content: JSON.stringify({ choice: observation.actions.findIndex(move => move.action === action) }) } };
+      }, async abort() {}, async disconnect() { disconnected.push(sessionId); } };
+    },
+    async deleteSession(id) { deleted.push(id); },
+  };
+  await assert.rejects(driveCopilotCardTurn(sdk, client, { id: "limited", maxActions: 1 }), /action budget/);
+  assert.equal(game.project(0).revision, 1);
+  assert.deepEqual(await driveCopilotCardTurn(sdk, client, { id: "finish" }),
+    { actions: 1, revision: 2, status: "playing", active: 1 });
+  const otherGame = defineCardGame(duel).create(4);
+  const otherClient = { snapshot: async () => otherGame.project(0), legal: async () => ({ actions: otherGame.legal(0) }),
+    submit: async command => otherGame.submit(0, command) };
+  assert.deepEqual(await driveCopilotCardTurn(sdk, otherClient, { id: "complete" }),
+    { actions: 2, revision: 2, status: "playing", active: 1 });
+  assert.equal(sessions.length, 4);
+  assert.deepEqual(disconnected, sessions);
+  assert.deepEqual(deleted, sessions);
+  await assert.rejects(driveCopilotCardTurn(sdk, otherClient, { id: "inactive" }), /not active/);
+  const aborted = AbortSignal.abort();
+  await assert.rejects(driveCopilotCardTurn(sdk, otherClient, { id: "cancelled", signal: aborted }), { name: "AbortError" });
+  assert.equal(sessions.length, 4);
 });
 
 test("stale controller decisions are rejected without advancing replay", async () => {

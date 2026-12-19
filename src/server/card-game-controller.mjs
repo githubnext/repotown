@@ -29,3 +29,29 @@ export async function runCopilotCardTurn(sdk, game, options = {}) {
     try { await session.disconnect(); } finally { await sdk.deleteSession(session.sessionId); }
   }
 }
+
+/**
+ * Drive the bound seat until the game ends or control passes to another seat.
+ * The host must explicitly invoke this adapter and choose a unique ID prefix.
+ * @param {{ id: string, model?: string, timeout?: number, maxActions?: number, signal?: AbortSignal }} options
+ */
+export async function driveCopilotCardTurn(sdk, game, options) {
+  const { id, model, timeout, signal, maxActions = 32 } = options ?? {};
+  if (typeof id !== "string" || !id || id.length > 100 ||
+      !Number.isSafeInteger(maxActions) || maxActions < 1 || maxActions > 128)
+    throw new TypeError("Invalid Copilot card-turn budget or ID.");
+  signal?.throwIfAborted();
+  const first = await game.snapshot(), seat = first.viewer;
+  if ((seat !== 0 && seat !== 1) || first.status !== "playing" || first.active !== seat)
+    throw new Error("The Copilot card seat is not active.");
+  let actions = 0, snapshot = first;
+  while (actions < maxActions && snapshot.status === "playing" && snapshot.active === seat) {
+    signal?.throwIfAborted();
+    await runCopilotCardTurn(sdk, game, { id: `${id}:${snapshot.revision}`, model, timeout, signal });
+    actions++;
+    snapshot = await game.snapshot();
+  }
+  if (snapshot.status === "playing" && snapshot.active === seat)
+    throw new RangeError("Copilot card turn exceeded its action budget.");
+  return { actions, revision: snapshot.revision, status: snapshot.status, active: snapshot.active };
+}
