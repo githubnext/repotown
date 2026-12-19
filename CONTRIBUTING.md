@@ -318,6 +318,14 @@ verified navigation or diagnostics fix as a draft PR. While its previous PR
 is open (including a draft), it skips activation. Merge or close that PR
 to allow another run. A healthy path needs no PR.
 
+[Daily Growing Town](.github/workflows/daily-growing-town.md) instead resumes
+one synthetic random town every day. It files new work through the UI and
+reloads the native save before replacing `town.json` on the `memory/growing-town`
+repo-memory branch. A pending draft blocks another fix PR, not the next day's
+play. Replays and patched builds do not advance the checkpoint. If the save
+is invalid, exceeds 4 MiB or changes by more than the 1 MiB patch limit,
+investigate the failed run rather than resetting it.
+
 Daily Agent Playtest and the factory browser workflows use writable XDG
 config and cache directories under `/tmp` so Chromium can initialize
 Crashpad even when the runner home is read-only. They run
