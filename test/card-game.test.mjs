@@ -560,6 +560,21 @@ test("experiments with no legal actions remain cancellable between matches", asy
   await assert.rejects(pending, { name: "AbortError" });
 });
 
+test("experiment turn budgets stop automatic chains at the last permitted turn", async () => {
+  const definition = { ...duel, victory: [], phases: ["begin", "end"], actions: [
+    { id: "begin", phases: ["begin"], automatic: true, when: "result = 1 == 1",
+      effects: [{ type: "resource", seat: "player", resource: "points", value: "result = 1" }, { type: "advance" }] },
+    { id: "end", phases: ["end"], automatic: true, when: "result = 1 == 1", effects: [{ type: "advance" }] },
+  ] };
+  const players = [{ name: "a", policy: { kind: "random" } }, { name: "b", policy: { kind: "random" } }];
+  const report = await runCardExperiments(definition, players, { seeds: [1], maxTurns: 1 });
+  assert.equal(report.results[0].status, "limit");
+  assert.equal(report.results[0].turns, 1);
+  assert.equal(report.results[0].actions, 2);
+  assert.deepEqual(report.results[0].finalResources.map(player => player.points), [1, 0]);
+  assert.equal(report.summary.limits, 1);
+});
+
 test("matching rules validate and move multiple selected cards atomically", async () => {
   const gameDefinition = validate(combinations, new Set()).cardGames.get("match");
   const compiled = defineCardGame(gameDefinition.definition), game = compiled.create(5);

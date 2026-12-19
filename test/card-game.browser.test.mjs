@@ -238,6 +238,23 @@ cityTest("stalled browser experiments can be cancelled", async ({ evaluate }) =>
   assert.equal(result, "AbortError");
 });
 
+cityTest("automatic turn budgets agree between browser and server experiments", async ({ evaluate }) => {
+  const definition = { ...duel, victory: [], phases: ["begin", "end"], actions: [
+    { id: "begin", phases: ["begin"], automatic: true, when: "result = 1 == 1",
+      effects: [{ type: "resource", seat: "player", resource: "points", value: "result = 1" }, { type: "advance" }] },
+    { id: "end", phases: ["end"], automatic: true, when: "result = 1 == 1", effects: [{ type: "advance" }] },
+  ] };
+  const players = [{ name: "a", policy: { kind: "random" } }, { name: "b", policy: { kind: "random" } }];
+  const options = { seeds: [1], maxTurns: 1 };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/experiment-client.js";
+    const { startCardExperiments } = await import(modulePath);
+    return await startCardExperiments(data.definition, data.players, data.options).result;
+  }, { definition, players, options });
+  assert.deepEqual(actual, await runCardExperiments(definition, players, options));
+  assert.equal(actual.results[0].turns, 1);
+});
+
 cityTest("the card table displays and submits the selected target", async ({ evaluate }) => {
   const result = await evaluate(async ({ document }, definition) => {
     const modulePath = "/engine/modules/cards/match.js";

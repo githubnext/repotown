@@ -39,7 +39,7 @@ export async function runCardExperiments(definition, players, options = {}) {
     if (totalActions >= 1000000) break matches;
     const seats = swapped ? [players[1], players[0]] : players;
     const town = options.environment ? createSyntheticCardTown(options.environment) : null;
-    const game = compiled.create(seed, { town, maxActions: Math.min(maxActions, 1000000 - totalActions),
+    const game = compiled.create(seed, { town, maxTurns, maxActions: Math.min(maxActions, 1000000 - totalActions),
       replayIdentitySeed: JSON.stringify(["experiment", seed]) });
     const policies = seats.map(player => compiled.policy(player.policy, `${seed}:${player.name}`));
     const usage = {}, resources = {}, violations = [];

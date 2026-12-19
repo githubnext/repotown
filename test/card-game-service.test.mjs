@@ -307,6 +307,17 @@ test("checkpoints allow multiple phase advances within one action", () => {
   assert.deepEqual(createCardGameService().restore("duel", service.checkpoint("duel")).inspect(), game.inspect());
 });
 
+test("checkpoints preserve the authority's turn budget", () => {
+  const service = createCardGameService(), game = service.add("duel", duel, 1, [null, null], null, { maxTurns: 1 });
+  const restored = createCardGameService().restore("duel", service.checkpoint("duel"));
+  const command = { id: "end", revision: 0, action: "end" };
+  game.submit(0, command);
+  restored.submit(0, command);
+  assert.deepEqual(restored.inspect(), game.inspect());
+  assert.equal(restored.project(0).status, "limit");
+  assert.equal(restored.project(0).turn, 1);
+});
+
 test("the city server hosts the same card authority without coupling its clock", async t => {
   const service = createCardGameService();
   service.add("duel", duel, 4);

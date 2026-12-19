@@ -169,7 +169,8 @@ export function createCardGameService() {
           throw new TypeError("Invalid card-game policy receipt.");
         acts.set(pair[0], pair[1]);
       }
-      const game = compiled.create(saved.seed, { town, maxActions: saved.game.actionLimit, checkpoint: saved.game });
+      const game = compiled.create(saved.seed, { town, maxActions: saved.game.actionLimit,
+        maxTurns: saved.game.turnLimit ?? undefined, checkpoint: saved.game });
       games.set(id, { game, policies, acts, seed: saved.seed, controllers: saved.controllers });
       return game;
     },

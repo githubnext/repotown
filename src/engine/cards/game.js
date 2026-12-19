@@ -330,7 +330,9 @@ export function defineCardGame(input) {
     if (seed !== undefined && !(Number.isSafeInteger(seed) || typeof seed === "string" && seed.length > 0 && seed.length <= 128))
       invalid("invalid game seed");
     if (options.maxActions !== undefined && !integer(options.maxActions, 1, 10000)) invalid("invalid execution action limit");
+    if (options.maxTurns !== undefined && !integer(options.maxTurns, 1, 10000)) invalid("invalid execution turn limit");
     const actionLimit = Math.min(maxActions, options.maxActions ?? maxActions);
+    const turnLimit = options.maxTurns ?? null;
     const identitySeed = options.replayIdentitySeed;
     if (identitySeed !== undefined && !(Number.isSafeInteger(identitySeed) ||
         typeof identitySeed === "string" && identitySeed.length <= 256))
@@ -399,12 +401,14 @@ export function defineCardGame(input) {
     const receipts = new Map();
     if (options.checkpoint !== undefined) {
       const saved = record(copy(options.checkpoint), "checkpoint");
-      fields(saved, ["version", "definition", "actionLimit", "state", "receipts"], "checkpoint");
-      if (saved.version !== 1 || JSON.stringify(saved.definition) !== JSON.stringify(definition) || saved.actionLimit !== actionLimit)
+      fields(saved, ["version", "definition", "actionLimit", "turnLimit", "state", "receipts"], "checkpoint");
+      if (saved.version !== 1 || JSON.stringify(saved.definition) !== JSON.stringify(definition) ||
+          saved.actionLimit !== actionLimit || saved.turnLimit !== turnLimit)
         invalid("checkpoint does not match the game definition or action limit");
       const restored = record(saved.state, "checkpoint state");
       fields(restored, ["revision", "rng", "turn", "phase", "active", "status", "outcome", "players", "gameState", "zones", "cards", "history", "actionCounts"], "checkpoint state");
       if (!integer(restored.revision, 0, actionLimit) || !integer(restored.turn, 1, Number.MAX_SAFE_INTEGER) ||
+          turnLimit !== null && restored.turn > turnLimit ||
           !integer(restored.phase, 0, phases.length - 1) || ![0, 1].includes(restored.active) ||
           restored.active !== (restored.turn - 1) % 2 ||
           !(restored.rng === null || integer(restored.rng, 0, 0xffffffff)) ||
@@ -590,10 +594,16 @@ export function defineCardGame(input) {
         } else {
           snapshot.phase++;
           if (snapshot.phase === phases.length) {
-            snapshot.phase = 0;
-            snapshot.turn++;
-            snapshot.active = 1 - snapshot.active;
-            snapshot.actionCounts = {};
+            if (turnLimit !== null && snapshot.turn >= turnLimit) {
+              snapshot.phase = phases.length - 1;
+              snapshot.status = "limit";
+              snapshot.outcome = "draw";
+            } else {
+              snapshot.phase = 0;
+              snapshot.turn++;
+              snapshot.active = 1 - snapshot.active;
+              snapshot.actionCounts = {};
+            }
           }
         }
       }
@@ -767,7 +777,7 @@ export function defineCardGame(input) {
       if (commands.length) adapter.commit(observed.revision, commands);
     }
     return { project, legal, explain, submit, history, inspect: () => copy(current),
-      checkpoint: () => copy({ version: 1, definition, actionLimit, state: current, receipts: [...receipts] }) };
+      checkpoint: () => copy({ version: 1, definition, actionLimit, turnLimit, state: current, receipts: [...receipts] }) };
   }
   function policy(options, seed) {
     options = copy(record(options, "policy"));

@@ -160,6 +160,8 @@ violations and command history. Cancellation rejects with
 `AbortError`. This runs actual game transitions in a separate worker, with
 bounded total work. Resource consumption counts each negative resource effect,
 including automatic actions, rather than netting it against later gains.
+The turn budget is enforced inside the authority, including automatic phase
+chains; reaching it ends the final permitted turn as a limit draw.
 Rejected legal-candidate submissions end that match with `status: "invalid"`,
 an explicit reason, and an invalid-action count; they do not count as card use.
 The Node export `runCardExperiments` in
