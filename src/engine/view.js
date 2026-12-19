@@ -23,8 +23,8 @@ import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
-import { GUIDES, createRig, measure, smoothDamp } from "./cinematography.js";
-import { compileMosaic } from "./mosaic.js";
+import { GUIDES, createRig, measure, minimumJerk, smoothDamp } from "./cinematography.js";
+import { compileMosaic, unfoldMosaic } from "./mosaic.js";
 import { broadcastRenderer, titleArea } from "./render/broadcast.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
@@ -486,8 +486,8 @@ function view(container, input, options = {}, surface = {}) {
     const title = h("span", { class: "ccity-zen-title" }), line = h("span", { class: "ccity-zen-line" });
     return { el: h("div", { class: "ccity-zen-caption", role: "status", "aria-live": "polite", hidden: true }, title, line), title, line };
   })() : null;
-  const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu,
-    h("div", { class: "ccity-hud" }, head, bar),
+  const controls = h("div", { class: "ccity-hud" }, head, bar);
+  const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu, controls,
     foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null, zenCaption?.el);
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
@@ -958,26 +958,115 @@ function view(container, input, options = {}, surface = {}) {
     const zoom = Math.log(target.k / camera.k);
     if (still || Math.abs(zoom) > 0.015) camera.k *= Math.exp(zoom * (still ? 1 : 1 - Math.exp(-dt * (zoom < 0 ? 12 : 5))));
   }
-  // ----- zen mode: the director picks a beat, the rig films it (see director.js and cinematography.js) -----
+  // ----- idle cameras, cut scenes and Zen mode -----
   const director = zen && !mosaic && !cue ? createDirector(world) : null, rig = createRig(), footage = [];
   let mosaicStart = 0, heldTime = null, cutScenes = [], playingScene = null;
   const broadcast = broadcastRenderer();
-  const tracking = () => !zen && !!mosaic && !playingScene;
+  const cameraIds = new Set(), maxCameras = 4;
+  const openDuration = 0.9, closeDuration = 0.6;
+  let idleAt = Infinity, closingUntil = null;
+  // Input returns to the town immediately; only the renderer finishes the flight.
+  const currentMosaic = () => closingUntil === null ? mosaic : null;
+  const liveMosaic = () => !!currentMosaic() && !zen && !playingScene;
+  const cameraDelay = h("select", {},
+    [5, 10, 30, 60].map(value => h("option", { value, selected: value === 10 }, `${value} seconds`)));
+  const delayLabel = h("label", { class: "ccity-camera-delay", hidden: true }, "Show mosaic after ", cameraDelay, " idle");
+  pickHead.after(delayLabel);
+  on(cameraDelay, "change", updateCameras);
+  const cameraViews = h("div", { class: "ccity-camera-views", role: "group", "aria-label": "Select a camera view" });
+  labels.after(cameraViews);
   const stopScene = h("button", { type: "button", class: "ccity-stop-scene", hidden: true, onclick: stopMosaic }, "Stop cut scene");
   const cameras = h("button", { type: "button", class: "ccity-cameras", hidden: true, "data-pick": "cameras",
     "aria-expanded": "false", onclick: () => pickAnchor === cameras ? closePick() : openPick("cameras", cameras) });
-  map.append(h("div", { class: "ccity-mosaic-controls" }, cameras, stopScene));
-  function setCameras(targets) {
-    if (!targets.length) { stopMosaic(); return; }
-    startMosaic(compileMosaic({ scenes: [{ at: 0, targets }] }), null);
+  const exitMosaic = h("button", { type: "button", class: "ccity-exit-mosaic", hidden: true, onclick: cameraActivity }, "Exit mosaic");
+  bar.append(cameras, exitMosaic);
+  map.append(h("div", { class: "ccity-mosaic-controls" }, stopScene));
+  function updateCameras() {
+    cameras.hidden = !cameraIds.size;
+    cameras.textContent = `Cameras (${cameraIds.size})`;
+    cameras.title = `Manage cameras · Mosaic after ${cameraDelay.value} seconds idle`;
+    cameraActivity();
+  }
+  function cameraActivity() {
+    const now = clock();
+    idleAt = cameraIds.size ? now + Number(cameraDelay.value) : Infinity;
+    if (!liveMosaic()) return;
+    if (cameraViews.contains(doc.activeElement) || doc.activeElement === exitMosaic) canvas.focus({ preventScroll: true });
+    cameraViews.replaceChildren();
+    const progress = clamp((now - mosaicStart) / openDuration, 0, 1);
+    if (reducedMotion() || !progress) finishCameraReturn();
+    else {
+      closingUntil = now + progress * closeDuration;
+      cameraControls(false, minimumJerk(1 - progress));
+    }
+    heldTime = null;
+    schedule();
+  }
+  function finishCameraReturn() {
+    cameraControls(false, 1);
+    closingUntil = null;
+    mosaic = null;
+    mosaicTargets.clear();
+  }
+  function cameraControls(compact, opacity) {
+    if (exitMosaic.hidden === compact) {
+      cameraViews.classList.toggle("ccity-camera-wall", compact);
+      exitMosaic.hidden = !compact;
+    }
+    cameraViews.style.opacity = compact ? String(opacity) : "0";
+    controls.style.opacity = foot.style.opacity = opacity >= 1 ? "" : String(opacity);
+  }
+  function showIdleCameras(now) {
+    if (!active || !gl || gl.isContextLost() || islands?.overview || pointers.size || editor?.id || permit?.isOpen ||
+        !pickMenu.hidden || !buildMenu.hidden || !realBox.hidden || host.querySelector("dialog[open]")) return;
+    const targets = [...cameraIds];
+    mosaic = compileMosaic({ scenes: [{ at: 0, targets }] });
+    mosaicTargets = locateTargets(mosaic);
+    mosaicStart = now;
+    hideTooltip();
+    coverOn(null);
+    if (head.contains(doc.activeElement) || bar.contains(doc.activeElement) || foot.contains(doc.activeElement)) canvas.focus({ preventScroll: true });
+    const panes = mosaicFrame(now, true, true);
+    for (const [i, id] of targets.entries()) {
+      const label = `View ${pickText(model.byId.get(id))}`;
+      const button = h("button", { type: "button", "data-id": id, title: label, "aria-label": label, onclick: () => choosePick(id) });
+      if (targets.length === 2) button.className = "ccity-camera-half";
+      else {
+        const [x, y, w, h] = panes[i].rect;
+        Object.assign(button.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+      }
+      cameraViews.append(button);
+    }
+  }
+  // A pair shares a rotating seam. When the shots reunite, divide the shared shot
+  // between the projected subjects so either can still be picked.
+  function alignCameraPair(split) {
+    let angle = split?.angle;
+    if (!split) {
+      const view = basis(), [a, b] = [...mosaicTargets.values()].map(at => project(view, at.x, at.y, at.z));
+      angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    }
+    cameraViews.firstChild.style.transform = `rotate(${angle + 180}deg)`;
+    cameraViews.lastChild.style.transform = `rotate(${angle}deg)`;
+  }
+  if (!zen) {
+    // Let the player move to a pane and finish the click before changing the layout.
+    for (const type of ["pointermove", "pointerdown", "pointerup", "input", "keydown"]) {
+      on(host, type, () => { if (cameraIds.size && !currentMosaic()) cameraActivity(); }, true);
+    }
+    on(host, "click", e => {
+      if (cameraIds.size && !cameraViews.contains(e.target) && e.target !== exitMosaic) cameraActivity();
+    }, true);
+    on(host, "wheel", cameraActivity, { capture: true, passive: true });
   }
   function playCutScene(id, args, reading = {}) {
     const scene = cutScenes.find(entry => entry.id === id);
     if (!scene) fail(`Unknown cut scene: ${id}`);
-    startMosaic(scene.bind(args, reading), scene);
-  }
-  function startMosaic(edit, scene) {
-    mosaicTargets = locateTargets(edit);
+    const edit = scene.bind(args, reading);
+    const targets = locateTargets(edit);
+    cameraActivity();
+    if (closingUntil !== null) finishCameraReturn();
+    mosaicTargets = targets;
     closePick(false);
     broadcast.reset();
     playingScene = scene;
@@ -988,16 +1077,13 @@ function view(container, input, options = {}, surface = {}) {
     host.classList.add("ccity-zen");
     if (zenCaption) zenCaption.el.hidden = true;
     if (!zen) {
-      cameras.hidden = !!scene;
-      cameras.textContent = `Cameras (${mosaicTargets.size})`;
-      stopScene.textContent = scene ? "Stop cut scene" : "Exit mosaic";
       stopScene.hidden = false;
-      (scene ? stopScene : cameras).focus();
+      stopScene.focus();
     }
     schedule();
   }
   function stopMosaic() {
-    if (!playingScene && !tracking()) return;
+    if (!playingScene) { cameraActivity(); return; }
     closePick(false);
     playingScene = null;
     cover.inert = false;
@@ -1007,14 +1093,20 @@ function view(container, input, options = {}, surface = {}) {
     heldTime = null;
     host.classList.toggle("ccity-zen", zen);
     stopScene.hidden = true;
-    cameras.hidden = true;
+    cameraActivity();
     if (!zen) canvas.focus({ preventScroll: true });
     if (zenCaption) zenCaption.el.hidden = !take;
     schedule();
   }
   const mosaicTime = now => heldTime ?? Math.max(0, now - mosaicStart);
   function mosaicFrame(now, still, preview = false) {
-    return mosaic(mosaicTime(now), still, canvas.height / canvas.width, ref => trackTarget(ref, now, still, preview));
+    const aspect = canvas.height / canvas.width;
+    const panes = mosaic(mosaicTime(now), still, aspect, ref => trackTarget(ref, now, still, preview));
+    if (still || zen || playingScene) return panes;
+    const progress = closingUntil === null ? (now - mosaicStart) / openDuration : (closingUntil - now) / closeDuration;
+    if (progress >= 1) return panes;
+    const town = { x: camera.x, z: camera.z, w: width / camera.k, yaw: camera.yaw * 180 / Math.PI, pitch: camera.pitch * 180 / Math.PI };
+    return unfoldMosaic(town, panes)(minimumJerk(progress), aspect);
   }
   function trackTarget(ref, now, still, preview) {
     const anchor = mosaicTargets.get(ref);
@@ -1590,6 +1682,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     lastTick = now;
     refreshPipeline();
+    if (!mosaic && now >= idleAt) showIdleCameras(now);
     draw(now, still);
     tickTicker(now, still);
     if (world.version !== seenVersion || catalog?.dirty) sync();
@@ -1712,6 +1805,14 @@ function view(container, input, options = {}, surface = {}) {
     }
     if (staticDirty) { buildStatic(); if (gl && !gl.isContextLost()) uploadStatic(); else staticDirty = false; }
     const night = Math.max(updateLighting(), overcast(simTime, still));
+    if (closingUntil !== null) {
+      if (still || now >= closingUntil || !active || islands?.overview) finishCameraReturn();
+      else cameraControls(false, minimumJerk(1 - (closingUntil - now) / closeDuration));
+    } else if (liveMosaic() && (exitMosaic.hidden || controls.style.opacity)) {
+      // Swap the two toolbar layouts while transparent, before the panes separate.
+      const phase = still ? 1 : (now - mosaicStart) / 0.16 - 1;
+      cameraControls(phase >= 0, minimumJerk(Math.abs(phase)));
+    }
     if (mosaic) return drawMosaic(now, still, night);
     drawPane(now, still, night);
   }
@@ -1757,6 +1858,7 @@ function view(container, input, options = {}, surface = {}) {
         width = (end - px) / ratio; height = (bottom - py) / ratio;
         Object.assign(camera, { x: shot.x, z: shot.z, k: width / shot.w, yaw: shot.yaw * Math.PI / 180, pitch: shot.pitch * Math.PI / 180 });
         const angle = (split?.angle ?? 0) * Math.PI / 180, nx = Math.cos(angle), ny = Math.sin(angle);
+        if (liveMosaic() && cameraIds.size === 2 && split?.side !== 1) alignCameraPair(split);
         if (split) {
           const offset = split.side * split.amount / (4 * Math.hypot(nx / width, ny / height));
           Object.assign(camera, ground(basis(), width / 2 - nx * offset, height / 2 - ny * offset));
@@ -2777,6 +2879,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   if (phone) on(phone, "change", placeInspectorCamera);
   function showDetails(e, origin = null) {
+    cameraActivity();
     hideTooltip();
     gameEditor?.close();
     simulator?.destroy();
@@ -2804,17 +2907,17 @@ function view(container, input, options = {}, surface = {}) {
     const title = itemTitle(`${tooltip.id}-title`, true);
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
-    const attached = tracking() && mosaicTargets.has(e.id);
-    const full = tracking() && !attached && mosaicTargets.size >= 8;
-    const cameraLabel = attached ? "Detach camera" : full ? "Detach a camera first (maximum 8)" : "Attach camera";
+    const attached = cameraIds.has(e.id);
+    const full = !attached && cameraIds.size >= maxCameras;
+    const cameraLabel = attached ? "Detach camera" : full ? `Detach a camera first (maximum ${maxCameras})` : "Attach camera";
     const attach = !zen && !playingScene && cameraPosition(e) ? h("button", {
       type: "button", "data-control": "inspector.camera", title: cameraLabel, "aria-label": cameraLabel,
       "aria-pressed": String(attached), disabled: full, onclick() {
-        const targets = new Set(mosaicTargets.keys());
-        if (attached) targets.delete(e.id);
-        else targets.add(e.id);
+        if (attached) cameraIds.delete(e.id);
+        else cameraIds.add(e.id);
         details.close();
-        setCameras([...targets]);
+        updateCameras();
+        canvas.focus({ preventScroll: true });
       },
     }, octicon("camera", "currentColor")) : null;
     const work = e.kind === "pull" || e.kind === "issue";
@@ -3196,6 +3299,7 @@ function view(container, input, options = {}, surface = {}) {
     focus(item.id);
   }
   function select(id, center = false) {
+    cameraActivity();
     if (id != null) {
       const e = resolveRef(model, id);
       if (!e) fail(`select: unknown id ${id}`);
@@ -3226,6 +3330,7 @@ function view(container, input, options = {}, surface = {}) {
     return e || null;
   }
   function focus(id) {
+    cameraActivity();
     const e = resolveRef(model, id);
     if (!e) fail(`focus: unknown id ${id}`);
     if (e.work?.unplaced) return;
@@ -3471,7 +3576,7 @@ function view(container, input, options = {}, surface = {}) {
     if (source === cameras) return {
       heading: "Inspect a tile or NPC to attach or detach a camera",
       items: () => [...model.entities, ...model.people].filter(cameraPosition)
-        .sort((a, b) => Number(mosaicTargets.has(b.id)) - Number(mosaicTargets.has(a.id))),
+        .sort((a, b) => Number(cameraIds.has(b.id)) - Number(cameraIds.has(a.id))),
     };
     if (minimap && source === minimap.listButton && minimap.queryList?.key === key) return minimap.queryList;
     return Object.hasOwn(VITALS, key) && VITALS[key];
@@ -3494,7 +3599,7 @@ function view(container, input, options = {}, surface = {}) {
         pickIcon(e), h("span", { class: "ccity-pick-label" }, label), economyMetrics(e, true));
       if (pickAnchor === cameras) {
         b.removeAttribute("aria-pressed");
-        if (mosaicTargets.has(e.id)) b.append(h("small", {}, "Tracking"));
+        if (cameraIds.has(e.id)) b.append(h("small", {}, "Tracking"));
         b.addEventListener("click", () => { closePick(); showDetails(e); });
         return b;
       }
@@ -3524,6 +3629,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   /** Opens a vital sign or map list; returns false with nothing to list. */
   function openPick(key, source = null) {
+    cameraActivity();
     const picker = pickerFor(key, source);
     if (!picker) fail(`pickVital: unknown vital sign ${JSON.stringify(key)}; expected one of ${Object.keys(VITALS).join(", ")}`);
     if (!picker.items().length) return false;
@@ -3531,6 +3637,7 @@ function view(container, input, options = {}, surface = {}) {
     const switching = pickKey !== key;
     if (switching) pickFilter.value = "";
     pickKey = key; pickAnchor = source;
+    delayLabel.hidden = source !== cameras;
     renderPick(switching);
     pickMenu.hidden = false;
     if (switching) navigate("picker", key);
@@ -3739,14 +3846,17 @@ function view(container, input, options = {}, surface = {}) {
       else if (!realBox.contains(e.target)) e.preventDefault();
       return;
     }
-    if (mosaic && !zen && e.key === "Escape") {
+    if (liveMosaic() && !["Tab", "Shift", "Enter", " "].includes(e.key)) {
+      cameraActivity();
+      if (e.key === "Escape") { e.preventDefault(); return; }
+    }
+    if (playingScene && !zen && e.key === "Escape") {
       e.preventDefault();
-      if (pickAnchor === cameras) closePick();
-      else stopMosaic();
+      stopMosaic();
       return;
     }
     // Zen mode is read only: only full screen remains.
-    if (zen || (mosaic && pickAnchor !== cameras)) {
+    if (zen || playingScene) {
       if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fullscreen(!isFullscreen()); }
       else if (e.key === "Escape" && isFullscreen()) { e.preventDefault(); fullscreen(false); }
       return;
@@ -3783,7 +3893,8 @@ function view(container, input, options = {}, surface = {}) {
     if (!pickMenu.hidden && pickMenu.contains(e.target)) {
       // The vital sign picker: arrows move between the filter and its items, Escape closes it, Enter in the filter
       // chooses the first match and Tab stays in the dialog.
-      const all = [pickFilter, ...pickItems.querySelectorAll("button:enabled")].filter(el => !el.hidden), i = all.indexOf(doc.activeElement);
+      if (e.target === cameraDelay && e.key !== "Tab") return;
+      const all = [...(delayLabel.hidden ? [] : [cameraDelay]), pickFilter, ...pickItems.querySelectorAll("button:enabled")].filter(el => !el.hidden), i = all.indexOf(doc.activeElement);
       if (e.key === "ArrowDown") { e.preventDefault(); all[(i + 1) % all.length].focus(); }
       else if (e.key === "ArrowUp") { e.preventDefault(); all[(i - 1 + all.length) % all.length].focus(); }
       else if ((e.key === "Home" || e.key === "End") && e.target !== pickFilter) { e.preventDefault(); all[e.key === "Home" ? 0 : all.length - 1].focus(); }
@@ -4203,9 +4314,11 @@ function view(container, input, options = {}, surface = {}) {
       } else if (old.state !== e.state || old.checks !== e.checks || old.review !== e.review) flash.set(e.id, clock());
     }
     seedBirths(before);
-    if (tracking()) {
-      const remaining = [...mosaicTargets.keys()].filter(id => cameraPosition(model.byId.get(id)));
-      if (remaining.length !== mosaicTargets.size) setCameras(remaining);
+    for (const id of cameraIds) {
+      if (!cameraPosition(model.byId.get(id))) {
+        cameraIds.delete(id);
+        updateCameras();
+      }
     }
     syncOwnerPhotos();
     if (selected && !model.byId.has(selected)) { selected = null; greeting = null; navigate("select", null); }
@@ -4318,6 +4431,7 @@ function view(container, input, options = {}, surface = {}) {
       arrival = { id, start: simTime };
     },
     setIslands(scene, frame = false, origin = null) {
+      if (frame) cameraActivity();
       islands = scene;
       if (!scene) { greeting = null; inView = []; localVisible = true; }
       host.classList.toggle("ccity-overview", !!scene?.overview);
@@ -4358,7 +4472,7 @@ function view(container, input, options = {}, surface = {}) {
       list: () => cutScenes.map(({ id, title, parameters, defaults }) => structuredClone({ id, title, parameters, defaults })),
       play: playCutScene, stop: stopMosaic,
     },
-    get mosaic() { return mosaic && {
+    get mosaic() { return currentMosaic() && {
       state: () => structuredClone(mosaicFrame(clock(), reducedMotion(), true)),
       analysis: () => structuredClone(mosaic.analysis),
       graphics: broadcast.inspect,
@@ -4517,6 +4631,7 @@ function view(container, input, options = {}, surface = {}) {
     },
     resume() {
       if (canvas.parentNode !== cover) claimSurface();
+      cameraActivity();
       active = true; simulator?.refresh(); syncPlayers(); lastTick = 0; sound?.active(true); live?.start(); schedule();
     },
     cancel() { active = false; clearCoins(); gameEditor?.close(); simulator?.refresh(); syncPlayers(); chat?.el.close(); simChat?.el.close(); answerReal(false); live?.stop(); sound?.active(false); hideTooltip(); win.cancelAnimationFrame(frame); frame = 0; motion = null; render(); win.cancelAnimationFrame(frame); frame = 0; },
@@ -4570,7 +4685,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
-    mosaic: () => mosaic && { timeline: mosaic.analysis, graphics: broadcast.inspect() },
+    mosaic: () => currentMosaic() && { timeline: mosaic.analysis, graphics: broadcast.inspect() },
     tile: q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
       T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q),
     analytics: message => ["dashboardSnapshot", "getDashboard", "getPanel"].includes(message.op) ?

@@ -41,14 +41,11 @@ cityTest("inspector camera stays reachable when resizing an open inspector", asy
   }
 });
 
-cityTest("inspector cameras track tiles and NPCs and return to play", async ({ navigate, evaluate }) => {
+cityTest("inspector cameras wait for idle and selecting a pane returns to play without detaching", async ({ navigate, evaluate, send }) => {
   await navigate("?cityTime&config=%7B%7D");
   const result = await evaluate(({ town, RepoTown, document }) => {
     const v = town.viewer, find = selector => v.el.querySelector(selector);
-    const clickable = selector => {
-      const button = find(selector), rect = button.getBoundingClientRect();
-      return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    };
+    const advance = wall => RepoTown.advanceTime(v.debugId, { wall });
     const toggle = () => find('[data-control="inspector.camera"]').click();
     const inspect = id => {
       find(".ccity-cameras").click();
@@ -57,36 +54,150 @@ cityTest("inspector cameras track tiles and NPCs and return to play", async ({ n
     v.inspect("#1");
     const issue = find('[data-control="inspector.close"]').previousElementSibling.title;
     toggle();
+    const playable = !v.mosaic && !v.el.classList.contains("ccity-zen") && !find(".ccity-cover").inert;
+    advance(9);
+    const before = v.camera().zoom;
+    find("canvas.ccity-gl").dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
+    advance(9);
+    const delayed = !v.mosaic && v.camera().zoom > before;
+    advance(1);
     const tile = v.mosaic.state()[0].target;
-    const reachable = clickable(".ccity-cameras") && clickable(".ccity-stop-scene");
     inspect("m");
+    advance(11);
+    const reading = !v.mosaic && find(".ccity-details").open;
     toggle();
     inspect("d");
     toggle();
+    advance(10);
     const wall = v.mosaic.state();
-    RepoTown.advanceTime(v.debugId, { wall: 4 });
+    advance(4);
     const moved = v.mosaic.state()[1].camera;
-    inspect("m");
-    const detach = find('[data-control="inspector.camera"]').title;
-    toggle();
-    inspect(tile);
-    toggle();
-    const solo = v.mosaic.state()[0].target;
-    inspect("d");
-    toggle();
-    const exited = !v.mosaic && !v.el.classList.contains("ccity-zen");
-    v.inspect("#1");
-    toggle();
-    find(".ccity-stop-scene").click();
-    return { issue, tile, reachable, wall, moved, detach, solo, exited, stopped: !v.mosaic };
+    const r = find("canvas.ccity-gl").getBoundingClientRect();
+    const x = r.left + r.width * 5 / 6, y = r.top + r.height / 4;
+    return { issue, tile, playable, delayed, reading, wall, moved, x, y, hit: document.elementFromPoint(x, y).dataset.id };
   });
   assert.equal(result.issue, "Attach camera");
-  assert.ok(result.reachable);
+  assert.ok(result.playable && result.delayed && result.reading);
   assert.deepEqual(result.wall.map(p => p.target), [result.tile, "m", "d"]);
   assert.notDeepEqual(result.moved, result.wall[1].camera);
-  assert.equal(result.detach, "Detach camera");
-  assert.equal(result.solo, "d");
-  assert.ok(result.exited && result.stopped);
+  assert.equal(result.hit, "m");
+  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { type, x: result.x, y: result.y, button: "left", clickCount: 1 });
+  }
+  assert.deepEqual(await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer, advance = wall => RepoTown.advanceTime(v.debugId, { wall });
+    const picked = [v.mosaic, v.glowing(), v.el.classList.contains("ccity-zen")];
+    advance(9);
+    const waiting = !v.mosaic;
+    advance(1);
+    const targets = v.mosaic.state().map(p => p.target);
+    v.el.querySelector(".ccity-exit-mosaic").click();
+    return [...picked, waiting, targets, v.mosaic];
+  }), [null, "m", false, true, [result.tile, "m", "d"], null]);
+});
+
+cityTest("idle panes fly out of the town and rejoin as soon as a view is selected", async ({ navigate, evaluate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await navigate("?cityTime&config=%7B%7D");
+  const result = await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer, advance = wall => RepoTown.advanceTime(v.debugId, { wall });
+    const labels = v.el.querySelector(".ccity-labels");
+    const divider = () => {
+      const pixels = labels.getContext("2d").getImageData(labels.width * 2 / 3 - 10, 0, 20, 1).data;
+      return pixels.filter((alpha, i) => i % 4 === 3 && alpha === 255).length;
+    };
+    for (const id of ["#1", "m", "d"]) {
+      v.inspect(id);
+      v.el.querySelector('[data-control="inspector.camera"]').click();
+    }
+    advance(10);
+    const start = v.mosaic.state()[0], townWidth = labels.clientWidth / v.camera().zoom;
+    advance(0.45);
+    const opening = divider(), halfway = v.mosaic.state()[0];
+    advance(0.55);
+    const open = divider(), end = v.mosaic.state()[0];
+    v.el.querySelector('.ccity-camera-views [data-id="m"]').click();
+    const picked = !v.mosaic && v.glowing() === "m";
+    advance(0.3);
+    const closing = divider();
+    advance(0.4);
+    const closed = divider();
+    advance(9.31);
+    advance(0.45);
+    const interrupted = divider();
+    v.el.querySelector(".ccity-exit-mosaic").click();
+    advance(0.01);
+    const reversing = divider();
+    advance(0.6);
+    return { start, townWidth, halfway, end, opening, open, picked, closing, closed, interrupted, reversing, returned: divider() };
+  });
+  assert.ok(Math.abs(result.start.camera.w - result.townWidth * result.start.rect[2]) < 1e-6);
+  assert.ok(result.start.camera.w > result.halfway.camera.w && result.halfway.camera.w > result.end.camera.w);
+  assert.ok(result.opening > 0 && result.opening < result.open);
+  assert.ok(result.picked && result.closing > 0 && result.closing < result.open);
+  assert.equal(result.closed, 0);
+  assert.ok(result.reversing > 0 && result.reversing <= result.interrupted && result.interrupted < result.open);
+  assert.equal(result.returned, 0);
+});
+
+cityTest("camera delay, Escape and detaching work across repeated idle cycles", async ({ navigate, evaluate }) => {
+  await navigate("?cityTime&config=%7B%7D");
+  assert.deepEqual(await evaluate(({ town, RepoTown, document }) => {
+    const v = town.viewer, find = selector => v.el.querySelector(selector);
+    const advance = wall => RepoTown.advanceTime(v.debugId, { wall });
+    const toggle = id => {
+      v.inspect(id);
+      const button = find('[data-control="inspector.camera"]');
+      button.click();
+      return button.title;
+    };
+    toggle("#1");
+    find(".ccity-cameras").click();
+    const delay = find(".ccity-camera-delay select");
+    delay.value = "5";
+    delay.dispatchEvent(new Event("change", { bubbles: true }));
+    advance(6);
+    const picking = !v.mosaic && v.pickingVital() === "cameras";
+    find('.ccity-pick button[data-id="m"]').click();
+    find('[data-control="inspector.camera"]').click();
+    advance(5);
+    const r = find("canvas.ccity-gl").getBoundingClientRect();
+    const halves = [0.25, 0.75].map(y => document.elementFromPoint(r.left + r.width / 2, r.top + y * r.height).dataset.id);
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const escaped = !v.mosaic;
+    advance(5);
+    const returned = !!v.mosaic;
+    const detach = toggle("#1");
+    advance(5);
+    const solo = v.mosaic.state()[0].target;
+    toggle("m");
+    advance(20);
+    return [picking, halves.sort(), escaped, returned, detach, solo, v.mosaic, find(".ccity-cameras").hidden];
+  }), [true, ["bug", "m"], true, true, "Detach camera", "m", null, true]);
+});
+
+cityTest("a phone can select all four live views and must detach one before adding another", async ({ navigate, evaluate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 667, deviceScaleFactor: 1, mobile: true });
+  await navigate("?cityTime&config=%7B%7D");
+  const result = await evaluate(({ town, RepoTown, document }) => {
+    const v = town.viewer;
+    const camera = id => {
+      v.inspect(id);
+      return v.el.querySelector('[data-control="inspector.camera"]');
+    };
+    for (const id of ["#1", "m", "d", "branch"]) camera(id).click();
+    const full = camera("fix").disabled;
+    camera("#1").click();
+    camera("fix").click();
+    RepoTown.advanceTime(v.debugId, { wall: 10 });
+    const canvas = v.el.querySelector("canvas.ccity-gl").getBoundingClientRect();
+    const hits = v.mosaic.state().map(({ rect: [x, y, w, h] }) => {
+      const hit = document.elementFromPoint(canvas.left + (x + w / 2) * canvas.width, canvas.top + (y + h / 2) * canvas.height);
+      return hit.dataset.id;
+    });
+    return { full, hits };
+  });
+  assert.deepEqual(result, { full: true, hits: ["m", "d", "branch", "fix"] });
 });
 
 cityTest("mosaic resolves issue tiles and follows moving NPCs while the edit is held", async ({ navigate, evaluate, send }) => {
