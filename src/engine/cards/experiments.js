@@ -43,7 +43,15 @@ export async function runCardExperiments(definition, players, options = {}) {
       replayIdentitySeed: JSON.stringify(["experiment", seed]) });
     const policies = seats.map(player => compiled.policy(player.policy, `${seed}:${player.name}`));
     const usage = {}, resources = {}, violations = [];
+    const collectResources = entries => {
+      for (const entry of entries) for (const { resource, amount } of entry.resourceSpends) {
+        const total = (Object.hasOwn(resources, resource) ? resources[resource] : 0) + amount;
+        if (!Number.isFinite(total)) throw new RangeError("Card experiment resource consumption overflow.");
+        resources[resource] = total;
+      }
+    };
     const initial = game.inspect(), previousTotal = totalActions;
+    collectResources(initial.history);
     totalActions += initial.history.length;
     if (Math.floor(previousTotal / 64) !== Math.floor(totalActions / 64)) await new Promise(resolve => setTimeout(resolve, 0));
     let status = initial.status;
@@ -58,14 +66,11 @@ export async function runCardExperiments(definition, players, options = {}) {
       const move = choice.action;
       for (const id of move.cardId ? [move.cardId] : move.cardIds ?? []) {
         const card = state.cards[id];
-        usage[card.definitionId] = (usage[card.definitionId] ?? 0) + 1;
+        usage[card.definitionId] = (Object.hasOwn(usage, card.definitionId) ? usage[card.definitionId] : 0) + 1;
       }
       game.submit(state.active, { id: `step:${state.revision}`, revision: state.revision, ...move });
       const after = game.inspect();
-      for (let seat = 0; seat < 2; seat++) for (const [name, value] of Object.entries(state.players[seat])) {
-        const spent = value - after.players[seat][name];
-        if (spent > 0) resources[name] = (resources[name] ?? 0) + spent;
-      }
+      collectResources(after.history.slice(state.history.length));
       status = after.status;
       const previousActions = totalActions;
       totalActions += after.history.length - state.history.length;

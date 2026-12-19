@@ -349,7 +349,7 @@ export function defineCardGame(input) {
       });
       return result;
     }
-    function apply(snapshot, player, action, cardId, cardIds, observed, budget) {
+    function apply(snapshot, player, action, cardId, cardIds, observed, budget, spent = null) {
       if (snapshot.status !== "playing") throw new InvalidCardAction("Game is finished.");
       if (player !== snapshot.active) throw new InvalidCardAction("Not your turn.");
       if (!action.phases.includes(phases[snapshot.phase])) throw new InvalidCardAction("Action is unavailable in this phase.");
@@ -379,9 +379,11 @@ export function defineCardGame(input) {
           to.push(moved);
           snapshot.cards[moved].zone = toKey;
         } else if (effect.type === "resource") {
-          const seat = seatNumber(effect.seat, player), value = snapshot.players[seat][effect.resource] + effect.evaluate(facts);
+          const seat = seatNumber(effect.seat, player), change = effect.evaluate(facts);
+          const value = snapshot.players[seat][effect.resource] + change;
           if (!Number.isFinite(value) || value < 0) throw new InvalidCardAction("Resource effect is invalid.");
           snapshot.players[seat][effect.resource] = value;
+          if (spent && change < 0) spent.push({ resource: effect.resource, amount: -change });
         } else if (effect.type === "cardState") {
           selected[effect.index ?? 0].state[effect.property] = effect.evaluate(facts);
         } else if (effect.type === "town") {
@@ -502,9 +504,10 @@ export function defineCardGame(input) {
       const next = copy({ ...current, history: [] });
       const observed = readTown();
       const budget = { remaining: 100000 };
-      const townCommands = apply(next, player, action, command.cardId, command.cardIds, observed, budget);
+      const spent = [];
+      const townCommands = apply(next, player, action, command.cardId, command.cardIds, observed, budget, spent);
       next.revision++;
-      next.history = [...current.history, { player, ...copy(command), ...(observed && { town: copy(observed) }) }];
+      next.history = [...current.history, { player, ...copy(command), resourceSpends: spent, ...(observed && { town: copy(observed) }) }];
       if (next.status === "playing" && next.history.length >= actionLimit) {
         next.status = "limit";
         next.outcome = "draw";
@@ -539,8 +542,9 @@ export function defineCardGame(input) {
         }
         if (!next) return commands;
         const player = snapshot.active;
-        commands.push(...apply(snapshot, player, next, undefined, undefined, observed, budget));
-        snapshot.history.push({ player, revision: snapshot.revision - 1, action: next.id, automatic: true,
+        const spent = [];
+        commands.push(...apply(snapshot, player, next, undefined, undefined, observed, budget, spent));
+        snapshot.history.push({ player, revision: snapshot.revision - 1, action: next.id, automatic: true, resourceSpends: spent,
           ...(observed && { town: copy(observed) }) });
         if (snapshot.status === "playing" && snapshot.history.length >= actionLimit) {
           snapshot.status = "limit";

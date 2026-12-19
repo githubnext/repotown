@@ -376,6 +376,22 @@ test("repeated swapped experiments report deterministic complete games", async (
   assert.deepEqual(replay.results, report.results.slice(0, 2));
 });
 
+test("experiments count gross resource spending, including automatic actions", async () => {
+  const definition = { ...duel, victory: [], maxActions: 4, actions: [
+    { id: "automatic", phases: ["play"], automatic: true, limitPerTurn: 1, when: "result = 1 == 1",
+      effects: [
+        { type: "resource", seat: "player", resource: "energy", value: "result = -1" },
+        { type: "resource", seat: "player", resource: "energy", value: "result = 1" },
+      ] },
+    duel.actions.find(action => action.id === "end"),
+  ] };
+  const report = await runCardExperiments(definition,
+    [{ name: "a", policy: { kind: "random" } }, { name: "b", policy: { kind: "random" } }], { seeds: [1] });
+  assert.deepEqual(report.results[0].resourcesConsumed, { energy: 2 });
+  assert.equal(report.results[0].finalResources[0].energy, 2);
+  assert.equal(report.results[0].finalResources[1].energy, 2);
+});
+
 test("experiments can be cancelled and reject unknown definition fields", async () => {
   const game = validate(pack, new Set()).cardGames.get("duel");
   const players = ["quick", "greedy"].map(name => ({ name, policy: game.strategies[name] }));

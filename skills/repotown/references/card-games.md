@@ -133,7 +133,9 @@ wins, limits, stalls, turns, actions, card usage, resource consumption, final
 resources, per-strategy results, first-player win difference, invariant
 violations and command history. Cancellation rejects with
 `AbortError`. This runs actual game transitions in a separate worker, with
-bounded total work. The Node export `runCardExperiments` in
+bounded total work. Resource consumption counts each negative resource effect,
+including automatic actions, rather than netting it against later gains.
+The Node export `runCardExperiments` in
 `src/engine/cards/experiments.js` runs the same engine and policies.
 
 Seed, definition, strategy configurations and the controlled town inputs are
