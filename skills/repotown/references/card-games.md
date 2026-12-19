@@ -48,7 +48,7 @@ an extension changes subsequent matches, not a match in progress.
 ## Authoring
 
 A `city.cardGames` view supplies `title`, `properties`, `cardProperties`,
-`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `gameProperties`, `turnOrder`, `aggregates`, `victory`,
+`resources`, `zones`, `phases`, `actions`, and optionally `initialResources`, `stateProperties`, `gameProperties`, `turnOrder`, `aggregates`, `victory`,
 `maxActions`, `strategies`, `town`, and `syntheticTown`. Card-property keys
 name `city.cards` contributions in the same extension. A zone supplies either
 an explicit `cards` list or `deck`, naming a `city.decks` contribution.
@@ -59,7 +59,9 @@ projection contains only the number of cards, not their IDs or order.
 Properties can be `number`, `boolean` or `string`, and every face supplies each
 declared property. Strings support equality between inputs, but not string
 literals or ordering. String-valued effects copy one of the current rule
-inputs; they cannot create arbitrary strings. Resources are finite nonnegative numbers. Phases are
+inputs; they cannot create arbitrary strings. Resources are finite nonnegative numbers.
+`resources` supplies each seat's default values; optional `initialResources`
+is a two-element array of per-seat overrides of declared resources. Phases are
 ordered names. `turnOrder` is a cyclic list of seat numbers containing both
 0 and 1, defaulting to `[0, 1]`; repeated seats and either starting seat are
 supported. Each action declares its allowed `phases`, a boolean `when`

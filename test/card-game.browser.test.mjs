@@ -375,7 +375,7 @@ cityTest("Clover diagnostics explain contributed card targets", async ({ evaluat
 });
 
 cityTest("configured turn orders agree between browser and server", async ({ evaluate }) => {
-  const definition = { ...duel, victory: [], turnOrder: [1, 0, 0],
+  const definition = { ...duel, victory: [], turnOrder: [1, 0, 0], initialResources: [{ energy: 1 }, { points: 2 }],
     actions: [duel.actions.find(action => action.id === "end")] };
   const actual = await evaluate(async (_window, data) => {
     const modulePath = "/engine/modules/cards/game-client.js";

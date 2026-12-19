@@ -377,6 +377,7 @@ function validateManifest(input, picks) {
         ...(view.stateProperties && { stateProperties: view.stateProperties }),
         ...(view.gameProperties && { gameProperties: view.gameProperties }),
         ...(view.turnOrder && { turnOrder: view.turnOrder }),
+        ...(view.initialResources && { initialResources: view.initialResources }),
         ...(view.aggregates && { aggregates: view.aggregates }),
         ...(view.town && { town: view.town }) };
       try {

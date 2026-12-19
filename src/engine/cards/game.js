@@ -38,7 +38,7 @@ function fields(value, allowed, where) {
  */
 export function defineCardGame(input) {
   const definition = copy(record(input, "definition"));
-  fields(definition, ["properties", "stateProperties", "gameProperties", "resources", "cards", "zones", "phases", "turnOrder", "actions", "victory", "maxActions", "town", "aggregates"], "definition");
+  fields(definition, ["properties", "stateProperties", "gameProperties", "resources", "initialResources", "cards", "zones", "phases", "turnOrder", "actions", "victory", "maxActions", "town", "aggregates"], "definition");
   const properties = record(definition.properties ?? {}, "properties");
   const stateProperties = record(definition.stateProperties ?? {}, "state properties");
   const gameProperties = record(definition.gameProperties ?? {}, "game properties");
@@ -56,6 +56,14 @@ export function defineCardGame(input) {
     id(name, "resource");
     if (!VARIABLE.test(name)) invalid(`invalid resource ${name}`);
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) invalid(`invalid resource ${name}`);
+  }
+  const initialResources = definition.initialResources ?? [{}, {}];
+  if (!Array.isArray(initialResources) || initialResources.length !== 2) invalid("invalid initial resources");
+  for (const player of initialResources) {
+    record(player, "initial player resources");
+    for (const [name, value] of Object.entries(player))
+      if (!own(resources, name) || typeof value !== "number" || !Number.isFinite(value) || value < 0)
+        invalid(`invalid initial resource ${name}`);
   }
   for (const [name, spec] of Object.entries(stateProperties)) {
     if (!VARIABLE.test(name)) invalid(`invalid state property ${name}`);
@@ -379,7 +387,7 @@ export function defineCardGame(input) {
     }
     const state = {
       revision: 0, rng: rng?.state() ?? null, turn: 1, phase: 0, active: turnOrder[0], status: "playing", outcome: null,
-      players: [copy(resources), copy(resources)],
+      players: initialResources.map(player => ({ ...resources, ...player })),
       gameState: Object.fromEntries(Object.entries(gameProperties).map(([name, spec]) => [name, spec.initial])),
       zones: {}, cards: {}, history: [], actionCounts: {},
     };

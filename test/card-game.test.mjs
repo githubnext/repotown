@@ -306,6 +306,16 @@ test("extensions define the starting seat and repeated-seat turn order", async (
   assert.ok(report.results.every(result => result.firstSeat === 1 && result.outcome === 1));
 });
 
+test("extensions can override starting resources for each seat", () => {
+  const extension = { ...pack, contributes: pack.contributes.map(item => item.id === "duel" ?
+    { ...item, view: { ...item.view, initialResources: [{ energy: 1 }, { points: 2 }] } } : item) };
+  const definition = validate(extension, new Set()).cardGames.get("duel").definition;
+  const game = defineCardGame(definition).create(3);
+  assert.deepEqual(game.project(null).players, [{ energy: 1, points: 0 }, { energy: 3, points: 2 }]);
+  assert.throws(() => defineCardGame({ ...definition, initialResources: [{ unknown: 1 }, {}] }), /initial resource/);
+  assert.throws(() => defineCardGame({ ...definition, initialResources: [{ energy: -1 }, {}] }), /initial resource/);
+});
+
 test("automatic phases run at creation and turn changes through the same authority", () => {
   const definition = {
     ...duel,
