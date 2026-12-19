@@ -16,7 +16,7 @@ function link(body, next = null) {
 }
 
 /** Compile once. A trigger has no console, continuation or state between events. */
-export function compileTrigger(source, inputs, outputs, revision = null) {
+export function compileTrigger(source, inputs, outputs, revision = null, { finite = false } = {}) {
   const program = parseTownByte(source, revision, true);
   function check(node, defined) {
     if (node.kind === "read" && !defined.has(node.name))
@@ -43,7 +43,7 @@ export function compileTrigger(source, inputs, outputs, revision = null) {
   const defined = validate(program.body, new Set(inputs));
   for (const name of outputs) if (!defined.has(name))
     throw new SyntaxError(`${revision}: set ${name} on every path.`);
-  const { trigger } = runner(program, revision, null);
+  const { trigger } = runner(program, revision, null, finite);
   return event => trigger(event, outputs);
 }
 
@@ -52,7 +52,7 @@ export function createMachine(source, revision = null) {
   return runner(parseTownByte(source, revision), revision, createScreen()).game;
 }
 
-function runner(program, revision, screen) {
+function runner(program, revision, screen, finite = false) {
   const start = link(program.body), variables = new Map();
   let pc = start, frame = 0, work = 0, error = null, inputs;
   let down = 0, edges = 0, held = 0, pressed = 0;
@@ -64,6 +64,11 @@ function runner(program, revision, screen) {
       ...(code === "UNSET" && { variable: name }) });
   }
   function evaluate(node) {
+    const value = evaluateExpression(node);
+    if (finite && !Number.isFinite(value)) fault(node, "NUMBER", "Expected a finite number.");
+    return value;
+  }
+  function evaluateExpression(node) {
     if (node.kind === "literal") return node.value;
     if (node.kind === "read") {
       if (!screen && node.name.startsWith("event_")) {
