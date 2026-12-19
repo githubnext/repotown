@@ -73,7 +73,9 @@ export async function runCardExperiments(definition, players, options = {}) {
   }
   const requested = seeds.length * (options.swap ? 2 : 1);
   const summary = { games: results.length, requested, truncated: results.length < requested,
-    firstPlayerWins: 0, secondPlayerWins: 0, draws: 0, limits: 0, stalled: 0, invariantViolations: 0 };
+    firstPlayerWins: 0, secondPlayerWins: 0, draws: 0, limits: 0, stalled: 0, invariantViolations: 0,
+    totalTurns: 0, totalActions: 0,
+    strategies: Object.fromEntries(players.map(player => [player.name, { games: 0, wins: 0, losses: 0, draws: 0, limits: 0, stalled: 0 }])) };
   for (const result of results) {
     if (result.outcome === 0) summary.firstPlayerWins++;
     else if (result.outcome === 1) summary.secondPlayerWins++;
@@ -81,6 +83,18 @@ export async function runCardExperiments(definition, players, options = {}) {
     if (result.status === "limit") summary.limits++;
     if (result.status === "stalled") summary.stalled++;
     summary.invariantViolations += result.invariantViolations.length;
+    summary.totalTurns += result.turns;
+    summary.totalActions += result.actions;
+    for (let seat = 0; seat < 2; seat++) {
+      const stats = summary.strategies[result.players[seat]];
+      stats.games++;
+      if (result.outcome === seat) stats.wins++;
+      else if (result.outcome === 1 - seat) stats.losses++;
+      else if (result.outcome === "draw" || result.status === "limit") stats.draws++;
+      if (result.status === "limit") stats.limits++;
+      if (result.status === "stalled") stats.stalled++;
+    }
   }
+  summary.firstPlayerAdvantage = summary.firstPlayerWins - summary.secondPlayerWins;
   return { summary, results };
 }

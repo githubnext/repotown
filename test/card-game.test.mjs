@@ -202,6 +202,13 @@ test("repeated swapped experiments report deterministic complete games", async (
   assert.equal(report.summary.firstPlayerWins + report.summary.secondPlayerWins, 1000);
   assert.equal(report.summary.limits, 0);
   assert.equal(report.summary.invariantViolations, 0);
+  assert.equal(report.summary.firstPlayerAdvantage, report.summary.firstPlayerWins - report.summary.secondPlayerWins);
+  for (const name of ["quick", "greedy"]) {
+    const stats = report.summary.strategies[name];
+    assert.equal(stats.games, 1000);
+    assert.equal(stats.wins + stats.losses + stats.draws, 1000);
+  }
+  assert.equal(report.summary.totalActions, report.results.reduce((sum, result) => sum + result.actions, 0));
   const replay = await runCardExperiments(game.definition, players, { seeds: [0], swap: true });
   assert.deepEqual(replay.results, report.results.slice(0, 2));
 });

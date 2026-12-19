@@ -95,7 +95,8 @@ chosen move through the normal authoritative command path.
 `{ result, cancel }`. Options include `seeds`, `swap`, `maxTurns`, and
 `maxActions`. Await `result` for JSON results including winners, first-player
 wins, limits, stalls, turns, actions, card usage, resource consumption, final
-resources, invariant violations and command history. Cancellation rejects with
+resources, per-strategy results, first-player win difference, invariant
+violations and command history. Cancellation rejects with
 `AbortError`. This runs actual game transitions in a separate worker, with
 bounded total work. The Node export `runCardExperiments` in
 `src/engine/cards/experiments.js` runs the same engine and policies.
