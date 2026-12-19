@@ -385,7 +385,7 @@ export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus
       else open.removeAttribute("aria-describedby");
       timeline.render(item.timeline);
       draft.hidden = item.state !== "draft";
-      approve.disabled = changes.disabled = item.state !== "open";
+      approve.disabled = changes.disabled = item.state !== "open" || item.author === "You";
       if (approve.disabled && !comment.checked) {
         // Never submit a pending verdict as a comment if the PR becomes a draft.
         dialog.close();

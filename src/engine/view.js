@@ -2313,7 +2313,7 @@ function view(container, input, options = {}, surface = {}) {
   // The mascot photo in a ring of its role colour (Mona and the guide Professor Tusk blue, Ducky contributor green), as in the aw kit.
   const face = name => h("img", { class: "ccity-face", alt: "", src: new URL(AVATAR_FILES[name], assetBase).href, style: `border-color:${hex(name === "mona" || name === "tusk" ? theme.info : theme.ok)}` });
   // A mascot or a coding agent's engine by name.
-  const who = name => ENGINE_NAMES[name] || AVATAR_NAMES[name];
+  const who = name => name === "You" ? name : ENGINE_NAMES[name] || AVATAR_NAMES[name];
   const STATE_TEXT = { success: "passing", failure: "failing", running: "running", pending: "pending" };
   const stateText = e => e.kind === "hall" ? STATE_TEXT[e.state] : e.closeReason ? `closed as ${e.closeReason}` : e.state;
   function describe(e) {
@@ -3066,11 +3066,29 @@ function view(container, input, options = {}, surface = {}) {
       const edit = h("button", { type: "button", class: "ccity-pb-launch", "data-control": "promptbyte.edit",
         onclick() {
           const item = model.byId.get(e.id), original = gameSource(item), repo = model.name;
-          gameEditor = openPromptByte(tableEnv, host, original, draftFor(original), text => {
-            if (text === original) gameDrafts.delete(e.id);
-            else gameDrafts.set(e.id, { repo, original, text });
-            if (original == null) label.textContent = "Resume TownByte draft";
+          const editor = openPromptByte(tableEnv, host, original, draftFor(original), {
+            remember(text, changed) {
+              if (text === original) gameDrafts.delete(e.id);
+              else gameDrafts.set(e.id, { repo, original, text });
+              if (original == null) label.textContent = "Resume TownByte draft";
+              if (changed) navigate("updatePromptByte", e.id);
+            },
+            propose: e.kind === "hall" && localActions() && features.pulls !== false && typeof world.proposeTownByte === "function" ?
+              text => world.proposeTownByte(original, text) : null,
+            onClose(pull) {
+              if (gameEditor === editor) gameEditor = null;
+              navigate("closePromptByte", e.id);
+              if (pull) {
+                gameDrafts.delete(e.id);
+                label.textContent = original == null ? "Create TownByte game" : "PromptByte crafting table";
+                sync();
+                select(pull, true);
+                showDetails(model.byId.get(pull));
+              }
+            },
           });
+          gameEditor = editor;
+          navigate("openPromptByte", e.id);
         } }, octicon("workflow", "currentColor"), label);
       (simulator?.panel ?? content).append(edit);
     }
@@ -4657,6 +4675,7 @@ function view(container, input, options = {}, surface = {}) {
   if (options.screen) fullscreen(true);
   function interaction(offset, limit) {
     const focus = doc.activeElement;
+    const promptByte = gameEditor?.open ? gameEditor : null;
     const controlId = el => el.dataset.action ?? el.dataset.relation ?? el.dataset.template ?? el.dataset.control ?? el.dataset.id ?? el.dataset.key ??
       el.dataset.layer ?? el.dataset.pick ?? el.dataset.search ?? null;
     const describeControl = el => {
@@ -4666,10 +4685,11 @@ function view(container, input, options = {}, surface = {}) {
       return { id: controlId(el), label, ...(row && { status: el.querySelector("small")?.textContent ?? null }) };
     };
     const focused = host.contains(focus) ? {
-      role: focus.getAttribute("role") || focus.localName, ...describeControl(focus),
+      role: focus.getAttribute("role") || focus.localName,
+      ...(promptByte && !focus.hasAttribute("data-control") ? { id: focus.dataset.block ?? null, label: null } : describeControl(focus)),
     } : null;
-    const panel = browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null;
-    const selector = panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
+    const panel = promptByte ?? (browser.dialog.open ? browser.dialog : details.open ? details : permit?.isOpen ? permit.el : editor?.id ? editor.el : pickKey ? pickMenu : minimap?.open ? minimap.el : null);
+    const selector = promptByte ? "button[data-control^='promptbyte.']" : panel === pickMenu ? "button[data-id],input[type=search]" : "button,summary";
     const buttons = panel ? [...panel.querySelectorAll(selector)].filter(b => b.checkVisibility()) : [];
     const controls = buttons.slice(offset, offset + limit).map(b => ({
       ...describeControl(b), enabled: !b.disabled,

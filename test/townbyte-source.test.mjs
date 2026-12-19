@@ -82,6 +82,47 @@ test("a PR grows with its diff, not unchanged source or later changes to main", 
   assert.equal(saved.resolve("p").stack.top, edited.stack.top);
 });
 
+test("a player's TownByte proposal leaves main and Pages alone until an independently reviewed merge", () => {
+  const notes = { path: "README", content: "keep" };
+  const w = C.createWorld({
+    name: "sample/archanoid",
+    people: [{ id: "mona", avatar: "mona" }],
+    branch: { files: [notes] },
+    runs: [{ id: "pages", status: "success", workflow: { on: ["push"], jobs: [{ id: "deploy", steps: ["deploy-pages"] }] } }],
+  }, { seed: "archanoid-1", features: { npcEditor: true } });
+  w.playbooks.enable(C.playbooks.find(book => book.id === "town.review"), ["mona"]);
+  const id = w.proposeTownByte(undefined, paddle);
+  const pr = w.resolve(id);
+  assert.equal(pr.author, "You");
+  assert.deepEqual(pr.files, [notes, ...files(paddle)]);
+  assert.deepEqual(w.model.branch.files, [notes]);
+  assert.equal(w.model.entities.some(e => e.kind === "deployment"), false);
+  assert.equal(w.approve(id, "You"), false);
+  assert.equal(w.merge(id, "You"), false);
+  for (let i = 0; i < 6000 && w.resolve(id).review !== "approved"; i++) w.step();
+  assert.equal(w.resolve(id).review, "approved");
+  assert.equal(w.resolve(id).state, "merged");
+  assert.throws(() => w.proposeTownByte(undefined, game), /on main changed/);
+  assert.throws(() => w.proposeTownByte(paddle, "clear("), SyntaxError);
+  assert.equal(w.model.entities.filter(e => e.kind === "pull").length, 1);
+  let site;
+  for (let i = 0; i < 900; i++) {
+    w.step();
+    site = w.model.entities.find(e => e.kind === "deployment" && e.state === "success");
+    if (site) break;
+  }
+  assert.equal(site?.sourceRevision, w.model.branch.sourceRevision);
+  assert.deepEqual(site.files, files(paddle));
+  const published = createMachine(site.files[0].content);
+  published.tick();
+  assert.equal(published.pixels[108 * 80 + 38], 0x77);
+  published.input(2);
+  published.tick();
+  published.tick();
+  assert.equal(published.pixels[108 * 80 + 38], 0xff);
+  assert.equal(published.pixels[108 * 80 + 39], 0x77);
+});
+
 test("source snapshots count removed files, replacements and additions once, and shrink on revert", () => {
   const base = [...files("x = 1\n"), { path: "old.rb", content: "old\n".repeat(18) }, { path: "keep.rb", content: "same\n" }];
   const head = [...files("x = 2\n"), { path: "new.rb", content: "new\n" }, base[2]];
