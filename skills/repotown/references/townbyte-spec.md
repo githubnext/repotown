@@ -57,6 +57,19 @@ means a head without `main.tb`, including a proposed deletion.
 - [Deterministic edits](#deterministic-edits) and [merging text](#merging-text)
 - [PromptByte crafting table](#promptbyte-crafting-table), [Simulator](#simulator), [worker execution](#worker-execution) and [WebGL presentation](#webgl-presentation)
 
+### Experimental RuleByte primitive
+
+The source checkout includes a scalar rule compiler for card-game engine work
+at `src/engine/cards/rulebyte.js`. `compileRule(source, inputs, output)` checks
+read-only `event_` inputs and `result` as `number` or `boolean`, then executes
+the rule using the bounded TownByte trigger runtime. Numbers must be finite,
+including intermediate results. Boolean inputs are JavaScript booleans;
+comparisons and logical operators produce boolean results.
+
+This is an internal foundation, not a game contribution or playable game.
+It does not yet expose cards, collections, effects, game state, or town
+commands, and is not connected to Clover or multiplayer.
+
 ## Language
 
 One plain-text file, `main.tb`. Start at the top. Assignments create or
