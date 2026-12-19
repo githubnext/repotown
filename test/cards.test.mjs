@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCardSupply } from "../src/engine/cards/supply.js";
+import { AVATARS, ENGINES } from "../src/engine/catalog.js";
+import { validate } from "../src/engine/ui/manifest.js";
+import schema from "../src/engine/ui/extension.schema.json" with { type: "json" };
+import npcs from "../src/engine/cards/npcs.json" with { type: "json" };
+import tiles from "../src/engine/cards/tiles.json" with { type: "json" };
 
 function setup(random) {
   const hand = [], zones = new Map([["hand", hand], ["table", []]]);
@@ -44,4 +49,18 @@ test("pool draws consume one selected entry, with neither rerolls nor implicit r
   assert.equal(take("fourth"), empty);
   assert.equal(hand.length, 3);
   assert.equal(remaining("bag"), 0);
+});
+
+test("built-in decks deal one card for every NPC and every tile kind, each tile drawn on its card", () => {
+  const tileKinds = [...schema.definitions.buildingKind.enum, ...schema.definitions.tileKind.anyOf[1].enum];
+  /** @type {[object, string[]][]} */
+  const packs = [[npcs, [...AVATARS, ...ENGINES]], [tiles, tileKinds]];
+  for (const [pack, expected] of packs) {
+    const { cards, decks } = validate(pack, new Set());
+    const dealt = [...decks.values()].flatMap(deck => deck.cards);
+    assert.equal(new Set(dealt).size, dealt.length, `${pack.id} deals a card twice`);
+    assert.deepEqual(new Set(dealt), new Set(cards.keys()), `${pack.id} has a card outside its decks`);
+    for (const id of expected) assert.ok(cards.has(id), `${pack.id} lacks ${id}`);
+  }
+  for (const [id, face] of validate(tiles, new Set()).cards) assert.equal(face.tile, id, `${id} renders another tile`);
 });

@@ -493,7 +493,26 @@ function view(container, input, options = {}, surface = {}) {
   const controls = h("div", { class: "ccity-hud" }, head, bar);
   const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu, controls,
     foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null, zenCaption?.el);
-  const cards = createCardHost(map, world.seed, () => { refitTown(); schedule(); });
+  // Card art reuses the tile previewer, so a face shows the installed design in the current theme.
+  const cardArt = new Map();
+  function tileArt(kind) {
+    if (!cardArt.has(kind) && localTiles.tileFor) {
+      try {
+        const url = tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
+          T: theme ?? readTheme(), basis: basis(), traffic: null }, { kind }).dataUrl;
+        if (url) cardArt.set(kind, url);
+      } catch (error) {
+        console.warn(`RepoTown card art: ${error.message}`);
+        cardArt.set(kind, null);
+      }
+    }
+    return cardArt.get(kind) ?? null;
+  }
+  function refreshCardArt() {
+    cardArt.clear();
+    cards.refresh();
+  }
+  const cards = createCardHost(map, world.seed, () => { refitTown(); schedule(); }, tileArt);
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
@@ -4020,7 +4039,7 @@ function view(container, input, options = {}, surface = {}) {
   function refreshTheme() {
     const next = readTheme();
     if (JSON.stringify(next) === JSON.stringify(theme)) return;
-    applyTheme(next); editor?.refresh(); staticDirty = true; uploadAtlas(); hud.refresh(); refreshHud(); schedule();
+    applyTheme(next); editor?.refresh(); staticDirty = true; uploadAtlas(); hud.refresh(); refreshHud(); refreshCardArt(); schedule();
   }
   if (forcedColors) on(forcedColors, "change", refreshTheme);
   // Ignore no-op mutations: refreshing the HUD can move focus and trigger more mutations.
@@ -4207,8 +4226,8 @@ function view(container, input, options = {}, surface = {}) {
       navigationGroups = groups;
       if (list.childElementCount) refreshBuildings();
     },
-    lotsChanged(styles) { localTiles.lotStyles = styles; surface.invalidateTiles?.(); },
-    tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); },
+    lotsChanged(styles) { localTiles.lotStyles = styles; surface.invalidateTiles?.(); refreshCardArt(); },
+    tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); refreshCardArt(); },
     cardsChanged: cards.replace,
     cutScenesChanged(scenes) {
       cutScenes = scenes;

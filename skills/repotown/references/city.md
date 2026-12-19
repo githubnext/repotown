@@ -264,7 +264,8 @@ no persistence, multiplayer, or offline clock.
 
 Use [card and deck contributions](contributes.md#cards-and-decks) in
 any town. `viewer.cards.list()` and `viewer.cards.decks()` return faces
-and deck inventories with `extension:id` keys. `viewer.cards.draw("studio:sky")`
+and deck inventories with `extension:id` keys, including the built-in
+NPC and tile decks such as `repotown.npcs:residents` and `repotown.tilecards:buildings`. `viewer.cards.draw("studio:sky")`
 draws into the hand and returns an empty receipt when exhausted.
 `viewer.cards.award("studio:comet", "event-1", "Discovery")` delivers once
 per face and event ID, independently of deck stock. The demo manifest
@@ -274,7 +275,8 @@ and its timing and reward logic live in `src/engine/cards/demo.json` and
 - `createCardTable(map, onIntent)` mounts inside the existing `.ccity-map`.
   Call `update({ zones, status, hint })` with ordered `{ id, label, placement,
   cards }` zones (`left`, `right` or `bottom`). Supply a unique instance `id`,
-  `title`, optional `subtitle`, `body`, built-in Octicon `icon`, `fields`
+  `title`, optional `subtitle`, `body`, built-in Octicon `icon`, `image` URL
+  (shown in place of the icon; the host renders face `tile` kinds), `fields`
   (`label`, `value`) and `actions` (`id`, `label`, optional `disabled`).
   Assign `swipe: "up"` or `swipe: "down"` to at most one action per direction
   on a hand card. A swipe submits the same intent as the corresponding button.

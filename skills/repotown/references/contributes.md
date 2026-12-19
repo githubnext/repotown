@@ -336,8 +336,9 @@ removes a copy from the hand or active area without returning it to stock.
 ```
 
 A face needs a `title`. Optional fields are `subtitle`, `body`, a built-in
-Octicon `icon` and up to eight `fields` with a `label` and a text or numeric
-`value`. These are descriptive, not commands or game rules. A deck needs a
+Octicon `icon`, a `tile` kind and up to eight `fields` with a `label` and a
+text or numeric `value`. A face with `tile` shows that tile, rendered with the
+town's installed design and theme, in place of its icon. These are descriptive, not commands or game rules. A deck needs a
 `title` and 1–128 card IDs from the same manifest, in any declaration order.
 Repeat an ID for each copy. Each draw samples one remaining copy without
 replacement. A face can belong to multiple decks or be awarded separately.
@@ -347,6 +348,17 @@ face text or a deck title preserves the current copies. Changing a deck's
 list resets just that deck and removes its dealt copies. Removing a
 Planetarium removes its cards. See the [card host](city.md#card-prototype)
 for programmatic draws and awards.
+
+Every town also has built-in faces for each NPC and tile kind. The
+`repotown.npcs` extension deals them from `residents` (Mona, Ducky, Waypoint,
+Professor Tusk, Clover, contributors and visitors) and `agents` (each coding
+agent engine, by engine ID). `repotown.tilecards` deals them from `buildings` (by
+building kind) and `landscape` (grass, scenery and terrain), each showing its
+tile. Nothing is dealt
+until a host draws or awards one, for example
+`viewer.cards.award("repotown.tilecards:pull", "first-pr")`. See
+[`npcs.json`](../../../src/engine/cards/npcs.json) and
+[`tiles.json`](../../../src/engine/cards/tiles.json).
 
 ### Cut scenes
 

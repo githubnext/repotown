@@ -194,7 +194,7 @@
       "type": "object", "additionalProperties": false, "required": ["title"],
       "properties": {
         "title": { "$ref": "#/definitions/caption" }, "subtitle": { "$ref": "#/definitions/caption" },
-        "body": { "type": "string", "maxLength": 512 }, "icon": { "type": "string" },
+        "body": { "type": "string", "maxLength": 512 }, "icon": { "type": "string" }, "tile": { "$ref": "#/definitions/tileKind" },
         "fields": { "type": "array", "maxItems": 8, "items": {
           "type": "object", "additionalProperties": false, "required": ["label", "value"],
           "properties": {
@@ -293,11 +293,12 @@
         } }
       }
     },
+    "tileKind": { "anyOf": [{ "$ref": "#/definitions/buildingKind" }, { "enum": ["meeting", "portal", "grass", "lawn", "trees", "meadow", "garden", "parking", "open", "park", "water", "plaza"] }] },
     "tile": {
       "type": "object", "additionalProperties": false, "required": ["kind"],
       "oneOf": [{ "required": ["draws"] }, { "required": ["prefab"] }],
       "properties": {
-        "kind": { "anyOf": [{ "$ref": "#/definitions/buildingKind" }, { "enum": ["meeting", "portal", "grass", "lawn", "trees", "meadow", "garden", "parking", "open", "park", "water", "plaza"] }] },
+        "kind": { "$ref": "#/definitions/tileKind" },
         "ref": { "type": "string", "pattern": "\\S", "maxLength": 256 },
         "state": { "type": "string", "pattern": "\\S", "maxLength": 32 },
         "prefab": { "type": "string" },

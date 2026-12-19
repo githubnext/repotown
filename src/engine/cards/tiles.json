@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "id": "repotown.tilecards",
+  "contributes": [
+    { "id": "hall", "point": "city.cards", "view": {
+      "tile": "hall", "title": "Town Hall", "subtitle": "Default branch", "icon": "git-branch",
+      "body": "The repository's default branch anchors the central plaza. Pull requests merge here and every street leads back to it.",
+      "fields": [{ "label": "GitHub", "value": "Default branch" }, { "label": "District", "value": "Central plaza" }, { "label": "Checks", "value": "success, failure, running, pending" }]
+    } },
+    { "id": "issue", "point": "city.cards", "view": {
+      "tile": "issue", "title": "Zoned plot", "subtitle": "Issue", "icon": "issue-opened",
+      "body": "An issue marks a lot zoned for future work. It stays open until someone closes it or a pull request resolves it.",
+      "fields": [{ "label": "GitHub", "value": "Issue" }, { "label": "District", "value": "Issues" }, { "label": "States", "value": "open, closed" }]
+    } },
+    { "id": "scan", "point": "city.cards", "view": {
+      "tile": "scan", "title": "Hazard plot", "subtitle": "Code scanning alert", "icon": "shield",
+      "body": "A code scanning alert fenced off as a danger zone. Beacons flash until the code is fixed or the alert is dismissed.",
+      "fields": [{ "label": "GitHub", "value": "Code scanning alert" }, { "label": "District", "value": "Issues" }, { "label": "States", "value": "open, fixed, dismissed" }]
+    } },
+    { "id": "advisory", "point": "city.cards", "view": {
+      "tile": "advisory", "title": "Quarantine plot", "subtitle": "Security advisory", "icon": "shield-lock",
+      "body": "A repository security advisory behind red barriers. A private report waits in triage; a published one lifts the fence.",
+      "fields": [{ "label": "GitHub", "value": "Repository security advisory" }, { "label": "District", "value": "Issues" }, { "label": "States", "value": "triage, draft, published, closed, withdrawn" }]
+    } },
+    { "id": "feature", "point": "city.cards", "view": {
+      "tile": "feature", "title": "Construction stack", "subtitle": "Feature", "icon": "stack",
+      "body": "A feature built floor by floor; each floor is one of its pull requests. Its state follows those floors.",
+      "fields": [{ "label": "GitHub", "value": "Pull requests for one feature" }, { "label": "District", "value": "Pull requests" }, { "label": "States", "value": "planned, building, blocked, shipped" }]
+    } },
+    { "id": "pull", "point": "city.cards", "view": {
+      "tile": "pull", "title": "Construction site", "subtitle": "Pull request", "icon": "git-pull-request",
+      "body": "A pull request under construction. Checks and reviews decide when it can merge into the default branch.",
+      "fields": [{ "label": "GitHub", "value": "Pull request" }, { "label": "District", "value": "Pull requests" }, { "label": "States", "value": "draft, open, merged, closed" }]
+    } },
+    { "id": "run", "point": "city.cards", "view": {
+      "tile": "run", "title": "Factory", "subtitle": "Actions run", "icon": "workflow",
+      "body": "A GitHub Actions workflow run. The factory works while jobs run and shows the result when they finish.",
+      "fields": [{ "label": "GitHub", "value": "Workflow run" }, { "label": "District", "value": "Actions" }, { "label": "States", "value": "queued, running, success, failure, cancelled" }]
+    } },
+    { "id": "deployment", "point": "city.cards", "view": {
+      "tile": "deployment", "title": "Airport", "subtitle": "Deployment", "icon": "rocket",
+      "body": "A deployment to an environment. A plane taxis, takes off and lands as the deployment progresses.",
+      "fields": [{ "label": "GitHub", "value": "Deployment" }, { "label": "District", "value": "Deployments" }, { "label": "Footprint", "value": "6 × 2" }, { "label": "States", "value": "queued, pending, running, success, failure, inactive, unknown" }]
+    } },
+    { "id": "release", "point": "city.cards", "view": {
+      "tile": "release", "title": "Shipyard", "subtitle": "Release", "icon": "tag",
+      "body": "A release launches a cargo boat from the Shipyard dock, one crate per uploaded asset.",
+      "fields": [{ "label": "GitHub", "value": "Release" }, { "label": "District", "value": "River bank" }, { "label": "States", "value": "published, prerelease" }]
+    } },
+    { "id": "agent", "point": "city.cards", "view": {
+      "tile": "agent", "title": "Agent factory", "subtitle": "Agentic workflow", "icon": "agent",
+      "body": "An agentic workflow with a greenhouse and X-ray machine. Its agent runs on triggers and proposes safe outputs.",
+      "fields": [{ "label": "GitHub", "value": "Agentic workflow" }, { "label": "District", "value": "Agents" }, { "label": "Footprint", "value": "2 × 1" }, { "label": "States", "value": "idle, running, success, failure" }]
+    } },
+    { "id": "memory", "point": "city.cards", "view": {
+      "tile": "memory", "title": "Data center", "subtitle": "Repo memory", "icon": "database",
+      "body": "A repo-memory branch that agents read and write. One rack bay lights up for each stored file.",
+      "fields": [{ "label": "GitHub", "value": "Repo-memory branch" }, { "label": "District", "value": "Agents" }, { "label": "States", "value": "empty, stored, writing" }]
+    } },
+    { "id": "bank", "point": "city.cards", "view": {
+      "tile": "bank", "title": "Bank vault", "subtitle": "Actions secrets and variables", "icon": "lock",
+      "body": "The repository's GitHub Actions secrets and variables, kept in one vault for workflows to use.",
+      "fields": [{ "label": "GitHub", "value": "Actions secrets and variables" }, { "label": "District", "value": "Actions" }, { "label": "States", "value": "empty, stored" }]
+    } },
+    { "id": "dependency", "point": "city.cards", "view": {
+      "tile": "dependency", "title": "Docked boat", "subtitle": "Dependency", "icon": "package",
+      "body": "An external release the repository depends on, docked beside the Shipyard. A Dependabot alert sinks its bow.",
+      "fields": [{ "label": "GitHub", "value": "Dependency" }, { "label": "District", "value": "Dependencies" }, { "label": "States", "value": "healthy, outdated, alert" }]
+    } },
+    { "id": "portal", "point": "city.cards", "view": {
+      "tile": "portal", "title": "Portal", "subtitle": "Repository portal", "icon": "globe",
+      "body": "A spinning portal near the plaza that links this town to another repository's town.",
+      "fields": [{ "label": "GitHub", "value": "Another repository" }, { "label": "District", "value": "Central plaza" }, { "label": "States", "value": "open" }]
+    } },
+    { "id": "planetarium", "point": "city.cards", "view": {
+      "tile": "planetarium", "title": "Planetarium", "subtitle": "UI extension", "icon": "browser",
+      "body": "An installed UI extension that adds its own views to the town.",
+      "fields": [{ "label": "RepoTown", "value": "UI extension" }, { "label": "District", "value": "Agents" }, { "label": "States", "value": "installed" }]
+    } },
+    { "id": "playbook", "point": "city.cards", "view": {
+      "tile": "playbook", "title": "Crafting table", "subtitle": "Playbook", "icon": "tools",
+      "body": "Where a district's playbooks are crafted and assigned to residents.",
+      "fields": [{ "label": "RepoTown", "value": "NPC playbook" }, { "label": "District", "value": "South of the plaza" }, { "label": "States", "value": "empty, disabled, enabled" }]
+    } },
+    { "id": "meeting", "point": "city.cards", "view": {
+      "tile": "meeting", "title": "Meeting room", "subtitle": "Briefings", "icon": "comment-discussion",
+      "body": "Residents walk here for each scheduled playbook briefing. It is in session while they attend.",
+      "fields": [{ "label": "RepoTown", "value": "Playbook briefings" }, { "label": "States", "value": "idle, active" }]
+    } },
+    { "id": "queue", "point": "city.cards", "view": {
+      "tile": "queue", "title": "Crate stack", "subtitle": "Work queue", "icon": "container",
+      "body": "A pallet of strapped crates, one per waiting work item, ready to dispatch to an agent.",
+      "fields": [{ "label": "GitHub", "value": "Work queue" }, { "label": "District", "value": "Work queues" }, { "label": "States", "value": "waiting, empty" }]
+    } },
+    { "id": "grass", "point": "city.cards", "view": {
+      "tile": "grass", "title": "Free lot", "subtitle": "Grass", "icon": "plus",
+      "body": "Open ground ready to build on. File an issue or start an agent here.",
+      "fields": [{ "label": "Use", "value": "Buildable lot" }, { "label": "Footprint", "value": "1 × 1" }]
+    } },
+    { "id": "lawn", "point": "city.cards", "view": {
+      "tile": "lawn", "title": "Lawn", "subtitle": "Scenery", "icon": "sun",
+      "body": "A plain lawn on a vacant lot. It gives way when you build.",
+      "fields": [{ "label": "Use", "value": "Vacant lot scenery" }]
+    } },
+    { "id": "trees", "point": "city.cards", "view": {
+      "tile": "trees", "title": "Trees", "subtitle": "Scenery", "icon": "clover",
+      "body": "A stand of trees on a vacant lot. Park terrain is always wooded.",
+      "fields": [{ "label": "Use", "value": "Vacant lot scenery" }]
+    } },
+    { "id": "meadow", "point": "city.cards", "view": {
+      "tile": "meadow", "title": "Meadow", "subtitle": "Scenery", "icon": "star-fill",
+      "body": "A wildflower meadow on a vacant lot.",
+      "fields": [{ "label": "Use", "value": "Vacant lot scenery" }]
+    } },
+    { "id": "garden", "point": "city.cards", "view": {
+      "tile": "garden", "title": "Garden", "subtitle": "Scenery", "icon": "smiley",
+      "body": "A small garden on a vacant lot.",
+      "fields": [{ "label": "Use", "value": "Vacant lot scenery" }]
+    } },
+    { "id": "parking", "point": "city.cards", "view": {
+      "tile": "parking", "title": "Parking lot", "subtitle": "Scenery", "icon": "focus-center",
+      "body": "A small parking lot on a vacant lot.",
+      "fields": [{ "label": "Use", "value": "Vacant lot scenery" }]
+    } },
+    { "id": "open", "point": "city.cards", "view": {
+      "tile": "open", "title": "Open ground", "subtitle": "Terrain", "icon": "search",
+      "body": "Unzoned land outside the districts, with varied scenery over grass.",
+      "fields": [{ "label": "Map", "value": "Open (.)" }]
+    } },
+    { "id": "park", "point": "city.cards", "view": {
+      "tile": "park", "title": "Park", "subtitle": "Terrain", "icon": "clover",
+      "body": "Wooded parkland laid out by the map. Nothing is built here.",
+      "fields": [{ "label": "Map", "value": "Park (*)" }]
+    } },
+    { "id": "water", "point": "city.cards", "view": {
+      "tile": "water", "title": "Water", "subtitle": "Terrain", "icon": "cloud",
+      "body": "Open water covering a full city block.",
+      "fields": [{ "label": "Map", "value": "Water (~)" }, { "label": "Footprint", "value": "2 × 2" }]
+    } },
+    { "id": "plaza", "point": "city.cards", "view": {
+      "tile": "plaza", "title": "Plaza", "subtitle": "Terrain", "icon": "person",
+      "body": "A paved square covering a full city block.",
+      "fields": [{ "label": "Map", "value": "Plaza (=)" }, { "label": "Footprint", "value": "2 × 2" }]
+    } },
+    { "id": "buildings", "point": "city.decks", "view": {
+      "title": "Buildings",
+      "cards": ["hall", "issue", "scan", "advisory", "feature", "pull", "run", "deployment", "release", "agent", "memory", "bank", "dependency", "portal", "planetarium", "playbook", "meeting", "queue"]
+    } },
+    { "id": "landscape", "point": "city.decks", "view": {
+      "title": "Landscape",
+      "cards": ["grass", "lawn", "trees", "meadow", "garden", "parking", "open", "park", "water", "plaza"]
+    } }
+  ]
+}

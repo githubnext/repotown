@@ -31,6 +31,8 @@ export const CSS = `
 .card-selected .card-face > * {flex:none}
 .ccity-cards .card-back {align-items:center;justify-content:center;border:3px double var(--edge);min-height:76px}
 .ccity-cards .ccity-oct {color:var(--_cc-accent);width:20px;height:20px}
+.ccity-cards .card-art {width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:8px;background:var(--_cc-bg)}
+.card-slot:not(.card-selected) .card-face:has(.card-art) .card-body {display:none}
 .ccity-cards :is(.card-subtitle,.card-field,.card-hint) {color:var(--_cc-muted);font:500 12px/1.4 var(--mono,monospace)}
 .card-face :is(.card-subtitle,.card-field) {color:color-mix(in srgb,var(--_cc-fg) 32%,var(--_cc-muted))}
 .ccity-cards .card-body {font-weight:400;white-space:pre-wrap}
@@ -103,7 +105,7 @@ export const CSS = `
 }
 @media (max-height:560px) {
   .ccity-cards {--card-height:106px}
-  .card-slot:not(.card-selected) .card-face :is(.card-body,.card-field) {display:none}
+  .card-slot:not(.card-selected) .card-face :is(.card-body,.card-field,.card-art) {display:none}
 }
 @media (forced-colors:active) {
   .ccity-cards .card-slot.card-selected {outline-color:Highlight}

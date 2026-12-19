@@ -12,7 +12,9 @@ const moves = {
   active: [{ id: "toss", label: "Toss" }],
 };
 
-export function createCardHost(map, seed, changed) {
+// `art(kind)` returns an image URL for a face that names a tile kind, or null while none is available.
+/** @param {(kind: string) => string | null} [art] */
+export function createCardHost(map, seed, changed, art = () => null) {
   const zones = new Map(areas.map(area => [area.id, []]));
   const catalog = Object.create(null), decks = new Map();
   const awards = new Map();
@@ -26,9 +28,10 @@ export function createCardHost(map, seed, changed) {
       status, hint: hint(),
       zones: areas.map(area => ({
         ...area,
-        cards: zones.get(area.id).map(({ id, definitionId }) => ({
-          id, ...catalog[definitionId], actions: moves[area.id],
-        })),
+        cards: zones.get(area.id).map(({ id, definitionId }) => {
+          const face = catalog[definitionId], image = face.tile && art(face.tile);
+          return { id, ...face, ...(image && { image }), actions: moves[area.id] };
+        }),
       })),
     });
   }
@@ -109,6 +112,7 @@ export function createCardHost(map, seed, changed) {
   };
   return {
     api, replace,
+    refresh() { if (table) publish(); },
     get active() { return !!table; },
     draw: frame => table?.draw(frame),
     destroy() { table?.destroy(); table = null; },

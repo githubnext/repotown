@@ -38,7 +38,7 @@ cityTest("Planetariums draw independent copies, retain face edits and retire onl
     state.planetariums = [];
     await update();
     return { quiet, decks: entries.map(entry => entry.extension).sort(), label, unique, exhausted, revised, reset,
-      removed: !q(".ccity-cards") && !cards.list().length && !cards.decks().length };
+      removed: !q(".ccity-cards") && ![...cards.list(), ...cards.decks()].some(({ id }) => /^(north|south):/.test(id)) };
   });
   assert.deepEqual(result, { quiet: true, decks: ["north", "south"], label: "Draw from Night sky · 2 left", unique: 2,
     exhausted: true, revised: [["Revised", "Revised", "south comet"], 0], reset: [["south comet"], 1, 1], removed: true });
@@ -62,6 +62,19 @@ cityTest("tossing the last earned copy leaves no pile and retrying the award can
     return { same, status, copies, removed: !document.querySelector(".ccity-cards") };
   });
   assert.deepEqual(result, { same: true, status: "Tossed Moon", copies: 0, removed: true });
+});
+
+cityTest("tile cards show their terrain rendered with the installed tile design", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, document }) => {
+    town.viewer.cards.award("repotown.tilecards:water", "river");
+    town.viewer.cards.award("repotown.npcs:mona", "maintainer");
+    document.querySelector(".card-handle").click();
+    const faces = [...document.querySelectorAll(".card-face")];
+    const art = faces.map(face => face.querySelector(".card-art"));
+    await Promise.all(art.filter(Boolean).map(img => img.decode()));
+    return { water: art[0]?.src.slice(0, 22), width: art[0]?.naturalWidth > 0, npc: art[1] === null };
+  });
+  assert.deepEqual(result, { water: "data:image/png;base64,", width: true, npc: true });
 });
 
 cityTest("live demo deals quietly, rewards issue filing and moves individual copies over the same town", async ({ evaluate, navigate, send }) => {
