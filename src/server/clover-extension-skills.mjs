@@ -1,9 +1,13 @@
 import schema from "../engine/ui/extension.schema.json" with { type: "json" };
 import dashboardSchema from "../engine/ui/dashboard.schema.json" with { type: "json" };
+import workshop from "../engine/cards/games.json" with { type: "json" };
 
 export const extensionSkillName = point => `extension-${point.replaceAll(".", "-").toLowerCase()}`;
 
 export const recipes = {
+  "city.cardGames": `For a playable two-seat game add city.cardGames in the SAME Planetarium as city.cards and city.decks. Complete example:
+${JSON.stringify(workshop.contributes.slice(0, 4))}
+Use a schema of integer, number or boolean. Keep deck hidden. Phases start at the first name. An action selects from a visible zone via from; optional target names a second zone, opponent:true targets their public zone. Use when for legality, cost for expenditure, limit per turn, auto for forced steps, next for a phase or "turn". Effects are draw count, move or moveTarget destination, score/resource deltas, state assignments or signal for a numeric synthetic town event. Use single TownByte expressions with card_NAME, target_NAME, score, resource, opponentScore, opponentResource, my_ZONE, their_ZONE, issues, pulls, turn, phase. No JS. Win and draw are predicates. Strategies: random, priority (ordered action IDs), greedy, weighted, heuristic. Utility sees gain, cost, ends, action_ID and param_NAME. Provide at least two policies. Inspect ui contributions and cardGames diagnostics. After approval open the Planetarium and choose Play.`,
   "city.cards": `Define one reusable card face per ID, not a queue card or a HUD widget. Example: {"id":"comet","point":"city.cards","view":{"title":"Comet","subtitle":"Night sky","icon":"rocket","body":"A bright trail over the docks.","fields":[{"label":"Speed","value":3}]}}.
 Only title is required. Keep text short. Use a built-in Octicon or omit icon. Up to eight fields have a label and a text or numeric value. The face is descriptive, not an action, trigger or game rule.`,
   "city.decks": `Example: {"id":"sky","point":"city.decks","view":{"title":"Night sky","cards":["comet","comet"]}}.
@@ -93,6 +97,7 @@ description: Add or revise custom cards and create decks for the town.
 ${canvas ? "Read ui.approved.contributes first. Preserve unrelated entries and stable IDs in one complete repotown-extension proposal for validation and player approval." : shared}
 ${recipes["city.cards"]}
 ${recipes["city.decks"]}
+${recipes["city.cardGames"]}
 Reuse matching faces. Use separate, unique lowercase IDs starting with a letter, with digits, dots or hyphens allowed. When asked to add to a deck, update its list as well as defining any new faces. For a new playable card without a specified deck, offer a one-card deck unless the player only wants a definition.
 Explain the requested changes and copy counts. After approval, the player opens the Planetarium, chooses Draw from the deck, then Show Hand. A standalone face is available to the host but is not dealt automatically. Never promise repository changes or automatic effects.`);
   return guides;

@@ -159,7 +159,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "shared",
-        "text": "Use /cards for game cards, not queue.cards. Define reusable faces with city.cards and decks with city.decks. Reference local card IDs in the same Planetarium, repeating IDs for extra copies. Installation does not deal cards or run actions."
+        "text": "Use /cards for game cards, not queue.cards. Define reusable faces with city.cards, decks with city.decks and turn-based rules and NPC strategies with city.cardGames. Reference local card IDs in the same Planetarium, repeating IDs for extra copies. Installation does not deal cards or run actions."
       }
     },
     {

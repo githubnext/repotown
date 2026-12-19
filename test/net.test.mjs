@@ -261,6 +261,72 @@ async function setup({ data = state(), game, replay = false, clients = ["a", "b"
   return { server, clients: list, sync, close };
 }
 
+test("card snapshots and deltas converge without leaking hands, and reconnect on the independent city clock", async t => {
+  const { server, clients: [a, b], close } = await setup({ data: state({ host: false }) });
+  t.after(close);
+  const owner = a.cardGames, observer = b.cardGames, errors = [], signals = [];
+  server.world.on("cards:signal", event => signals.push(event.value));
+  const access = await owner.start({ game: "workshop:intervention" });
+  const guest = { id: access.id }, failed = error => errors.push(error);
+  const received = [], observed = [];
+  const stop = owner.watch(access, next => received.push(next), failed);
+  observer.watch(guest, next => observed.push(next), failed);
+  await until(() => received.length && observed.length);
+  let mine = received[0], theirs = observed[0];
+  assert.equal(mine.players[0].zones.hand.length, 4);
+  assert.deepEqual(theirs.players.map(p => p.zones.hand), [{ count: 4 }, { count: 4 }]);
+  assert.deepEqual(theirs.legal, []);
+  assert.equal(theirs.seed, undefined);
+  const { time } = server.world;
+  server.advance(1);
+  assert.ok(server.world.time > time);
+  assert.equal(mine.revision, 0);
+  const cmd = { ...mine.legal[0], seat: 0, id: "intent", revision: 0 };
+  await assert.rejects(observer.submit(guest, cmd), /Not your/);
+  const before = server.world.time;
+  const requests = await Promise.allSettled([cmd, cmd, { ...cmd, id: "concurrent" }].map(c => owner.submit(access, c)));
+  assert.deepEqual(requests.map(r => r.status), ["fulfilled", "fulfilled", "rejected"]);
+  assert.equal(server.world.time, before);
+  await until(() => received.at(-1).revision === 2 && observed.at(-1).revision === 2);
+  mine = received.at(-1);
+  theirs = observed.at(-1);
+  assert.deepEqual(theirs.history, mine.history);
+  assert.equal(theirs.players[0].zones.hand.count, 3);
+  assert.equal(theirs.players[0].score, 2);
+  server.step();
+  assert.deepEqual(signals, [3, 3]);
+  stop();
+  const recovered = await new Promise((resolve, reject) => owner.watch(access, resolve, reject));
+  assert.deepEqual(recovered.players, mine.players);
+  assert.deepEqual(recovered.history, mine.history);
+  assert.deepEqual(errors, []);
+  await owner.close(access);
+});
+
+test("only the host can opt into a child session; it cannot see the human hand", async t => {
+  const seen = [];
+  const server = C.createServer(state({ host: false }), {}, {
+    cardChild: async view => { seen.push(view); return view.legal[0]; },
+  });
+  const { port1, port2 } = new MessageChannel();
+  server.serve(port2);
+  const client = C.connect(port1);
+  t.after(() => { client.close(); server.close(); port1.close(); port2.close(); });
+  await client.ready;
+  const request = { game: "workshop:pairs", players: ["child", "human"] };
+  await assert.rejects(client.cardGames.start(request), /controllers/);
+  const access = server.cardGames.start(request);
+  const updates = [];
+  client.cardGames.watch(access, view => updates.push(view), assert.fail);
+  await until(() => updates.at(-1)?.revision === 1);
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].players[1].zones.hand, { count: 4 });
+  assert.ok(!("token" in seen[0]));
+  assert.equal(updates.at(-1).seat, 1);
+  assert.equal(updates.at(-1).active, 1);
+  await client.cardGames.close(access);
+});
+
 test("clients predict their own transactions and converge on the server state", async () => {
   const { server, clients: [a, b], sync, close } = await setup();
   try {
@@ -1459,4 +1525,5 @@ test("maps round-trip through the wire format and city.proto matches the service
   const methods = name => [...proto.match(new RegExp(`service ${name} \\{([^}]+)\\}`))[1].matchAll(/\brpc (\w+)\(/g)].map(m => m[1]);
   assert.deepEqual(methods(service), [...C.protocol.methods]);
   assert.deepEqual(methods("TownByte"), ["Watch", "Command"]);
+  assert.deepEqual(methods("CardGames"), ["Start", "Watch", "Command", "Close"]);
 });

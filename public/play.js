@@ -325,6 +325,8 @@ window.citySim = citySim;
     const hosted = document.querySelector('meta[name="repotown-hosted"]');
     const cardDemo = options?.game === sampleGame && params.has("demo") && params.has("cards") &&
       !hosted && !params.has("readonly") && !creative ? await import("./engine/modules/cards/demo.js") : null;
+    const workshop = options.game === sampleGame && params.has("demo") && params.has("cardGames") &&
+      !hosted && !params.has("readonly") && !shared ? (await import("./engine/modules/cards/games.json", { with: { type: "json" } })).default : null;
     let cards;
     const bundledCreative = (creative || params.has("town")) && options.data === citySim.snapshot &&
       !options.picker && !params.has("demo") && !hosted && config.playbooks === undefined;
@@ -577,6 +579,11 @@ window.citySim = citySim;
         });
       }
       if (options.game === sampleGame && !unfollow) {
+        if (workshop) {
+          viewer.world.setPlanetarium({ ...workshop, name: "Card games" });
+          viewer.update(citySim.snapshot());
+          viewer.inspect(workshop.id);
+        }
         cards = cardDemo?.mountCardDemo(viewer);
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {

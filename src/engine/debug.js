@@ -7,7 +7,7 @@ import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "specifications", "git", "ui", "navigation", "actions", "chat", "screenshot", "tile",
-  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic"]);
+  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -246,6 +246,7 @@ function read(entry, q) {
       return { city: entry.id, active: !!edit, graphics: edit?.graphics ?? [],
         timeline: structuredClone(page(edit?.timeline ?? [])) };
     }
+    case "cardGames": return { city: entry.id, ...entry.cardGames() };
     case "ui": {
       if (!entry.ui) bad(`UI unavailable for city ${entry.id}`);
       const { builtins, extensions, contributions, pickers, diagnostics, minimap } = entry.ui();

@@ -236,6 +236,10 @@ read-only City debug queries.
 
 ### Card prototype
 
+For turn-based play, open `/?demo&cardGames` and follow the
+[card game extension guide](contributes.md#turn-based-card-games).
+The loose-card demo below does not enforce match rules.
+
 Open `/?demo&cards` on the local preview. **Show Hand** slides the cards
 up over the synthetic town. **Swipe up to play** a hand card or **swipe
 down to toss** it. Swipe sideways to scroll the hand. You can also select

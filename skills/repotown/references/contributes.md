@@ -289,6 +289,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Film a repeatable handoff | `city.cutScenes` | [Camera mosaic with named targets](#cut-scenes) |
 | Design a cinematic title | `city.cutSceneGraphics` | [Broadcast graphics](#broadcast-graphics) |
 | Design game cards and draw from a deck | `city.cards`, `city.decks` | [Reusable faces and local card IDs](#cards-and-decks) |
+| Make a playable two-seat game | `city.cardGames` | [RuleByte, NPC strategies and seeded studies](#turn-based-card-games) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
@@ -312,6 +313,145 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+### Turn-based card games
+
+Open `/?demo&cardGames` on the local preview and select **Play Resource
+duel**, **Play Card combinations** or **Play Town intervention**. Select
+a card and then an action (including the second card for a pair). The
+town keeps running. **Leave game** closes the match. This is separate
+from drawing loose copies with **Draw from**.
+
+Start from the [complete Workshop manifest](../../../src/engine/cards/games.json).
+Ask Clover `/cards Add a two-seat game using my existing deck. Give the NPC
+a greedy and a weighted policy.` Inspect the approved Planetarium, preserve
+unrelated contributions and stable IDs, validate the **whole** proposed
+array with `repotown_validate_extension`, and wait for player approval.
+Use **Edit with Clover** to revise it. In an embed, `viewer.ui.install(manifest)`
+returns a handle with `reload(manifest)` and `dispose()`. Invalid reloads
+leave the previous installation intact. Matches pin their starting definition.
+Installing a manifest never starts play or contacts a model.
+
+Add this contribution alongside the `comet`, `moon` and `sky` entries
+in [Cards and decks](#cards-and-decks):
+
+```json
+{
+  "id": "race", "point": "city.cardGames", "view": {
+    "title": "Sky race", "schema": {"value":"integer"},
+    "cards": {
+      "comet":{"type":"star","tags":["fast"],"props":{"value":2}},
+      "moon":{"type":"satellite","props":{"value":1}}
+    },
+    "seats": [
+      {"deck":"sky","hand":3,"resource":0,"controller":"human"},
+      {"deck":"sky","hand":3,"resource":0,"controller":"bright"}
+    ],
+    "zones":{"deck":"hidden","hand":"owner","mat":"public","discard":"public"},
+    "phases":["play"], "turns":6,
+    "actions":[{"id":"play","label":"Play","phase":"play","from":"hand",
+      "effects":{"move":"mat","score":"card_value"},"next":"turn"}],
+    "win":"score >= 4",
+    "strategies":{"bright":{"kind":"greedy","utility":"gain"},"lucky":{"kind":"random"}}
+  }
+}
+```
+
+**Grammar.** Local card/deck IDs use the normal manifest rules. Rule names
+(zones, actions, phases, properties, strategies, parameters and state)
+start with a lowercase letter, then letters or digits, at most 32 characters.
+Use `schema` for up to 12 `number`, `integer` or `boolean` properties.
+Each face supplies exactly those `props`, a `type` and optional `tags`.
+Art, text and labels come from `city.cards`. `mutable` initializes numeric
+fields per copy, `state` per game. Zone membership gives a copy its location
+and visibility. Use `public`, `owner` (current controller) or `hidden`
+(counts only). Decks must be hidden. Up to 12 zones including the four above.
+
+Each seat starts with a fresh separately shuffled supply from its named
+deck (`shuffle:false` uses list order), `hand` cards, zero score and
+nonnegative `resource`. `first` is 0 by default. Seats alternate; only
+one can be human. Start in the first of 1–16 `phases`. Each of up to 24
+actions names its `phase`; `limit` is per turn (default 1, max 128).
+`from` selects one visible card you control. `target` independently selects
+a different visible card from that zone name; `opponent:true` selects
+from the other seat instead. Omit selectors for a free-standing command.
+`when` is a predicate and `cost` a nonnegative evaluator. The first legal
+`auto:true` choice in manifest and zone order runs before manual input.
+`next` jumps to a phase, `"turn"` passes control and resets limits,
+and omission stays in phase.
+
+`effects` is a bounded command record evaluated against **one pre-move
+snapshot**. `move` and `moveTarget` relocate the selected copies; a
+destination like `opponent.reserve` transfers control relative to the
+copy's current controller without changing its owner. `draw` takes an exact
+integer count from deck to hand. `score`, `opponentScore`, `resource` and
+`opponentResource` are deltas; resources cannot go negative. `state`,
+`cardState` and `targetState` assign named numeric fields. `signal` emits
+one numeric `cards:signal` town event, not a GitHub write. No other town
+commands, callbacks, scripts or clock changes are available.
+
+**RuleByte.** Use a number or a single [TownByte](townbyte-spec.md)
+expression (512 characters, 64 AST nodes, depth 32, 2,048 VM work limit),
+or `{"if":"issues > 0","then":2,"else":1}` with simple expressions in
+each branch. No loops, console, assignments or imports. Predicates must
+return 0 or 1. Boolean properties support tests and matching, not arithmetic.
+Results must be finite with magnitude at most one billion.
+
+| Context | Inputs |
+| --- | --- |
+| All | `seat`, `turn` (one-based), `phase` (zero-based), `score`, `opponentScore`, `resource`, `opponentResource`, `state_NAME`, `my_ZONE`, `their_ZONE` (counts), `issues`, `pulls` (open counts), `time` (town simulation time) |
+| Selected copies | `card_NAME`, `target_NAME`, `card_state_NAME`, `target_state_NAME` |
+| Aggregation | `aggregates: {"strong":{"zone":"mat","where":"item_power > 1","sum":"item_power"}}` supplies `total_strong`; optional `opponent:true` requires a public zone. `where` and `sum` default to 1. Use `item_state_NAME` for mutable fields. |
+| NPC only | `action_ID`, `gain`, `cost`, `ends`, `signal`, `param_NAME`; absent selectors have zero-valued slots |
+
+`win` is checked for both seats at setup and after each command. Simultaneous
+wins draw. `draw` forces a draw; `end` or the `turns` cap compares scores.
+No legal moves produces `stalled`; over 512 candidate pairs, 128 actions
+in one turn or the execution budgets produces `limit`. Both stop as draws.
+
+**Strategies.** Each `strategies` entry has a `kind`: `random` (uniform),
+`priority` (ordered `priority` action IDs), `greedy` (maximize `utility`,
+default `gain`), `weighted` (sample positive utilities), or `heuristic`
+(sum `criteria` entries of `weight` times `value` plus optional `utility`).
+Use numeric `parameters` and an optional minimum `threshold`. If nothing
+qualifies use all legal actions. Ties and zero-total weights pick the first
+maximum. Random choices use the seed and revision, not wall time.
+
+**Inspection and experiments.** On the demo page:
+
+```js
+const games = town.viewer.cardGames;
+games.list();
+RepoTown.query("town", {what:"ui", match:"city.cardGames"}).contributions.items;
+const match = RepoTown.query("town", {what:"cardGames"}).match;
+// During your turn: match.legal, match.rejected, match.players, match.history
+// await games.submit(0); // deliberately commit the first legal move
+const abort = new AbortController();
+const result = await games.study("workshop:duel", {
+  players:["builder","thrifty"], seeds:[1,2,3], swap:true, trace:true,
+  town:{issues:2,pulls:0,time:30}, maxTurns:64, maxActions:128
+}, abort.signal);
+console.table(result.performanceByPolicy);
+console.log(result.results[0].decisions, result.invalid, result.violations, result.limits);
+```
+
+`games.start(id,{players,seed})` uses the connected authority when present,
+otherwise a dedicated local worker. Close the displayed game before opening
+another. Studies always run off the UI thread in the local worker using synthetic inputs;
+call `abort.abort()` to cancel. Supply one snapshot or an array indexed by
+action (repeat the last). Up to 10,000 seeds, 32 with `trace` and 50,000
+trace entries. `swap` defaults to true. `firstPlayerAdvantage` is first wins
+minus second wins divided by games played. Inspect `usage`, `wins`, `draws`,
+`turns`, `actions`, per-match `scores`, `spent`, `outcome`, and any `error`.
+The diagnostic includes the last summary and first sample. Candidate traces
+are for controlled studies, never another human's hidden hand.
+
+In Node, import `validate` from `src/engine/ui/manifest.js`, then
+`const def = validate(manifest, new Set()).cardGames.get("duel")`. Import
+`study` and `replayGame` from `src/engine/cards/study.js`; use the same
+options with `await study(def, options, signal)` and pass each traced row
+to `replayGame(def, row)`. For [connected matches](city-server-spec.md#card-game-service)
+the operator must install the same Planetarium on the authority.
 
 ### Cards and decks
 

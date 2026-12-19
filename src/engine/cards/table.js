@@ -66,7 +66,8 @@ export function createCardTable(map, onIntent) {
   const status = h("span", { role: "status" }), hint = h("span", { class: "card-hint" });
   const area = name => h("div", { class: `card-${name}` });
   const left = area("left"), right = area("right"), bottom = area("bottom");
-  const hud = h("div", { class: "card-hud" }, bottom, h("div", { class: "card-messages" }, status, hint));
+  const controls = h("div", { class: "card-controls" });
+  const hud = h("div", { class: "card-hud" }, bottom, h("div", { class: "card-messages" }, status, hint), controls);
   const root = h("div", { class: "ccity-cards" }, h("style", { textContent: CSS }), left, right, hud);
   map.append(root);
   let selected, schedule, updateNumberLabel, pending;
@@ -200,7 +201,7 @@ export function createCardTable(map, onIntent) {
   }
   function createZone(zone) {
     const hand = zone.placement === "bottom";
-    const row = h("div", { class: "card-row", hidden: hand });
+    const row = h("div", { class: "card-row", hidden: hand && !zone.open });
     const label = hand ? button("card-handle", () => {
       if (row.contains(selected)) dismiss();
       row.hidden = !row.hidden;
@@ -209,7 +210,7 @@ export function createCardTable(map, onIntent) {
       label.focus({ preventScroll: true });
     }) : null;
     if (hand) {
-      label.setAttribute("aria-expanded", "false");
+      label.setAttribute("aria-expanded", String(!row.hidden));
       label.append(icon("stack"), h("span", { class: "card-show" }, "Show "), h("span", { class: "card-hide" }, "Hide "),
         h("span", { class: "card-name" }), h("span", { class: "card-count" }));
     }
@@ -278,6 +279,8 @@ export function createCardTable(map, onIntent) {
     schedule?.();
     for (const [node, value] of [[status, view.status ?? ""], [hint, view.hint ?? ""]])
       if (node.textContent !== value) node.textContent = value;
+    if (view.controls) controls.replaceChildren(...view.controls.map(item =>
+      button("card-command", () => onIntent({ actionId: item.id }), item.label)));
     if (selected && !root.contains(selected)) clearSelection();
     if (drag && !root.contains(drag.control)) drag = null;
     if (hadFocus && (doc.activeElement !== focused || focused.disabled || focused.closest("[hidden]"))) {
@@ -292,6 +295,8 @@ export function createCardTable(map, onIntent) {
   }
   return {
     update,
+    message(text) { status.textContent = text; },
+    hide(value) { root.hidden = value; },
     draw(frame) {
       schedule = frame.schedule;
       updateNumberLabel = frame.updateNumberLabel;

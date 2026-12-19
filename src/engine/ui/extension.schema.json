@@ -13,7 +13,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "point"],
         "properties": {
           "id": { "$ref": "#/definitions/pickerId" },
-          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles", "city.cutScenes", "city.cutSceneGraphics", "city.cards", "city.decks"] },
+          "point": { "enum": ["hud.widgets", "minimap.layers", "picker.views", "inspector.sections", "session.context", "alerts", "legend.items", "brands", "actions", "session.review", "interactions", "dialog.fields", "dialog.timeline", "dialog.labels", "dialog.users", "dialog.actions", "dialog.views", "lots", "craft.recipes", "issue.templates", "lots.actions", "navigation.groups", "queue.review", "minimap.attention", "crafting.tabs", "city.bars", "notifications.filters", "queue.cards", "ui.locales", "settings.controls", "session.prompts", "city.layers", "tooltip.fields", "clover.projections", "dashboards", "projects", "metrics", "city.tiles", "city.cutScenes", "city.cutSceneGraphics", "city.cards", "city.decks", "city.cardGames"] },
           "recipe": {
             "type": "object", "additionalProperties": false, "required": ["title"],
             "oneOf": [{ "required": ["agent"] }, { "required": ["actions"] }],
@@ -79,6 +79,7 @@
         "oneOf": [
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cards" }, "view": { "$ref": "#/definitions/card" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.decks" }, "view": { "$ref": "#/definitions/deck" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
+          { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cardGames" }, "view": { "$ref": "#/definitions/cardGame" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cutSceneGraphics" }, "view": { "$ref": "#/definitions/graphicTemplate" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.tiles" }, "view": { "$ref": "#/definitions/tile" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
           { "required": ["view"], "properties": { "recipe": false, "lot": false, "interaction": false, "id": { "$ref": "#/definitions/id" }, "point": { "const": "city.cutScenes" }, "view": { "$ref": "#/definitions/cutScene" }, "dialog": false, "widget": false, "layer": false, "item": false, "brand": false, "action": false } },
@@ -202,6 +203,23 @@
             "value": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "type": "number" }] }
           }
         } }
+      }
+    },
+    "cardGame": {
+      "type": "object", "additionalProperties": false,
+      "required": ["title", "schema", "cards", "seats", "zones", "phases", "actions", "strategies", "turns", "win"],
+      "properties": {
+        "title": { "$ref": "#/definitions/caption" },
+        "schema": { "type": "object", "additionalProperties": { "enum": ["number", "integer", "boolean"] } },
+        "cards": { "type": "object", "minProperties": 1 },
+        "seats": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "object" } },
+        "zones": { "type": "object", "additionalProperties": { "enum": ["public", "owner", "hidden"] } },
+        "phases": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string" } },
+        "actions": { "type": "array", "minItems": 1, "maxItems": 24, "items": { "type": "object" } },
+        "strategies": { "type": "object" }, "aggregates": { "type": "object" },
+        "state": { "type": "object" }, "mutable": { "type": "object" },
+        "first": { "enum": [0, 1] }, "turns": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "win": { "type": ["string", "number", "object"] }, "draw": { "type": ["string", "number", "object"] }, "end": { "type": ["string", "number", "object"] }
       }
     },
     "deck": {

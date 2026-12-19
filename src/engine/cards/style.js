@@ -7,7 +7,10 @@ export const CSS = `
   --card-height:206px;--lift:56px;--card-width:178px;
   position:absolute;inset:0;overflow:clip;pointer-events:none;font-variant-ligatures:none;
 }
-.ccity-cards [hidden],.card-handle[aria-expanded=false] .card-hide,.card-handle[aria-expanded=true] .card-show {display:none}
+.ccity-cards[hidden],.ccity-cards [hidden],.card-handle[aria-expanded=false] .card-hide,.card-handle[aria-expanded=true] .card-show {display:none}
+.card-controls:empty {display:none}
+.card-controls:not(:empty) {display:flex;gap:6px;max-width:100%;overflow:auto;pointer-events:auto}
+.card-controls button {white-space:nowrap;border-radius:8px;padding:6px 12px}
 .ccity-cards button {background:var(--paper);border-color:var(--edge);pointer-events:auto;min-height:44px;font-size:14px}
 .ccity-cards button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:var(--_cc-accent)}
 .card-bottom .card-slot,.card-exit .card-slot,.card-slot.card-selected {

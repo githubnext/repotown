@@ -15,6 +15,7 @@ import { contrast, rgbHex } from "../render/palette.js";
 import { buildingStates, compileTile } from "../render/tiles.js";
 import { jsonPropertyPath } from "../util.js";
 import { error } from "./schema-error.js";
+import { defineCardGame } from "../cards/rulebyte.js";
 
 export const points = Object.freeze(schema.properties.contributes.items.properties.point.enum);
 export const MAX_LAYERS = 32;
@@ -137,7 +138,7 @@ function validateManifest(input, picks) {
   const groups = new Map(), lotActions = new Map(), templates = [], prompts = [];
   const bars = [], cityLayers = [], tiles = [], locales = new Map(), settings = new Map();
   const dashboards = [], metrics = [], projects = [], cutScenes = [];
-  const cards = new Map(), decks = new Map();
+  const cards = new Map(), decks = new Map(), cardGames = new Map();
   const graphics = graphicTemplates(manifest.contributes);
   let attention, queueCards, projection;
   const interactions = {};
@@ -349,7 +350,7 @@ function validateManifest(input, picks) {
       projects.push({ ...view, id: `${manifest.id}:${id}`, columns, labels, ...(when && { whenCompiled: when }) });
       continue;
     }
-    if (point === "city.cards") continue;
+    if (point === "city.cards" || point === "city.cardGames") continue;
     if (point === "city.decks") {
       view.cards.forEach((key, i) => check(cards.has(key), `${path}.view.cards[${i}]: unknown card ${key} in this extension`));
       decks.set(id, view);
@@ -512,5 +513,11 @@ function validateManifest(input, picks) {
     if (point === "alerts") check(widget.type === "badge", `${path}.widget.type: unsupported contribution at ${point}`);
     node(item ?? widget, point, `${path}.${item ? "item" : "widget"}`);
   }
-  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects, cutScenes, cards, decks };
+  for (const [index, { point, id, view }] of manifest.contributes.entries()) {
+    if (point !== "city.cardGames") continue;
+    try { cardGames.set(id, defineCardGame(view, cards, decks)); }
+    catch (error) { throw new TypeError(`extension.contributes[${index}].view: ${error.message}`); }
+    nodes++;
+  }
+  return { manifest, count: nodes, subscriptions, layers, cityLayers, tiles, brands, views, actions, minimap, legend, dialogs, interactions, lots, recipes, groups, lotActions, templates, prompts, tabs, attention, bars, queueCards, locales, settings, projection, dashboards, metrics, projects, cutScenes, cards, decks, cardGames };
 }

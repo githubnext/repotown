@@ -12,6 +12,7 @@ import { mapInput } from "../map.js";
 import { Code, CityError, serve as rpcServe } from "./rpc.js";
 import { COLLECTION, rowsOf, splitRows, dataOf, applyOps, overlay, same, clone } from "./store.js";
 import { gameMethods } from "../townbyte/stream.js";
+import { cityCardService } from "../cards/service.js";
 import { createIssueDecisions } from "./issue-decisions.js";
 
 // Keep the v1 wire name for existing replicas on a shared room.
@@ -52,6 +53,8 @@ function createServer(data, gameInput, options = {}) {
   const intelligence = options.issueDecisions && createIssueDecisions(options.issueDecisions,
     () => world.model, () => watchers.size > 0, message => world.emit("playbook:triage-error", { message }));
   const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true, intelligence });
+  const cardGames = replay ? null : cityCardService(world, options, (data.planetariums ?? [])
+    .filter(tile => tile.contributes?.some(item => item.point === "city.cardGames")));
   if (world.model.branch.townbyte) rows.get("branch").value.townbyte = world.model.branch.townbyte;
   let committed = world.model;
 
@@ -292,7 +295,7 @@ function createServer(data, gameInput, options = {}) {
     get watchers() { return watchers.size; },
     /** The authoritative repository state as plain data. */
     data() { syncWorld(); return clone(dataOf(entries())); },
-    transact, watch, flush,
+    transact, watch, flush, cardGames,
     step() { if (!paused) { world.step(); intelligence?.refresh(); } return server; },
     advance(seconds) {
       if (paused) return world.alpha;
@@ -331,6 +334,7 @@ function createServer(data, gameInput, options = {}) {
         return { ...request, clientId: bound };
       };
       const rpc = rpcServe(endpoint, {
+        ...cardGames?.methods,
         ...(options.subscribeGame && gameMethods(options.subscribeGame, as)),
         [`/${SERVICE}/Transact`]: { handler(request) {
           if (replay) throw replayDenied();
@@ -348,7 +352,7 @@ function createServer(data, gameInput, options = {}) {
       servers.add(rpc);
       return { close(quiet) { servers.delete(rpc); rpc.close(quiet); } };
     },
-    close() { server.stop(); intelligence?.cancel(); world.disposeProduction(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
+    close() { server.stop(); cardGames?.close(); intelligence?.cancel(); world.disposeProduction(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
   };
   return server;
 }
