@@ -1214,10 +1214,38 @@ For example, use the following town data and game fragment:
 an incorrect assumption can propagate into the spec, tests and code.
 Optional `specified` and `implementation` seed already-existing artifacts;
 otherwise both are absent. Optional `tests` seed assertions, for example
-`[{"id":"boundary","expected":"inside","reaches":true}]`. A test with
-`reaches:false` can pass without exercising the behavior. IDs must be
+`[{"id":"boundary","expected":"inside","reaches":true,"stability":100}]`.
+`stability` is an integer percentage from 0 to 100 and defaults to 100:
+the chance an assertion avoids an independent random failure on each execution.
+Stable tests are deterministic for the same product behavior. A test with
+`reaches:false` models a mock or assertion disconnected from the product:
+it can pass without exercising the behavior, even when the product is broken.
+Stability and product reach are independent. IDs must be
 unique within their feature/test set. Limits are 128 features, 32 behaviors
 per feature and eight assertions per behavior.
+
+The inspector and public `specification.testing` report assertion count,
+`coveredBehaviors`, `behaviorCoverage` and suite `stability`. Coverage is the
+percentage of distinct finite behaviors with at least one product-reaching
+assertion, not line coverage, raw test count or correctness of the test oracle.
+Each public test also reports its own derived `behaviorCoverage`: one linked
+behavior's fraction of the feature, or zero when it does not reach the product.
+Duplicate assertions cannot inflate it; a completely mocked-out suite can
+be 100% stable and green with 0% behavior coverage. Suite stability is the
+product of independent per-test stability probabilities for one complete
+assertion pass, or `null` with no assertions. It is not a prediction that the
+product is correct, nor the chance that all configured workflow steps pass.
+
+Failure draws use the town seed, test identity and execution provenance and
+replay across saves. Evidence labels random failures `flaky`; they do not
+invent implementation findings or satisfy the relevant red assertion needed
+for test-first development. Actions flakes fail the actual run and require
+explicit investigation/rerun or further work. Imported successful results
+are not resampled. Modeled assertions replace the coarse `flakePercent`
+fallback for their runs; runs without specification scenarios retain that setting.
+Generated tests use author capability for stability and separately sampled
+product reach. Explicit exploration can reveal unstable or disconnected
+tests; a tests-artifact repair fixes only those observed test findings.
 
 Use the **Spec-first development**, **Test-first development** and
 **Inspect intent and repair artifacts** gallery examples, or add explicit
@@ -1228,7 +1256,7 @@ rules to the same issue/PR query:
 | `specify` | Write one missing statement from the current assumption. |
 | `clarify` | Answer one open question using intended behavior; do not implement it. |
 | `reviewSpec` | An independent resident reviews the written intent once per spec revision. |
-| `writeTests` | Add an assertion for one written behavior without a test; capability determines reach. |
+| `writeTests` | Add an assertion for one written behavior without a test; capability determines stability and product reach. |
 | `checkBehavior` | Run local assertions once for the current artifact/head cut. |
 | `explore` | Inspect intended behavior, with capability-dependent discovery of spec, test or code gaps. |
 | `commitPush` | Publish dirty local artifacts in one commit & push operation and dispatch matching Actions. |

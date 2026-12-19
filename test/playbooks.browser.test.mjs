@@ -78,6 +78,7 @@ for (const theme of ["night", "daylight"]) cityTest(`specification inspector dis
     pulls: [{ id: "p", number: 13, state: "draft", closes: "feature", checks: "success", branch: "work/boundary" }],
     runs: [{ id: "ci", workflow: { on: ["push", "ready_for_review"], jobs: ["test"] } }] };
   await fixture(browser, data, { setupMinutes: 0, manualMinutes: 0, flakePercent: 0,
+    developers: { mona: { skills: { ui: 100 } } },
     specifications: [{ issue: "feature", behaviors: [{ id: "edge", title: "Boundary behavior",
       expected: "private-study-intent", assumed: "inside", specified: "inside", implementation: "inside" }] }] }, theme);
   const result = await browser.evaluate(async ({ v, board, RepoTown, paint }) => {
@@ -128,6 +129,47 @@ for (const theme of ["night", "daylight"]) cityTest(`specification inspector dis
   assert.equal(result.git.items[0].checks, "success");
   assert.equal(result.git.items[0].dirty, false);
   assert.equal(result.leaked, false);
+});
+
+for (const theme of ["night", "daylight"]) cityTest(`test-quality inspector distinguishes stable mocks, coverage and flaky failures (${theme})`, async browser => {
+  const data = { ...rows, issues: [{ id: "mocked" }, { id: "unstable" }], pulls: [
+    { id: "mock", number: 1, closes: "mocked", checks: "success" },
+    { id: "flake", number: 2, closes: "unstable", checks: "success" },
+  ] };
+  await fixture(browser, data, { setupMinutes: 0, manualMinutes: 0, specifications: [
+    { issue: "mocked", behaviors: [{ id: "edge", expected: "private-study-intent", specified: "inside", implementation: "outside",
+      tests: [{ id: "mock", expected: "inside", reaches: false, stability: 100 }] }] },
+    { issue: "unstable", behaviors: [{ id: "edge", expected: "inside", specified: "inside", implementation: "inside",
+      tests: [{ id: "flake", expected: "inside", reaches: true, stability: 0 }] }] },
+  ] }, theme);
+  const result = await browser.evaluate(async ({ v, board, paint }) => {
+    board.enable({ version: 1, id: "test.quality", contributes: [
+      { id: "pulls", point: "simulation.queries", query: { kind: "pull", state: "open" } },
+      { id: "work", point: "simulation.rules", rule: { action: { id: "checkBehavior", targets: "pulls" }, priority: 99,
+        cooldownMinutes: 0, model: { version: 1, preferenceOffset: [[0, 99], [1, 1]],
+          startDelayMinutes: [[0, 99], [1, 1]], workMinutes: [[1, 99], [2, 1]] } } },
+    ] }, ["mona"]);
+    for (let i = 0; i < 2000 && ["mock", "flake"].some(id => !board.inspect(id).specification.evidence.length); i++) v.world.step();
+    v.sync();
+    const results = [];
+    for (const id of ["mock", "flake"]) {
+      v.inspect(id);
+      await paint();
+      const dialog = v.el.querySelector(".ccity-details[open]");
+      results.push({ text: dialog.innerText, specification: board.inspect(id).specification });
+      dialog.close();
+    }
+    return results;
+  });
+  assert.match(result[0].text, /Behavior coverage\s+0% \(0\/1 product behaviors\)/);
+  assert.match(result[0].text, /Test stability\s+100%/);
+  assert.match(result[0].text, /does not exercise behavior/);
+  assert.match(result[0].text, /1\/1 passing/);
+  assert.doesNotMatch(result[0].text, /private-study-intent/);
+  assert.match(result[1].text, /Behavior coverage\s+100%/);
+  assert.match(result[1].text, /Test stability\s+0%/);
+  assert.match(result[1].text, /0\/1 passing.*1 flaky failure/);
+  assert.equal(result[1].specification.findings.length, 0);
 });
 
 cityTest("pull details show merge history at opening, not latent defects", async browser => {

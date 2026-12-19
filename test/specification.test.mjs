@@ -5,7 +5,7 @@ import { workflowCI } from "../src/engine/actions.js";
 import { settings } from "../src/engine/playbooks/settings.js";
 import { changeRequirement, checkSpecification, createSpecification, implementSpecification, publicSpecification,
   repairSpecification, specificationBlocked, specificationBlocker, specificationMetrics, specificationSettings,
-  validateSpecification, workSpecification, runSpecificationActions } from "../src/engine/playbooks/specification.js";
+  validateSpecification, workSpecification, runSpecificationActions, receiveSpecificationEvidence } from "../src/engine/playbooks/specification.js";
 
 const behavior = (overrides = {}) => ({ id: "edge", expected: "inside", ...overrides });
 const suite = (overrides = {}) => [{ id: "boundary", expected: "inside", reaches: true, ...overrides }];
@@ -109,6 +109,81 @@ test("correcting a test oracle retracts its obsolete assertion finding, not the 
   validateSpecification(s);
 });
 
+test("per-test stability samples replayable failures independently of product correctness", () => {
+  const s = state(behavior({ implementation: "inside", tests: suite({ stability: 80 }) })), replay = copy(s);
+  let failures = 0;
+  for (let i = 0; i < 1000; i++) {
+    const failed = checkSpecification(s, "local", s.head, i, null, "stability");
+    failures += Number(failed);
+    assert.equal(checkSpecification(replay, "local", replay.head, i, null, "stability"), failed);
+  }
+  assert.ok(failures >= 160 && failures <= 240, `Expected about 20% flakes, got ${failures / 10}%`);
+  assert.deepEqual(replay, s);
+  assert.equal(openFindings(s).length, 0, "flakiness is not evidence that the implementation is wrong");
+  assert.ok(s.evidence.every(e => e.results.every(r => r.pass !== r.flaky)));
+  validateSpecification(s);
+  for (const stability of [0, 100]) {
+    const t = state(behavior({ implementation: "inside", tests: suite({ reaches: false, stability }) }));
+    for (let i = 0; i < 20; i++)
+      assert.equal(checkSpecification(t, "local", t.head, i), stability === 0);
+    validateSpecification(t);
+  }
+});
+
+test("behavior coverage counts unique real product behaviors, not assertion count or mock-only green tests", () => {
+  const s = state(behavior({ implementation: "outside", tests: [
+    ...suite({ id: "mock", reaches: false }), ...suite({ id: "another-mock", reaches: false }),
+  ] }), behavior({ id: "cancel", expected: "unchanged", implementation: "changed" }));
+  assert.equal(checkSpecification(s, "local", s.head, 1), false);
+  assert.deepEqual(publicSpecification(s).testing, { tests: 2, coveredBehaviors: 0, behaviorCoverage: 0, stability: 100 });
+  assert.equal(publicSpecification(s).behaviors[0].tests[0].behaviorCoverage, 0);
+  assert.equal(specificationMetrics(s, "open", "p").misleadingGreen, 1);
+  const covered = state(behavior({ tests: [
+    ...suite({ stability: 80 }), ...suite({ id: "duplicate", stability: 50 }),
+  ] }), behavior({ id: "cancel", expected: "unchanged", tests: suite({ reaches: false }) }));
+  assert.deepEqual(specificationMetrics(covered, "open", "p").testing,
+    { tests: 3, coveredBehaviors: 1, behaviorCoverage: 50, stability: 40 });
+  assert.deepEqual(publicSpecification(covered).behaviors[0].tests.map(t => t.behaviorCoverage), [50, 50]);
+  assert.deepEqual(publicSpecification(state(behavior())).testing,
+    { tests: 0, coveredBehaviors: 0, behaviorCoverage: 0, stability: null });
+});
+
+test("flaky red evidence cannot satisfy test-first or invent code findings when delivered from Actions", () => {
+  const s = state(behavior({ specified: "inside", implementation: "inside", tests: suite({ stability: 0 }) }));
+  work(s, "checkBehavior");
+  assert.equal(s.evidence[0].results[0].flaky, true);
+  assert.match(specificationBlocker(s, "code", "mona", "test-first"), /relevant failing assertion/);
+  const model = C.normalize(data([], ci)), run = { ...workflowCI(model, "pull_request"), serial: 1, attempt: 0 };
+  assert.equal(runSpecificationActions(s, run, s.head, 2), "flake");
+  const recipient = state(behavior({ specified: "inside", implementation: "inside", tests: suite({ stability: 0 }) }));
+  receiveSpecificationEvidence(recipient, s.evidence.filter(e => e.source === "ci"));
+  assert.equal(openFindings(recipient).length, 0);
+  work(s, "explore");
+  assert.deepEqual(openFindings(s).map(f => f.artifact), ["tests"]);
+  const history = copy(s.evidence);
+  repairSpecification(s, "tests", "ducky", 60);
+  assert.equal(s.behaviors[0].tests[0].stability, 100);
+  assert.equal(checkSpecification(s, "local", s.head, 3), false);
+  assert.deepEqual(s.evidence.slice(0, -1), history);
+  validateSpecification(s);
+  validateSpecification(recipient);
+});
+
+test("Actions flakes skip dependent tests, preserve independent jobs and do not resample imported successes", () => {
+  const s = state(behavior({ implementation: "inside", tests: suite({ stability: 0 }) }));
+  const model = C.normalize(data([], [
+    { id: "dependent", workflow: { on: ["push"], jobs: [{ id: "test" }, { id: "e2e", needs: ["test"] }] } },
+    { id: "independent", workflow: { on: ["push"], jobs: ["test"] } },
+  ]));
+  const run = { ...workflowCI(model, "push"), serial: 1, attempt: 0 };
+  assert.equal(runSpecificationActions(s, run, s.head, 1), "flake");
+  assert.deepEqual(s.evidence.map(e => [e.actions.workflow, e.actions.job]),
+    [["dependent", "test"], ["independent", "test"]]);
+  assert.equal(runSpecificationActions(s, workflowCI(model, "push"), s.head, 2), null);
+  assert.ok(s.evidence.slice(2).every(e => e.actions.imported && e.results.every(r => r.pass && !r.flaky)));
+  validateSpecification(s);
+});
+
 test("scenario and persisted artifact validators reject malformed or future evidence", () => {
   for (const b of [behavior({ expected: "" }), behavior({ question: 1 }), behavior({ tests: suite({ reaches: 1 }) })])
     assert.throws(() => fixture(b));
@@ -121,11 +196,16 @@ test("scenario and persisted artifact validators reject malformed or future evid
     v => { v.seconds.clarify = -1; },
     v => { v.findings[0].artifact = "all"; },
     v => { v.evidence[0].reference = "hidden"; },
+    v => { delete v.behaviors[0].tests[0].stability; },
+    v => { v.evidence[0].results[0].flaky = "yes"; },
+    v => { v.evidence[0].results[0].flaky = true; v.evidence[0].results[0].pass = true; },
   ]) {
     const saved = copy(s);
     corrupt(saved);
     assert.throws(() => validateSpecification(saved));
   }
+  for (const stability of [-1, 101, 0.5, null, "80"])
+    assert.throws(() => fixture(behavior({ tests: suite({ stability }) })), /stability/);
   assert.deepEqual(settings().specifications, []);
 });
 
@@ -251,7 +331,7 @@ test("Actions evidence follows event and branch filters and skips dependent jobs
   ]));
   const s = state(behavior({ implementation: "outside", tests: suite() }));
   assert.equal(runSpecificationActions(s, workflowCI(model, "push", "work/feature"), s.head, 1, "opened",
-    [{ path: "ui:edge", build: false, test: true, use: true }]), true);
+    [{ path: "ui:edge", build: false, test: true, use: true }]), "test");
   assert.deepEqual(s.evidence.map(e => [e.actions.event, e.actions.workflow, e.actions.job, e.actions.step]),
     [["push", "independent", "test", "test"]]);
   assert.equal(s.evidence[0].actions.imported, true);
@@ -430,9 +510,8 @@ test("queued branch and PR Actions retain independent heads and runner ownership
 });
 
 test("a flaky readiness run survives reload and an explicit investigation can rerun it", () => {
-  const options = scenario([behavior({ specified: "inside", implementation: "inside", tests: suite() })],
-    { flakePercent: 50 });
-  options.seed = "ready-replay-4";
+  const options = scenario([behavior({ specified: "inside", implementation: "inside", tests: suite({ stability: 50 }) })]);
+  options.seed = "test-stability-ready-9";
   const w = C.createWorld(data([{ id: "p", state: "draft", closes: "feature", checks: "success", work: { head: "h" } }],
     [{ id: "ready", workflow: { on: ["ready_for_review"], jobs: ["test"] } }]), options);
   const ready = rule("ready", "pull");
@@ -457,9 +536,9 @@ test("a flaky readiness run survives reload and an explicit investigation can re
 });
 
 test("overlapping opening and readiness flakes survive reload and can both be explicitly rerun", () => {
-  const options = scenario([behavior({ specified: "inside", implementation: "inside", tests: suite() })],
-    { flakePercent: 50, buildMinutes: 120 });
-  options.seed = "overlap-replay-10";
+  const options = scenario([behavior({ specified: "inside", implementation: "inside", tests: suite({ stability: 50 }) })],
+    { buildMinutes: 120 });
+  options.seed = "test-stability-overlap-7";
   const w = C.createWorld(data([{ id: "p", state: "draft", closes: "feature", work: { head: "h" } }],
     [{ id: "ci", workflow: { on: ["pull_request", "ready_for_review"], jobs: ["test"] } }]), options);
   const ready = rule("ready", "pull");
@@ -503,5 +582,50 @@ test("artifact publication and repairs select synchronize workflows using the PR
     const saved = w.playbooks.save().items.find(([id]) => id === "p")[1];
     assert.equal(!!saved.ci, base === "release", `${action}: ${base} workflow on a release-targeted PR`);
     if (saved.ci) assert.equal(saved.ci.activity, "synchronize");
+  }
+});
+
+test("stable assertions stay deterministic across push, opening, readiness, merge-group and main checks", () => {
+  const w = C.createWorld(data([], [{ id: "ci", workflow: {
+    on: ["push", "pull_request", "ready_for_review", "merge_group"], jobs: ["test"],
+  } }]), scenario([behavior({ specified: "inside", tests: suite({ stability: 100 }) })],
+    { flakePercent: 99, mergeQueue: { autoEnter: true } }));
+  enable(w, "code", "issue", { draft: true });
+  until(w, () => w.model.entities.some(e => e.kind === "pull"));
+  const pull = w.model.entities.find(e => e.kind === "pull").id;
+  const ready = rule("ready", "pull");
+  ready.contributes[0].query.state = "draft";
+  w.playbooks.enable(ready, ["mona"]);
+  until(w, () => w.playbooks.snapshot().runners.pr.completed === 2);
+  enable(w, "review", "pull", {}, "ducky");
+  until(w, () => w.model.byId.get(pull).state === "merged" && w.playbooks.snapshot().stats.mainTests === 1);
+  const snapshot = w.playbooks.snapshot();
+  for (const kind of ["branch", "pr", "group", "main"]) assert.equal(snapshot.stats[`${kind}Flakes`], 0);
+  assert.equal(snapshot.runners.branch.completed, 1);
+  assert.equal(snapshot.runners.pr.completed, 2);
+  assert.equal(snapshot.runners.group.completed, 1);
+  assert.equal(w.playbooks.specifications().find(row => row.state === "main").specification.testing.stability, 100);
+});
+
+test("per-test flakes fail branch, merge-group and main Actions without claiming product defects", () => {
+  for (const event of ["push", "merge_group", "main"]) {
+    const options = scenario([behavior({ specified: "inside", implementation: "inside", tests: suite({ stability: 0 }) })],
+      { ...(event === "merge_group" && { mergeQueue: { autoEnter: true } }) });
+    const input = event === "push" ? data([], [{ id: "ci", workflow: { on: ["push"], jobs: ["test"] } }]) :
+      data([{ id: "p", closes: "feature", checks: "success", requireCI: false, work: { head: "h" } }],
+        [{ id: "ci", workflow: { on: [event === "main" ? "push" : event],
+          ...(event === "main" && { branches: { push: ["main"] } }), jobs: ["test"] } }]);
+    const w = C.createWorld(input, options);
+    enable(w, event === "push" ? "code" : "review", event === "push" ? "issue" : "pull",
+      {}, event === "push" ? "mona" : "ducky");
+    const kind = event === "push" ? "branch" : event === "merge_group" ? "group" : "main";
+    until(w, () => w.playbooks.snapshot().stats[`${kind}Flakes`] === 1);
+    assert.equal(w.playbooks.snapshot().stats[`${kind}FindingRuns`], 0);
+    assert.ok(w.playbooks.specifications().every(row => row.specification.findings.length === 0));
+    assert.equal(w.playbooks.snapshot().runners[kind === "main" ? "push" : kind].failed, 1);
+    if (event === "main") assert.equal(w.model.byId.get(C.HALL).state, "failure");
+    const saved = copy(w.playbooks.save());
+    const resumed = C.createWorld(C.toState(w.model), options, { lots: C.lotsOf(w.plan), playbookState: saved });
+    assert.deepEqual(resumed.playbooks.snapshot().stats, w.playbooks.snapshot().stats);
   }
 });

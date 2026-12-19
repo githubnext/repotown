@@ -17,7 +17,10 @@ Clover's [project prompt guidance](#extend-clovers-chat-prompt) also uses
 Playbook actions also support [spec/test/code scenarios](playbooks.md#model-specifications-tests-and-code):
 explicit specification and assertion work, `commitPush`, development-order
 gates and artifact-specific repair. Their read-only diagnostics are not HUD
-extensions or hidden-intent observations for NPC policies.
+extensions or hidden-intent observations for NPC policies. Public
+`specification.testing` metrics separate intrinsic test stability from
+unique behavior coverage, including stable, green mock-only suites that
+exercise no product behavior.
 
 ### On-call coverage
 

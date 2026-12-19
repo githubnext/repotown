@@ -229,7 +229,7 @@ function advanceLocal(ctx, job) {
       else implementSpecification(job.specification, skill, job.key, job.productiveSeconds);
       job.specificationEdited = true;
     }
-    if (phase === "test") checkSpecification(job.specification, "local", job.specification.head, ctx.now);
+    if (phase === "test") checkSpecification(job.specification, "local", job.specification.head, ctx.now, null, job.key);
   }
   return result;
 }
@@ -250,15 +250,19 @@ export function startBuild(ctx, owner = null, checks = ctx.ci, kind = "pr", ref 
   const quote = { ...checks, attempt: 0, seconds, owner, flakePercent: testFlakePercent(ctx, checks) };
   return ctx.pool ? requestRun(ctx, quote, kind, ref) : { ...quote, start: ctx.now, due: ctx.now + seconds };
 }
-export function finishAttempt(ctx, ci, key, files) {
+export function finishAttempt(ctx, ci, key, files, evaluate = null) {
   // Count time beyond one four-minute run, including the full cost of retries.
   ctx.stats.ciDebtSeconds += ci.attempt ? ci.seconds : Math.max(0, ci.seconds - 240);
   let failure = failedStep(ci, files);
+  const behavioral = evaluate?.();
   if (ci.test && failure !== "build") {
     const prefix = ci.kind === "branch" ? "branch" : ci.kind === "group" ? "group" : ci.target != null ? "main" : "pr";
     ctx.stats[`${prefix}Tests`]++;
     if (failure) ctx.stats[`${prefix}TestBreaks`]++;
-    else if (draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
+    else if (behavioral) {
+      failure = behavioral;
+      ctx.stats[`${prefix}${failure === "flake" ? "Flakes" : "FindingRuns"}`]++;
+    } else if (!evaluate && draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
       ctx.stats[`${prefix}Flakes`]++;
       failure = "flake";
     }

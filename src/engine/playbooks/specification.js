@@ -14,6 +14,9 @@ const keys = (value, names, at) => {
 const integer = (value, at) => {
   if (!Number.isSafeInteger(value) || value < 0) fail(`Invalid ${at}`);
 };
+const percent = (value, at) => {
+  if (!Number.isInteger(value) || value < 0 || value > 100) fail(`${at} must be an integer from 0 to 100`);
+};
 const chance = (percent, ...key) => random(JSON.stringify(["specification", 1, ...key]))() * 100 < percent;
 const list = (rows, max, at) => {
   if (!Array.isArray(rows) || rows.length > max) fail(`Invalid ${at}`);
@@ -39,7 +42,7 @@ export function specificationSettings(input = []) {
       for (const k of ["title", "assumed"]) if (k in b) text(b[k], k);
       for (const k of ["specified", "implementation"]) if (b[k] != null) text(b[k], k);
       if ("question" in b && typeof b.question !== "boolean") fail("Behavior question must be boolean");
-      validateTests(b.tests ?? []);
+      validateTests(b.tests ?? [], true);
     }
   }
   return structuredClone(input);
@@ -67,14 +70,15 @@ export function validateSpecificationTree(rows) {
   }
 }
 
-function validateTests(tests) {
+function validateTests(tests, defaults = false) {
   list(tests, 8, "behavior tests");
   const ids = new Set();
   for (const t of tests) {
-    keys(t, ["id", "expected", "reaches"], "behavior test");
+    keys(t, ["id", "expected", "reaches", "stability"], "behavior test");
     text(t.id, "test ID");
     text(t.expected, "assertion");
     if (ids.has(t.id) || typeof t.reaches !== "boolean") fail("Invalid or duplicate behavior test");
+    percent(defaults && t.stability === undefined ? 100 : t.stability, "Test stability");
     ids.add(t.id);
   }
 }
@@ -88,7 +92,7 @@ export function createSpecification(config, entity) {
     reference: feature.behaviors.map(b => ({ id: b.id, expected: b.expected, assumed: b.assumed ?? b.expected })),
     behaviors: feature.behaviors.map(b => ({
       id: b.id, title: b.title ?? b.id, specified: b.specified ?? null, question: b.question ?? false,
-      implementation: b.implementation ?? null, tests: structuredClone(b.tests ?? []),
+      implementation: b.implementation ?? null, tests: (b.tests ?? []).map(t => ({ ...t, stability: t.stability ?? 100 })),
     })),
     specAuthor: null, reviews: [], explorations: [], evidence: [], findings: [], findingSerial: 0,
     seconds: { specify: 0, clarify: 0, reviewSpec: 0, writeTests: 0, checkBehavior: 0, explore: 0, commitPush: 0, code: 0, repair: 0 },
@@ -131,7 +135,7 @@ export function specificationBlocker(s, action, actor, development = "code-first
     if (s.behaviors.some(b => b.specified == null || b.question)) return "Specification is incomplete or has open questions";
     if (development === "test-first") {
       if (s.behaviors.some(b => !hasTest(b))) return "Write requirement-linked tests first";
-      if (!s.evidence.some(e => e.source === "local" && specificationCurrent(s, e) && e.results.some(r => !r.pass)))
+      if (!s.evidence.some(e => e.source === "local" && specificationCurrent(s, e) && e.results.some(r => !r.pass && !r.flaky)))
         return "Run a relevant failing assertion before implementation";
     }
   }
@@ -162,7 +166,7 @@ function reconcile(s, artifact) {
     const b = s.behaviors.find(b => b.id === f.behavior);
     f.resolved = artifact === "code" ? b.implementation === f.expected :
       artifact === "spec" ? b.specified === f.expected :
-        b.tests.length > 0 && b.tests.every(t => t.expected === f.expected && t.reaches);
+        b.tests.length > 0 && b.tests.every(t => t.expected === f.expected && t.reaches && t.stability === 100);
   }
   if (artifact === "tests") for (const f of unresolved(s)) {
     const b = s.behaviors.find(b => b.id === f.behavior);
@@ -170,12 +174,14 @@ function reconcile(s, artifact) {
   }
 }
 
-export function checkSpecification(s, source, head, now, actions = null) {
+export function checkSpecification(s, source, head, now, actions = null, key = "") {
   const results = testsOf(s).map(t => {
     const b = s.behaviors.find(b => b.id === t.behavior);
-    const pass = !t.reaches || b.implementation === t.expected;
-    if (!pass) finding(s, b.id, "code", t.expected, b.implementation, "test");
-    return { behavior: b.id, test: t.id, exercised: t.reaches, pass };
+    const assertion = !t.reaches || b.implementation === t.expected;
+    const flaky = assertion && !actions?.imported &&
+      chance(100 - t.stability, key, s.issue, source, head, cut(s), now, actions, t.behavior, t.id, "stability");
+    if (!assertion) finding(s, b.id, "code", t.expected, b.implementation, "test");
+    return { behavior: b.id, test: t.id, exercised: t.reaches, pass: assertion && !flaky, flaky };
   });
   const evidence = { source, head, at: now, cut: cut(s), results, ...(actions && { actions }) };
   s.evidence.push(evidence);
@@ -189,7 +195,7 @@ export function receiveSpecificationEvidence(s, observations) {
         old.actions?.job === e.actions?.job && old.actions?.step === e.actions?.step && old.head === e.head)) continue;
     s.evidence.push(structuredClone(e));
     if (s.evidence.length > MAX_EVIDENCE) s.evidence.shift();
-    if (specificationCurrent(s, e)) for (const r of e.results) if (!r.pass) {
+    if (specificationCurrent(s, e)) for (const r of e.results) if (!r.pass && !r.flaky) {
       const b = s.behaviors.find(b => b.id === r.behavior), t = b.tests.find(t => t.id === r.test);
       if (t) finding(s, b.id, "code", t.expected, b.implementation, "test");
     }
@@ -197,18 +203,30 @@ export function receiveSpecificationEvidence(s, observations) {
 }
 
 // One observation per actual test step, retaining its event and frozen run identity.
-export function runSpecificationActions(s, run, head, now, activity = "opened", files = []) {
-  if (!run?.test) return false;
-  let failed = false;
+export function runSpecificationActions(s, run, head, now, activity = "opened", files = [], key = "") {
+  if (!run?.test) return null;
+  let failed = null;
   workflowTestSteps(run, files, execution => {
     const failure = checkSpecification(s, "ci", head, now, {
       event: run.event, activity: run.activity ?? (run.event === "pull_request" ? activity : null),
       run: run.serial ?? null, attempt: run.attempt ?? 0, ...execution,
       imported: run.serial == null,
-    });
-    failed ||= failure;
+    }, key);
+    if (failure) {
+      const result = s.evidence.at(-1).results.some(r => !r.pass && !r.flaky) ? "test" : "flake";
+      if (result === "test" || !failed) failed = result;
+    }
     return failure;
   });
+  return failed;
+}
+
+export function runSpecificationTree(rows, run, now, files, key) {
+  let failed = null;
+  for (const row of rows) {
+    const failure = runSpecificationActions(row.specification, run, row.specification.head, now, "opened", files, key);
+    if (failure === "test" || !failed) failed = failure;
+  }
   return failed;
 }
 
@@ -230,11 +248,11 @@ export function workSpecification(s, action, actor, skill, key, head, now, secon
     s.specAuthor = actor;
     reconcile(s, "spec");
   } else if (action === "writeTests") {
-    b.tests.push({ id: `test-${b.id}`, expected: b.specified, reaches: chance(skill, key, b.id, "reach") });
+    b.tests.push({ id: `test-${b.id}`, expected: b.specified, reaches: chance(skill, key, b.id, "reach"), stability: skill });
     // An ineffective test remains visible and can be found by exploration.
     s.testRevision++;
   } else if (action === "checkBehavior") {
-    checkSpecification(s, "local", head, now);
+    checkSpecification(s, "local", head, now, null, key);
   } else {
     for (const behavior of s.behaviors) {
       if (!chance(skill, key, actor, cut(s), behavior.id, action)) continue;
@@ -244,7 +262,7 @@ export function workSpecification(s, action, actor, skill, key, head, now, secon
         behavior.question = true;
       }
       if (action === "explore") {
-        if (!behavior.tests.length || behavior.tests.some(t => !t.reaches || t.expected !== expected))
+        if (!behavior.tests.length || behavior.tests.some(t => !t.reaches || t.expected !== expected || t.stability < 100))
           finding(s, behavior.id, "tests", expected, behavior.tests[0]?.expected ?? null, action);
         if (behavior.implementation !== expected)
           finding(s, behavior.id, "code", expected, behavior.implementation, action);
@@ -283,7 +301,7 @@ export function repairSpecification(s, artifact, actor, seconds) {
       b.specified = f.expected;
       b.question = false;
     } else {
-      b.tests = [{ id: `test-${b.id}`, expected: f.expected, reaches: true }];
+      b.tests = [{ id: `test-${b.id}`, expected: f.expected, reaches: true, stability: 100 }];
     }
   }
   s[artifact === "code" ? "codeRevision" : artifact === "spec" ? "specRevision" : "testRevision"]++;
@@ -305,7 +323,17 @@ export function changeRequirement(s, behavior, expected) {
 export function publicSpecification(s) {
   if (!s) return null;
   const { reference: _reference, ...data } = s;
-  return structuredClone({ ...data, evidence: s.evidence.map(e => ({ ...e, current: specificationCurrent(s, e) })) });
+  return structuredClone({ ...data, testing: specificationTesting(s),
+    behaviors: s.behaviors.map(b => ({ ...b, tests: b.tests.map(t => ({
+      ...t, behaviorCoverage: t.reaches ? 100 / s.behaviors.length : 0,
+    })) })),
+    evidence: s.evidence.map(e => ({ ...e, current: specificationCurrent(s, e) })) });
+}
+
+export function specificationTesting(s) {
+  const tests = testsOf(s), coveredBehaviors = s.behaviors.filter(hasTest).length;
+  return { tests: tests.length, coveredBehaviors, behaviorCoverage: 100 * coveredBehaviors / s.behaviors.length,
+    stability: tests.length ? 100 * tests.reduce((p, t) => p * t.stability / 100, 1) : null };
 }
 
 export function specificationMetrics(s, state, id) {
@@ -316,7 +344,8 @@ export function specificationMetrics(s, state, id) {
     testGaps: s.behaviors.filter(b => !b.tests.some(t => t.reaches && t.expected === s.reference.find(r => r.id === b.id).expected)).length,
     misleadingGreen: Number(fulfilled < s.behaviors.length && current.some(e => e.results.length && e.results.every(r => r.pass))),
     staleEvidence: s.evidence.length - current.length, questions: s.behaviors.filter(b => b.question).length,
-    findings: unresolved(s).length, seconds: Object.values(s.seconds).reduce((a, b) => a + b, 0), ...s.seconds };
+    findings: unresolved(s).length, testing: specificationTesting(s),
+    seconds: Object.values(s.seconds).reduce((a, b) => a + b, 0), ...s.seconds };
 }
 
 export function validateSpecification(s) {
@@ -381,9 +410,10 @@ export function validateSpecification(s) {
     }
     list(e.results, MAX_BEHAVIORS * 8, "assertion results");
     for (const r of e.results) {
-      keys(r, ["behavior", "test", "exercised", "pass"], "assertion result");
+      keys(r, ["behavior", "test", "exercised", "pass", "flaky"], "assertion result");
       if (!ids.has(r.behavior) || typeof r.exercised !== "boolean" || typeof r.pass !== "boolean" ||
-          !r.exercised && !r.pass) fail("Invalid assertion result");
+          typeof r.flaky !== "boolean" || r.flaky && r.pass || !r.exercised && !r.pass && !r.flaky ||
+          e.actions?.imported && r.flaky) fail("Invalid assertion result");
       text(r.test, "result test");
     }
   }

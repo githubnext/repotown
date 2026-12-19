@@ -19,7 +19,7 @@ import { assignFindings, consequences, publicRepair, repairRow, scheduledSeconds
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
-import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions,
+import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { commitAndPush, publicGit, settleBranchRuns, validateGit } from "./git.js";
 
@@ -143,11 +143,10 @@ function checkBatch(ctx, preview = false) {
     }
     if (p.readyRun?.due != null && p.readyRun.due <= ctx.now) {
       const run = p.readyRun;
-      let failure = finishAttempt(ctx, run, [p.key, p.head, "ready_for_review"], p.files);
+      let failure = finishAttempt(ctx, run, [p.key, p.head, "ready_for_review"], p.files, p.specification ?
+        () => runSpecificationActions(p.specification, run, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
       if (!failure && run.test && managed) findDefects(ctx, p);
-      const behavioral = failure !== "flake" && p.specification &&
-        runSpecificationActions(p.specification, run, p.head, ctx.now, "ready_for_review", p.files);
-      if (!failure && (behavioral || run.test && p.bugs.some(b => b.blocking && b.found === "test"))) {
+      if (!failure && run.test && p.bugs.some(b => b.blocking && b.found === "test")) {
         failure = "test";
         ctx.stats.prFindingRuns++;
         ctx.pool.counts.pr.failed++;
@@ -173,7 +172,9 @@ function checkBatch(ctx, preview = false) {
     if (p.ci) {
       if (p.ci.due == null || ctx.now < p.ci.due) continue;
       const key = p.ci.trigger ? [p.key, p.head, p.ci.trigger] : [p.key, p.head];
-      const failure = finishAttempt(ctx, p.ci, key, p.files);
+      const failure = finishAttempt(ctx, p.ci, key, p.files, p.specification ?
+        () => runSpecificationActions(p.specification, suite, p.head, ctx.now,
+          p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed) : null);
       if (p.repair) p.repair.ciSeconds += p.ci.seconds;
       p.ci = null;
       ctx.note?.("ci", "checked", { target: id, ref: ["run", timed.serial], cause: timed.cause });
@@ -196,8 +197,8 @@ function checkBatch(ctx, preview = false) {
     // A supplied green run has already elapsed, but may reveal a modeled finding.
     const tests = !p.failedCheck && suite?.test;
     if (tests && managed) findDefects(ctx, p);
-    const behaviorFailure = suite?.test && p.specification && runSpecificationActions(p.specification, suite, p.head, ctx.now,
-      p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files);
+    const behaviorFailure = !timed && suite?.test && p.specification && runSpecificationActions(p.specification, suite, p.head, ctx.now,
+      p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed);
     const finding = tests && p.bugs.some(b => b.blocking && b.found === "test") || behaviorFailure;
     if (timed && finding && !p.failedCheck) {
       ctx.stats.prFindingRuns++;
@@ -1191,19 +1192,10 @@ export function createPlaybooks(host, saved) {
     const run = ctx.mainCI;
     if (run?.due != null && run.due <= ctx.now) {
       ctx.mainCI = null;
-      let failure = finishAttempt(ctx, run, ["push", ctx.model.name, run.target, run.ref[1]], [...ctx.main.values()]);
-      if (failure !== "flake" && run.test) {
-        let behavioral = false;
-        for (const row of run.specifications ?? []) {
-          behavioral = runSpecificationActions(row.specification, run, row.specification.head, ctx.now, "opened", [...ctx.main.values()]) || behavioral;
-          ctx.specificationMain.set(row.specification.issue, row);
-        }
-        if (behavioral && !failure) {
-          failure = "test";
-          ctx.stats.mainFindingRuns++;
-          ctx.pool.counts.push.failed++;
-        }
-      }
+      const files = [...ctx.main.values()];
+      const failure = finishAttempt(ctx, run, ["push", ctx.model.name, run.target, run.ref[1]], files, run.specifications?.length ?
+        () => runSpecificationTree(run.specifications, run, ctx.now, files, ctx.seed) : null);
+      for (const row of run.specifications ?? []) ctx.specificationMain.set(row.specification.issue, row);
       const flake = failure === "flake";
       const status = failure ? "failure" : "success";
       host.publish(new Map([[HALL, { status }]]));

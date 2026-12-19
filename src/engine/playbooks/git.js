@@ -42,15 +42,8 @@ export function settleBranchRuns(ctx) {
   for (const [serial, run] of ctx.branchRuns) {
     if (run.due == null || run.due > ctx.now) continue;
     ctx.branchRuns.delete(serial);
-    let failure = finishAttempt(ctx, run, ["push", run.branch, run.head], run.files);
-    if (failure !== "flake" && run.specification) {
-      const behavioral = runSpecificationActions(run.specification, run, run.head, ctx.now, "opened", run.files);
-      if (behavioral && !failure) {
-        failure = "test";
-        ctx.stats.branchFindingRuns++;
-        ctx.pool.counts.branch.failed++;
-      }
-    }
+    const failure = finishAttempt(ctx, run, ["push", run.branch, run.head], run.files, run.specification ?
+      () => runSpecificationActions(run.specification, run, run.head, ctx.now, "opened", run.files, ctx.seed) : null);
     const record = ctx.branches.get(run.branch);
     if (record?.head === run.head) {
       record.checks = failure ? "failure" : "success";

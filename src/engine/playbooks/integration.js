@@ -9,7 +9,7 @@ import { mergeFiles } from "./coding.js";
 import { finishAttempt, startBuild } from "./attention.js";
 import { cancelRun, H, same } from "./runners.js";
 import { overlap } from "./review-path.js";
-import { runSpecificationActions, specificationTree, validateSpecificationTree } from "./specification.js";
+import { runSpecificationTree, specificationTree, validateSpecificationTree } from "./specification.js";
 
 const group = machine(definition);
 export function validateTree(model) {
@@ -161,18 +161,9 @@ export function settleGroups(ctx) {
   for (const g of s.groups) if (g.phase === "running" && g.run.due <= ctx.now) {
     const candidate = new Map(ctx.main);
     for (const e of s.queue.slice(0, g.prefix.length)) mergeFiles(candidate, ctx.items.get(e.id).files);
-    let failure = finishAttempt(ctx, g.run, ["merge_group", g.id], [...candidate.values()]);
-    if (failure !== "flake") {
-      let behavioral = false;
-      for (const row of g.run.specifications ?? [])
-        behavioral = runSpecificationActions(row.specification, g.run, row.specification.head, ctx.now, "opened",
-          [...candidate.values()]) || behavioral;
-      if (behavioral && !failure) {
-        failure = "test";
-        ctx.stats.groupFindingRuns++;
-        ctx.pool.counts.group.failed++;
-      }
-    }
+    const files = [...candidate.values()];
+    const failure = finishAttempt(ctx, g.run, ["merge_group", g.id], files, g.run.specifications?.length ?
+      () => runSpecificationTree(g.run.specifications, g.run, ctx.now, files, ctx.seed) : null);
     results.set(g, failure);
   }
   for (let i = 0; i < s.groups.length; i++) {

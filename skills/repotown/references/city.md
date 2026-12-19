@@ -3818,7 +3818,7 @@ code.
   | `errors` | NPC script errors with script and message. |
   | `economy` | The AI Credits ledger, when the game has one. |
   | `repairs` | [Repair diagnostics](contributes.md#inspect-simulated-pr-repairs). Filter by `ref`, `state` or `match`; page with `offset` and `limit`. Only `hidden: true` includes individual defect records for open PRs. |
-  | `specifications` | [Specs, tests and code](playbooks.md#model-specifications-tests-and-code), local/remote artifacts, findings and Actions test evidence. Filter by `ref`, `state` or `match`. Only explicit `hidden: true` returns aggregate experimental intent metrics. |
+  | `specifications` | [Specs, tests and code](playbooks.md#model-specifications-tests-and-code), local/remote artifacts, test stability and unique behavior coverage, findings and Actions evidence including flaky failures. Filter by `ref`, `state` or `match`. Only explicit `hidden: true` returns aggregate experimental intent metrics. |
   | `git` | Published simulation branches, commit parents, heads, dirty working trees, push checks and public artifact snapshots. Filter by `ref` (target or branch), or `match`. |
   | `production` | `{ city, production }` with a copy of the full bounded public snapshot (service health, weather, deployed version, telemetry, alerts, incidents, release decisions, on-call rotation and engineer workload), or `production: null` when off. |
 
