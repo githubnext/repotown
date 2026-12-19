@@ -68,6 +68,54 @@ test("commands are atomic, revisioned and idempotent and enforce turns", () => {
   }
 });
 
+test("seeded command sequences agree with an independent duel state model", () => {
+  const compiled = defineCardGame(duel);
+  for (let seed = 0; seed < 1000; seed++) {
+    const game = compiled.create(seed, { replayIdentitySeed: `model:${seed}` });
+    const initial = game.inspect(), rng = randomStream(`moves:${seed}`);
+    const model = {
+      active: 0, turn: 1, revision: 0, status: "playing", outcome: null,
+      players: structuredClone(initial.players), zones: structuredClone(initial.zones),
+    };
+    while (model.status === "playing") {
+      const seat = model.active, hand = model.zones[`hand:${seat}`], deck = model.zones[`deck:${seat}`];
+      const moves = [{ action: "end" }];
+      if (deck.length) moves.push({ action: "draw" });
+      for (const id of hand) if (duel.cards[initial.cards[id].definitionId].properties.cost <= model.players[seat].energy)
+        moves.push({ action: "play", cardId: id });
+      const ordered = actions => actions.map(move => JSON.stringify(move)).sort();
+      assert.deepEqual(ordered(game.legal(seat)), ordered(moves), `legal actions at seed ${seed}, revision ${model.revision}`);
+      const move = moves[Math.floor(rng.next() * moves.length)];
+      const request = { id: `step:${model.revision}`, revision: model.revision, ...move };
+      if (move.action === "draw") hand.push(deck.pop());
+      else if (move.action === "play") {
+        const index = hand.indexOf(move.cardId), [id] = hand.splice(index, 1);
+        const props = duel.cards[initial.cards[id].definitionId].properties;
+        model.players[seat].energy -= props.cost;
+        model.players[seat].points += props.value;
+        model.zones[`discard:${seat}`].push(id);
+        if (model.players[seat].points >= 4) { model.status = "finished"; model.outcome = seat; }
+      } else {
+        model.active = 1 - seat;
+        model.turn++;
+      }
+      model.revision++;
+      if (model.status === "playing" && model.revision >= duel.maxActions) {
+        model.status = "limit";
+        model.outcome = "draw";
+      }
+      assert.deepEqual(game.submit(seat, request), { revision: model.revision });
+      assert.deepEqual(game.submit(seat, request), { revision: model.revision });
+      const actual = game.inspect();
+      for (const field of ["active", "turn", "revision", "status", "outcome", "players", "zones"])
+        assert.deepEqual(actual[field], model[field], `${field} at seed ${seed}, revision ${model.revision}`);
+      conservation(actual);
+      assert.throws(() => game.submit(seat, { ...request, id: `stale:${model.revision}` }), /Stale/);
+      assert.deepEqual(game.inspect(), actual);
+    }
+  }
+});
+
 test("move explanations validate without committing and distinguish stale or duplicate commands", () => {
   const game = defineCardGame(duel).create(9), before = game.inspect();
   const draw = { id: "draw", revision: 0, action: "draw" };
