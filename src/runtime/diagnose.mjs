@@ -35,7 +35,7 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   POST JSON to the printed session URL, one command at a time:
   nav        {"url":"?config=%7B%7D&cityTime"} (relative to --preview)
   press      {"key":"Alt+Enter"} (or a single key such as Escape; optional holdMs 0-2000)
-  type       {"text":"search text"}
+  type       {"text":"search text"} or {"text":"x + 1","mode":"keys"} for expression keydowns
   focus      {"name":"Buildings","role":"button"} (exact accessible name; role optional)
   wait-game  {"game":2,"city":"town"} (simulation seconds, requires ?cityTime)
   query      {"args":["town","navigation","after=0"],"limit":10} (same args as city)
@@ -186,36 +186,59 @@ function previewURL(raw) {
 const KEYS = {
   Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Home: 36, End: 35,
   PageUp: 33, PageDown: 34, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Space: 32,
-  "=": 187, "-": 189, "[": 219, "]": 221,
+  "=": 187, "-": 189, "[": 219, "]": 221, ".": 190, "/": 191, ",": 188,
 };
-const KEY_CODES = { "=": "Equal", "-": "Minus", "[": "BracketLeft", "]": "BracketRight" };
+const KEY_CODES = { "=": "Equal", "-": "Minus", "[": "BracketLeft", "]": "BracketRight", ".": "Period", "/": "Slash", ",": "Comma" };
+const SHIFTED = { "+": "=", "_": "-", "*": "8", "%": "5", "(": "9", ")": "0", "!": "1", "<": ",", ">": "." };
 const MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
-async function pressKey(send, shortcut, holdMs = 0) {
-  if (typeof shortcut !== "string") throw new Error("press requires a key");
-  if (!Number.isInteger(holdMs) || holdMs < 0 || holdMs > 2000) throw new Error("Expected holdMs from 0 to 2000");
-  const parts = shortcut.split("+"), name = parts.pop();
+class KeyError extends Error {}
+
+function keyEvent(shortcut, holdMs = 0) {
+  if (typeof shortcut !== "string") throw new KeyError("press requires a key");
+  if (!Number.isInteger(holdMs) || holdMs < 0 || holdMs > 2000) throw new KeyError("Expected holdMs from 0 to 2000");
+  const parts = shortcut.split("+");
+  let name = parts.pop();
+  if (!name && parts.at(-1) === "") { parts.pop(); name = "+"; }
   const modifiers = parts.reduce((mask, part) => {
-    if (!Object.hasOwn(MODIFIERS, part)) throw new Error(`Unknown modifier: ${part}`);
+    if (!Object.hasOwn(MODIFIERS, part)) throw new KeyError("Unknown modifier");
     return mask | MODIFIERS[part];
-  }, 0);
-  const char = /^[a-z0-9]$/i.test(name);
-  if (!char && !Object.hasOwn(KEYS, name)) throw new Error(`Unknown key: ${name}`);
-  const upper = name.toUpperCase();
-  const key = name === "Space" ? " " : char && (modifiers & 8) ? upper : name;
-  const code = char ? (/^\d$/.test(name) ? `Digit${name}` : `Key${upper}`) : KEY_CODES[name] ?? name;
-  const windowsVirtualKeyCode = char ? upper.charCodeAt(0) : KEYS[name];
-  const text = modifiers & 7 ? "" : name === "Enter" ? "\r" : char || name === "Space" ? key : "";
-  const event = { key, code, windowsVirtualKeyCode, modifiers };
+  }, Object.hasOwn(SHIFTED, name) || /^[A-Z]$/.test(name) ? 8 : 0);
+  const base = Object.hasOwn(SHIFTED, name) ? SHIFTED[name] : name;
+  const char = /^[a-z0-9]$/i.test(base);
+  if (!char && !Object.hasOwn(KEYS, base)) throw new KeyError("Unknown key");
+  const upper = base.toUpperCase();
+  const key = name === "Space" ? " " : modifiers & 8 ? name.toUpperCase() : name;
+  const code = char ? (/^\d$/.test(base) ? `Digit${base}` : `Key${upper}`) : KEY_CODES[base] ?? base;
+  const windowsVirtualKeyCode = char ? upper.charCodeAt(0) : KEYS[base];
+  const text = modifiers & 7 ? "" : name === "Enter" ? "\r" : key.length === 1 ? key : "";
+  return { key, code, windowsVirtualKeyCode, modifiers, text };
+}
+
+async function pressKey(send, { text, ...event }, holdMs = 0) {
   await send("Input.dispatchKeyEvent", { ...event, type: text ? "keyDown" : "rawKeyDown", text });
   if (holdMs) await new Promise(resolve => setTimeout(resolve, holdMs));
   await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
-  return { key };
+  return { key: event.key };
+}
+
+function focusedNode(nodes) {
+  return nodes.findLast(node => !node.ignored && node.properties?.some(p => p.name === "focused" && p.value.value));
+}
+
+// Accessible names can contain draft expressions, including on buttons and swap targets.
+function traceControl(node) {
+  if (!node) return null;
+  const name = node.name?.value ?? "";
+  const slot = /(?:, slot |^Empty rule slot )(\d+)(?=:|$)/.exec(name);
+  const safe = /^(?:Game screen\. Arrow keys to move, Z for A and X for B\.|Apply rule|Done|Paddle example|Undo|Redo|\d+ OPEN ISSUES)$/;
+  return { role: node.role.value, id: node.backendDOMNodeId,
+    name: safe.test(name) ? name : slot ? `Slot ${slot[1]}` : "[redacted]" };
 }
 
 function accessibleSnapshot(nodes) {
   const byId = new Map(nodes.map(node => [node.nodeId, node]));
-  const focused = nodes.findLast(node => !node.ignored && node.properties?.some(p => p.name === "focused" && p.value.value));
+  const focused = focusedNode(nodes);
   let root = focused;
   while (root && (root.ignored || !["dialog", "alertdialog"].includes(root.role?.value))) root = byId.get(root.parentId);
   root ??= nodes[0];
@@ -355,10 +378,14 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
           onLoad = undefined;
         }
       },
-      press: ({ key, holdMs }) => pressKey(send, key, holdMs),
-      async type({ text }) {
+      press: ({ key, holdMs }) => pressKey(send, keyEvent(key, holdMs), holdMs),
+      async type({ text, mode }) {
         if (typeof text !== "string") throw new Error("type requires text");
-        await send("Input.insertText", { text });
+        if (mode === "keys") {
+          if (!/^[\w .+*/%()!<>=-]{1,256}$/.test(text)) throw new KeyError("Expected 1-256 expression characters");
+          for (const char of text) await pressKey(send, keyEvent(char === " " ? "Space" : char));
+        } else if (mode === undefined) await send("Input.insertText", { text });
+        else throw new Error("Expected keys mode or no mode");
         return { typed: true };
       },
       async focus({ name, role }) {
@@ -375,7 +402,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         const result = await send("Accessibility.getPartialAXTree", { backendNodeId: backendDOMNodeId, fetchRelatives: false });
         if (!result.nodes[0]?.properties?.some(prop => prop.name === "focused" && prop.value.value))
           throw new Error("Control did not receive focus");
-        return { focused: name };
+        return { focused: name, control: traceControl(matches[0]) };
       },
       "wait-game": ({ game, city = null }) => {
         if (!Number.isFinite(game) || game < 0 || game > 3600 || (city !== null && typeof city !== "string"))
@@ -415,12 +442,12 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
           })()`,
         });
         if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
-        trace = { objectId: result.objectId, start: performance.now(), inputs: [] };
+        trace = { objectId: result.objectId, start: performance.now(), inputs: [], rejected: [] };
         return { tracing: true };
       },
       async "trace-stop"() {
         if (!trace) throw new Error("Not tracing");
-        const { objectId, inputs, movie } = trace;
+        const { objectId, inputs, rejected, movie } = trace;
         if (movie) movie.elapsedMs = Math.round(performance.now() - trace.start - movie.offsetMs);
         trace = null;
         try {
@@ -430,7 +457,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
           if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
           const { state, navigation, replay } = JSON.parse(result.value);
           const complete = replay.reason === "stopped" && navigation.navigationStep - state.navigationStep === navigation.items.length;
-          return { complete, inputs, state, navigation, replay, movie };
+          return { complete, inputs, rejected, state, navigation, replay, movie };
         } finally {
           await send("Runtime.releaseObject", { objectId });
         }
@@ -499,13 +526,23 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         const captureInput = trace && isInput;
         // Sample before dispatch so the previous camera move has time to settle.
         const before = captureInput && await inspectCity(send, { target: null, query: { what: "state" } });
+        const keyboard = req.url === "/press" || (req.url === "/type" && args.mode === "keys");
+        const focus = captureInput && keyboard ? traceControl(focusedNode((await send("Accessibility.getFullAXTree")).nodes)) : undefined;
         const ms = captureInput && Math.round(performance.now() - trace.start);
-        const result = /** @type {any} */ (await handler(args));
-        if (captureInput) {
-          const input = req.url === "/press" ? { key: args.key, holdMs: args.holdMs } : result;
-          trace.inputs.push({ ms, ...input,
-            before: { selected: before.selected, camera: before.camera } });
+        let result;
+        try {
+          result = /** @type {any} */ (await handler(args));
+        } catch (error) {
+          if (captureInput && error instanceof KeyError) trace.rejected.push({ ms, focus, reason: error.message });
+          throw error;
         }
+        if (captureInput) {
+          const input = req.url === "/press" ? { key: result.key.length === 1 && result.key !== " " ? "[printable]" : args.key, holdMs: args.holdMs }
+            : req.url === "/focus" ? { focused: result.control } : { typed: true };
+          trace.inputs.push({ ms, ...input,
+            before: { selected: before.selected, camera: before.camera, focus } });
+        }
+        if (req.url === "/focus") delete result.control;
         if (isInput && mode) result.controls = await controls(mode);
         if (Buffer.isBuffer(result?.body)) res.writeHead(200, { "content-type": result.contentType }).end(result.body);
         else json(200, result);

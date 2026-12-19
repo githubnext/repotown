@@ -117,7 +117,7 @@ export function gameProfile({ h, octicon }, craft) {
     },
     keydown(event) {
       if (!editing || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === " " && event.target.closest("button")) return;
+      if (event.key === " " && event.target !== done && event.target.closest("button")) return;
       if (event.key !== "Backspace" && !/^[\w .+*/%()!<>=-]$/.test(event.key)) return;
       event.preventDefault();
       type(event.key);

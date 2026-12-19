@@ -3948,7 +3948,11 @@ to assign a player task and capture both formats. In the same session,
 POST `{}` to `trace-start` before `record-start`, then `trace-stop` before
 `record-stop`. The JSON includes initial `state`, successful `inputs` with
 elapsed milliseconds and the selection and camera just before each input
-(use `type` to omit text; `press` logs full shortcuts, including modifiers),
+(`before.focus` identifies the control immediately before a press or key
+sequence; names outside a safe set are reduced to slot numbers or redacted).
+`type` omits text, printable presses are masked and `rejected` separately
+records keyboard validation failures with timestamps, focus and fixed
+reasons, never rejected strings. The trace also includes
 `navigation` since start and a `createTrace` snapshot in `replay`. Check
 `complete`: the replay frame cap or expired navigation makes it false.
 For replay, parse the trusted local export with a JSON reviver that restores
@@ -3996,6 +4000,12 @@ should advance it. For asynchronous updates POST `{"mode":"changes"}` to
 `/controls` again. Use `/shot` for camera framing and canvas gameplay;
 `/press` accepts integer `holdMs` from 0 to 2000 for sustained input. Trace
 times mark input start and include the requested hold duration when supplied.
+Use `/type` with `{"text":"search text"}` for normal insertion. For a
+lifted PromptByte value use `{"mode":"keys","text":"x + 1","controls":"changes"}`
+to dispatch 1–256 expression characters as keydowns and keyups. Check the
+visible slot or status before Done and the program after Apply rule. Focus
+Game screen and confirm `focused:true` before holding a direction. Compare
+screenshots for actual movement; focus and dispatch alone are not proof.
 
 The observer uses only `repotown_city_query` or `RepoTown.query`:
 

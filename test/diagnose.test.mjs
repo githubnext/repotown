@@ -116,9 +116,11 @@ test("diagnose session replays player input and time on the same loopback tab", 
   assert.equal(state.frame, stepped.frame);
   const trace = await call("trace-stop");
   assert.equal(trace.complete, true);
-  assert.deepEqual(trace.inputs[0].before, { selected: null, camera: initial.cities[0].camera });
+  assert.partialDeepStrictEqual(trace.inputs[0].before, { selected: null, camera: initial.cities[0].camera });
+  assert.equal(trace.inputs[2].before.focus.name, "1 OPEN ISSUES");
+  assert.deepEqual(trace.rejected.map(item => item.reason), ["Expected holdMs from 0 to 2000"]);
   assert.deepEqual(trace.inputs.map(({ ms, before, ...input }) => input), [
-    { key: "Shift+Tab" }, { focused: "1 OPEN ISSUES" }, { key: "Enter" }, { typed: true }, { key: "Escape", holdMs: 60 },
+    { key: "Shift+Tab" }, { focused: trace.inputs[2].before.focus }, { key: "Enter" }, { typed: true }, { key: "Escape", holdMs: 60 },
   ]);
   assert.ok(trace.navigation.items.some(step => step.type === "closePicker"));
   assert.equal(trace.replay.frames.at(-1).frame, stepped.frame);
@@ -166,6 +168,22 @@ test("diagnose session replays player input and time on the same loopback tab", 
   const restored = await enter("When y >= 120: Set y, 0");
   assert.ok(restored.removed.some(row => row.name.includes("Hold A, slot 5")));
   assert.ok(restored.added.some(row => row.name === "Empty rule slot 5"));
+  await call("trace-start");
+  await enter("Value: 0 · Value, slot 4: pick up");
+  const expression = "probe_1 + (2.5*3/4%2)";
+  const typedKeys = await call("type", { mode: "keys", text: expression, controls: "snapshot" });
+  const heldValue = typedKeys.controls.rows.find(row => row.name.includes(`${expression} · Value, slot 4`));
+  assert.ok(heldValue);
+  await call("focus", { name: heldValue.name });
+  for (const key of ["+", "<", ">", "!", "="]) await call("press", { key });
+  assert.equal((await request("press", { key: "private-key" })).status, 400);
+  assert.equal((await request("press", { key: "private-modifier+a" })).status, 400);
+  assert.equal((await request("type", { mode: "keys", text: "private#input" })).status, 400);
+  const editTrace = await call("trace-stop");
+  assert.equal(editTrace.inputs[4].before.focus.name, "Slot 4");
+  assert.equal(editTrace.inputs[5].before.focus.name, "Done");
+  assert.deepEqual(editTrace.rejected.map(item => item.reason), ["Unknown key", "Unknown modifier", "Expected 1-256 expression characters"]);
+  assert.doesNotMatch(JSON.stringify(editTrace), /probe_1|private[-#]/);
   assert.deepEqual(await call("close"), { closed: true });
   await session.finished;
   await assert.rejects(() => request("query"));

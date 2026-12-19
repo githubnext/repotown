@@ -737,7 +737,8 @@ Lift a value or **Test** to build an expression from blocks or type it.
 Try `0.5` or `1 / 2` in **By** for half-pixel movement.
 After clicking a digit or typing, Enter activates **Done** without changing
 the game. Review the rule, then choose **Apply rule** to update the preview.
-Enter and Space activate a keypad button you focus with the keyboard.
+Enter and Space activate a keypad token you focus with the keyboard.
+While typing with **Done** focused, Space inserts a space and Enter finishes.
 Escape puts the held block back.
 
 The editor accepts one `while 1:` loop ending in a single `flip()`. It
