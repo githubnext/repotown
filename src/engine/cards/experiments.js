@@ -1,5 +1,5 @@
-import { defineCardGame } from "./game.js";
-import { createSyntheticCardTown } from "./town.js";
+import { defineCardGame, InvalidCardAction } from "./game.js";
+import { createSyntheticCardTown, CardTownRejected } from "./town.js";
 
 function invariants(state) {
   const found = new Set(), problems = [];
@@ -54,7 +54,7 @@ export async function runCardExperiments(definition, players, options = {}) {
     collectResources(initial.history);
     totalActions += initial.history.length;
     if (Math.floor(previousTotal / 64) !== Math.floor(totalActions / 64)) await new Promise(resolve => setTimeout(resolve, 0));
-    let status = initial.status;
+    let status = initial.status, invalidActions = 0, invalidSeat = null, failure = null;
     while (status === "playing") {
       if (signal?.aborted) throw new DOMException("Card experiment cancelled.", "AbortError");
       const state = game.inspect();
@@ -64,11 +64,20 @@ export async function runCardExperiments(definition, players, options = {}) {
       const choice = policies[state.active].decide(game, state.active);
       if (!choice.action) { status = "stalled"; break; }
       const move = choice.action;
+      try {
+        game.submit(state.active, { id: `step:${state.revision}`, revision: state.revision, ...move });
+      } catch (error) {
+        if (!(error instanceof InvalidCardAction) && !(error instanceof CardTownRejected)) throw error;
+        invalidActions++;
+        invalidSeat = state.active;
+        failure = error.message;
+        status = "invalid";
+        break;
+      }
       for (const id of move.cardId ? [move.cardId] : move.cardIds ?? []) {
         const card = state.cards[id];
         usage[card.definitionId] = (Object.hasOwn(usage, card.definitionId) ? usage[card.definitionId] : 0) + 1;
       }
-      game.submit(state.active, { id: `step:${state.revision}`, revision: state.revision, ...move });
       const after = game.inspect();
       collectResources(after.history.slice(state.history.length));
       status = after.status;
@@ -80,20 +89,21 @@ export async function runCardExperiments(definition, players, options = {}) {
     violations.push(...invariants(final));
     results.push({ seed, swapped, players: seats.map(player => player.name), status, outcome: final.outcome,
       turns: final.turn, actions: final.history.length, cardUsage: usage, resourcesConsumed: resources,
-      finalResources: final.players, invalidActions: 0, invariantViolations: violations, history: final.history });
+      finalResources: final.players, invalidActions, ...(failure && { failure, invalidSeat }), invariantViolations: violations, history: final.history });
     if (totalActions >= 1000000) break matches;
   }
   const requested = seeds.length * (options.swap ? 2 : 1);
   const summary = { games: results.length, requested, truncated: results.length < requested,
-    firstPlayerWins: 0, secondPlayerWins: 0, draws: 0, limits: 0, stalled: 0, invariantViolations: 0,
+    firstPlayerWins: 0, secondPlayerWins: 0, draws: 0, limits: 0, stalled: 0, invalidActions: 0, invariantViolations: 0,
     totalTurns: 0, totalActions: 0,
-    strategies: Object.fromEntries(players.map(player => [player.name, { games: 0, wins: 0, losses: 0, draws: 0, limits: 0, stalled: 0 }])) };
+    strategies: Object.fromEntries(players.map(player => [player.name, { games: 0, wins: 0, losses: 0, draws: 0, limits: 0, stalled: 0, invalidActions: 0 }])) };
   for (const result of results) {
     if (result.outcome === 0) summary.firstPlayerWins++;
     else if (result.outcome === 1) summary.secondPlayerWins++;
     else if (result.outcome === "draw" || result.status === "limit") summary.draws++;
     if (result.status === "limit") summary.limits++;
     if (result.status === "stalled") summary.stalled++;
+    summary.invalidActions += result.invalidActions;
     summary.invariantViolations += result.invariantViolations.length;
     summary.totalTurns += result.turns;
     summary.totalActions += result.actions;
@@ -105,6 +115,7 @@ export async function runCardExperiments(definition, players, options = {}) {
       else if (result.outcome === "draw" || result.status === "limit") stats.draws++;
       if (result.status === "limit") stats.limits++;
       if (result.status === "stalled") stats.stalled++;
+      if (result.invalidSeat === seat) stats.invalidActions += result.invalidActions;
     }
   }
   summary.firstPlayerAdvantage = summary.firstPlayerWins - summary.secondPlayerWins;

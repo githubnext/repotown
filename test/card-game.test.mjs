@@ -401,6 +401,24 @@ test("experiments count gross resource spending, including automatic actions", a
   assert.equal(report.results[0].finalResources[1].energy, 2);
 });
 
+test("experiments report rejected town actions without counting them as card usage", async () => {
+  const game = validate(intervention, new Set()).cardGames.get("intervention");
+  const players = ["first", "aware"].map(name => ({ name, policy: game.strategies[name] }));
+  const report = await runCardExperiments(game.definition, players,
+    { seeds: [1, 2], environment: { values: { openIssues: 1, signals: 0 }, commands: {} } });
+  assert.equal(report.summary.invalidActions, 2);
+  assert.equal(report.summary.strategies.first.invalidActions, 2);
+  assert.equal(report.summary.strategies.aware.invalidActions, 0);
+  for (const result of report.results) {
+    assert.equal(result.status, "invalid");
+    assert.equal(result.invalidActions, 1);
+    assert.match(result.failure, /not authorized/);
+    assert.equal(result.actions, 0);
+    assert.deepEqual(result.cardUsage, {});
+    assert.equal(result.finalResources[0].points, 0);
+  }
+});
+
 test("experiments can be cancelled and reject unknown definition fields", async () => {
   const game = validate(pack, new Set()).cardGames.get("duel");
   const players = ["quick", "greedy"].map(name => ({ name, policy: game.strategies[name] }));

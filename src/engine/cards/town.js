@@ -3,6 +3,8 @@ const object = value => value && typeof value === "object" && !Array.isArray(val
 const scalar = value => typeof value === "boolean" || typeof value === "string" && value.length <= 512 ||
   typeof value === "number" && Number.isFinite(value);
 
+export class CardTownRejected extends Error {}
+
 /** A deterministic, isolated town for local play and experiments. */
 export function createSyntheticCardTown(spec) {
   if (!object(spec) || !object(spec.values) || !object(spec.commands) ||
@@ -19,11 +21,11 @@ export function createSyntheticCardTown(spec) {
   }
   function read() { return { revision, values: structuredClone(values) }; }
   function commit(expected, requested) {
-    if (expected !== revision) throw new Error("Town changed; retry the action.");
+    if (expected !== revision) throw new CardTownRejected("Town changed; retry the action.");
     if (!Array.isArray(requested) || requested.length > 16) throw new TypeError("Invalid town commands.");
     const next = structuredClone(values);
     for (const name of requested) {
-      if (typeof name !== "string" || !Object.hasOwn(commands, name)) throw new Error("Town command is not authorized.");
+      if (typeof name !== "string" || !Object.hasOwn(commands, name)) throw new CardTownRejected("Town command is not authorized.");
       for (const [key, amount] of Object.entries(commands[name])) {
         next[key] += amount;
         if (!Number.isFinite(next[key])) throw new RangeError("Synthetic town value must be finite.");

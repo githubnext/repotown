@@ -6,7 +6,7 @@ const VARIABLE = /^[a-z][a-zA-Z0-9_]{0,31}$/;
 const own = (value, key) => Object.hasOwn(value, key);
 const copy = value => structuredClone(value);
 const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
-class InvalidCardAction extends Error {}
+export class InvalidCardAction extends Error {}
 
 function invalid(message) {
   throw new TypeError(`Card game: ${message}`);
