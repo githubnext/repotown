@@ -798,6 +798,17 @@ and exchange reports about PR footprints. Default `sharingPercent` is 80,
 At planning time choose a different footprint only if the available reports
 predict fewer overlaps. Stale knowledge can mislead.
 
+#### Cafeteria dinner
+
+Once the simulation board is running, available residents walk to the
+**Cafeteria** at 17:55 every day, including weekends. Dinner runs from
+18:00 to 19:00, with five minutes to walk back afterward. Residents who
+spend the full hour together exchange PR footprint reports using the same
+retention rules as briefings and gain 5 morale. Anyone who misses the meal
+or eats alone loses 5. Morale starts at 50 and stays between 0 and 100.
+Inspect a resident or read `board.status(id).morale` for their score.
+Dinner is off shift and does not count toward meeting time.
+
 #### Meeting and standup playbooks
 
 Choose **Attend a meeting** to model mandatory overhead: its default is

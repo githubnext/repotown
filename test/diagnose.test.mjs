@@ -709,11 +709,11 @@ test("diagnose city and the city WebMCP tools read a standalone city game's stat
   assert.equal(lesson.progress, null);
   const town = await d("city", "town");
   const workbenches = await js(({ RepoTown }) => RepoTown.playbooks.length + 1);
-  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 4 + workbenches]]);
+  assert.deepEqual(town.cities.map(c => [c.id, c.repo, c.game, c.npcs, c.entities]), [["town", "octo-org/fixture-city", "fixture", 2, 5 + workbenches]]);
   const tables = await d("city", "town", { what: "entities", kind: "playbook" });
   assert.equal(tables.total, workbenches);
   const room = await d("city", "town", { what: "entities", kind: "meeting" });
-  assert.deepEqual(room.items.map(e => [e.id, e.state]), [["meeting:room", "idle"]]);
+  assert.deepEqual(room.items.map(e => [e.id, e.state]).sort(), [["meeting:cafeteria", "idle"], ["meeting:room", "idle"]]);
   const empty = tables.items.find(e => e.state === "empty");
   assert.deepEqual((await tool("repotown_city_query", { what: "entity", ref: empty.id })).lot, empty.lot);
   assert.equal(town.cities[0].vitals.openPulls, 1);
