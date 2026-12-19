@@ -7,6 +7,10 @@ reload, invalid-definition recovery and repair. Historical sampling is not
 deterministic under worker backpressure, and comparative performance
 requirements have not yet been fully verified.
 
+For a research-backed proposal to replace the shared single dashboard/project
+surface with independently open, arrangeable views, see
+[Workspace panels](workspace-panels.md). That proposal is not implemented.
+
 ## Compatibility decision
 
 The experimental [TownSignal schema](../src/engine/ui/dashboard.schema.json)
