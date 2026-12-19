@@ -15,7 +15,7 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
   const step = 1000 / fps;
   /** @type {{ data: string, t: number }[]} */
   let frames = [];
-  let clock = 0, streaming = false, segment = 0, recording = false, playbackRate = 1;
+  let clock = 0, streaming = false, segment = 0, recording = false, playbackRate = 1, audioRecording = false;
   const broadcasts = [];
   on(({ sessionId: id, method, params }) => {
     if (id !== sessionId || method !== "Page.screencastFrame" || !streaming) return;
@@ -54,6 +54,7 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       broadcasts.length = 0;
       playbackRate = rate;
       clock = 0;
+      audioRecording = await evaluate(send, "(async () => { await window.town?.loading; return window.town?.viewer?.sound?.startRecording?.() ?? false; })()");
       push(await capture(), 0);
       await resume();
       return { recording: true, fps };
@@ -104,11 +105,14 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       }
       await pause();
       const count = Math.max(1, Math.round(seconds * fps)), wall = speed / fps;
+      const started = performance.now() - clock;
       try {
         for (let i = 0; i < count; i++) {
           await evaluate(send, `RepoTown.advanceTime(${JSON.stringify(city)}, { wall: ${wall} })`);
           push(await capture(), clock);
           clock += step;
+          const wait = started + clock - performance.now();
+          if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
         }
       } finally {
         if (stream) await resume();
@@ -120,6 +124,8 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       if (!recording && !frames.length) throw new Error("Not recording");
       await pause();
       recording = false;
+      const audio = audioRecording ? await evaluate(send, "window.town?.viewer?.sound?.stopRecording?.() ?? null") : null;
+      audioRecording = false;
       const last = frames.at(-1);
       // Hold the final picture for the rest of the timeline: WebM blocks carry no durations.
       if (last && clock - last.t > step + 1) push(await capture(), clock);
@@ -127,7 +133,7 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       frames = [];
       const duration = Math.max(clock, (recorded.at(-1)?.t ?? 0) + step) / playbackRate;
       for (const frame of recorded) frame.t = Math.round(frame.t / playbackRate);
-      return encodeWebM(browser, recorded, { fps: fps * playbackRate, duration, broadcasts, playbackRate });
+      return encodeWebM(browser, recorded, { fps: fps * playbackRate, duration, broadcasts, playbackRate, audio });
     },
   };
 }
@@ -182,7 +188,7 @@ const ENCODER = `window.rec = {
   take(n) { return this.chunks.splice(0, n).map(c => ({ t: c.t, key: c.key, data: c.data.toBase64() })); },
 };`;
 
-async function encodeWebM(browser, frames, { fps, duration, broadcasts, playbackRate }) {
+async function encodeWebM(browser, frames, { fps, duration, broadcasts, playbackRate, audio }) {
   if (!frames.length) throw new Error("Recording has no frames");
   const server = createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>encoder</title>"));
   server.listen(0, "127.0.0.1");
@@ -213,7 +219,8 @@ async function encodeWebM(browser, frames, { fps, duration, broadcasts, playback
     const chunks = [];
     for (let batch; (batch = await evaluate(send, "rec.take(64)")).length;)
       chunks.push(...batch.map(c => ({ t: Math.round(c.t / 1000), key: c.key, data: Buffer.from(c.data, "base64") })));
-    return muxWebM(chunks, { width, height, duration });
+    const sound = audio ? extractOpus(Buffer.from(audio, "base64"), { playbackRate, duration }) : null;
+    return muxWebM(chunks, { width, height, duration, audio: sound });
   } finally {
     await browser.send("Target.closeTarget", { targetId }).catch(() => {});
     server.close();
@@ -242,16 +249,99 @@ const el = (id, ...parts) => {
   return Buffer.concat([idBytes(id), vint(body.length), body]);
 };
 
+function ebmlVint(data, offset, identifier = false) {
+  const first = data[offset];
+  if (first == null || !first) throw new Error("Invalid WebM variable integer");
+  let mask = 0x80, length = 1;
+  while (!(first & mask)) { mask >>= 1; length++; }
+  if (length > 8 || offset + length > data.length) throw new Error("Invalid WebM variable integer");
+  let value = BigInt(identifier ? first : first & (mask - 1));
+  for (let i = 1; i < length; i++) value = value * 256n + BigInt(data[offset + i]);
+  return { length, value: Number(value), unknown: !identifier && value === (1n << BigInt(7 * length)) - 1n };
+}
+
+function ebmlElements(data, start, end) {
+  const result = [];
+  for (let offset = start; offset < end;) {
+    const id = ebmlVint(data, offset, true), size = ebmlVint(data, offset + id.length);
+    const content = offset + id.length + size.length, finish = size.unknown ? end : content + size.value;
+    if (finish > end || finish < content) throw new Error("Invalid WebM element size");
+    result.push({ id: id.value, content, end: finish });
+    offset = finish;
+  }
+  return result;
+}
+
+const ebmlUint = (data, { content, end }) => {
+  let value = 0;
+  for (let i = content; i < end; i++) value = value * 256 + data[i];
+  return value;
+};
+
+export function extractOpus(data, { playbackRate = 1, duration = Infinity } = {}) {
+  const root = ebmlElements(data, 0, data.length);
+  const segment = root.find(item => item.id === 0x18538067);
+  if (!segment) throw new Error("Sound recording is not a WebM");
+  const items = ebmlElements(data, segment.content, segment.end);
+  const info = items.find(item => item.id === 0x1549A966);
+  const scale = info && ebmlElements(data, info.content, info.end).find(item => item.id === 0x2AD7B1);
+  const timecodeScale = scale ? ebmlUint(data, scale) : 1_000_000;
+  const tracks = items.find(item => item.id === 0x1654AE6B);
+  if (!tracks) throw new Error("Sound recording has no WebM tracks");
+  let opus = null;
+  for (const track of ebmlElements(data, tracks.content, tracks.end).filter(item => item.id === 0xAE)) {
+    const fields = ebmlElements(data, track.content, track.end);
+    const get = id => fields.find(item => item.id === id);
+    const codec = get(0x86), number = get(0xD7);
+    if (codec && data.toString("ascii", codec.content, codec.end) === "A_OPUS") {
+      const privateData = get(0x63A2);
+      if (!privateData || !number) throw new Error("Sound recording has incomplete Opus metadata");
+      opus = { privateData: data.subarray(privateData.content, privateData.end), trackNumber: ebmlUint(data, number), packets: [] };
+      break;
+    }
+  }
+  if (!opus) throw new Error("Sound recording has no Opus track");
+  const clusters = items.filter(item => item.id === 0x1F43B675);
+  for (const cluster of clusters) {
+    const fields = ebmlElements(data, cluster.content, cluster.end);
+    const base = ebmlUint(data, fields.find(item => item.id === 0xE7));
+    for (const block of fields.filter(item => item.id === 0xA3)) {
+      const track = ebmlVint(data, block.content);
+      const header = block.content + track.length;
+      if (header + 3 > block.end) throw new Error("Invalid WebM audio block");
+      if (track.value !== opus.trackNumber) continue;
+      const relative = data.readInt16BE(header);
+      const packet = data.subarray(header + 3, block.end);
+      const t = (base + relative) * timecodeScale / 1_000_000;
+      opus.packets.push({ t, data: Buffer.from(packet) });
+    }
+  }
+  if (!opus.packets.length) throw new Error("Sound recording contains no Opus packets");
+  const firstPacket = opus.packets[0];
+  if (!firstPacket) throw new Error("Sound recording contains no Opus packets");
+  const origin = firstPacket.t;
+  return {
+    privateData: Buffer.from(opus.privateData),
+    channels: opus.privateData[9] || 2,
+    packets: opus.packets.map(({ t, data: packet }) => ({ t: Math.round((t - origin) / playbackRate), data: packet }))
+      .filter(packet => packet.t < duration),
+  };
+}
+
 /**
  * @param {{ t: number, key: boolean, data: Buffer }[]} chunks Encoded VP8 frames with millisecond timestamps.
- * @param {{ width: number, height: number, duration: number }} video
+ * @param {{ width: number, height: number, duration: number, audio?: { privateData: Buffer, channels?: number, packets: { t: number, data: Buffer }[] } | null }} video
  */
-export function muxWebM(chunks, { width, height, duration }) {
+export function muxWebM(chunks, { width, height, duration, audio = null }) {
   const header = el(0x1A45DFA3, el(0x4286, 1), el(0x42F7, 1), el(0x42F2, 4), el(0x42F3, 8),
     el(0x4282, "webm"), el(0x4287, 2), el(0x4285, 2));
   const info = el(0x1549A966, el(0x2AD7B1, 1000000), el(0x4489, float(duration)), el(0x4D80, "RepoTown"), el(0x5741, "RepoTown"));
-  const tracks = el(0x1654AE6B, el(0xAE, el(0xD7, 1), el(0x73C5, 1), el(0x83, 1), el(0x9C, 0), el(0x86, "V_VP8"),
-    el(0xE0, el(0xB0, width), el(0xBA, height))));
+  const videoTrack = el(0xAE, el(0xD7, 1), el(0x73C5, 1), el(0x83, 1), el(0x9C, 0), el(0x86, "V_VP8"),
+    el(0xE0, el(0xB0, width), el(0xBA, height)));
+  const audioTrack = audio && el(0xAE, el(0xD7, 2), el(0x73C5, 2), el(0x83, 2), el(0x86, "A_OPUS"),
+    el(0x63A2, audio.privateData), el(0x56AA, uint(6_500_000)), el(0x56BB, uint(80_000_000)),
+    el(0xE1, el(0xB5, float(48000)), el(0x9F, audio.channels ?? 2)));
+  const tracks = el(0x1654AE6B, videoTrack, ...(audioTrack ? [audioTrack] : []));
   const seekHead = position => el(0x114D9B74, el(0x4DBB, el(0x53AB, idBytes(0x1C53BB6B)), el(0x53AC, uint(position, 8))));
   const clusters = [], cues = [];
   let offset = seekHead(0).length + info.length + tracks.length, start = 0, blocks = [];
@@ -263,11 +353,15 @@ export function muxWebM(chunks, { width, height, duration }) {
     offset += cluster.length;
     blocks = [];
   };
-  for (const { t, key, data } of chunks) {
-    if (key || t - start > 30000) { flush(); start = t; }
+  const blocksToWrite = [
+    ...chunks.map(frame => ({ ...frame, track: 1 })),
+    ...(audio?.packets ?? []).map(packet => ({ ...packet, track: 2, key: false })),
+  ].sort((a, b) => a.t - b.t || a.track - b.track);
+  for (const { t, key, data, track } of blocksToWrite) {
+    if ((track === 1 && key) || t - start > 30000) { flush(); start = t; }
     const relative = Buffer.alloc(2);
     relative.writeInt16BE(t - start);
-    blocks.push(el(0xA3, vint(1), relative, Buffer.from([key ? 0x80 : 0]), data));
+    blocks.push(el(0xA3, vint(track), relative, Buffer.from([track === 1 && !key ? 0 : 0x80]), data));
   }
   flush();
   return Buffer.concat([header, el(0x18538067, seekHead(offset), info, tracks, ...clusters, el(0x1C53BB6B, ...cues))]);

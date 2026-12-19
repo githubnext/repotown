@@ -289,7 +289,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Expected --port between 0 and 65535");
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
-  const browser = launch(chrome, []);
+  const browser = launch(chrome, ["--autoplay-policy=no-user-gesture-required"]);
   const server = createServer();
   let closed;
   const close = () => closed ??= (async () => {
@@ -610,7 +610,7 @@ async function run(options) {
 async function record({ url, city, seconds, speed, fps, size, fit, out }) {
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
-  const browser = launch(chrome, []);
+  const browser = launch(chrome, ["--autoplay-policy=no-user-gesture-required"]);
   try {
     const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
@@ -623,6 +623,7 @@ async function record({ url, city, seconds, speed, fps, size, fit, out }) {
     await loaded;
     const state = await inspectCity(send, { target: city, query: fit ? { what: "fit", fit } : { what: "state" } });
     const recorder = createRecorder({ send, on: browser.on, sessionId, browser, fps });
+    await recorder.start();
     const { frames } = await recorder.play({ seconds, speed, city });
     await writeFile(out, await recorder.stop());
     const summary = await inspectCity(send, { target: city, query: { what: "state" } });

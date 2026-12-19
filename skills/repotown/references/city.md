@@ -3958,7 +3958,10 @@ curl -fsS --json '{"key":"Enter"}' "$session/press"
 curl -fsS --json '{}' "$session/record-stop" -o journey.webm
 ```
 
-Movies are VP8 WebM encoded by Chrome's WebCodecs, so no ffmpeg is needed.
+Movies are VP8 WebM encoded by Chrome's WebCodecs, with the town's WebAudio
+music and effects recorded as an Opus track when sound is available. Recording
+temporarily enables sound without changing the saved mute preference; no
+ffmpeg is needed.
 They are capped at 7,200 frames (five minutes at 24 fps). GitHub plays
 `.webm` attachments in pull request descriptions and comments.
 

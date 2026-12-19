@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { formatControls, play } from "../scripts/playtest.mjs";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
 import { cityQuery, parseCLI, parseRecordCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
+import { extractOpus } from "../src/runtime/record.mjs";
 import { onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -221,11 +226,35 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   assert.equal(res.headers.get("content-type"), "video/webm");
   const webm = Buffer.from(await res.arrayBuffer());
   assert.equal(webm.readUInt32BE(0), 0x1A45DFA3);
+  const sound = extractOpus(webm);
+  assert.ok(sound.packets.length > 0, "the movie contains recorded RepoTown audio");
+  assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
   assert.equal((await request("record-stop")).status, 400);
 
   const video = await decodeMovie(t, webm, 200);
   assert.partialDeepStrictEqual(video, { width: 320, height: 200, seekable: 1 });
   assert.ok(video.duration >= 1, JSON.stringify(video));
+});
+
+test("the movie-generation CLI records sound across the time-lapse", browserOptions, async t => {
+  const server = await serve(ROOT);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const dir = await mkdtemp(join(tmpdir(), "repotown-record-audio-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const output = join(dir, "record.webm");
+  const url = `http://127.0.0.1:${server.address().port}/public/?config=%7B%7D`;
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [
+      join(ROOT, "src/runtime/diagnose.mjs"), url, "record", "town", "--seconds", "1", "--speed", "5", "--out", output,
+    ], { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", text => { stderr += text; });
+    child.on("error", reject);
+    child.on("exit", code => code === 0 ? resolve() : reject(new Error(`record command exited ${code}: ${stderr}`)));
+  });
+  const sound = extractOpus(await readFile(output));
+  assert.ok(sound.packets.length > 0, "the generated movie contains RepoTown audio");
+  assert.ok(sound.packets.at(-1).t >= 700, "audio spans the movie instead of ending at the start");
 });
 
 test("playtest broadcasts caption the 5x movie without becoming gameplay inputs", browserOptions, async t => {
@@ -256,7 +285,11 @@ test("playtest broadcasts caption the 5x movie without becoming gameplay inputs"
   assert.ok(inputs[0].ms >= ms && ms >= movie.offsetMs);
   const res = await request("record-stop");
   assert.equal(res.headers.get("content-type"), "video/webm");
-  const video = await decodeMovie(t, Buffer.from(await res.arrayBuffer()), 400);
+  const webm = Buffer.from(await res.arrayBuffer());
+  const sound = extractOpus(webm);
+  assert.ok(sound.packets.length > 0, "the playtest movie contains recorded RepoTown audio");
+  assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
+  const video = await decodeMovie(t, webm, 400);
   assert.ok(video.caption);
   assert.ok(Math.abs(video.duration - movie.elapsedMs / 5000) < 0.1, JSON.stringify(video));
 });
