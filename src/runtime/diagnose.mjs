@@ -29,6 +29,7 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   --fps N                    Frames per second (default 24, 1-60)
   --size WxH                 Viewport size (default 1280x720)
   --fit ID,ID                Frame entities before recording
+  --sound                    Turn on town sound in the fresh recording tab
   --out FILE                 Save the movie (default: repotown.webm)
 
   node src/runtime/diagnose.mjs session --preview http://127.0.0.1:PORT/ --port 0 [--size 640x400]
@@ -73,12 +74,12 @@ function parseURL(raw) {
   return url;
 }
 
-/** <url> record [id] [--seconds N] [--speed N] [--fps N] [--size WxH] [--fit ID,ID] [--out FILE] */
+/** <url> record [id] [--seconds N] [--speed N] [--fps N] [--size WxH] [--fit ID,ID] [--sound] [--out FILE] */
 export function parseRecordCLI(args) {
   const { values, positionals: [raw, command, ...rest] } = parseArgs({
     args, allowPositionals: true, options: {
       seconds: { type: "string" }, speed: { type: "string" }, fps: { type: "string" },
-      size: { type: "string" }, fit: { type: "string" }, out: { type: "string" },
+      size: { type: "string" }, fit: { type: "string" }, out: { type: "string" }, sound: { type: "boolean" },
     },
   });
   if (!raw || command !== "record") throw new Error(HELP);
@@ -92,6 +93,7 @@ export function parseRecordCLI(args) {
     fps: number(values.fps ?? "24", "--fps", n => Number.isInteger(n) && n >= 1 && n <= 60),
     size: parseSize(values.size ?? "1280x720"),
     fit: values.fit ? values.fit.split(",").map(ref => ref.trim()).filter(Boolean) : null,
+    sound: values.sound ?? false,
     out: values.out ?? "repotown.webm",
   };
 }
@@ -289,7 +291,7 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Expected --port between 0 and 65535");
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
-  const browser = launch(chrome, []);
+  const browser = launch(chrome, ["--autoplay-policy=no-user-gesture-required"]);
   const server = createServer();
   let closed;
   const close = () => closed ??= (async () => {
@@ -607,10 +609,10 @@ async function run(options) {
   } finally { await browser.close(); }
 }
 
-async function record({ url, city, seconds, speed, fps, size, fit, out }) {
+async function record({ url, city, seconds, speed, fps, size, fit, sound, out }) {
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
-  const browser = launch(chrome, []);
+  const browser = launch(chrome, ["--autoplay-policy=no-user-gesture-required"]);
   try {
     const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
@@ -622,7 +624,14 @@ async function record({ url, city, seconds, speed, fps, size, fit, out }) {
     if (errorText) throw new Error(errorText);
     await loaded;
     const state = await inspectCity(send, { target: city, query: fit ? { what: "fit", fit } : { what: "state" } });
+    if (sound) {
+      const { result, exceptionDetails } = await send("Runtime.evaluate", {
+        expression: "window.town?.viewer?.setSound(true)", returnByValue: true,
+      });
+      if (exceptionDetails || result.value !== true) throw new Error("This town does not support sound");
+    }
     const recorder = createRecorder({ send, on: browser.on, sessionId, browser, fps });
+    await recorder.start();
     const { frames } = await recorder.play({ seconds, speed, city });
     await writeFile(out, await recorder.stop());
     const summary = await inspectCity(send, { target: city, query: { what: "state" } });

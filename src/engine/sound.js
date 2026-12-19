@@ -302,7 +302,8 @@ function voice(ctx, out, noise, { voice: kind, midi, dur, vol }, at) {
  * else true), volume ({ music, effects }, each 0-1; default: the stored preference, else 1) }. Nothing touches WebAudio
  * until it is unmuted, which should happen from a user gesture.
  * Returns { attach(world), ui(kind, detail), cue(type, detail), active(on), hold(on), mute(on), toggle(),
- * setVolume({ music, effects }), setMood(next), destroy(), muted, volume, playing, mood, spec }.
+ * setVolume({ music, effects }), startRecording(), stopRecording(), setMood(next), destroy(),
+ * muted, volume, playing, mood, spec }.
  */
 function createSound(spec, options = {}) {
   spec = spec && Object.isFrozen(spec) && spec.cues ? spec : defineSound(spec ?? true);
@@ -316,6 +317,7 @@ function createSound(spec, options = {}) {
   const levels = next => ({ music: level(next?.music, 1), effects: level(next?.effects, 1) });
   let volume = levels(options.volume ?? (() => { try { return JSON.parse(storage?.getItem(VOLUME_KEY) || "null"); } catch { return null; } })());
   let ctx = null, master = null, musicBus = null, cueBus = null, noise = null, tick = null, bar = 0, nextBar = 0, live = true, on = false, held = false, unsubscribe = null;
+  let audioRecording = null;
   let mood = { intensity: 0.3, tense: false }, world = null;
   const last = new Map();
 
@@ -402,6 +404,7 @@ function createSound(spec, options = {}) {
     hold(next = true) { held = !!next; sync(); return api; },
     mute(next = true) {
       muted = !!next;
+      audioRecording?.gate.gain.setValueAtTime(muted ? 0 : 1, ctx.currentTime);
       try { storage?.setItem(STORAGE_KEY, muted ? "off" : "on"); } catch { /* storage may be blocked */ }
       sync();
       if (!muted) cue("ui:sound");
@@ -422,9 +425,57 @@ function createSound(spec, options = {}) {
       sync();
       return api;
     },
+    /** Captures the mix at the current sound settings, including changes mid-recording. */
+    async startRecording() {
+      if (audioRecording) throw new Error("Sound is already being recorded");
+      const context = audio();
+      if (!context?.createMediaStreamDestination || typeof win.MediaRecorder !== "function") {
+        throw new Error("This browser cannot record RepoTown sound");
+      }
+      const mimeType = "audio/webm;codecs=opus";
+      if (!win.MediaRecorder.isTypeSupported(mimeType)) throw new Error("This browser cannot encode WebM audio");
+      await context.resume?.();
+      const destination = context.createMediaStreamDestination();
+      const gate = context.createGain();
+      gate.gain.setValueAtTime(muted ? 0 : 1, context.currentTime);
+      gate.connect(destination);
+      master.connect(gate);
+      try {
+        const recorder = new win.MediaRecorder(destination.stream, { mimeType });
+        const chunks = [];
+        recorder.addEventListener("dataavailable", event => { if (event.data.size) chunks.push(event.data); });
+        recorder.start();
+        audioRecording = { recorder, gate, chunks };
+        return true;
+      } catch (error) {
+        master.disconnect(gate);
+        gate.disconnect();
+        throw error;
+      }
+    },
+    /** Stops movie audio capture without changing the viewer's sound settings. */
+    async stopRecording() {
+      const recording = audioRecording;
+      if (!recording) return null;
+      audioRecording = null;
+      const { recorder, gate, chunks } = recording;
+      master.disconnect(gate);
+      gate.disconnect();
+      await new Promise((resolve, reject) => {
+        recorder.addEventListener("stop", resolve, { once: true });
+        recorder.addEventListener("error", event => reject(event.error || new Error("Sound recording failed")), { once: true });
+        recorder.stop();
+      });
+      const blob = new Blob(chunks, { type: recorder.mimeType });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(binary);
+    },
     /** Overrides the mood ({ intensity, tense }) until the next world update. */
     setMood(next) { mood = { ...mood, ...next }; return api; },
     destroy() {
+      if (audioRecording) void api.stopRecording();
       live = false; stopMusic(); unsubscribe?.(); unsubscribe = null;
       ctx?.close?.(); ctx = null;
     },

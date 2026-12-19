@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { formatControls, play } from "../scripts/playtest.mjs";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
 import { cityQuery, parseCLI, parseRecordCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
+import { extractOpus } from "../src/runtime/record.mjs";
 import { onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -211,6 +216,7 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   const { request, call } = await sessionClient(t, { width: 320, height: 200 });
   await call("nav", { url: "?config=%7B%7D&cityTime" });
   assert.match((await (await request("play", { seconds: 1 })).json()).error, /record-start/);
+  await enableTownSound(call);
   assert.deepEqual(await call("record-start", { fps: 10 }), { recording: true, fps: 10 });
   assert.equal((await request("record-start")).status, 400);
   const stepped = await call("play", { seconds: 1, speed: 20, city: "town" });
@@ -221,6 +227,9 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   assert.equal(res.headers.get("content-type"), "video/webm");
   const webm = Buffer.from(await res.arrayBuffer());
   assert.equal(webm.readUInt32BE(0), 0x1A45DFA3);
+  const sound = extractOpus(webm);
+  assert.ok(sound.packets.length > 0, "the movie contains recorded RepoTown audio");
+  assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
   assert.equal((await request("record-stop")).status, 400);
 
   const video = await decodeMovie(t, webm, 200);
@@ -228,10 +237,61 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   assert.ok(video.duration >= 1, JSON.stringify(video));
 });
 
+async function enableTownSound(call) {
+  const controls = await call("controls");
+  await call("focus", { name: controls.find(control => control.name?.includes("repository city")).name });
+  await call("press", { key: "m" });
+}
+
+test("session recording follows the town mute setting without changing it", browserOptions, async t => {
+  const { request, call } = await sessionClient(t, { width: 320, height: 200 });
+  await call("nav", { url: "?config=%7B%7D" });
+  await call("record-start", { fps: 10 });
+  await call("play", { seconds: 0.7 });
+  await enableTownSound(call);
+  await call("play", { seconds: 0.8 });
+  await call("press", { key: "m" });
+  await call("play", { seconds: 0.7 });
+  const res = await request("record-stop");
+  assert.equal(res.headers.get("content-type"), "video/webm");
+  const webm = Buffer.from(await res.arrayBuffer());
+  const { js } = await page(t);
+  const peaks = await js(async ({ OfflineAudioContext, atob }, data) => {
+    const audio = await new OfflineAudioContext(1, 1, 48000)
+      .decodeAudioData(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+    const samples = audio.getChannelData(0);
+    const peak = (start, end) => samples.subarray(start * 48000, end * 48000).reduce((max, x) => Math.max(max, Math.abs(x)), 0);
+    return [peak(0.1, 0.5), peak(0.95, 1.5), peak(1.9, 2.15)];
+  }, webm.toString("base64"));
+  assert.ok(peaks[0] < 0.001 && peaks[1] > 0.01 && peaks[2] < 0.001, JSON.stringify(peaks));
+});
+
+test("the movie-generation CLI records sound across the time-lapse", browserOptions, async t => {
+  const server = await serve(ROOT);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const dir = await mkdtemp(join(tmpdir(), "repotown-record-audio-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const output = join(dir, "record.webm");
+  const url = `http://127.0.0.1:${server.address().port}/public/?config=%7B%7D`;
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [
+      join(ROOT, "src/runtime/diagnose.mjs"), url, "record", "town", "--seconds", "1", "--speed", "5", "--sound", "--out", output,
+    ], { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", text => { stderr += text; });
+    child.on("error", reject);
+    child.on("exit", code => code === 0 ? resolve() : reject(new Error(`record command exited ${code}: ${stderr}`)));
+  });
+  const sound = extractOpus(await readFile(output));
+  assert.ok(sound.packets.length > 0, "the generated movie contains RepoTown audio");
+  assert.ok(sound.packets.at(-1).t >= 700, "audio spans the movie instead of ending at the start");
+});
+
 test("playtest broadcasts caption the 5x movie without becoming gameplay inputs", browserOptions, async t => {
   const { session, request, call } = await sessionClient(t);
   const player = (...args) => play(new URL(session.url).port, ...args);
   await call("nav", { url: "?config=%7B%7D" });
+  await enableTownSound(call);
   assert.equal((await request("broadcast", { text: "Inspect" })).status, 400);
   await call("trace-start");
   await call("record-start", { fps: 10, playtest: true });
@@ -256,7 +316,11 @@ test("playtest broadcasts caption the 5x movie without becoming gameplay inputs"
   assert.ok(inputs[0].ms >= ms && ms >= movie.offsetMs);
   const res = await request("record-stop");
   assert.equal(res.headers.get("content-type"), "video/webm");
-  const video = await decodeMovie(t, Buffer.from(await res.arrayBuffer()), 400);
+  const webm = Buffer.from(await res.arrayBuffer());
+  const sound = extractOpus(webm);
+  assert.ok(sound.packets.length > 0, "the playtest movie contains recorded RepoTown audio");
+  assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
+  const video = await decodeMovie(t, webm, 400);
   assert.ok(video.caption);
   assert.ok(Math.abs(video.duration - movie.elapsedMs / 5000) < 0.1, JSON.stringify(video));
 });
