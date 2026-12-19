@@ -480,18 +480,23 @@ cityTest("a connected card table submits to the city authority and advances its 
       const diagnostic = await RepoTown.query(viewer.debugId, { what: "cardGame", ref: id });
       const explanation = await RepoTown.query(viewer.debugId, { what: "cardGameExplain", action: "play" });
       const hidden = (await second.cardGame(id).snapshot()).zones["hand:0"];
+      viewer.cards.stopGame();
+      await viewer.cards.playGame(id, null);
+      await wait(() => button("Draw") && !button("Draw").disabled);
+      button("Draw").click();
+      await wait(async () => (await first.cardGame(id).snapshot()).revision === 2);
       await wait(() => button("End") && !button("End").disabled);
       button("End").click();
       await wait(async () => {
         const snapshot = await first.cardGame(id).snapshot();
-        return snapshot.revision > 2 && (snapshot.active === 0 || snapshot.status !== "playing");
+        return snapshot.revision > 3 && (snapshot.active === 0 || snapshot.status !== "playing");
       });
       return { hidden, revision: (await second.cardGame(id).snapshot()).revision, catalog,
         ownHand: diagnostic.match.snapshot.zones["hand:0"], legal: diagnostic.match.legal, history: diagnostic.match.history, explanation };
     } finally { viewer.destroy(); box.remove(); first.close(); second.close(); host.terminate(); }
   }, { pack, definition: game.definition, strategy: game.strategies.quick });
   assert.deepEqual(result.hidden, [{ hidden: true }]);
-  assert.ok(result.revision > 2);
+  assert.ok(result.revision > 3);
   assert.equal(result.catalog.active, "sample.resource-duel:duel");
   assert.equal(result.catalog.items[0].title, "Resource duel");
   assert.equal(result.ownHand.length, 1);

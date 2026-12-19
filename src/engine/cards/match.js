@@ -4,7 +4,7 @@ import { spawnCardGame } from "./game-client.js";
 // A local player and an algorithmic opponent share the worker's command interface.
 export function createCardMatch({ id, map, game, strategy, seed, changed, onClose, authority = null }) {
   const session = authority ? null : spawnCardGame(game.definition, seed, [null, game.strategies[strategy]], game.environment);
-  let closed = false, human, npc, watch, latest, choices = [], busy = false, pumping = false, failure = "", generation = 0, serial = 0;
+  let closed = false, human, npc, watch, latest, choices = [], busy = false, pumping = false, failure = "", generation = 0;
   const table = createCardTable(map, intent);
   const title = text => text.replace(/[-_.]/g, " ").replace(/^./, c => c.toUpperCase());
   function close() {
@@ -97,7 +97,7 @@ export function createCardMatch({ id, map, game, strategy, seed, changed, onClos
     busy = true;
     failure = "";
     render();
-    human.submit({ id: `human:${++serial}`, revision: latest.revision, ...choice }).then(
+    human.submit({ id: `human:${crypto.randomUUID()}`, revision: latest.revision, ...choice }).then(
       () => { busy = false; if (!closed) render(); },
       error => { busy = false; report(error); },
     );
