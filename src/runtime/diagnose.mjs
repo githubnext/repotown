@@ -552,6 +552,10 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         }
         if (req.url === "/focus") delete result.control;
         if (isInput && mode) result.controls = await controls(mode);
+        if (trace && (isInput || req.url === "/controls" || req.url === "/broadcast")) {
+          res.setHeader("X-Trace-Inputs", trace.inputs.length);
+          res.setHeader("X-Trace-Ms", Math.round(performance.now() - trace.start));
+        }
         if (Buffer.isBuffer(result?.body)) res.writeHead(200, { "content-type": result.contentType }).end(result.body);
         else json(200, result);
         if (req.url === "/close") void close();

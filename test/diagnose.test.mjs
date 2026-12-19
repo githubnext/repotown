@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { formatControls, play } from "../scripts/playtest.mjs";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
 import { cityQuery, parseCLI, parseRecordCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
 import { onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const chrome = findChrome();
+
+test("compact player output keeps groups, duplicate rows, state changes and messages", () => {
+  const slot = { role: "button", name: "Slot", groups: ["Grid"], pressed: false };
+  assert.equal(formatControls({
+    removed: [slot, slot],
+    added: [{ ...slot, pressed: true, focused: true }, { role: "alert", name: "Check\nrule" }],
+  }), `-group ["Grid"]
+-button "Slot" pressed:false
+-button "Slot" pressed:false
++group ["Grid"]
++button "Slot" pressed:true focused:true
++group []
++alert "Check\\nrule"`);
+});
 
 test("diagnose CLI parses commands, arity and options without a browser", () => {
   assert.deepEqual(parseCLI(["--help"]), { help: true });
@@ -211,20 +226,28 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
 });
 
 test("playtest broadcasts caption the 5x movie without becoming gameplay inputs", browserOptions, async t => {
-  const { request, call } = await sessionClient(t);
+  const { session, request, call } = await sessionClient(t);
+  const player = (...args) => play(new URL(session.url).port, ...args);
   await call("nav", { url: "?config=%7B%7D" });
   assert.equal((await request("broadcast", { text: "Inspect" })).status, 400);
   await call("trace-start");
   await call("record-start", { fps: 10, playtest: true });
-  assert.equal((await request("broadcast", { text: " " })).status, 400);
+  await assert.rejects(player("goal", " ", "press", "Tab"), /broadcast:/);
   const { ms } = await call("broadcast", { text: "Inspect" });
-  await call("press", { key: "Tab", holdMs: 100, controls: "changes" });
+  assert.match(await player("press", "Tab", "100"), /^Inputs: 1, trace: \d+s\n.*focused:true/s);
+  await assert.rejects(player("activate", "Missing"), /focus: Expected one focusable match/);
+  assert.match(await player("activate", "1 OPEN ISSUES", "button"), /^Inputs: 3, trace: \d+s\n/);
+  assert.doesNotMatch(await player("type", "private search"), /private search/);
   const { ms: next } = await call("broadcast", { text: "Check focus" });
   const { inputs, movie } = await call("trace-stop");
   assert.deepEqual(movie.broadcasts, [{ ms, text: "Inspect" }, { ms: next, text: "Check focus" }]);
   assert.ok(next - ms >= 10000);
   assert.ok(movie.offsetMs + movie.elapsedMs - next >= 10000);
-  assert.equal(inputs.length, 1);
+  assert.equal(inputs.length, 4);
+  assert.equal(inputs[1].focused.name, "1 OPEN ISSUES");
+  assert.equal(inputs[2].key, "Enter");
+  assert.equal(inputs[3].typed, true);
+  assert.ok(!JSON.stringify(inputs).includes("private search"));
   assert.equal(inputs[0].holdMs, 100);
   assert.ok(!Object.hasOwn(inputs[0], "controls"));
   assert.ok(inputs[0].ms >= ms && ms >= movie.offsetMs);

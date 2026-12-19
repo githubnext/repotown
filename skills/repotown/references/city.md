@@ -4010,6 +4010,16 @@ visible slot or status before Done and the program after Apply rule. Focus
 Game screen and confirm `focused:true` before holding a direction. Compare
 screenshots for actual movement; focus and dispatch alone are not proof.
 
+In a source checkout, `node scripts/playtest.mjs PORT snapshot` prints the
+same accessible rows with repeated group paths collapsed. Use the session's
+numeric port. `changes` shows removed (-) and added (+) rows. `focus NAME [ROLE]`
+returns a snapshot; `activate NAME [ROLE]` sends focus then Enter (two
+separately traced inputs), stopping on failed focus. Like `press KEY [MS]`,
+`type TEXT` and `keys TEXT`, it returns changes. During a trace the header
+counts successful inputs and seconds since trace start, not time remaining.
+During playtest recording, prefix a command with `goal 'Inspect station clock'`
+to await a broadcast first. Use `/shot` separately for visual evidence.
+
 The observer uses only `repotown_city_query` or `RepoTown.query`:
 
 ```js

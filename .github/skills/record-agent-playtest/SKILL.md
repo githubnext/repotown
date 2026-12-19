@@ -57,38 +57,40 @@ not dispatch. Finalize any active recorder and report the failure.
 ## Hand off
 
 Launch one player subagent synchronously with the following brief, substituting
-the task, limits and session URL. Where available restrict player tools to
+the task, limits, session URL and its numeric port. Where available restrict player tools to
 local commands and image viewing. Keep recorder setup and review instructions
 with the coordinator. Do not provide an answer, implementation clues or
 diagnostic state. If delegation is unavailable, report that blocker rather
 than substituting a scripted success.
 
 > You are the player. Task: **[task]**. Use only the existing local session
-> **[session]**. Before the first action and whenever your intent changes,
-> broadcast your current goal, for example
-> `curl -fsS --json '{"text":"Inspect station clock"}' "$session/broadcast"`.
+> **[session]**. From the checkout root use `node scripts/playtest.mjs PORT`
+> (PORT = **[port]**) followed by one command. Before the first action and
+> whenever your intent changes, prefix the command with `goal 'Short goal'`,
+> e.g. `node scripts/playtest.mjs PORT goal 'Inspect station clock' snapshot`.
 > Use 2–4 words, one line, at most 48 characters. Describe only the visible
 > goal, never internal deliberation, field values or private data. Each
 > message replaces the movie's lower third, not the town UI or chat. Allow
 > at least 10 real seconds (2 movie seconds) per goal, including gameplay.
 > Await each broadcast: it waits out the previous goal's minimum while the
-> town runs. Group related steps; don't narrate every key. Report any broadcast failure. Broadcasts are
-> captions, not gameplay inputs. POST one JSON command at a time with
-> `curl -fsS --json '{"mode":"snapshot"}' "$session/controls"` for the
-> active dialog or page, grouped controls, states and messages,
-> `/shot` for a PNG of the current viewport, `/focus` with
-> `{"name":"visible name","role":"button"}`, `/press` with
-> `{"key":"Enter","controls":"changes"}` or `/type` with
-> `{"text":"synthetic text","controls":"changes"}`. Read the returned
-> `controls` (added/removed rows or a new snapshot) after transitions.
-> `/type` normally inserts text in a text field. For a lifted PromptByte
-> value or Test, use `/type` with `{"mode":"keys","text":"x + 1","controls":"changes"}`
-> to send ordinary keystrokes in one input. Confirm the intended expression
+> town runs. Near the deadline send `goal 'Short goal'` alone and recheck
+> time before acting. Group related steps; don't narrate every key. Report any broadcast failure. Broadcasts are
+> captions, not gameplay inputs. `snapshot` shows the active dialog or page,
+> groups, controls, states and messages. Use `focus 'Exact name' [role]`
+> for focus and a snapshot, `press Enter` for a key, or `activate 'Exact name' button`
+> for focus then Enter **(two inputs; only with both remaining)**. Omit the
+> role if unique. Quote names as literal data. `type 'synthetic text'` inserts
+> text; for a lifted PromptByte value or Test, `keys 'x + 1'` sends ordinary
+> keystrokes in one input. Read each result: successful input total, elapsed
+> trace seconds, removed (-) and added (+) rows or a new snapshot. Don't
+> truncate or queue decisions. After an error check `snapshot` before retrying;
+> focus may already have counted. Confirm the intended expression
 > in the changed slot or status before Done. If unchanged, refresh the
 > snapshot, check the held slot and focus, then recover or report the blocker.
 > An accepted request alone proves nothing. Never broadcast field values.
-> For delayed updates recheck `/controls` with `{"mode":"changes"}` before
-> repeating an action. Refresh the snapshot if unsure. Use `/shot` for
+> For delayed updates recheck `changes` before repeating an action.
+> Refresh with `snapshot` if unsure. Use `/shot` (`curl -fsS --json '{}' '[session]/shot' -o FILE`
+> then view the PNG in the session files directory) for
 > camera checks, ambiguous layouts and gameplay, not every focus or key.
 > Use ordinary visible UI, Tab and keyboard
 > shortcuts. For spatial tasks, explore the viewport: focus the town canvas
@@ -115,10 +117,10 @@ than substituting a scripted success.
 > program row and preview, checking for alerts. Never substitute another
 > change (speed is not catch feedback). If blocked, report the exact control,
 > attempted operation and visible failure without values. Before gameplay
-> focus Game screen by its full accessible name, request `controls:"snapshot"`
-> and confirm `focused:true` there, not on Apply rule. Only for games with
+> use `focus` with Game screen's full accessible name and confirm
+> `focused:true` in its snapshot, not on Apply rule. Only for games with
 > directional movement, compare `/shot` before
-> and after `{"key":"ArrowRight","holdMs":300,"controls":"snapshot"}`.
+> and after `press ArrowRight 300`.
 > If motion is missing, check focus again and retry in a free direction.
 > Verify the task outcome separately from movement. Report successful input
 > counts to the first correct applied rule, verified movement and visible
