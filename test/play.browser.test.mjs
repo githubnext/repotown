@@ -2787,9 +2787,26 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
   await navigate();
   assert.equal(await evaluate(({ document }) => document.querySelectorAll("#levels .complete").length), 3);
   await navigate(await evaluate(({ document }) => document.querySelector("#creative").search));
-  assert.deepEqual(await evaluate(({ town, document }) => {
+  assert.deepEqual(await evaluate(async ({ town, document }) => {
     const v = town.viewer;
-    v.buildMenu();
+    const layoutModule = "/engine/modules/layout.js";
+    /** @type {typeof import("../src/engine/layout.js")} */
+    const { lotAt, PITCH } = await import(layoutModule);
+    const { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
+    let factoryLot;
+    // A factory needs a free row; the nearest empty lot depends on the camera.
+    findLot: for (let bz = minBz; bz <= maxBz; bz++) {
+      for (let bx = minBx; bx <= maxBx; bx++) {
+        for (const dz of [-0.5, 0.5]) {
+          const lot = lotAt(v.layout, bx * PITCH - 0.5, bz * PITCH + dz);
+          if (lot?.kinds.includes("agent")) {
+            factoryLot = lot;
+            break findLot;
+          }
+        }
+      }
+    }
+    if (!factoryLot || !v.buildMenu(factoryLot)) throw new Error("Creative has no build menu on a free factory row");
     return [!!document.querySelector(".level, #mona:popover-open"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
   }), [false, true, true, ["issue", "agent", "task"]]);
@@ -3173,34 +3190,38 @@ cityTest("vital signs form an icon-and-count resource bar that keeps their names
 
 cityTest("factory vital signs skip read-only trends in keyboard order and expose their descriptions", async ({ send, evaluate, navigate }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 780, height: 493, deviceScaleFactor: 1, mobile: false });
-  await navigate('?config={"game":{"game":"town","seed":"factory"}}&cityTime');
+  await navigate('?room&config={"game":{"game":"town","seed":"factory"}}&cityTime');
   await evaluate(async ({ town, document }) => {
     await town.viewer.ui.ready;
-    for (let i = 0; i < 60 && !document.querySelector(".ccity-empty-island"); i++) {
-      await new Promise(resolve => requestAnimationFrame(resolve));
-    }
     document.querySelector(".ccity-gl").focus();
   });
-  const visiblePicks = await evaluate(({ document }) => [...document.querySelectorAll('.ccity-stats [data-pick]')]
-    .filter(el => el.getClientRects().length)
-    .map(el => el.dataset.pick));
+  const { visiblePicks, visibleGroups } = await evaluate(({ document }) => {
+    const visible = selector => [...document.querySelectorAll(`.ccity-stats ${selector}`)].filter(el => el.getClientRects().length);
+    return { visiblePicks: visible("[data-pick]").map(el => el.dataset.pick), visibleGroups: visible('[role="group"][tabindex="0"]').length };
+  });
   const stops = [];
-  for (let i = 0; i < visiblePicks.length + 2; i++) {
+  assert.ok(visiblePicks.length > 0);
+  for (let i = 0; i <= visiblePicks.length + visibleGroups; i++) {
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab" });
     const stop = await evaluate(({ document }) => {
       const el = document.activeElement;
-      return { tag: el.tagName, pick: el.dataset.pick ?? null };
+      return { tag: el.tagName, pick: el.dataset.pick ?? null,
+        stats: !!el.closest(".ccity-stats"), readOnlyTrend: el.matches('.ccity-trend [role="group"]') };
     });
     const { root } = await send("DOM.getDocument");
     const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: ":focus" });
     const { nodes: [node] } = await send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
     stops.push({ ...stop, role: node.role.value, name: node.name.value });
   }
-  assert.match(stops[0].name, /Add repository on island 1/);
-  assert.deepEqual(stops.slice(1).filter(stop => stop.pick).map(stop => stop.pick), visiblePicks);
-  assert.ok(stops.filter(stop => stop.tag === "BUTTON").every(stop => stop.role === "button" && stop.name));
-  assert.ok(stops.filter(stop => stop.tag === "SPAN").every(stop => stop.role === "group" && stop.name));
+  const counters = stops.slice(0, -1);
+  assert.deepEqual(counters.filter(stop => stop.pick).map(stop => stop.pick), visiblePicks);
+  for (const stop of counters) {
+    assert.ok(stop.stats && !stop.readOnlyTrend, `Unexpected counter tab stop: ${stop.name}`);
+    assert.ok(stop.name);
+    assert.equal(stop.role, stop.tag === "BUTTON" ? "button" : "group");
+  }
+  assert.equal(stops.at(-1).stats, false, "Tab leaves the counters without focusing their read-only trends");
 
   const debt = await evaluate(({ document }) => {
     const list = document.querySelector('.ccity-stats[role="list"]');

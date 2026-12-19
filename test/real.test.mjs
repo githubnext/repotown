@@ -536,8 +536,9 @@ async function serve(city) {
 
 test("live readers share one poll and receive Git, issue and PR changes through city row operations", async t => {
   const raw = fixture(), gh = fakeGh(raw);
-  let head = HEAD, active = 0, peak = 0;
-  const city = createRealCity({ repo: REPO, interval: 1000, run: async args => {
+  let head = HEAD, active = 0, peak = 0, now = 0;
+  const interval = 1000;
+  const city = createRealCity({ repo: REPO, interval, now: () => now, run: async args => {
     peak = Math.max(++active, peak);
     try {
       await Promise.resolve();
@@ -558,6 +559,14 @@ test("live readers share one poll and receive Git, issue and PR changes through 
   head = "d".repeat(40);
   raw.issues[0].title = "Updated parser";
   raw.pulls[0].state = "MERGED";
+  for (const client of clients) {
+    const off = client.on(() => {
+      if (client.version !== 2) return;
+      off();
+      client.stop();
+    });
+  }
+  now += interval;
   await t.waitFor(() => assert.ok(clients.every(c => c.version === 2)), { timeout: 5000 });
   for (const client of clients) {
     const model = C.normalize(client.data);
@@ -572,8 +581,8 @@ test("live readers share one poll and receive Git, issue and PR changes through 
     assert.equal(packet.data, undefined);
     assert.ok(packet.delta.ops.some(op => op.key === "branch"));
   }
-  for (const client of clients) client.stop();
-  await delay(1100);
+  now += interval;
+  await delay(interval + 100);
   assert.equal(gh.calls.filter(args => args[1] === "rate_limit").length, 2, "no scheduled poll without a reader");
   raw.issues.pop();
   await city.poll();
