@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { formatControls, play } from "../scripts/playtest.mjs";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
 import { cityQuery, parseCLI, parseRecordCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
 import { onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const chrome = findChrome();
+
+test("compact player output keeps groups, duplicate rows, state changes and messages", () => {
+  const slot = { role: "button", name: "Slot", groups: ["Grid"], pressed: false };
+  assert.equal(formatControls({
+    removed: [slot, slot],
+    added: [{ ...slot, pressed: true, focused: true }, { role: "alert", name: "Check\nrule" }],
+  }), `-group ["Grid"]
+-button "Slot" pressed:false
+-button "Slot" pressed:false
++group ["Grid"]
++button "Slot" pressed:true focused:true
++group []
++alert "Check\\nrule"`);
+});
 
 test("diagnose CLI parses commands, arity and options without a browser", () => {
   assert.deepEqual(parseCLI(["--help"]), { help: true });
@@ -56,10 +71,10 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
 
 const browserOptions = { skip: !chrome && "Chrome/Chromium is not installed", timeout: 120000 };
 
-test("diagnose session replays player input and time on the same loopback tab", browserOptions, async t => {
+async function sessionClient(t, size = { width: 640, height: 400 }) {
   const server = await serve(ROOT);
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/` });
+  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/`, size });
   t.after(session.close);
   const request = (verb, args = {}, headers = {}) => fetch(`${session.url}/${verb}`, {
     method: "POST",
@@ -72,19 +87,40 @@ test("diagnose session replays player input and time on the same loopback tab", 
     assert.ok(res.ok, `${verb}: ${JSON.stringify(result)}`);
     return result;
   };
+  return { session, request, call };
+}
+
+test("diagnose session replays player input and time on the same loopback tab", browserOptions, async t => {
+  const { session, request, call } = await sessionClient(t);
   assert.equal((await request("query", {}, { origin: "http://example.test" })).status, 403);
   assert.equal((await request("nav", { url: "http://127.0.0.1:1/" })).status, 400);
   assert.equal((await request("eval")).status, 404);
   const initial = await call("nav", { url: "?config=%7B%7D&cityTime" });
   assert.partialDeepStrictEqual(initial.cities[0], { id: "town", live: false, frame: 0 });
 
-  await call("focus", { name: "1 OPEN ISSUES", role: "button" });
+  assert.ok((await call("controls")).some(control => control.name === "1 OPEN ISSUES" && !control.disabled));
+  const snapshot = await call("controls", { mode: "changes" });
+  assert.ok(snapshot.rows.some(row => row.name === "1 OPEN ISSUES"));
+  assert.deepEqual(await call("controls", { mode: "changes" }), { added: [], removed: [] });
+  assert.deepEqual(await call("trace-start"), { tracing: true });
+  assert.equal((await request("record-start", { playtest: true })).status, 400);
+  assert.equal((await request("trace-start")).status, 400);
+  assert.equal((await request("nav")).status, 400);
+  await call("press", { key: "Shift+Tab" });
+  assert.equal((await request("press", { key: "Enter", controls: "invalid" })).status, 400);
+  assert.equal((await request("press", { key: "Enter", holdMs: -1 })).status, 400);
+  const focus = await call("focus", { name: "1 OPEN ISSUES", role: "button", controls: "changes" });
+  assert.ok(focus.controls.added.some(row => row.name === "1 OPEN ISSUES" && row.focused));
   await call("press", { key: "Enter" });
   const navigation = after => call("query", { args: ["town", "navigation", `after=${after}`] });
   const opened = await navigation(initial.cities[0].navigationStep);
   assert.equal(opened.picker, "issues");
   assert.ok(opened.items.some(step => step.type === "picker"));
-  await call("press", { key: "Escape" });
+  const typed = await call("type", { text: "private search", controls: "snapshot" });
+  assert.ok(!JSON.stringify(typed.controls).includes("private search"));
+  const started = performance.now();
+  await call("press", { key: "Escape", holdMs: 60 });
+  assert.ok(performance.now() - started >= 55);
   const closed = await navigation(opened.navigationStep);
   assert.partialDeepStrictEqual(closed, { picker: null, focused: { id: "issues" } });
   assert.ok(closed.items.some(step => step.type === "closePicker"));
@@ -93,30 +129,83 @@ test("diagnose session replays player input and time on the same loopback tab", 
   const state = await call("query", { args: ["town", "state"] });
   assert.equal(state.time, 2);
   assert.equal(state.frame, stepped.frame);
+  const trace = await call("trace-stop");
+  assert.equal(trace.complete, true);
+  assert.partialDeepStrictEqual(trace.inputs[0].before, { selected: null, camera: initial.cities[0].camera });
+  assert.equal(trace.inputs[2].before.focus.name, "1 OPEN ISSUES");
+  assert.deepEqual(trace.rejected.map(item => item.reason), ["Expected holdMs from 0 to 2000"]);
+  assert.deepEqual(trace.inputs.map(({ ms, before, ...input }) => input), [
+    { key: "Shift+Tab" }, { focused: trace.inputs[2].before.focus }, { key: "Enter" }, { typed: true }, { key: "Escape", holdMs: 60 },
+  ]);
+  assert.ok(trace.navigation.items.some(step => step.type === "closePicker"));
+  assert.equal(trace.replay.frames.at(-1).frame, stepped.frame);
+  assert.ok(trace.replay.frames[0].model.byId.$map.length);
+  assert.equal(JSON.stringify(trace).includes("private search"), false);
+  assert.equal((await request("trace-stop")).status, 400);
   const shot = await request("shot");
   assert.equal(shot.headers.get("content-type"), "image/png");
   const png = Buffer.from(await shot.arrayBuffer());
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [640, 400]);
   assert.ok(Array.isArray(await call("logs")));
+  await call("nav", { url: "?config=%7B%7D" });
+  const town = await call("controls", { mode: "changes" });
+  await call("focus", { name: town.rows.find(row => row.name?.includes("repository city")).name });
+  await call("press", { key: "]" });
+  const enter = async name => {
+    if (name) await call("focus", { name });
+    return (await call("press", { key: "Enter", controls: "changes" })).controls;
+  };
+  await enter(null);
+  const code = await enter("Code");
+  assert.ok(code.added.some(row => row.name === "Code" && row.selected));
+  const editor = await enter("Create TownByte game");
+  assert.equal(editor.scope.name, "PromptByte crafting table");
+  assert.ok(!editor.rows.some(row => row.name === "1 OPEN ISSUES"));
+  const waitForControl = async name => {
+    for (let i = 0; i < 50; i++) {
+      const { rows } = await call("controls", { mode: "snapshot" });
+      if (rows.some(row => row.name === name)) return rows;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.fail(`Missing control: ${name}`);
+  };
+  await waitForControl("Paddle example");
+  await enter("Paddle example");
+  const paddle = await waitForControl("When y >= 120: Set y, 0");
+  assert.ok(paddle.some(row => row.groups?.includes("D-pad")));
+  await enter("When y >= 120: Set y, 0");
+  const held = await enter("When · Hold A");
+  assert.ok(held.added.some(row => row.role === "status" && row.name.includes("Place the block")));
+  const placed = await enter("Empty rule slot 5: place When · Hold A");
+  assert.ok(placed.added.some(row => row.name.includes("Hold A, slot 5")));
+  assert.ok(placed.added.some(row => row.name === "Empty rule slot 1"));
+  assert.ok(placed.added.some(row => row.name === "When · Hold A" && row.pressed));
+  const restored = await enter("When y >= 120: Set y, 0");
+  assert.ok(restored.removed.some(row => row.name.includes("Hold A, slot 5")));
+  assert.ok(restored.added.some(row => row.name === "Empty rule slot 5"));
+  await call("trace-start");
+  await enter("Value: 0 · Value, slot 4: pick up");
+  const expression = "probe_1 + (2.5*3/4%2)";
+  const typedKeys = await call("type", { mode: "keys", text: expression, controls: "snapshot" });
+  const heldValue = typedKeys.controls.rows.find(row => row.name.includes(`${expression} · Value, slot 4`));
+  assert.ok(heldValue);
+  await call("focus", { name: heldValue.name });
+  for (const key of ["+", "<", ">", "!", "="]) await call("press", { key });
+  assert.equal((await request("press", { key: "private-key" })).status, 400);
+  assert.equal((await request("press", { key: "private-modifier+a" })).status, 400);
+  assert.equal((await request("type", { mode: "keys", text: "private#input" })).status, 400);
+  const editTrace = await call("trace-stop");
+  assert.equal(editTrace.inputs[4].before.focus.name, "Slot 4");
+  assert.equal(editTrace.inputs[5].before.focus.name, "Done");
+  assert.deepEqual(editTrace.rejected.map(item => item.reason), ["Unknown key", "Unknown modifier", "Expected 1-256 expression characters"]);
+  assert.doesNotMatch(JSON.stringify(editTrace), /probe_1|private[-#]/);
   assert.deepEqual(await call("close"), { closed: true });
   await session.finished;
   await assert.rejects(() => request("query"));
 });
 
 test("diagnose session records stepped time and live input as a seekable WebM", browserOptions, async t => {
-  const server = await serve(ROOT);
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/`, size: { width: 320, height: 200 } });
-  t.after(session.close);
-  const request = (verb, args = {}) => fetch(`${session.url}/${verb}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(args),
-  });
-  const call = async (verb, args) => {
-    const res = await request(verb, args);
-    const result = await res.json();
-    assert.ok(res.ok, `${verb}: ${JSON.stringify(result)}`);
-    return result;
-  };
+  const { request, call } = await sessionClient(t, { width: 320, height: 200 });
   await call("nav", { url: "?config=%7B%7D&cityTime" });
   assert.match((await (await request("play", { seconds: 1 })).json()).error, /record-start/);
   assert.deepEqual(await call("record-start", { fps: 10 }), { recording: true, fps: 10 });
@@ -131,19 +220,60 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   assert.equal(webm.readUInt32BE(0), 0x1A45DFA3);
   assert.equal((await request("record-stop")).status, 400);
 
+  const video = await decodeMovie(t, webm, 200);
+  assert.partialDeepStrictEqual(video, { width: 320, height: 200, seekable: 1 });
+  assert.ok(video.duration >= 1, JSON.stringify(video));
+});
+
+test("playtest broadcasts caption the 5x movie without becoming gameplay inputs", browserOptions, async t => {
+  const { session, request, call } = await sessionClient(t);
+  const player = (...args) => play(new URL(session.url).port, ...args);
+  await call("nav", { url: "?config=%7B%7D" });
+  assert.equal((await request("broadcast", { text: "Inspect" })).status, 400);
+  await call("trace-start");
+  await call("record-start", { fps: 10, playtest: true });
+  await assert.rejects(player("goal", " ", "press", "Tab"), /broadcast:/);
+  const { ms } = await call("broadcast", { text: "Inspect" });
+  assert.match(await player("press", "Tab", "100"), /^Inputs: 1, trace: \d+s\n.*focused:true/s);
+  await assert.rejects(player("activate", "Missing"), /focus: Expected one focusable match/);
+  assert.match(await player("activate", "1 OPEN ISSUES", "button"), /^Inputs: 3, trace: \d+s\n/);
+  assert.doesNotMatch(await player("type", "private search"), /private search/);
+  const { ms: next } = await call("broadcast", { text: "Check focus" });
+  const { inputs, movie } = await call("trace-stop");
+  assert.deepEqual(movie.broadcasts, [{ ms, text: "Inspect" }, { ms: next, text: "Check focus" }]);
+  assert.ok(next - ms >= 10000);
+  assert.ok(movie.offsetMs + movie.elapsedMs - next >= 10000);
+  assert.equal(inputs.length, 4);
+  assert.equal(inputs[1].focused.name, "1 OPEN ISSUES");
+  assert.equal(inputs[2].key, "Enter");
+  assert.equal(inputs[3].typed, true);
+  assert.ok(!JSON.stringify(inputs).includes("private search"));
+  assert.equal(inputs[0].holdMs, 100);
+  assert.ok(!Object.hasOwn(inputs[0], "controls"));
+  assert.ok(inputs[0].ms >= ms && ms >= movie.offsetMs);
+  const res = await request("record-stop");
+  assert.equal(res.headers.get("content-type"), "video/webm");
+  const video = await decodeMovie(t, Buffer.from(await res.arrayBuffer()), 400);
+  assert.ok(video.caption);
+  assert.ok(Math.abs(video.duration - movie.elapsedMs / 5000) < 0.1, JSON.stringify(video));
+});
+
+async function decodeMovie(t, webm, viewportHeight) {
   const { js } = await page(t);
-  const video = await js(async ({ document, URL, Blob, atob }, data) => {
+  return js(async ({ document, URL, Blob, atob }, data, viewport) => {
     const el = document.createElement("video");
-    el.muted = true;
     el.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: "video/webm" }));
     await new Promise((resolve, reject) => { el.onloadedmetadata = resolve; el.onerror = () => reject(new Error(el.error?.message)); });
     el.currentTime = el.duration - 0.05;
     await new Promise(resolve => { el.onseeked = resolve; });
-    return { width: el.videoWidth, height: el.videoHeight, duration: el.duration, seekable: el.seekable.length };
-  }, webm.toString("base64"));
-  assert.partialDeepStrictEqual(video, { width: 320, height: 200, seekable: 1 });
-  assert.ok(video.duration >= 1, JSON.stringify(video));
-});
+    const canvas = document.createElement("canvas");
+    canvas.width = el.videoWidth;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(el, 0, -viewport);
+    const caption = ctx.getImageData(0, 0, canvas.width, canvas.height).data.some((v, i) => i % 4 === 0 && v > 200);
+    return { width: el.videoWidth, height: el.videoHeight, duration: el.duration, seekable: el.seekable.length, caption };
+  }, webm.toString("base64"), viewportHeight);
+}
 
 async function page(t, flags = []) {
   const server = await serve(ROOT);

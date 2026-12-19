@@ -127,6 +127,9 @@ export function createSimulator(h, octicon, { world = null, id = null, active, s
       });
       show("Broken", ` · ${error.message}\n${line}\n${" ".repeat(error.column - 1)}^`);
       message.prepend(location);
+      if (preview && error.code === "UNSET") {
+        message.append("\n", button(`Add On start: Set ${error.variable} to 0`, () => preview.initialize(error.variable)));
+      }
     } else {
       const opening = state === "Loading";
       show(data.state, debug ? `Next: main.tb:${debug.line}\n${Object.entries(debug.variables).map(([k, v]) => `${k} = ${v}`).join("   ")}` : "");

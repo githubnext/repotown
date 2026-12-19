@@ -3944,6 +3944,36 @@ Movies are VP8 WebM encoded by Chrome's WebCodecs, so no ffmpeg is needed.
 They are capped at 7,200 frames (five minutes at 24 fps). GitHub plays
 `.webm` attachments in pull request descriptions and comments.
 
+In a source checkout use `.github/skills/record-agent-playtest/SKILL.md`
+to assign a player task and capture both formats. In the same session,
+POST `{}` to `trace-start` before `record-start`, then `trace-stop` before
+`record-stop`. The JSON includes initial `state`, successful `inputs` with
+elapsed milliseconds and the selection and camera just before each input
+(`before.focus` identifies the control immediately before a press or key
+sequence; names outside a safe set are reduced to slot numbers or redacted).
+`type` omits text, printable presses are masked and `rejected` separately
+records keyboard validation failures with timestamps, focus and fixed
+reasons, never rejected strings. The trace also includes
+`navigation` since start and a `createTrace` snapshot in `replay`. Check
+`complete`: the replay frame cap or expired navigation makes it false.
+For replay, parse the trusted local export with a JSON reviver that restores
+`{ "$map": entries }` to `new Map(entries)` and `{ "$set": values }` to
+`new Set(values)`. `controls` returns focusable accessibility roles, names,
+focus and disabled state without reading field values.
+
+For a real-time traced playtest without `?cityTime`, POST
+`{"fps":10,"playtest":true}` to `record-start`. POST
+`{"text":"Inspect station clock"}` to `broadcast` when the player's goal
+changes. Each short message replaces the previous broadcast in a strip below
+the recorded viewport, without covering controls or changing the game.
+`broadcast` and `trace-stop` wait out any remaining part of the current
+goal's 10 real seconds (2 movie seconds). The town keeps running during
+that wait. Await the response before sending the next input.
+Only the WebM plays at 5×. The trace's `movie` records `rate`, `offsetMs`
+from trace start to capture start, `elapsedMs` from capture start through
+trace-stop, and `broadcasts` with `text` and trace-relative `ms`. Convert
+an input or broadcast to movie seconds with `(ms - offsetMs) / (1000 * rate)`.
+
 #### Paired playtests
 
 Connect both agents to **the same tab** in an isolated, synthetic local
@@ -3961,6 +3991,35 @@ For CLI replay, run `node src/runtime/diagnose.mjs session --preview URL --port 
 against the printed loopback preview URL. Both agents can send requests to
 the printed `session:` URL; the observer should use only `query`. Run
 `node src/runtime/diagnose.mjs session --help` for the request formats.
+
+For a UI-only player, POST `{"mode":"snapshot"}` to `/controls` for
+accessible controls in the focused dialog or page, including named groups,
+button and tab states, alerts and status text. The plain `{}` request still
+lists focusable controls without advancing the snapshot. Add
+`"controls":"changes"` to `/focus`, `/press` or `/type` to receive changes
+inline under `controls`. A changed row appears in both `removed` (old) and
+`added` (new). The first read, navigation or a scope change returns a full
+`scope` and `rows` instead. The baseline belongs to the tab; only the player
+should advance it. For asynchronous updates POST `{"mode":"changes"}` to
+`/controls` again. Use `/shot` for camera framing and canvas gameplay;
+`/press` accepts integer `holdMs` from 0 to 2000 for sustained input. Trace
+times mark input start and include the requested hold duration when supplied.
+Use `/type` with `{"text":"search text"}` for normal insertion. For a
+lifted PromptByte value use `{"mode":"keys","text":"x + 1","controls":"changes"}`
+to dispatch 1–256 expression characters as keydowns and keyups. Check the
+visible slot or status before Done and the program after Apply rule. Focus
+Game screen and confirm `focused:true` before holding a direction. Compare
+screenshots for actual movement; focus and dispatch alone are not proof.
+
+In a source checkout, `node scripts/playtest.mjs PORT snapshot` prints the
+same accessible rows with repeated group paths collapsed. Use the session's
+numeric port. `changes` shows removed (-) and added (+) rows. `focus NAME [ROLE]`
+returns a snapshot; `activate NAME [ROLE]` sends focus then Enter (two
+separately traced inputs), stopping on failed focus. Like `press KEY [MS]`,
+`type TEXT` and `keys TEXT`, it returns changes. During a trace the header
+counts successful inputs and seconds since trace start, not time remaining.
+During playtest recording, prefix a command with `goal 'Inspect station clock'`
+to await a broadcast first. Use `/shot` separately for visual evidence.
 
 The observer uses only `repotown_city_query` or `RepoTown.query`:
 

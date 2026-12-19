@@ -2907,16 +2907,21 @@ function view(container, input, options = {}, surface = {}) {
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
     if (!observed && !readOnly && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
+      const draftFor = original => {
+        const saved = gameDrafts.get(e.id);
+        return saved?.repo === model.name && saved.original === original ? saved.text : null;
+      };
+      const label = h("span", {}, gameSource(e) != null ? "PromptByte crafting table" :
+        draftFor(gameSource(e)) != null ? "Resume TownByte draft" : "Create TownByte game");
       const edit = h("button", { type: "button", class: "ccity-pb-launch", "data-control": "promptbyte.edit",
         onclick() {
           const item = model.byId.get(e.id), original = gameSource(item), repo = model.name;
-          const saved = gameDrafts.get(e.id);
-          const draft = saved?.repo === repo && saved.original === original ? saved.text : null;
-          gameEditor = openPromptByte(tableEnv, host, original, draft, text => {
+          gameEditor = openPromptByte(tableEnv, host, original, draftFor(original), text => {
             if (text === original) gameDrafts.delete(e.id);
             else gameDrafts.set(e.id, { repo, original, text });
+            if (original == null) label.textContent = "Resume TownByte draft";
           });
-        } }, octicon("workflow", "currentColor"), "PromptByte crafting table");
+        } }, octicon("workflow", "currentColor"), label);
       (simulator?.panel ?? content).append(edit);
     }
     if (world.replay && options.resolveReplayItem && (work || e.kind === "release" || e.kind === "feature"))

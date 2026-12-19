@@ -57,10 +57,11 @@ function runner(program, revision, screen) {
   let pc = start, frame = 0, work = 0, error = null, inputs;
   let down = 0, edges = 0, held = 0, pressed = 0;
 
-  function fault({ start, end }, code, message) {
+  function fault({ start, end, name }, code, message) {
     const prefix = program.source.slice(0, start);
     throw Object.assign(new RangeError(message), { revision, file: screen ? "main.tb" : "playbook.tb", phase: "runtime", code, start, end,
-      line: prefix.split("\n").length, column: start - prefix.lastIndexOf("\n") });
+      line: prefix.split("\n").length, column: start - prefix.lastIndexOf("\n"),
+      ...(code === "UNSET" && { variable: name }) });
   }
   function evaluate(node) {
     if (node.kind === "literal") return node.value;

@@ -50,18 +50,25 @@ export function gameProfile({ h, octicon }, craft) {
     [`arg${i}`, ["Value", "Pick up to change this value", { value: ["Value", "tag", "ok"] }, "tag"]]));
   const groups = { when: ["When", "Input or test", triggers, "zap"], do: ["Do", "Action", actions, "tools"], ...params };
   const tray = h("div", { class: "pb-values", hidden: true });
+  const done = craftSlot(h, null, { "aria-label": "Done", onclick() {
+    const key = editing;
+    table.cancel();
+    const apply = table.el.querySelector(".ccity-wf-result");
+    (apply.disabled ? table.el.querySelector(`[data-block="${key}"]`) : apply)?.focus();
+  } }, "Done");
   let when, condition, kind, args, editing, fresh, table, variables, groupRule;
   const fields = () => ACTIONS[kind]?.[2] ?? [];
   const indexOf = key => Number(key.slice("arg".length, key.indexOf(":")));
   const field = key => key === "when:test" ? "Test" : fields()[indexOf(key)];
   const value = key => key === "when:test" ? condition : args[indexOf(key)];
-  function type(text) {
+  function type(text, focusDone = true) {
     const previous = value(editing);
     const next = text === "Backspace" ? previous.slice(0, -1) : (fresh ? "" : previous) + text;
     if (editing === "when:test") condition = next;
     else args[indexOf(editing)] = next;
     fresh = false;
     table.refresh();
+    if (focusDone) done.focus({ preventScroll: true });
   }
   function values(key) {
     editing = key;
@@ -80,13 +87,11 @@ export function gameProfile({ h, octicon }, craft) {
         const input = /^(held|pressed)\((\w+)\)$/.exec(token);
         return craftSlot(h, color ? swatch(h, token) : null, {
           "aria-label": color ? `Color ${token}` : token.trim(), "data-value": token, title: token,
-          onclick() { if (color || name === "Name") fresh = true; type(token); },
+          onclick(event) { if (color || name === "Name") fresh = true; type(token, event.detail > 0); },
         }, h("small", {}, input ? `${input[1]} ${input[2]}` : token));
       }), craftSlot(h, craftItem(h, "chevron-left", "var(--_cc-fg)"), {
-        "aria-label": "Backspace", onclick: () => type("Backspace"),
-      }), craftSlot(h, craftItem(h, "check-circle", "var(--_cc-ok)"), {
-        "aria-label": "Return to inventory", onclick: () => table.cancel(),
-      })));
+        "aria-label": "Backspace", onclick: event => type("Backspace", event.detail > 0),
+      }), done));
   }
   return {
     kind: "promptbyte", home: "craft", groups,
@@ -112,6 +117,7 @@ export function gameProfile({ h, octicon }, craft) {
     },
     keydown(event) {
       if (!editing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === " " && event.target !== done && event.target.closest("button")) return;
       if (event.key !== "Backspace" && !/^[\w .+*/%()!<>=-]$/.test(event.key)) return;
       event.preventDefault();
       type(event.key);
@@ -139,8 +145,9 @@ export function gameProfile({ h, octicon }, craft) {
     sentence: () => [`When ${condition || "always"} → ${groupRule ? "group" : kind ? `${ACTIONS[kind][0]} ${args.join(", ")}` : "pick an action"}`],
     status: (_world, _id, held) => ({ held }),
     statusText: (_e, { held }, _readOnly) => held ? editing ? `${field(editing)}: ${value(editing)}` : "Place the block in the grid. Escape puts it back."
-      : "Pick up or drag a block. Lift a value to change it. Craft with the result slot.",
-    result: () => ({ oct: "check-circle", tint: "ok", title: "Craft rule", aria: "Craft rule", disabled: !kind && !groupRule }),
+      : "Pick up or drag a block. Lift a value to change it. Apply rule updates the preview.",
+    result: () => ({ content: h("span", { class: "pb-icon" }, craftItem(h, "check-circle", "var(--_cc-ok)"),
+      h("small", {}, "Apply rule")), title: "Apply rule", aria: "Apply rule", disabled: !kind && !groupRule }),
     dispatch(_world, _entity, held) {
       try {
         if (held && held !== editing) throw new Error("Place the held block before crafting.");
@@ -182,25 +189,21 @@ export function openPromptByte(env, host, original, draft, remember) {
     setTimeout(() => URL.revokeObjectURL(href), 1000);
   });
   const tools = h("div", { class: "ccity-program pb-tools" },
-    tool("New game", "plus", () => load(campaign.sources.blank.join("\n"))),
-    tool("Paddle example", "book", () => load(campaign.sources.movement.join("\n"))),
+    h("button", { type: "button", onclick: () => load(campaign.sources.blank.join("\n")) }, "Blank game"),
+    h("button", { type: "button", onclick: () => load(campaign.sources.movement.join("\n")) }, "Paddle example"),
     original != null && tool("Original game", "git-branch", () => load(original)) || null,
     undo, redo, tool("Open .tb", "file-code", () => file.click()), file, download);
+  const retry = h("button", { type: "button", hidden: true, onclick: start }, "Retry");
   const dialog = h("dialog", { class: "ccity-pb-game", "aria-label": "PromptByte crafting table" },
     h("header", {}, icon("workflow"), h("h2", {}, "PromptByte"), h("span", {}, "Local draft"),
       h("button", { type: "button", "aria-label": "Close PromptByte", onclick: () => dialog.close() }, icon("x"))),
-    error);
+    error, retry);
   host.append(dialog);
   dialog.showModal();
-  let worker;
-  try { worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module", name: "promptbyte" }); }
-  catch (err) {
-    error.textContent = `Cannot open PromptByte: ${err.message}`;
-    dialog.onclose = () => dialog.remove();
-    return dialog;
-  }
-  const preview = { worker, source: null };
-  const sim = createSimulator(h, octicon, { preview, active: () => dialog.open });
+  let sim;
+  const preview = { worker: null, source: null, initialize(name) {
+    load(`${command("set", [name, "0"])}\n${game.source}`, null, 0);
+  } };
   const profile = gameProfile(env, (condition, text) => {
     const { row, at, indent } = selected;
     const { source } = game;
@@ -216,8 +219,9 @@ export function openPromptByte(env, host, original, draft, remember) {
   const table = createEditor({ ...env, embedded: profile, readOnly: false, entity: id => ({ id, kind: profile.kind }),
     onChange: () => table.refresh(), onOpen: null, onDispatch: null }, profile);
   table.setTabs(new Map([["promptbyte.craft", { title: "Rule", icon: "workflow" }]]));
-  const stage = h("div", { class: "pb-stage" }, sim.panel, tools, h("details", {}, h("summary", {}, "View main.tb"), source));
-  dialog.append(h("div", { class: "pb-workspace" }, program, table.el, stage));
+  const stage = h("div", { class: "pb-stage" }, tools, h("details", {}, h("summary", {}, "View main.tb"), source));
+  const workspace = h("div", { class: "pb-workspace" }, program, table.el, stage);
+  dialog.append(workspace);
   // A single native close request can dismiss both this table and the inspector underneath it.
   dialog.onkeydown = event => {
     if (event.key !== "Escape") return;
@@ -227,24 +231,59 @@ export function openPromptByte(env, host, original, draft, remember) {
   dialog.oncancel = event => { if (table.cancel()) event.preventDefault(); };
   table.el.addEventListener("keydown", profile.keydown);
   dialog.onclose = () => {
-    sim.destroy();
-    worker.terminate();
+    stop();
     dialog.remove();
   };
 
   function load(text, position = null, slot = null) {
-    if (!dialog.open || pending) return;
+    if (!dialog.open || !preview.worker || pending) return;
     pending = { position, slot };
-    error.textContent = "";
-    worker.postMessage({ type: "tiles", source: text });
+    if (!workspace.hidden) error.textContent = "";
+    preview.worker.postMessage({ type: "tiles", source: text });
   }
   function failure(message) {
     pending = null;
     error.textContent = message;
     error.scrollIntoView({ block: "nearest" });
   }
-  worker.onerror = event => failure(`Cannot load PromptByte: ${event.message}`);
-  worker.onmessage = ({ data }) => {
+  function stop() {
+    sim?.destroy();
+    sim?.panel.remove();
+    sim = null;
+    const { worker } = preview;
+    if (worker) {
+      worker.onerror = worker.onmessageerror = worker.onmessage = null;
+      worker.terminate();
+      preview.worker = null;
+    }
+  }
+  function unavailable(event) {
+    stop();
+    table.cancel();
+    workspace.hidden = true;
+    retry.hidden = retry.disabled = false;
+    failure(`Cannot load PromptByte: ${event.message || "the game worker is unavailable."} Retry to reopen the editor.`);
+    retry.focus();
+  }
+  function start() {
+    retry.disabled = true;
+    try { preview.worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module", name: "promptbyte" }); }
+    catch (err) { unavailable(err); return; }
+    const { worker } = preview;
+    worker.onerror = worker.onmessageerror = unavailable;
+    worker.onmessage = receive;
+    sim = createSimulator(h, octicon, { preview, active: () => dialog.open });
+    sim.panel.hidden = true;
+    stage.prepend(sim.panel);
+    load(game?.source ?? draft ?? original ?? campaign.sources.blank.join("\n"), game ? index : null);
+  }
+  function receive({ data }) {
+    if (!retry.hidden) {
+      retry.hidden = true;
+      dialog.querySelector("header button").focus();
+    }
+    error.textContent = "";
+    workspace.hidden = false;
     if (data.error) { failure(data.error); return; }
     const { position, slot } = pending;
     pending = null;
@@ -262,7 +301,7 @@ export function openPromptByte(env, host, original, draft, remember) {
     source.textContent = preview.source = game.source;
     sim.refresh();
     render(slot);
-  };
+  }
 
   function render(slot) {
     const choices = [], names = new Set(["x", "y", "score", "speed"]), { source } = game;
@@ -321,7 +360,7 @@ export function openPromptByte(env, host, original, draft, remember) {
       frame, h("small", {}, "Show frame · Repeat"), actions);
     select(choices.find(choice => (choice.row?.from ?? choice.at) === slot) ?? choices[first]);
   }
-  undo.disabled = redo.disabled = download.disabled = sim.panel.hidden = true;
-  load(draft ?? original ?? campaign.sources.movement.join("\n"));
+  undo.disabled = redo.disabled = download.disabled = workspace.hidden = true;
+  start();
   return dialog;
 }
