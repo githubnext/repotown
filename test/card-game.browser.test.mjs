@@ -44,6 +44,22 @@ cityTest("local card-game worker matches Node and synchronizes private projectio
   assert.deepEqual(result.other.zones["hand:0"], [{ hidden: true }]);
 });
 
+cityTest("unseeded games shuffle in the standalone browser worker", async ({ evaluate }) => {
+  const result = await evaluate(async (_window, definition) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(definition);
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      await player.submit({ id: "draw", revision: 0, action: "draw" });
+      const snapshot = await player.snapshot();
+      return { hand: snapshot.zones["hand:0"].length, deck: snapshot.zones["deck:0"], revision: snapshot.revision };
+    } finally { player.close(); host.close(); }
+  }, duel);
+  assert.deepEqual(result, { hand: 1, deck: [{ hidden: true }, { hidden: true }], revision: 1 });
+});
+
 cityTest("zone aggregate rules agree between the worker and server", async ({ evaluate }) => {
   const definition = { ...duel, aggregates: [{
     id: "expensive", zone: "hand", seat: "player", where: "result = event_card_cost >= event_resource_energy",

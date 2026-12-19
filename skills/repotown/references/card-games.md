@@ -139,9 +139,11 @@ The Node export `runCardExperiments` in
 `src/engine/cards/experiments.js` runs the same engine and policies.
 
 Seed, definition, strategy configurations and the controlled town inputs are
-needed for replay. Live matches use independently generated opaque card IDs;
-keep the shuffle seed private from untrusted players. For controlled replay
-only, pass a `replayIdentitySeed` to both authorities; its deterministic IDs
+needed for replay. Unseeded live matches use browser-native secure randomness
+for shuffling and independently generated opaque card IDs. Explicit seeds use
+the simulation's deterministic random stream and are intended only for
+controlled testing, not untrusted multiplayer. For controlled replay only,
+pass a `replayIdentitySeed` to both authorities; its deterministic IDs
 are predictable and must not be used to protect hidden cards in multiplayer.
 Experiment workers set this seed automatically. `history()` is a seat-specific projection: opponents'
 selected card IDs are omitted. Only the trusted host may inspect the complete

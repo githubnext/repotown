@@ -267,8 +267,7 @@ export function defineCardGame(input) {
   }
 
   function create(seed, options = {}) {
-    const gameSeed = seed === undefined ? crypto.randomUUID() : seed;
-    if (!(Number.isSafeInteger(gameSeed) || typeof gameSeed === "string" && gameSeed.length > 0 && gameSeed.length <= 128))
+    if (seed !== undefined && !(Number.isSafeInteger(seed) || typeof seed === "string" && seed.length > 0 && seed.length <= 128))
       invalid("invalid game seed");
     if (options.maxActions !== undefined && !integer(options.maxActions, 1, 10000)) invalid("invalid execution action limit");
     const actionLimit = Math.min(maxActions, options.maxActions ?? maxActions);
@@ -305,8 +304,15 @@ export function defineCardGame(input) {
       }
       return { revision: observed.revision, values };
     }
-    const rng = randomStream(gameSeed), state = {
-      revision: 0, rng: 0, turn: 1, phase: 0, active: 0, status: "playing", outcome: null,
+    const rng = seed === undefined ? null : randomStream(seed);
+    function shuffleIndex(length) {
+      if (rng) return Math.floor(rng.next() * length);
+      const sample = new Uint32Array(1), limit = Math.floor(0x100000000 / length) * length;
+      do { crypto.getRandomValues(sample); } while (sample[0] >= limit);
+      return sample[0] % length;
+    }
+    const state = {
+      revision: 0, rng: rng?.state() ?? null, turn: 1, phase: 0, active: 0, status: "playing", outcome: null,
       players: [copy(resources), copy(resources)], zones: {}, cards: {}, history: [], actionCounts: {},
     };
     for (const zone of zones) {
@@ -320,13 +326,13 @@ export function defineCardGame(input) {
           contents.push(cardId);
         }
         if (zone.shuffle) for (let i = contents.length - 1; i > 0; i--) {
-          const j = Math.floor(rng.next() * (i + 1));
+          const j = shuffleIndex(i + 1);
           [contents[i], contents[j]] = [contents[j], contents[i]];
         }
         state.zones[zoneKey] = contents;
       }
     }
-    state.rng = rng.state();
+    state.rng = rng?.state() ?? null;
     let current = state;
     const receipts = new Map();
     function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }) {

@@ -47,6 +47,15 @@ test("live games assign independent opaque card identifiers", () => {
     second.zones["deck:0"].map(id => second.cards[id].definitionId));
 });
 
+test("unseeded games use the live shuffle and retain card invariants", () => {
+  const game = defineCardGame(duel).create();
+  const state = game.inspect();
+  assert.equal(state.rng, null);
+  conservation(state);
+  assert.equal(state.zones["deck:0"].length, 3);
+  assert.deepEqual(game.project(null).zones["deck:0"], [{ hidden: true }, { hidden: true }, { hidden: true }]);
+});
+
 test("commands are atomic, revisioned and idempotent and enforce turns", () => {
   const game = defineCardGame(duel).create(9);
   const draw = { id: "draw", revision: 0, action: "draw" };
