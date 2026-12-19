@@ -55,6 +55,47 @@ cityTest("PromptByte retries failed workers without losing the last accepted gam
   assert.deepEqual([result.blocked, result.restored, result.attempts], [true, true, 3]);
 });
 
+cityTest("PromptByte offers an undoable On start rule for an unset color variable", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/light" });
+    v.inspect("branch");
+    v.el.querySelector('[data-control="promptbyte.edit"]').click();
+    const dialog = v.el.querySelector(".ccity-pb-game");
+    const button = label => [...dialog.querySelectorAll("button")].find(b => b.offsetWidth && (b.ariaLabel || b.textContent) === label);
+    const code = () => dialog.querySelector("details pre").textContent;
+    async function wait(check) {
+      for (let i = 0; i < 150; i++) {
+        if (check()) return;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      throw Error(dialog.innerText);
+    }
+    await wait(() => button("Clear 15"));
+    dialog.querySelector('[data-block="arg0:value"]').click();
+    for (const key of "15-10*(x%2)") button("Done").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    button("Done").click();
+    button("Apply rule").click();
+    await wait(() => dialog.innerText.includes("Set x before reading it."));
+    const broken = code();
+    const fix = "Add On start: Set x to 0";
+    button(fix).click();
+    await wait(() => button("Set x, 0") && dialog.innerText.includes("Playing"));
+    const repaired = code();
+    const gl = dialog.querySelector("canvas").getContext("webgl"), pixel = new Uint8Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    const clean = !button(fix) && !dialog.querySelector("[role=alert]").textContent;
+    button("Undo").click();
+    await wait(() => button(fix));
+    return { broken, repaired, clean, pixel: [...pixel], undone: code() };
+  });
+  assert.ok(result.broken.startsWith("while 1:\n    clear(15-10*(x%2))"));
+  assert.equal(result.repaired, `x = 0\n${result.broken}`);
+  assert.deepEqual(result.pixel, [0, 0, 0, 255]);
+  assert.ok(result.clean);
+  assert.equal(result.undone, result.broken);
+});
+
 cityTest("Five Taps: pan and zoom to Capital, build a counter, play and restart", async ({ navigate, send, evaluate }) => {
   const config = { data: { name: "sample/five-taps" }, game: { game: "town", seed: "five-taps" } };
   await navigate(`?config=${encodeURIComponent(JSON.stringify(config))}&cityTime`);

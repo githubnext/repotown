@@ -741,6 +741,11 @@ Enter and Space activate a keypad token you focus with the keyboard.
 While typing with **Done** focused, Space inserts a space and Enter finishes.
 Escape puts the held block back.
 
+If the preview stops because a variable was read before it was set, choose
+**Add On start: Set x to 0** (shown with the missing variable's name).
+This adds one editable rule at the beginning and restarts the preview.
+You can undo it or leave the error in place and edit the rule yourself.
+
 The editor accepts one `while 1:` loop ending in a single `flip()`. It
 retains nested `if` / `else` groups. A rejected edit leaves the previous
 draft intact. Accepted edits restart a private preview at 15 ticks per

@@ -201,7 +201,9 @@ export function openPromptByte(env, host, original, draft, remember) {
   host.append(dialog);
   dialog.showModal();
   let sim;
-  const preview = { worker: null, source: null };
+  const preview = { worker: null, source: null, initialize(name) {
+    load(`${command("set", [name, "0"])}\n${game.source}`, null, 0);
+  } };
   const profile = gameProfile(env, (condition, text) => {
     const { row, at, indent } = selected;
     const { source } = game;
