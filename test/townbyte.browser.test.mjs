@@ -32,27 +32,32 @@ cityTest("PromptByte retries failed workers without losing the last accepted gam
       };
       const first = alert.textContent;
       button("Retry").click();
-      await wait(() => button("Paddle example"));
+      await wait(() => button("Clear 15") && dialog.innerText.includes("Playing"));
       const blank = source();
-      button("Paddle example").click();
-      await wait(() => source().includes("rect("));
-      const paddle = source();
+      const tools = [...dialog.querySelectorAll(".pb-stage .pb-tools button")].map(b => b.ariaLabel || b.textContent);
+      dialog.querySelector('[data-block="arg0:value"]').click();
+      button("Color 14").click();
+      button("Done").click();
+      button("Apply rule").click();
+      await wait(() => source().includes("clear(14)"));
+      const edited = source();
       workers.at(-1).dispatchEvent(new Event("error"));
       const message = alert.textContent;
-      [...dialog.querySelectorAll("button")].find(b => b.textContent === "Blank game").click();
-      const blocked = !button("Blank game") && !button("Apply rule") && alert.textContent === message;
+      dialog.querySelector('[aria-label="Undo"]').click();
+      const blocked = !button("Open .tb") && !button("Apply rule") && alert.textContent === message;
       button("Retry").click();
       await wait(() => button("Undo") && dialog.innerText.includes("Playing"));
-      const restored = source() === paddle && !alert.textContent;
+      const restored = source() === edited && !alert.textContent;
       button("Undo").click();
       await wait(() => source() === blank);
-      return { first, message, blocked, restored, attempts };
+      return { first, message, blocked, restored, attempts, tools };
     } finally { window.Worker = Worker; }
   });
   assert.match(result.first, /Worker blocked/);
   assert.match(result.message, /Cannot load PromptByte: .*worker.*Retry/);
   assert.doesNotMatch(result.message, /undefined/);
   assert.deepEqual([result.blocked, result.restored, result.attempts], [true, true, 3]);
+  assert.deepEqual(result.tools, ["Undo", "Redo", "Open .tb", "Download main.tb"]);
 });
 
 cityTest("PromptByte offers an undoable On start rule for an unset color variable", async ({ evaluate }) => {

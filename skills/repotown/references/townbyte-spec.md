@@ -715,14 +715,14 @@ at the first error; never replace an invalid program with a previous one.
 ## PromptByte crafting table
 
 In an editable simulated town, open **Capital → Code → Create TownByte game**
-to start a local draft without repository source. **Blank game** starts with
-an empty black screen. **Paddle example** loads a working game, and **Open .tb**
-loads a local file. Choose **Resume TownByte draft** to return to your work.
+to start a local draft with an empty black screen. **Open .tb** loads a local
+file. Choose **Resume TownByte draft** to return to your work.
 For an existing game, choose **PromptByte crafting table** under the Simulator
 to remix the selected revision.
 
 **On start** runs once. The **Game loop** reads its blocks left to right,
-top to bottom, shows the picture, then repeats. Try changing the paddle:
+top to bottom, shows the picture, then repeats. Open a local file containing
+the paddle example at the top of this guide, then try changing its movement:
 
 1. Choose a rule to load it into the 3×3 grid, or **+** to make a new one.
 2. Pick up **Hold Right** from the inventory and place it in the grid.

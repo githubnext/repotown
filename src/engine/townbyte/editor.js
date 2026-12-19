@@ -189,8 +189,6 @@ export function openPromptByte(env, host, original, draft, remember) {
     setTimeout(() => URL.revokeObjectURL(href), 1000);
   });
   const tools = h("div", { class: "ccity-program pb-tools" },
-    h("button", { type: "button", onclick: () => load(campaign.sources.blank.join("\n")) }, "Blank game"),
-    h("button", { type: "button", onclick: () => load(campaign.sources.movement.join("\n")) }, "Paddle example"),
     original != null && tool("Original game", "git-branch", () => load(original)) || null,
     undo, redo, tool("Open .tb", "file-code", () => file.click()), file, download);
   const retry = h("button", { type: "button", hidden: true, onclick: start }, "Retry");
