@@ -154,6 +154,15 @@ the session, restrict its tools and permissions, and close it afterward.
 `replayCardController` uses the same path for recorded moves. Neither
 controller is required by the engine or the algorithmic players.
 
+For an explicitly requested server-side Copilot decision, a host with a
+started SDK client can call `runCopilotCardTurn(sdk, seatConnection,
+{ id, model, timeout, signal })` from `src/server/card-game-controller.mjs`.
+It creates a disposable session with tools, skills, configuration discovery
+and permission grants disabled, submits its choice through the same revisioned
+controller path, and disconnects and deletes the session afterward. The
+projection is sent to the configured model service; do not invoke this adapter
+without the host's authorization. It is not needed for local policies.
+
 ## Town and server boundary
 
 A town interface declares typed `inputs` and a list of allowed command names.

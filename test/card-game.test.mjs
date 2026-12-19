@@ -9,6 +9,7 @@ import combinations from "../src/engine/cards/card-combinations.json" with { typ
 import intervention from "../src/engine/cards/town-intervention.json" with { type: "json" };
 import { createSyntheticCardTown } from "../src/engine/cards/town.js";
 import { childSessionCardController, replayCardController, runCardController } from "../src/engine/cards/controllers.js";
+import { runCopilotCardTurn } from "../src/server/card-game-controller.mjs";
 import { duel } from "./fixtures/card-game.js";
 
 function command(game, player, action, cardId) {
@@ -454,6 +455,48 @@ test("replay and optional child-session controllers submit only projected legal 
   await runCardController(client, child, "child");
   assert.deepEqual(observations[0].snapshot.zones["deck:0"], [{ hidden: true }, { hidden: true }]);
   assert.equal(game.project(0).active, 1);
+});
+
+test("an explicitly created Copilot card session is restricted and disposed after its decision", async () => {
+  const game = defineCardGame(duel).create(4);
+  const client = { snapshot: async () => game.project(0), legal: async () => ({ actions: game.legal(0) }),
+    submit: async command => game.submit(0, command) };
+  const calls = [], session = {
+    sessionId: "card-session",
+    async sendAndWait({ prompt }) {
+      const observation = JSON.parse(prompt.slice(prompt.indexOf("\n") + 1));
+      assert.deepEqual(observation.snapshot.zones["deck:0"], [{ hidden: true }, { hidden: true }, { hidden: true }]);
+      return { data: { content: JSON.stringify({ choice: observation.actions.findIndex(action => action.action === "draw") }) } };
+    },
+    async abort() { calls.push("abort"); },
+    async disconnect() { calls.push("disconnect"); },
+  };
+  const sdk = {
+    async createSession(config) {
+      assert.deepEqual(config.availableTools, []);
+      assert.deepEqual(config.onPermissionRequest(), { kind: "reject" });
+      assert.equal(config.enableConfigDiscovery, false);
+      return session;
+    },
+    async deleteSession(id) { calls.push(`delete:${id}`); },
+  };
+  assert.deepEqual(await runCopilotCardTurn(sdk, client, { id: "copilot" }), { revision: 1 });
+  assert.deepEqual(calls, ["disconnect", "delete:card-session"]);
+  assert.equal(game.project(0).zones["hand:0"].length, 1);
+});
+
+test("a failed Copilot card choice disposes the session without changing the game", async () => {
+  const game = defineCardGame(duel).create(4), calls = [];
+  const client = { snapshot: async () => game.project(0), legal: async () => ({ actions: game.legal(0) }),
+    submit: async command => game.submit(0, command) };
+  const sdk = {
+    async createSession() { return { sessionId: "bad", async sendAndWait() { return { data: { content: '{"choice":999}' } }; },
+      async abort() { calls.push("abort"); }, async disconnect() { calls.push("disconnect"); } }; },
+    async deleteSession(id) { calls.push(`delete:${id}`); },
+  };
+  await assert.rejects(runCopilotCardTurn(sdk, client, { id: "bad" }), /invalid card-game choice/);
+  assert.equal(game.inspect().revision, 0);
+  assert.deepEqual(calls, ["abort", "disconnect", "delete:bad"]);
 });
 
 test("stale controller decisions are rejected without advancing replay", async () => {
