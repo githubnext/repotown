@@ -27,8 +27,9 @@ function validate({ zones, status = "", hint = "" }) {
     if (!text(zone.label) || !["left", "right", "bottom"].includes(zone.placement)) fail(`Invalid card zone: ${zone.id}`);
     unique(zone.cards, ids);
     for (const card of zone.cards) {
-      const { face = "up", title, subtitle = "", body = "", fields = [], icon, actions = [] } = card;
+      const { face = "up", title, subtitle = "", body = "", fields = [], icon, image, actions = [] } = card;
       if (face !== "down" && (face !== "up" || !text(title) || typeof subtitle !== "string" || typeof body !== "string" ||
+          (image !== undefined && !text(image)) ||
           (icon !== undefined && (!text(icon) || !Object.hasOwn(OCTICONS, icon))) ||
           !Array.isArray(fields) || fields.some(field => !text(field?.label) || !(text(field.value) || Number.isFinite(field.value)))))
         fail(`Invalid card face: ${card.id}`);
@@ -75,7 +76,7 @@ export function createCardTable(map, onIntent) {
   function face(card) {
     if (card.face === "down") return [h("strong", {}, "Face down")];
     return [
-      card.icon && icon(card.icon),
+      card.image ? h("img", { class: "card-art", src: card.image, alt: "" }) : card.icon && icon(card.icon),
       card.subtitle && h("span", { class: "card-subtitle" }, card.subtitle),
       h("strong", {}, card.title),
       card.body && h("span", { class: "card-body" }, card.body),

@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "id": "repotown.npcs",
+  "contributes": [
+    { "id": "mona", "point": "city.cards", "view": {
+      "title": "Mona", "subtitle": "Maintainer", "icon": "person",
+      "body": "Mona stands in for the repository's owners, members and collaborators. She reviews pull requests and follows her assigned playbook.",
+      "fields": [
+        { "label": "Role", "value": "Maintainer" },
+        { "label": "Works on", "value": "Issues, pull requests and reviews" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "ducky", "point": "city.cards", "view": {
+      "title": "Ducky", "subtitle": "Contributor", "icon": "smiley",
+      "body": "Ducky stands in for everyone outside the maintainer team. Quack! Picks up issues and opens pull requests.",
+      "fields": [
+        { "label": "Role", "value": "Contributor" },
+        { "label": "Works on", "value": "Issues and pull requests" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "waypoint", "point": "city.cards", "view": {
+      "title": "Waypoint", "subtitle": "Program manager", "icon": "issue-opened",
+      "body": "The elephant matriarch plans and releases work: she files issues, places them in town and closes finished epics.",
+      "fields": [
+        { "label": "Role", "value": "Program manager" },
+        { "label": "Works on", "value": "Backlog, epics and assignments" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "tusk", "point": "city.cards", "view": {
+      "title": "Professor Tusk", "subtitle": "Guide", "icon": "book",
+      "body": "The bath-toy walrus guides new players through each level and merges pull requests once you approve them.",
+      "fields": [
+        { "label": "Role", "value": "Guide" },
+        { "label": "Works on", "value": "Merging approved pull requests" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "clover", "point": "city.cards", "view": {
+      "title": "Clover", "subtitle": "Town assistant", "icon": "clover",
+      "body": "Clover answers questions in chat, reads the town's state and suggests Copilot agent sessions without starting any work.",
+      "fields": [
+        { "label": "Role", "value": "Chat assistant" },
+        { "label": "Works on", "value": "Questions and session plans" },
+        { "label": "Kind", "value": "Assistant" }
+      ]
+    } },
+    { "id": "contributor", "point": "city.cards", "view": {
+      "title": "Contributor", "subtitle": "New team member", "icon": "plus",
+      "body": "A resident added through team editing. Contributors start idle until a playbook gives them work.",
+      "fields": [
+        { "label": "Role", "value": "Developer" },
+        { "label": "Works on", "value": "Whatever their playbook assigns" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "visitor", "point": "city.cards", "view": {
+      "title": "Visitor", "subtitle": "Connected player", "icon": "globe",
+      "body": "Another player in the same room, shown with their GitHub avatar. Visitors walk the town and chat.",
+      "fields": [
+        { "label": "Role", "value": "Player" },
+        { "label": "Shown as", "value": "@login" },
+        { "label": "Kind", "value": "Multiplayer" }
+      ]
+    } },
+    { "id": "copilot", "point": "city.cards", "view": {
+      "title": "Copilot", "subtitle": "GitHub Copilot", "icon": "agent",
+      "body": "Runs agentic workflows and Copilot cloud agent sessions. The task agent walks to its R&D lab to work on an issue or pull request.",
+      "fields": [
+        { "label": "Engine id", "value": "copilot" },
+        { "label": "Home", "value": "Agent factories and R&D labs" },
+        { "label": "Delivers", "value": "Safe outputs and session pull requests" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "codex", "point": "city.cards", "view": {
+      "title": "Codex", "subtitle": "OpenAI", "icon": "terminal",
+      "body": "OpenAI's coding agent as an agentic workflow engine. Its couriers carry each safe output to the docks.",
+      "fields": [
+        { "label": "Engine id", "value": "codex" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "claude", "point": "city.cards", "view": {
+      "title": "Claude", "subtitle": "Anthropic", "icon": "terminal",
+      "body": "Anthropic's Claude Code as an agentic workflow engine. Its couriers carry each safe output to its target.",
+      "fields": [
+        { "label": "Engine id", "value": "claude" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "pi", "point": "city.cards", "view": {
+      "title": "Pi", "subtitle": "Coding agent", "icon": "terminal",
+      "body": "The Pi coding agent as an agentic workflow engine. Its couriers carry each safe output to its target.",
+      "fields": [
+        { "label": "Engine id", "value": "pi" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "agy", "point": "city.cards", "view": {
+      "title": "Antigravity", "subtitle": "Google", "icon": "rocket",
+      "body": "Google's Antigravity agent as an agentic workflow engine. Its couriers carry each safe output to its target.",
+      "fields": [
+        { "label": "Engine id", "value": "agy" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "aider", "point": "city.cards", "view": {
+      "title": "Aider", "subtitle": "Import-based engine", "icon": "code",
+      "body": "The open-source AI pair programmer, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "aider" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "crush", "point": "city.cards", "view": {
+      "title": "Crush", "subtitle": "Import-based engine", "icon": "code",
+      "body": "Charm's terminal coding agent, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "crush" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "cursor", "point": "city.cards", "view": {
+      "title": "Cursor", "subtitle": "Import-based engine", "icon": "code",
+      "body": "Cursor's command-line agent, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "cursor" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "deepseek-harness", "point": "city.cards", "view": {
+      "title": "DeepSeek Harness", "subtitle": "Import-based engine", "icon": "code",
+      "body": "An agent harness for DeepSeek models, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "deepseek-harness" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "factory", "point": "city.cards", "view": {
+      "title": "Factory Droid", "subtitle": "Import-based engine", "icon": "code",
+      "body": "Factory's Droid agent, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "factory" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "goose", "point": "city.cards", "view": {
+      "title": "Goose", "subtitle": "Import-based engine", "icon": "code",
+      "body": "The open-source agent from Block, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "goose" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "kiro", "point": "city.cards", "view": {
+      "title": "Kiro", "subtitle": "Import-based engine", "icon": "code",
+      "body": "The Kiro agent from AWS, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "kiro" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "langgraph", "point": "city.cards", "view": {
+      "title": "LangGraph", "subtitle": "Import-based engine", "icon": "code",
+      "body": "LangChain's agent framework, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "langgraph" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "mini-swe-agent", "point": "city.cards", "view": {
+      "title": "mini-SWE-agent", "subtitle": "Import-based engine", "icon": "code",
+      "body": "A minimal software engineering agent from the SWE-agent project, imported from the gh-aw engine catalog.",
+      "fields": [
+        { "label": "Engine id", "value": "mini-swe-agent" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "opencode", "point": "city.cards", "view": {
+      "title": "OpenCode", "subtitle": "Import-based engine", "icon": "code",
+      "body": "An open-source terminal coding agent, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "opencode" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "pydantic-ai", "point": "city.cards", "view": {
+      "title": "Pydantic AI", "subtitle": "Import-based engine", "icon": "code",
+      "body": "Pydantic's Python agent framework, imported from the gh-aw engine catalog to run agentic workflows.",
+      "fields": [
+        { "label": "Engine id", "value": "pydantic-ai" },
+        { "label": "Home", "value": "Agent factories" },
+        { "label": "Kind", "value": "Coding agent" }
+      ]
+    } },
+    { "id": "residents", "point": "city.decks", "view": {
+      "title": "Residents",
+      "cards": ["mona", "ducky", "waypoint", "tusk", "clover", "contributor", "visitor"]
+    } },
+    { "id": "agents", "point": "city.decks", "view": {
+      "title": "Coding agents",
+      "cards": ["copilot", "codex", "claude", "pi", "agy", "aider", "crush", "cursor", "deepseek-harness", "factory", "goose", "kiro", "langgraph", "mini-swe-agent", "opencode", "pydantic-ai"]
+    } }
+  ]
+}

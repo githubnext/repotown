@@ -11,6 +11,8 @@ import workflowDashboards from "./workflow-dashboards.json" with { type: "json" 
 import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import tilePack from "./tiles.json" with { type: "json" };
+import npcCards from "../cards/npcs.json" with { type: "json" };
+import tileCards from "../cards/tiles.json" with { type: "json" };
 import broadcast from "./broadcast.json" with { type: "json" };
 import sourcePack from "./source.json" with { type: "json" };
 import codeScanningPack from "./code-scanning.json" with { type: "json" };
@@ -733,6 +735,8 @@ export function createUI(host) {
   install(advisoriesPack);
   install(french, true);
   install(tilePack, true);
+  install(npcCards, true);
+  install(tileCards, true);
   install(broadcast, true);
   install(workflowDashboards, true);
   for (const key of extensions.get(hud.id).views.keys()) picks.add(`pick.${key}`);
@@ -811,7 +815,7 @@ export function createUI(host) {
         id: /^[a-z][a-z0-9.-]{0,63}$/.test(id) ? id : null, contribution, reason,
         path: /^extension(?:\.[a-zA-Z]+|\[\d+\])*(?=:)/.exec(message)?.[0].split(".tones.")[0].slice(0, 200) ?? null,
       })).reverse();
-      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id, advisoriesPack.id, french.id, tilePack.id, broadcast.id, workflowDashboards.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
+      return { builtins: [brandPack.id, hud.id, sourcePack.id, codeScanningPack.id, advisoriesPack.id, french.id, tilePack.id, npcCards.id, tileCards.id, broadcast.id, workflowDashboards.id], extensions: [...extensions.keys()], contributions, pickers, diagnostics,
         minimap: minimapDiagnostics() };
     },
     command(name, action) {
