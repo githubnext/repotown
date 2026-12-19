@@ -78,12 +78,17 @@ test("diagnose session replays player input and time on the same loopback tab", 
   const initial = await call("nav", { url: "?config=%7B%7D&cityTime" });
   assert.partialDeepStrictEqual(initial.cities[0], { id: "town", live: false, frame: 0 });
 
+  assert.ok((await call("controls")).some(control => control.name === "1 OPEN ISSUES" && !control.disabled));
+  assert.deepEqual(await call("trace-start"), { tracing: true });
+  assert.equal((await request("trace-start")).status, 400);
+  assert.equal((await request("nav")).status, 400);
   await call("focus", { name: "1 OPEN ISSUES", role: "button" });
   await call("press", { key: "Enter" });
   const navigation = after => call("query", { args: ["town", "navigation", `after=${after}`] });
   const opened = await navigation(initial.cities[0].navigationStep);
   assert.equal(opened.picker, "issues");
   assert.ok(opened.items.some(step => step.type === "picker"));
+  await call("type", { text: "private search" });
   await call("press", { key: "Escape" });
   const closed = await navigation(opened.navigationStep);
   assert.partialDeepStrictEqual(closed, { picker: null, focused: { id: "issues" } });
@@ -93,6 +98,16 @@ test("diagnose session replays player input and time on the same loopback tab", 
   const state = await call("query", { args: ["town", "state"] });
   assert.equal(state.time, 2);
   assert.equal(state.frame, stepped.frame);
+  const trace = await call("trace-stop");
+  assert.equal(trace.complete, true);
+  assert.deepEqual(trace.inputs.map(({ ms, ...input }) => input), [
+    { focused: "1 OPEN ISSUES" }, { key: "Enter" }, { typed: true }, { key: "Escape" },
+  ]);
+  assert.ok(trace.navigation.items.some(step => step.type === "closePicker"));
+  assert.equal(trace.replay.frames.at(-1).frame, stepped.frame);
+  assert.ok(trace.replay.frames[0].model.byId.$map.length);
+  assert.equal(JSON.stringify(trace).includes("private search"), false);
+  assert.equal((await request("trace-stop")).status, 400);
   const shot = await request("shot");
   assert.equal(shot.headers.get("content-type"), "image/png");
   const png = Buffer.from(await shot.arrayBuffer());
