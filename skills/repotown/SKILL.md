@@ -46,6 +46,11 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   or inspect the [machines driving playbooks](references/statebyte.md#playbook-machines)
   and get shortest examples or counterexamples before changing the engine.
   See [TLA+ export and Lean semantics](references/statebyte.md#tla-export-and-lean-semantics).
+- **Build a turn-based card game:** open `/?demo&cardGames` in a synthetic
+  preview. Follow the [RuleByte and match recipe](references/contributes.md#turn-based-card-games)
+  to iterate on uninstalled `city.cardGames` drafts with Clover, inspect
+  legal moves and NPC scores, and replay paired seeds in a worker or Node. Never use a child session
+  for an algorithmic study.
 - **Customize the game UI:** use the [contribution authoring guide](references/contributes.md)
   to choose a `contributes` point, write a JSON manifest and check it in the game.
   To [design a tile](references/contributes.md#design-a-tile), preview a `city.tiles`

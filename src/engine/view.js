@@ -6,6 +6,7 @@ import { OCTICONS, octiconSvg } from "./octicons.js";
 import { createUI, tooltipAdditions, tooltipFields } from "./ui/registry.js";
 import { createPlanetariums, tileManifest } from "./ui/planetariums.js";
 import { createCardHost, margin as cardMargin } from "./cards/host.js";
+import { gameBoard } from "./cards/board.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
@@ -513,6 +514,12 @@ function view(container, input, options = {}, surface = {}) {
     cards.refresh();
   }
   const cards = createCardHost(map, world.seed, () => { refitTown(); schedule(); }, tileArt);
+  const cardGames = gameBoard(map, world, active => {
+    cards.suspend(active);
+    refitTown();
+    schedule();
+  }, tileArt, readOnly || observed);
+  const hasCards = () => cards.active || cardGames.active;
   const resolveFacts = id => model.byId.has(id) ? itemFacts(model.byId.get(id)) : null;
   const chat = liveTasks ? taskDialog(h, octicon, live, (id, source) => {
     if (["issue", "pull"].includes(model.byId.get(source)?.kind) && active && gl && world.deliverSession(source, id)) {
@@ -833,7 +840,7 @@ function view(container, input, options = {}, surface = {}) {
     if (overlay) return { top: 0, bottom: 0 };
     const raw = typeof options.inset === "function" ? options.inset(canvas.getBoundingClientRect()) : options.inset;
     const px = v => Math.max(0, Number(v) || 0), out = { top: px(raw?.top), bottom: px(raw?.bottom) };
-    if (cards.active) out.bottom = Math.max(out.bottom, width < height ? height * 0.06 : 100);
+    if (hasCards()) out.bottom = Math.max(out.bottom, width < height ? height * 0.06 : 100);
     // Never let the bands leave less than a third of the view.
     const spare = Math.max(0, out.top + out.bottom - height * 2 / 3);
     return spare ? { top: out.top * (1 - spare / (out.top + out.bottom)), bottom: out.bottom * (1 - spare / (out.top + out.bottom)) } : out;
@@ -872,7 +879,8 @@ function view(container, input, options = {}, surface = {}) {
       for (const { x, z, w, h } of islands.tiles) include({ x0: x - w, x1: x + w, z0: z - h, z1: z + h }, 0);
     } else {
       const ground = townGround(plan);
-      if (cards.active) ground.x1 += cardMargin;
+      if (hasCards()) ground.x1 += cardMargin;
+      if (cardGames.active) ground.x0 -= cardMargin;
       include(ground, -0.02);
       const river = plan.river;
       if (river) include({ x0: river.x0, x1: river.x1, z0: islands ? river.z1 : river.z0 - 0.32, z1: river.bank }, 0);
@@ -889,7 +897,7 @@ function view(container, input, options = {}, surface = {}) {
     const inset = insets(), top = inset.top + (overview ? 54 : 0);
     const room = Math.max(1, height - top - inset.bottom - (overview ? 16 : 0));
     const { available, center } = townSpace();
-    const k = clamp(Math.min((available * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands || cards.active ? 1 : 6, 160);
+    const k = clamp(Math.min((available * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands || hasCards() ? 1 : 6, 160);
     camera.k = k;
     const g = ground(basis(), width - center + ((x0 + x1) / 2 - width / 2) * k,
       height - (top + room * (overview ? 0.5 : 0.53)) + ((y0 + y1) / 2 - height / 2) * k);
@@ -1216,7 +1224,7 @@ function view(container, input, options = {}, surface = {}) {
   function zoom(factor, sx = width / 2, sy = height / 2) {
     stopFollowing();
     const b = basis(), before = ground(b, sx, sy);
-    camera.k = clamp(camera.k * factor, islands || cards.active ? 1 : 6, 220); sound?.ui("zoom", { factor });
+    camera.k = clamp(camera.k * factor, islands || hasCards() ? 1 : 6, 220); sound?.ui("zoom", { factor });
     const after = ground(basis(), sx, sy);
     camera.x += before.x - after.x; camera.z += before.z - after.z; motion = null; schedule();
   }
@@ -2056,9 +2064,9 @@ function view(container, input, options = {}, surface = {}) {
     filter(null);
     ctx.setTransform(ratio, 0, 0, ratio, px, py);
     if (!mosaic) ctx.clearRect(0, 0, width, height);
-    if (cards.active && !mosaic && !islands?.overview) {
+    if (hasCards() && !mosaic && !islands?.overview) {
       ctx.save();
-      cards.draw({ ctx, bounds: townGround(plan), project: (x, z) => project(b, x, 0, z), theme, schedule, updateNumberLabel });
+      (cardGames.active ? cardGames : cards).draw({ ctx, bounds: townGround(plan), project: (x, z) => project(b, x, 0, z), theme, schedule, updateNumberLabel });
       ctx.restore();
     }
     if (islands) {
@@ -3132,6 +3140,14 @@ function view(container, input, options = {}, surface = {}) {
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
     if (extension) {
+      const games = !readOnly && !observed && cardGames.api.list().filter(game => game.id.startsWith(`${e.id}:`)).map(game => {
+        const error = h("span", { role: "alert" });
+        const play = h("button", { type: "button", class: "ccity-session", "data-game": game.id, async onclick() {
+          try { await cardGames.api.start(game.id); details.close(); }
+          catch (err) { error.textContent = err.message; }
+        } }, octicon("stack", "currentColor"), `Play ${game.title}`);
+        return h("div", { class: "ccity-memory-files" }, play, error);
+      });
       const decks = cards.api.decks().filter(deck => deck.id.startsWith(`${e.id}:`)).map(deck =>
         h("button", { type: "button", class: "ccity-session", disabled: !deck.remaining, "data-deck": deck.id, onclick() {
           cards.api.draw(deck.id);
@@ -3157,7 +3173,7 @@ function view(container, input, options = {}, surface = {}) {
       });
       const button = !readOnly && planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
-      details.append(h("div", { class: "ccity-memory-files" }, extension.summary, decks, scenes,
+      details.append(h("div", { class: "ccity-memory-files" }, extension.summary, games, decks, scenes,
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
     }
     if (canEditPlaybooks(e)) {
@@ -4229,6 +4245,7 @@ function view(container, input, options = {}, surface = {}) {
     lotsChanged(styles) { localTiles.lotStyles = styles; surface.invalidateTiles?.(); refreshCardArt(); },
     tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); refreshCardArt(); },
     cardsChanged: cards.replace,
+    gamesChanged: cardGames.replace,
     cutScenesChanged(scenes) {
       cutScenes = scenes;
       if (playingScene && !scenes.includes(playingScene)) stopMosaic();
@@ -4530,6 +4547,7 @@ function view(container, input, options = {}, surface = {}) {
     // Manual clocks draw on demand, so an operator's sky needs its own repaint.
     setWeather(weather) { world.setWeather(weather); schedule(); return true; },
     cards: cards.api,
+    cardGames: cardGames.api,
     cutScenes: {
       list: () => cutScenes.map(({ id, title, parameters, defaults }) => structuredClone({ id, title, parameters, defaults })),
       play: playCutScene, stop: stopMosaic,
@@ -4709,7 +4727,7 @@ function view(container, input, options = {}, surface = {}) {
       if (!options.world) world.disposeProduction?.();
       disposeTrace?.();
       notifications?.destroy();
-      cards.destroy(); planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
+      cardGames.destroy(); cards.destroy(); planetariums.destroy(); dashboardView.destroy(); hud.destroy(); pointers.clear(); gl?.getExtension("WEBGL_lose_context")?.loseContext(); host.remove(); themeProbe.remove();
       options.onDestroy?.();
     },
   };
@@ -4749,6 +4767,7 @@ function view(container, input, options = {}, surface = {}) {
     guideActions, inspectPull, history, interaction, navigation: () => ({ picker: pickKey, inspected: details.open ? inspected : null,
       filingIssue: api.filingIssue(), editingIssue: api.editingIssue(), navigationStep }),
     wallTime: () => api.timeTravel ? wall : null, advanceTime, snapshot: api.snapshot, ui: hud.diagnostics, uiResolution,
+    cardGames: cardGames.api.inspect,
     mosaic: () => currentMosaic() && { timeline: mosaic.analysis, graphics: broadcast.inspect() },
     tile: q => tileSample({ doc, model, plan, tileFor: localTiles.tileFor, openStyle: localTiles.lotStyles.get("open"),
       T: theme ?? readTheme(), basis: basis(), traffic: airportTraffic(world) }, q),

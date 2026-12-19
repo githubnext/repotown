@@ -24,6 +24,64 @@ W3C Recommendation or an IETF RFC. It describes the implemented v1 protocol.
 It does not specify GitHub synchronization, hosted sign-in, local saves,
 or the separate `city-play` phone controls.
 
+## Card game service
+
+`cracktro.city.v1.CardGames` shares the City RPC transport, not City rows,
+predictions or simulation time. A replay server does not offer this service.
+Install a validated Planetarium on the operator's `server.cardGames.install(manifest)`
+or supply it under `data.planetariums` at server creation. Workshop is
+preinstalled. The operator's registry is not writable over RPC. A new
+installation affects new matches only.
+
+```js
+const cards = client.cardGames;
+const access = await cards.start({ game: "workshop:duel", players: ["human", "builder"] });
+const stop = cards.watch(access, state => console.log(state.revision, state.legal), console.error);
+// From a current projection v and a move m in v.legal:
+// await cards.submit(access, { ...m, seat:v.seat, revision:v.revision, id:crypto.randomUUID() });
+// stop(); await cards.close(access);
+```
+
+`Start` returns `{id, token, catalog}`. Keep the random owner capability
+private; share only `id` for spectator `Watch`. Clients cannot set the
+server seed or impersonate an NPC. `Command` takes `{id, token, command}`;
+the authority serializes moves, checks the active seat, exact revision,
+inputs and intent, and returns `{revision}`. Retry the same command ID
+and payload for the original receipt. A stale revision or conflicting
+reuse fails without spending anything. `Close` requires the owner token.
+Matches live in memory (64 per authority); closing the server ends them.
+For the visual table pass the full access object to
+`viewer.cardGames.resume(access)` on a connected viewer. A connected
+`viewer.cardGames.start(id)` also returns that object. Keep it out of
+diagnostics and URLs. Destroying a viewer detaches; **Leave game** closes.
+
+`Watch` sends `{snapshot}` first, then `{base, changes, append}` with
+replacement top-level fields and the new public history suffix. Only one
+frame is outstanding. An ACK coalesces pending changes against the last
+sent projection. Reopen `watch` with the same access on reconnect or after
+a gap. A watcher never receives the seed, hidden identities, deck order
+or private decision scores. Hidden zones are `{count}`. Legal moves and
+failed predicates are visible only to the acting seat. Scores, resources,
+game variables, action names and town inputs are public.
+
+The server samples current open issues, open PRs and simulation time at
+commit, including after asynchronous child decisions. The sole allowed
+town effect is enqueueing a numeric `cards:signal` in a synthetic town
+(`host:false`, `cardSignals` not false). All fallible card work completes
+first; denial leaves revision, cards and balances unchanged. This commits
+event delivery to the town queue, not the success of arbitrary listeners.
+The standalone worker uses local observations sampled at start and human
+submission and posts signals to its local host. Controlled studies simulate
+the queue without live writes.
+
+For an explicitly authorized Copilot opponent only, import `cardChildSession`
+from `src/server/copilot-decisions.mjs`. Pass `cardChild: cardChildSession(sdkClient)`
+in server options and use the **host** `server.cardGames.start({game:
+"workshop:duel", players:["human","child"]})` to obtain owner access.
+The disposable tool-free child receives only its projection and rules.
+This may incur model charges; a manifest or RPC cannot request it.
+An invalid or failed decision stops automation with an explicit error.
+
 ## Table of Contents
 
 1. [Conformance](#1-conformance)

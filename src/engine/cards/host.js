@@ -18,10 +18,11 @@ export function createCardHost(map, seed, changed, art = () => null) {
   const zones = new Map(areas.map(area => [area.id, []]));
   const catalog = Object.create(null), decks = new Map();
   const awards = new Map();
-  let table, hint = () => "";
+  let table, suspended = false, hint = () => "";
   function publish(status = "") {
     if (!table) {
       table = createCardTable(map, submit);
+      table.hide(suspended);
       changed();
     }
     table.update({
@@ -112,6 +113,7 @@ export function createCardHost(map, seed, changed, art = () => null) {
   };
   return {
     api, replace,
+    suspend(value) { suspended = value; table?.hide(value); },
     refresh() { if (table) publish(); },
     get active() { return !!table; },
     draw: frame => table?.draw(frame),

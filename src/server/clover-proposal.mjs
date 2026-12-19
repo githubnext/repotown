@@ -1,13 +1,40 @@
 import { points, validate } from "../engine/ui/manifest.js";
 import hud from "../engine/ui/hud.json" with { type: "json" };
 import { validateDashboards } from "./dashboard-validation.mjs";
+import { study } from "../engine/cards/study.js";
 
 const pickers = hud.contributes.filter(c => c.point === "picker.views");
 const picks = new Set(pickers.map(c => `pick.${c.id}`));
 
+// Fixed inputs make successive drafts comparable. Never use the live match,
+// its hidden cards, town effects, or a model to exercise an unapproved game.
+async function previewGames(games, warnings) {
+  const previews = [];
+  for (const [id, definition] of games) {
+    if (previews.length === 4) {
+      warnings.push("Only the first four card games were playtested. Validate the others separately.");
+      break;
+    }
+    const [first, second = first] = Object.keys(definition.game.strategies);
+    const town = { issues: 2, pulls: 1, time: 0 }, maxActions = 64;
+    let report;
+    try {
+      report = await study(definition, { seeds: [1, 2], players: [first, second], swap: true, town, maxActions });
+    } catch (error) { throw new TypeError(`Game ${id} playtest: ${error.message}`); }
+    const failure = report.results.find(row => row.error);
+    if (failure) throw new TypeError(`Game ${id}, seed ${failure.seed}, seats ${failure.players.join("/")}, after ${failure.actions} actions: ${failure.error}`);
+    const stalled = report.results.filter(row => row.outcome.reason === "stalled").length;
+    if (stalled) warnings.push(`Game ${id}: ${stalled} of 4 matches ran out of legal actions. Check phase transitions, costs, empty decks and end conditions.`);
+    if (report.limits) warnings.push(`Game ${id}: ${report.limits} of 4 matches reached a limit. Check automatic actions, turn exits and victory conditions.`);
+    previews.push({ id, town, maxActions, stalled, limits: report.limits, matches: report.results,
+      strategies: report.performanceByPolicy, usage: report.usage });
+  }
+  return previews;
+}
+
 /** Validate without installing, keeping executable scene bindings out of MCP results. */
 export async function validateProposal(contributes) {
-  const { manifest, dashboards, metrics, cutScenes } = validate({ version: 1, id: "clover.planetarium", contributes }, picks);
+  const { manifest, dashboards, metrics, cutScenes, cardGames } = validate({ version: 1, id: "clover.planetarium", contributes }, picks);
   await validateDashboards(manifest.id, dashboards, metrics);
   const warnings = [];
   const names = new Map();
@@ -24,7 +51,8 @@ export async function validateProposal(contributes) {
   for (const [index, entry] of manifest.contributes.entries()) {
     if (entry.point === "picker.views") register(entry.id, entry.view, `extension.contributes[${index}].view`);
   }
-  if (!cutScenes.length) return { warnings };
+  const result = { warnings, ...(cardGames.size && { cardGames: await previewGames(cardGames, warnings) }) };
+  if (!cutScenes.length) return result;
   const timing = cutScenes.map(({ id, analysis }) => ({
     id,
     analysis: analysis.map(({ at, authoredAt, graphics }, shot) => ({
@@ -35,7 +63,7 @@ export async function validateProposal(contributes) {
       }),
     })),
   }));
-  return { warnings, cutScenes: timing };
+  return { ...result, cutScenes: timing };
 }
 
 export const contributesSchema = {
@@ -49,7 +77,7 @@ export const contributesSchema = {
 export function validateExtensionTool(name) {
   return {
     name, title: "Validate a RepoTown extension",
-    description: "Check a complete Planetarium contributes array against RepoTown's extension schema, dashboard SQL and picker names. Returns {valid, error, warnings} and cutScenes[].analysis with resolved shot times and graphic reading budgets when present. Nothing is proposed or installed.",
+    description: "Check a complete Planetarium contributes array against RepoTown's extension schema, dashboard SQL and picker names. Returns {valid, error, warnings}, cutScenes[].analysis for timing and cardGames[] for seeded NPC playtests of drafts. Compare matches, scores, usage, stalled and limits after each change. Nothing is proposed or installed.",
     inputSchema: contributesSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
   };

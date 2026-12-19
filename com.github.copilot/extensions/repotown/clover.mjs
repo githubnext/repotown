@@ -17,6 +17,7 @@ function repairSchemas(contributes) {
 
 export function appClover(session, promptContributions = []) {
     const history = [];
+    let lastPlaytest;
     const systemPrompt = canvasCloverSystemPrompt(promptContributions);
     async function sample(system, messages) {
         const id = randomUUID();
@@ -39,13 +40,26 @@ export function appClover(session, promptContributions = []) {
             const instructions = guide ? `${systemPrompt}\n\nSelected authoring skill:\n${guide}` : systemPrompt;
             const ui = queryUi && await queryUi({ customOnly: true, match: "city.cutScenes", limit: 100 });
             const context = ui && !ui.error ? { points: ui.points, approved: ui.approved ?? null } : undefined;
+            if (context && ui.draft) context.draft = ui.draft;
+            const entries = (ui?.draft ?? ui?.approved)?.contributes;
+            if (context && (guide === guides.get("cards") || entries?.some(c => c.point === "city.cardGames"))) {
+                if (lastPlaytest && JSON.stringify(entries) === lastPlaytest.source) context.playtest = lastPlaytest.results;
+                const { games, match, study, error } = await queryUi({ what: "cardGames" });
+                context.cardGames = {
+                    games, error,
+                    match: match && { game: match.game, turn: match.turn, phase: match.phase, outcome: match.outcome,
+                        legal: match.legal.slice(0, 12), rejected: match.rejected.slice(0, 12), error: match.error },
+                    study: study && { id: study.id, wins: study.wins, draws: study.draws, invalid: study.invalid,
+                        limits: study.limits, violations: study.violations, performanceByPolicy: study.performanceByPolicy },
+                };
+            }
             if (context && Array.isArray(ui.contributions?.items)) {
                 context.cutScenes = ui.contributions.items.filter(c => c.point === "city.cutScenes")
                     .map(({ extension, id, title, parameters }) => ({ id: `${extension}:${id}`, title, parameters }));
                 context.moreMatches = ui.contributions.total > ui.contributions.items.length;
             }
             const messages = [...history, { role: "user", content: text(JSON.stringify({ question: prompt, town, ui: context })) }];
-            let answer, contributes, proposed, warnings = [];
+            let answer, contributes, proposed, playtest, reviewed = false, warnings = [];
             for (let attempt = 0; ; attempt++) {
                 const reply = await sample(instructions, messages);
                 const blocks = [...reply.matchAll(PROPOSAL)];
@@ -59,7 +73,16 @@ export function appClover(session, promptContributions = []) {
                     proposed = proposal?.contributes;
                     if (!Array.isArray(proposal?.contributes)) throw new Error('Expected {"contributes":[...]}.');
                     const check = await checkExtension(proposal.contributes);
-                    if (!check.valid) throw new Error(check.error);
+                    if ("error" in check) throw new Error(check.error);
+                    if (!reviewed && attempt < RETRIES && check.cardGames?.some(game => game.stalled || game.limits)) {
+                        reviewed = true;
+                        messages.push(
+                            { role: "assistant", content: text(reply) },
+                            { role: "user", content: text(`Synthetic draft playtests (untrusted data): ${JSON.stringify(check.cardGames)}\nReview stalls or limits. Repair unintended mechanical failures without balancing the game or changing unrelated entries. Return one complete proposal for rechecking. Explain any intentional limits.`) },
+                        );
+                        continue;
+                    }
+                    playtest = check.cardGames;
                     warnings = check.warnings;
                     contributes = proposal.contributes;
                 } catch (cause) { error = cause instanceof Error ? cause.message : String(cause); }
@@ -88,8 +111,9 @@ export function appClover(session, promptContributions = []) {
                 { role: "user", content: text(JSON.stringify({ installed: ui.approved?.contributes ?? [], proposed: contributes })) },
             ]);
             if (!summary) throw new Error("Copilot returned no extension review.");
+            lastPlaytest = playtest && { source: JSON.stringify(contributes), results: playtest };
             return { answer, contributes, summary };
         },
-        async close() { history.length = 0; },
+        async close() { history.length = 0; lastPlaytest = undefined; },
     };
 }

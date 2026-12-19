@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "id": "workshop",
+  "contributes": [
+    { "id": "spark", "point": "city.cards", "view": {
+      "title": "Spark", "icon": "rocket", "body": "A small patch.", "fields": [{"label":"Cost","value":1},{"label":"Points","value":2}]
+    } },
+    { "id": "launch", "point": "city.cards", "view": {
+      "title": "Launch", "icon": "workflow", "body": "Ship a feature.", "fields": [{"label":"Cost","value":3},{"label":"Points","value":5}]
+    } },
+    { "id": "builds", "point": "city.decks", "view": {
+      "title": "Workshop", "cards": ["spark","launch","spark","launch","spark","launch","spark","launch"]
+    } },
+    { "id": "duel", "point": "city.cardGames", "view": {
+      "title": "Resource duel", "schema": {"cost":"integer","value":"integer"},
+      "cards": {
+        "spark":{"type":"patch","tags":["quick"],"props":{"cost":1,"value":2}},
+        "launch":{"type":"feature","props":{"cost":3,"value":5}}
+      },
+      "seats": [{"deck":"builds","hand":2,"resource":2,"controller":"human"},{"deck":"builds","hand":2,"resource":2,"controller":"builder"}],
+      "zones": {"deck":"hidden","hand":"owner","mat":"public","discard":"public"},
+      "phases": ["draw","build"], "turns": 12,
+      "actions": [
+        {"id":"draw","label":"Draw","phase":"draw","auto":true,"effects":{"draw":1,"resource":1},"next":"build"},
+        {"id":"play","label":"Build","phase":"build","from":"hand","cost":"card_cost","effects":{"move":"mat","score":"card_value"},"next":"turn"},
+        {"id":"save","label":"Save energy","phase":"build","effects":{"resource":1},"next":"turn"}
+      ],
+      "win": "score >= 12",
+      "strategies": {
+        "builder":{"kind":"greedy","utility":"gain"},
+        "thrifty":{"kind":"heuristic","parameters":{"price":1.6},"criteria":[{"weight":1,"value":"gain"},{"weight":-1,"value":"cost * param_price"}]},
+        "random":{"kind":"random"}
+      }
+    } },
+    { "id": "moon", "point": "city.cards", "view": {"title":"Moon","body":"Pair two moons.","icon":"moon"} },
+    { "id": "sun", "point": "city.cards", "view": {"title":"Sun","body":"Pair two suns.","icon":"sun"} },
+    { "id": "sky", "point": "city.decks", "view": {"title":"Sky","cards":["moon","sun","sun","moon","moon","sun","sun","moon"]} },
+    { "id": "pairs", "point": "city.cardGames", "view": {
+      "title": "Card combinations", "schema":{"night":"boolean"},
+      "cards":{"moon":{"type":"sky","props":{"night":true}},"sun":{"type":"sky","props":{"night":false}}},
+      "seats":[{"deck":"sky","hand":4,"resource":0,"controller":"human"},{"deck":"sky","hand":4,"resource":0,"controller":"matcher"}],
+      "zones":{"deck":"hidden","hand":"owner","mat":"public","discard":"public"},
+      "phases":["match"], "turns": 12,
+      "aggregates":{"moons":{"zone":"hand","where":"item_night"}},
+      "actions":[
+        {"id":"pair","label":"Pair with","phase":"match","from":"hand","target":"hand","when":"card_night == target_night",
+          "effects":{"move":"mat","moveTarget":"mat","score":2,"draw":{"if":"my_deck >= 2","then":2,"else":0}},"next":"turn"},
+        {"id":"discard","label":"Discard","phase":"match","from":"hand","effects":{"move":"discard","draw":"my_deck > 0"},"next":"turn"},
+        {"id":"pass","label":"Pass","phase":"match","when":"my_hand == 0","next":"turn"}
+      ],
+      "win":"score >= 8", "end":"my_hand + their_hand == 0",
+      "strategies":{"matcher":{"kind":"priority","priority":["pair","discard","pass"]},"collector":{"kind":"weighted","utility":"1 + gain * 5 + total_moons"}}
+    } },
+    { "id": "beacon", "point": "city.cards", "view": {"title":"Beacon","icon":"issue-opened","body":"Signal the town. Earn a bonus when issues are open."} },
+    { "id": "beacons", "point": "city.decks", "view": {"title":"Beacons","cards":["beacon","beacon","beacon","beacon"]} },
+    { "id": "intervention", "point": "city.cardGames", "view": {
+      "title":"Town intervention","schema":{},"cards":{"beacon":{"type":"signal","props":{}}},
+      "seats":[{"deck":"beacons","hand":4,"resource":0,"controller":"human"},{"deck":"beacons","hand":4,"resource":0,"controller":"watcher"}],
+      "zones":{"deck":"hidden","hand":"owner","mat":"public","discard":"public"},
+      "phases":["respond"], "turns": 8, "state":{"sent":0},
+      "actions":[
+        {"id":"signal","label":"Send beacon","phase":"respond","from":"hand",
+          "effects":{"signal":"issues","move":"discard","state":{"sent":"state_sent + 1"},"score":"1 + (issues > 0)"},"next":"turn"},
+        {"id":"wait","label":"Stand by","phase":"respond","next":"turn"}
+      ],
+      "win":"score >= 6",
+      "strategies":{"watcher":{"kind":"greedy","utility":"gain + signal"},"patient":{"kind":"weighted","utility":"1 + signal"}}
+    } }
+  ]
+}

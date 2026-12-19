@@ -27,6 +27,16 @@ service TownByte {
   rpc Command(GameCommand) returns (GameResult);
 }
 
+// Independent match revision. Start returns {id, token}; Watch without a
+// matching owner token is spectator-only. First frame is {snapshot}, followed
+// by {base, changes, append} over the already redacted seat projection.
+service CardGames {
+  rpc Start(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc Watch(google.protobuf.Struct) returns (stream google.protobuf.Struct);
+  rpc Command(google.protobuf.Struct) returns (google.protobuf.Struct);
+  rpc Close(google.protobuf.Struct) returns (google.protobuf.Struct);
+}
+
 message GameRequest {
   uint64 subscription = 1;
   string repo = 2;

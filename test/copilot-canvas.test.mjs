@@ -8,6 +8,7 @@ import { createCanvasBridge } from "../com.github.copilot/extensions/repotown/br
 import { appClover } from "../com.github.copilot/extensions/repotown/clover.mjs";
 import { fitCheckout } from "../com.github.copilot/extensions/repotown/fit.mjs";
 import { startPreview } from "../src/runtime/serve.mjs";
+import workshop from "../src/engine/cards/games.json" with { type: "json" };
 import { cityTest, onNewDocument } from "./city-browser.mjs";
 
 const logs = [];
@@ -154,6 +155,66 @@ test("Canvas Clover /cards repairs missing faces and proposes a deck without dro
   assert.match(calls[1].messages.at(-1).content.text, /unknown card comet/);
   assert.deepEqual(result.contributes, [keep, deck, face]);
   assert.equal(result.summary, "Adds a deck of two comets.");
+});
+
+cityTest("Canvas Clover repairs a stall, revises a pending game and installs only the player's choice", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, town, frames2 }) => {
+    const chat = document.querySelector(".clover-console"), card = chat.querySelector(".clover-plan");
+    const viewer = town.viewer;
+    const game = () => viewer.planetariums.manifest("clover.planetarium")?.contributes.at(-1).view.win ?? null;
+    async function ask(text, expected) {
+      if (chat.querySelector("form").hidden) document.querySelector(".clover-toggle").click();
+      chat.querySelector("input").value = text;
+      chat.querySelector("form").requestSubmit();
+      for (let i = 0; i < 120; i++) {
+        await frames2();
+        if (chat.textContent.includes(expected)) return game();
+      }
+      throw new Error(chat.textContent);
+    }
+    const initial = await ask("/cards Create a duel", "Original goal");
+    const revision = await ask("Make it shorter", "Shorter goal");
+    card.querySelector("button").click();
+    for (let i = 0; i < 120 && !card.hidden; i++) await frames2();
+    const installed = await ask("What changed?", "Confirmed revision");
+    return [initial, revision, installed];
+  });
+  assert.deepEqual(result, [null, null, "score >= 2"]);
+}, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "clover-game-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const original = workshop.contributes.slice(0, 4);
+  const stalled = structuredClone(original), shorter = structuredClone(original);
+  stalled[3].view.actions[0].phase = "build";
+  shorter[3].view.win = "score >= 2";
+  const block = contributes => `\`\`\`repotown-extension\n${JSON.stringify({ contributes })}\n\`\`\``;
+  const replies = [
+    () => block(stalled),
+    text => { assert.match(text, /"stalled":4/); return block(original); },
+    text => { assert.deepEqual(JSON.parse(text), { installed: [], proposed: original }); return "Original goal"; },
+    text => {
+      const { ui } = JSON.parse(text);
+      assert.equal(ui.approved, null);
+      assert.deepEqual(ui.draft.contributes, original);
+      assert.ok(ui.playtest[0].matches.every(row => row.turns > 1));
+      return block(shorter);
+    },
+    text => { assert.deepEqual(JSON.parse(text), { installed: [], proposed: shorter }); return "Shorter goal"; },
+    text => {
+      const { ui } = JSON.parse(text);
+      assert.equal(ui.draft, undefined);
+      assert.deepEqual(ui.approved.contributes, shorter);
+      assert.ok(ui.cardGames.games.some(game => game.id === "clover.planetarium:duel"));
+      assert.ok(ui.playtest[0].matches.every(row => row.turns === 1));
+      return "Confirmed revision";
+    },
+  ];
+  return { cwd, copilotCanvas: { ...createCanvasBridge(),
+    openClover: async () => appClover({ rpc: { mcp: { async executeSampling({ request }) {
+      const text = replies.shift()(request.messages.at(-1).content.text);
+      return { action: "success", result: { content: { type: "text", text } } };
+    } } } }),
+  } };
 });
 
 cityTest("Canvas Clover sees installed cut scenes outside the selected Planetarium", async ({ navigate, evaluate }) => {

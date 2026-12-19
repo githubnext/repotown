@@ -52,6 +52,8 @@ download `main.tb` without changing the PR.
 Drag to explore, scroll to zoom, and select a building to see what's happening
 inside. Choose **Creative** for the full town with all tools and no level
 goals, **All levels** to jump ahead, or **Random town** to generate a new one.
+In standalone play, choose **Card games** and pick a game in the Planetarium
+to play against an NPC.
 Pick an empty lot to build. The starting town is a simulation. Nothing you do
 there changes GitHub.
 
