@@ -1,0 +1,146 @@
+import { buildingTone } from "../minimap.js";
+import { LOT_SCENES } from "../render/lots.js";
+import { buffer, packColor, STRIDE } from "../render/mesh.js";
+import { terrainContext } from "../render/tiles.js";
+import { CELL_MM } from "./physical-game.js";
+
+// The renderer omits undersides and overlaps solids. Sample the top envelope instead
+// of exporting open triangles, so every roof is supported down to the base.
+function relief(town, tile, grid) {
+  const { theme: T, tileFor } = town;
+  const solid = buffer(), lines = buffer();
+  const ctx = terrainContext({ T, solid, alpha: solid, lines, c: packColor, stateColor: e => T[buildingTone(e)],
+    born: -1000, still: true, time: 0 }, tileFor);
+  const lot = { ...tile.lot, x: 0, z: 0, r: 0.5 };
+  for (const e of tile.items) {
+    const view = tileFor(e);
+    view.draw(ctx, e, lot, -1000);
+    if (e.kind === "dependency" && e.state === "alert") view.effect?.(ctx, e, lot, -1000);
+  }
+  const mesh = solid.view(), { nx, ny, heights } = grid;
+  const margin = tile.number ? 12 : 0;
+  const sx = (nx - 4) / tile.width, sy = (ny - margin - 4) / tile.depth;
+  const point = i => [nx / 2 + mesh[i] * sx, (ny + margin) / 2 - mesh[i + 2] * sy, mesh[i + 1]];
+  for (let i = 0; i < mesh.length; i += 3 * STRIDE) {
+    const [ax, ay, az] = point(i), [bx, by, bz] = point(i + STRIDE), [cx, cy, cz] = point(i + STRIDE * 2);
+    const det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(det) < 1e-8) continue;
+    const x0 = Math.max(1, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(nx - 1, Math.max(ax, bx, cx));
+    const y0 = Math.max(margin + 1, Math.ceil(Math.min(ay, by, cy))), y1 = Math.min(ny - 1, Math.max(ay, by, cy));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const u = ((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / det;
+      const v = ((y - ay) * (bx - ax) - (x - ax) * (by - ay)) / det;
+      if (u < -1e-6 || v < -1e-6 || u + v > 1.000001) continue;
+      const h = az + u * (bz - az) + v * (cz - az);
+      const k = y * (nx + 1) + x;
+      heights[k] = Math.max(heights[k], Math.min(28, h * CELL_MM));
+    }
+  }
+}
+
+// A broad, tapered pawn above the number plate fits on a single road cell.
+function pawn({ nx, ny, heights }) {
+  for (let y = 13; y < ny; y++) for (let x = 1; x < nx; x++) {
+    const r = Math.hypot(x - nx / 2, y - (ny + 12) / 2);
+    heights[y * (nx + 1) + x] = r < 7 ? 12 + Math.sqrt(49 - r * r) * 0.4 : Math.max(0, (13 - r) * 2);
+  }
+}
+
+// Three by five raised numerals keep identical buildings and pawns identifiable after printing.
+const digits = ["75557", "26227", "71747", "71717", "55711", "74717", "74757", "71111", "75757", "75717"];
+function label({ nx, heights }, number) {
+  const code = String(number);
+  const left = Math.floor((nx - code.length * 8 + 2) / 2);
+  for (let i = 0; i < code.length; i++) for (let y = 0; y < 10; y++) for (let x = 0; x < 6; x++) {
+    if (Number(digits[code[i]][y >> 1]) & (4 >> (x >> 1))) heights[(11 - y) * (nx + 1) + left + i * 8 + x] = 0.7;
+  }
+}
+
+function stl(town, piece) {
+  const width = (piece.width ?? 1) * CELL_MM - 0.5, depth = (piece.depth ?? 1) * CELL_MM - 0.5;
+  const nx = Math.round(width / 0.36), ny = Math.round(depth / 0.36);
+  const heights = new Float32Array((nx + 1) * (ny + 1));
+  const grid = { nx, ny, heights };
+  if (piece.person) pawn(grid);
+  else if (piece.lot.kind === "road") {
+    for (let y = 4; y < ny; y++) if (y % 20 < 12) heights.fill(0.5, y * (nx + 1) + 18, y * (nx + 1) + 23);
+  } else relief(town, piece, grid);
+  if (piece.number) label(grid, piece.number);
+  const count = 2 * nx * ny + 6 * (nx + ny);
+  const data = new DataView(new ArrayBuffer(84 + 50 * count));
+  data.setUint32(80, count, true);
+  let offset = 84;
+  function triangle(a, b, c) {
+    const u = b.map((n, i) => n - a[i]), v = c.map((n, i) => n - a[i]);
+    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const length = Math.hypot(...normal);
+    if (!(length > 0)) throw new Error(`Invalid geometry for piece ${piece.number}`);
+    for (const point of [normal.map(n => n / length), a, b, c]) for (const n of point) {
+      data.setFloat32(offset, n, true);
+      offset += 4;
+    }
+    offset += 2;
+  }
+  const top = (x, y) => [width * x / nx, depth * y / ny, 1.6 + heights[y * (nx + 1) + x]];
+  function edge(a, b) {
+    const p = [a[0], a[1], 0], q = [b[0], b[1], 0];
+    triangle(p, q, b); triangle(p, b, a);
+    triangle(q, p, [width / 2, depth / 2, 0]);
+  }
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const a = top(x, y), b = top(x + 1, y), c = top(x + 1, y + 1), d = top(x, y + 1);
+    triangle(a, b, c); triangle(a, c, d);
+    if (!y) edge(a, b);
+    if (x === nx - 1) edge(b, c);
+    if (y === ny - 1) edge(c, d);
+    if (!x) edge(d, a);
+  }
+  return new Blob([data.buffer]);
+}
+
+function* models(towns) {
+  for (const town of towns) for (const piece of [...town.tiles, ...town.npcs]) {
+    yield { name: `${piece.number}-${piece.person ? "npc" : piece.lot.kind}.stl`, file: stl(town, piece) };
+  }
+  // Print additional copies as needed rather than duplicating every empty cell.
+  for (const kind of ["road", ...LOT_SCENES, "park", "water", "plaza"]) {
+    const size = kind === "water" || kind === "plaza" ? 2 : 1;
+    const piece = { lot: { kind }, items: [{ kind }], width: size, depth: size };
+    yield { name: `terrain-${kind}.stl`, file: stl(towns[0], piece) };
+  }
+}
+
+// ZIP and gzip both wrap a raw DEFLATE stream and use the same CRC-32.
+export async function gameModels(towns) {
+  const files = [], directory = [];
+  let offset = 0, size = 0;
+  for (const { name: filename, file } of models(towns)) {
+    const name = new TextEncoder().encode(filename);
+    const gzip = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+    const view = new DataView(gzip);
+    if (view.getUint8(3) !== 0) throw new Error("Unsupported gzip header");
+    const compressed = new Uint8Array(gzip, 10, gzip.byteLength - 18);
+    const entry = new DataView(new ArrayBuffer(46));
+    entry.setUint32(0, 0x02014b50, true);
+    entry.setUint16(4, 20, true);
+    entry.setUint16(6, 20, true);
+    entry.setUint16(10, 8, true);
+    entry.setUint16(14, 33, true);
+    entry.setUint32(16, view.getUint32(gzip.byteLength - 8, true), true);
+    entry.setUint32(20, compressed.length, true);
+    entry.setUint32(24, file.size, true);
+    entry.setUint16(28, name.length, true);
+    entry.setUint32(42, offset, true);
+    directory.push(entry, name);
+    size += 46 + name.length;
+    files.push(new Uint8Array([80, 75, 3, 4]), new Uint8Array(entry.buffer, 6, 26), name, compressed);
+    offset += 30 + name.length + compressed.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, directory.length / 2, true);
+  end.setUint16(10, directory.length / 2, true);
+  end.setUint32(12, size, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...files, ...directory, end], { type: "application/zip" });
+}
