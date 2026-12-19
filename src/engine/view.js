@@ -156,11 +156,14 @@ function view(container, input, options = {}, surface = {}) {
     if (features[key] === false || key === "sessions" && features.agents === false || key === "players" && features.people === false) options[key] = false;
   }
   let source = world.model, model = source, plan = world.plan, islands = null;
+  function cameraPosition(e) {
+    return e?.kind === "person" ? features.people !== false && world.npc(e.id) : e && plan.lots.get(e.id);
+  }
   function locateTargets(edit) {
     const targets = new Map();
     for (const ref of edit?.targets ?? []) {
       const e = resolveRef(model, ref), person = e?.kind === "person";
-      const at = person ? features.people !== false && world.npc(e.id) : e && plan.lots.get(e.id);
+      const at = cameraPosition(e);
       if (!at) fail(`mosaic: no positioned tile or NPC for ${ref}`);
       targets.set(ref, { id: e.id, person, x: at.x, z: at.z, vx: 0, vz: 0, time: null });
     }
@@ -953,13 +956,23 @@ function view(container, input, options = {}, surface = {}) {
   const director = zen && !mosaic && !cue ? createDirector(world) : null, rig = createRig(), footage = [];
   let mosaicStart = 0, heldTime = null, cutScenes = [], playingScene = null;
   const broadcast = broadcastRenderer();
-  const stopScene = h("button", { type: "button", class: "ccity-stop-scene", hidden: true, onclick: stopCutScene }, "Stop cut scene");
-  map.append(stopScene);
+  const tracking = () => !zen && !!mosaic && !playingScene;
+  const stopScene = h("button", { type: "button", class: "ccity-stop-scene", hidden: true, onclick: stopMosaic }, "Stop cut scene");
+  const cameras = h("button", { type: "button", class: "ccity-cameras", hidden: true, "data-pick": "cameras",
+    "aria-expanded": "false", onclick: () => pickAnchor === cameras ? closePick() : openPick("cameras", cameras) });
+  map.append(h("div", { class: "ccity-mosaic-controls" }, cameras, stopScene));
+  function setCameras(targets) {
+    if (!targets.length) { stopMosaic(); return; }
+    startMosaic(compileMosaic({ scenes: [{ at: 0, targets }] }), null);
+  }
   function playCutScene(id, args, reading = {}) {
     const scene = cutScenes.find(entry => entry.id === id);
     if (!scene) fail(`Unknown cut scene: ${id}`);
-    const edit = scene.bind(args, reading);
+    startMosaic(scene.bind(args, reading), scene);
+  }
+  function startMosaic(edit, scene) {
     mosaicTargets = locateTargets(edit);
+    closePick(false);
     broadcast.reset();
     playingScene = scene;
     mosaic = edit;
@@ -969,13 +982,17 @@ function view(container, input, options = {}, surface = {}) {
     host.classList.add("ccity-zen");
     if (zenCaption) zenCaption.el.hidden = true;
     if (!zen) {
+      cameras.hidden = !!scene;
+      cameras.textContent = `Cameras (${mosaicTargets.size})`;
+      stopScene.textContent = scene ? "Stop cut scene" : "Exit mosaic";
       stopScene.hidden = false;
-      stopScene.focus();
+      (scene ? stopScene : cameras).focus();
     }
     schedule();
   }
-  function stopCutScene() {
-    if (!playingScene) return;
+  function stopMosaic() {
+    if (!playingScene && !tracking()) return;
+    closePick(false);
     playingScene = null;
     cover.inert = false;
     mosaic = null;
@@ -984,6 +1001,8 @@ function view(container, input, options = {}, surface = {}) {
     heldTime = null;
     host.classList.toggle("ccity-zen", zen);
     stopScene.hidden = true;
+    cameras.hidden = true;
+    if (!zen) canvas.focus({ preventScroll: true });
     if (zenCaption) zenCaption.el.hidden = !take;
     schedule();
   }
@@ -2770,6 +2789,19 @@ function view(container, input, options = {}, surface = {}) {
     const title = itemTitle(`${tooltip.id}-title`, true);
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
+    const attached = tracking() && mosaicTargets.has(e.id);
+    const full = tracking() && !attached && mosaicTargets.size >= 8;
+    const cameraLabel = attached ? "Detach camera" : full ? "Detach a camera first (maximum 8)" : "Attach camera";
+    const attach = !zen && !playingScene && cameraPosition(e) ? h("button", {
+      type: "button", "data-control": "inspector.camera", title: cameraLabel, "aria-label": cameraLabel,
+      "aria-pressed": String(attached), disabled: full, onclick() {
+        const targets = new Set(mosaicTargets.keys());
+        if (attached) targets.delete(e.id);
+        else targets.add(e.id);
+        details.close();
+        setCameras([...targets]);
+      },
+    }, octicon("camera", "currentColor")) : null;
     const work = e.kind === "pull" || e.kind === "issue";
     const retry = e.kind === "run" && deploysPages(e.workflow) && !actionsTable && localActions() && h("button", {
       type: "button", "data-control": "run.dispatch", class: "ccity-context-action", onclick() {
@@ -2781,7 +2813,7 @@ function view(container, input, options = {}, surface = {}) {
     const summary = work && workDetails(h, octicon, author => [
       AVATAR_FILES[author] ? face(author) : octicon("agent", "currentColor"), who(author),
     ], live?.description && e.number ? () => live.description(e.id) : null);
-    const bar = h("div", { class: "ccity-details-bar" }, work || e.kind === "portal" ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, close);
+    const bar = h("div", { class: "ccity-details-bar" }, work || e.kind === "portal" ? null : e.kind === "hall" ? hallName() : e.lab ? "Agent session" : KIND_NAMES[e.kind], title.status, attach, close);
     const related = h("section", { class: "ccity-work-card ccity-related", "aria-label": "Related work" });
     const back = origin && h("button", { type: "button", "data-control": "inspector.back", class: "ccity-relation" },
       model.byId.get(origin.id)?.kind === "issue" ? "Back to issue" : "Back to PR");
@@ -3419,6 +3451,11 @@ function view(container, input, options = {}, surface = {}) {
     return OCTICONS[name] ? octicon(name, hex(T[tone] || T.idle)) : swatch(hex(T.idle));
   }
   function pickerFor(key, source) {
+    if (source === cameras) return {
+      heading: "Inspect a tile or NPC to attach or detach a camera",
+      items: () => [...model.entities, ...model.people].filter(cameraPosition)
+        .sort((a, b) => Number(mosaicTargets.has(b.id)) - Number(mosaicTargets.has(a.id))),
+    };
     if (minimap && source === minimap.listButton && minimap.queryList?.key === key) return minimap.queryList;
     return Object.hasOwn(VITALS, key) && VITALS[key];
   }
@@ -3438,6 +3475,12 @@ function view(container, input, options = {}, surface = {}) {
       const text = !secondary?.template && e.kind === "queue" ? `${e.count} waiting` : detail || e.state;
       const b = h("button", { type: "button", class: "ccity-build-item", "data-id": e.id, "aria-pressed": String(e.id === selected), title },
         pickIcon(e), h("span", { class: "ccity-pick-label" }, label), economyMetrics(e, true));
+      if (pickAnchor === cameras) {
+        b.removeAttribute("aria-pressed");
+        if (mosaicTargets.has(e.id)) b.append(h("small", {}, "Tracking"));
+        b.addEventListener("click", () => { closePick(); showDetails(e); });
+        return b;
+      }
       if (secondary?.template || e.kind !== "person") b.append(h("small", {}, text));
       b.addEventListener("click", event => {
         if (modifiedClick(event, e)) return;
@@ -3679,9 +3722,14 @@ function view(container, input, options = {}, surface = {}) {
       else if (!realBox.contains(e.target)) e.preventDefault();
       return;
     }
-    if (mosaic && !zen && e.key === "Escape") { e.preventDefault(); stopCutScene(); return; }
+    if (mosaic && !zen && e.key === "Escape") {
+      e.preventDefault();
+      if (pickAnchor === cameras) closePick();
+      else stopMosaic();
+      return;
+    }
     // Zen mode is read only: only full screen remains.
-    if (zen || mosaic) {
+    if (zen || (mosaic && pickAnchor !== cameras)) {
       if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fullscreen(!isFullscreen()); }
       else if (e.key === "Escape" && isFullscreen()) { e.preventDefault(); fullscreen(false); }
       return;
@@ -3998,7 +4046,7 @@ function view(container, input, options = {}, surface = {}) {
     tilesChanged(tiles) { localTiles.tileFor = tileResolver(tiles); surface.invalidateTiles?.(); },
     cutScenesChanged(scenes) {
       cutScenes = scenes;
-      if (playingScene && !scenes.includes(playingScene)) stopCutScene();
+      if (playingScene && !scenes.includes(playingScene)) stopMosaic();
     },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
@@ -4138,6 +4186,10 @@ function view(container, input, options = {}, surface = {}) {
       } else if (old.state !== e.state || old.checks !== e.checks || old.review !== e.review) flash.set(e.id, clock());
     }
     seedBirths(before);
+    if (tracking()) {
+      const remaining = [...mosaicTargets.keys()].filter(id => cameraPosition(model.byId.get(id)));
+      if (remaining.length !== mosaicTargets.size) setCameras(remaining);
+    }
     syncOwnerPhotos();
     if (selected && !model.byId.has(selected)) { selected = null; greeting = null; navigate("select", null); }
     if (world.pipeline && world.pipeline === lastPipeline) dashboardView.refreshDelivery();
@@ -4287,7 +4339,7 @@ function view(container, input, options = {}, surface = {}) {
     setWeather(weather) { world.setWeather(weather); schedule(); return true; },
     cutScenes: {
       list: () => cutScenes.map(({ id, title, parameters, defaults }) => structuredClone({ id, title, parameters, defaults })),
-      play: playCutScene, stop: stopCutScene,
+      play: playCutScene, stop: stopMosaic,
     },
     get mosaic() { return mosaic && {
       state: () => structuredClone(mosaicFrame(clock(), reducedMotion(), true)),

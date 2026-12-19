@@ -276,6 +276,12 @@ the safe-area fraction and the mean distance from the frame centre. The debug
 
 ### Camera mosaics
 
+In a playable town, open a tile or NPC's details and choose **Attach camera**
+beside **Close**. Use **Cameras** to search for another subject, open its
+details and attach a camera, or choose **Detach camera** on a tracked subject.
+Up to eight subjects share the automatic layout described below. **Exit mosaic**,
+Escape or detaching the last camera returns to the town.
+
 Give `RepoTown.mount` or `RepoTown.view` a `mosaic` option, or encode a
 whole example below as `?config=` JSON.
 Mosaics use Zen's read-only presentation in **one town**, replacing the

@@ -1,5 +1,9 @@
 // Primer Octicons (© GitHub, Inc., MIT license, github.com/primer/octicons) on a 24 grid: the city's signage.
 const OCTICONS = {
+  "camera": [
+    "M8 3h8l2 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3Zm1 2L7 8H3v11h18V8h-4l-2-3Z",
+    "M12 8.5a5 5 0 1 1 0 10 5 5 0 1 1 0-10Zm0 2a3 3 0 1 0 0 6 3 3 0 1 0 0-6Z",
+  ],
   // RepoTown's AI Credit and operational Value, on the same 24-unit grid.
   "aic": [
     "M12 1a11 11 0 1 1 0 22 11 11 0 1 1 0-22Zm0 2a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z",

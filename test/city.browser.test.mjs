@@ -24,6 +24,54 @@ cityTest("a story can cue an installed cut scene, seek it and recast without rem
   }), ["#1", "m", "RepoTown: mosaic: no positioned tile or NPC for missing", "m", "d"]);
 });
 
+cityTest("inspector cameras track tiles and NPCs and return to play", async ({ navigate, evaluate }) => {
+  await navigate("?cityTime&config=%7B%7D");
+  const result = await evaluate(({ town, RepoTown, document }) => {
+    const v = town.viewer, find = selector => v.el.querySelector(selector);
+    const clickable = selector => {
+      const button = find(selector), rect = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    };
+    const toggle = () => find('[data-control="inspector.camera"]').click();
+    const inspect = id => {
+      find(".ccity-cameras").click();
+      find(`.ccity-pick button[data-id="${id}"]`).click();
+    };
+    v.inspect("#1");
+    const issue = find('[data-control="inspector.close"]').previousElementSibling.title;
+    toggle();
+    const tile = v.mosaic.state()[0].target;
+    const reachable = clickable(".ccity-cameras") && clickable(".ccity-stop-scene");
+    inspect("m");
+    toggle();
+    inspect("d");
+    toggle();
+    const wall = v.mosaic.state();
+    RepoTown.advanceTime(v.debugId, { wall: 4 });
+    const moved = v.mosaic.state()[1].camera;
+    inspect("m");
+    const detach = find('[data-control="inspector.camera"]').title;
+    toggle();
+    inspect(tile);
+    toggle();
+    const solo = v.mosaic.state()[0].target;
+    inspect("d");
+    toggle();
+    const exited = !v.mosaic && !v.el.classList.contains("ccity-zen");
+    v.inspect("#1");
+    toggle();
+    find(".ccity-stop-scene").click();
+    return { issue, tile, reachable, wall, moved, detach, solo, exited, stopped: !v.mosaic };
+  });
+  assert.equal(result.issue, "Attach camera");
+  assert.ok(result.reachable);
+  assert.deepEqual(result.wall.map(p => p.target), [result.tile, "m", "d"]);
+  assert.notDeepEqual(result.moved, result.wall[1].camera);
+  assert.equal(result.detach, "Detach camera");
+  assert.equal(result.solo, "d");
+  assert.ok(result.exited && result.stopped);
+});
+
 cityTest("mosaic resolves issue tiles and follows moving NPCs while the edit is held", async ({ navigate, evaluate, send }) => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   const mosaic = { scenes: [{ at: 0, target: "#1" }, { at: 2, target: "m" }, { at: 5, targets: ["m", "d"] }] };
