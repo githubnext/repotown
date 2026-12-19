@@ -1,6 +1,6 @@
 ---
 name: record-agent-playtest
-description: Give an agent a RepoTown player task and save a synchronized local City trace, navigation and WebM of its visible UI journey, including failed attempts.
+description: Give an agent a RepoTown player task and save a real-time City trace, navigation and 5× WebM with broadcast player goals, including failed attempts.
 ---
 
 # Record a player attempt
@@ -42,11 +42,12 @@ mkdir "$run"
 curl -fsS --json '{"url":"?config=%7B%7D"}' "$session/nav" > "$run/start.json"
 jq -e '.cities | length == 1 and .[0].live == false and .[0].id == "town"' "$run/start.json"
 curl -fsS --json '{}' "$session/trace-start" | jq -e '.tracing == true'
-curl -fsS --json '{"fps":10}' "$session/record-start" | jq -e '.recording == true'
+curl -fsS --json '{"fps":10,"playtest":true}' "$session/record-start" | jq -e '.recording == true'
 ```
 
-Use real time, not `cityTime`, so the simulation keeps running. Note the
-start time and the small delay between starts. If either start fails, do
+Use real time, not `cityTime`, `play` or simulation speed controls. Only
+the encoded movie runs at **5×**. Note the wall time immediately after
+record-start and just before record-stop (exclude encoding). If either start fails, do
 not dispatch. Finalize any active recorder and report the failure.
 
 ## Hand off
@@ -57,7 +58,15 @@ diagnostic state. If delegation is unavailable, report that blocker rather
 than substituting a scripted success.
 
 > You are the player. Task: **[task]**. Use only the existing local session
-> **[session]**. POST one JSON command at a time with
+> **[session]**. Before the first action and whenever your intent changes,
+> broadcast your current goal, for example
+> `curl -fsS --json '{"text":"Inspect station clock"}' "$session/broadcast"`.
+> Use 2–4 words, one line, at most 48 characters. Describe only the visible
+> goal, never internal deliberation, field values or private data. Each
+> message replaces the movie's lower third, not the town UI or chat. Allow
+> at least 10 real seconds (2 movie seconds) per goal, including gameplay;
+> don't narrate every key. Report any broadcast failure. Broadcasts are
+> captions, not gameplay inputs. POST one JSON command at a time with
 > `curl -fsS --json '{}' "$session/controls"` for accessible names and roles,
 > `/shot` for a PNG of the current viewport, `/focus` with
 > `{"name":"visible name","role":"button"}`, `/press` with `{"key":"Enter"}`
@@ -67,7 +76,7 @@ than substituting a scripted success.
 > by accessible name, pan with arrow keys, zoom with `=` or `-`, and use
 > visible map and building controls. Do not bypass exploration with search
 > if the task requires finding something on the map. Show each dialog, the
-> original grid, the edited grid and the restored grid long enough to read.
+> original grid, the edited grid and the restored grid for at least 5 real seconds each.
 > Keep the town camera on your current point of interest. Before opening
 > each dialog, use the visible HUD picker to select the relevant lot, or
 > step through buildings with `[` and `]` on the town canvas. Wait for the
@@ -85,7 +94,8 @@ than substituting a scripted success.
 
 ## Always finalize, including on a blocker or agent failure
 
-Keep the last result visible for a second. Stop independently so one error
+Keep the last result visible for 5 real seconds and the last goal for at
+least 10 total. Stop independently, back to back, so one error
 cannot discard the other artifact. Use the same `run` and `session` values:
 
 ```sh
@@ -93,7 +103,7 @@ failed=0
 curl -fsS --json '{}' "$session/trace-stop" -o "$run/trace.json" || { echo 'TRACE STOP FAILED' >&2; failed=1; }
 curl -fsS --json '{}' "$session/record-stop" -o "$run/video.webm" || { echo 'VIDEO STOP FAILED' >&2; failed=1; }
 curl -fsS --json '{}' "$session/close" || failed=1
-jq -e '.complete and (.replay.frames | length > 0)' "$run/trace.json" || { echo 'INCOMPLETE TRACE' >&2; failed=1; }
+jq -e '.complete and (.replay.frames | length > 0) and .movie.rate == 5 and (.movie.broadcasts | length > 0)' "$run/trace.json" || { echo 'INCOMPLETE TRACE OR MISSING BROADCASTS' >&2; failed=1; }
 test -s "$run/video.webm" || { echo 'MISSING VIDEO' >&2; failed=1; }
 test "$failed" = 0
 ```
@@ -108,6 +118,12 @@ the camera follows each selection before the corresponding dialog opens;
 keyboard focus alone is not camera movement. Navigation does
 not cover every key or camera move. Decode `video.webm` locally and inspect
 frames around the inputs and final result; a nonempty file is not proof.
+For `.inputs[]` and `.movie.broadcasts[]`, movie seconds are
+`(ms - movie.offsetMs) / 5000`. Check each goal is readable over the
+corresponding action and replaced on the next intent. Compare decoded
+duration with elapsed wall seconds divided by 5 (`.movie.elapsedMs / 5000`
+through trace-stop, plus the short gap to record-stop). Report timing
+discrepancies and missing or clipped captions separately.
 Report missing actions, truncation, decode errors or recorder failures
 separately from task blockers. Never describe a partial recording as complete.
 

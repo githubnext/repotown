@@ -15,18 +15,19 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
   const step = 1000 / fps;
   /** @type {{ data: string, t: number }[]} */
   let frames = [];
-  let clock = 0, streaming = false, segment = 0, recording = false;
+  let clock = 0, streaming = false, segment = 0, recording = false, playbackRate = 1;
+  const broadcasts = [];
   on(({ sessionId: id, method, params }) => {
     if (id !== sessionId || method !== "Page.screencastFrame" || !streaming) return;
     void send("Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
     // This runs in the CDP pipe's data handler, where a throw would crash the process; past the cap, drop frames.
     try { push(params.data, clock + performance.now() - segment); } catch { /* capped */ }
   });
-  function push(data, t) {
+  function push(data, t, force = false) {
     t = Math.round(t);
     const last = frames.at(-1);
     // Keep the newest picture when frames arrive faster than the movie's rate, so the final state is never lost.
-    if (last && t - last.t < step - 1) { last.data = data; return; }
+    if (!force && last && t - last.t < step - 1) { last.data = data; return; }
     if (frames.length >= MAX_FRAMES) throw new Error(`Recording exceeds ${MAX_FRAMES} frames`);
     frames.push({ data, t });
   }
@@ -46,20 +47,47 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
     get recording() { return recording; },
     get frames() { return frames.length; },
     /** Start real-time capture from the current picture. */
-    async start() {
+    async start(rate = 1) {
       if (recording) throw new Error("Already recording");
       recording = true;
       frames = [];
+      broadcasts.length = 0;
+      playbackRate = rate;
       clock = 0;
       push(await capture(), 0);
       await resume();
       return { recording: true, fps };
+    },
+    get startedAt() { return segment; },
+    async broadcast(text) {
+      // Render in the preview's own module graph, without touching its DOM, focus or camera.
+      const data = await evaluate(send, `(async headline => {
+        const { pace } = await import("./engine/modules/broadcast.js");
+        const { broadcastRenderer } = await import("./engine/modules/render/broadcast.js");
+        const canvas = document.createElement("canvas");
+        canvas.width = innerWidth;
+        canvas.height = 88;
+        const item = { template: "lower-third", placement: "bottom", headline };
+        const [shot] = pace({ scenes: [{ graphics: [item] }] }, [{ at: 0, end: 0, views: [{}] }]);
+        const renderer = broadcastRenderer();
+        renderer.draw(canvas.getContext("2d"), 0, true,
+          { x: 0, y: 0, w: canvas.width, h: canvas.height, inset: 4 }, [], [], shot.graphics);
+        if (!renderer.inspect()[0].placement) throw new Error("Shorten the broadcast or widen the viewport");
+        return canvas.toDataURL();
+      })(${JSON.stringify(text)})`);
+      const t = Math.round(performance.now() - segment);
+      // A static tab may not produce another screencast frame when only the goal changes.
+      const picture = await capture();
+      if (t - frames.at(-1).t >= playbackRate) push(picture, t, true);
+      broadcasts.push({ t, data });
+      return t;
     },
     /**
      * Let the world run for `seconds` of movie time. With ?cityTime, advance `speed` wall seconds per movie second
      * one frame at a time; otherwise wait in real time while the screencast continues.
      */
     async play({ seconds, speed = 1, city = null, stream = recording }) {
+      if (playbackRate !== 1) throw new Error("Playtest recordings use real time");
       if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 300) throw new Error("Expected 0 to 300 seconds");
       if (!Number.isFinite(speed) || speed <= 0 || speed > 1000) throw new Error("Expected speed between 0 and 1000");
       if (city !== null && typeof city !== "string") throw new Error("Expected a city ID");
@@ -97,7 +125,9 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       if (last && clock - last.t > step + 1) push(await capture(), clock);
       const recorded = frames;
       frames = [];
-      return encodeWebM(browser, recorded, { fps, duration: Math.max(clock, (recorded.at(-1)?.t ?? 0) + step) });
+      const duration = Math.max(clock, (recorded.at(-1)?.t ?? 0) + step) / playbackRate;
+      for (const frame of recorded) frame.t = Math.round(frame.t / playbackRate);
+      return encodeWebM(browser, recorded, { fps: fps * playbackRate, duration, broadcasts, playbackRate });
     },
   };
 }
@@ -111,11 +141,15 @@ async function evaluate(send, expression) {
 // WebCodecs needs a secure context, which about:blank is not; a blank loopback page is.
 const ENCODER = `window.rec = {
   chunks: [], error: null, encoder: null, canvas: null,
+  async captions(items) {
+    this.broadcasts = await Promise.all(items.map(async ({ t, data }) =>
+      ({ t, bitmap: await createImageBitmap(await (await fetch(data)).blob()) })));
+  },
   async add(frames, fps) {
     for (const { data, t, key } of frames) {
       const bitmap = await createImageBitmap(await (await fetch("data:image/jpeg;base64," + data)).blob());
       if (!this.encoder) {
-        const width = bitmap.width & ~1, height = bitmap.height & ~1;
+        const width = bitmap.width & ~1, height = (bitmap.height & ~1) + (this.broadcasts[0]?.bitmap.height ?? 0);
         this.canvas = new OffscreenCanvas(width, height);
         this.encoder = new VideoEncoder({
           output: chunk => { const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); this.chunks.push({ t: chunk.timestamp, key: chunk.type === "key", data }); },
@@ -125,7 +159,14 @@ const ENCODER = `window.rec = {
       }
       if (this.error) throw this.error;
       const { width, height } = this.canvas;
-      this.canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+      const ctx = this.canvas.getContext("2d");
+      const strip = this.broadcasts[0]?.bitmap.height ?? 0;
+      ctx.drawImage(bitmap, 0, 0, width, height - strip);
+      if (strip) {
+        ctx.clearRect(0, height - strip, width, strip);
+        const caption = this.broadcasts.findLast(item => item.t <= t);
+        if (caption) ctx.drawImage(caption.bitmap, 0, height - strip);
+      }
       bitmap.close();
       const frame = new VideoFrame(this.canvas, { timestamp: t * 1000 });
       this.encoder.encode(frame, { keyFrame: key });
@@ -141,7 +182,7 @@ const ENCODER = `window.rec = {
   take(n) { return this.chunks.splice(0, n).map(c => ({ t: c.t, key: c.key, data: c.data.toBase64() })); },
 };`;
 
-async function encodeWebM(browser, frames, { fps, duration }) {
+async function encodeWebM(browser, frames, { fps, duration, broadcasts, playbackRate }) {
   if (!frames.length) throw new Error("Recording has no frames");
   const server = createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>encoder</title>"));
   server.listen(0, "127.0.0.1");
@@ -158,6 +199,8 @@ async function encodeWebM(browser, frames, { fps, duration }) {
     if (errorText) throw new Error(`Encoder page: ${errorText}`);
     await loaded;
     await evaluate(send, ENCODER);
+    const captions = broadcasts.map(({ t, data }) => ({ t: Math.round(t / playbackRate), data }));
+    await evaluate(send, `rec.captions(${JSON.stringify(captions)})`);
     let lastKey = -Infinity;
     const keyed = frames.map(({ data, t }) => {
       const key = t - lastKey >= KEY_INTERVAL;

@@ -3956,6 +3956,16 @@ For replay, parse the trusted local export with a JSON reviver that restores
 `new Set(values)`. `controls` returns focusable accessibility roles, names,
 focus and disabled state without reading field values.
 
+For a real-time traced playtest without `?cityTime`, POST
+`{"fps":10,"playtest":true}` to `record-start`. POST
+`{"text":"Inspect station clock"}` to `broadcast` when the player's goal
+changes. Each short message replaces the previous broadcast in a strip below
+the recorded viewport, without covering controls or changing the game.
+Only the WebM plays at 5×. The trace's `movie` records `rate`, `offsetMs`
+from trace start to capture start, `elapsedMs` from capture start through
+trace-stop, and `broadcasts` with `text` and trace-relative `ms`. Convert
+an input or broadcast to movie seconds with `(ms - offsetMs) / (1000 * rate)`.
+
 #### Paired playtests
 
 Connect both agents to **the same tab** in an isolated, synthetic local

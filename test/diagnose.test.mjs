@@ -56,10 +56,10 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
 
 const browserOptions = { skip: !chrome && "Chrome/Chromium is not installed", timeout: 120000 };
 
-test("diagnose session replays player input and time on the same loopback tab", browserOptions, async t => {
+async function sessionClient(t, size = { width: 640, height: 400 }) {
   const server = await serve(ROOT);
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/` });
+  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/`, size });
   t.after(session.close);
   const request = (verb, args = {}, headers = {}) => fetch(`${session.url}/${verb}`, {
     method: "POST",
@@ -72,6 +72,11 @@ test("diagnose session replays player input and time on the same loopback tab", 
     assert.ok(res.ok, `${verb}: ${JSON.stringify(result)}`);
     return result;
   };
+  return { session, request, call };
+}
+
+test("diagnose session replays player input and time on the same loopback tab", browserOptions, async t => {
+  const { session, request, call } = await sessionClient(t);
   assert.equal((await request("query", {}, { origin: "http://example.test" })).status, 403);
   assert.equal((await request("nav", { url: "http://127.0.0.1:1/" })).status, 400);
   assert.equal((await request("eval")).status, 404);
@@ -80,6 +85,7 @@ test("diagnose session replays player input and time on the same loopback tab", 
 
   assert.ok((await call("controls")).some(control => control.name === "1 OPEN ISSUES" && !control.disabled));
   assert.deepEqual(await call("trace-start"), { tracing: true });
+  assert.equal((await request("record-start", { playtest: true })).status, 400);
   assert.equal((await request("trace-start")).status, 400);
   assert.equal((await request("nav")).status, 400);
   await call("press", { key: "Shift+Tab" });
@@ -121,19 +127,7 @@ test("diagnose session replays player input and time on the same loopback tab", 
 });
 
 test("diagnose session records stepped time and live input as a seekable WebM", browserOptions, async t => {
-  const server = await serve(ROOT);
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  const session = await startSession({ preview: `http://127.0.0.1:${server.address().port}/public/`, size: { width: 320, height: 200 } });
-  t.after(session.close);
-  const request = (verb, args = {}) => fetch(`${session.url}/${verb}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(args),
-  });
-  const call = async (verb, args) => {
-    const res = await request(verb, args);
-    const result = await res.json();
-    assert.ok(res.ok, `${verb}: ${JSON.stringify(result)}`);
-    return result;
-  };
+  const { request, call } = await sessionClient(t, { width: 320, height: 200 });
   await call("nav", { url: "?config=%7B%7D&cityTime" });
   assert.match((await (await request("play", { seconds: 1 })).json()).error, /record-start/);
   assert.deepEqual(await call("record-start", { fps: 10 }), { recording: true, fps: 10 });
@@ -148,19 +142,48 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   assert.equal(webm.readUInt32BE(0), 0x1A45DFA3);
   assert.equal((await request("record-stop")).status, 400);
 
+  const video = await decodeMovie(t, webm, 200);
+  assert.partialDeepStrictEqual(video, { width: 320, height: 200, seekable: 1 });
+  assert.ok(video.duration >= 1, JSON.stringify(video));
+});
+
+test("playtest broadcasts caption the 5x movie without becoming gameplay inputs", browserOptions, async t => {
+  const { request, call } = await sessionClient(t);
+  await call("nav", { url: "?config=%7B%7D" });
+  assert.equal((await request("broadcast", { text: "Inspect" })).status, 400);
+  await call("trace-start");
+  await call("record-start", { fps: 10, playtest: true });
+  assert.equal((await request("broadcast", { text: " " })).status, 400);
+  const { ms } = await call("broadcast", { text: "Inspect" });
+  await call("press", { key: "Tab" });
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  const { inputs, movie } = await call("trace-stop");
+  assert.deepEqual(movie.broadcasts, [{ ms, text: "Inspect" }]);
+  assert.equal(inputs.length, 1);
+  assert.ok(inputs[0].ms >= ms && ms >= movie.offsetMs);
+  const res = await request("record-stop");
+  assert.equal(res.headers.get("content-type"), "video/webm");
+  const video = await decodeMovie(t, Buffer.from(await res.arrayBuffer()), 400);
+  assert.ok(video.caption);
+  assert.ok(Math.abs(video.duration - movie.elapsedMs / 5000) < 0.1, JSON.stringify(video));
+});
+
+async function decodeMovie(t, webm, viewportHeight) {
   const { js } = await page(t);
-  const video = await js(async ({ document, URL, Blob, atob }, data) => {
+  return js(async ({ document, URL, Blob, atob }, data, viewport) => {
     const el = document.createElement("video");
-    el.muted = true;
     el.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: "video/webm" }));
     await new Promise((resolve, reject) => { el.onloadedmetadata = resolve; el.onerror = () => reject(new Error(el.error?.message)); });
     el.currentTime = el.duration - 0.05;
     await new Promise(resolve => { el.onseeked = resolve; });
-    return { width: el.videoWidth, height: el.videoHeight, duration: el.duration, seekable: el.seekable.length };
-  }, webm.toString("base64"));
-  assert.partialDeepStrictEqual(video, { width: 320, height: 200, seekable: 1 });
-  assert.ok(video.duration >= 1, JSON.stringify(video));
-});
+    const canvas = document.createElement("canvas");
+    canvas.width = el.videoWidth;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(el, 0, -viewport);
+    const caption = ctx.getImageData(0, 0, canvas.width, canvas.height).data.some((v, i) => i % 4 === 0 && v > 200);
+    return { width: el.videoWidth, height: el.videoHeight, duration: el.duration, seekable: el.seekable.length, caption };
+  }, webm.toString("base64"), viewportHeight);
+}
 
 async function page(t, flags = []) {
   const server = await serve(ROOT);

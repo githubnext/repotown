@@ -44,7 +44,8 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   trace-start {} (start a local town replay and player input log)
   trace-stop  {} (return replay, timed inputs and navigation as JSON)
   logs       {} (drain recent console warnings and errors)
-  record-start {"fps":24} (record the tab in real time until record-stop)
+  record-start {"fps":24} (record the tab in real time; add "playtest":true during a trace for 5x playback)
+  broadcast    {"text":"Inspect station clock"} (playtest movie only; replaces the current goal)
   play       {"seconds":3,"speed":1,"city":"town"} (while recording, step ?cityTime one frame at a time;
              without ?cityTime, wait in real time)
   record-stop  {} (WebM response; redirect to a file)
@@ -361,7 +362,8 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
       },
       async "trace-stop"() {
         if (!trace) throw new Error("Not tracing");
-        const { objectId, inputs } = trace;
+        const { objectId, inputs, movie } = trace;
+        if (movie) movie.elapsedMs = Math.round(performance.now() - trace.start - movie.offsetMs);
         trace = null;
         try {
           const { result, exceptionDetails } = await send("Runtime.callFunctionOn", {
@@ -370,15 +372,33 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
           if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
           const { state, navigation, replay } = JSON.parse(result.value);
           const complete = replay.reason === "stopped" && navigation.navigationStep - state.navigationStep === navigation.items.length;
-          return { complete, inputs, state, navigation, replay };
+          return { complete, inputs, state, navigation, replay, movie };
         } finally {
           await send("Runtime.releaseObject", { objectId });
         }
       },
-      async "record-start"({ fps = 24 }) {
+      async "record-start"({ fps = 24, playtest = false }) {
         if (recorder?.recording) throw new Error("Already recording");
+        if (typeof playtest !== "boolean") throw new Error("Expected a boolean playtest flag");
+        if (trace?.movie) throw new Error("Stop the playtest trace before another recording");
+        if (playtest && !trace) throw new Error("Start a fresh trace before a playtest recording");
+        if (playtest && (await inspectCity(send, { target: null, query: { what: "state" } })).wallTime != null)
+          throw new Error("Playtest recordings require a real-time town without ?cityTime");
         recorder = createRecorder({ send, on: browser.on, sessionId, browser, fps });
-        return recorder.start();
+        const rate = playtest ? 5 : 1;
+        const result = await recorder.start(rate);
+        if (playtest) trace.movie = { rate, offsetMs: Math.round(recorder.startedAt - trace.start), broadcasts: [] };
+        return result;
+      },
+      async broadcast({ text }) {
+        if (!trace?.movie) throw new Error("Start a playtest recording first");
+        if (typeof text !== "string" || !text.trim() || text.length > 48 || /[\r\n]/.test(text))
+          throw new Error("Expected a one-line goal of 1 to 48 characters");
+        const { offsetMs, broadcasts } = trace.movie;
+        if (broadcasts.length >= 25) throw new Error("Playtest exceeds 25 broadcasts");
+        const ms = offsetMs + await recording().broadcast(text);
+        broadcasts.push({ ms, text });
+        return { ms };
       },
       play: ({ seconds, speed, city = null }) => recording().play({ seconds, speed, city }),
       async "record-stop"() {
