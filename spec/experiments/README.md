@@ -90,8 +90,7 @@ town starts with ten developers, 20 PRs and 24 issues. The committed
   stock reconstruction, and compares ordered actions and final counters
   across capture modes. `run` reports CPU microseconds per day separately
   from deterministic measurements; machine timings cannot replay exactly.
-- `capacity`: [review-capacity study](../review-capacity.md) and
-  [aligned measurements](2026-12-19-review-capacity.json). This overrides
+- `capacity`: [review-capacity study and reproduction steps](../review-capacity.md#reproduction-and-confirmation-proposal). This overrides
   the default town with six starting PRs, a repair sponsor and 1/2/4
   reviewers. The [external workload](../../scripts/extension-capacity-study.mjs)
   dispatches from the same five arrival batches in all 216 arms. `show`

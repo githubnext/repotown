@@ -296,7 +296,7 @@ export function runExtension(seed, options, workload, trace) {
   const cpu = process.cpuUsage();
   let shadow, saved, snapshot;
   for (let tick = 0; tick < 5 * ticks; tick++) {
-    const submit = study?.batch(tick);
+    const submit = study?.batch(tick, merged.size, sum(Object.values(closures)));
     // Checkpoint after enrollment and at subsequent daily cuts, including mid-flight work.
     // Production has its own worker state and is replayed from the input log.
     if (!burst && (tick === 1 || tick > 0 && tick % ticks === 0)) {
@@ -376,7 +376,7 @@ export function runExtension(seed, options, workload, trace) {
       interruptions: sum(flow.map(r => r.interruptions)), recoverySeconds: sum(flow.map(r => r.recoverySeconds)),
     }),
     ...fixture,
-    ...study?.metrics(saved, snapshot, principal, reviewerMetrics(saved.receipts).concentration),
+    ...(study && { ...study.metrics(saved, snapshot, principal, first.size), concentration: reviewerMetrics(saved.receipts).concentration }),
     ...(experiment === "explanation" && { ...watch.metrics(), freezes, actions,
       peakRetained: saved.explanation?.rows.length ?? 0, evicted: saved.explanation?.evicted ?? 0 }),
   };

@@ -155,32 +155,16 @@ export function distance(reference, current, categorical = false, smoothing = .5
     quantileShifts: [.1, .5, .9].map(p => percentile(y, p) - percentile(x, p)) };
 }
 
-function bootstrapInterval(draws, alpha, sample, endpoint) {
-  const samples = new Float64Array(draws);
+export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = mean, endpoint = percentile) {
+  if (values.length < 2) return null;
+  const rng = random(seed), samples = new Float64Array(draws);
   for (let i = 0; i < draws; i++) {
-    const x = sample(i);
+    const x = statistic(Array.from(values, () => values[Math.floor(rng() * values.length)]));
     if (!Number.isFinite(x)) return null;
     samples[i] = x;
   }
   samples.sort();
   return [endpoint(samples, alpha / 2), endpoint(samples, 1 - alpha / 2)];
-}
-
-function resample(values, rng) {
-  return Array.from(values, () => values[Math.floor(rng() * values.length)]);
-}
-
-export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = mean) {
-  if (values.length < 2) return null;
-  const rng = random(seed);
-  return bootstrapInterval(draws, alpha, () => statistic(resample(values, rng)), percentile);
-}
-
-// Reuse the same sampled blocks for every endpoint of a matched comparison.
-export function bootstrapBlocks(values, seed, draws = 1000, alpha = .05, endpoint = percentile) {
-  const rng = random(seed);
-  const blocks = Array.from({ length: draws }, () => resample(values, rng));
-  return statistic => values.length < 2 ? null : bootstrapInterval(draws, alpha, i => statistic(blocks[i]), endpoint);
 }
 
 export function permutation(differences, seed, draws = 4096) {

@@ -87,7 +87,7 @@ so do not add these clocks together.
 
 ## Exploratory results, 19 December 2026
 
-[Raw record](experiments/2026-12-19-review-capacity.json): 216 arms ×
+216 arms ×
 32 matched towns = 6,912 runs. **The baseline town begins accumulating
 review work between 1x and 2x; additional value flattens between 2x and
 4x. Neither throttle preserves delivery.** This is a transition band,
@@ -196,15 +196,23 @@ steady-state extrapolation inappropriate. No Little's Law constraint.
 
 ### Reproduction and confirmation proposal
 
-Run `node scripts/experiments.mjs show 2026-12-19-review-capacity` for all
-215 reference contrasts, pair counts and rate denominators; substitute
-`replay` to rerun. The [shared statistics engine](../scripts/policy/statistics.mjs)
+The generated result JSON is not checked in. From a clean checkout with
+Node 26.15.1, regenerate it locally once (the original study used
+`e80ec22872850851a4c54c8333c9493424790113`):
+
+```sh
+node --input-type=module -e 'import { extensionDesign } from "./scripts/extension-design.mjs";
+import { measure, saveExperiment } from "./scripts/experiments.mjs";
+saveExperiment(measure({ ...extensionDesign("capacity"), id: "2026-12-19-review-capacity",
+  question: "When does human review constrain agent delivery, and can dispatch backpressure help without quality loss?" }))'
+node scripts/experiments.mjs show 2026-12-19-review-capacity
+```
+
+`show` reports 215 reference contrasts, pair counts and rate denominators;
+substitute `replay` to rerun. The [shared statistics engine](../scripts/policy/statistics.mjs)
 reuses whole-town bootstrap draws across endpoints and uses nearest-rank
 intervals for this archive. Pooled rates are recomputed on each draw;
-a draw without exposure makes the interval unavailable. The original
-run partitioned `measure` by groups of
-six arms on one revision, verified policies, runtime and seed order and
-combined `unpack` rows with `pack` and `saveExperiment`. For the extra
+a draw without exposure makes the interval unavailable. For the extra
 contrasts use the following from the checkout with `node --input-type=module`:
 
 ```js

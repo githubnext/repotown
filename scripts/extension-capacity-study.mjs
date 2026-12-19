@@ -53,17 +53,11 @@ export function capacityStudy(seed, workload, { capacity, intensity, dispatch, r
   world.playbooks.enable(review, reviewers.map(id => ({ id, priority: reviewPriority })));
   world.playbooks.enable(book("repair"), ["dev"]);
 
-  const submitted = [...initial], queued = new Map(), waiting = new Map(), active = new Set();
-  const sizes = new Map(), posted = new Set(), substantive = new Set(), reviewed = new Set();
-  let next = 0, open = initial.length, requestsForReview = 0, demandSeconds = 0, reviewWaitSeconds = 0;
-  let queueRequests = 0, queueSeconds = 0, approvals = 0, silentApprovals = 0, productionSeconds = 0;
-  let dispatchWait = 0, botSeconds = 0;
-  let withdrawn = 0, initialBacklog;
+  const queued = new Map(), waiting = new Map(), sizes = new Map(), posted = new Set(), substantive = new Set();
   const arrivals = [], service = [], producing = new Map();
-  world.on("playbook:posted", e => {
-    posted.add(JSON.stringify(e.H));
-    botSeconds += world.playbooks.settings.botDelayMinutes * 60;
-  });
+  let next = 0, demandSeconds = 0, reviewWaitSeconds = 0, queueSeconds = 0, silentApprovals = 0;
+  let dispatchWait = 0, withdrawn = 0, initialBacklog;
+  world.on("playbook:posted", e => posted.add(JSON.stringify(e.H)));
   world.on("playbook:checks", e => {
     const size = world.model.byId.get(e.target).size;
     if (e.checks === "pending") return;
@@ -73,69 +67,57 @@ export function capacityStudy(seed, workload, { capacity, intensity, dispatch, r
     assert(!waiting.has(e.target));
     arrivals.push(e.time);
     demandSeconds += meanSeconds * sizeOf({ size: changed }) + world.playbooks.settings.manualMinutes * 60;
-    requestsForReview++;
     waiting.set(e.target, e.time);
   });
-  world.on("playbook:claimed", e => {
-    if (e.action === "repair" && waiting.has(e.target)) {
-      reviewWaitSeconds += e.time - waiting.get(e.target);
-      waiting.delete(e.target);
-      withdrawn++;
-    }
-    if (e.action !== "review") return;
-    assert(waiting.has(e.target), `Missing request: ${e.target}`);
+  function endWait(e) {
+    if (e.action === "review") assert(waiting.has(e.target), `Missing request: ${e.target}`);
+    if (!waiting.has(e.target)) return;
     reviewWaitSeconds += e.time - waiting.get(e.target);
     waiting.delete(e.target);
-    active.add(e.target);
-  });
+    if (e.action !== "review") withdrawn++;
+  }
+  world.on("playbook:claimed", endWait);
+  world.on("playbook:closed", endWait);
   world.on("playbook:completed", e => {
     if (e.action !== "review") return;
-    active.delete(e.target);
     service.push(e.reviewSeconds);
-    reviewed.add(e.target);
-    const approved = e.result === "Approved";
-    if (approved) approvals++;
-    if (approved && e.reviewSeconds <= 1800) silentApprovals++;
+    if (e.result === "Approved" && e.reviewSeconds <= 1800) silentApprovals++;
     else substantive.add(e.target);
   });
   world.on("pull:reviewed", e => {
     if (policy.agentReviewRoute === "mixed") assert(posted.has(JSON.stringify(e.H)), "Human preceded bot");
   });
-  world.on("merge_queue:requested", e => {
-    queueRequests++;
-    queued.set(e.id, e.at);
-  });
+  world.on("merge_queue:requested", e => queued.set(e.id, e.at));
   function leave(id, at) {
     assert(queued.has(id));
     queueSeconds += at - queued.get(id);
     queued.delete(id);
   }
   world.on("merge_queue:removed", e => leave(e.id, e.at));
-  world.on("playbook:merged", e => { open--; leave(e.target, e.time); });
-  world.on("playbook:closed", e => { open--; waiting.delete(e.target); });
+  world.on("playbook:merged", e => leave(e.target, e.time));
 
-  function batch(tick) {
+  function batch(tick, merged, closed) {
     if (tick % ticks !== 8) return producing.get(tick);
     initialBacklog ??= waiting.size;
     const now = horizon.start + tick * step;
     const slots = 2 * intensity;
+    // Both gates see only delivered events, not the next tick's model state.
+    const open = initial.length + next - merged - closed;
     const limit = dispatch === "fixed" ? 8 - open : dispatch === "adaptive" ? 2 * count - waiting.size : slots;
     for (let i = 0; i < Math.min(slots, limit) && incoming[next]?.at <= now; i++) {
       const task = incoming[next++];
       dispatchWait += now - task.at;
-      productionSeconds += task.seconds;
-      submitted.push(task);
       const due = tick + task.seconds / step;
       if (!producing.has(due)) producing.set(due, []);
       producing.get(due).push(task.pull);
-      open++;
     }
   }
 
-  function metrics(saved, { stats, now, runners, flow }, principal, concentration) {
-    assert.equal(submitted.length, open + stats.closed + stats.merges);
-    assert.equal(stats.reviews, approvals + stats.changes);
-    assert.equal(requestsForReview, waiting.size + active.size + stats.reviews + withdrawn);
+  function metrics(saved, { stats, now, runners, flow }, principal, reviewed) {
+    const inReview = saved.jobs.filter(([, job]) => job.action === "review").length;
+    const submitted = incoming.slice(0, next);
+    assert.equal(next, stats.arrivals);
+    assert.equal(arrivals.length, waiting.size + inReview + stats.reviews + withdrawn);
     const ages = [...waiting.values()].map(at => now - at);
     reviewWaitSeconds += sum(ages);
     queueSeconds += sum([...queued.values()].map(at => now - at));
@@ -145,29 +127,28 @@ export function capacityStudy(seed, workload, { capacity, intensity, dispatch, r
     const pending = runs({ ...saved, items: new Map(saved.items) }).filter(r => r.start == null);
     const runnerWait = sum(counts.map(c => c.wait)) + sum(pending.map(r => now - r.queuedAt));
     const { reviewSeconds, botReadSeconds, botPosts, changes } = stats;
+    const botSeconds = botPosts * saved.config.botDelayMinutes * 60;
     const availableSeconds = count * (scheduledSeconds(now) - scheduledSeconds(horizon.start));
     const accepted = new Set(saved.outcomes.filter(r => r.state === "merged" && !r.escaped).map(r => r.id));
     assert.equal(accepted.size, stats.managedMerges - stats.defectiveMerges);
-    const delivered = submitted.filter(t => accepted.has(t.pull.id));
+    const delivered = initial.concat(submitted).filter(t => accepted.has(t.pull.id));
     const work = saved.items.map(([, p]) => p).filter(p => p.repair);
     const reworkMinutes = sum(saved.outcomes.map(r => r.activeMinutes)) + sum(work.map(p => p.repair.activeMinutes));
-    const revisions = sum(saved.outcomes.map(r => r.revisions)) + sum(work.map(p => p.revision));
-    assert.equal(revisions, stats.repairs);
-    const agentCost = productionSeconds + botSeconds, reviewCost = reviewSeconds + botReadSeconds;
+    const agentCost = sum(submitted.map(t => t.seconds)) + botSeconds, reviewCost = reviewSeconds + botReadSeconds;
     return {
-      arrivals: submitted.length, submissions: next, offered: incoming.length, unsubmitted: incoming.length - next,
+      arrivals: initial.length + next, submissions: next, offered: incoming.length, unsubmitted: incoming.length - next,
       dispatchWait, deliveredValue: sum(delivered.map(t => t.value)), delivered: accepted.size,
-      reworkMinutes, revisions,
-      unservedPulls: submitted.length - reviewed.size, abandonedPulls: stats.closed, backlog: waiting.size,
+      reworkMinutes, revisions: stats.repairs,
+      unservedPulls: initial.length + next - reviewed, abandonedPulls: stats.closed, backlog: waiting.size,
       initialBacklog, backlogGrowth: (waiting.size - initialBacklog) / ((now - horizon.start - 8 * step) / DAY),
-      oldestReview: Math.max(0, ...ages), withdrawn, inReview: active.size,
+      oldestReview: Math.max(0, ...ages), withdrawn, inReview,
       arrivalCV: coefficientOfVariation(arrivals.slice(1).map((t, i) => t - arrivals[i])),
       serviceCV: coefficientOfVariation(service),
-      requestsForReview, demandSeconds, availableSeconds, reviewWaitSeconds, reviewSeconds, botSeconds, botPosts, botReadSeconds,
-      approvals, silentApprovals, substantivePulls: substantive.size, changes, concentration,
+      requestsForReview: arrivals.length, demandSeconds, availableSeconds, reviewWaitSeconds, reviewSeconds, botSeconds, botPosts, botReadSeconds,
+      approvals: stats.reviews - changes, silentApprovals, substantivePulls: substantive.size, changes,
       interruptions: sum(flow.map(r => r.interruptions)), recoverySeconds: sum(flow.map(r => r.recoverySeconds)),
       busySeconds, slotSeconds: policy.runnerSlots * horizon.seconds, ciRequests: sum(counts.map(c => c.requested)),
-      runnerWait, queueRequests, queueSeconds, principal, agentCost, reviewCost, totalCost: agentCost + busySeconds + reviewCost,
+      runnerWait, queueRequests: saved.integration.stats.requested, queueSeconds, principal, agentCost, reviewCost, totalCost: agentCost + busySeconds + reviewCost,
     };
   }
   return { world, game, input, study: { batch, metrics } };

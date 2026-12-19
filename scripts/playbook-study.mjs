@@ -9,7 +9,7 @@ import { seat } from "../src/engine/playbooks/board.js";
 import { random } from "../src/engine/util.js";
 import { burst, intensity } from "../src/engine/playbooks/quality.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
-import { bootstrapBlocks, describe, nearestRank } from "./policy/statistics.mjs";
+import { bootstrap, describe, nearestRank } from "./policy/statistics.mjs";
 import { checkApprovals } from "./check-approvals.mjs";
 import { extensions } from "./extension-design.mjs";
 import { runExtension } from "./extension-study.mjs";
@@ -314,7 +314,6 @@ export function contrast(...groups) {
   assert.equal(new Set(seeds).size, seeds.length);
   for (const rows of groups) assert.deepEqual(rows.map(row => row.seed), seeds);
   const indices = seeds.map((_, i) => i);
-  const interval = bootstrapBlocks(indices, "review-bootstrap", 1000, .05, nearestRank);
   const { metrics, experiment } = groups[0][0], rates = ratesFor(metrics, experiment);
   assert(groups.every(rows => rows.every(row => row.experiment === experiment)), "Incompatible experiment selectors");
   return Object.fromEntries([...new Set([...Object.keys(metrics), ...Object.keys(rates)])].map(key => {
@@ -334,7 +333,7 @@ export function contrast(...groups) {
       return (values[1] - values[0]) - (groups.length === 4 ? values[3] - values[2] : 0);
     }
     const delta = effect(indices);
-    const ci95 = n > 1 && delta != null ? interval(effect) : null;
+    const ci95 = n > 1 && delta != null ? bootstrap(indices, "review-bootstrap", 1000, .05, effect, nearestRank) : null;
     const denominators = exposure ? groups.map(rows => rows.every(row => row.metrics[exposure] == null) ? null :
       rows.reduce((total, row) => total + (row.metrics[exposure] ?? 0), 0)) : null;
     return [key, { n, delta, ci95, ...(denominators && { denominators }) }];

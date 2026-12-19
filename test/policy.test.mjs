@@ -21,7 +21,7 @@ import { historyTargets } from "../scripts/policy/history.mjs";
 import { auditReport, challengeContext } from "../scripts/policy/governance.mjs";
 import { acquire, counterfactual, replayFailure, replayLog, scenario, simulate } from "../scripts/policy/simulator.mjs";
 import { coverage, decisions, digest, partition, splitDataset, validateDataset } from "../scripts/policy/data.mjs";
-import { bootstrap, bootstrapBlocks, coefficientOfVariation, describe, distance, holm, mean, nearestRank, paired, planSamples, spearman } from "../scripts/policy/statistics.mjs";
+import { bootstrap, coefficientOfVariation, describe, distance, holm, mean, nearestRank, paired, planSamples, spearman } from "../scripts/policy/statistics.mjs";
 import { calibration, evaluate, inCohort, loggedValue, predict, rankingMetrics } from "../scripts/policy/metrics.mjs";
 import { baselinePolicies, crossValidate, firstFit, search } from "../scripts/policy/selection.mjs";
 import { train } from "../scripts/policy/train.mjs";
@@ -653,15 +653,10 @@ test("coverage finds gaps between well represented marginals and proposes target
   assert.deepEqual(targetConditions(gap), { debt: true, coins: 10 });
 });
 
-test("matched endpoints reuse identical bootstrap blocks and preserve archive ranks", () => {
-  const values = [1, 3, 8, 21], seed = "matched";
-  const interval = bootstrapBlocks(values, seed, 100, .1);
-  assert.deepEqual(interval(mean), bootstrap(values, seed, 100, .1));
-  assert.deepEqual(interval(xs => 2 * mean(xs)), interval(mean).map(x => 2 * x));
-  assert.equal(interval(xs => xs.includes(1) ? null : mean(xs)), null);
-  assert.equal(bootstrapBlocks([1], seed)(mean), null);
-  assert.equal(nearestRank(values, .5), 3);
-  assert.equal(nearestRank([], .9), null);
+test("archive endpoints use observed ranks and reject missing resampled exposure", () => {
+  const values = [1, 3, 8, 21];
+  assert.deepEqual(bootstrap(values, "matched", 10, .1, mean, nearestRank), [2, 17.75]);
+  assert.equal(bootstrap(values, "matched", 100, .1, xs => xs.includes(1) ? null : mean(xs), nearestRank), null);
   assert.equal(coefficientOfVariation([1, 3]), .5);
   assert.equal(coefficientOfVariation([0, 0]), null);
 });
