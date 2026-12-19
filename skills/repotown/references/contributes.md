@@ -20,7 +20,10 @@ gates and artifact-specific repair. Their read-only diagnostics are not HUD
 extensions or hidden-intent observations for NPC policies. Public
 `specification.testing` metrics separate intrinsic test stability from
 unique behavior coverage, including stable, green mock-only suites that
-exercise no product behavior.
+exercise no product behavior. Tests without an explicit stability receive
+a seeded 95–100% initial value. `stabilityDebt` reports their random-failure
+risk; an explicitly assigned `stabilizeTests` NPC action can reduce it through
+stochastic work, which stays local on a PR until `commitPush`.
 
 ### On-call coverage
 

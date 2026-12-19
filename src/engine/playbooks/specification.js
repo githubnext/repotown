@@ -1,7 +1,7 @@
 import { fail, isObject, random } from "../util.js";
 import { workflowTestSteps } from "../actions.js";
 
-export const SPEC_ACTIONS = ["specify", "clarify", "reviewSpec", "writeTests", "checkBehavior", "explore", "commitPush"];
+export const SPEC_ACTIONS = ["specify", "clarify", "reviewSpec", "writeTests", "checkBehavior", "explore", "commitPush", "stabilizeTests"];
 export const DEVELOPMENT = ["code-first", "spec-first", "test-first"];
 export const ARTIFACTS = ["code", "spec", "tests"];
 const MAX_BEHAVIORS = 32, MAX_EVIDENCE = 32;
@@ -18,6 +18,8 @@ const percent = (value, at) => {
   if (!Number.isInteger(value) || value < 0 || value > 100) fail(`${at} must be an integer from 0 to 100`);
 };
 const chance = (percent, ...key) => random(JSON.stringify(["specification", 1, ...key]))() * 100 < percent;
+const draw = (size, ...key) => Math.floor(random(JSON.stringify(["specification", 1, ...key]))() * size);
+const initialStability = (...key) => 95 + draw(6, ...key, "initial-stability");
 const list = (rows, max, at) => {
   if (!Array.isArray(rows) || rows.length > max) fail(`Invalid ${at}`);
 };
@@ -78,12 +80,12 @@ function validateTests(tests, defaults = false) {
     text(t.id, "test ID");
     text(t.expected, "assertion");
     if (ids.has(t.id) || typeof t.reaches !== "boolean") fail("Invalid or duplicate behavior test");
-    percent(defaults && t.stability === undefined ? 100 : t.stability, "Test stability");
+    if (!defaults || t.stability !== undefined) percent(t.stability, "Test stability");
     ids.add(t.id);
   }
 }
 
-export function createSpecification(config, entity) {
+export function createSpecification(config, entity, key = "") {
   const feature = config.find(f => f.issue === (entity.kind === "issue" ? entity.id : entity.closes));
   if (!feature) return null;
   const state = {
@@ -92,10 +94,12 @@ export function createSpecification(config, entity) {
     reference: feature.behaviors.map(b => ({ id: b.id, expected: b.expected, assumed: b.assumed ?? b.expected })),
     behaviors: feature.behaviors.map(b => ({
       id: b.id, title: b.title ?? b.id, specified: b.specified ?? null, question: b.question ?? false,
-      implementation: b.implementation ?? null, tests: (b.tests ?? []).map(t => ({ ...t, stability: t.stability ?? 100 })),
+      implementation: b.implementation ?? null, tests: (b.tests ?? []).map(t => ({
+        ...t, stability: t.stability ?? initialStability(key, feature.issue, b.id, t.id),
+      })),
     })),
     specAuthor: null, reviews: [], explorations: [], evidence: [], findings: [], findingSerial: 0,
-    seconds: { specify: 0, clarify: 0, reviewSpec: 0, writeTests: 0, checkBehavior: 0, explore: 0, commitPush: 0, code: 0, repair: 0 },
+    seconds: { specify: 0, clarify: 0, reviewSpec: 0, writeTests: 0, checkBehavior: 0, explore: 0, commitPush: 0, stabilizeTests: 0, code: 0, repair: 0 },
   };
   validateSpecification(state);
   return state;
@@ -117,6 +121,7 @@ function target(s, action, actor) {
     case "specify": return s.behaviors.find(b => b.specified == null);
     case "clarify": return s.behaviors.find(b => b.question);
     case "writeTests": return s.behaviors.find(b => b.specified != null && !b.tests.length);
+    case "stabilizeTests": return s.behaviors.find(b => b.tests.some(t => t.stability < 100));
     case "reviewSpec": return !reviewed(s) && s.specAuthor !== actor && s.behaviors.some(b => b.specified != null);
     case "checkBehavior": return testsOf(s).length && !s.evidence.some(e => e.source === "local" && specificationCurrent(s, e));
     case "explore": return !s.explorations.some(e => e.cut === cut(s) && e.actor === actor);
@@ -248,9 +253,20 @@ export function workSpecification(s, action, actor, skill, key, head, now, secon
     s.specAuthor = actor;
     reconcile(s, "spec");
   } else if (action === "writeTests") {
-    b.tests.push({ id: `test-${b.id}`, expected: b.specified, reaches: chance(skill, key, b.id, "reach"), stability: skill });
+    const id = `test-${b.id}`;
+    b.tests.push({ id, expected: b.specified, reaches: chance(skill, key, b.id, "reach"),
+      stability: initialStability(key, s.issue, b.id, id) });
     // An ineffective test remains visible and can be found by exploration.
     s.testRevision++;
+  } else if (action === "stabilizeTests") {
+    const t = b.tests.find(t => t.stability < 100);
+    const ticket = [key, s.issue, b.id, t.id, actor, cut(s), now, s.seconds.stabilizeTests];
+    if (chance(skill, ...ticket, "stabilize")) {
+      t.stability += 1 + draw(100 - t.stability, ...ticket, "stabilize-gain");
+      s.dirty = true;
+      s.testRevision++;
+      reconcile(s, "tests");
+    }
   } else if (action === "checkBehavior") {
     checkSpecification(s, "local", head, now, null, key);
   } else {
@@ -325,15 +341,16 @@ export function publicSpecification(s) {
   const { reference: _reference, ...data } = s;
   return structuredClone({ ...data, testing: specificationTesting(s),
     behaviors: s.behaviors.map(b => ({ ...b, tests: b.tests.map(t => ({
-      ...t, behaviorCoverage: t.reaches ? 100 / s.behaviors.length : 0,
+      ...t, behaviorCoverage: t.reaches ? 100 / s.behaviors.length : 0, stabilityDebt: 100 - t.stability,
     })) })),
     evidence: s.evidence.map(e => ({ ...e, current: specificationCurrent(s, e) })) });
 }
 
 export function specificationTesting(s) {
   const tests = testsOf(s), coveredBehaviors = s.behaviors.filter(hasTest).length;
+  const stability = tests.length ? 100 * tests.reduce((p, t) => p * t.stability / 100, 1) : null;
   return { tests: tests.length, coveredBehaviors, behaviorCoverage: 100 * coveredBehaviors / s.behaviors.length,
-    stability: tests.length ? 100 * tests.reduce((p, t) => p * t.stability / 100, 1) : null };
+    stability, stabilityDebt: stability == null ? null : 100 - stability };
 }
 
 export function specificationMetrics(s, state, id) {

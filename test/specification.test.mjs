@@ -8,7 +8,7 @@ import { changeRequirement, checkSpecification, createSpecification, implementSp
   validateSpecification, workSpecification, runSpecificationActions, receiveSpecificationEvidence } from "../src/engine/playbooks/specification.js";
 
 const behavior = (overrides = {}) => ({ id: "edge", expected: "inside", ...overrides });
-const suite = (overrides = {}) => [{ id: "boundary", expected: "inside", reaches: true, ...overrides }];
+const suite = (overrides = {}) => [{ id: "boundary", expected: "inside", reaches: true, stability: 100, ...overrides }];
 const fixture = (...behaviors) => specificationSettings([{ issue: "feature", behaviors }]);
 const state = (...behaviors) => createSpecification(fixture(...behaviors), { id: "feature", kind: "issue" });
 const work = (s, action, actor = "mona", skill = 100) => workSpecification(s, action, actor, skill, "seed", s.head, 60, 60);
@@ -109,6 +109,58 @@ test("correcting a test oracle retracts its obsolete assertion finding, not the 
   validateSpecification(s);
 });
 
+test("new assertions receive seeded 95-100% stability once, independently of author skill", () => {
+  const config = fixture(behavior({ specified: "inside",
+    tests: [{ id: "default", expected: "inside", reaches: true }] }));
+  const values = new Set();
+  for (let i = 0; i < 100; i++) {
+    const s = createSpecification(config, { id: "feature", kind: "issue" }, `town-${i}`);
+    const replay = createSpecification(config, { id: "feature", kind: "issue" }, `town-${i}`);
+    const stability = s.behaviors[0].tests[0].stability;
+    assert.ok(Number.isInteger(stability) && stability >= 95 && stability <= 100);
+    values.add(stability);
+    assert.deepEqual(replay, s);
+    assert.deepEqual(copy(s), s);
+    validateSpecification(copy(s));
+    const written = state(behavior({ specified: "inside" }));
+    workSpecification(written, "writeTests", "mona", i, `town-${i}`, "", 60, 60);
+    assert.ok(written.behaviors[0].tests[0].stability >= 95 && written.behaviors[0].tests[0].stability <= 100);
+    assert.equal(publicSpecification(s).behaviors[0].tests[0].stabilityDebt, 100 - stability);
+  }
+  assert.deepEqual([...values].sort((a, b) => a - b), [95, 96, 97, 98, 99, 100]);
+});
+
+test("stabilization has replayable capability-dependent outcomes and random bounded progress", () => {
+  const deltas = new Set();
+  for (let i = 0; i < 100; i++) {
+    const s = state(behavior({ specified: "inside", implementation: "outside", tests: suite({ reaches: false, stability: 95 }) }));
+    const replay = copy(s), original = copy(s.behaviors[0]);
+    for (const target of [s, replay])
+      workSpecification(target, "stabilizeTests", "mona", 50, ["stabilize", i], target.head, 60, 60);
+    const delta = s.behaviors[0].tests[0].stability - 95;
+    assert.ok(delta >= 0 && delta <= 5);
+    deltas.add(delta);
+    assert.deepEqual(replay, s);
+    assert.equal(s.seconds.stabilizeTests, 60);
+    assert.equal(s.testRevision, Number(delta > 0));
+    assert.equal(s.dirty, delta > 0);
+    const { stability: _stability, ...test } = s.behaviors[0].tests[0];
+    const { stability: _original, ...before } = original.tests[0];
+    assert.deepEqual(test, before);
+    assert.equal(s.behaviors[0].implementation, original.implementation);
+    assert.equal(publicSpecification(s).testing.behaviorCoverage, 0);
+    validateSpecification(s);
+  }
+  assert.ok(deltas.has(0) && deltas.size > 2, "stabilization can fail or make different amounts of progress");
+  const s = state(behavior({ tests: suite({ stability: 95 }) }));
+  work(s, "stabilizeTests", "mona", 0);
+  assert.equal(s.behaviors[0].tests[0].stability, 95);
+  assert.equal(s.dirty, false);
+  while (s.behaviors[0].tests[0].stability < 100) work(s, "stabilizeTests");
+  assert.equal(publicSpecification(s).testing.stabilityDebt, 0);
+  assert.match(specificationBlocker(s, "stabilizeTests", "mona"), /No stabilizeTests/);
+});
+
 test("per-test stability samples replayable failures independently of product correctness", () => {
   const s = state(behavior({ implementation: "inside", tests: suite({ stability: 80 }) })), replay = copy(s);
   let failures = 0;
@@ -135,17 +187,17 @@ test("behavior coverage counts unique real product behaviors, not assertion coun
     ...suite({ id: "mock", reaches: false }), ...suite({ id: "another-mock", reaches: false }),
   ] }), behavior({ id: "cancel", expected: "unchanged", implementation: "changed" }));
   assert.equal(checkSpecification(s, "local", s.head, 1), false);
-  assert.deepEqual(publicSpecification(s).testing, { tests: 2, coveredBehaviors: 0, behaviorCoverage: 0, stability: 100 });
+  assert.deepEqual(publicSpecification(s).testing, { tests: 2, coveredBehaviors: 0, behaviorCoverage: 0, stability: 100, stabilityDebt: 0 });
   assert.equal(publicSpecification(s).behaviors[0].tests[0].behaviorCoverage, 0);
   assert.equal(specificationMetrics(s, "open", "p").misleadingGreen, 1);
   const covered = state(behavior({ tests: [
     ...suite({ stability: 80 }), ...suite({ id: "duplicate", stability: 50 }),
   ] }), behavior({ id: "cancel", expected: "unchanged", tests: suite({ reaches: false }) }));
   assert.deepEqual(specificationMetrics(covered, "open", "p").testing,
-    { tests: 3, coveredBehaviors: 1, behaviorCoverage: 50, stability: 40 });
+    { tests: 3, coveredBehaviors: 1, behaviorCoverage: 50, stability: 40, stabilityDebt: 60 });
   assert.deepEqual(publicSpecification(covered).behaviors[0].tests.map(t => t.behaviorCoverage), [50, 50]);
   assert.deepEqual(publicSpecification(state(behavior())).testing,
-    { tests: 0, coveredBehaviors: 0, behaviorCoverage: 0, stability: null });
+    { tests: 0, coveredBehaviors: 0, behaviorCoverage: 0, stability: null, stabilityDebt: null });
 });
 
 test("flaky red evidence cannot satisfy test-first or invent code findings when delivered from Actions", () => {
@@ -412,6 +464,55 @@ test("PR artifact edits stay local until pushed, then invalidate approvals and t
   assert.deepEqual(pushed.votes, []);
   until(w, () => w.playbooks.inspect("p").specification.evidence.some(e => e.actions?.activity === "synchronize"));
   assert.equal(w.playbooks.snapshot().error, null);
+});
+
+test("NPC stability work repays test risk locally, survives reload and requires push for Actions", () => {
+  const input = data([{ id: "p", closes: "feature", checks: "success", work: { head: "h" } }],
+    [{ id: "ci", workflow: { on: ["push", "pull_request"], jobs: ["test"] } }]);
+  const options = scenario([
+    behavior({ specified: "inside", implementation: "outside", tests: suite({ stability: 99 }) }),
+    behavior({ id: "mock", specified: "inside", implementation: "outside", tests: suite({ reaches: false }) }),
+  ], { requiredReviewers: 2 });
+  const w = C.createWorld(input, options);
+  enable(w, "stabilizeTests", "pull");
+  until(w, () => w.playbooks.inspect("p").workingSpecification?.testing.stability === 100);
+  const local = w.playbooks.inspect("p");
+  assert.equal(local.head, "h");
+  assert.equal(local.specification.testing.stability, 99);
+  assert.equal(local.workingSpecification.testing.stabilityDebt, 0);
+  assert.equal(local.workingSpecification.testing.behaviorCoverage, 50);
+  assert.ok(local.workingSpecification.seconds.stabilizeTests > 0);
+  assert.equal(w.playbooks.snapshot().runners.pr.requested, 0);
+  const resumed = C.createWorld(C.toState(w.model), options,
+    { lots: C.lotsOf(w.plan), playbookState: copy(w.playbooks.save()) });
+  assert.deepEqual(resumed.playbooks.inspect("p").workingSpecification, local.workingSpecification);
+  for (const world of [w, resumed]) {
+    enable(world, "commitPush", "pull");
+    until(world, () => world.playbooks.inspect("p").head !== "h" &&
+      world.playbooks.inspect("p").specification.evidence.some(e => e.actions?.activity === "synchronize"));
+    const pushed = world.playbooks.inspect("p");
+    assert.equal(pushed.workingSpecification, null);
+    assert.equal(pushed.specification.testing.stability, 100);
+    assert.equal(pushed.specification.behaviors[0].implementation, "outside");
+    assert.equal(pushed.specification.behaviors[1].tests[0].reaches, false);
+    assert.ok(pushed.specification.evidence.some(e => e.actions?.activity === "synchronize" &&
+      e.results.some(r => !r.pass && !r.flaky)), "stabilization must not fix or hide the product defect");
+  }
+});
+
+test("unsuccessful NPC stabilization costs work without creating unpublished edits or Actions", () => {
+  const w = C.createWorld(data([{ id: "p", closes: "feature", checks: "success", work: { head: "h" } }]),
+    scenario([behavior({ specified: "inside", implementation: "inside", tests: suite({ stability: 95 }) })],
+      { developers: { mona: { skills: { ui: 0 } } } }));
+  enable(w, "stabilizeTests", "pull");
+  until(w, () => w.playbooks.inspect("p").specification.seconds.stabilizeTests > 0);
+  const p = w.playbooks.inspect("p");
+  assert.equal(p.head, "h");
+  assert.equal(p.workingSpecification, null);
+  assert.equal(p.specification.dirty, false);
+  assert.equal(p.specification.testing.stability, 95);
+  assert.equal(w.playbooks.snapshot().runners.pr.requested, 0);
+  assert.deepEqual(w.playbooks.git(), []);
 });
 
 test("ready_for_review runs only on the explicit draft-to-ready transition, not on edit or push", () => {

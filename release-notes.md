@@ -26,11 +26,16 @@ Separate push and PR runs consume separate time. See
 [repository checks and spec-driven scenarios](skills/repotown/references/playbooks.md#repository-checks-and-merge-rules).
 
 **Test stability and behavior coverage.** Modeled assertions accept
-`stability: 0..100` (default 100). Seeded random failures are recorded as
+`stability: 0..100` (seeded initial default: 95–100%). Seeded random failures are recorded as
 flakes, not product defects or valid test-first red evidence. Test suites
 report their intrinsic stability and the percentage of distinct product
 behaviors they exercise; stable mock-only assertions can remain green at
 zero coverage. The inspector exposes both metrics and flaky results.
+Test instability is also exposed as `stabilityDebt`, a percentage risk rather
+than invented remediation minutes. An assigned NPC can `stabilizeTests` on a
+PR: attempts cost work, capability controls success, and successful gains are
+random and bounded at 100%. Changes remain local until commit & push; they
+never fix product defects or inflate behavior coverage.
 Per-assertion stability replaces the coarse run-level `flakePercent` for
 modeled tests. Restart older spec-driven simulation saves, whose assertions
 and evidence do not yet include stability and flake fields.

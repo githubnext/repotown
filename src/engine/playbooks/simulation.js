@@ -58,7 +58,7 @@ function item(ctx, e, initial = false) {
   return {
     id: e.id, kind: e.kind, key: JSON.stringify([e.repo || ctx.model.name, e.id, episode, head]), episode, head, opened: ctx.now,
     domain, priority: e.work?.priority ?? "maintenance", regions,
-    specification: createSpecification(ctx.config.specifications, e),
+    specification: createSpecification(ctx.config.specifications, e, ctx.seed),
     ...(e.kind === "pull" && { initial, repo: e.repo || ctx.model.name, identity: identity(ctx.model, e),
       files: e.work?.files ?? fork(ctx.main, domain, regions),
       history: changeHistory(ctx, e.repo || ctx.model.name, domain, regions) }),
@@ -947,9 +947,8 @@ export function createPlaybooks(host, saved) {
     const reason = eligible(ctx, d, p, action, job);
     if (reason && reason !== "Waiting for a team briefing") return release(job, reason, false);
     if (SPEC_ACTIONS.includes(action)) {
-      const changed = ["specify", "clarify", "writeTests"].includes(action);
-      if (changed && p.kind === "pull") p.workingSpecification ??= structuredClone(p.specification);
-      const specification = p.workingSpecification ?? p.specification;
+      const changed = ["specify", "clarify", "writeTests", "stabilizeTests"].includes(action);
+      const specification = p.workingSpecification ?? (changed && p.kind === "pull" ? structuredClone(p.specification) : p.specification);
       if (action === "commitPush") {
         specification.seconds.commitPush += job.productiveSeconds;
         const commit = commitAndPush(ctx, { target, owner, head: p.head, files: p.files, specification });
@@ -960,6 +959,10 @@ export function createPlaybooks(host, saved) {
         }
       } else workSpecification(specification, action, owner, competency(d, p.domain), [ctx.seed, p.key],
         specification.head, ctx.now, job.productiveSeconds);
+      if (changed && p.kind === "pull") {
+        if (specification.dirty) p.workingSpecification = specification;
+        else p.specification = specification;
+      }
       release(job, `Completed ${action}`, true);
       if (p.kind === "pull" && !p.workingSpecification && !changed && action !== "commitPush" &&
           specificationBlocked(p.specification, false))

@@ -85,7 +85,7 @@ const RUN_BLOCKED = { trigger: "This workflow has no workflow_dispatch trigger, 
 const WORK_ACTION = { review: "Reviewing", investigate: "Investigating", repair: "Fixing", code: "Coding", delegate: "Delegating",
   assign: "Assigning", place: "Placing", closeEpic: "Closing",
   specify: "Specifying", clarify: "Clarifying", reviewSpec: "Reviewing specification", writeTests: "Writing tests",
-  checkBehavior: "Checking behavior", explore: "Exploring" };
+  checkBehavior: "Checking behavior", explore: "Exploring", stabilizeTests: "Stabilizing tests" };
 const PLANNING_ACTIVITY = { createIssue: "Planning an issue", createEpic: "Planning an epic" };
 const WORK_PHASE = { preparing: "Preparing", concentrating: "Focusing on", interrupted: "Interrupted on", recovering: "Refocusing on", validating: "Validating",
   think: "Thinking about", writeTests: "Writing tests for",

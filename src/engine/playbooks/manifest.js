@@ -36,6 +36,7 @@ export const ACTIONS = Object.freeze({
   reviewSpec: "Review specification intent", writeTests: "Write requirement-linked tests",
   checkBehavior: "Run behavior assertions", explore: "Explore intended behavior",
   commitPush: "Commit & push local edits",
+  stabilizeTests: "Improve test stability",
 });
 export const CHAT_DEFAULT = "greeting";
 export const CHAT_TEMPLATES = Object.freeze({

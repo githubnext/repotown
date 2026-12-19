@@ -536,6 +536,8 @@ export function workDetails(world, item) {
     rows.push(["Behavior coverage", `${+testing.behaviorCoverage.toFixed(1)}% (${testing.coveredBehaviors}/${specification.behaviors.length} product behaviors)`]);
     rows.push(["Test stability", testing.stability == null ? "No linked tests" :
       `${+testing.stability.toFixed(1)}% chance of no random failures per suite pass`]);
+    rows.push(["Test stability debt", testing.stabilityDebt == null ? "No linked tests" :
+      `${+testing.stabilityDebt.toFixed(1)}% risk of a random failure per suite pass`]);
     for (const b of specification.behaviors) {
       rows.push([b.title, `Spec: ${b.specified ?? "Unspecified"} · Code: ${b.implementation ?? "Not implemented"}${b.question ? " · Open question" : ""}`]);
       rows.push([`Tests: ${b.id}`, b.tests.length ? b.tests.map(t =>

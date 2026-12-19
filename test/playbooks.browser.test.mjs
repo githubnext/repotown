@@ -163,11 +163,13 @@ for (const theme of ["night", "daylight"]) cityTest(`test-quality inspector dist
   });
   assert.match(result[0].text, /Behavior coverage\s+0% \(0\/1 product behaviors\)/);
   assert.match(result[0].text, /Test stability\s+100%/);
+  assert.match(result[0].text, /Test stability debt\s+0% risk/);
   assert.match(result[0].text, /does not exercise behavior/);
   assert.match(result[0].text, /1\/1 passing/);
   assert.doesNotMatch(result[0].text, /private-study-intent/);
   assert.match(result[1].text, /Behavior coverage\s+100%/);
   assert.match(result[1].text, /Test stability\s+0%/);
+  assert.match(result[1].text, /Test stability debt\s+100% risk/);
   assert.match(result[1].text, /0\/1 passing.*1 flaky failure/);
   assert.equal(result[1].specification.findings.length, 0);
 });
@@ -932,7 +934,7 @@ cityTest("each playbook and the empty crafting table opens from its own lot, not
   assert.equal(gallery.focused.id, "blank");
   assert.deepEqual(gallery.controls.filter(c => c.id === "blank" || c.id?.startsWith("town.")).map(c => c.id),
     ["blank", "town.triage", "town.review", "town.repair", "town.code", "town.delegate", "town.createIssue", "town.createEpic", "town.assign", "town.place", "town.closeEpic", "town.meeting", "town.standup", "town.chat",
-      "town.ready", "town.specify", "town.clarify", "town.reviewSpec", "town.writeTests", "town.checkBehavior", "town.explore", "town.commitPush", "town.codeDraft", "town.delegateDraft"]);
+      "town.ready", "town.specify", "town.clarify", "town.reviewSpec", "town.writeTests", "town.checkBehavior", "town.explore", "town.commitPush", "town.stabilizeTests", "town.codeDraft", "town.delegateDraft"]);
 });
 
 cityTest("playbooks share the workflow craft table, and keyboard saves never assign work", async browser => {

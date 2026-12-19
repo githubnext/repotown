@@ -246,6 +246,7 @@ const claimText = {
   code: "work on issue", delegate: "delegate issue", assign: "assign issue", place: "place issue", closeEpic: "close epic",
   specify: "specify", clarify: "clarify", reviewSpec: "review the specification for", writeTests: "write tests for",
   checkBehavior: "check behavior on", explore: "explore", commitPush: "commit & push",
+  stabilizeTests: "stabilize tests on",
 };
 
 function prepareBroadcast(ctx, person, pick) {

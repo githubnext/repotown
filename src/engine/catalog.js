@@ -70,7 +70,8 @@ const BUILDINGS = { hall: "town hall", issue: "zoned plot", pull: "construction"
 const DISTRICTS = { issue: "Issues", pull: "Pull requests", run: "Actions", deployment: "Deployments", agent: "Agents", dependency: "Dependencies", queue: "Work queues" };
 export const PLAYBOOK_ICONS = { investigate: "search", review: "git-pull-request", ready: "git-pull-request-draft", repair: "tools", code: "code", delegate: "agent",
   createIssue: "issue-opened", createEpic: "git-branch", assign: "agent", place: "repo-push", closeEpic: "issue-closed", meeting: "calendar", standup: "comment-discussion", chat: "comment",
-  specify: "file-code", clarify: "comment-discussion", reviewSpec: "eye", writeTests: "file-code", checkBehavior: "check-circle", explore: "search", commitPush: "repo-push" };
+  specify: "file-code", clarify: "comment-discussion", reviewSpec: "eye", writeTests: "file-code", checkBehavior: "check-circle", explore: "search", commitPush: "repo-push",
+  stabilizeTests: "tools" };
 // Each sign is an Octicon on its GitHub state colour (theme token), the same pairing github.com uses.
 const SIGNS = {
   "issue:open": ["issue-opened", "open"], "issue:closed": ["issue-closed", "done"], "issue:not-planned": ["circle-slash", "idle"],

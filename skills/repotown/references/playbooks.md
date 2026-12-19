@@ -1215,7 +1215,8 @@ an incorrect assumption can propagate into the spec, tests and code.
 Optional `specified` and `implementation` seed already-existing artifacts;
 otherwise both are absent. Optional `tests` seed assertions, for example
 `[{"id":"boundary","expected":"inside","reaches":true,"stability":100}]`.
-`stability` is an integer percentage from 0 to 100 and defaults to 100:
+`stability` is an integer percentage from 0 to 100. When omitted, it is
+assigned uniformly from **95–100%** once, using the town seed and test identity:
 the chance an assertion avoids an independent random failure on each execution.
 Stable tests are deterministic for the same product behavior. A test with
 `reaches:false` models a mock or assertion disconnected from the product:
@@ -1225,7 +1226,7 @@ unique within their feature/test set. Limits are 128 features, 32 behaviors
 per feature and eight assertions per behavior.
 
 The inspector and public `specification.testing` report assertion count,
-`coveredBehaviors`, `behaviorCoverage` and suite `stability`. Coverage is the
+`coveredBehaviors`, `behaviorCoverage`, suite `stability` and `stabilityDebt`. Coverage is the
 percentage of distinct finite behaviors with at least one product-reaching
 assertion, not line coverage, raw test count or correctness of the test oracle.
 Each public test also reports its own derived `behaviorCoverage`: one linked
@@ -1235,6 +1236,13 @@ be 100% stable and green with 0% behavior coverage. Suite stability is the
 product of independent per-test stability probabilities for one complete
 assertion pass, or `null` with no assertions. It is not a prediction that the
 product is correct, nor the chance that all configured workflow steps pass.
+`stabilityDebt` is the complementary percentage risk of a random failure
+(`100 - stability`), also exposed on each public test. It is a test-related
+technical-debt indicator, not additional remediation minutes in the
+[region debt ledger](#manage-technical-debt). With no assertions both
+stability and its debt risk are `null`; zero stability debt does not imply
+useful behavior coverage. Actual failed attempts and reruns still consume
+the configured Actions time and runner capacity.
 
 Failure draws use the town seed, test identity and execution provenance and
 replay across saves. Evidence labels random failures `flaky`; they do not
@@ -1243,8 +1251,9 @@ for test-first development. Actions flakes fail the actual run and require
 explicit investigation/rerun or further work. Imported successful results
 are not resampled. Modeled assertions replace the coarse `flakePercent`
 fallback for their runs; runs without specification scenarios retain that setting.
-Generated tests use author capability for stability and separately sampled
-product reach. Explicit exploration can reveal unstable or disconnected
+Generated tests receive the same seeded 95–100% initial stability,
+independently of author capability; capability controls product reach.
+Explicit exploration can reveal unstable or disconnected
 tests; a tests-artifact repair fixes only those observed test findings.
 
 Use the **Spec-first development**, **Test-first development** and
@@ -1256,7 +1265,8 @@ rules to the same issue/PR query:
 | `specify` | Write one missing statement from the current assumption. |
 | `clarify` | Answer one open question using intended behavior; do not implement it. |
 | `reviewSpec` | An independent resident reviews the written intent once per spec revision. |
-| `writeTests` | Add an assertion for one written behavior without a test; capability determines stability and product reach. |
+| `writeTests` | Add an assertion with seeded 95–100% initial stability; capability determines product reach. |
+| `stabilizeTests` | Work on one unstable assertion. Capability determines success; a successful attempt adds a random positive number of percentage points up to 100%. |
 | `checkBehavior` | Run local assertions once for the current artifact/head cut. |
 | `explore` | Inspect intended behavior, with capability-dependent discovery of spec, test or code gaps. |
 | `commitPush` | Publish dirty local artifacts in one commit & push operation and dispatch matching Actions. |
@@ -1265,6 +1275,15 @@ These actions accept issue or PR queries. Imports, previews and templates
 remain inert until the player enables a playbook or assigns it.
 Artifact work and coding/review/repair cannot reserve the same target at
 the same time. There is no free automatic clarification, test repair or retry.
+
+To assign an NPC to reduce test stability debt on an open PR, enable a
+`stabilizeTests` rule targeting an open-pull query, followed by a lower-priority
+`commitPush` rule on the same query. Each attempt consumes scheduled NPC work;
+success and improvement are seeded and replayable, and unsuccessful work
+still costs time. Stabilization stops at 100%, changes only one assertion's
+stability, and cannot rewrite its oracle, bypass mocks, fix product code or
+increase behavior coverage. It creates local edits only on successful work;
+the remote head, approvals and Actions remain unchanged until commit & push.
 
 `code` and `delegate` accept `action.development`:
 `code-first` (default), `spec-first` (complete statements, no open questions)
