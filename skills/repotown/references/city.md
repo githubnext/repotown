@@ -216,12 +216,17 @@ read-only City debug queries.
 ### Card prototype
 
 Open `/?demo&cards` on the local preview. **Show Hand** slides the cards
-up over the synthetic town. Inspect a card, then choose **Play** or **Toss**. Select a
-tossed card to **Return to hand**. Use **Escape** to close the inspector,
-then **Hide Hand** to slide the row back down. The handle stays fixed.
-With reduced motion the hand opens and closes instantly. The town keeps
-running. Played and tossed cards lie flat on labeled, stitched mats on
-opposite sides of the town, each card occupying 2 × 3 world units.
+up over the synthetic town. **Swipe up to play** a hand card or **swipe
+down to toss** it. Swipe sideways to scroll the hand. You can also select
+a card to lift and outline it. **Play** and **Toss** slide up on the card.
+Select it again or press **Escape** to hide its actions. An accepted move
+slides the card in the indicated direction and leaves the rest of the
+hand open. **Hide Hand** retracts the row above its fixed handle.
+Reduced motion skips these animations. The town keeps running.
+
+Played and tossed cards lie directly on opposite sides of town, each
+occupying 2 × 3 world units. Select one to read it upright and use its
+actions, including **Return to hand** on tossed cards.
 Pan, zoom or rotate to see them from a
 different angle. Press **0** to fit the town and its card areas again.
 Card moves don't run workflows or change the repository.
@@ -229,7 +234,9 @@ Card moves don't run workflows or change the repository.
 The demo starts with three cards and draws one random entry without
 replacement every 10 seconds of active play (5 world seconds), until all
 six entries have been drawn. Press **I** in the town and file a synthetic
-issue to earn **Trailblazer**. Neither arrival opens the hand. Reloading
+issue to earn **Trailblazer**. Neither arrival opens the hand. The count
+on the handle ticks up and briefly grows as cards arrive. Reduced motion
+updates the count immediately without animating it. Reloading
 starts over, including the seeded draw sequence. This local example has
 no persistence, multiplayer, or offline clock.
 
@@ -241,6 +248,8 @@ are prototype modules, not a public `RepoTown` API:
   cards }` zones (`left`, `right` or `bottom`). Supply a unique instance `id`,
   `title`, optional `subtitle`, `body`, built-in Octicon `icon`, `fields`
   (`label`, `value`) and `actions` (`id`, `label`, optional `disabled`).
+  Assign `swipe: "up"` or `swipe: "down"` to at most one action per direction
+  on a hand card. A swipe submits the same intent as the corresponding button.
   For a hidden copy send only `{ id, face: "down" }` and permitted actions.
   The host checks `{ type: "card-action", zoneId, cardId, actionId }` against
   current state and publishes the next view. No action moves a card by itself.

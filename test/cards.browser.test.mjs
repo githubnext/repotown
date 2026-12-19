@@ -13,6 +13,10 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
   assert.deepEqual(await count(), [false, 3, 0, 0]);
   await advance(0.1);
   assert.deepEqual(await count(), [false, 4, 0, 0]);
+  assert.deepEqual(await evaluate(({ document }) => {
+    const count = document.querySelector(".card-count");
+    return [count.textContent, count.getAnimations({ subtree: true }).length];
+  }), ["4", 0]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "i", code: "KeyI" });
   await evaluate(({ document }) => {
     const title = document.querySelector(".ccity-is-name");
@@ -43,6 +47,7 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
       canvas === q(".ccity-gl"), before.width === after.width, before.height === after.height];
   }), [true, true, true, true, true, true]);
   assert.deepEqual(await count(), [true, 9, 1, 0]);
+  assert.equal(await evaluate(({ document }) => !!document.querySelector(".card-exit")), false);
   await evaluate(({ document }) => document.querySelector(".card-handle").click());
   const projected = () => evaluate(({ document, RepoTown, town }) => {
     RepoTown.advanceTime("town", { wall: 0 });
@@ -52,22 +57,21 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
     const pixel = labels.getContext("2d").getImageData(x * scale, y * scale, 1, 1).data;
     const { pitch, zoom } = town.viewer.camera();
     const { a, b, c, d } = new DOMMatrix(getComputedStyle(card).transform);
-    const felt = labels.getContext("2d").getImageData((x + a * card.offsetWidth) * scale, (y + b * card.offsetWidth) * scale, 1, 1).data;
+    const beside = labels.getContext("2d").getImageData((x + a * card.offsetWidth) * scale, (y + b * card.offsetWidth) * scale, 1, 1).data;
     const units = (dx, dy, size) => Math.hypot(dx, dy / Math.sin(pitch * Math.PI / 180)) * size / zoom;
-    const mat = felt[3] === 255 && felt[1] !== pixel[1] && Math.max(...felt.slice(0, 3)) - Math.min(...felt.slice(0, 3)) < 16;
-    return { x, y, width: rect.width, painted: pixel[3] === 255, mat,
+    return { x, y, width: rect.width, painted: pixel[3] === 255 && beside[3] === 0,
       hit: document.elementFromPoint(x, y)?.closest("button") === card,
       footprint: [units(a, b, card.offsetWidth), units(c, d, card.offsetHeight)].map(n => Number(n.toFixed(3))) };
   });
   const left = await projected();
-  assert.ok(left.mat && left.painted && left.hit && left.x < 600);
+  assert.ok(left.painted && left.hit && left.x < 600);
   assert.deepEqual(left.footprint, [2, 3]);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "r", code: "KeyR" });
   const right = await projected();
-  assert.ok(right.mat && right.painted && right.hit && right.x > 600);
+  assert.ok(right.painted && right.hit && right.x > 600);
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "-", code: "Minus" });
   const zoomed = await projected();
-  assert.ok(zoomed.mat && zoomed.painted && zoomed.hit && zoomed.width < right.width);
+  assert.ok(zoomed.painted && zoomed.hit && zoomed.width < right.width);
   assert.deepEqual(zoomed.footprint, [2, 3]);
   for (const type of ["mousePressed", "mouseReleased"])
     await send("Input.dispatchMouseEvent", { type, x: zoomed.x, y: zoomed.y, button: "left", clickCount: 1 });
@@ -82,12 +86,217 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
     document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2).closest("button").click();
   });
   assert.equal(await evaluate(({ document }) => {
-    const action = document.querySelector(".card-action"), rect = action.getBoundingClientRect();
+    const action = document.querySelector(".card-right .card-selected .card-action"), rect = action.getBoundingClientRect();
     return document.elementFromPoint(rect.x + 8, rect.bottom - 2) === action && rect.bottom < document.querySelector("main footer").getBoundingClientRect().top;
   }), true);
   await evaluate(({ document }) => document.querySelector(".card-action").click());
   assert.deepEqual(await count(), [false, 10, 0, 0]);
   assert.equal(await evaluate(({ document }) => document.activeElement === document.querySelector(".card-handle")), true);
+});
+
+cityTest("hand and world cards share a subtly tinted surface in both themes", async ({ evaluate, navigate }) => {
+  for (const theme of ["night", "daylight"]) {
+    await navigate(`?demo&cards&cityTime&theme=${theme}`);
+    const { paper, ground, world } = await evaluate(({ document, RepoTown }) => {
+      const q = selector => document.querySelector(selector);
+      q(".card-handle").click();
+      q(".card-bottom .card-face").click();
+      q(".card-action").click();
+      RepoTown.advanceTime("town", { wall: 0 });
+      const canvas = q(".ccity-labels"), scale = canvas.width / canvas.clientWidth;
+      const card = q(".card-left .card-face"), { a, b, c, d, e, f } = new DOMMatrix(getComputedStyle(card).transform);
+      const x = e + a * card.offsetWidth * 0.12 + c * card.offsetHeight * 0.14;
+      const y = f + b * card.offsetWidth * 0.12 + d * card.offsetHeight * 0.14;
+      const ground = Array.from(canvas.getContext("2d").getImageData(x * scale, y * scale, 1, 1).data);
+      const ctx = document.createElement("canvas").getContext("2d");
+      function fill(selector) {
+        ctx.fillStyle = getComputedStyle(q(selector)).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+      }
+      return { paper: fill(".card-bottom .card-slot"), ground, world: fill(".ccity") };
+    });
+    assert.equal(ground[3], 255);
+    assert.ok(paper.every((channel, i) => Math.abs(channel - ground[i]) <= 2), theme);
+    const difference = Math.abs(paper[1] - world[1]);
+    assert.ok(difference > 10 && difference < 40, theme);
+  }
+});
+
+cityTest("a draw ticks and bumps just the count on the retracted hand", async ({ evaluate, navigate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await navigate("?demo&cards&cityTime");
+  const result = await evaluate(({ document, RepoTown }) => {
+    const count = document.querySelector(".card-count"), handle = document.querySelector(".card-handle");
+    handle.focus();
+    RepoTown.advanceTime("town", { wall: 9.9 });
+    const width = () => count.getBoundingClientRect().width;
+    const before = width(), initial = count.getAnimations({ subtree: true }).length;
+    RepoTown.advanceTime("town", { wall: 0.1 });
+    const animations = count.getAnimations({ subtree: true });
+    const reading = () => getComputedStyle(count.querySelector(".ccity-reel"), "::before").content;
+    const start = reading();
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = animation.effect.getTiming().duration * 0.65;
+    }
+    const increased = width() > before, end = reading();
+    for (const animation of animations) animation.finish();
+    return [initial, start, end, count.textContent, increased, width() === before,
+      document.activeElement === handle, handle.getAttribute("aria-expanded")];
+  });
+  assert.deepEqual(result, [0, '"3"', '"4"', "4", true, true, true, "false"]);
+});
+
+cityTest("selecting a card lifts and outlines it with inline actions that slide in and out", async ({ evaluate, navigate, send }) => {
+  await navigate("?demo&cards&cityTime");
+  await evaluate(({ document }) => {
+    document.querySelector(".card-handle").click();
+    document.querySelector(".card-bottom .card-face").click();
+  });
+  assert.equal(await evaluate(({ document }) => document.querySelector(".card-actions").getAnimations().length), 0);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  assert.equal(await evaluate(({ document }) => document.activeElement.textContent), "Play");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.equal(await evaluate(({ document }) => document.activeElement === document.querySelector(".card-bottom .card-face") &&
+    !document.querySelector(".card-actions")), true);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const result = await evaluate(({ document }) => {
+    const face = document.activeElement, slot = face.parentElement;
+    const top = slot.getBoundingClientRect().top;
+    function travel() {
+      const actions = slot.querySelector(".card-actions"), [animation] = actions.getAnimations();
+      animation.pause();
+      animation.currentTime = 0;
+      const start = actions.getBoundingClientRect().top;
+      animation.currentTime = animation.effect.getTiming().duration * 0.75;
+      const distance = actions.getBoundingClientRect().top - start;
+      animation.finish();
+      return distance;
+    }
+    face.click();
+    const up = travel() < 0, rect = slot.getBoundingClientRect();
+    const highlighted = rect.top < top && parseFloat(getComputedStyle(slot).outlineWidth) >= 3;
+    const inline = !document.querySelector(".ccity-cards [role=dialog]") && Array.from(slot.querySelectorAll("button.card-action"), button => {
+      const box = button.getBoundingClientRect();
+      return box.left >= rect.left && box.right <= rect.right && box.top >= rect.top && box.bottom <= rect.bottom && button.textContent;
+    });
+    face.click();
+    return { up, highlighted, inline, down: travel() > 0, inert: slot.querySelector(".card-actions").inert,
+      selected: face.getAttribute("aria-pressed") };
+  });
+  assert.deepEqual(result, { up: true, highlighted: true, inline: ["Play", "Toss"], down: true, inert: true, selected: "false" });
+});
+
+cityTest("Play slides up and Toss slides down without delaying focus or closing the hand", async ({ evaluate, navigate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await navigate("?demo&cards&cityTime");
+  await evaluate(async ({ document }) => {
+    document.querySelector(".card-handle").click();
+    await Promise.all(document.querySelector(".card-bottom .card-row").getAnimations().map(a => a.finished));
+  });
+  for (const [action, side] of [["Play", "left"], ["Toss", "right"]]) {
+    const result = await evaluate(async ({ document, RepoTown }, action, side) => {
+      const first = document.querySelector(".card-bottom .card-face");
+      first.click();
+      RepoTown.advanceTime("town", { wall: 10 });
+      const quiet = !document.querySelector(".card-exit");
+      Array.from(document.querySelectorAll(".card-action")).find(button => button.textContent === action).click();
+      const exit = document.querySelector(".card-exit");
+      const moved = document.querySelector(`.card-${side} .card-face`);
+      const focused = document.activeElement === moved && first.dataset.key === moved.dataset.key;
+      const slides = exit.getAnimations({ subtree: true });
+      const downward = slides.map(animation => {
+        animation.pause();
+        animation.currentTime = 0;
+        const top = animation.effect.target.getBoundingClientRect().top;
+        animation.currentTime = animation.effect.getTiming().duration / 2;
+        return animation.effect.target.getBoundingClientRect().top > top;
+      });
+      const inert = exit.inert;
+      for (const animation of slides) animation.finish();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { quiet, focused, inert, downward, removed: !exit.isConnected, open: document.querySelector(".card-bottom .card-row").checkVisibility() };
+    }, action, side);
+    assert.deepEqual(result, { quiet: true, focused: true, inert: true, downward: [action === "Toss"], removed: true, open: true });
+  }
+});
+
+cityTest("vertical swipes move one hand card; short, cancelled and horizontal gestures leave it alone", async ({ evaluate, navigate, send }) => {
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await navigate("?demo&cards&cityTime");
+  await evaluate(({ document }) => document.querySelector(".card-handle").click());
+  const swipe = async (dx, dy, cancel = false) => {
+    const { x, y, id } = await evaluate(({ document }) => {
+      const face = document.querySelector(".card-bottom .card-face");
+      const rect = face.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, id: face.dataset.key };
+    });
+    const touch = (type, touchPoints) => send("Input.dispatchTouchEvent", { type, touchPoints });
+    await touch("touchStart", [{ x, y }]);
+    for (const t of [0.4, 0.75, 1]) await touch("touchMove", [{ x: x + dx * t, y: y + dy * t }]);
+    await touch(cancel ? "touchCancel" : "touchEnd", []);
+    return id;
+  };
+  const state = () => evaluate(({ document }) => ({
+    hand: document.querySelector(".card-count").textContent,
+    played: document.querySelector(".card-left .card-face")?.dataset.key,
+    tossed: document.querySelector(".card-right .card-face")?.dataset.key,
+    selected: !!document.querySelector(".card-selected"),
+  }));
+  await swipe(0, -30);
+  await swipe(4, 75, true);
+  await swipe(-85, -10);
+  assert.deepEqual(await state(), { hand: "3", selected: false });
+  assert.ok(await evaluate(({ document }) => document.querySelector(".card-bottom .card-row").scrollLeft > 0));
+  await evaluate(({ document }) => { document.querySelector(".card-bottom .card-row").scrollLeft = 0; });
+  const played = await swipe(5, -85);
+  assert.deepEqual(await state(), { hand: "2", played, selected: false });
+  await evaluate(({ document }) => document.querySelector(".card-bottom .card-face").click());
+  const tossed = await swipe(-4, 85);
+  assert.deepEqual(await state(), { hand: "1", played, tossed, selected: false });
+});
+
+cityTest("a drag uses the host's current action and snaps back on rejection", async ({ evaluate, send }) => {
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const { x, y, top } = await evaluate(async window => {
+    const { createCardTable } = await import(new URL("/engine/modules/cards/table.js", location.href).href);
+    const map = window.document.createElement("div");
+    map.className = "ccity";
+    map.style.cssText = "position:fixed;inset:0;z-index:10";
+    window.document.body.append(map);
+    window.intents = [];
+    const table = createCardTable(map, intent => {
+      window.intents.push(intent);
+      window.publish(false);
+    });
+    window.publish = disabled => table.update({ zones: [{ id: "hand", placement: "bottom", label: "Hand",
+      cards: [{ id: "copy", title: "Custom card", actions: [{ id: "offer", label: "Offer", swipe: "up", disabled }] }] }] });
+    window.publish(false);
+    map.querySelector(".card-handle").click();
+    await Promise.all(map.querySelector(".card-row").getAnimations().map(animation => animation.finished));
+    const face = map.querySelector(".card-face");
+    face.click();
+    await Promise.all(map.querySelector(".card-actions").getAnimations().map(animation => animation.finished));
+    const rect = face.getBoundingClientRect();
+    return { x: rect.left + 50, y: rect.top + 100, top: rect.top };
+  });
+  for (const disable of [true, false]) {
+    await evaluate(window => window.publish(false));
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y - 72, button: "left", buttons: 1 });
+    const dragged = await evaluate(({ document }) => document.querySelector(".card-selected .card-face").getBoundingClientRect().top);
+    assert.ok(dragged < top);
+    if (disable) await evaluate(window => window.publish(true));
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: y - 72, button: "left", clickCount: 1 });
+    assert.deepEqual(await evaluate(async ({ document }) => {
+      const slot = document.querySelector(".card-selected");
+      await Promise.all(slot.getAnimations().map(animation => animation.finished));
+      return [slot.querySelector(".card-face").getBoundingClientRect().top, !!document.querySelector(".card-exit")];
+    }), [top, false]);
+  }
+  assert.deepEqual(await evaluate(window => window.intents), [{ type: "card-action", cardId: "copy", zoneId: "hand", actionId: "offer" }]);
 });
 
 cityTest("the hand slides up and down above a fixed handle and skips motion when requested", async ({ evaluate, navigate, send }) => {
@@ -133,18 +342,19 @@ cityTest("custom views send opaque intents; rejected and invalid updates leave c
     first.click();
     map.querySelector(".card-action").click();
     table.update({ zones: [zone], status: "Rejected" });
-    const detail = map.querySelector(".card-detail");
-    const face = detail.textContent, markup = !!detail.querySelector("img");
+    const face = first.textContent, markup = !!first.querySelector("img");
+    const retained = first.getAttribute("aria-pressed") === "true" && first.nextElementSibling.textContent === "Offer review";
     let error;
     try { table.update({ zones: [{ ...zone, cards: [card, card] }] }); } catch (e) { error = e.message; }
-    first.nextElementSibling.click();
-    const hidden = detail.textContent, same = first === map.querySelector(".card-face");
+    first.parentElement.nextElementSibling.querySelector(".card-face").click();
+    const hidden = map.querySelector(".card-selected").textContent, same = first === map.querySelector(".card-face");
     table.destroy();
-    return { intents, face, markup, hidden, same, error };
+    return { intents, face, markup, retained, hidden, same, error };
   });
   assert.deepEqual(result.intents, [{ type: "card-action", cardId: "copy", zoneId: "inbox", actionId: "offer" }]);
   assert.match(result.face, /<img src=x>.*Effort: 2/);
   assert.equal(result.markup, false);
+  assert.equal(result.retained, true);
   assert.match(result.error, /duplicate/);
   assert.equal(result.same, true);
   assert.equal(result.hidden, "Face down");

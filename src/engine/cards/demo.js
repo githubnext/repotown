@@ -12,7 +12,7 @@ const areas = [
   { id: "hand", label: "Hand", placement: "bottom" },
 ];
 const moves = {
-  hand: [{ id: "play", label: "Play", to: "played" }, { id: "toss", label: "Toss", to: "tossed" }],
+  hand: [{ id: "play", label: "Play", swipe: "up", to: "played" }, { id: "toss", label: "Toss", swipe: "down", to: "tossed" }],
   played: [{ id: "toss", label: "Toss", to: "tossed" }],
   tossed: [{ id: "return", label: "Return to hand", to: "hand" }],
 };
@@ -28,7 +28,7 @@ export function mountCardDemo({ el, world }) {
       zones: areas.map(area => ({
         ...area,
         cards: zones.get(area.id).map(({ id, definitionId }) => ({
-          id, ...catalog[definitionId], actions: moves[area.id].map(({ id, label }) => ({ id, label })),
+          id, ...catalog[definitionId], actions: moves[area.id].map(({ id, label, swipe }) => ({ id, label, swipe })),
         })),
       })),
     });

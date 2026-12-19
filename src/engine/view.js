@@ -2036,7 +2036,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!mosaic) ctx.clearRect(0, 0, width, height);
     if (options.groundLayer && !mosaic && !islands?.overview) {
       ctx.save();
-      options.groundLayer.draw({ ctx, bounds: townGround(plan), project: (x, z) => project(b, x, 0, z), theme, schedule });
+      options.groundLayer.draw({ ctx, bounds: townGround(plan), project: (x, z) => project(b, x, 0, z), theme, schedule, updateNumberLabel });
       ctx.restore();
     }
     if (islands) {
