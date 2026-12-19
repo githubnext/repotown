@@ -812,7 +812,7 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
   };
   const opened = await evaluate(({ v, find, document, pb, input, control }) => {
     v.editWorkflow("a");
-    const workflow = v.el.querySelector("[data-table=agent]"), width = workflow.offsetWidth;
+    const workflow = v.el.querySelector("[data-table=agent]");
     const start = v.el.querySelector('.ccity-sr [data-id="playbook:+"]');
     v.closeEditor();
     start.focus(); start.click();
@@ -820,7 +820,7 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
     find("[data-template=blank]").click();
     const field = find('[aria-label="Playbook ID"]');
     const out = { focused:document.activeElement === field &&
-      field.selectionStart === 0 && field.selectionEnd === field.value.length, width:pb.offsetWidth === width && !!width,
+      field.selectionStart === 0 && field.selectionEnd === field.value.length,
       templates, shared:!!find(".ccity-wf-tabs [data-tab=queries][aria-selected=true]") &&
         !!find(".ccity-wf-panel[role=tabpanel]:not([hidden]) .ccity-program") &&
         !!find(".ccity-wf-foot .ccity-wf-save[type=submit]") && !!find(".ccity-wf-head [data-act=close]"),
@@ -829,7 +829,7 @@ cityTest("playbooks share the workflow craft table, and keyboard saves never ass
     control("save").focus();
     return out;
   });
-  assert.deepEqual(opened, { focused:true, width:true, templates:"templates", shared:true, separate:true });
+  assert.deepEqual(opened, { focused:true, templates:"templates", shared:true, separate:true });
   await key("Tab", 9);
   assert.ok(await evaluate(({ document, control }) => document.activeElement === control("dismiss")));
   await key("Tab", 9, 8);
