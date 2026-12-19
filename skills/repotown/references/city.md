@@ -3984,6 +3984,19 @@ against the printed loopback preview URL. Both agents can send requests to
 the printed `session:` URL; the observer should use only `query`. Run
 `node src/runtime/diagnose.mjs session --help` for the request formats.
 
+For a UI-only player, POST `{"mode":"snapshot"}` to `/controls` for
+accessible controls in the focused dialog or page, including named groups,
+button and tab states, alerts and status text. The plain `{}` request still
+lists focusable controls without advancing the snapshot. Add
+`"controls":"changes"` to `/focus`, `/press` or `/type` to receive changes
+inline under `controls`. A changed row appears in both `removed` (old) and
+`added` (new). The first read, navigation or a scope change returns a full
+`scope` and `rows` instead. The baseline belongs to the tab; only the player
+should advance it. For asynchronous updates POST `{"mode":"changes"}` to
+`/controls` again. Use `/shot` for camera framing and canvas gameplay;
+`/press` accepts integer `holdMs` from 0 to 2000 for sustained input. Trace
+times mark input start and include the requested hold duration when supplied.
+
 The observer uses only `repotown_city_query` or `RepoTown.query`:
 
 ```js
