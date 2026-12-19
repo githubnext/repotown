@@ -720,6 +720,14 @@ file. Choose **Resume TownByte draft** to return to your work.
 For an existing game, choose **PromptByte crafting table** under the Simulator
 to remix the selected revision.
 
+From the default branch's crafting table in a local town, **Open pull request**
+proposes a changed `main.tb` without changing main. Play the proposed version
+in the pull request's simulator. Another reviewer must approve it before it
+can merge. In a solo town, assign a resident the **Review open PRs** playbook
+to let the town review and land it.
+If the town has a Pages workflow configured for pushes, merging starts that
+workflow; play the deployed snapshot from the Pages airport.
+
 **On start** runs once. The **Game loop** reads its blocks left to right,
 top to bottom, shows the picture, then repeats. Open a local file containing
 the paddle example at the top of this guide, then try changing its movement:

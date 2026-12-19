@@ -13,7 +13,8 @@ import { createActions, DEFAULT_ACTIONS, deploysPages } from "./actions.js";
 import { isPages } from "./deployments.js";
 import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
 import { lotAt } from "./layout.js";
-import { publishSource, sameRefs } from "./townbyte/history.js";
+import { gameSource, publishSource, sameRefs } from "./townbyte/history.js";
+import { parseTownByte } from "./townbyte/parser.js";
 
 // A deterministic year for simulated CVE ids, and GitHub's ~72 hour CNA review in game seconds.
 const CVE_YEAR = 2026, CVE_REVIEW = 3 * DAY;
@@ -885,6 +886,28 @@ function createRunner(host) {
 
   // ----- developers -----
   const pullOf = (id, where) => { const e = host.model.byId.get(String(id)); if (e?.kind !== "pull") fail(`${where}: unknown pull request ${id}`); return e; };
+  function proposeTownByte(original, source) {
+    if (host.replicated || !enabled("pulls")) fail("Pull requests are unavailable in this town.");
+    if (source === original) fail("Change main.tb before opening a pull request.");
+    parseTownByte(source);
+    const branch = host.model.branch;
+    if (gameSource(branch) !== original) fail("main.tb on main changed. Reopen PromptByte to start from the latest version.");
+    const files = (branch.files ?? []).filter(file => file.path !== "main.tb");
+    if (files.length >= MAX_MEMORY_FILES) fail("No room for main.tb on this branch.");
+    files.push({ path: "main.tb", content: source });
+    let id;
+    edit(state => {
+      if (buildingCount(state) + host.reserved.size >= MAX_ENTITIES) fail("Town capacity reached.");
+      id = uid(state, "townbyte-pr");
+      const title = original == null ? "Add TownByte game" : "Update TownByte game";
+      const row = { id, title, branch: `work/${safeSlug(state.name, serial)}`, state: "open", author: "You", work: { authorId: "You" }, files };
+      recordActivity(row, "You opened this pull request");
+      state.pulls.push(row);
+      say(state, `You opened a pull request: ${title}`);
+    });
+    host.emit("pull:built", { id, feature: "", issue: "", by: "You" });
+    return id;
+  }
   // Abstract branches track changed lines; source-backed branches measure their actual diff.
   function editPull(id, files, by = "") {
     const pull = pullOf(id, "editPull");
@@ -900,7 +923,8 @@ function createRunner(host) {
   /** A developer reviews an open pull request: "approved" unblocks its floor, "changes" asks for rework. */
   function review(id, verdict = "approved", by = "", body = "") {
     const pull = pullOf(id, "review");
-    if (pull.state !== "open" || !["approved", "changes"].includes(verdict) || host.permits?.(pull.id, "review") === false) return false;
+    if (pull.state !== "open" || pull.author === "You" && by === "You" ||
+        !["approved", "changes"].includes(verdict) || host.permits?.(pull.id, "review") === false) return false;
     const message = issueBody(body, "review");
     edit(state => {
       const o = state.pulls.find(x => x.id === pull.id);
@@ -1355,7 +1379,7 @@ function createRunner(host) {
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
     return { tick, ...(host.replay && { perform }), set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
-      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
+      file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, proposeTownByte: real("proposeTownByte"), resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
     land, postReview: id => comment(id, "Automated review complete. This comment is not an approval.", "Review bot", true),
@@ -1365,7 +1389,7 @@ function createRunner(host) {
     },
     canSubmit: () => !full() && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, revise, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, revise, proposeTownByte, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {

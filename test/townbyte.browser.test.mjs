@@ -35,7 +35,7 @@ cityTest("PromptByte retries failed workers without losing the last accepted gam
       await wait(() => button("Clear 15") && dialog.innerText.includes("Playing"));
       const blank = source();
       const tools = [...dialog.querySelectorAll(".pb-stage .pb-tools button")].map(b => b.ariaLabel || b.textContent);
-      dialog.querySelector('[data-block="arg0:value"]').click();
+        dialog.querySelector('[data-block="arg0:value"]').click();
       button("Color 14").click();
       button("Done").click();
       button("Apply rule").click();
@@ -57,7 +57,59 @@ cityTest("PromptByte retries failed workers without losing the last accepted gam
   assert.match(result.message, /Cannot load PromptByte: .*worker.*Retry/);
   assert.doesNotMatch(result.message, /undefined/);
   assert.deepEqual([result.blocked, result.restored, result.attempts], [true, true, 3]);
-  assert.deepEqual(result.tools, ["Undo", "Redo", "Open .tb", "Download main.tb"]);
+  assert.deepEqual(result.tools, ["Undo", "Redo", "Open .tb", "Download main.tb", "Open pull request"]);
+});
+
+cityTest("PromptByte proposes an edited game without publishing it and traces only stable controls", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, RepoTown, document, frames2 }) => {
+    const v = town.viewer;
+    v.update({ name: "sample/archanoid" });
+    v.inspect("branch");
+    const edit = v.el.querySelector('[data-control="promptbyte.edit"]');
+    edit.click();
+    const dialog = v.el.querySelector(".ccity-pb-game");
+    const propose = dialog.querySelector('[data-control="promptbyte.propose"]');
+    const button = label => [...dialog.querySelectorAll("button")].find(b => b.ariaLabel === label);
+    const nav = () => RepoTown.query("town", { what: "navigation" });
+    const wait = async check => {
+      for (let i = 0; i < 120; i++) {
+        if (check()) return;
+        await frames2();
+      }
+      throw Error(v.el.innerText);
+    };
+    await wait(() => button("Clear 15"));
+    const blank = propose.disabled;
+    const value = dialog.querySelector('[data-block="arg0:value"]');
+    value.focus();
+    value.click();
+    const lifting = nav();
+    button("Color 14").click();
+    button("Done").click();
+    button("Apply rule").click();
+    await wait(() => !propose.disabled);
+    button("Undo").click();
+    await wait(() => button("Clear 15"));
+    const undone = propose.disabled;
+    button("Redo").click();
+    await wait(() => !propose.disabled);
+    const before = v.world.model.entities.filter(e => e.kind === "pull").length;
+    propose.focus();
+    propose.click();
+    await wait(() => !dialog.isConnected && nav().inspected?.startsWith("townbyte-pr-"));
+    const after = nav();
+    const pr = v.world.model.byId.get(after.inspected);
+    return { blank, undone, before, lifting: lifting.controls.map(c => c.id), focus: lifting.focused,
+      steps: [...after.items].reverse().filter(row => row.type.endsWith("PromptByte")).map(row => [row.type, row.id]),
+      pr: [pr.state, pr.author, pr.files[0].content], main: v.world.model.branch.files ?? null,
+      preview: !!v.el.querySelector(".ccity-details[open] canvas"), focusInPR: v.el.querySelector(".ccity-details").contains(document.activeElement) };
+  });
+  assert.deepEqual(result, {
+    blank: true, undone: true, before: 0, lifting: ["promptbyte.close", "promptbyte.apply", "promptbyte.propose"],
+    focus: { role: "button", id: "arg0:value", label: null },
+    steps: [["openPromptByte", "branch"], ...Array.from({ length: 3 }, () => ["updatePromptByte", "branch"]), ["closePromptByte", "branch"]],
+    pr: ["open", "You", "while 1:\n    clear(14)\n    flip()\n"], main: null, preview: true, focusInPR: true,
+  });
 });
 
 cityTest("PromptByte offers an undoable On start rule for an unset color variable", async ({ evaluate }) => {

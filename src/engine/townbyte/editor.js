@@ -163,14 +163,15 @@ export function gameProfile({ h, octicon }, craft) {
   };
 }
 
-export function openPromptByte(env, host, original, draft, remember) {
+export function openPromptByte(env, host, original, draft, { remember, propose, onClose }) {
   const { h, octicon } = env;
   const icon = name => octicon(name, "currentColor");
   const tool = (label, glyph, onclick) => craftSlot(h, craftItem(h, glyph, "var(--_cc-fg)"),
     { title: label, "aria-label": label, onclick });
   const program = h("section", { class: "ccity-program pb-program" }), error = h("div", { role: "alert" });
   const source = h("pre", { tabIndex: 0 }), history = [];
-  let game, selected, index = -1, pending;
+  const base = original ?? campaign.sources.blank.join("\n");
+  let game, selected, index = -1, pending, pull;
   const undo = tool("Undo", "chevron-left", () => load(history[index - 1], index - 1));
   const redo = tool("Redo", "chevron-left", () => load(history[index + 1], index + 1));
   redo.firstChild.style.rotate = "180deg";
@@ -188,13 +189,23 @@ export function openPromptByte(env, host, original, draft, remember) {
     h("a", { href, download: "main.tb" }).click();
     setTimeout(() => URL.revokeObjectURL(href), 1000);
   });
+  const proposal = propose && h("button", {
+    type: "button", class: "ccity-context-action", "data-control": "promptbyte.propose", disabled: true,
+    onclick() {
+      if (pending) return;
+      try {
+        pull = propose(game.source);
+        dialog.close();
+      } catch (err) { failure(err.message); }
+    },
+  }, icon("git-pull-request"), "Open pull request");
   const tools = h("div", { class: "ccity-program pb-tools" },
     original != null && tool("Original game", "git-branch", () => load(original)) || null,
-    undo, redo, tool("Open .tb", "file-code", () => file.click()), file, download);
+    undo, redo, tool("Open .tb", "file-code", () => file.click()), file, download, proposal);
   const retry = h("button", { type: "button", hidden: true, onclick: start }, "Retry");
   const dialog = h("dialog", { class: "ccity-pb-game", "aria-label": "PromptByte crafting table" },
     h("header", {}, icon("workflow"), h("h2", {}, "PromptByte"), h("span", {}, "Local draft"),
-      h("button", { type: "button", "aria-label": "Close PromptByte", onclick: () => dialog.close() }, icon("x"))),
+      h("button", { type: "button", "data-control": "promptbyte.close", "aria-label": "Close PromptByte", onclick: () => dialog.close() }, icon("x"))),
     error, retry);
   host.append(dialog);
   dialog.showModal();
@@ -216,6 +227,7 @@ export function openPromptByte(env, host, original, draft, remember) {
   });
   const table = createEditor({ ...env, embedded: profile, readOnly: false, entity: id => ({ id, kind: profile.kind }),
     onChange: () => table.refresh(), onOpen: null, onDispatch: null }, profile);
+  table.el.querySelector('[data-act="run"]').dataset.control = "promptbyte.apply";
   table.setTabs(new Map([["promptbyte.craft", { title: "Rule", icon: "workflow" }]]));
   const stage = h("div", { class: "pb-stage" }, tools, h("details", {}, h("summary", {}, "View main.tb"), source));
   const workspace = h("div", { class: "pb-workspace" }, program, table.el, stage);
@@ -231,16 +243,19 @@ export function openPromptByte(env, host, original, draft, remember) {
   dialog.onclose = () => {
     stop();
     dialog.remove();
+    onClose(pull);
   };
 
   function load(text, position = null, slot = null) {
     if (!dialog.open || !preview.worker || pending) return;
     pending = { position, slot };
+    if (proposal) proposal.disabled = true;
     if (!workspace.hidden) error.textContent = "";
     preview.worker.postMessage({ type: "tiles", source: text });
   }
   function failure(message) {
     pending = null;
+    if (proposal) proposal.disabled = !game || game.source === base;
     error.textContent = message;
     error.scrollIntoView({ block: "nearest" });
   }
@@ -273,7 +288,7 @@ export function openPromptByte(env, host, original, draft, remember) {
     sim = createSimulator(h, octicon, { preview, active: () => dialog.open });
     sim.panel.hidden = true;
     stage.prepend(sim.panel);
-    load(game?.source ?? draft ?? original ?? campaign.sources.blank.join("\n"), game ? index : null);
+    load(game?.source ?? draft ?? base, game ? index : null);
   }
   function receive({ data }) {
     if (!retry.hidden) {
@@ -285,6 +300,7 @@ export function openPromptByte(env, host, original, draft, remember) {
     if (data.error) { failure(data.error); return; }
     const { position, slot } = pending;
     pending = null;
+    const changed = !!game && game.source !== data.game.source;
     game = data.game;
     if (position != null) index = position;
     else if (history[index] !== game.source) {
@@ -295,7 +311,8 @@ export function openPromptByte(env, host, original, draft, remember) {
     undo.disabled = index <= 0;
     redo.disabled = index === history.length - 1;
     download.disabled = sim.panel.hidden = false;
-    remember(game.source);
+    if (proposal) proposal.disabled = game.source === base;
+    remember(game.source, changed);
     source.textContent = preview.source = game.source;
     sim.refresh();
     render(slot);

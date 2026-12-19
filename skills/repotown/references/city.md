@@ -4050,8 +4050,11 @@ const changes = RepoTown.query("town", {
 ```
 
 `inspected` can differ from `selected` when following a related issue.
-`controls` lists buttons in the inspector, issue form, picker or open map,
-in that order of precedence. Picker choices separate `label` and `status`
+`controls` lists buttons in PromptByte, the action browser, the inspector,
+the issue form, the workflow editor, a picker or the open map, in that order.
+PromptByte exposes stable action IDs without draft values, and records
+`openPromptByte`, `updatePromptByte` and `closePromptByte` steps against the
+item being edited. Picker choices separate `label` and `status`
 and include the search field when visible, never its value. `controlCount`
 counts controls before `offset` and `limit`, which page controls and steps
 independently. `after` filters only steps. `minimap` gives the same snapshot

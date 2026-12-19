@@ -797,6 +797,7 @@ function createWorld(state, gameInput, options = {}) {
     queueStatus: id => queued && protectedPull(model, model.byId.get(id)) ? playbooks.queueStatus(id) : null,
     addToMergeQueue: (id, head, by = "You") => queued && playbooks.enqueue(id, head, by, true),
     removeFromMergeQueue: (id, head, by = "You") => queued && playbooks.remove(id, head, by),
+    proposeTownByte: (original, source) => workflows.proposeTownByte(original, source),
     resolveTownByte: (id, expected, choices) => workflows.resolveTownByte(id, expected, choices),
     upgrade: (id, by) => workflows.upgrade(id, by),
     advisory: (id, action, by) => workflows.advisory(id, action, by),
