@@ -184,6 +184,33 @@ test("extension-defined shared state is typed, transactional, projected and rest
   assert.throws(() => validate(extension, new Set()), /type/i);
 });
 
+test("string state effects copy typed inputs without exposing numeric encodings", () => {
+  const definition = { ...duel, properties: { ...duel.properties, suit: "string" },
+    cards: Object.fromEntries(Object.entries(duel.cards).map(([id, card]) =>
+      [id, { ...card, properties: { ...card.properties, suit: "copper" } }])),
+    zones: duel.zones.map(zone => zone.id === "hand" ? { ...zone, cards: ["small"] } : zone),
+    stateProperties: { mark: { type: "string", initial: "none" } },
+    gameProperties: { last: { type: "string", initial: "none" } }, victory: [],
+    actions: [{ id: "mark", phases: ["play"], select: { zone: "hand", seat: "player" },
+      when: "result = 1 == 1", effects: [
+        { type: "cardState", property: "mark", value: "result = event_card_suit" },
+        { type: "gameState", property: "last", value: "result = event_card_state_mark" },
+      ] }] };
+  const compiled = defineCardGame(definition), game = compiled.create(3);
+  const cardId = game.legal(0)[0].cardId;
+  game.submit(0, { id: "mark:1", revision: 0, action: "mark", cardId });
+  assert.equal(game.project(0).zones["hand:0"][0].state.mark, "copper");
+  assert.equal(game.project(0).gameState.last, "none");
+  game.submit(0, { id: "mark:2", revision: 1, action: "mark", cardId });
+  assert.equal(game.project(0).gameState.last, "copper");
+  assert.deepEqual(compiled.create(3, { checkpoint: game.checkpoint() }).project(0), game.project(0));
+  const invalid = game.checkpoint();
+  invalid.state.cards[cardId].state.mark = "x".repeat(513);
+  assert.throws(() => compiled.create(3, { checkpoint: invalid }), /checkpoint card state/);
+  assert.throws(() => defineCardGame({ ...definition, actions: [{ ...definition.actions[0],
+    effects: [{ type: "gameState", property: "last", value: "result = 1" }] }] }), /result must be string/);
+});
+
 test("card ownership and control can change through validated rules and survive recovery", () => {
   const definition = { ...targeting, aggregates: [{ id: "owned", zone: "mat", seat: "opponent",
     where: "result = event_card_meta_owner == event_player" }], actions: [{

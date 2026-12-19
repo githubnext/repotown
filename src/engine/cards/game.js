@@ -62,15 +62,17 @@ export function defineCardGame(input) {
     if (own(properties, `state_${name}`)) invalid(`state property ${name} conflicts with a card property`);
     record(spec, "state property");
     fields(spec, ["type", "initial"], "state property");
-    if (!["number", "boolean"].includes(spec.type) || typeof spec.initial !== spec.type ||
-        spec.type === "number" && !Number.isFinite(spec.initial)) invalid(`invalid state property ${name}`);
+    if (!["number", "boolean", "string"].includes(spec.type) || typeof spec.initial !== spec.type ||
+        spec.type === "number" && !Number.isFinite(spec.initial) ||
+        spec.type === "string" && spec.initial.length > 512) invalid(`invalid state property ${name}`);
   }
   for (const [name, spec] of Object.entries(gameProperties)) {
     if (!VARIABLE.test(name)) invalid(`invalid game property ${name}`);
     record(spec, "game property");
     fields(spec, ["type", "initial"], "game property");
-    if (!["number", "boolean"].includes(spec.type) || typeof spec.initial !== spec.type ||
-        spec.type === "number" && !Number.isFinite(spec.initial)) invalid(`invalid game property ${name}`);
+    if (!["number", "boolean", "string"].includes(spec.type) || typeof spec.initial !== spec.type ||
+        spec.type === "number" && !Number.isFinite(spec.initial) ||
+        spec.type === "string" && spec.initial.length > 512) invalid(`invalid game property ${name}`);
   }
   const cards = record(definition.cards, "cards");
   if (!Object.keys(cards).length || Object.keys(cards).length > 256) invalid("invalid cards");
@@ -421,7 +423,8 @@ export function defineCardGame(input) {
       record(restored.gameState, "checkpoint game state");
       if (Object.keys(restored.gameState).length !== Object.keys(gameProperties).length ||
           Object.entries(gameProperties).some(([name, spec]) => !own(restored.gameState, name) ||
-            typeof restored.gameState[name] !== spec.type || spec.type === "number" && !Number.isFinite(restored.gameState[name])))
+            typeof restored.gameState[name] !== spec.type || spec.type === "number" && !Number.isFinite(restored.gameState[name]) ||
+            spec.type === "string" && restored.gameState[name].length > 512))
         invalid("invalid checkpoint game state");
       record(restored.zones, "checkpoint zones");
       record(restored.cards, "checkpoint cards");
@@ -448,7 +451,8 @@ export function defineCardGame(input) {
         record(card.state, "checkpoint card state");
         if (Object.keys(card.state).length !== Object.keys(stateProperties).length ||
             Object.entries(stateProperties).some(([name, spec]) => !own(card.state, name) || typeof card.state[name] !== spec.type ||
-              spec.type === "number" && !Number.isFinite(card.state[name]))) invalid("invalid checkpoint card state");
+              spec.type === "number" && !Number.isFinite(card.state[name]) ||
+              spec.type === "string" && card.state[name].length > 512)) invalid("invalid checkpoint card state");
       }
       if (seen.size !== Object.keys(restored.cards).length || JSON.stringify(counts(restored.cards)) !== JSON.stringify(counts(state.cards)))
         invalid("checkpoint violates card conservation");

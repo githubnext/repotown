@@ -152,6 +152,32 @@ cityTest("shared game state and policy evaluation agree between browser and serv
   assert.deepEqual(actual, { snapshot: game.project(0), decision: { ...compiled.policy(policy, "5:policy:0").decide(game, 0), revision: 1 } });
 });
 
+cityTest("string game state effects agree between browser and server", async ({ evaluate }) => {
+  const definition = { ...duel, properties: { ...duel.properties, suit: "string" },
+    cards: Object.fromEntries(Object.entries(duel.cards).map(([id, card]) =>
+      [id, { ...card, properties: { ...card.properties, suit: "copper" } }])),
+    zones: duel.zones.map(zone => zone.id === "hand" ? { ...zone, cards: ["small"] } : zone),
+    gameProperties: { last: { type: "string", initial: "none" } }, victory: [],
+    actions: [{ id: "mark", phases: ["play"], select: { zone: "hand", seat: "player" },
+      when: "result = 1 == 1", effects: [{ type: "gameState", property: "last", value: "result = event_card_suit" }] }] };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data, 5, [null, null], null, { replayIdentitySeed: "string-parity" });
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      const { actions } = await player.legal();
+      await player.submit({ id: "mark", revision: 0, ...actions[0] });
+      return await player.snapshot();
+    } finally { player.close(); host.close(); }
+  }, definition);
+  const game = defineCardGame(definition).create(5, { replayIdentitySeed: "string-parity" });
+  game.submit(0, { id: "mark", revision: 0, ...game.legal(0)[0] });
+  assert.deepEqual(actual, game.project(0));
+  assert.equal(actual.gameState.last, "copper");
+});
+
 cityTest("card control transfers agree between browser and server", async ({ evaluate }) => {
   const definition = { ...targeting, actions: [{ id: "take", phases: ["play"],
     target: { zone: "mat", seat: "opponent" }, when: "result = event_target_meta_owner == event_opponent",

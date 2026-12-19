@@ -5,8 +5,8 @@ import { compileTrigger } from "../townbyte/runtime.js";
 export function compileRule(source, inputs, output, revision = null) {
   if (!inputs || typeof inputs !== "object" || Array.isArray(inputs))
     throw new TypeError("RuleByte inputs must be a type map.");
-  if (!["number", "boolean"].includes(output))
-    throw new TypeError("RuleByte output must be number or boolean.");
+  if (!["number", "boolean", "string"].includes(output))
+    throw new TypeError("RuleByte output must be number, boolean or string.");
   const entries = Object.entries(inputs), types = new Map();
   for (const [name, type] of entries) {
     if (!/^event_[A-Za-z0-9_]+$/.test(name) || !["number", "boolean", "string"].includes(type))
@@ -80,6 +80,10 @@ export function compileRule(source, inputs, output, revision = null) {
     if (output === "boolean") {
       if (value !== 0 && value !== 1) throw new RangeError("RuleByte boolean result must be 0 or 1.");
       return value === 1;
+    }
+    if (output === "string") {
+      for (const [text, id] of strings) if (id === value) return text;
+      throw new RangeError("RuleByte string result must be an input string.");
     }
     return value;
   };

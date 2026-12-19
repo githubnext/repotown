@@ -58,7 +58,8 @@ projection contains only the number of cards, not their IDs or order.
 
 Properties can be `number`, `boolean` or `string`, and every face supplies each
 declared property. Strings support equality between inputs, but not string
-literals or ordering. Resources are finite nonnegative numbers. Phases are
+literals or ordering. String-valued effects copy one of the current rule
+inputs; they cannot create arbitrary strings. Resources are finite nonnegative numbers. Phases are
 ordered names. Each action declares its allowed `phases`, a boolean `when`
 RuleByte program and one or more effects:
 
@@ -68,12 +69,12 @@ RuleByte program and one or more effects:
 - `resource` adds a numeric RuleByte result to a player's or opponent's
   resource. A negative result that would make a resource negative is rejected.
   When targeting a player, `"seat": "target"` applies the change to that seat.
-- `cardState` sets a declared mutable numeric or boolean property on a
+- `cardState` sets a declared mutable numeric, boolean or string property on a
   selected instance, or the target with `"card": "target"`. `stateProperties`
   declares each property's `type` and
   `initial` value; rules read it as `event_card_state_name`.
-- `gameState` sets a shared, public numeric or boolean property. Declare it in
-  `gameProperties` as `{ "type": "number", "initial": 0 }` (or boolean).
+- `gameState` sets a shared, public numeric, boolean or string property. Declare it in
+  `gameProperties` as `{ "type": "number", "initial": 0 }` (or boolean/string).
   Rules and policies read it as `event_game_name`; all players and spectators
   receive it in the `gameState` projection.
 - `cardControl` changes the `owner` and/or `controller` of a selected card
