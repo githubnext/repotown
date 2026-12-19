@@ -213,6 +213,45 @@ before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Card prototype
+
+Open `/?demo&cards` on the local preview. **Show Hand** opens over the
+synthetic town. Inspect a card, then choose **Play** or **Toss**. Select a
+tossed card to **Return to hand**. Use **Escape** to close the inspector,
+then **Hide Hand** to retract the row. The town keeps running. The side
+cards lie flat beside the town, each occupying 2 × 3 world units.
+Pan, zoom or rotate to see them from a
+different angle. Press **0** to fit the town and its card areas again.
+Card moves don't run workflows or change the repository.
+
+The demo starts with three cards and draws one random entry without
+replacement every 10 seconds of active play (5 world seconds), until all
+six entries have been drawn. Press **I** in the town and file a synthetic
+issue to earn **Trailblazer**. Neither arrival opens the hand. Reloading
+starts over, including the seeded draw sequence. This local example has
+no persistence, multiplayer, or offline clock.
+
+For a custom host, see `src/engine/cards/demo.js` and `demo.json`. These
+are prototype modules, not a public `RepoTown` API:
+
+- `createCardTable(map, onIntent)` mounts inside the existing `.ccity-map`.
+  Call `update({ zones, status, hint })` with ordered `{ id, label, placement,
+  cards }` zones (`left`, `right` or `bottom`). Supply a unique instance `id`,
+  `title`, optional `subtitle`, `body`, built-in Octicon `icon`, `fields`
+  (`label`, `value`) and `actions` (`id`, `label`, optional `disabled`).
+  For a hidden copy send only `{ id, face: "down" }` and permitted actions.
+  The host checks `{ type: "card-action", zoneId, cardId, actionId }` against
+  current state and publishes the next view. No action moves a card by itself.
+  Connect `table.draw` to the viewer's `groundLayer.draw` and use the
+  `margin` from `ground.js` to include the world cards in the camera fit.
+- `createCardSupply({ catalog, pools, zones, random })` delivers into the
+  host's map of zone arrays. Call `award({ id, zoneId, definitionId, reason })`
+  or `draw({ id, zoneId, poolId, reason })` with a stable event ID. Identical
+  retries return the original receipt; conflicting retries fail. Pools list
+  definition IDs, including repeats. A draw samples one remaining entry
+  using the supplied random source in `[0, 1)`, or returns an empty receipt.
+  Keep trigger and schedule decisions outside the table.
+
 ### Weather
 
 Simulated towns have seeded weather. Every 12 town hours (10 seconds of

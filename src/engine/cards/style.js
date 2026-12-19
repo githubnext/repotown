@@ -1,0 +1,72 @@
+import { width, height } from "./ground.js";
+
+export const CSS = `
+.ccity-cards {
+  --paper:color-mix(in srgb,var(--_cc-fg) 5%,var(--_cc-bg));
+  --edge:color-mix(in srgb,var(--_cc-fg) 25%,var(--_cc-bg));
+  position:absolute;inset:0;overflow:clip;pointer-events:none;font-variant-ligatures:none;
+}
+.ccity-cards [hidden],.card-handle[aria-expanded=false] .card-hide,.card-handle[aria-expanded=true] .card-show {display:none}
+.ccity-cards button {background:var(--paper);border-color:var(--edge);pointer-events:auto;min-height:44px;font-size:14px}
+.ccity-cards button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:var(--_cc-accent)}
+.card-label {display:none}
+.ccity-cards .card-face,.card-detail {display:flex;flex-direction:column;align-items:flex-start;text-align:left;overflow-wrap:anywhere;gap:6px;line-height:1.35}
+.ccity-cards .card-face {flex:none;overflow:hidden;padding:12px;box-shadow:inset 0 3px var(--edge)}
+.ccity-cards .card-face[aria-pressed=true] {box-shadow:inset 0 3px var(--_cc-accent)}
+.ccity-cards .card-back {align-items:center;justify-content:center;border:3px double var(--edge);min-height:76px}
+.ccity-cards .ccity-oct {color:var(--_cc-accent);width:20px;height:20px}
+.ccity-cards :is(.card-subtitle,.card-field,.card-hint) {color:var(--_cc-muted);font:500 12px/1.4 var(--mono,monospace)}
+.ccity-cards .card-body {font-weight:400;white-space:pre-wrap}
+.ccity-cards .card-face strong {font-size:16px;line-height:1.2}
+.card-face :is(strong,.card-body,.card-subtitle) {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.card-face .card-body {-webkit-line-clamp:3}
+.card-face .card-field {margin-top:auto}
+.card-face .card-field ~ .card-field {display:none}
+.ccity-cards :is(.card-left,.card-right) .card-face {
+  position:absolute;left:0;top:0;transform-origin:0 0;transform:translate(-200%,-200%);
+  width:${width}px;height:${height}px;opacity:0;background:none;border:0;box-shadow:none;
+}
+.ccity-cards :is(.card-left,.card-right) .card-face > * {opacity:0}
+.ccity-cards :is(.card-left,.card-right) .card-face:is(:hover,:focus-visible,[aria-pressed=true]) {
+  opacity:1;outline:6px solid var(--_cc-fg);outline-offset:3px;
+}
+.card-hud {
+  position:absolute;bottom:84px;left:8px;right:8px;display:flex;flex-direction:column;
+  align-items:center;gap:3px;max-height:calc(100% - 94px);
+}
+.card-bottom {max-width:100%;min-height:0;overflow:auto;scrollbar-width:thin}
+.card-bottom .card-zone {display:flex;flex-direction:column-reverse;align-items:center;gap:6px;padding:3px}
+.card-bottom .card-row:not([hidden]) {display:flex;max-width:100%;overflow-x:auto;overscroll-behavior:contain;padding:3px;gap:8px}
+.card-bottom .card-row:empty {display:none}
+.ccity-cards .card-bottom .card-face {width:178px;height:206px;box-shadow:inset 0 3px var(--_cc-accent)}
+.ccity-cards .card-handle {padding:8px 16px;border-radius:24px;border-color:var(--_cc-accent);background:var(--_cc-bg)}
+.card-handle .ccity-oct {vertical-align:middle;margin-right:8px}
+.card-messages {background:var(--_cc-bg);padding:3px 10px;border-radius:12px;font-size:13px;overflow-wrap:anywhere;text-align:center}
+.card-messages span:empty {display:none}
+.card-messages span:not(:empty) + span:not(:empty) {margin-left:10px}
+.card-inspector {
+  position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);pointer-events:auto;
+  width:min(320px,calc(100% - 16px));max-height:calc(92% - 16px);overflow:auto;
+  padding:18px;background:var(--_cc-bg);border:1px solid var(--edge);border-radius:14px;box-shadow:0 8px 28px #01040955;
+}
+.card-inspector .card-close {float:right;padding:6px;width:44px}
+.card-close .ccity-oct {margin:0;color:var(--_cc-fg)}
+.card-detail {font-size:15px;gap:10px}
+.card-detail strong {font-size:21px}
+.card-detail .ccity-oct {width:32px;height:32px}
+.card-actions:not(:empty) {display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.card-actions button {flex:auto;overflow-wrap:anywhere}
+.card-actions button:disabled {color:var(--_cc-muted);cursor:default}
+@container ccity (max-width:760px) {
+  .card-messages span {display:block}
+  .card-inspector {top:auto;bottom:84px;max-height:calc(100% - 94px);transform:translateX(-50%)}
+}
+@media (max-height:560px) {
+  .ccity-cards .card-bottom .card-face {height:106px}
+  .card-bottom .card-face :is(.card-body,.card-field) {display:none}
+  .card-inspector {top:auto;bottom:44px;max-height:calc(100% - 54px);transform:translateX(-50%)}
+}
+@media (forced-colors:active) {
+  .ccity-cards button[aria-pressed=true] {outline:3px solid Highlight}
+}
+`;

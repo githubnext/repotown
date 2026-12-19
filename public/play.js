@@ -323,6 +323,9 @@ window.citySim = citySim;
     if (campaign.length) options.campaign = campaignState;
     const creativeGame = creative && !live && !shared ? RepoTown.defineGame(options.game) : null;
     const hosted = document.querySelector('meta[name="repotown-hosted"]');
+    const cardDemo = options?.game === sampleGame && params.has("demo") && params.has("cards") &&
+      !hosted && !params.has("readonly") && !creative ? await import("./engine/modules/cards/demo.js") : null;
+    let cards;
     const bundledCreative = (creative || params.has("town")) && options.data === citySim.snapshot &&
       !options.picker && !params.has("demo") && !hosted && config.playbooks === undefined;
     const features = bundledCreative && (creativeGame ?? RepoTown.defineGame(sampleGame)).features;
@@ -574,6 +577,7 @@ window.citySim = citySim;
         });
       }
       if (options.game === sampleGame && !unfollow) {
+        cards = cardDemo?.mountCardDemo(viewer);
         unfollow = citySim.follow(viewer.world);
         if (params.has("demo") && !viewer.timeTravel) timer = setInterval(() => {
           if (stageVisible && !document.hidden) { citySim.tick(); viewer.update(citySim.snapshot()); }
@@ -609,6 +613,10 @@ window.citySim = citySim;
       const { session, ...rest } = options;
       window.town = RepoTown.mount(document.querySelector("main"), {
         id: "town", ...rest, modelsKey, onReady: controls, nativeFullscreen: true,
+        ...(cardDemo && {
+          groundLayer: { margin: cardDemo.margin, draw: frame => cards?.draw(frame) },
+          inset: rect => ({ bottom: rect.width < rect.height ? rect.height * 0.06 : 100 }),
+        }),
         resolveReplayItem: session?.client.replay && replayKey && (async id => {
           const response = await fetch(`/.repotown/replay?id=${encodeURIComponent(id)}`, {
             mode: "same-origin", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${replayKey}` },
@@ -636,6 +644,8 @@ window.citySim = citySim;
         }),
         playbooks: !!generated || !steps && !shared && !hosted, playbookLibrary,
         onDestroy() {
+          cards?.destroy();
+          cards = undefined;
           tutorial?.close();
           tutorial = undefined;
           mona.stop();

@@ -845,7 +845,12 @@ function view(container, input, options = {}, surface = {}) {
     if (overview) {
       for (const { x, z, w, h } of islands.tiles) include({ x0: x - w, x1: x + w, z0: z - h, z1: z + h }, 0);
     } else {
-      include(townGround(plan), -0.02);
+      const ground = townGround(plan);
+      if (options.groundLayer) {
+        ground.x0 -= options.groundLayer.margin;
+        ground.x1 += options.groundLayer.margin;
+      }
+      include(ground, -0.02);
       const river = plan.river;
       if (river) include({ x0: river.x0, x1: river.x1, z0: islands ? river.z1 : river.z0 - 0.32, z1: river.bank }, 0);
       // Fit roofs above the built-up area, not above the surrounding parkland.
@@ -861,7 +866,7 @@ function view(container, input, options = {}, surface = {}) {
     const inset = insets(), top = inset.top + (overview ? 54 : 0);
     const room = Math.max(1, height - top - inset.bottom - (overview ? 16 : 0));
     const { available, center } = townSpace();
-    const k = clamp(Math.min((available * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands ? 1 : 6, 160);
+    const k = clamp(Math.min((available * 0.9) / (x1 - x0 || 1), (room * (overview ? 0.92 : 0.78)) / (y1 - y0 || 1)), islands || options.groundLayer ? 1 : 6, 160);
     camera.k = k;
     const g = ground(basis(), width - center + ((x0 + x1) / 2 - width / 2) * k,
       height - (top + room * (overview ? 0.5 : 0.53)) + ((y0 + y1) / 2 - height / 2) * k);
@@ -1188,7 +1193,7 @@ function view(container, input, options = {}, surface = {}) {
   function zoom(factor, sx = width / 2, sy = height / 2) {
     stopFollowing();
     const b = basis(), before = ground(b, sx, sy);
-    camera.k = clamp(camera.k * factor, islands ? 1 : 6, 220); sound?.ui("zoom", { factor });
+    camera.k = clamp(camera.k * factor, islands || options.groundLayer ? 1 : 6, 220); sound?.ui("zoom", { factor });
     const after = ground(basis(), sx, sy);
     camera.x += before.x - after.x; camera.z += before.z - after.z; motion = null; schedule();
   }
@@ -2028,6 +2033,11 @@ function view(container, input, options = {}, surface = {}) {
     filter(null);
     ctx.setTransform(ratio, 0, 0, ratio, px, py);
     if (!mosaic) ctx.clearRect(0, 0, width, height);
+    if (options.groundLayer && !mosaic && !islands?.overview) {
+      ctx.save();
+      options.groundLayer.draw({ ctx, bounds: townGround(plan), project: (x, z) => project(b, x, 0, z), theme, schedule });
+      ctx.restore();
+    }
     if (islands) {
       const tile = islandPointer && islandAt(islandPointer);
       canvas.classList.toggle("ccity-island-hit", !!tile);
