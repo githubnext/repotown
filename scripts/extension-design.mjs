@@ -1,7 +1,7 @@
 // Exploratory designs only. Generating a design does not run or archive it.
 import assert from "node:assert/strict";
 
-export const extensions = ["integration", "overlap", "routing", "assignment", "recipe", "explanation"];
+export const extensions = ["integration", "overlap", "routing", "assignment", "recipe", "explanation", "capacity"];
 export const extensionSeeds = experiment => Array.from({ length: 32 }, (_, i) => `extensions-v1-${experiment}-${i}`);
 export const horizon = { start: 9 * 3600, seconds: 5 * 86400, step: .25 };
 export const defaults = { weeklyCoins: 400, reviewCoins: 1, bonusCoins: 0, requiredReviewers: 1 };
@@ -15,7 +15,23 @@ export function extensionDesign(experiment) {
     if (reference) references[name] = reference;
   };
   let reference;
-  if (experiment === "integration") {
+  if (experiment === "capacity") {
+    reference = "0.5x-baseline-2-unbounded-human";
+    for (const intensity of [.5, 1, 2, 4]) for (const capacity of ["low", "baseline", "high"])
+      for (const runnerSlots of [1, 2, 4]) for (const dispatch of ["unbounded", "fixed", "adaptive"])
+        for (const agentReviewRoute of ["human", "mixed"]) {
+          const prefix = `${intensity}x-${capacity}-${runnerSlots}`;
+          const base = dispatch !== "unbounded" ? `${prefix}-unbounded-${agentReviewRoute}` :
+            agentReviewRoute === "mixed" ? `${prefix}-unbounded-human` :
+            intensity > .5 ? `${intensity / 2}x-${capacity}-${runnerSlots}-unbounded-human` :
+            runnerSlots !== 2 ? `0.5x-${capacity}-2-unbounded-human` :
+            capacity !== "baseline" ? "0.5x-baseline-2-unbounded-human" : null;
+          add(`${prefix}-${dispatch}-${agentReviewRoute}`, {
+            intensity, capacity, runnerSlots, dispatch, agentReviewRoute, buildMinutes: 30, flakePercent: 2,
+            mergeQueue: { autoEnter: true, buildConcurrency: 2, timeoutMinutes: 480 },
+          }, base);
+        }
+  } else if (experiment === "integration") {
     reference = "fifo1";
     const queue = (buildConcurrency, overrides = {}) => ({ autoEnter: true, buildConcurrency, ...overrides });
     add("direct", {});

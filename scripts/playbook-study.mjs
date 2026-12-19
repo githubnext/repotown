@@ -273,6 +273,10 @@ const extensionRates = {
   meanExpertise: ["expertiseSum", "reviewClaims", 1], thinShare: ["thinPaths", "startingPaths", 1],
   bytesPerSample: ["bytes", "samples", 1], secondsPerAgent: ["agentSeconds", "startingAgents", 1],
   collisionPerHead: ["collisionSeconds", "startingPulls", 1],
+  humanUtilization: ["reviewSeconds", "availableSeconds", 1], offeredLoad: ["demandSeconds", "availableSeconds", 1],
+  substantiveCoverage: ["substantivePulls", "arrivals", 1], silentShare: ["silentApprovals", "approvals", 1],
+  meanReviewWait: ["reviewWaitSeconds", "requestsForReview", 1], meanCIWait: ["runnerWait", "ciRequests", 1],
+  meanQueueWait: ["queueSeconds", "queueRequests", 1],
 };
 
 function ratesFor(metrics, experiment) {
