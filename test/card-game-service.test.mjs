@@ -91,6 +91,28 @@ test("algorithmic decisions use revisioned, idempotent commands", async t => {
   await assert.rejects(client.call(`${CARD_GAME_SERVICE}/Act`, { ...request, revision: 1 }), { status: "ABORTED" });
 });
 
+test("policy diagnostics are read-only and restricted to the active policy seat", async t => {
+  const service = createCardGameService();
+  service.add("duel", duel, 4, [{ kind: "random" }, null]);
+  const connect = seat => {
+    const { port1, port2 } = new MessageChannel();
+    const server = serve(port2, service.bind(() => seat)), client = channel(port1);
+    t.after(() => { client.close(); server.close(true); port1.close(); port2.close(); });
+    return client;
+  };
+  const own = connect(0), opponent = connect(1), spectator = connect(null);
+  const decide = client => client.call(`${CARD_GAME_SERVICE}/Decide`, { game: "duel" });
+  await assert.rejects(decide(opponent), { status: "PERMISSION_DENIED" });
+  await assert.rejects(decide(spectator), { status: "PERMISSION_DENIED" });
+  const first = await decide(own);
+  assert.deepEqual(await decide(own), first);
+  assert.equal(first.revision, 0);
+  const acted = await own.call(`${CARD_GAME_SERVICE}/Act`, { game: "duel", id: "step", revision: 0 });
+  assert.ok(acted && typeof acted === "object" && "action" in acted && "candidates" in acted);
+  assert.deepEqual(acted.action, first.action);
+  assert.deepEqual(acted.candidates, first.candidates);
+});
+
 test("a player can advance the configured opponent without receiving its private decision", async t => {
   const service = createCardGameService();
   service.add("duel", duel, 4, [null, { kind: "priority", priority: { draw: 2, end: 1 } }]);

@@ -23,6 +23,10 @@ The public `viewer.cards.games()` lists installed definitions and strategies.
 definition and, when open, the viewer's projected match, legal moves and
 history. Clover's `ui` tool supports the same queries. These diagnostics never
 reveal another seat's private projection or NPC candidate scores.
+`await RepoTown.query(city, { what: "cardGameDecision" })` previews the active
+viewer seat's configured policy and candidate scores without consuming its
+random stream. It is unavailable to spectators, human-controlled seats and
+other seats.
 `await RepoTown.query(city, { what: "cardGameExplain", action, cards })`
 checks a proposed move against the latest visible match without committing it.
 The optional `cards` array contains selected instance IDs in order. A valid
@@ -33,7 +37,7 @@ authorize and commit the effect when the actual command is submitted.
 controllers)` creates a worker-backed session without a table. Await `ready`,
 then connect with seat `0`, `1`, or `null` for a spectator. A connection has
 `snapshot()`, `legal()`, `history()`, `explain(command)`, `submit(command)`, `watch(callback)` and
-`close()`; a configured algorithmic seat also has `act({ id, revision })`,
+`close()`; a configured algorithmic seat also has `decide()` and `act({ id, revision })`,
 with the same retry and revision requirements as other commands. Controllers are
 an array of two strategy names or nulls. Close connections and sessions when
 finished. Running matches retain the definition they started with; reloading

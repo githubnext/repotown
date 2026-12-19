@@ -33,6 +33,7 @@ service CardGame {
   rpc Legal(CardGameRequest) returns (CardGameMoves);
   rpc History(CardGameRequest) returns (CardGameHistory);
   rpc Explain(CardGameCommand) returns (CardGameExplanation);
+  rpc Decide(CardGameRequest) returns (CardGameDecision);
   rpc Command(CardGameCommand) returns (CardGameResult);
   rpc Act(CardGamePolicyRequest) returns (CardGameDecision);
   rpc Watch(CardGameRequest) returns (stream CardGameDelta);

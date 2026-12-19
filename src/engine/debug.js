@@ -7,7 +7,7 @@ import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
 const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "specifications", "git", "ui", "navigation", "actions", "chat", "screenshot", "tile",
-  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames", "cardGame", "cardGameExplain"]);
+  "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames", "cardGame", "cardGameExplain", "cardGameDecision"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
 const registrations = new WeakMap();
@@ -186,6 +186,11 @@ function read(entry, q) {
   const end = offset + limit;
   const page = list => ({ total: list.length, ...(list.length > end && { more: list.length - end }), items: list.slice(offset, end) });
   switch (what) {
+    case "cardGameDecision": {
+      const active = entry.cardGames?.().active;
+      if (!active || q.ref !== undefined && q.ref !== active.id) bad("cardGameDecision needs the active match");
+      return Promise.resolve(active.decide()).then(result => ({ city: entry.id, game: active.id, ...result }));
+    }
     case "cardGameExplain": {
       if (!q.action) bad("cardGameExplain needs an action");
       const active = entry.cardGames?.().active;
@@ -432,7 +437,7 @@ export function diagnosticTools(viewers = cities) {
     },
     {
       name: "repotown_city_query",
-      description: "Inspect a running RepoTown game without advancing it. Read cardGames and cardGame for contributed definitions and the viewer's projected match, legal moves and history. Use cardGameExplain with action and optional cards to validate a move without committing it. Also read state, levels, navigation, actions, chat, NPCs, buildings, repairs, events, errors, economy, production, ui, or a screenshot.",
+      description: "Inspect a running RepoTown game without advancing it. Read cardGames and cardGame for contributed definitions and the viewer's projected match, legal moves and history. Use cardGameExplain to validate a move, or cardGameDecision to inspect the viewer's active policy without advancing it. Also read state, levels, navigation, actions, chat, NPCs, buildings, repairs, events, errors, economy, production, ui, or a screenshot.",
       inputSchema: schema({
         what: { type: "string", enum: QUERIES },
         city: cityId,

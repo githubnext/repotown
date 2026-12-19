@@ -212,6 +212,43 @@ cityTest("a connected card table submits to the city authority and advances its 
   assert.match(result.explanation.reason, /Select/);
 });
 
+cityTest("card policy diagnostics inspect only the viewer's active policy", async ({ evaluate }) => {
+  const game = validate(pack, new Set()).cardGames.get("duel");
+  const result = await evaluate(async ({ RepoTown, document }, data) => {
+    const id = "sample.resource-duel:duel";
+    const host = RepoTown.spawn({ data: { name: "sample/cards", issues: [], pulls: [], people: [] },
+      cardGames: [{ id, definition: data.definition, seed: 4, controllers: [data.strategy, null] }] });
+    await host.ready;
+    const client = host.connect({ id: "policy", cardSeats: { [id]: 0 } });
+    await client.ready;
+    const box = document.createElement("div");
+    box.style.cssText = "width:800px;height:600px";
+    document.body.append(box);
+    const viewer = RepoTown.view(box, null, { world: client, renderer: "none" });
+    const extension = viewer.ui.install(data.pack);
+    await extension.ready;
+    try {
+      await viewer.cards.playGame(id, null);
+      let decision;
+      for (let i = 0; i < 200; i++) {
+        const info = await RepoTown.query(viewer.debugId, { what: "cardGame", ref: id });
+        if (info.match?.ready) {
+          decision = await RepoTown.query(viewer.debugId, { what: "cardGameDecision" });
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!decision) throw new Error("Policy diagnostic did not become ready.");
+      const repeated = await RepoTown.query(viewer.debugId, { what: "cardGameDecision" });
+      const acted = await client.cardGame(id).act({ id: "step", revision: 0 });
+      return { decision, repeated, acted };
+    } finally { viewer.destroy(); box.remove(); client.close(); host.terminate(); }
+  }, { pack, definition: game.definition, strategy: game.strategies.quick });
+  assert.deepEqual(result.decision, result.repeated);
+  assert.deepEqual(result.decision.action, result.acted.action);
+  assert.deepEqual(result.decision.candidates, result.acted.candidates);
+});
+
 cityTest("browser-worker NPC experiments match Node on the same seeds", async ({ evaluate }) => {
   const options = { seeds: [1, 2, 3, 4], swap: true };
   const result = await evaluate(async ({ town }, data) => {

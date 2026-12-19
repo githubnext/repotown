@@ -124,5 +124,9 @@ export function createCardMatch({ id, map, game, strategy, seed, changed, onClos
       return human.explain({ id: `diagnostic:${crypto.randomUUID()}`, revision: latest.revision, action,
         ...(cards.length === 1 && { cardId: cards[0] }), ...(cards.length > 1 && { cardIds: cards }) });
     },
+    decide() {
+      if (!latest || !human || latest.viewer === null) throw new Error("No player card-game projection is available.");
+      return human.decide();
+    },
   };
 }

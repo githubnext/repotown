@@ -162,7 +162,7 @@ export function createCardHost(map, seed, changed, art = () => null, authority =
   };
   return {
     api, replace,
-    diagnostics() { return { games: api.games(), active: match ? { id: match.id, inspect: match.inspect, explain: match.explain } : null }; },
+    diagnostics() { return { games: api.games(), active: match ? { id: match.id, inspect: match.inspect, explain: match.explain, decide: match.decide } : null }; },
     refresh() { if (table) publish(); },
     get active() { return !!table || !!match; },
     draw(frame) {

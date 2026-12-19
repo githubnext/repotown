@@ -47,6 +47,16 @@ export function createCardGameService() {
           throw new CityError(Code.INVALID_ARGUMENT, "Reserved card-game command ID.");
         return game.explain(seat, request.command);
       } },
+      [`${SERVICE}/Decide`]: { handler(request) {
+        const { game, policies, seat } = access(request);
+        if (seat === null || !policies[seat]) throw new CityError(Code.PERMISSION_DENIED, "No card-game policy for this seat.");
+        const snapshot = game.project(seat);
+        if (snapshot.status !== "playing" || snapshot.active !== seat)
+          throw new CityError(Code.FAILED_PRECONDITION, "The policy seat is not active.");
+        const policy = policies[seat], state = policy.state();
+        try { return { ...policy.decide(game, seat), revision: snapshot.revision }; }
+        finally { policy.restore(state); }
+      } },
       [`${SERVICE}/Command`]: { handler(request) {
         const { game, seat } = access(request);
         if (seat === null) throw new CityError(Code.PERMISSION_DENIED, "Spectators cannot submit card-game commands.");

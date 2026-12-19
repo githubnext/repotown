@@ -13,9 +13,9 @@ const plan = {
 };
 const ui = {
   name: "ui", title: "Inspect RepoTown UI",
-  description: "Read the player's current WebMCP diagnostics. Use cardGames to list contributed games, cardGame to inspect a definition and projected match, and cardGameExplain to validate a move without committing it. Use levels for campaign progress and level for lesson design. UI includes supported contribution points and the approved Clover manifest, if any.",
+  description: "Read the player's current WebMCP diagnostics. Use cardGames to list contributed games, cardGame to inspect a definition and projected match, cardGameExplain to validate a move, and cardGameDecision to inspect the viewer's active policy. Use levels for campaign progress and level for lesson design. UI includes supported contribution points and the approved Clover manifest, if any.",
   inputSchema: { type: "object", additionalProperties: false, properties: {
-    what: { type: "string", enum: ["ui", "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "cardGames", "cardGame", "cardGameExplain"] },
+    what: { type: "string", enum: ["ui", "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "cardGames", "cardGame", "cardGameExplain", "cardGameDecision"] },
     ref: { type: "string" }, panel: { type: "string" },
     action: { type: "string", minLength: 1, maxLength: 128 },
     cards: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 128 } },
