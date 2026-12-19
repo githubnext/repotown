@@ -335,6 +335,96 @@ export function defineCardGame(input) {
     state.rng = rng?.state() ?? null;
     let current = state;
     const receipts = new Map();
+    if (options.checkpoint !== undefined) {
+      const saved = record(copy(options.checkpoint), "checkpoint");
+      fields(saved, ["version", "definition", "actionLimit", "state", "receipts"], "checkpoint");
+      if (saved.version !== 1 || JSON.stringify(saved.definition) !== JSON.stringify(definition) || saved.actionLimit !== actionLimit)
+        invalid("checkpoint does not match the game definition or action limit");
+      const restored = record(saved.state, "checkpoint state");
+      fields(restored, ["revision", "rng", "turn", "phase", "active", "status", "outcome", "players", "zones", "cards", "history", "actionCounts"], "checkpoint state");
+      if (!integer(restored.revision, 0, actionLimit) || !integer(restored.turn, 1, Number.MAX_SAFE_INTEGER) ||
+          !integer(restored.phase, 0, phases.length - 1) || ![0, 1].includes(restored.active) ||
+          restored.active !== (restored.turn - 1) % 2 ||
+          !(restored.rng === null || integer(restored.rng, 0, 0xffffffff)) ||
+          !["playing", "finished", "limit"].includes(restored.status) ||
+          restored.status === "playing" && restored.outcome !== null ||
+          restored.status === "finished" && ![0, 1, "draw"].includes(restored.outcome) ||
+          restored.status === "limit" && restored.outcome !== "draw")
+        invalid("invalid checkpoint state");
+      if (!Array.isArray(restored.players) || restored.players.length !== 2) invalid("invalid checkpoint players");
+      for (const player of restored.players) {
+        record(player, "checkpoint player");
+        if (Object.keys(player).length !== Object.keys(resources).length ||
+            Object.keys(resources).some(name => !own(player, name) || typeof player[name] !== "number" ||
+              !Number.isFinite(player[name]) || player[name] < 0)) invalid("invalid checkpoint resources");
+      }
+      record(restored.zones, "checkpoint zones");
+      record(restored.cards, "checkpoint cards");
+      if (Object.keys(restored.zones).length !== Object.keys(state.zones).length ||
+          Object.keys(state.zones).some(name => !own(restored.zones, name) || !Array.isArray(restored.zones[name])) ||
+          Object.keys(restored.cards).length !== Object.keys(state.cards).length) invalid("invalid checkpoint zones");
+      const counts = entries => {
+        const totals = new Map();
+        for (const card of Object.values(entries)) {
+          const label = JSON.stringify([card.definitionId, card.owner, card.controller]);
+          totals.set(label, (totals.get(label) ?? 0) + 1);
+        }
+        return [...totals].sort(([a], [b]) => a.localeCompare(b));
+      };
+      const seen = new Set();
+      for (const [zone, ids] of Object.entries(restored.zones)) for (const cardId of ids) {
+        if (typeof cardId !== "string" || !cardId || cardId.length > 128 ||
+            seen.has(cardId) || !own(restored.cards, cardId)) invalid("invalid checkpoint card location");
+        seen.add(cardId);
+        const card = record(restored.cards[cardId], "checkpoint card");
+        fields(card, ["id", "definitionId", "owner", "controller", "zone", "state"], "checkpoint card");
+        if (card.id !== cardId || card.zone !== zone || !own(cards, card.definitionId)) invalid("invalid checkpoint card");
+        record(card.state, "checkpoint card state");
+        if (Object.keys(card.state).length !== Object.keys(stateProperties).length ||
+            Object.entries(stateProperties).some(([name, spec]) => !own(card.state, name) || typeof card.state[name] !== spec.type ||
+              spec.type === "number" && !Number.isFinite(card.state[name]))) invalid("invalid checkpoint card state");
+      }
+      if (seen.size !== Object.keys(restored.cards).length || JSON.stringify(counts(restored.cards)) !== JSON.stringify(counts(state.cards)))
+        invalid("checkpoint violates card conservation");
+      record(restored.actionCounts, "checkpoint action counts");
+      for (const [name, value] of Object.entries(restored.actionCounts)) {
+        const action = actionMap.get(name);
+        if (!action || action.limitPerTurn === undefined || !integer(value, 1, action.limitPerTurn))
+          invalid("invalid checkpoint action count");
+      }
+      if (!Array.isArray(restored.history) || restored.history.length > actionLimit || !Array.isArray(saved.receipts))
+        invalid("invalid checkpoint history");
+      if (restored.status === "playing" && restored.history.length >= actionLimit) invalid("invalid checkpoint action limit");
+      let revision = 0;
+      for (const entry of restored.history) {
+        record(entry, "checkpoint history entry");
+        const action = actionMap.get(entry.action), automatic = entry.automatic === true;
+        if (!action || !!action.automatic !== automatic || ![0, 1].includes(entry.player) ||
+            entry.revision !== (automatic ? revision - 1 : revision) ||
+            !Array.isArray(entry.resourceSpends) || entry.resourceSpends.some(spend =>
+              !spend || !own(resources, spend.resource) || typeof spend.amount !== "number" ||
+              !Number.isFinite(spend.amount) || spend.amount <= 0))
+          invalid("invalid checkpoint history entry");
+        if (!automatic) {
+          validateCommand(entry.player, { id: entry.id, revision: entry.revision, action: entry.action,
+            ...(entry.cardId !== undefined && { cardId: entry.cardId }), ...(entry.cardIds !== undefined && { cardIds: entry.cardIds }) });
+          revision++;
+        }
+      }
+      const commands = restored.history.filter(entry => !entry.automatic);
+      if (commands.length !== restored.revision || saved.receipts.length !== commands.length)
+        invalid("invalid checkpoint revision");
+      for (const [index, entry] of commands.entries()) {
+        if (!entry || entry.revision !== index || ![0, 1].includes(entry.player) || typeof entry.id !== "string" ||
+            !actionMap.has(entry.action) || receipts.has(entry.id)) invalid("invalid checkpoint command");
+        const [id, receipt] = saved.receipts[index] ?? [];
+        const signature = JSON.stringify([entry.player, entry.revision, entry.action, entry.cardId ?? null, entry.cardIds ?? null]);
+        if (id !== entry.id || receipt?.fingerprint !== signature || receipt?.result?.revision !== index + 1)
+          invalid("invalid checkpoint receipt");
+        receipts.set(id, receipt);
+      }
+      current = restored;
+    }
     function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }) {
       const result = { event_turn: snapshot.turn, event_phase: snapshot.phase };
       for (const name of Object.keys(resources)) {
@@ -560,11 +650,12 @@ export function defineCardGame(input) {
       if (snapshot.status === "playing") throw new RangeError("Card-game automatic action chain budget exceeded.");
       return commands;
     }
-    if ([...actionMap.values()].some(action => action.automatic)) {
+    if (options.checkpoint === undefined && [...actionMap.values()].some(action => action.automatic)) {
       const observed = readTown(), commands = runAutomatic(current, observed, { remaining: 100000 });
       if (commands.length) adapter.commit(observed.revision, commands);
     }
-    return { project, legal, explain, submit, history, inspect: () => copy(current) };
+    return { project, legal, explain, submit, history, inspect: () => copy(current),
+      checkpoint: () => copy({ version: 1, definition, actionLimit, state: current, receipts: [...receipts] }) };
   }
   function policy(options, seed) {
     options = copy(record(options, "policy"));

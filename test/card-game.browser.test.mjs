@@ -145,6 +145,34 @@ cityTest("trusted hosts register independent games without restarting the City w
   assert.deepEqual(result, { duplicateRejected: true, first: 1, second: 0 });
 });
 
+cityTest("a private host checkpoint restores a City-worker game after restart", async ({ evaluate }) => {
+  const result = await evaluate(async ({ RepoTown }, definition) => {
+    const data = { name: "sample/cards", issues: [], pulls: [], people: [] };
+    const command = { id: "draw", revision: 0, action: "draw" };
+    const first = RepoTown.spawn({ data, cardGames: [{ id: "duel", definition }] });
+    await first.ready;
+    const before = first.connect({ id: "player", cardSeats: { duel: 0 } });
+    await before.ready;
+    const game = before.cardGame("duel");
+    await game.submit(command);
+    const snapshot = await game.snapshot(), checkpoint = await first.cardGameCheckpoint("duel");
+    before.close();
+    first.terminate();
+    const second = RepoTown.spawn({ data, cardGames: [{ id: "duel", checkpoint }] });
+    try {
+      await second.ready;
+      const after = second.connect({ id: "player", cardSeats: { duel: 0 } });
+      try {
+        await after.ready;
+        const recovered = after.cardGame("duel");
+        return { snapshot, restored: await recovered.snapshot(), duplicate: await recovered.submit(command) };
+      } finally { after.close(); }
+    } finally { second.terminate(); }
+  }, duel);
+  assert.deepEqual(result.restored, result.snapshot);
+  assert.deepEqual(result.duplicate, { revision: 1 });
+});
+
 cityTest("the browser City worker applies host-authorized live-town card effects", async ({ evaluate }) => {
   const definition = validate(intervention, new Set()).cardGames.get("intervention").definition;
   const result = await evaluate(async ({ RepoTown }, definition) => {

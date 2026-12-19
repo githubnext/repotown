@@ -136,7 +136,41 @@ export function createCardGameService() {
       const compiled = defineCardGame(definition);
       const policies = controllers.map((controller, seat) => controller === null ? null : compiled.policy(controller, `${seed}:policy:${seat}`));
       const game = compiled.create(seed, { ...options, town });
-      games.set(id, { game, policies, acts: new Map() });
+      games.set(id, { game, policies, acts: new Map(), seed, controllers: structuredClone(controllers) });
+      return game;
+    },
+    checkpoint(id) {
+      const { game, policies, acts, seed, controllers } = get(id);
+      return structuredClone({ version: 1, game: game.checkpoint(), seed, controllers,
+        policyStates: policies.map(policy => policy?.state() ?? null), acts: [...acts] });
+    },
+    restore(id, checkpoint, town = null) {
+      if (typeof id !== "string" || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(id) || games.has(id) || games.size >= 32)
+        throw new TypeError("Invalid or duplicate card-game ID.");
+      const saved = structuredClone(checkpoint);
+      if (!saved || typeof saved !== "object" || Array.isArray(saved) || saved.version !== 1 ||
+          Object.keys(saved).some(key => !["version", "game", "seed", "controllers", "policyStates", "acts"].includes(key)) ||
+          !Array.isArray(saved.controllers) || saved.controllers.length !== 2 ||
+          !Array.isArray(saved.policyStates) || saved.policyStates.length !== 2 ||
+          !Array.isArray(saved.acts) || saved.acts.length > 10000)
+        throw new TypeError("Invalid card-game service checkpoint.");
+      const compiled = defineCardGame(saved.game?.definition);
+      const policies = saved.controllers.map((controller, seat) => controller === null ? null :
+        compiled.policy(controller, `${saved.seed}:policy:${seat}`));
+      for (let seat = 0; seat < 2; seat++) {
+        if (policies[seat]) policies[seat].restore(saved.policyStates[seat]);
+        else if (saved.policyStates[seat] !== null) throw new TypeError("Invalid card-game policy checkpoint.");
+      }
+      const acts = new Map();
+      for (const pair of saved.acts) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || acts.has(pair[0]) ||
+            !pair[1] || !Number.isSafeInteger(pair[1].expected) || pair[1].expected < 0 ||
+            !pair[1].result || typeof pair[1].result !== "object")
+          throw new TypeError("Invalid card-game policy receipt.");
+        acts.set(pair[0], pair[1]);
+      }
+      const game = compiled.create(saved.seed, { town, maxActions: saved.game.actionLimit, checkpoint: saved.game });
+      games.set(id, { game, policies, acts, seed: saved.seed, controllers: saved.controllers });
       return game;
     },
     bind,

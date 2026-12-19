@@ -214,6 +214,18 @@ keeps its original definition, so use a new ID for a revised game. Seat
 assignments remain host-controlled. Hosts using `createCardGameService`
 directly can likewise register additional matches.
 
+For host-managed restart recovery, `await server.cardGameCheckpoint(id)`
+returns a private checkpoint containing all cards, deck order, command
+receipts, and policy random state. Register it on a new worker with
+`{ id, checkpoint, cityTown }` (or `environment` for a synthetic town).
+Direct service hosts can use `service.checkpoint(id)` and
+`service.restore(id, checkpoint, town)`. Restoration does not replay town
+effects. Checkpoints contain hidden information: store them securely and
+never pass them to players. Only restore trusted checkpoints from the same
+game definition. The host is responsible for durable storage and a consistent
+town snapshot; the worker does not persist either automatically, and a
+checkpoint taken before a later town commit cannot safely recover that commit.
+
 Every action reads fresh town inputs before evaluating its predicate and
 stages all card and resource changes. The adapter must synchronously check
 the town revision and atomically commit the entire batch, or throw without
@@ -227,7 +239,6 @@ re-read on the next card query or command.
 
 This is not yet a complete general-purpose game language. There are no
 collection-valued card properties, general-purpose collection expressions,
-arbitrary targets,
-automatic child-session creation, or saved match recovery after an authority restarts.
+arbitrary targets or automatic scheduling of child-session decisions.
 Server seat assignment and game registration are host responsibilities.
 The three examples exercise the available mechanics, not game balancing.

@@ -4,6 +4,7 @@
 //   port  { clientId?, n? } serve one client on the transferred MessagePort, bound to clientId       page -> worker
 //   drop  { n }             quietly end the calls of served port n (its relayed client left)         page -> worker
 //   card  { n, entry }      register a match from trusted host data                                 page -> worker
+//   cardCheckpoint { n, id } obtain a private host checkpoint                                      page -> worker
 //   cardResult { n, s? }    confirm or reject a registration                                       worker -> page
 //   close {}                stop the server and close the worker                                     page -> worker
 //   ready {}                the server is running                                                    worker -> page
@@ -52,7 +53,7 @@ function spawn(options = {}) {
       if (pending) {
         registrations.delete(m.n);
         if (m.s) pending.reject(fromStatus(m.s));
-        else pending.resolve();
+        else pending.resolve(m.p);
       }
     }
   });
@@ -64,6 +65,16 @@ function spawn(options = {}) {
   host.post(frame({ k: "init", p: { data: options.data, game, rate: options.rate, cardGames: options.cardGames } }));
   const clients = new Set();
   let served = 0;
+  async function cardRequest(kind, payload) {
+    await ready;
+    if (failed) throw failed;
+    const n = ++nextRegistration;
+    return new Promise((resolve, reject) => {
+      registrations.set(n, { resolve, reject });
+      try { host.post(frame({ k: kind, n, p: payload })); }
+      catch (error) { registrations.delete(n); reject(error); }
+    });
+  }
   const handle = {
     ready,
     worker: w,
@@ -90,16 +101,9 @@ function spawn(options = {}) {
       return client;
     },
     /** Registers a new independent match from trusted host data, without restarting the city. */
-    async registerCardGame(entry) {
-      await ready;
-      if (failed) throw failed;
-      const n = ++nextRegistration;
-      return new Promise((resolve, reject) => {
-        registrations.set(n, { resolve, reject });
-        try { host.post(frame({ k: "card", n, p: entry })); }
-        catch (error) { registrations.delete(n); reject(error); }
-      });
-    },
+    registerCardGame: entry => cardRequest("card", entry),
+    /** Returns the complete private checkpoint to the trusted worker host. */
+    cardGameCheckpoint: id => cardRequest("cardCheckpoint", id),
     terminate() {
       failed = new CityError(Code.CANCELLED, "RepoTown: worker terminated");
       settle.reject(failed);
@@ -123,12 +127,14 @@ function worker(scope = root) {
   const refuse = (port, s = fatal) => { port.postMessage(frame({ k: "fatal", s })); port.close?.(); };
   function registerCardGame(entry) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
-        Object.keys(entry).some(key => !["id", "definition", "seed", "controllers", "environment", "cityTown", "replayIdentitySeed"].includes(key)) ||
-        entry.environment && entry.cityTown)
+        Object.keys(entry).some(key => !["id", "definition", "seed", "controllers", "environment", "cityTown", "replayIdentitySeed", "checkpoint"].includes(key)) ||
+        entry.environment && entry.cityTown || Object.hasOwn(entry, "checkpoint") &&
+          (!entry.checkpoint || ["definition", "seed", "controllers", "replayIdentitySeed"].some(key => Object.hasOwn(entry, key))))
       throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: invalid card-game registration");
     const town = entry.cityTown ? createWorkerCardTown(server, entry.cityTown) :
       entry.environment ? createSyntheticCardTown(entry.environment) : null;
-    cardGames.add(entry.id, entry.definition, entry.seed, entry.controllers, town, { replayIdentitySeed: entry.replayIdentitySeed });
+    if (Object.hasOwn(entry, "checkpoint")) cardGames.restore(entry.id, entry.checkpoint, town);
+    else cardGames.add(entry.id, entry.definition, entry.seed, entry.controllers, town, { replayIdentitySeed: entry.replayIdentitySeed });
   }
   function subscribeGame(request, port) {
     const world = server?.world, item = world?.model.byId.get(request.id);
@@ -196,6 +202,9 @@ function worker(scope = root) {
       for (const [port, opts] of queued.splice(0)) (server ? serve(port, opts) : refuse(port));
     } else if (m.k === "card" && server && Number.isSafeInteger(m.n) && m.n > 0) {
       try { registerCardGame(m.p); host.post(frame({ k: "cardResult", n: m.n })); }
+      catch (err) { host.post(frame({ k: "cardResult", n: m.n, s: toStatus(err) })); }
+    } else if (m.k === "cardCheckpoint" && server && Number.isSafeInteger(m.n) && m.n > 0) {
+      try { host.post(frame({ k: "cardResult", n: m.n, p: cardGames.checkpoint(m.p) })); }
       catch (err) { host.post(frame({ k: "cardResult", n: m.n, s: toStatus(err) })); }
     } else if (m.k === "port") {
       const port = event?.ports?.[0];

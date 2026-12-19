@@ -166,6 +166,62 @@ test("invalid policies are rejected before automatic town effects at registratio
   assert.equal(town.read().values.signals, 1);
 });
 
+test("trusted checkpoints restore cards, policy streams, and duplicate receipts", () => {
+  const service = createCardGameService();
+  service.add("duel", { ...duel, actions: [duel.actions[0]] }, 4, [{ kind: "random" }, null]);
+  const methods = service.bind(() => 0), act = methods[`${CARD_GAME_SERVICE}/Act`].handler;
+  const request = { game: "duel", id: "first", revision: 0 };
+  const first = act(request), checkpoint = JSON.parse(JSON.stringify(service.checkpoint("duel")));
+  const restored = createCardGameService();
+  restored.restore("duel", checkpoint);
+  const original = service.bind(() => 0), recovered = restored.bind(() => 0);
+  assert.deepEqual(recovered[`${CARD_GAME_SERVICE}/Snapshot`].handler({ game: "duel" }),
+    original[`${CARD_GAME_SERVICE}/Snapshot`].handler({ game: "duel" }));
+  assert.deepEqual(recovered[`${CARD_GAME_SERVICE}/Act`].handler(request), first);
+  const next = { game: "duel", id: "second", revision: 1 };
+  assert.deepEqual(recovered[`${CARD_GAME_SERVICE}/Act`].handler(next), original[`${CARD_GAME_SERVICE}/Act`].handler(next));
+  const bad = structuredClone(checkpoint);
+  const [zone] = Object.keys(bad.game.state.zones);
+  bad.game.state.zones[zone].push(bad.game.state.zones[zone][0]);
+  assert.throws(() => createCardGameService().restore("bad", bad), /checkpoint/);
+  const badReceipt = structuredClone(checkpoint);
+  badReceipt.game.receipts[0][1].result.revision++;
+  assert.throws(() => createCardGameService().restore("bad", badReceipt), /checkpoint/);
+  const badHistory = structuredClone(checkpoint);
+  badHistory.game.state.history[0].resourceSpends = [{ resource: "energy", amount: -1 }];
+  assert.throws(() => createCardGameService().restore("bad", badHistory), /checkpoint/);
+});
+
+test("restoring a checkpoint does not repeat automatic town effects", () => {
+  const contribution = validate(intervention, new Set()).cardGames.get("intervention");
+  const definition = { ...contribution.definition, victory: [], actions: [
+    { id: "automatic", phases: ["act"], automatic: true, limitPerTurn: 1,
+      when: "result = 1 == 1", effects: [{ type: "town", command: "signal" }] },
+    contribution.definition.actions.find(action => action.id === "end"),
+  ] };
+  const town = createSyntheticCardTown(contribution.environment), service = createCardGameService();
+  service.add("town", definition, 1, [null, null], town);
+  assert.equal(town.read().values.signals, 1);
+  const restored = createCardGameService();
+  restored.restore("town", service.checkpoint("town"), town);
+  assert.equal(town.read().values.signals, 1);
+  restored.bind(() => 0)[`${CARD_GAME_SERVICE}/Command`].handler({
+    game: "town", command: { id: "end", revision: 0, action: "end" },
+  });
+  assert.equal(town.read().values.signals, 2);
+});
+
+test("checkpoints allow multiple phase advances within one action", () => {
+  const definition = { ...duel, maxActions: 1, actions: [{
+    id: "advanceTwice", phases: ["play"], when: "result = 1 == 1",
+    effects: [{ type: "advance" }, { type: "advance" }],
+  }] };
+  const service = createCardGameService(), game = service.add("duel", definition, 1);
+  game.submit(0, { id: "advance", revision: 0, action: "advanceTwice" });
+  assert.equal(game.inspect().turn, 3);
+  assert.deepEqual(createCardGameService().restore("duel", service.checkpoint("duel")).inspect(), game.inspect());
+});
+
 test("the city server hosts the same card authority without coupling its clock", async t => {
   const service = createCardGameService();
   service.add("duel", duel, 4);
