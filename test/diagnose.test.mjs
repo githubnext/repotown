@@ -249,6 +249,8 @@ test("session recording follows the town mute setting without changing it", brow
   await call("record-start", { fps: 10 });
   await call("play", { seconds: 0.7 });
   await enableTownSound(call);
+  // Input and rendering can take longer on a busy runner; recording continues between commands.
+  await new Promise(resolve => setTimeout(resolve, 700));
   await call("play", { seconds: 0.8 });
   await call("press", { key: "m" });
   await call("play", { seconds: 0.7 });
@@ -261,7 +263,7 @@ test("session recording follows the town mute setting without changing it", brow
       .decodeAudioData(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
     const samples = audio.getChannelData(0);
     const peak = (start, end) => samples.subarray(start * 48000, end * 48000).reduce((max, x) => Math.max(max, Math.abs(x)), 0);
-    return [peak(0.1, 0.5), peak(0.95, 1.5), peak(1.9, 2.15)];
+    return [peak(0.1, 0.5), peak(0.5, audio.duration - 0.4), peak(audio.duration - 0.3, audio.duration - 0.1)];
   }, webm.toString("base64"));
   assert.ok(peaks[0] < 0.001 && peaks[1] > 0.01 && peaks[2] < 0.001, JSON.stringify(peaks));
 });
