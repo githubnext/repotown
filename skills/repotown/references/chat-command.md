@@ -37,6 +37,11 @@ to propose [cards and decks](contributes.md#cards-and-decks). For example:
 `/cards Add a Meteor card to Night sky`. Review the copy counts and
 approve the proposal, then open the Planetarium to draw.
 
+For [turn-based games](contributes.md#turn-based-card-games), try
+`/cards Design a two-seat race with greedy and random opponents. Playtest it.`
+Leave the proposal open and ask `Make it shorter and compare the same seeds.`
+Only **Install extension** or **Reload extension** applies the revision.
+
 ## Cut scene skills
 
 Type `/scene-` in connected Clover chat, either in the Copilot canvas or

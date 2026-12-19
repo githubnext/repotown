@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { askClover, cloverConfig, cloverSkills, createClover } from "../src/server/clover.mjs";
 import { checkBuiltinCloverPrompts, loadCloverPromptContributions } from "../src/server/clover-prompts.mjs";
 import builtinPrompts from "../src/server/clover.contributes.json" with { type: "json" };
+import workshop from "../src/engine/cards/games.json" with { type: "json" };
 import { RUNTIME_FILES } from "../scripts/runtime-files.mjs";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { tcpAddress } from "./address.mjs";
@@ -61,6 +62,31 @@ test("Clover's MCP validates an extension without proposing it", () => {
   assert.equal(invalid.structuredContent.valid, false);
   assert.match(invalid.structuredContent.error, /point/);
   assert.equal(validate([]).structuredContent.valid, false);
+});
+
+test("Clover's private tools playtest drafts on paired seeds and identify runtime-only policy failures", () => {
+  const draft = structuredClone(workshop.contributes.slice(0, 4));
+  draft[3].view.strategies.builder.utility = "gain / (turn - 1)";
+  const candidates = [draft, workshop.contributes, workshop.contributes];
+  const requests = [{ name: "ui", arguments: { what: "cardGames" } },
+    ...candidates.map(contributes => ({ name: "validate_extension", arguments: { contributes } }))];
+  const input = requests.map((params, id) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params }) + "\n").join("");
+  const [ui, failed, first, second] = execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input, encoding: "utf8" })
+    .trim().split("\n").map(line => JSON.parse(line).result);
+  assert.ok(ui.content);
+  assert.equal(failed.structuredContent.valid, false);
+  assert.match(failed.structuredContent.error, /duel, seed 1, seats builder\/thrifty, after 1 actions: .*invalid value at builder/);
+  assert.deepEqual(first, second);
+  const { cardGames, valid, warnings } = first.structuredContent;
+  assert.equal(valid, true);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(cardGames.map(game => game.id), ["duel", "pairs", "intervention"]);
+  for (const { matches, usage } of cardGames) {
+    assert.deepEqual(matches.map(row => row.seed), [1, 1, 2, 2]);
+    assert.deepEqual(matches[0].players, [...matches[1].players].reverse());
+    assert.ok(matches.every(row => row.outcome.reason === "victory" && !row.history && !row.decisions));
+    assert.ok(Object.keys(usage).length);
+  }
 });
 
 test("Clover lab replays one unresolved task and draws two distinct fresh requests", () => {

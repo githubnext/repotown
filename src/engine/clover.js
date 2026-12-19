@@ -139,6 +139,7 @@ export async function cloverConsole(viewer, key, footer) {
   const clearChat = () => {
     hideTip();
     chatId = undefined;
+    gameDraft = undefined;
     history.length = 0;
     log.replaceChildren();
     proposal.hidden = true;
@@ -411,7 +412,7 @@ export async function cloverConsole(viewer, key, footer) {
     collapse();
   }
   const { planetariums } = viewer;
-  let tileId = "clover.planetarium";
+  let tileId = "clover.planetarium", gameDraft;
   try { await planetariums.ready; }
   catch (error) { message("Clover", `Could not restore the Planetarium: ${error.message}`, false); }
   if (key) planetariums.edit = id => {
@@ -452,7 +453,9 @@ export async function cloverConsole(viewer, key, footer) {
   function showProposal({ plan, contributes, summary, proposal: proposalId }) {
     const approval = { chat: chatId, proposal: proposalId };
     const manifest = contributes && { version: 1, id: tileId, contributes };
-    const action = planetariums.manifest(tileId) ? "Reload" : "Install";
+    const approved = planetariums.manifest(tileId);
+    gameDraft = contributes?.some(entry => entry.point === "city.cardGames") ? { manifest, approved } : undefined;
+    const action = approved ? "Reload" : "Install";
     const error = h("div", { role: "alert" });
     const create = h("button", { type: "button", disabled: !manifest && !viewer.createSession }, manifest ? `${action} extension` : "Create session");
     const dismiss = h("button", { type: "button" }, "Dismiss");
@@ -461,6 +464,7 @@ export async function cloverConsole(viewer, key, footer) {
       : !viewer.createSession ? "Agent sessions aren’t available in this town."
       : viewer.live ? "Review before starting a cloud task. Uses credits." : "Simulated R&D lab · No GitHub changes";
     function clear() {
+      gameDraft = undefined;
       proposal.hidden = true;
       proposal.replaceChildren();
       (form.hidden ? canvas() : input)?.focus({ preventScroll: true });
@@ -470,6 +474,8 @@ export async function cloverConsole(viewer, key, footer) {
       try {
         if (manifest) {
           if (busy) throw new Error("Wait for Clover to finish.");
+          if (gameDraft && approved !== planetariums.manifest(manifest.id))
+            throw new Error("The Planetarium changed. Ask Clover to revise the current version.");
           busy = create.disabled = dismiss.disabled = true;
           updateSend();
           try {
@@ -519,8 +525,11 @@ export async function cloverConsole(viewer, key, footer) {
       try {
         const inspection = await query(viewer.debugId, what === "ui" ? { what, match, customOnly, limit, offset } :
           { what, ref, panel, limit, match, ...(["levels", "dashboardSnapshot"].includes(what) && { offset: offset ?? 0 }) });
+        const approved = planetariums.manifest(tileId);
         body = { chat, queryId, result: what === "ui" ?
-          { ...inspection, points: viewer.ui.points, approved: planetariums.manifest(tileId), projection: viewer.ui.cloverProjection } : inspection };
+          { ...inspection, points: viewer.ui.points, approved,
+            ...(gameDraft?.manifest.id === tileId && gameDraft.approved === approved && { draft: gameDraft.manifest }),
+            projection: viewer.ui.cloverProjection } : inspection };
       } catch (error) {
         body = { chat, queryId, result: { error: error.message } };
       }

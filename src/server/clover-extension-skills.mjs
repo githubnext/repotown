@@ -7,6 +7,7 @@ export const extensionSkillName = point => `extension-${point.replaceAll(".", "-
 export const recipes = {
   "city.cardGames": `For a playable two-seat game add city.cardGames in the SAME Planetarium as city.cards and city.decks. Complete example:
 ${JSON.stringify(workshop.contributes.slice(0, 4))}
+Iterate on the selected Planetarium. Keep ui.approved separate from ui.draft (the last pending game proposal). On a follow-up edit the requested version, preserving unrelated entries. Check every revision against the same draft playtests: first two strategies (mirror one if needed), seeds 1 and 2, swapped seats, 64 actions per match. Inspect cardGames[].matches, usage, stalled and limits; fix mechanical problems, not win rates. Only the player installs or reloads.
 Use a schema of integer, number or boolean. Keep deck hidden. Phases start at the first name. An action selects from a visible zone via from; optional target names a second zone, opponent:true targets their public zone. Use when for legality, cost for expenditure, limit per turn, auto for forced steps, next for a phase or "turn". Effects are draw count, move or moveTarget destination, score/resource deltas, state assignments or signal for a numeric synthetic town event. Use single TownByte expressions with card_NAME, target_NAME, score, resource, opponentScore, opponentResource, my_ZONE, their_ZONE, issues, pulls, turn, phase. No JS. Win and draw are predicates. Strategies: random, priority (ordered action IDs), greedy, weighted, heuristic. Utility sees gain, cost, ends, action_ID and param_NAME. Provide at least two policies. Inspect ui contributions and cardGames diagnostics. After approval open the Planetarium and choose Play.`,
   "city.cards": `Define one reusable card face per ID, not a queue card or a HUD widget. Example: {"id":"comet","point":"city.cards","view":{"title":"Comet","subtitle":"Night sky","icon":"rocket","body":"A bright trail over the docks.","fields":[{"label":"Speed","value":3}]}}.
 Only title is required. Keep text short. Use a built-in Octicon or omit icon. Up to eight fields have a label and a text or numeric value. The face is descriptive, not an action, trigger or game rule.`,
@@ -91,7 +92,7 @@ ${body}
 ${canvas ? "" : `${shared}\n${recipes["city.cutScenes"]}\n${recipes["city.cutSceneGraphics"]}`}`]));
   guides.set("cards", `---
 name: cards
-description: Add or revise custom cards and create decks for the town.
+description: Design and playtest turn-based games, cards, decks and NPC policies.
 ---
 
 ${canvas ? "Read ui.approved.contributes first. Preserve unrelated entries and stable IDs in one complete repotown-extension proposal for validation and player approval." : shared}

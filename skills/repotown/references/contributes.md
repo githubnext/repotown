@@ -332,6 +332,26 @@ returns a handle with `reload(manifest)` and `dispose()`. Invalid reloads
 leave the previous installation intact. Matches pin their starting definition.
 Installing a manifest never starts play or contacts a model.
 
+**Iterate before installing.** Leave Clover's proposal open and ask, for
+example, `Reduce the winning score and compare turn counts on the same seeds.`
+The selected Planetarium's pending `ui.draft` is separate from `ui.approved`.
+Edit the draft's complete `contributes` array, not just the game entry.
+Dismiss or clear the chat to discard the pending proposal. After approval,
+start the next revision from the installed manifest. The reviewer compares
+the final candidate with the installed version, not with intermediate drafts.
+
+Validation runs the production engine on up to four games without touching
+the live town. For each, `cardGames[].matches` covers seeds 1 and 2 in both
+seat orders, the first two declared policies (self-play for one), 64 actions
+per match and fixed town inputs `{issues:2,pulls:1,time:0}`. Compare scores,
+turns, `strategies` and card `usage` across revisions. Repair runtime errors
+using the reported game, seed and action count. Investigate `stalled` and
+`limits` warnings; they can reflect the synthetic scenario or short budget.
+Canvas Clover can request a repair within its bounded retry loop and supplies
+matching results as `ui.playtest` on follow-ups. In SDK chat, validate again
+after each edit. Use `what:"cardGames"` for installed play diagnostics, not
+as evidence about a new draft. These trials check mechanics, not balance.
+
 Add this contribution alongside the `comet`, `moon` and `sky` entries
 in [Cards and decks](#cards-and-decks):
 
