@@ -131,7 +131,7 @@ export function replayDetails(h, dialog, load) {
 }
 
 // Keep in sync with the full-screen dialog rules in render/style.js.
-const PHONE = "(max-width: 640px)";
+export const PHONE = "(max-width: 640px)";
 const media = (node, query) => !!node.ownerDocument?.defaultView?.matchMedia?.(query).matches;
 export const phoneLayout = node => media(node, PHONE);
 // Focusing a text field on a touch screen raises the keyboard and zooms the page.

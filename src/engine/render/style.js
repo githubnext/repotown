@@ -712,7 +712,8 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-pick-filter{flex:none;font:13px var(--sans,system-ui,sans-serif);color:inherit;background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:8px;padding:5px 8px;min-height:30px}.ccity-pick-filter[hidden]{display:none}.ccity-pick-empty{margin:4px;font-size:12px;color:var(--_cc-muted)}
 .ccity-crafting .ccity-hud,.ccity-crafting .ccity-foot{visibility:hidden}
 .ccity-zen .ccity-hud,.ccity-zen .ccity-foot,.ccity-zen .ccity-tip,.ccity-zen>.ccity-info{display:none}.ccity-zen .ccity-gl{pointer-events:none;cursor:default}
-.ccity-stop-scene{position:absolute;right:16px;bottom:16px;background:var(--_cc-panel);color:var(--_cc-fg);border:1px solid var(--_cc-accent);border-radius:6px;padding:8px 12px;cursor:pointer}
+.ccity-mosaic-controls{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;white-space:nowrap}
+.ccity-mosaic-controls button{background:var(--_cc-panel);color:var(--_cc-fg);border:1px solid var(--_cc-accent);border-radius:6px;padding:8px 12px;cursor:pointer}
 .ccity-zen-caption{position:absolute;left:max(16px,4cqi);bottom:max(16px,5cqb);max-width:min(560px,calc(100% - 32px));display:grid;gap:2px;padding:10px 14px;border-left:3px solid var(--_cc-accent);border-radius:6px;background:var(--_cc-panel);backdrop-filter:blur(6px);color:var(--_cc-fg);font:500 15px/1.35 var(--sans,system-ui,sans-serif);pointer-events:none}.ccity-zen-caption[hidden]{display:none}.ccity-zen-title{font-size:12px;font-weight:600;color:var(--_cc-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ccity-fs{position:fixed;inset:0;z-index:2147483000;background:var(--city-bg,var(--ui-bg,#0d1117))}
 .ccity-live,.ccity-budget{background:var(--_cc-panel)}.ccity-live{color:var(--city-ok,#3fb950);flex:none}.ccity-live.ccity-live-error{color:var(--city-fail,#f85149)}
@@ -733,6 +734,9 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
   .ccity .ccity-back-bar .ccity-back{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--_cc-fg) 10%,var(--_cc-bg));box-shadow:none;color:var(--_cc-fg)}
   .ccity .ccity-back-bar .ccity-back:active{background:color-mix(in srgb,var(--_cc-fg) 18%,var(--_cc-bg))}
   .ccity .ccity-back-bar .ccity-back .ccity-oct{width:22px;height:22px;margin:0}
+  .ccity .ccity-back-bar [data-control="inspector.camera"]{margin-left:auto;width:44px;height:44px}
+  /* Keep the header stable until the media query listener moves the camera to the back bar. */
+  .ccity .ccity-details-bar [data-control="inspector.camera"]{display:none}
   .ccity :is(.ccity-is .ccity-wf-x,[data-control="inspector.close"],[data-control="inspector.back"],.ccity-chat .ccity-details-bar>button:last-child){display:none}
 }
 @media(max-width:640px) and (prefers-reduced-motion:no-preference){
