@@ -1,7 +1,7 @@
 import { fail, random } from "../util.js";
 import { createCardSupply } from "./supply.js";
 import { createCardTable } from "./table.js";
-import { spawnCardGame } from "./game-client.js";
+import { spawnCardGame, restoreCardGame } from "./game-client.js";
 import { startCardExperiments } from "./experiment-client.js";
 import { createCardMatch } from "./match.js";
 export { margin } from "./ground.js";
@@ -97,6 +97,11 @@ export function createCardHost(map, seed, changed, art = () => null, authority =
           controllers.some(name => name !== null && !Object.hasOwn(game.strategies, name)))
         fail("Invalid card-game controllers");
       const session = spawnCardGame(game.definition, seed, controllers.map(name => name === null ? null : game.strategies[name]), game.environment);
+      sessions.add(session);
+      return { ...session, close() { sessions.delete(session); session.close(); } };
+    },
+    restoreGame(checkpoint, environment = null) {
+      const session = restoreCardGame(checkpoint, environment);
       sessions.add(session);
       return { ...session, close() { sessions.delete(session); session.close(); } };
     },

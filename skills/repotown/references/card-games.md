@@ -225,6 +225,10 @@ never pass them to players. Only restore trusted checkpoints from the same
 game definition. The host is responsible for durable storage and a consistent
 town snapshot; the worker does not persist either automatically, and a
 checkpoint taken before a later town commit cannot safely recover that commit.
+For a standalone worker, use `await session.checkpoint()` and
+`viewer.cards.restoreGame(checkpoint, environment)`, then await the returned
+session's `ready` and reconnect its seats. A synthetic environment must be
+saved and reconstructed separately.
 
 Every action reads fresh town inputs before evaluating its predicate and
 stages all card and resource changes. The adapter must synchronously check

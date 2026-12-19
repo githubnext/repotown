@@ -60,6 +60,29 @@ cityTest("unseeded games shuffle in the standalone browser worker", async ({ eva
   assert.deepEqual(result, { hand: 1, deck: [{ hidden: true }, { hidden: true }], revision: 1 });
 });
 
+cityTest("standalone browser games restore private checkpoints", async ({ evaluate }) => {
+  const result = await evaluate(async (_window, definition) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame, restoreCardGame } = await import(modulePath);
+    const first = spawnCardGame(definition);
+    await first.ready;
+    const player = first.connect(0), command = { id: "draw", revision: 0, action: "draw" };
+    await player.submit(command);
+    const snapshot = await player.snapshot(), checkpoint = await first.checkpoint();
+    player.close();
+    first.close();
+    const restored = restoreCardGame(checkpoint);
+    try {
+      await restored.ready;
+      const next = restored.connect(0);
+      try { return { snapshot, restored: await next.snapshot(), duplicate: await next.submit(command) }; }
+      finally { next.close(); }
+    } finally { restored.close(); }
+  }, duel);
+  assert.deepEqual(result.restored, result.snapshot);
+  assert.deepEqual(result.duplicate, { revision: 1 });
+});
+
 cityTest("zone aggregate rules agree between the worker and server", async ({ evaluate }) => {
   const definition = { ...duel, aggregates: [{
     id: "expensive", zone: "hand", seat: "player", where: "result = event_card_cost >= event_resource_energy",

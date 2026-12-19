@@ -29,15 +29,20 @@ export function cardGameChannel(getChannel, game) {
 }
 
 export function spawnCardGame(definition, seed, controllers = [null, null], environment = null, options = {}) {
+  if (options.checkpoint !== undefined && (definition !== null || seed !== undefined ||
+      !Array.isArray(controllers) || controllers.length !== 2 || controllers.some(controller => controller !== null) ||
+      options.replayIdentitySeed !== undefined)) throw new TypeError("Checkpoint cannot be combined with a new card-game definition or controllers.");
   const worker = new Worker(new URL("./game-worker.js", import.meta.url), { type: "module", name: "RepoTown cards" });
   let resolve, reject, closed = false, started = false, serial = 0;
-  const connections = new Set();
+  const connections = new Set(), checkpoints = new Map();
   const ready = new Promise((ok, fail) => { resolve = ok; reject = fail; });
   ready.catch(() => {});
   function fail(error) {
     if (closed) return;
     closed = true;
     reject(error);
+    for (const pending of checkpoints.values()) pending.reject(error);
+    checkpoints.clear();
     for (const connection of connections) connection.close();
     connections.clear();
     worker.terminate();
@@ -45,11 +50,30 @@ export function spawnCardGame(definition, seed, controllers = [null, null], envi
   worker.addEventListener("message", ({ data }) => {
     if (data?.type === "ready") { started = true; resolve(); }
     else if (data?.type === "error") fail(new Error(data.message));
+    else if (data?.type === "checkpoint") {
+      const pending = checkpoints.get(data.id);
+      if (pending) {
+        checkpoints.delete(data.id);
+        if (data.error) pending.reject(new Error(data.error));
+        else pending.resolve(data.value);
+      }
+    }
   });
   worker.addEventListener("error", event => fail(new Error(event.message || "Card-game worker failed.")));
-  worker.postMessage({ type: "init", definition, seed, controllers, environment, replayIdentitySeed: options.replayIdentitySeed });
+  worker.postMessage({ type: "init", definition, seed, controllers, environment, replayIdentitySeed: options.replayIdentitySeed,
+    checkpoint: options.checkpoint });
   return {
     ready,
+    checkpoint() {
+      if (closed) throw new Error("Card-game worker is closed.");
+      if (!started) throw new Error("Wait for the card-game worker to be ready.");
+      const id = ++serial;
+      return new Promise((resolve, reject) => {
+        checkpoints.set(id, { resolve, reject });
+        try { worker.postMessage({ type: "checkpoint", id }); }
+        catch (error) { checkpoints.delete(id); reject(error); }
+      });
+    },
     connect(seat) {
       if (closed) throw new Error("Card-game worker is closed.");
       if (!started) throw new Error("Wait for the card-game worker to be ready.");
@@ -73,4 +97,11 @@ export function spawnCardGame(definition, seed, controllers = [null, null], envi
       fail(new Error("Card-game worker is closed."));
     },
   };
+}
+
+/** Restore a private host checkpoint; the environment must be recovered separately. */
+export function restoreCardGame(checkpoint, environment = null) {
+  if (!checkpoint || typeof checkpoint !== "object" || Array.isArray(checkpoint))
+    throw new TypeError("Invalid card-game checkpoint.");
+  return spawnCardGame(null, undefined, [null, null], environment, { checkpoint });
 }
