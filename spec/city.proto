@@ -45,7 +45,7 @@ message CardGameRequest {
 
 message CardGameCommand {
   string game = 1;
-  google.protobuf.Struct command = 2;  // id, revision, action and optional cardId, cardIds and targetId
+  google.protobuf.Struct command = 2;  // id, revision, action and optional cardId, cardIds and targetId (card ID or seat:0/seat:1)
 }
 
 message CardGameResult {

@@ -206,13 +206,20 @@ export function defineCardGame(input) {
     }
     if (action.target) {
       record(action.target, "target");
-      fields(action.target, ["zone", "seat"], "target");
-      const zone = zoneFor(action.target.zone, action.target.seat);
-      if (zone.visibility === "hidden" || zone.visibility === "owner" && action.target.seat !== "player")
-        invalid(`target in ${zone.id} is not visible`);
-      for (const [name, type] of Object.entries(properties)) inputs[`event_target_${name}`] = type;
-      for (const [name, spec] of Object.entries(stateProperties)) inputs[`event_target_state_${name}`] = spec.type;
-      for (const name of ["owner", "controller"]) inputs[`event_target_meta_${name}`] = "number";
+      if (action.target.kind === "player") {
+        fields(action.target, ["kind", "seat"], "target");
+        if (!["player", "opponent", "any"].includes(action.target.seat)) invalid("invalid target player");
+        inputs["event_target_player"] = "number";
+        for (const name of Object.keys(resources)) inputs[`event_target_resource_${name}`] = "number";
+      } else {
+        fields(action.target, ["zone", "seat"], "target");
+        const zone = zoneFor(action.target.zone, action.target.seat);
+        if (zone.visibility === "hidden" || zone.visibility === "owner" && action.target.seat !== "player")
+          invalid(`target in ${zone.id} is not visible`);
+        for (const [name, type] of Object.entries(properties)) inputs[`event_target_${name}`] = type;
+        for (const [name, spec] of Object.entries(stateProperties)) inputs[`event_target_state_${name}`] = spec.type;
+        for (const name of ["owner", "controller"]) inputs[`event_target_meta_${name}`] = "number";
+      }
     }
     if (typeof action.when !== "string") invalid(`missing predicate for ${action.id}`);
     const when = compileRule(action.when, inputs, "boolean", action.id);
@@ -225,7 +232,8 @@ export function defineCardGame(input) {
         if (!["selected", "target", "top"].includes(effect.card)) invalid("invalid move");
         if (effect.card === "selected" && (!action.select || effect.from !== action.select.zone || effect.fromSeat !== action.select.seat))
           invalid("selected move must use the selection zone");
-        if (effect.card === "target" && (!action.target || effect.from !== action.target.zone || effect.fromSeat !== action.target.seat))
+        if (effect.card === "target" && (!action.target || action.target.kind === "player" ||
+            effect.from !== action.target.zone || effect.fromSeat !== action.target.seat))
           invalid("target move must use the target zone");
         if (effect.index !== undefined && (effect.card !== "selected" || !integer(effect.index, 0, (action.select?.count ?? 1) - 1)))
           invalid("invalid selected card index");
@@ -233,14 +241,16 @@ export function defineCardGame(input) {
       }
       if (effect.type === "resource") {
         fields(effect, ["type", "resource", "seat", "value"], "resource effect");
-        if (!own(resources, effect.resource) || !["player", "opponent"].includes(effect.seat) || typeof effect.value !== "string")
+        if (!own(resources, effect.resource) ||
+            !["player", "opponent"].includes(effect.seat) && !(effect.seat === "target" && action.target?.kind === "player") ||
+            typeof effect.value !== "string")
           invalid("invalid resource effect");
         return { ...effect, evaluate: compileRule(effect.value, inputs, "number", action.id) };
       }
       if (effect.type === "cardState") {
         fields(effect, ["type", "property", "index", "card", "value"], "card state effect");
         if (!own(stateProperties, effect.property) || typeof effect.value !== "string" ||
-            (effect.card === "target" ? !action.target || effect.index !== undefined :
+            (effect.card === "target" ? !action.target || action.target.kind === "player" || effect.index !== undefined :
               effect.card !== undefined && effect.card !== "selected" || !action.select ||
               !integer(effect.index ?? 0, 0, (action.select?.count ?? 1) - 1))) invalid("invalid card state effect");
         return { ...effect, evaluate: compileRule(effect.value, inputs, stateProperties[effect.property].type, action.id) };
@@ -252,7 +262,7 @@ export function defineCardGame(input) {
       }
       if (effect.type === "cardControl") {
         fields(effect, ["type", "index", "card", "owner", "controller"], "card control effect");
-        if ((effect.card === "target" ? !action.target || effect.index !== undefined :
+        if ((effect.card === "target" ? !action.target || action.target.kind === "player" || effect.index !== undefined :
           effect.card !== undefined && effect.card !== "selected" || !action.select ||
           !integer(effect.index ?? 0, 0, (action.select?.count ?? 1) - 1)) ||
           effect.owner === undefined && effect.controller === undefined ||
@@ -482,7 +492,7 @@ export function defineCardGame(input) {
       }
       current = restored;
     }
-    function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }, target = null) {
+    function context(snapshot, player, selected = [], observed = null, budget = { remaining: 100000 }, target = null, targetPlayer = null) {
       const result = { event_turn: snapshot.turn, event_phase: snapshot.phase, event_player: player, event_opponent: 1 - player };
       for (const name of Object.keys(gameProperties)) result[`event_game_${name}`] = snapshot.gameState[name];
       for (const name of Object.keys(resources)) {
@@ -509,6 +519,10 @@ export function defineCardGame(input) {
         result.event_target_meta_owner = target.owner ?? -1;
         result.event_target_meta_controller = target.controller ?? -1;
       }
+      if (targetPlayer !== null) {
+        result.event_target_player = targetPlayer;
+        for (const name of Object.keys(resources)) result[`event_target_resource_${name}`] = snapshot.players[targetPlayer][name];
+      }
       return result;
     }
     function apply(snapshot, player, action, cardId, cardIds, observed, budget, spent = null, targetId = undefined) {
@@ -528,14 +542,19 @@ export function defineCardGame(input) {
           throw new InvalidCardAction("Select the required available cards.");
         selected = ids.map(id => snapshot.cards[id]);
       } else if (cardId !== undefined || cardIds !== undefined) throw new InvalidCardAction("This action does not select a card.");
-      let target = null;
-      if (action.target) {
+      let target = null, targetPlayer = null;
+      if (action.target?.kind === "player") {
+        if (!["seat:0", "seat:1"].includes(targetId)) throw new InvalidCardAction("Select an available target player.");
+        targetPlayer = Number(targetId.slice(5));
+        if (action.target.seat !== "any" && targetPlayer !== seatNumber(action.target.seat, player))
+          throw new InvalidCardAction("Select an available target player.");
+      } else if (action.target) {
         const available = snapshot.zones[zoneKey(action.target.zone, action.target.seat, player)];
         if (typeof targetId !== "string" || !available.includes(targetId) || selected.some(card => card.id === targetId))
           throw new InvalidCardAction("Select an available target card.");
         target = snapshot.cards[targetId];
       } else if (targetId !== undefined) throw new InvalidCardAction("This action does not target a card.");
-      const facts = context(snapshot, player, selected, observed, budget, target), townCommands = [];
+      const facts = context(snapshot, player, selected, observed, budget, target, targetPlayer), townCommands = [];
       if (!action.when(facts)) throw new InvalidCardAction("Action predicate is false.");
       if (action.limitPerTurn !== undefined) snapshot.actionCounts[action.id] = actionCount + 1;
       for (const effect of action.effects) {
@@ -549,7 +568,7 @@ export function defineCardGame(input) {
           to.push(moved);
           snapshot.cards[moved].zone = toKey;
         } else if (effect.type === "resource") {
-          const seat = seatNumber(effect.seat, player), change = effect.evaluate(facts);
+          const seat = effect.seat === "target" ? targetPlayer : seatNumber(effect.seat, player), change = effect.evaluate(facts);
           const value = snapshot.players[seat][effect.resource] + change;
           if (!Number.isFinite(value) || value < 0) throw new InvalidCardAction("Resource effect is invalid.");
           snapshot.players[seat][effect.resource] = value;
@@ -608,7 +627,9 @@ export function defineCardGame(input) {
         if (action.automatic || !action.phases.includes(phases[current.phase])) continue;
         const count = action.select?.count ?? 1;
         const candidates = action.select ? selections(current.zones[zoneKey(action.select.zone, action.select.seat, player)], count) : [[]];
-        const targets = action.target ? current.zones[zoneKey(action.target.zone, action.target.seat, player)] : [undefined];
+        const targets = action.target?.kind === "player" ?
+          (action.target.seat === "any" ? ["seat:0", "seat:1"] : [`seat:${seatNumber(action.target.seat, player)}`]) :
+          action.target ? current.zones[zoneKey(action.target.zone, action.target.seat, player)] : [undefined];
         if (!targets.length) continue;
         for (const ids of candidates) {
           const cardId = ids.length === 1 ? ids[0] : undefined, cardIds = ids.length > 1 ? ids : undefined;
@@ -709,7 +730,7 @@ export function defineCardGame(input) {
         ...(entry.automatic && { automatic: true }),
         ...(player === entry.player && entry.cardId !== undefined && { cardId: entry.cardId }),
         ...(player === entry.player && entry.cardIds !== undefined && { cardIds: copy(entry.cardIds) }),
-        ...(player === entry.player && entry.targetId !== undefined && { targetId: entry.targetId }),
+        ...(entry.targetId !== undefined && (player === entry.player || entry.targetId.startsWith("seat:")) && { targetId: entry.targetId }),
         ...(entry.town && { town: copy(entry.town) }),
       }));
     }
@@ -789,11 +810,17 @@ export function defineCardGame(input) {
           facts[`event_card${i ? i + 1 : ""}_meta_controller`] = card.controller ?? -1;
         });
         if (move.targetId !== undefined) {
-          const target = Object.values(view.zones).flat().find(item => item.id === move.targetId);
-          if (!target?.definition) throw new Error("Policy cannot inspect its target card.");
-          for (const name of Object.keys(properties)) facts[`event_target_${name}`] = target.definition.properties[name];
-          for (const name of Object.keys(stateProperties)) facts[`event_target_state_${name}`] = target.state[name];
-          for (const name of ["owner", "controller"]) facts[`event_target_meta_${name}`] = target[name] ?? -1;
+          if (actionMap.get(move.action).target.kind === "player") {
+            const target = Number(move.targetId.slice(5));
+            facts["event_target_player"] = target;
+            for (const name of Object.keys(resources)) facts[`event_target_resource_${name}`] = view.players[target][name];
+          } else {
+            const target = Object.values(view.zones).flat().find(item => item.id === move.targetId);
+            if (!target?.definition) throw new Error("Policy cannot inspect its target card.");
+            for (const name of Object.keys(properties)) facts[`event_target_${name}`] = target.definition.properties[name];
+            for (const name of Object.keys(stateProperties)) facts[`event_target_state_${name}`] = target.state[name];
+            for (const name of ["owner", "controller"]) facts[`event_target_meta_${name}`] = target[name] ?? -1;
+          }
         }
         const scores = (criteria.get(move.action) ?? []).map(criterion => criterion.run(facts) * criterion.weight);
         const score = scores.reduce((sum, value) => sum + value, 0);

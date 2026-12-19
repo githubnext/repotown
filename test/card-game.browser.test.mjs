@@ -174,6 +174,29 @@ cityTest("card control transfers agree between browser and server", async ({ eva
   assert.equal(actual.snapshot.zones["mat:1"][0].controller, null);
 });
 
+cityTest("player targets agree between browser and server", async ({ evaluate }) => {
+  const definition = { ...duel, victory: [], actions: [{
+    id: "tax", phases: ["play"], target: { kind: "player", seat: "any" },
+    when: "result = event_target_resource_energy > 0",
+    effects: [{ type: "resource", seat: "target", resource: "energy", value: "result = -1" }],
+  }] };
+  const policy = { kind: "greedy", rules: { tax: [{ rule: "result = event_target_resource_energy", weight: 1 }] } };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data.definition, 5, [data.policy, null], null, { replayIdentitySeed: "seat-parity" });
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      await player.submit({ id: "tax", revision: 0, action: "tax", targetId: "seat:1" });
+      return { snapshot: await player.snapshot(), decision: await player.decide() };
+    } finally { player.close(); host.close(); }
+  }, { definition, policy });
+  const compiled = defineCardGame(definition), game = compiled.create(5, { replayIdentitySeed: "seat-parity" });
+  game.submit(0, { id: "tax", revision: 0, action: "tax", targetId: "seat:1" });
+  assert.deepEqual(actual, { snapshot: game.project(0), decision: { ...compiled.policy(policy, "5:policy:0").decide(game, 0), revision: 1 } });
+});
+
 cityTest("stalled browser experiments can be cancelled", async ({ evaluate }) => {
   const definition = { ...duel, victory: [], actions: [{
     id: "blocked", phases: ["play"], when: "result = 1 == 0", effects: [{ type: "advance" }],
@@ -226,6 +249,49 @@ cityTest("the card table displays and submits the selected target", async ({ eva
     } finally { match.close(); box.remove(); }
   }, targeting);
   assert.deepEqual(result, { label: "Strike · Small → Large", durability: 1 });
+});
+
+cityTest("the card table labels and submits player targets", async ({ evaluate }) => {
+  const definition = { ...duel, victory: [], actions: [{
+    id: "tax", phases: ["play"], target: { kind: "player", seat: "any" },
+    when: "result = event_target_resource_energy > 0",
+    effects: [{ type: "resource", seat: "target", resource: "energy", value: "result = -1" }],
+  }] };
+  const result = await evaluate(async ({ document }, data) => {
+    const modulePath = "/engine/modules/cards/match.js";
+    const { createCardMatch } = await import(modulePath);
+    const box = document.createElement("div");
+    box.style.cssText = "width:800px;height:600px";
+    document.body.append(box);
+    const match = createCardMatch({ id: "target-seat", map: box,
+      game: { definition: data, strategies: { random: { kind: "random" } } }, strategy: "random", seed: 5,
+      changed() {}, onClose() {} });
+    const wait = async predicate => {
+      for (let i = 0; i < 200; i++) {
+        const value = await predicate();
+        if (value) return value;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("Player-targeted card action did not become ready.");
+    };
+    try {
+      await match.ready;
+      const button = await wait(() => [...box.querySelectorAll(".card-controls button")]
+        .find(item => item.textContent === "Tax → Opponent"));
+      button.click();
+      const inspected = await wait(async () => {
+        try {
+          const value = await match.inspect();
+          return value.snapshot?.revision === 1 && value;
+        } catch (error) {
+          if (!error.message.includes("changed during inspection")) throw error;
+          return false;
+        }
+      });
+      return inspected.snapshot.players.map(player => player.energy);
+    } finally { match.close(); box.remove(); }
+  }, definition);
+  assert.deepEqual(result, [2, 1]);
 });
 
 cityTest("Clover diagnostics explain contributed card targets", async ({ evaluate }) => {

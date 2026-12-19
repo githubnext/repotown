@@ -38,7 +38,9 @@ export function createCardMatch({ id, map, game, strategy, seed, changed, onClos
     const commands = choices.map((choice, index) => {
       const selected = choice.cardId ? [choice.cardId] : choice.cardIds ?? [];
       const names = selected.map(id => visibleCards.get(id) ?? "card").join(" + ");
-      const target = choice.targetId ? visibleCards.get(choice.targetId) ?? "card" : "";
+      const target = choice.targetId?.startsWith("seat:") ?
+        Number(choice.targetId.slice(5)) === viewer ? "You" : "Opponent" :
+        choice.targetId ? visibleCards.get(choice.targetId) ?? "card" : "";
       return { id: `move:${index}`, label: `${title(choice.action)}${names ? ` · ${names}` : ""}${target ? ` → ${target}` : ""}`, disabled: busy };
     });
     commands.push({ id: "close", label: "Close game", disabled: false });

@@ -179,7 +179,7 @@ function read(entry, q) {
   if (q.cards !== undefined && (what !== "cardGameExplain" || !Array.isArray(q.cards) || q.cards.length > 4 ||
       q.cards.some(card => typeof card !== "string" || !card || card.length > 128))) bad("cards requires up to four card IDs for cardGameExplain");
   if (q.target !== undefined && (what !== "cardGameExplain" || typeof q.target !== "string" || !q.target || q.target.length > 128))
-    bad("target requires a card ID for cardGameExplain");
+    bad("target requires a card or player target ID for cardGameExplain");
   if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic", "cardGames"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
@@ -449,7 +449,7 @@ export function diagnosticTools(viewers = cities) {
         action: { type: "string", description: "For ui: extension:action ID. For cardGameExplain: the contributed action ID." },
         cards: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 128 },
           description: "For cardGameExplain: ordered selected card instance IDs." },
-        target: { type: "string", minLength: 1, maxLength: 128, description: "For cardGameExplain: the target card instance ID." },
+        target: { type: "string", minLength: 1, maxLength: 128, description: "For cardGameExplain: the target card instance ID or seat:0/seat:1." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
         kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue." },
         state: { type: "string", description: "Entity state such as open or merged; for npcs: walking, seated, idle or error." },

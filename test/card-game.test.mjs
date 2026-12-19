@@ -216,6 +216,30 @@ test("card ownership and control can change through validated rules and survive 
   assert.throws(() => compiled.create(5, { checkpoint: invalid }), /checkpoint card/);
 });
 
+test("actions can target players and evaluate their resources", () => {
+  const definition = { ...duel, victory: [], actions: [{
+    id: "tax", phases: ["play"], target: { kind: "player", seat: "any" },
+    when: "result = event_target_resource_energy > 0",
+    effects: [{ type: "resource", seat: "target", resource: "energy", value: "result = -1" }],
+  }] };
+  const compiled = defineCardGame(definition), game = compiled.create(3);
+  assert.deepEqual(game.legal(0).map(move => move.targetId), ["seat:0", "seat:1"]);
+  const request = { id: "tax", revision: 0, action: "tax", targetId: "seat:1" };
+  game.submit(0, request);
+  assert.deepEqual(game.project(null).players.map(player => player.energy), [2, 1]);
+  assert.equal(game.history(1).at(-1).targetId, "seat:1");
+  assert.deepEqual(game.submit(0, request), { revision: 1 });
+  assert.throws(() => game.submit(0, { ...request, targetId: "seat:0" }), /Conflicting/);
+  const decision = compiled.policy({ kind: "greedy", rules: { tax: [
+    { rule: "result = event_target_resource_energy", weight: 1 },
+  ] } }, 1).decide(game, 0);
+  assert.equal(decision.action.targetId, "seat:0");
+  assert.deepEqual(compiled.create(3, { checkpoint: game.checkpoint() }).project(0), game.project(0));
+  assert.match(game.explain(0, { id: "bad", revision: 1, action: "tax", targetId: "seat:2" }).reason, /target player/);
+  assert.throws(() => defineCardGame({ ...definition, actions: [{ ...definition.actions[0],
+    target: { kind: "player", seat: "any" }, effects: [{ type: "cardControl", card: "target", owner: "player" }] }] }), /card control/);
+});
+
 test("per-turn action limits reset only when control changes", () => {
   const limited = { ...duel, actions: [{ ...duel.actions[0], limitPerTurn: 1 }, ...duel.actions.slice(1)] };
   const game = defineCardGame(limited).create(1);

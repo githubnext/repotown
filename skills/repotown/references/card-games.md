@@ -30,7 +30,8 @@ other seats.
 `await RepoTown.query(city, { what: "cardGameExplain", action, cards, target })`
 checks a proposed move against the latest visible match without committing it.
 The optional `cards` array contains selected instance IDs in order; `target`
-is the separately targeted card's instance ID. A valid
+is the separately targeted card's instance ID or `seat:0`/`seat:1` for a
+player target. A valid
 result with `requiresTownCommit: true` still needs the town adapter to
 authorize and commit the effect when the actual command is submitted.
 `await viewer.cards.playGame(id, strategy, seed)` starts a local human match;
@@ -66,6 +67,7 @@ RuleByte program and one or more effects:
   cards must come from their declared zones.
 - `resource` adds a numeric RuleByte result to a player's or opponent's
   resource. A negative result that would make a resource negative is rejected.
+  When targeting a player, `"seat": "target"` applies the change to that seat.
 - `cardState` sets a declared mutable numeric or boolean property on a
   selected instance, or the target with `"card": "target"`. `stateProperties`
   declares each property's `type` and
@@ -92,6 +94,10 @@ targets use `event_target_meta_owner` and `event_target_meta_controller`.
 These values are seat 0, seat 1, or -1 for none. Compare them with
 `event_player` and `event_opponent`, the acting and opposing seat numbers.
 Card properties named `meta_owner` and `meta_controller` are reserved.
+Alternatively, `target: { "kind": "player", "seat": "any" }` selects a
+player (`seat` can also be `player` or `opponent`). Legal commands identify
+the target as `targetId: "seat:0"` or `"seat:1"`. Rules and policy criteria
+can inspect `event_target_player` and `event_target_resource_name`.
 Predicates and numeric effects can also
 read `event_turn`, zero-based `event_phase`, `event_resource_name`,
 `event_opponent_name`, and declared `event_town_name` inputs. All effects
