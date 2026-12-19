@@ -2233,7 +2233,8 @@ sandbox: a glass greenhouse with the agent's engine avatar standing on a pad
 inside it, never above the roof. The east tile is threat detection: while the
 workflow runs, crates ride a conveyor out of the greenhouse through an X-ray
 machine to the loading docks. A status mast between the tiles carries the
-state light and the status Octicon. R&D labs stay 1x1.
+state light and the status Octicon: `workflow-ai` when idle or running, and a
+separate icon for each outcome. R&D labs stay 1x1 and keep the agent icon.
 
 Running factories and farms show a moving X-ray sweep on the city mesh. With
 reduced motion, the scan pattern stays still; the workflow still runs normally.

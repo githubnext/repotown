@@ -79,7 +79,7 @@
     { "id": "lot.dependency", "point": "lots", "lot": { "district": "dependency", "pattern": "boardwalk", "scenes": ["lawn", "trees"] } },
     { "id": "lot.playbook", "point": "lots", "lot": { "district": "playbook", "pattern": "plain", "scenes": ["lawn", "garden"] } },
     { "id": "build.issue", "point": "lots.actions", "view": { "kind": "issue", "order": 10, "label": "Issue", "aboutLabel": "Issue about {label}", "icon": "issue-opened", "hint": "Stake out a zoned plot and file an issue", "liveHint": "File an issue on GitHub" } },
-    { "id": "build.agent", "point": "lots.actions", "view": { "kind": "agent", "order": 20, "label": "Agentic workflow", "icon": "workflow", "hint": "Build an agent factory and open its crafting table", "liveHint": "Craft a new gh-aw workflow and propose it in a pull request" } },
+    { "id": "build.agent", "point": "lots.actions", "view": { "kind": "agent", "order": 20, "label": "Agentic workflow", "icon": "workflow-ai", "hint": "Build an agent factory and open its crafting table", "liveHint": "Craft a new gh-aw workflow and propose it in a pull request" } },
     { "id": "build.run", "point": "lots.actions", "view": { "kind": "run", "order": 25, "label": "Actions workflow", "icon": "play", "hint": "Craft a new GitHub Actions workflow and propose it in a pull request" } },
     { "id": "build.task", "point": "lots.actions", "view": { "kind": "task", "order": 30, "label": "Agent session", "icon": "copilot", "hint": "Start a simulated Copilot session", "cloudHint": "Start a Copilot cloud session without opening a PR" } },
     { "id": "nav.hall", "point": "navigation.groups", "view": { "kind": "hall", "order": 10 } },
@@ -353,11 +353,11 @@
       "value": "Shipyard: release or prerelease, one crate per asset up to four"
     }},
     { "id": "legend.agents", "point": "legend.items", "item": {
-      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "agent", "tone": "agent" }],
+      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "workflow-ai", "tone": "agent" }],
       "value": { "template": "Agent factory: agentic workflow. The agent works in a glass sandbox; its safe outputs pass an X-ray threat scan before the docks, and flagged ones are quarantined{agentHint}" }
     }},
     { "id": "legend.farm", "point": "legend.items", "item": {
-      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "clock", "tone": "run" }, { "icon": "agent", "tone": "agent" }],
+      "visible": { "field": "agentsEnabled" }, "markers": [{ "icon": "clock", "tone": "run" }, { "icon": "workflow-ai", "tone": "agent" }],
       "value": "Farm: a daily improver, a glasshouse sandbox with a produce X-ray tunnel for its issues or pull requests"
     }},
     { "id": "legend.dependencies", "point": "legend.items", "item": {
@@ -464,7 +464,7 @@
     { "id": "item.comments", "point": "inspector.sections", "widget": { "type": "section", "label": "Comment memory", "value": { "field": "itemCommentMemory" } }},
     { "id": "item.session", "point": "inspector.sections", "widget": { "type": "button", "command": "session.create", "label": "Create agent session", "icon": "copilot" }},
 
-    { "id": "agent.craft", "point": "crafting.tabs", "view": { "target": "agent", "station": "craft", "order": 10, "title": "Crafting", "tab": "Craft", "icon": "workflow", "empty": "Nothing to add" } },
+    { "id": "agent.craft", "point": "crafting.tabs", "view": { "target": "agent", "station": "craft", "order": 10, "title": "Crafting", "tab": "Craft", "icon": "workflow-ai", "empty": "Nothing to add" } },
     { "id": "agent.engine", "point": "crafting.tabs", "view": { "target": "agent", "station": "engine", "order": 20, "title": "Engine", "icon": "cpu", "hint": "Drag an engine into the first slot and a model router into the second. Automatic is recommended; Economy favors cost, Balanced balances cost and capability, Robust favors success. Empty slots keep the defaults.", "empty": "Nothing to add" } },
     { "id": "agent.network", "point": "crafting.tabs", "view": { "target": "agent", "station": "network", "order": 30, "title": "Network", "icon": "globe", "empty": "Nothing to add" } },
     { "id": "agent.permissions", "point": "crafting.tabs", "view": { "target": "agent", "station": "permissions", "order": 40, "title": "Permissions", "tab": "Perms", "icon": "lock", "empty": "Nothing to add" } },

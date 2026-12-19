@@ -4,7 +4,7 @@ import { OCTICONS } from "./modules/octicons.js";
 
 const ICONS = {
   "Default branch": ["git-branch", "ok"], Issue: ["issue-opened", "ok"], "Pull request": ["git-pull-request", "ok"], Feature: ["stack", "done"],
-  "Actions run": ["play", "run"], "Agentic workflow": ["agent", "agent"], Dependency: ["package", "warn"], "Repo memory": ["database", "info"],
+  "Actions run": ["play", "run"], "Agentic workflow": ["workflow-ai", "agent"], Dependency: ["package", "warn"], "Repo memory": ["database", "info"],
   "Work queue": ["stack", "info"], Person: ["smiley", "run"],
 };
 const q = new URLSearchParams(location.search), get = (key, n) => String(q.get(key) || "").slice(0, n);
