@@ -14,6 +14,20 @@ const counter = { type: "counter", value: { field: "running" } };
 const widget = (spec = counter) => ({ id: "builds", point: "hud.widgets", widget: spec });
 const manifest = (...contributes) => ({ version: 1, id: "sample", contributes });
 
+test("decks reference reusable local card faces in either order, not actions or foreign cards", () => {
+  const face = { id: "comet", point: "city.cards", view: { title: "Comet", icon: "rocket", fields: [{ label: "Speed", value: 3 }] } };
+  const deck = cards => ({ id: "sky", point: "city.decks", view: { title: "Sky", cards } });
+  const check = (...entries) => validate(manifest(...entries), new Set());
+  const result = check(deck(["comet", "comet"]), face);
+  assert.deepEqual(result.decks.get("sky").cards, ["comet", "comet"]);
+  assert.deepEqual(result.cards.get("comet"), face.view);
+  assert.throws(() => check(deck(["comet"]), widget()), /view\.cards\[0\]: unknown card comet/);
+  assert.throws(() => check(deck(["builds"]), widget()), /unknown card builds/);
+  for (const ids of [[], ["other:comet"], Array(129).fill("comet")]) assert.throws(() => check(face, deck(ids)));
+  for (const extra of [{ icon: "unknown-icon" }, { title: " " }, { actions: ["merge"] }])
+    assert.throws(() => check({ ...face, view: { ...face.view, ...extra } }));
+});
+
 test("cut scenes bind only target slots and validate both the template and resolved edit", () => {
   const check = (scenes, defaults = {}) => validate(manifest({ id: "story", point: "city.cutScenes",
     view: { title: "Follow work", scenes, defaults } }), new Set()).cutScenes[0];

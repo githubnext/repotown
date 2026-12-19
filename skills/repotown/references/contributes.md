@@ -277,6 +277,7 @@ payload. Combine entries only when the player needs both behaviors.
 | Replace a building or terrain mesh | `city.tiles` | [Tile geometry](tiles.md) with `view.kind` and WebGL `draws` |
 | Film a repeatable handoff | `city.cutScenes` | [Camera mosaic with named targets](#cut-scenes) |
 | Design a cinematic title | `city.cutSceneGraphics` | [Broadcast graphics](#broadcast-graphics) |
+| Design game cards and draw from a deck | `city.cards`, `city.decks` | [Reusable faces and local card IDs](#cards-and-decks) |
 | Distinguish districts by their terrain | `lots` | `lot` with a `district` and a `tone`, `pattern` or `scenes` |
 | Present eligible empty-lot choices | `lots.actions` | `view` with a build `kind` and menu text, icon or order |
 | Organize the accessible Buildings list | `navigation.groups` | `view` with a town `kind`, heading, row template or order |
@@ -300,6 +301,41 @@ payload. Combine entries only when the player needs both behaviors.
 | Show bars over buildings or people | `city.bars` | `view` with a SQL `query` and ordered `bands` |
 | Rename, explain or reorder crafting stations | `crafting.tabs` | `view` with `target`, `station` and presentation fields |
 | Reuse a custom mark as an icon | `brands` | `brand` with path data |
+
+### Cards and decks
+
+Ask Clover `/cards Create a Night sky deck with two Comets and one Moon`.
+Review the proposal before installing. Open its Planetarium, choose
+**Draw from Night sky**, then **Show Hand**. Installation alone does not
+deal cards. **Play** moves a copy to the active area beside town. **Toss**
+removes a copy from the hand or active area without returning it to stock.
+
+```json
+{
+  "version": 1, "id": "studio",
+  "contributes": [
+    { "id": "comet", "point": "city.cards", "view": {
+      "title": "Comet", "icon": "rocket", "body": "A bright trail over the docks.",
+      "fields": [{ "label": "Speed", "value": 3 }]
+    } },
+    { "id": "moon", "point": "city.cards", "view": { "title": "Moon", "subtitle": "Night sky" } },
+    { "id": "sky", "point": "city.decks", "view": { "title": "Night sky", "cards": ["comet", "comet", "moon"] } }
+  ]
+}
+```
+
+A face needs a `title`. Optional fields are `subtitle`, `body`, a built-in
+Octicon `icon` and up to eight `fields` with a `label` and a text or numeric
+`value`. These are descriptive, not commands or game rules. A deck needs a
+`title` and 1–128 card IDs from the same manifest, in any declaration order.
+Repeat an ID for each copy. Each draw samples one remaining copy without
+replacement. A face can belong to multiple decks or be awarded separately.
+
+The approved manifest persists, not the hand or remaining stock. Editing
+face text or a deck title preserves the current copies. Changing a deck's
+list resets just that deck and removes its dealt copies. Removing a
+Planetarium removes its cards. See the [card host](city.md#card-prototype)
+for programmatic draws and awards.
 
 ### Cut scenes
 

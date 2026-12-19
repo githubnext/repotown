@@ -138,6 +138,24 @@ test("Canvas Clover validates proposed extensions and summarizes them independen
   assert.deepEqual(JSON.parse(calls[2].request.messages[0].content.text), { installed: [installed], proposed });
 });
 
+test("Canvas Clover /cards repairs missing faces and proposes a deck without dropping installed entries", async () => {
+  const keep = { id: "old", point: "hud.widgets", widget: { type: "text", value: "Keep me" } };
+  const deck = { id: "sky", point: "city.decks", view: { title: "Sky", cards: ["comet", "comet"] } };
+  const face = { id: "comet", point: "city.cards", view: { title: "Comet" } };
+  const block = contributes => `\`\`\`repotown-extension\n${JSON.stringify({ contributes })}\n\`\`\``;
+  const replies = [block([keep, deck]), block([keep, deck, face]), "Adds a deck of two comets."];
+  const calls = [];
+  const clover = appClover({ rpc: { mcp: { async executeSampling({ request }) {
+    calls.push(request);
+    return { action: "success", result: { content: { type: "text", text: replies.shift() } } };
+  } } } });
+  const result = await clover.send("/cards Create a comet deck", {}, async () => ({ approved: { contributes: [keep] } }));
+  assert.match(calls[0].systemPrompt, /name: cards[\s\S]*city\.cards[\s\S]*city\.decks/);
+  assert.match(calls[1].messages.at(-1).content.text, /unknown card comet/);
+  assert.deepEqual(result.contributes, [keep, deck, face]);
+  assert.equal(result.summary, "Adds a deck of two comets.");
+});
+
 cityTest("Canvas Clover sees installed cut scenes outside the selected Planetarium", async ({ navigate, evaluate }) => {
   const extensions = ["cinema", "studio"].map(id => ({ version: 1, id, contributes: [
     { id: "tour", point: "city.cutScenes", view: { title: `${id} tour`, scenes: [{ at: 0, target: "$pr" }] } },
@@ -149,20 +167,24 @@ cityTest("Canvas Clover sees installed cut scenes outside the selected Planetari
     document.querySelector(".clover-toggle").click();
     const chat = document.querySelector(".clover-console");
     const input = chat.querySelector("input");
+    input.value = "/cards";
+    input.dispatchEvent(new Event("input"));
+    const cards = [...chat.querySelectorAll(".clover-commands strong")].map(el => el.textContent);
     input.value = "/scene-";
     input.dispatchEvent(new Event("input"));
     const skills = [...chat.querySelectorAll(".clover-commands strong")].map(el => el.textContent);
     input.value = "/scene-design List installed cut scenes to use as starting points";
     chat.querySelector("form").requestSubmit();
     for (let i = 0; i < 120 && !chat.textContent.includes("Scenes:"); i++) await new Promise(requestAnimationFrame);
-    return { skills, reply: chat.textContent };
+    return { cards, skills, reply: chat.textContent };
   });
+  assert.ok(answer.cards.includes("/cards"));
   assert.deepEqual(answer.skills.sort(), ["/scene-design", "/scene-graphics", "/scene-layout", "/scene-repair"]);
   assert.match(answer.reply, /Scenes: cinema:tour \(cinema tour: pr\), studio:tour \(studio tour: pr\)/);
 }, async () => ({ copilotCanvas: {
   ...createCanvasBridge(),
   openClover: async () => appClover({ rpc: { mcp: { async executeSampling({ request }) {
-    assert.match(request.systemPrompt, /Selected scene skill:\n---\nname: scene-design/);
+    assert.match(request.systemPrompt, /Selected authoring skill:\n---\nname: scene-design/);
     const { ui } = JSON.parse(request.messages.at(-1).content.text);
     const scenes = ui.cutScenes.map(s => `${s.id} (${s.title}: ${s.parameters.join(", ")})`);
     return { action: "success", result: { content: { type: "text", text: `Scenes: ${scenes.join(", ")}` } } };

@@ -213,6 +213,63 @@ before and after a player action to snapshot the
 state, navigation, recent events, errors and entities (up to 12 per list) with the
 read-only City debug queries.
 
+### Card prototype
+
+Open `/?demo&cards` on the local preview. **Show Hand** slides the cards
+up over the synthetic town. **Swipe up to play** a hand card or **swipe
+down to toss** it. Swipe sideways to scroll the hand. You can also select
+a card to lift and outline it. **Play** and **Toss** slide up on the card.
+Select it again or press **Escape** to hide its actions. An accepted move
+slides the card in the indicated direction and leaves the rest of the
+hand open. **Hide Hand** retracts the row above its fixed handle.
+Reduced motion skips these animations. The town keeps running.
+
+Only active cards lie beside town, on the near-right edge in the default
+view. Each occupies 2 × 3 world units and stays put as the camera rotates.
+Select one to read it upright or **Toss** it. Tossing removes that copy
+from play, with no discard pile or return action. Pan, zoom or rotate
+to see the cards from a different angle. Press **0** to fit the town
+and its active cards again.
+Card moves don't run workflows or change the repository.
+
+The demo starts with three cards and draws one random entry without
+replacement every 10 seconds of active play (5 world seconds), until all
+six entries have been drawn. Press **I** in the town and file a synthetic
+issue to earn **Trailblazer**. Neither arrival opens the hand. The count
+on the handle ticks up and briefly grows as cards arrive. Reduced motion
+updates the count immediately without animating it. Reloading
+starts over, including the seeded draw sequence. This local example has
+no persistence, multiplayer, or offline clock.
+
+Use [card and deck contributions](contributes.md#cards-and-decks) in
+any town. `viewer.cards.list()` and `viewer.cards.decks()` return faces
+and deck inventories with `extension:id` keys. `viewer.cards.draw("studio:sky")`
+draws into the hand and returns an empty receipt when exhausted.
+`viewer.cards.award("studio:comet", "event-1", "Discovery")` delivers once
+per face and event ID, independently of deck stock. The demo manifest
+and its timing and reward logic live in `src/engine/cards/demo.json` and
+`demo.js`. For a custom host, see `host.js` and these prototype modules:
+
+- `createCardTable(map, onIntent)` mounts inside the existing `.ccity-map`.
+  Call `update({ zones, status, hint })` with ordered `{ id, label, placement,
+  cards }` zones (`left`, `right` or `bottom`). Supply a unique instance `id`,
+  `title`, optional `subtitle`, `body`, built-in Octicon `icon`, `fields`
+  (`label`, `value`) and `actions` (`id`, `label`, optional `disabled`).
+  Assign `swipe: "up"` or `swipe: "down"` to at most one action per direction
+  on a hand card. A swipe submits the same intent as the corresponding button.
+  For a hidden copy send only `{ id, face: "down" }` and permitted actions.
+  The host checks `{ type: "card-action", zoneId, cardId, actionId }` against
+  current state and publishes the next view. No action moves a card by itself.
+  The viewer passes its projection to `table.draw` and reserves the
+  `margin` from `ground.js` on the active side when fitting the town.
+- `createCardSupply({ catalog, pools, zones, random })` delivers into the
+  host's map of zone arrays. Call `award({ id, zoneId, definitionId, reason })`
+  or `draw({ id, zoneId, poolId, reason })` with a stable event ID. Identical
+  retries return the original receipt; conflicting retries fail. Pools list
+  definition IDs, including repeats. A draw samples one remaining entry
+  using the supplied random source in `[0, 1)`, or returns an empty receipt.
+  Keep trigger and schedule decisions outside the table.
+
 ### Weather
 
 Simulated towns have seeded weather. Every 12 town hours (10 seconds of

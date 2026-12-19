@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { canvasCloverSystemPrompt } from "../../../src/server/clover-prompts.mjs";
 import { checkExtension, extensionReviewPrompt } from "../../../src/server/clover-proposal.mjs";
-import { cloverExtensionSkills, extensionSkillName, sceneSkills } from "../../../src/server/clover-extension-skills.mjs";
+import { authoringSkills, cloverExtensionSkills, extensionSkillName } from "../../../src/server/clover-extension-skills.mjs";
 
 const PROPOSAL = /```repotown-extension[^\n]*\n([\s\S]*?)```/g;
 const RETRIES = 2;
-const guides = sceneSkills(true);
+const guides = authoringSkills(true);
 let skills;
 
 // Sampling cannot load skills, so a failed proposal gets each point's schema for the repair.
@@ -36,7 +36,7 @@ export function appClover(session, promptContributions = []) {
     return {
         async send(prompt, town, queryUi) {
             const guide = guides.get(/^\/(\S+)/.exec(prompt)?.[1]);
-            const instructions = guide ? `${systemPrompt}\n\nSelected scene skill:\n${guide}` : systemPrompt;
+            const instructions = guide ? `${systemPrompt}\n\nSelected authoring skill:\n${guide}` : systemPrompt;
             const ui = queryUi && await queryUi({ customOnly: true, match: "city.cutScenes", limit: 100 });
             const context = ui && !ui.error ? { points: ui.points, approved: ui.approved ?? null } : undefined;
             if (context && Array.isArray(ui.contributions?.items)) {

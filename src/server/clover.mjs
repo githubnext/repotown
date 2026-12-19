@@ -12,7 +12,7 @@ import { localAccessError } from "./local-access.mjs";
 import { readBody } from "./real.mjs";
 import { loadTiles, saveTile } from "./extension-files.mjs";
 import { extensionReviewPrompt } from "./clover-proposal.mjs";
-import { cloverExtensionSkills, sceneSkills } from "./clover-extension-skills.mjs";
+import { authoringSkills, cloverExtensionSkills } from "./clover-extension-skills.mjs";
 
 export const CLOVER_PATH = "/.repotown/clover";
 // Native prompts assume a writable checkout and subagents. Keep the command intent in Clover's read-only session.
@@ -48,7 +48,7 @@ const exec = promisify(execFile);
 // Snapshot only declarations. Never mount the checkout, follow links or copy scripts into the SDK workspace.
 export async function cloverSkills(cwd) {
   const root = resolve(cwd, ".repotown", "skills");
-  const skills = new Map([...cloverExtensionSkills(), ...sceneSkills()]);
+  const skills = new Map([...cloverExtensionSkills(), ...authoringSkills()]);
   for (const path of [resolve(cwd, ".repotown"), root]) {
     try {
       if (!(await lstat(path)).isDirectory()) throw new Error(`${path} must be a directory, not a link`);
@@ -431,7 +431,7 @@ async function openClover({ env, repo, skills, sources, research, promptContribu
 export async function createClover({ cwd, env, repo, checkout = null, multiplayer = false, research = false, open = openClover, chatOnly = false }) {
   const token = randomUUID();
   const commands = chatOnly ? [] : [...sdkCommands.keys()].filter(name => enabledSdkCommand(name, research));
-  const skills = chatOnly ? sceneSkills(true) : await cloverSkills(cwd);
+  const skills = chatOnly ? authoringSkills(true) : await cloverSkills(cwd);
   const descriptions = Object.fromEntries([...[...skills].map(([name, text]) => [name, skillDescription(text)]),
     ...commands.map(name => [name, sdkDescriptions[name]])].filter(([, text]) => text));
   const sources = chatOnly || multiplayer || env.REPOTOWN_CLOVER_EXTENSIONS_ONLY === "1" ? {} : await cloverSources(cwd);
