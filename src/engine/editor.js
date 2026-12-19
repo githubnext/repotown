@@ -98,7 +98,7 @@ const AGENT = {
   set: (world, id, spec) => world.setWorkflow(id, spec),
   status: (world, id) => world.workflowStatus(id),
   lore: (key, about, st) => (key.startsWith("in:") ? "the prompt below the frontmatter" : `${about} \u00B7 ${st.title} tab`),
-  needNote: (_key, prefix) => (prefix === "in" ? "Every workflow has a prompt: move it to another slot, or edit it below the grid"
+  needNote: (_key, prefix) => (prefix === "in" ? "Every workflow has a prompt: move it to another slot, or edit it in the Prompt field"
     : `Every workflow needs an ${GROUPS[prefix][0]}: block: pick another one from the inventory to swap it`),
   meta: (a, keyed) => [a.farm ? "Farm \u00B7 " : "Agent factory \u00B7 ", keyed(`engine: ${a.engine}`), ` \u00B7 ${a.state}`],
   metaTitle: a => ENGINE_NAMES[a.engine],
@@ -138,7 +138,7 @@ const AGENT = {
     ],
   },
   exporter: { text: (a, branch) => toMarkdown(a, branch), copy: "Copy gh-aw", title: "Copy the gh-aw workflow markdown", what: "gh-aw markdown" },
-  // The prompt book under the Craft grid and the Settings anvil: the frontmatter keys that are values rather than blocks.
+  // The Craft prompt book and the Settings anvil: the frontmatter keys that are values rather than blocks.
   panels({ h, octicon, field, settle, edit, fail, n, models, addModels, readOnly }) {
     const inventory = h("p", { class: "ccity-wf-hint", role: "status" });
     let discoveryStarted = false, previousTab;
@@ -302,6 +302,7 @@ function createEditor(env, profile = AGENT) {
       : st.id === "recipes" ? [recipeList, reviewPanel]
       : st.id === "search" ? [search, h("div", { class: "ccity-wf-table ccity-wf-inv" }, found)]
       : [h("div", { class: "ccity-wf-foot" }, copy), kept, markdown])))]));
+  if (profile.kind === "agent" && !readOnly) panels.craft.classList.add("ccity-wf-workbench");
   const el = h(custom.submit ? "form" : "div", { class: `ccity-wf${readOnly ? " ccity-wf-readonly" : ""}`, "data-table": profile.kind,
     ...(!env.embedded && { role: "dialog", "aria-modal": "true", "aria-labelledby": header.id }),
     ...(custom.submit && { noValidate: true }),

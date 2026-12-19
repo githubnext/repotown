@@ -2466,7 +2466,7 @@ part of the gh-aw workflow using Minecraft-style block interactions.
 
 | Tab | Grid | gh-aw |
 | --- | --- | --- |
-| Craft | 3×3: one trigger, the prompt (always there), tools and safe outputs, with the prompt editor below | `on:`, markdown body, `tools:`, `safe-outputs:` |
+| Craft | 3×3: one trigger, the prompt (always there), tools and safe outputs | `on:`, markdown body, `tools:`, `safe-outputs:` |
 | Engine | 2 slots: engine first, model second | `engine:`, `model:` |
 | Network | 4×3 | `network: allowed:` |
 | Permissions | 3×3 | `permissions:` |
@@ -2526,7 +2526,9 @@ The **Network** inventory, grid and search results show a distinct mark for
 each named ecosystem in the current theme's colors. **Defaults** keeps its
 globe, and each block retains its label and `network: allowed:` key.
 
-Each grid tab shows its grid, a result slot and the inventory below. Blocks, groups and
+Each grid tab shows its grid, a result slot and the inventory. On wide screens,
+**Craft** shows the inventory beside the grid and prompt editor. In narrower
+towns, the inventory moves below them. Blocks, groups and
 the summary line use the gh-aw keys (for example
 `safe-outputs: create-issue`), so the table reads like the workflow file it
 exports. The interactions follow Minecraft:
