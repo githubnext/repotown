@@ -24,7 +24,8 @@ function conservation(state) {
 }
 
 test("card games shuffle reproducibly and expose only authorized cards", () => {
-  const game = defineCardGame(duel).create(42), same = defineCardGame(duel).create(42);
+  const game = defineCardGame(duel).create(42, { replayIdentitySeed: "test" });
+  const same = defineCardGame(duel).create(42, { replayIdentitySeed: "test" });
   assert.deepEqual(game.inspect(), same.inspect());
   command(game, 0, "draw");
   assert.deepEqual(game.project(1).zones["hand:0"], [{ hidden: true }]);
@@ -34,6 +35,15 @@ test("card games shuffle reproducibly and expose only authorized cards", () => {
   own.zones["hand:0"][0].definition.title = "changed";
   assert.notEqual(game.project(0).zones["hand:0"][0].definition.title, "changed");
   conservation(game.inspect());
+});
+
+test("live games assign independent opaque card identifiers", () => {
+  const definition = defineCardGame(duel);
+  const first = definition.create(42).inspect(), second = definition.create(42).inspect();
+  assert.notDeepEqual(Object.keys(first.cards), Object.keys(second.cards));
+  assert.ok(Object.keys(first.cards).every(id => /^card:[0-9a-f-]{36}$/.test(id)));
+  assert.deepEqual(first.zones["deck:0"].map(id => first.cards[id].definitionId),
+    second.zones["deck:0"].map(id => second.cards[id].definitionId));
 });
 
 test("commands are atomic, revisioned and idempotent and enforce turns", () => {
@@ -77,6 +87,60 @@ test("per-turn action limits reset only when control changes", () => {
   command(game, 1, "end");
   command(game, 0, "draw");
   assert.equal(game.project(0).zones["hand:0"].length, 2);
+});
+
+test("automatic phases run at creation and turn changes through the same authority", () => {
+  const definition = {
+    ...duel,
+    phases: ["draw", "play"],
+    actions: [
+      { ...duel.actions[0], id: "automaticDraw", phases: ["draw"], automatic: true, limitPerTurn: 1 },
+      { id: "begin", phases: ["draw"], automatic: true, when: "result = 1 == 1", effects: [{ type: "advance" }] },
+      { ...duel.actions[2], phases: ["play"] },
+    ],
+  };
+  const game = defineCardGame(definition).create(5);
+  assert.equal(game.project(0).phase, "play");
+  assert.equal(game.project(0).zones["hand:0"].length, 1);
+  assert.deepEqual(game.history(0).map(entry => [entry.action, entry.revision, entry.automatic]),
+    [["automaticDraw", 0, true], ["begin", 0, true]]);
+  assert.throws(() => command(game, 0, "automaticDraw"), /Automatic/);
+  command(game, 0, "end");
+  assert.equal(game.project(1).phase, "play");
+  assert.equal(game.project(1).zones["hand:1"].length, 1);
+  assert.deepEqual(game.history(1).slice(-3).map(entry => [entry.action, entry.revision]),
+    [["end", 1], ["automaticDraw", 1], ["begin", 1]]);
+  conservation(game.inspect());
+});
+
+test("automatic failures roll back commands and town effects and loops are bounded", async () => {
+  const broken = {
+    ...duel, phases: ["play", "resolve"],
+    town: { inputs: { signals: "number" }, commands: ["signal"] },
+    actions: [
+      { ...duel.actions[2], phases: ["play"], effects: [{ type: "town", command: "signal" }, { type: "advance" }] },
+      { id: "bad", phases: ["resolve"], automatic: true, when: "result = 1 == 1",
+        effects: [{ type: "resource", seat: "player", resource: "energy", value: "result = -100" }] },
+    ],
+  };
+  const town = createSyntheticCardTown({ values: { signals: 0 }, commands: { signal: { signals: 1 } } });
+  const game = defineCardGame(broken).create(1, { town }), before = game.inspect();
+  assert.equal(game.legal(0).length, 0);
+  assert.throws(() => command(game, 0, "end"), /Resource/);
+  assert.deepEqual(game.inspect(), before);
+  assert.equal(town.read().values.signals, 0);
+  const loop = { ...duel, phases: ["play"], victory: [], actions: [{
+    id: "loop", phases: ["play"], automatic: true, when: "result = 1 == 1", effects: [{ type: "advance" }],
+  }] };
+  const limited = defineCardGame(loop).create(1);
+  assert.equal(limited.project(null).status, "limit");
+  assert.equal(limited.inspect().history.length, 100);
+  assert.throws(() => defineCardGame({ ...loop, maxActions: 1000 }).create(1), /chain budget/);
+  const report = await runCardExperiments(loop, [
+    { name: "one", policy: { kind: "random" } }, { name: "two", policy: { kind: "random" } },
+  ], { seeds: [1], maxActions: 4 });
+  assert.equal(report.results[0].status, "limit");
+  assert.equal(report.results[0].actions, 4);
 });
 
 test("card state is typed, instance-specific and evaluated by rules and policies", () => {
@@ -138,6 +202,43 @@ test("zone aggregates follow visible cards and never expose hidden property sums
   const deck = { ...definition, actions: definition.actions.map(action => action.id === "end" ?
     { ...action, when: "result = event_zone_player_deck_sum_value > 0" } : action) };
   assert.throws(() => defineCardGame(deck), /not defined/);
+});
+
+test("filtered aggregates support typed card predicates and NPC utility without revealing hidden cards", () => {
+  const definition = {
+    ...duel,
+    aggregates: [
+      { id: "expensive", zone: "hand", seat: "player", where: "result = event_card_cost >= event_resource_energy" },
+      { id: "value", zone: "hand", seat: "player", where: "result = event_card_cost >= event_resource_energy",
+        value: "result = event_card_value" },
+    ],
+    actions: duel.actions.map(action => action.id === "end" ? {
+      ...action, when: "result = event_aggregate_expensive == 1 and event_aggregate_value == 4",
+    } : action),
+  };
+  const compiled = defineCardGame(definition), game = compiled.create(2);
+  assert.equal(game.legal(0).some(move => move.action === "end"), false);
+  for (let i = 0; i < 3; i++) command(game, 0, "draw");
+  assert.equal(game.legal(0).some(move => move.action === "end"), true);
+  const policy = compiled.policy({ kind: "greedy", rules: {
+    end: [{ rule: "result = event_aggregate_value", weight: 1 }],
+  } }, 0);
+  assert.equal(policy.decide(game, 0).action.action, "end");
+  assert.throws(() => defineCardGame({ ...definition, aggregates: [
+    { ...definition.aggregates[0], seat: "opponent" },
+  ] }), /not visible/);
+  assert.throws(() => defineCardGame({ ...definition, aggregates: [
+    { ...definition.aggregates[0], zone: "deck" },
+  ] }), /not visible/);
+  const extension = { ...pack, contributes: pack.contributes.map(item => {
+    if (item.point !== "city.cardGames" || !item.view.actions) return item;
+    return { ...item, view: { ...item.view, aggregates: [{ id: "affordable", zone: "hand", seat: "player",
+      where: "result = event_card_cost <= event_resource_energy" }],
+    actions: item.view.actions.map(action => action.id === "end" ?
+      { ...action, when: "result = event_aggregate_affordable > 0" } : action) } };
+  }) };
+  const contributed = validate(extension, new Set()).cardGames.get("duel");
+  assert.equal(defineCardGame(contributed.definition).create(2).legal(0).some(move => move.action === "end"), false);
 });
 
 test("legal actions and victory depend on the contributed rules", () => {
@@ -256,7 +357,8 @@ test("town inputs are revalidated and denied town effects do not spend cards", a
   assert.equal(game.project(0).zones["hand:0"].length, 1);
   town.update({ openIssues: 1 });
   const rejecting = compiled.create(3, { town: { read: town.read, commit() { throw new Error("Not authorized"); } } });
-  assert.throws(() => rejecting.submit(0, { id: "rejected", revision: 0, ...action }), /Not authorized/);
+  const rejectedAction = rejecting.legal(0).find(move => move.action === "signal");
+  assert.throws(() => rejecting.submit(0, { id: "rejected", revision: 0, ...rejectedAction }), /Not authorized/);
   assert.equal(rejecting.project(0).zones["hand:0"].length, 1);
   assert.equal(town.read().values.signals, 0);
   game.submit(0, { id: "accepted", revision: 0, ...action });

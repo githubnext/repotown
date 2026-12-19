@@ -35,18 +35,23 @@ export async function runCardExperiments(definition, players, options = {}) {
   const signal = options.signal;
   matches: for (const seed of seeds) for (const swapped of options.swap ? [false, true] : [false]) {
     if (signal?.aborted) throw new DOMException("Card experiment cancelled.", "AbortError");
+    if (totalActions >= 1000000) break matches;
     const seats = swapped ? [players[1], players[0]] : players;
     const town = options.environment ? createSyntheticCardTown(options.environment) : null;
-    const game = compiled.create(seed, { town });
+    const game = compiled.create(seed, { town, maxActions: Math.min(maxActions, 1000000 - totalActions),
+      replayIdentitySeed: JSON.stringify(["experiment", seed]) });
     const policies = seats.map(player => compiled.policy(player.policy, `${seed}:${player.name}`));
     const usage = {}, resources = {}, violations = [];
-    let status = "playing";
+    const initial = game.inspect(), previousTotal = totalActions;
+    totalActions += initial.history.length;
+    if (Math.floor(previousTotal / 64) !== Math.floor(totalActions / 64)) await new Promise(resolve => setTimeout(resolve, 0));
+    let status = initial.status;
     while (status === "playing") {
       if (signal?.aborted) throw new DOMException("Card experiment cancelled.", "AbortError");
       const state = game.inspect();
       violations.push(...invariants(state));
       if (violations.length) { status = "invariant"; break; }
-      if (state.revision >= maxActions || state.turn > maxTurns || totalActions >= 1000000) { status = "limit"; break; }
+      if (state.history.length >= maxActions || state.turn > maxTurns || totalActions >= 1000000) { status = "limit"; break; }
       const choice = policies[state.active].decide(game, state.active);
       if (!choice.action) { status = "stalled"; break; }
       const move = choice.action;
@@ -61,13 +66,14 @@ export async function runCardExperiments(definition, players, options = {}) {
         if (spent > 0) resources[name] = (resources[name] ?? 0) + spent;
       }
       status = after.status;
-      totalActions++;
-      if (totalActions % 64 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      const previousActions = totalActions;
+      totalActions += after.history.length - state.history.length;
+      if (Math.floor(previousActions / 64) !== Math.floor(totalActions / 64)) await new Promise(resolve => setTimeout(resolve, 0));
     }
     const final = game.inspect();
     violations.push(...invariants(final));
     results.push({ seed, swapped, players: seats.map(player => player.name), status, outcome: final.outcome,
-      turns: final.turn, actions: final.revision, cardUsage: usage, resourcesConsumed: resources,
+      turns: final.turn, actions: final.history.length, cardUsage: usage, resourcesConsumed: resources,
       finalResources: final.players, invalidActions: 0, invariantViolations: violations, history: final.history });
     if (totalActions >= 1000000) break matches;
   }

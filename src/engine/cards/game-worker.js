@@ -9,7 +9,8 @@ self.onmessage = ({ data, ports }) => {
   if (data?.type === "init" && !ready) {
     try {
       const town = data.environment ? createSyntheticCardTown(data.environment) : null;
-      service.add("local", data.definition, data.seed, data.controllers, town);
+      service.add("local", data.definition, data.seed, data.controllers, town,
+        { replayIdentitySeed: data.replayIdentitySeed });
       ready = true;
       self.postMessage({ type: "ready" });
     } catch (error) {

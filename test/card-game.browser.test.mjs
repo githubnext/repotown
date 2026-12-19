@@ -12,7 +12,7 @@ cityTest("local card-game worker matches Node and synchronizes private projectio
   const result = await evaluate(async (_window, definition) => {
     const modulePath = "/engine/modules/cards/game-client.js";
     const { spawnCardGame } = await import(modulePath);
-    const host = spawnCardGame(definition, 4);
+    const host = spawnCardGame(definition, 4, [null, null], null, { replayIdentitySeed: "parity" });
     await host.ready;
     const first = host.connect(0), second = host.connect(1), updates = [];
     const watch = second.watch(frame => updates.push(frame));
@@ -36,7 +36,7 @@ cityTest("local card-game worker matches Node and synchronizes private projectio
       host.close();
     }
   }, duel);
-  const game = defineCardGame(duel).create(4);
+  const game = defineCardGame(duel).create(4, { replayIdentitySeed: "parity" });
   game.submit(0, { id: "draw", revision: 0, action: "draw" });
   assert.deepEqual(result.own, game.project(0));
   assert.deepEqual(result.other, game.project(1));
@@ -45,13 +45,16 @@ cityTest("local card-game worker matches Node and synchronizes private projectio
 });
 
 cityTest("zone aggregate rules agree between the worker and server", async ({ evaluate }) => {
-  const definition = { ...duel, actions: duel.actions.map(action => action.id === "end" ? {
-    ...action, when: "result = event_zone_player_hand_sum_value >= 4 and event_zone_opponent_hand_count == 0",
+  const definition = { ...duel, aggregates: [{
+    id: "expensive", zone: "hand", seat: "player", where: "result = event_card_cost >= event_resource_energy",
+    value: "result = event_card_value",
+  }], actions: duel.actions.map(action => action.id === "end" ? {
+    ...action, when: "result = event_aggregate_expensive == 4 and event_zone_opponent_hand_count == 0",
   } : action) };
   const actual = await evaluate(async (_window, data) => {
     const modulePath = "/engine/modules/cards/game-client.js";
     const { spawnCardGame } = await import(modulePath);
-    const host = spawnCardGame(data, 2);
+    const host = spawnCardGame(data, 2, [null, null], null, { replayIdentitySeed: "parity" });
     await host.ready;
     const player = host.connect(0);
     try {
@@ -60,11 +63,33 @@ cityTest("zone aggregate rules agree between the worker and server", async ({ ev
       return { snapshot: await player.snapshot(), legal: await player.legal() };
     } finally { player.close(); host.close(); }
   }, definition);
-  const game = defineCardGame(definition).create(2);
+  const game = defineCardGame(definition).create(2, { replayIdentitySeed: "parity" });
   for (let revision = 0; revision < 3; revision++)
     game.submit(0, { id: `draw:${revision}`, revision, action: "draw" });
   assert.deepEqual(actual, { snapshot: game.project(0), legal: { actions: game.legal(0) } });
   assert.ok(actual.legal.actions.some(move => move.action === "end"));
+});
+
+cityTest("automatic turn transitions agree between browser and server", async ({ evaluate }) => {
+  const definition = { ...duel, phases: ["draw", "play"], actions: [
+    { ...duel.actions[0], id: "automaticDraw", phases: ["draw"], automatic: true, limitPerTurn: 1 },
+    { id: "begin", phases: ["draw"], automatic: true, when: "result = 1 == 1", effects: [{ type: "advance" }] },
+    { ...duel.actions[2], phases: ["play"] },
+  ] };
+  const actual = await evaluate(async (_window, data) => {
+    const modulePath = "/engine/modules/cards/game-client.js";
+    const { spawnCardGame } = await import(modulePath);
+    const host = spawnCardGame(data, 7, [null, null], null, { replayIdentitySeed: "auto-parity" });
+    await host.ready;
+    const player = host.connect(0);
+    try {
+      await player.submit({ id: "end", revision: 0, action: "end" });
+      return { snapshot: await player.snapshot(), history: await player.history() };
+    } finally { player.close(); host.close(); }
+  }, definition);
+  const game = defineCardGame(definition).create(7, { replayIdentitySeed: "auto-parity" });
+  game.submit(0, { id: "end", revision: 0, action: "end" });
+  assert.deepEqual(actual, { snapshot: game.project(0), history: { entries: game.history(0) } });
 });
 
 cityTest("browser-worker NPC experiments match Node on the same seeds", async ({ evaluate }) => {

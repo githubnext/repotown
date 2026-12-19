@@ -26,7 +26,7 @@ export function cardGameChannel(getChannel, game) {
   };
 }
 
-export function spawnCardGame(definition, seed, controllers = [null, null], environment = null) {
+export function spawnCardGame(definition, seed, controllers = [null, null], environment = null, options = {}) {
   const worker = new Worker(new URL("./game-worker.js", import.meta.url), { type: "module", name: "RepoTown cards" });
   let resolve, reject, closed = false, started = false, serial = 0;
   const connections = new Set();
@@ -45,7 +45,7 @@ export function spawnCardGame(definition, seed, controllers = [null, null], envi
     else if (data?.type === "error") fail(new Error(data.message));
   });
   worker.addEventListener("error", event => fail(new Error(event.message || "Card-game worker failed.")));
-  worker.postMessage({ type: "init", definition, seed, controllers, environment });
+  worker.postMessage({ type: "init", definition, seed, controllers, environment, replayIdentitySeed: options.replayIdentitySeed });
   return {
     ready,
     connect(seat) {

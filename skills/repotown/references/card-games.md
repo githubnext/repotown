@@ -28,7 +28,7 @@ an extension changes subsequent matches, not a match in progress.
 ## Authoring
 
 A `city.cardGames` view supplies `title`, `properties`, `cardProperties`,
-`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `victory`,
+`resources`, `zones`, `phases`, `actions`, and optionally `stateProperties`, `aggregates`, `victory`,
 `maxActions`, `strategies`, `town`, and `syntheticTown`. Card-property keys
 name `city.cards` contributions in the same extension. A zone supplies either
 an explicit `cards` list or `deck`, naming a `city.decks` contribution.
@@ -65,6 +65,13 @@ For zone IDs made of letters, digits and underscores, rules can read
 are visible to that player, numeric sums such as
 `event_zone_player_hand_sum_value`. Counts do not reveal card identities;
 hidden and opponent-private zones do not expose property sums.
+For filtered aggregation, declare `aggregates` entries with an `id`, `zone`,
+`seat` and boolean `where` rule. Each card is evaluated as `event_card_*`
+against the same player, zone and town inputs. Omitting `value` counts
+matches; a numeric `value` rule sums the matching results. Action, victory
+and policy rules can read the result as `event_aggregate_id`. Aggregate rules
+cannot reference other aggregates or inspect hidden card faces. Evaluation
+is bounded across each legal-action enumeration or submitted command.
 Each rule assigns `result` on every path. Boolean expressions use comparisons
 and `and`/`or`; numeric expressions use TownByte arithmetic. RuleByte checks
 types, finite intermediate numbers, and TownByte's statement limit.
@@ -79,6 +86,16 @@ original receipt; reusing an ID for a different payload or submitting a stale
 revision fails. Legal-action enumeration is capped at 4096 candidates.
 An action can also specify a positive `limitPerTurn`, reset when the turn
 passes to the other seat.
+
+Set `automatic: true` on a selection-free action to run it whenever its
+phase and predicate permit, including at game creation and after submitted
+commands. Automatic actions are evaluated in declaration order, use the same
+effects and victory rules, and are included in history and action budgets.
+They cannot be submitted by a controller. Use a turn limit or a changing
+predicate to prevent repetition. A chain exceeding 128 actions fails without
+committing the submitted action or staged town effects. Automatic effects
+in a chain see the same pre-transaction town observation; the complete town
+command batch must fit the town adapter's 16-command limit.
 
 Strategies are named data. `kind` is `random`, `priority`, `greedy`, `weighted`
 or `multi`; `priority` maps action IDs to finite numbers. `rules` maps action
@@ -102,7 +119,11 @@ bounded total work. The Node export `runCardExperiments` in
 `src/engine/cards/experiments.js` runs the same engine and policies.
 
 Seed, definition, strategy configurations and the controlled town inputs are
-needed for replay. `history()` is a seat-specific projection: opponents'
+needed for replay. Live matches use independently generated opaque card IDs;
+keep the shuffle seed private from untrusted players. For controlled replay
+only, pass a `replayIdentitySeed` to both authorities; its deterministic IDs
+are predictable and must not be used to protect hidden cards in multiplayer.
+Experiment workers set this seed automatically. `history()` is a seat-specific projection: opponents'
 selected card IDs are omitted. Only the trusted host may inspect the complete
 authoritative state and history.
 
@@ -145,8 +166,8 @@ re-read on the next card query or command.
 ## Current limits
 
 This is not yet a complete general-purpose game language. There are no
-collection-valued card properties, dynamic filtering,
-arbitrary targets, automatic phase transitions,
+collection-valued card properties, general-purpose collection expressions,
+arbitrary targets,
 automatic child-session creation, or saved match recovery after an authority restarts.
 Server seat assignment and game registration are host responsibilities.
 The three examples exercise the available mechanics, not game balancing.
