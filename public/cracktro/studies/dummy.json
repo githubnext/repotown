@@ -1,0 +1,9 @@
+{
+  "model": "./dummy.js",
+  "steps": 10,
+  "seeds": [7, 19, 42],
+  "arms": {
+    "One review per day": { "capacity": 1 },
+    "Two reviews per day": { "capacity": 2 }
+  }
+}

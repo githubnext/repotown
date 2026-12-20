@@ -94,6 +94,7 @@ or **0** to fit the whole town on screen.
 
 For offline research, see the [empirical calibration benchmark](spec/empirical/README.md).
 It compares study recipes against held-out repository windows without changing gameplay.
+For a small runnable example, [run one JavaScript study in parallel or step through it in a browser](spec/empirical/studies.md).
 
 From a source checkout with Node.js 26.15.1+ and authenticated `gh`, run:
 

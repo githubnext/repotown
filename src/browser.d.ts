@@ -3,7 +3,7 @@ import type RepoTown from "./engine/index.js";
 declare global {
   interface Window {
     town: ReturnType<typeof RepoTown.mount>;
-    cracktroDispose?: () => void;
+    cracktroDispose?: (reason: "leave") => void;
     RepoTown: typeof RepoTown;
     citySim: typeof import("../public/examples/index.js").default;
     RepoTownCanvasLoad?: (event: string) => void;
