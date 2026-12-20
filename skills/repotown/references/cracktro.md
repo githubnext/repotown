@@ -79,3 +79,56 @@ Register the slide under `public/cracktro/` as above. Follow
 `.github/cracktro.md` to regenerate metadata, build, preview and run browser
 tests. Check **Play** takes focus, **Shift+Esc** returns it, **Open** shows
 the same issue and **Reset** restores initial state.
+
+## Host a study
+
+Use the local deck recipe above. Put one synthetic RepoTown instance and
+the study's live simulation **on the same slide**. A screenshot, link to
+a standalone preview or table of precomputed results is not a substitute.
+
+1. Load `sim.js` after `runtime.js`. Register the study slide with a
+   `type="module"` script in slide order before `deck.js`. As in
+   `public/cracktro/deck/com-review-gates.js`, statically import the recipe
+   and `studies/study.js`, resolve the recipe URL against `import.meta.url`
+   and select a pair from `trials(recipe, recipeURL)`. Keep slide `build`
+   synchronous and do not duplicate the model or hardcode its outputs.
+2. Pass the `town()` handle in `slide({ towns: [t], ... })`. Wrap the
+   returned slide with `CracktroSim.attach` using
+   `{ sims: { study: { model, seed, config } }, autostart: false }` for
+   manual stepping. Wire controls in `ready` and show worker errors.
+   Let the slide and `attach` clean up the town and worker on exit.
+3. Ask for a prediction before revealing results. Label the **recorded
+   study** (sample, comparison, estimate and uncertainty), **worker rerun**
+   (arm, seed, step and public state) and **live town** (the mechanism to
+   inspect). A shared seed alone does not synchronize two simulations.
+   Never substitute a town counter for a different endpoint: merged PRs
+   are not releases.
+4. Include the slide URL with its `#id` in the ODD. Exercise the visible
+   controls in a browser, not just a static slide walk. Compare the displayed
+   worker results with the matching CLI row. Stop mid-run, rerun, then leave
+   and return. Check that a fresh town and worker start without stale rows
+   in both light and dark themes.
+
+### Rerun a study on the slide
+
+Give readers **Step** and **Reset**. For longer runs, add **Run**, **Stop**
+and **Rerun**. Keep the last town inspectable. If the demonstration depends
+on a precise cutoff, use `town({ flags: ["cityTime"], config, ... })`,
+advance with `RepoTown.advanceTime` and check the simulated clock before
+reading counters. Show the HUD when readers need to inspect the queue.
+
+Start each arm from a fresh town and worker state. Invalidate pending work
+on stop, reset and leave. For example, increment a visit counter `generation`
+on each of those actions and at the start of a run:
+
+```js
+const current = ++generation;
+await t.reset();
+if (current !== generation) return;
+const viewer = await t.viewer();
+if (current !== generation || viewer !== t.win()?.town?.viewer) return;
+```
+
+Repeat the guard after asynchronous steps before updating the slide.
+Stop the underlying run as well as ignoring stale replies. Keep slide
+controls outside the frame so stopping does not depend on town focus.

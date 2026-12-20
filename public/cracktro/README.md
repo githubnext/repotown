@@ -85,6 +85,10 @@ the same 16 seeds, staff and 24 issues. Compare `firstDaySubmissions` and
 [paired results](../../skills/repotown/references/playbooks.md#what-if-waypoint-places-the-backlog).
 The [in-deck sensitivity study](https://githubnext.github.io/repotown/cracktro/#com-study) is a separate experiment:
 choose **Run 3 pairs** to vary merge conflict risk instead.
+On `#com-review-gates`, choose **Step 8 hours** or **Finish** to replay
+one seed of the [approval study](../../spec/empirical/review-gates.md).
+The table runs both policies in workers; the town shows the two-approval arm.
+Keep this slide's script tag as `type="module"` so it imports the shared recipe.
 
 ## Update Cracktro
 

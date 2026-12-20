@@ -1,5 +1,66 @@
 # One study, two worker hosts
 
+For a full example with the RepoTown engine, see the [PR approval study](review-gates.md).
+
+## Required outputs for a new study
+
+1. **ODD (Overview, Design concepts, Details).** Write a study-specific
+   Markdown document under `spec/empirical/` using the
+   [seven elements below](#write-the-odd-before-running-the-study).
+   Include the CLI command, link the script, recipe and slide, and record
+   the checks and limitations. See the [empirical ODD](odd.md) and the
+   [small example below](#dummy-odd-review-capacity).
+2. **Executable study.** Put the JavaScript simulation script and JSON
+   recipe together in `public/cracktro/studies/`. Run the recipe with
+   the CLI and retain a reproducible arm, seed and observation step for
+   the illustration.
+3. **Interactive Cracktro slide.** Run `cracktro-setup` and follow the
+   [study slide recipe](../../skills/repotown/references/cracktro.md#host-a-study).
+   Register `public/cracktro/deck/<id>.js` in the deck and slide list per
+   [the deck instructions](../../.github/cracktro.md). Host a live synthetic
+   RepoTown instance alongside the same worker script used by the CLI.
+   Let the reader step and reset the trial. Verify that the displayed
+   observations match the CLI at the same arm, seed and step.
+
+## Write the ODD before running the study
+
+| Section | Element | What to record |
+| --- | --- | --- |
+| Overview | Purpose and patterns | What question does the model answer? What observation would count against the hypothesis? |
+| Overview | Entities, state and scales | Who acts, what changes, units of work and time, and where the system ends. |
+| Overview | Processes and scheduling | Event order, who acts first, and when observations are taken. Does closing a window stop new claims or interrupt work in progress? |
+| Design concepts | Decisions and emergence | What each actor knows and chooses, how actors interact, what is random, and which outcomes emerge rather than being imposed. |
+| Details | Initialization | Starting queues, work already in progress, assignments, clock, warm-up and seed policy. |
+| Details | Inputs | Source, population, period and units. Mark values as measured, inferred, assumed or pedagogical. |
+| Details | Submodels | Link each mechanism to its implementation and describe omissions that limit interpretation. |
+
+### Design, demonstrate, then measure
+
+1. **Design.** Trace one successful case and one stalled case through the
+   model. Check the event order against the ODD. Before collecting results,
+   fix the comparison, matched workloads and seeds, horizon, caps, treatment
+   of unfinished work, guardrails, uncertainty method and stopping rule.
+2. **Demonstrate.** Pick a small, replayable example. Ask readers to predict
+   what changes when they adjust one input. A demo is not the study sample.
+   If its settings differ from the measured comparison, show both explicitly.
+3. **Measure.** Run the full recipe. Match rows by scenario, seed and arm;
+   reject duplicate or missing observations before summarizing. Keep paired
+   workloads identical even when policies consume different random draws:
+   generate demand independently of decisions. Restore recipe order before
+   reduction. For a paired bootstrap, resample whole matched units together
+   and record the analysis seed and draw count separately from model seeds.
+
+Report the contrast with uncertainty, unfinished work and resource costs.
+For example, more merges by Tuesday do not establish faster releases,
+especially if one policy used more reviewer hours. Separate simulated
+results from claims about actual repositories. Check that changing `--jobs`
+does not change the ordered records, estimates or intervals.
+
+## Run the standalone dummy example
+
+The dummy page demonstrates worker parity without the deck. It does not
+replace the RepoTown slide required for a new study.
+
 From a source checkout with Node.js 26.15.1+, run the
 [dummy recipe](../../public/cracktro/studies/dummy.json) offline:
 
