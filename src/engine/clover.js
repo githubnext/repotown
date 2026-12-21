@@ -113,7 +113,7 @@ export async function cloverConsole(viewer, key, footer) {
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
-  const commandHelp = "/clear clears the chat · /controls for shortcuts · /skills for commands and skills";
+  const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
       ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
@@ -122,6 +122,7 @@ export async function cloverConsole(viewer, key, footer) {
     ["/skills", [
       `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
+      "Keyboard cursor: /cursor · /cursor tile · /cursor move <direction> [steps]",
       "Chat maintenance: /clear",
       sdk.length && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
@@ -135,6 +136,20 @@ export async function cloverConsole(viewer, key, footer) {
   localCommands.set("/list", { level: PLAYER, run: () => {
     const names = viewer.model.people.filter(p => AVATARS.includes(p.avatar)).map(residentName);
     return `Residents (${names.length}): ${names.join(", ") || "none"}`;
+  } });
+  localCommands.set("/cursor", { level: LOCAL_OP, run: value => {
+    const move = /^(?:move )?(left|right|up|down)(?: ([1-9]\d{0,2}))?$/i.exec(value);
+    if (!move && value && value !== "info" && value !== "tile")
+      return "Usage: /cursor [info|tile|move <left|right|up|down> [1-999]]";
+    const steps = Number(move?.[2] ?? 1);
+    const direction = move?.[1].toLowerCase();
+    const info = move ? viewer.moveCursor(direction === "left" ? -steps : direction === "right" ? steps : 0,
+      direction === "up" ? -steps : direction === "down" ? steps : 0) : viewer.cursorInfo();
+    if (!info.enabled) return "Keyboard cursor is off. Turn it on in Settings → Preferences → Keyboard cursor.";
+    if (!info.available) return "The keyboard cursor is unavailable in this view. Return to the town map.";
+    const { tile } = info;
+    if (value === "tile") return `Tile at x ${tile.x.toFixed(2)}, z ${tile.z.toFixed(2)}: ${tile.kind}${tile.id ? ` (${tile.id})` : ""}. ${tile.description}${tile.actions.length ? ` · Build: ${tile.actions.join(", ")}` : ""}`;
+    return `Cursor: ${Math.round(info.x)}, ${Math.round(info.y)} px on a ${info.width} × ${info.height} map. ${tile.description}`;
   } });
   const clearChat = () => {
     hideTip();
@@ -163,6 +178,7 @@ export async function cloverConsole(viewer, key, footer) {
     "/controls": "Show keyboard shortcuts.",
     "/skills": "List enabled commands and skills.",
     "/list": "Show the residents in town.",
+    "/cursor": "Read the keyboard cursor, inspect its tile, or move it. Try /cursor move right 3.",
     "/clear": "Clear the conversation.",
     "/weather": `Override the town weather (operator): ${[...weatherTypes, "auto"].join(", ")}.`,
     [GUIDE]: GUIDE_DESCRIPTION,

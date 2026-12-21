@@ -3119,6 +3119,53 @@ cityTest("keyboard cursor opts into map navigation and activates the announced t
   assert.deepEqual(await evaluate(pan), [true, true]);
 });
 
+cityTest("Clover moves and inspects the keyboard cursor locally without selecting the tile", async ({ evaluate, send }) => {
+  const result = await evaluate(({ document, town, RepoTown }) => {
+    const v = town.viewer;
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    const chat = text => {
+      input.value = text;
+      input.form.requestSubmit();
+      return document.querySelector(".clover-log").lastElementChild.textContent;
+    };
+    const off = chat("/cursor move right");
+    v.setKeyboardCursor(true);
+    const before = v.snapshot(), start = v.cursorInfo();
+    const moved = chat("/cursor move right 3"), position = chat("/cursor"), tile = chat("/cursor tile");
+    const invalid = chat("/cursor move up -1"), end = v.cursorInfo();
+    const ring = v.el.querySelector(".ccity-cursor").getBoundingClientRect();
+    const map = v.el.querySelector(".ccity-gl").getBoundingClientRect();
+    const immediate = Math.abs(ring.left + ring.width / 2 - map.left - end.x) < 1;
+    const halo = v.snapshot() !== before;
+    v.setKeyboardCursor(false);
+    return { off, moved, position, tile, invalid, start, end, immediate, halo, cleared: v.snapshot() === before,
+      focus: document.activeElement === input, selected: RepoTown.query("town", "navigation").selected };
+  });
+  assert.match(result.off, /off.*Settings/);
+  assert.equal(result.moved, result.position);
+  assert.match(result.invalid, /Usage:/);
+  assert.ok(result.end.x > result.start.x && result.end.y === result.start.y);
+  assert.ok(result.end.tile.id && result.tile.includes(result.end.tile.id) && result.tile.includes(result.end.tile.description));
+  assert.ok(result.immediate && result.halo && result.cleared && result.focus);
+  assert.equal(result.selected, null);
+
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const positions = await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer, ring = v.el.querySelector(".ccity-cursor");
+    v.setKeyboardCursor(true);
+    v.moveCursor(0, 0);
+    const left = () => ring.getBoundingClientRect().left;
+    const start = left();
+    v.moveCursor(-3, 0);
+    RepoTown.advanceTime("town", { wall: 0.07 });
+    const middle = left();
+    RepoTown.advanceTime("town", { wall: 0.2 });
+    return [start, middle, left()];
+  });
+  assert.ok(positions[0] > positions[1] && positions[1] > positions[2]);
+});
+
 cityTest("keyboard hints mode is off by default, persists and rewrites tutorial instructions", async ({ evaluate, navigate }) => {
   const hint = ({ RepoTown, document }) => {
     RepoTown.advanceTime("town", { wall: 2.1 });

@@ -102,11 +102,17 @@ total when its coin arrives. Without a flight, counting starts immediately.
 Embeds can call `viewer.setEconomyCoins(true)` or pass `false` to turn it off.
 
 Turn on **Preferences → Keyboard cursor** and Tab to the town. Arrow keys move
-the ring and announce what is under it. Enter or Space clicks that spot, just
+the ring and announce what is under it. A halo marks the tile in the world.
+Reduced motion makes moves immediate and keeps the halo steady. In Clover,
+use `/cursor` for position, `/cursor tile` to inspect the tile or
+`/cursor move right 3` to move three steps without clicking.
+Enter or Space on the map clicks that spot, just
 like selecting a building or choosing a free lot with the pointer. Shift+arrows
 pan the map. The browser remembers this switch. It's off by default, so arrows
 normally pan. Embeds can call `viewer.setKeyboardCursor(true)` or pass `false`
-to turn it off.
+to turn it off. `viewer.cursorInfo()` reports the destination and tile;
+`viewer.moveCursor(dx, dy)` moves in arrow-key steps (right and down are positive)
+and returns the same information.
 
 Tutorial instructions name what to choose or open, not keys. Turn on
 **Preferences → Show keyboard hints** in a lesson to add shortcuts such as B

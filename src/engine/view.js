@@ -190,7 +190,7 @@ function view(container, input, options = {}, surface = {}) {
   if (!surface.release) cover.append(canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
   const cursor = h("div", { class: "ccity-cursor", hidden: true, "aria-hidden": "true" });
-  let keyboardCursor = false, cursorX = 0.5, cursorY = 0.5;
+  let keyboardCursor = false, cursorX = 0.5, cursorY = 0.5, cursorMotion = null;
   function updateCanvasLabel() {
     canvas.setAttribute("aria-label", keyboardCursor
       ? `${canvasLabel} Arrow keys move the cursor, Enter or Space clicks, Shift plus arrows pans.`
@@ -1305,7 +1305,7 @@ function view(container, input, options = {}, surface = {}) {
     if (!weights.has(id)) id = null;
     mark(dynSolid, id); mark(dynAlpha, id); mark(sprites, id);
   }
-  function drawBuffer(buf, mode = gl.TRIANGLES, highlight = null, opacity = 1) {
+  function drawBuffer(buf, mode = gl.TRIANGLES, highlight = null, opacity = 1, end = buf.count) {
     const uniform = buf === sprites ? sprite.u.uGhost : prog.u.uGhost;
     let start = 0, amount = strength;
     function flush(end) {
@@ -1326,7 +1326,7 @@ function view(container, input, options = {}, surface = {}) {
       const next = ghost(range.id);
       if (next !== amount) { flush(range.start); amount = next; }
     }
-    flush(buf.count);
+    flush(end);
   }
   let townLayer = null, baseColor = packColor;
   const layered = () => baseColor !== packColor;
@@ -1744,7 +1744,7 @@ function view(container, input, options = {}, surface = {}) {
       if (details.open) refreshWork?.();
     }
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    if (fading || !manual && (motion || growing || active || flash.size || (beacon && !still))) schedule();
+    if (fading || !manual && (motion || cursorMotion || growing || active || flash.size || (beacon && !still))) schedule();
   }
   function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
@@ -1858,7 +1858,7 @@ function view(container, input, options = {}, surface = {}) {
       const phase = still ? 1 : (now - mosaicStart) / 0.16 - 1;
       cameraControls(phase >= 0, minimumJerk(Math.abs(phase)));
     }
-    if (mosaic) return drawMosaic(now, still, night);
+    if (mosaic) { hideCursor(); return drawMosaic(now, still, night); }
     drawPane(now, still, night);
   }
   function drawMosaic(now, still, night) {
@@ -1973,6 +1973,8 @@ function view(container, input, options = {}, surface = {}) {
     if (!mosaic && director && !islands?.overview && width > 1 && height > 1) filmStory(now);
     else if (!mosaic && following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
     const b = basis();
+    const haloStart = dynAlpha.count;
+    if (!cursor.hidden) drawCursor(now, still, b);
     if (gl && !gl.isContextLost()) {
       if (!mosaic) gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
@@ -2001,7 +2003,15 @@ function view(container, input, options = {}, surface = {}) {
       }
       gl.enable(gl.BLEND); gl.depthMask(false);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticAlpha); prog.bind(); drawBuffer(staticAlpha);
-      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynAlpha.view(), gl.DYNAMIC_DRAW); prog.bind(); drawBuffer(dynAlpha);
+      gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynAlpha.view(), gl.DYNAMIC_DRAW); prog.bind();
+      drawBuffer(dynAlpha, gl.TRIANGLES, null, 1, haloStart);
+      // Keep the ground-level cursor visible even when a taller building blocks the lot.
+      if (dynAlpha.count > haloStart) {
+        gl.disable(gl.DEPTH_TEST);
+        gl.uniform2f(prog.u.uGhost, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, haloStart, dynAlpha.count - haloStart);
+        gl.enable(gl.DEPTH_TEST);
+      }
       gl.depthMask(true);
       triangles = (staticSolid.count + staticAlpha.count + dynSolid.count + dynAlpha.count + spriteCount) / 3;
       // Keep the first half beneath its labels before the second camera reuses the WebGL buffer.
@@ -3473,25 +3483,77 @@ function view(container, input, options = {}, surface = {}) {
     gesture = ps.length ? { camera: { ...camera }, center: ps.length > 1 ? { x: (ps[0].x + ps[1].x) / 2, y: (ps[0].y + ps[1].y) / 2 } : ps[0], distance: ps.length > 1 ? Math.hypot(ps[1].x - ps[0].x, ps[1].y - ps[0].y) : 0 } : null;
   };
   function cursorAvailable() {
-    return keyboardCursor && gl && !islands?.overview && !zen && !playingScene;
+    return keyboardCursor && gl && !gl.isContextLost() && !islands?.overview && !zen && !mosaic && !playingScene;
+  }
+  function cursorTarget(x, y, b = basis()) {
+    const item = model.byId.get(pick(x, y, b));
+    const point = ground(b, x, y);
+    const lot = item ? focusPosition(item) : lotAt(plan, point.x, point.z);
+    return { item, lot, point };
+  }
+  function cursorInfo() {
+    if (!cursorAvailable()) return { enabled: keyboardCursor, available: false };
+    const x = cursorX * width, y = cursorY * height;
+    const { item, lot, point } = cursorTarget(x, y);
+    return { enabled: true, available: true, x, y, width, height,
+      tile: { x: lot?.x ?? point.x, z: lot?.z ?? point.z, id: item?.id,
+        kind: item?.kind ?? (lot ? "free" : "ground"),
+        description: item ? describe(item) : lot ? "Free lot" : "Empty space",
+        actions: !item && lot ? kindsHere(lot) : [] } };
+  }
+  const cursorDuration = 0.14;
+  function cursorPosition(now) {
+    if (!cursorMotion) return { x: cursorX, y: cursorY };
+    const p = minimumJerk((now - cursorMotion.at) / cursorDuration);
+    return { x: cursorMotion.x + (cursorX - cursorMotion.x) * p, y: cursorMotion.y + (cursorY - cursorMotion.y) * p };
+  }
+  function positionCursor({ x, y }) {
+    cursor.style.left = `${x * 100}%`;
+    cursor.style.top = `${y * 100}%`;
+  }
+  function drawCursor(now, still, b) {
+    if (cursorMotion && (still || now - cursorMotion.at >= cursorDuration)) {
+      cursorMotion = null;
+      positionCursor({ x: cursorX, y: cursorY });
+    }
+    const p = cursorPosition(now);
+    if (cursorMotion) positionCursor(p);
+    const { lot, point } = cursorTarget(p.x * width, p.y * height, b);
+    const { x, z } = lot ?? point;
+    const footprint = lot?.hall ?? lot?.airport;
+    const radius = footprint ? Math.max(footprint.width, footprint.depth) / 2 : lot?.wide ? 1 : 0.58;
+    const r = radius + (still ? 0 : 0.035 * Math.sin(now * 5));
+    ring(dynAlpha, x, z, r - 0.14, r + 0.12, 0.055, 0.055, packColor(theme.accent, 0.28, 1), -1000, 48);
+    ring(dynAlpha, x, z, r - 0.045, r + 0.035, 0.06, 0.06, packColor(theme.accent, 1, 1), -1000, 48);
   }
   function moveCursor(dx, dy) {
+    if (!cursorAvailable()) return cursorInfo();
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) fail("Cursor movement requires finite steps.");
     if (hovered || hoverPoint) { hovered = hoverPoint = null; schedule(); }
     hoverOn(null);
-    cursorX = clamp(cursorX + dx / width, 0, 1);
-    cursorY = clamp(cursorY + dy / height, 0, 1);
-    cursor.style.left = `${cursorX * 100}%`;
-    cursor.style.top = `${cursorY * 100}%`;
+    const now = clock();
+    cursorMotion = (dx || dy) && !reducedMotion() ? { ...cursorPosition(now), at: now } : null;
+    cursorX = clamp(cursorX + dx * 12 / width, 0, 1);
+    cursorY = clamp(cursorY + dy * 12 / height, 0, 1);
+    positionCursor(cursorPosition(now));
     cursor.hidden = false;
-    const x = cursorX * width, y = cursorY * height;
-    const item = model.byId.get(pick(x, y));
-    announceText(item ? describe(item) : freeLot(x, y) ? "Free lot" : "Empty space");
+    const info = cursorInfo();
+    announceText(info.tile.description);
+    schedule();
+    return info;
   }
-  function hideCursor() { if (!cursor.hidden) cursor.hidden = true; }
+  function hideCursor() {
+    if (cursor.hidden) return;
+    cursor.hidden = true;
+    cursorMotion = null;
+    schedule();
+  }
   on(canvas, "focus", () => {
     if (cursorAvailable() && !pointers.size && canvas.matches(":focus-visible")) moveCursor(0, 0);
   });
-  on(canvas, "blur", hideCursor);
+  on(host, "focusout", e => {
+    if (e.relatedTarget !== canvas && !e.relatedTarget?.closest?.(".clover-console")) hideCursor();
+  });
   on(canvas, "pointerdown", e => {
     pointIsland(null);
     canvas.focus({ preventScroll: true });
@@ -4058,7 +4120,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) {
       const dx = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
       const dy = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
-      if (e.target === canvas && cursorAvailable() && !e.shiftKey) moveCursor(dx * 12, dy * 12);
+      if (e.target === canvas && cursorAvailable() && !e.shiftKey) moveCursor(dx, dy);
       else {
         pan(-dx * 60, -dy * 60);
         if (!cursor.hidden) moveCursor(0, 0);
@@ -4656,6 +4718,7 @@ function view(container, input, options = {}, surface = {}) {
      */
     newIssue: ref => fileAbout(ref ?? null),
     setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
+    cursorInfo, moveCursor,
     setKeyboardCursor(enabled) {
       keyboardCursor = enabled;
       if (gl) updateCanvasLabel();

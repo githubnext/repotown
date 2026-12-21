@@ -18,9 +18,14 @@ field in each `SKILL.md` frontmatter.
 | `/controls` | Player (level 0+) | Show keyboard shortcuts. |
 | `/skills` | Player (level 0+) | List enabled SDK commands and local skills. |
 | `/list` | Player (level 0+) | Show the residents in town. |
+| `/cursor`, `/cursor tile` | Local player | Read the keyboard cursor's map position or inspect the tile's world coordinates, item and available build options. |
+| `/cursor move <left\|right\|up\|down> [steps]` | Local player | Move by 1–999 arrow-key steps (default 1), stopping at the map edge. For example, `/cursor move right 3` moves three steps without clicking. |
 | `/clear` | Player (level 0+) | Clear the conversation log, pending proposal, command history and chat session. Accepts no arguments. |
 | `/levels [search]`, `/level [id]` | Local player | Browse campaign goals or inspect a goal and its review criteria. Runs locally without a model and never starts or completes work. |
 | `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local simulated town, override the [weather](city.md#weather) or return control to the simulation. With simulated production, this also sets the airport's external stress. |
+
+Enable **Settings → Preferences → Keyboard cursor** before using `/cursor`.
+These commands run locally, leave focus in chat and never select items or start work.
 
 Like Minecraft, commands have a minimum permission level. NPCs are regular
 players (level 0): assigned chat templates can run `/list`, `/help`,
