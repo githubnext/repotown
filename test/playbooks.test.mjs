@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import C from "../public/engine/city.js";
+import { query, track, untrack } from "../src/engine/debug.js";
 import { autosave, loadOf, saveOf } from "../src/engine/picker.js";
 import { draw, materialize, quantile, REPLAY_BOOKS, ticket } from "../src/engine/playbooks/manifest.js";
 import { createPlaybookTiles } from "../src/engine/playbooks/tiles.js";
@@ -2174,6 +2175,109 @@ test("a failed PR stays red until an assigned investigator requests a single sam
     }
     assert.deepEqual(json(copy.playbooks.snapshot()), json(replay.playbooks.snapshot()));
   }
+});
+
+test("an investigator's delayed rerun restores without a second reservation or a free green", () => {
+  const options = { ...game({ flakePercent: 50, runnerSlots: 1,
+    recovery: { policy: "backoff", unsafePercent: 100, duplicatePercent: 100 } }), seed: 2 };
+  const w = C.createWorld(data({ runs, pulls: [{ id: "p", author: "copilot", health: 100, work: { regions: ["x"] } }] }), options);
+  const book = short(triage, 1);
+  book.contributes.at(-1).rule.model.outcome = [["rerun", 99], ["blocked", 1]];
+  w.playbooks.enable(review, ["mona"]);
+  w.playbooks.enable(book, ["ducky"]);
+  for (let i = 0; i < 120 && !w.playbooks.snapshot().stats.retries; i++) w.step();
+  const pending = w.playbooks.snapshot();
+  assert.equal(pending.recovery.metrics.retryQueue, 1);
+  assert.equal(pending.runners.pr.running, 0);
+  assert.equal(w.resolve("p").checks, "pending");
+  const save = json(saveOf(w)), copy = restore(save, options);
+  save.playbooks.pool.recovery.episodes["run:1"].attempts[1].by = "other";
+  assert.throws(() => restore(save, options), /recovery episode/);
+  for (const world of [w, copy]) {
+    ticks(world, 180);
+    const { recovery, runners, stats } = world.playbooks.snapshot();
+    const [episode] = recovery.episodes;
+    assert.deepEqual(episode.attempts.map(a => a.outcome), ["failure", "failure", "success"]);
+    assert(episode.attempts.slice(1).every(a => a.start === a.earliest && a.start > a.queuedAt && a.start < episode.deadline));
+    assert.equal(episode.first, "failure");
+    assert.equal(episode.eventual, "success");
+    assert.equal(episode.masked, true);
+    assert.equal(recovery.metrics.duplicateEffects, 2);
+    assert.equal(recovery.metrics.recoveryCI, 480);
+    assert.equal(recovery.metrics.investigation > 0, true);
+    assert.equal(stats.retries, 2);
+    assert.equal(runners.pr.requested, runners.pr.completed);
+    assert.equal(runners.pr.wait, 0);
+  }
+  assert.deepEqual(json(w.playbooks.snapshot()), json(copy.playbooks.snapshot()));
+});
+
+test("opt-in one-immediate keeps the old investigation result; adaptive quarantines repeated flakes", () => {
+  const book = short(triage, 1);
+  book.contributes.at(-1).rule.model.outcome = [["rerun", 99], ["blocked", 1]];
+  const simulate = (policy, seed) => {
+    const options = game({ runnerSlots: 1, flakePercent: 50, ...(policy && { recovery: { policy } }) }, seed);
+    const w = C.createWorld(data({ runs, pulls: [{ id: "p", author: "copilot", health: 100, work: { regions: ["x"] } }] }), options);
+    w.playbooks.enable(review, ["mona"]);
+    w.playbooks.enable(book, ["ducky"]);
+    ticks(w, 200);
+    return { checks: w.resolve("p").checks, ...w.playbooks.snapshot() };
+  };
+  for (const seed of [1, 2]) {
+    const legacy = simulate(null, seed), immediate = simulate("one-immediate", seed);
+    assert(!("recovery" in legacy));
+    assert.deepEqual(immediate.stats, legacy.stats);
+    assert.deepEqual(immediate.runners, legacy.runners);
+    assert.equal(immediate.checks, legacy.checks);
+  }
+  const adaptive = simulate("adaptive", 2);
+  assert.equal(adaptive.checks, "failure");
+  assert.equal(adaptive.recovery.metrics.quarantined, 1);
+  assert.equal(adaptive.recovery.metrics.unresolved, 1);
+  assert.equal(simulate("fail-fast", 1).stats.retries, 0);
+});
+
+test("ambiguous workflow operations escalate through attention; diagnostics retain the decision and never retry", () => {
+  const options = game({ recovery: { policy: "adaptive", operationClass: "ambiguous", operationPercent: 100, escalationSeconds: 180 } });
+  const w = C.createWorld(data({ runs, pulls: [{ id: "p", author: "copilot", health: 100 }] }), options);
+  const book = short(triage, 1);
+  book.contributes.at(-1).rule.model.outcome = [["rerun", 99], ["blocked", 1]];
+  w.playbooks.enable(review, ["mona"]);
+  w.playbooks.enable(book, ["ducky"]);
+  ticks(w, 300);
+  const id = track({ world: w });
+  try {
+    const { items: [episode], metrics } = query(id, { what: "recovery", state: "escalate", limit: 1 });
+    assert.equal(episode.attempts[0].decision.by, "ducky");
+    assert.equal(episode.failureClass, "ambiguous");
+    assert.equal(metrics.escalation, 180);
+    assert.equal(metrics.attempts, 1);
+    assert.equal(w.resolve("p").checks, "failure");
+    episode.attempts.length = 0;
+    assert.equal(query(id, { what: "recovery", ref: episode.id }).items[0].attempts.length, 1);
+  } finally { untrack(id); }
+});
+
+test("a blocked retry expires without service, a refund or clearing its required check", () => {
+  const options = { ...game({ runnerSlots: 1, buildMinutes: 15, flakePercent: 99,
+    recovery: { policy: "budgeted", deadlineSeconds: 4200 } }), seed: 2 };
+  const pulls = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, author: "copilot", health: 100, work: { regions: ["x"] } }));
+  const w = C.createWorld(data({ runs, pulls }), options);
+  const book = short(triage, 1), rule = book.contributes.at(-1).rule;
+  delete rule.when;
+  rule.model.outcome = [["rerun", 99], ["blocked", 1]];
+  w.playbooks.enable(review, ["mona"]);
+  w.playbooks.enable(book, ["ducky"]);
+  ticks(w, 200);
+  const { recovery, runners } = w.playbooks.snapshot();
+  const [episode] = recovery.episodes, retry = episode.attempts[1];
+  assert.equal(retry.outcome, "cancelled");
+  assert.equal(retry.end, episode.deadline);
+  assert.equal(retry.start, null);
+  assert.equal(w.resolve("p0").checks, "failure");
+  assert.equal(recovery.remaining, 9);
+  assert.equal(runners.pr.requested, runners.pr.completed + runners.pr.cancelled);
+  assert.deepEqual(json(restore(json(saveOf(w)), options).playbooks.snapshot().recovery), json(recovery));
 });
 
 test("an assigned repairer pushes a new head to a PR left red by an unexplained flake", () => {

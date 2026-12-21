@@ -1,0 +1,15 @@
+{
+  "model": "./green-storm.js",
+  "steps": 6,
+  "seeds": [16, 11],
+  "arms": {
+    "Quiet stop": { "town": "quiet", "policy": "fail-fast" },
+    "Quiet retry": { "town": "quiet", "policy": "one-immediate" },
+    "Rush stop": { "town": "rush", "policy": "fail-fast" },
+    "Rush retry": { "town": "rush", "policy": "one-immediate" },
+    "Rush guarded": { "town": "rush", "policy": "adaptive" },
+    "Transfer stop": { "town": "transfer", "policy": "fail-fast" },
+    "Transfer retry": { "town": "transfer", "policy": "one-immediate" },
+    "Transfer guarded": { "town": "transfer", "policy": "adaptive" }
+  }
+}

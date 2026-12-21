@@ -1,0 +1,30 @@
+{
+  "$schema": "../skills/repotown/scripts/statebyte.schema.json",
+  "name": "Recovery",
+  "start": "red",
+  "end": ["cancelled", "final", "green"],
+  "vars": { "authority": [false, true], "spent": [false, true], "expired": [false, true] },
+  "transitions": [
+    { "from": "red", "on": "investigate", "to": "assessed", "set": { "authority": true } },
+    { "from": "red", "on": "cancel", "to": "cancelled" },
+    { "from": "assessed", "on": "stop", "to": "final" },
+    { "from": "assessed", "on": "reserve", "when": { "authority": true, "spent": false }, "to": "waiting", "set": { "spent": true } },
+    { "from": "waiting", "on": "deadline", "to": "expired", "set": { "expired": true } },
+    { "from": "waiting", "on": "eligible", "to": "queued" },
+    { "from": "queued", "on": "deadline", "to": "expired", "set": { "expired": true } },
+    { "from": "expired", "on": "cancel", "to": "cancelled" },
+    { "from": "queued", "on": "grant", "when": { "expired": false }, "to": "running" },
+    { "from": "queued", "on": "supersede", "to": "cancelled" },
+    { "from": "running", "on": "supersede", "to": "cancelled" },
+    { "from": "running", "on": "pass", "to": "green" },
+    { "from": "running", "on": "fail", "to": "red", "set": { "authority": false } }
+  ],
+  "never": [
+    { "state": "running", "authority": false }, { "state": "running", "spent": false },
+    { "state": "running", "expired": true }, { "state": "green", "spent": false }
+  ],
+  "reach": [
+    { "state": "green" }, { "state": "cancelled", "expired": true },
+    { "state": "final", "spent": true }, { "state": "final", "spent": false }
+  ]
+}
