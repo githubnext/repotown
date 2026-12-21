@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { formatControls, play } from "../scripts/playtest.mjs";
 import { findChrome, launch, serve } from "../src/runtime/browser.mjs";
 import { cityQuery, parseCLI, parseRecordCLI, inspectCity, startSession } from "../src/runtime/diagnose.mjs";
-import { extractOpus } from "../src/runtime/record.mjs";
+import { extractOpus, muxWebM, parseCaptions } from "../src/runtime/record.mjs";
 import { onNewDocument, pageEvaluator } from "./city-browser.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -65,13 +65,33 @@ test("diagnose CLI parses commands, arity and options without a browser", () => 
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npcs", "colour=red"]), /unknown filter colour=/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "kind=pull"]), /name the query/);
   assert.throws(() => parseCLI(["http://x/", "city", "town", "npc", "a", "b"]), /unexpected argument "b"/);
-  const movie = parseRecordCLI(["http://x/?config=%7B%7D", "record", "town", "--seconds", "2.5", "--speed", "30", "--fit", "bug, #2", "--size", "640x360"]);
-  assert.partialDeepStrictEqual(movie, { city: "town", seconds: 2.5, speed: 30, fps: 24, fit: ["bug", "#2"], size: { width: 640, height: 360 }, out: "repotown.webm" });
+  const movie = parseRecordCLI(["http://x/?config=%7B%7D", "record", "town", "--seconds", "2.5", "--speed", "30", "--fit", "bug, #2", "--size", "640x360", "--captions", "commentary.json"]);
+  assert.partialDeepStrictEqual(movie, { city: "town", seconds: 2.5, speed: 30, fps: 24, fit: ["bug", "#2"], size: { width: 640, height: 360 }, out: "repotown.webm", captionsFile: "commentary.json" });
   assert.ok(new URL(movie.url).searchParams.has("cityTime"));
   assert.throws(() => parseRecordCLI(["http://x/", "record", "--seconds", "0"]), /--seconds/);
   assert.throws(() => parseRecordCLI(["http://x/", "record", "--fps", "2.5"]), /--fps/);
   assert.throws(() => parseRecordCLI(["http://x/", "record", "--size", "640"]), /--size/);
   assert.throws(() => parseRecordCLI(["http://x/", "record", "--game", "1"]), /--game/);
+});
+
+test("closed captions reject invalid cues and mux timed, literal text separately from video", () => {
+  const cue = { start: 0.25, end: 1.5, text: "Open <Issues> & review\r\nCheck the result" };
+  assert.throws(() => parseCaptions(null), /array of caption cues/);
+  assert.throws(() => parseCaptions([{ ...cue, start: "0.25" }]), /Caption 1/);
+  assert.throws(() => parseCaptions([{ ...cue, end: 0.2501 }]), /1 ms/);
+  assert.throws(() => parseCaptions([cue], 1), /end <= 1/);
+  assert.throws(() => parseCaptions([{ ...cue, text: "One\n\nTwo" }]), /blank lines/);
+  const frames = [{ t: 0, key: true, data: Buffer.from([0]) }];
+  const options = { width: 320, height: 200, duration: 1000 };
+  assert.ok(!muxWebM(frames, options).includes("D_WEBVTT/CAPTIONS"));
+  const movie = muxWebM(frames, { ...options, captions: parseCaptions([cue]) });
+  assert.ok(movie.includes("D_WEBVTT/CAPTIONS"));
+  const payload = Buffer.from("\n\nOpen &lt;Issues&gt; &amp; review\nCheck the result");
+  // Block on track 3 at +250 ms; BlockDuration is 750 ms after trimming to the movie.
+  assert.ok(movie.includes(Buffer.concat([
+    Buffer.from([0xa1, 0x80 | (4 + payload.length), 0x83, 0x00, 0xfa, 0x00]), payload,
+    Buffer.from([0x9b, 0x82, 0x02, 0xee]),
+  ])));
 });
 
 const browserOptions = { skip: !chrome && "Chrome/Chromium is not installed", timeout: 120000 };
@@ -223,10 +243,12 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   assert.ok(stepped.frames >= 10 && stepped.seconds >= 1, JSON.stringify(stepped));
   assert.equal((await call("query", { args: ["town", "state"] })).wallTime, 20);
   await call("press", { key: "Tab" });
-  const res = await request("record-stop");
+  assert.equal((await request("record-stop", { captions: [{ start: 60, end: 61, text: "Too late" }] })).status, 400);
+  const res = await request("record-stop", { captions: [{ start: 0, end: 1, text: "The town advances twenty seconds." }] });
   assert.equal(res.headers.get("content-type"), "video/webm");
   const webm = Buffer.from(await res.arrayBuffer());
   assert.equal(webm.readUInt32BE(0), 0x1A45DFA3);
+  assert.ok(webm.includes("The town advances twenty seconds."));
   const sound = extractOpus(webm);
   assert.ok(sound.packets.length > 0, "the movie contains recorded RepoTown audio");
   assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
@@ -268,25 +290,30 @@ test("session recording follows the town mute setting without changing it", brow
   assert.ok(peaks[0] < 0.001 && peaks[1] > 0.01 && peaks[2] < 0.001, JSON.stringify(peaks));
 });
 
-test("the movie-generation CLI records sound across the time-lapse", browserOptions, async t => {
+test("the movie-generation CLI records sound and closed captions across the time-lapse", browserOptions, async t => {
   const server = await serve(ROOT);
   t.after(() => new Promise(resolve => server.close(resolve)));
   const dir = await mkdtemp(join(tmpdir(), "repotown-record-audio-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const output = join(dir, "record.webm");
+  const captionsFile = join(dir, "commentary.json");
+  await writeFile(captionsFile, JSON.stringify([{ start: 0.25, end: 1, text: "Watch the town speed up." }]));
   const url = `http://127.0.0.1:${server.address().port}/public/?config=%7B%7D`;
   await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [
-      join(ROOT, "src/runtime/diagnose.mjs"), url, "record", "town", "--seconds", "1", "--speed", "5", "--sound", "--out", output,
+      join(ROOT, "src/runtime/diagnose.mjs"), url, "record", "town", "--seconds", "1", "--speed", "5", "--sound", "--captions", captionsFile, "--out", output,
     ], { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     child.stderr.setEncoding("utf8").on("data", text => { stderr += text; });
     child.on("error", reject);
     child.on("exit", code => code === 0 ? resolve() : reject(new Error(`record command exited ${code}: ${stderr}`)));
   });
-  const sound = extractOpus(await readFile(output));
+  const movie = await readFile(output);
+  const sound = extractOpus(movie);
   assert.ok(sound.packets.length > 0, "the generated movie contains RepoTown audio");
   assert.ok(sound.packets.at(-1).t >= 700, "audio spans the movie instead of ending at the start");
+  assert.ok(movie.includes("D_WEBVTT/CAPTIONS"));
+  assert.ok(movie.includes("\n\nWatch the town speed up."));
 });
 
 test("playtest broadcasts caption the 5x movie without becoming gameplay inputs", browserOptions, async t => {

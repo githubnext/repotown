@@ -5,6 +5,26 @@ import { once } from "node:events";
 export const MAX_FRAMES = 7200;
 const KEY_INTERVAL = 2000;
 
+/** @typedef {{ t: number, end: number, data: Buffer }} Caption */
+
+/** @param {unknown} cues @returns {Caption[]} */
+export function parseCaptions(cues, seconds = Infinity) {
+  if (!Array.isArray(cues)) throw new Error("Expected an array of caption cues");
+  return cues.map((cue, i) => {
+    const { start, end, text } = cue ?? {};
+    const t = typeof start === "number" ? Math.round(start * 1000) : NaN;
+    const finish = typeof end === "number" ? Math.round(end * 1000) : NaN;
+    if (!Number.isSafeInteger(t) || !Number.isSafeInteger(finish) || start < 0 || finish <= t || end > seconds)
+      throw new Error(`Caption ${i + 1}: expected 0 <= start < end in movie seconds, at least 1 ms apart after rounding${Number.isFinite(seconds) ? `, with end <= ${seconds}` : ""}`);
+    const lines = typeof text === "string" ? text.trim().replace(/\r\n?/g, "\n") : "";
+    if (!lines || lines.includes("\0") || /\n[ \t]*\n/.test(lines))
+      throw new Error(`Caption ${i + 1}: expected non-empty text without blank lines or NULs`);
+    const payload = lines.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    // WebVTT-in-WebM prefixes the payload with lines for the optional cue ID and settings.
+    return { t, end: finish, data: Buffer.from(`\n\n${payload}`) };
+  });
+}
+
 /**
  * Records one page target as a WebM movie. Screencast frames follow real time between commands;
  * play() steps a ?cityTime clock and captures one frame per step, so movies stay smooth on slow renderers.
@@ -119,9 +139,13 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       }
       return { frames: frames.length, seconds: Math.round(clock) / 1000 };
     },
-    /** Stop recording and return the encoded WebM. */
-    async stop() {
+    /** Stop recording and return the encoded WebM. @param {Caption[]} captions */
+    async stop(captions = []) {
       if (!recording && !frames.length) throw new Error("Not recording");
+      const elapsed = clock + (streaming ? performance.now() - segment : 0);
+      const recordedSoFar = Math.max(elapsed, (frames.at(-1)?.t ?? 0) + step) / playbackRate;
+      if (captions.some(({ t }) => t >= Math.floor(recordedSoFar)))
+        throw new Error("Caption starts outside the recorded movie");
       await pause();
       recording = false;
       const audio = audioRecording ? await evaluate(send, "window.town?.viewer?.sound?.stopRecording?.() ?? null") : null;
@@ -133,7 +157,7 @@ export function createRecorder({ send, on, sessionId, browser, fps = 24 }) {
       frames = [];
       const duration = Math.max(clock, (recorded.at(-1)?.t ?? 0) + step) / playbackRate;
       for (const frame of recorded) frame.t = Math.round(frame.t / playbackRate);
-      return encodeWebM(browser, recorded, { fps: fps * playbackRate, duration, broadcasts, playbackRate, audio });
+      return encodeWebM(browser, recorded, { fps: fps * playbackRate, duration, broadcasts, playbackRate, audio, captions });
     },
   };
 }
@@ -147,7 +171,7 @@ async function evaluate(send, expression) {
 // WebCodecs needs a secure context, which about:blank is not; a blank loopback page is.
 const ENCODER = `window.rec = {
   chunks: [], error: null, encoder: null, canvas: null,
-  async captions(items) {
+  async loadBroadcasts(items) {
     this.broadcasts = await Promise.all(items.map(async ({ t, data }) =>
       ({ t, bitmap: await createImageBitmap(await (await fetch(data)).blob()) })));
   },
@@ -188,7 +212,7 @@ const ENCODER = `window.rec = {
   take(n) { return this.chunks.splice(0, n).map(c => ({ t: c.t, key: c.key, data: c.data.toBase64() })); },
 };`;
 
-async function encodeWebM(browser, frames, { fps, duration, broadcasts, playbackRate, audio }) {
+async function encodeWebM(browser, frames, { fps, duration, broadcasts, playbackRate, audio, captions }) {
   if (!frames.length) throw new Error("Recording has no frames");
   const server = createServer((_, res) => res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>encoder</title>"));
   server.listen(0, "127.0.0.1");
@@ -205,8 +229,8 @@ async function encodeWebM(browser, frames, { fps, duration, broadcasts, playback
     if (errorText) throw new Error(`Encoder page: ${errorText}`);
     await loaded;
     await evaluate(send, ENCODER);
-    const captions = broadcasts.map(({ t, data }) => ({ t: Math.round(t / playbackRate), data }));
-    await evaluate(send, `rec.captions(${JSON.stringify(captions)})`);
+    const graphics = broadcasts.map(({ t, data }) => ({ t: Math.round(t / playbackRate), data }));
+    await evaluate(send, `rec.loadBroadcasts(${JSON.stringify(graphics)})`);
     let lastKey = -Infinity;
     const keyed = frames.map(({ data, t }) => {
       const key = t - lastKey >= KEY_INTERVAL;
@@ -220,14 +244,14 @@ async function encodeWebM(browser, frames, { fps, duration, broadcasts, playback
     for (let batch; (batch = await evaluate(send, "rec.take(64)")).length;)
       chunks.push(...batch.map(c => ({ t: Math.round(c.t / 1000), key: c.key, data: Buffer.from(c.data, "base64") })));
     const sound = audio ? extractOpus(Buffer.from(audio, "base64"), { playbackRate, duration }) : null;
-    return muxWebM(chunks, { width, height, duration, audio: sound });
+    return muxWebM(chunks, { width, height, duration, audio: sound, captions });
   } finally {
     await browser.send("Target.closeTarget", { targetId }).catch(() => {});
     server.close();
   }
 }
 
-// Minimal Matroska writer: one VP8 track, millisecond timecodes, a cluster per keyframe and cues for seeking.
+// Minimal WebM writer with millisecond timecodes, a cluster per keyframe and cues for seeking.
 const idBytes = id => Buffer.from(id.toString(16).padStart(2, "0").replace(/^(.(..)*)$/, "0$1"), "hex");
 function vint(n) {
   let len = 1;
@@ -330,9 +354,9 @@ export function extractOpus(data, { playbackRate = 1, duration = Infinity } = {}
 
 /**
  * @param {{ t: number, key: boolean, data: Buffer }[]} chunks Encoded VP8 frames with millisecond timestamps.
- * @param {{ width: number, height: number, duration: number, audio?: { privateData: Buffer, channels?: number, packets: { t: number, data: Buffer }[] } | null }} video
+ * @param {{ width: number, height: number, duration: number, audio?: { privateData: Buffer, channels?: number, packets: { t: number, data: Buffer }[] } | null, captions?: Caption[] }} video
  */
-export function muxWebM(chunks, { width, height, duration, audio = null }) {
+export function muxWebM(chunks, { width, height, duration, audio = null, captions = [] }) {
   const header = el(0x1A45DFA3, el(0x4286, 1), el(0x42F7, 1), el(0x42F2, 4), el(0x42F3, 8),
     el(0x4282, "webm"), el(0x4287, 2), el(0x4285, 2));
   const info = el(0x1549A966, el(0x2AD7B1, 1000000), el(0x4489, float(duration)), el(0x4D80, "RepoTown"), el(0x5741, "RepoTown"));
@@ -341,7 +365,11 @@ export function muxWebM(chunks, { width, height, duration, audio = null }) {
   const audioTrack = audio && el(0xAE, el(0xD7, 2), el(0x73C5, 2), el(0x83, 2), el(0x86, "A_OPUS"),
     el(0x63A2, audio.privateData), el(0x56AA, uint(6_500_000)), el(0x56BB, uint(80_000_000)),
     el(0xE1, el(0xB5, float(48000)), el(0x9F, audio.channels ?? 2)));
-  const tracks = el(0x1654AE6B, videoTrack, ...(audioTrack ? [audioTrack] : []));
+  const captionTrack = captions.length ? [
+    el(0xAE, el(0xD7, 3), el(0x73C5, 3), el(0x83, 0x11), el(0x88, 0), el(0x9C, 0),
+      el(0x536E, "Commentary"), el(0x22B59C, "und"), el(0x86, "D_WEBVTT/CAPTIONS")),
+  ] : [];
+  const tracks = el(0x1654AE6B, videoTrack, ...(audioTrack ? [audioTrack] : []), ...captionTrack);
   const seekHead = position => el(0x114D9B74, el(0x4DBB, el(0x53AB, idBytes(0x1C53BB6B)), el(0x53AC, uint(position, 8))));
   const clusters = [], cues = [];
   let offset = seekHead(0).length + info.length + tracks.length, start = 0, blocks = [];
@@ -354,14 +382,20 @@ export function muxWebM(chunks, { width, height, duration, audio = null }) {
     blocks = [];
   };
   const blocksToWrite = [
-    ...chunks.map(frame => ({ ...frame, track: 1 })),
-    ...(audio?.packets ?? []).map(packet => ({ ...packet, track: 2, key: false })),
+    ...chunks.map(frame => ({ ...frame, track: 1, end: null })),
+    ...(audio?.packets ?? []).map(packet => ({ ...packet, track: 2, key: false, end: null })),
+    ...captions.map(cue => ({ ...cue, track: 3, key: false })),
   ].sort((a, b) => a.t - b.t || a.track - b.track);
-  for (const { t, key, data, track } of blocksToWrite) {
+  for (const { t, end, key, data, track } of blocksToWrite) {
     if ((track === 1 && key) || t - start > 30000) { flush(); start = t; }
     const relative = Buffer.alloc(2);
     relative.writeInt16BE(t - start);
-    blocks.push(el(0xA3, vint(track), relative, Buffer.from([track === 1 && !key ? 0 : 0x80]), data));
+    if (end == null) {
+      blocks.push(el(0xA3, vint(track), relative, Buffer.from([track === 1 && !key ? 0 : 0x80]), data));
+    } else {
+      blocks.push(el(0xA0, el(0xA1, vint(track), relative, Buffer.from([0]), data),
+        el(0x9B, Math.min(end, Math.floor(duration)) - t)));
+    }
   }
   flush();
   return Buffer.concat([header, el(0x18538067, seekHead(offset), info, tracks, ...clusters, el(0x1C53BB6B, ...cues))]);
