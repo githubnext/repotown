@@ -8,6 +8,7 @@ const lightingKey = "repotown-lighting";
 const issueLabelsKey = "repotown-issue-labels";
 const economyCoinsKey = "repotown-economy-coins";
 const keyboardHintsKey = "repotown-keyboard-hints";
+const keyboardCursorKey = "repotown-keyboard-cursor";
 const featureGroups = [
   { id: "town", icon: OCTICONS.globe, keys: ["minimap", "islands", "motion", "sound"] },
   { id: "work", icon: OCTICONS["git-pull-request"], keys: ["issues", "pulls", "features", "queues", "people", "npcEditor", "links"] },
@@ -100,6 +101,10 @@ export function createSettings(dialog, game, apply, options = {}) {
   try { showKeyboardHints = localStorage.getItem(keyboardHintsKey) === "shown"; }
   catch { console.warn("Keyboard hint preference unavailable in this browser."); }
   keyboardHints?.(showKeyboardHints);
+  const keyboardCursorToggle = toggle();
+  let keyboardCursor = false;
+  try { keyboardCursor = localStorage.getItem(keyboardCursorKey) === "shown"; }
+  catch { console.warn("Keyboard cursor preference unavailable in this browser."); }
   const soundToggle = toggle();
   soundToggle.id = "sound-toggle";
   const rows = new Map();
@@ -133,6 +138,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   row(general, "issueLabels", issueLabelsToggle);
   row(general, "economyCoins", economyCoinsToggle);
   if (keyboardHints) row(general, "keyboardHints", keyboardHintsToggle);
+  row(general, "keyboardCursor", keyboardCursorToggle);
   const audio = category("audio", OCTICONS.unmute);
   row(audio, "sound", soundToggle);
   for (const name of ["music", "effects"]) {
@@ -276,6 +282,8 @@ export function createSettings(dialog, game, apply, options = {}) {
         place(control, label, hint);
       } else if (control === "keyboardHints") {
         if (keyboardHints) place(control, label, hint, showKeyboardHints);
+      } else if (control === "keyboardCursor") {
+        place(control, label, hint, keyboardCursor);
       } else {
         place(control, label, hint, control === "sound" ? facts.soundEnabled : null);
       }
@@ -355,6 +363,15 @@ export function createSettings(dialog, game, apply, options = {}) {
     keyboardHints(showKeyboardHints);
     render();
   };
+  keyboardCursorToggle.onclick = () => {
+    keyboardCursor = !keyboardCursor;
+    viewer.setKeyboardCursor(keyboardCursor);
+    try {
+      if (keyboardCursor) localStorage.setItem(keyboardCursorKey, "shown");
+      else localStorage.removeItem(keyboardCursorKey);
+    } catch { console.warn("Keyboard cursor preference cannot be saved in this browser."); }
+    render();
+  };
   soundToggle.onclick = () => viewer.setSound(viewer.sound.muted);
   for (const name of ["music", "effects"]) {
     const { input } = rows.get(name);
@@ -371,6 +388,7 @@ export function createSettings(dialog, game, apply, options = {}) {
   return town => {
     town.setLighting(lightingMode);
     town.setIssueLabelsVisible(showIssueLabels);
+    town.setKeyboardCursor(keyboardCursor);
     town.setEconomyCoins(showEconomyCoins);
     if (!defaults.has(town)) defaults.set(town, town.ui.locale);
     town.ui.setLocale(town.ui.locales.includes(preference) ? preference : defaults.get(town));

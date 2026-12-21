@@ -10,7 +10,6 @@ tools:
   bash:
     - "node .github/scripts/playtest-server.mjs"
     - "kill:*"
-    - 'mkdir -p "$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts/factory"'
 safe-outputs:
   upload-artifact:
     allowed-paths: ["factory/**"]
@@ -29,8 +28,16 @@ eval, debug writes or direct state mutation. Capture City trace before and
 after milestones. Reproduce a finding after reload with identical inputs.
 Allow at most 25 player actions per attempt and two attempts.
 
-For evidence create the allowed staging directory and capture screenshots
-under `$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts/factory/`.
-Use `upload_artifact` with staging-relative `factory/` paths and reference
-the run artifact in the finding. Always close `playwright-cli -s=factory close`
-and stop only the retained server PID, including on error.
+The Bash sandbox is an allowlist. Run one approved command per call; do not
+chain commands, use pipes or `cd`, or probe the runner. Use the read tool for
+repository files. After each state-changing UI action, take a fresh snapshot
+and use only its current references. Prefer named controls and keyboard
+navigation over canvas clicks; after a timeout, refresh the snapshot instead
+of retrying a stale reference.
+
+Trusted setup creates the `factory/` artifact staging directory. Capture and
+upload screenshots only for a verified finding you intend to file; a `noop`
+does not need an artifact. Use `upload_artifact` with staging-relative
+`factory/` paths and reference the run artifact in the finding. Always close
+`playwright-cli -s=factory close` and stop only the retained server PID,
+including on error.

@@ -10,6 +10,7 @@
     { "id": "settings.economy-coins", "point": "settings.controls", "view": { "control": "economyCoins", "label": "Animate economy coins", "hint": "Show coins flying from factories to the AIC and Value counters.", "order": 17 } },
     { "id": "settings.issue-labels", "point": "settings.controls", "view": { "control": "issueLabels", "label": "Show issue labels", "hint": "Show the label picker when filing or editing issues.", "order": 18 } },
     { "id": "settings.keyboard-hints", "point": "settings.controls", "view": { "control": "keyboardHints", "label": "Show keyboard hints", "hint": "Mention keyboard shortcuts in tutorial instructions.", "order": 19 } },
+    { "id": "settings.keyboard-cursor", "point": "settings.controls", "view": { "control": "keyboardCursor", "label": "Keyboard cursor", "hint": "Focus the town. Use arrows to move, Enter or Space to click, and Shift+arrows to pan.", "order": 20 } },
     { "id": "settings.sound", "point": "settings.controls", "view": { "control": "sound", "label": "Sound", "hint": "Press M in town to turn all sound on or off.", "order": 20 } },
     { "id": "settings.music", "point": "settings.controls", "view": { "control": "music", "label": "Music", "order": 30 } },
     { "id": "settings.effects", "point": "settings.controls", "view": { "control": "effects", "label": "Sound effects", "hint": "Cues for city events and your clicks", "order": 40 } },

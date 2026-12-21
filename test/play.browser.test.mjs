@@ -3033,7 +3033,7 @@ cityTest("Settings tabs filter by category and search returns one list across ta
     const empty = [visible(), d.querySelector("[role=status]").innerText];
     find("");
     return [preferences, audio, results, music, empty, tabs.checkVisibility(), visible()];
-  }), [["language", "lighting", "economyCoins", "issueLabels"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
+  }), [["language", "lighting", "economyCoins", "issueLabels", "keyboardCursor"], ["audio", ["sound", "music", "effects"]], [false, true, true, true, true],
     [["music"], false], [[], "No matching settings."], true, ["sound", "music", "effects"]]);
 });
 
@@ -3078,6 +3078,93 @@ function toggleKeyboardHints({ document }) {
   document.querySelector('#settings [data-setting="keyboardHints"] button').click();
   document.querySelector("#settings .close").click();
 }
+
+cityTest("keyboard cursor opts into map navigation and activates the announced target", async ({ evaluate, navigate }) => {
+  const toggle = ({ document }) => {
+    document.querySelector("button.settings").click();
+    const button = document.querySelector('#settings [data-setting="keyboardCursor"] button');
+    button.click();
+    document.querySelector("#settings .close").click();
+    return button.getAttribute("aria-pressed");
+  };
+  const pan = ({ town }) => {
+    const v = town.viewer, canvas = v.el.querySelector(".ccity-gl");
+    canvas.focus();
+    const before = v.camera();
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    return [v.el.querySelector(".ccity-cursor").hidden, before.x !== v.camera().x];
+  };
+  assert.deepEqual(await evaluate(pan), [true, true]);
+  assert.equal(await evaluate(toggle), "true");
+  await navigate("?demo&cityTime&theme=daylight");
+  const result = await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer, canvas = v.el.querySelector(".ccity-gl"), cursor = v.el.querySelector(".ccity-cursor");
+    canvas.focus();
+    const key = key => canvas.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const before = v.camera(), start = cursor.getBoundingClientRect().left;
+    key("ArrowRight");
+    const rect = cursor.getBoundingClientRect(), map = canvas.getBoundingClientRect();
+    const target = v.pick(rect.left + rect.width / 2 - map.left, rect.top + rect.height / 2 - map.top);
+    const announcement = v.el.querySelector(".ccity-info").textContent;
+    const after = v.camera();
+    key("Enter");
+    return { before, after, moved: rect.left > start, target, announcement, label: v.model.byId.get(target)?.label,
+      selected: RepoTown.query("town", "navigation").selected };
+  });
+  assert.deepEqual(result.before, result.after);
+  assert.ok(result.moved && result.target);
+  assert.ok(result.announcement.includes(result.label));
+  assert.equal(result.selected, result.target);
+  assert.equal(await evaluate(toggle), "false");
+  assert.deepEqual(await evaluate(pan), [true, true]);
+});
+
+cityTest("Clover moves and inspects the keyboard cursor locally without selecting the tile", async ({ evaluate, send }) => {
+  const result = await evaluate(({ document, town, RepoTown }) => {
+    const v = town.viewer;
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    const chat = text => {
+      input.value = text;
+      input.form.requestSubmit();
+      return document.querySelector(".clover-log").lastElementChild.textContent;
+    };
+    const off = chat("/cursor move right");
+    v.setKeyboardCursor(true);
+    const before = v.snapshot(), start = v.cursorInfo();
+    const moved = chat("/cursor move right 3"), position = chat("/cursor"), tile = chat("/cursor tile");
+    const invalid = chat("/cursor move up -1"), end = v.cursorInfo();
+    const ring = v.el.querySelector(".ccity-cursor").getBoundingClientRect();
+    const map = v.el.querySelector(".ccity-gl").getBoundingClientRect();
+    const immediate = Math.abs(ring.left + ring.width / 2 - map.left - end.x) < 1;
+    const halo = v.snapshot() !== before;
+    v.setKeyboardCursor(false);
+    return { off, moved, position, tile, invalid, start, end, immediate, halo, cleared: v.snapshot() === before,
+      focus: document.activeElement === input, selected: RepoTown.query("town", "navigation").selected };
+  });
+  assert.match(result.off, /off.*Settings/);
+  assert.equal(result.moved, result.position);
+  assert.match(result.invalid, /Usage:/);
+  assert.ok(result.end.x > result.start.x && result.end.y === result.start.y);
+  assert.ok(result.end.tile.id && result.tile.includes(result.end.tile.id) && result.tile.includes(result.end.tile.description));
+  assert.ok(result.immediate && result.halo && result.cleared && result.focus);
+  assert.equal(result.selected, null);
+
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const positions = await evaluate(({ town, RepoTown }) => {
+    const v = town.viewer, ring = v.el.querySelector(".ccity-cursor");
+    v.setKeyboardCursor(true);
+    v.moveCursor(0, 0);
+    const left = () => ring.getBoundingClientRect().left;
+    const start = left();
+    v.moveCursor(-3, 0);
+    RepoTown.advanceTime("town", { wall: 0.07 });
+    const middle = left();
+    RepoTown.advanceTime("town", { wall: 0.2 });
+    return [start, middle, left()];
+  });
+  assert.ok(positions[0] > positions[1] && positions[1] > positions[2]);
+});
 
 cityTest("keyboard hints mode is off by default, persists and rewrites tutorial instructions", async ({ evaluate, navigate }) => {
   const hint = ({ RepoTown, document }) => {
