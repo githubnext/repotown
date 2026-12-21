@@ -7,6 +7,10 @@ zero. This is an exploratory stress test, not evidence of predictive or
 causal validity. See the [ODD model and TRACE checks](odd.md) and
 [machine-readable evidence](evidence.json).
 
+To author a model that doubles as an interactive illustration, see
+[JavaScript studies and the dummy ODD](studies.md). That synthetic example
+is separate from this benchmark and its evidence.
+
 ## Reproduce offline
 
 Run from the checkout on Node 26.15.1+. Historical results were recorded

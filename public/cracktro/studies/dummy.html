@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review capacity · RepoTown studies</title>
+<style>
+  @font-face { font-family: "Mona Sans"; src: url(../fonts/MonaSansVF.woff2) }
+  :root { color-scheme: light dark; --sans: "Mona Sans", system-ui, sans-serif;
+    --ui-accent: light-dark(#1a7f37, #7ee787); --ui-border: light-dark(#d1d9e0, #3d444d) }
+  body { margin: 8vh auto; padding: 0 1rem; max-width: 42rem; font: 1rem/1.5 var(--sans);
+    background: light-dark(#fff, #0d1117); color: light-dark(#1f2328, #e6edf3); font-variant-ligatures: none }
+  h1 { line-height: 1.15 }
+  strong, output { color: var(--ui-accent); font-weight: 700 }
+  fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; border: none; padding: 0; margin: 1.5rem 0 }
+  button, select { padding: .4rem .6rem; font: inherit; border-radius: .4rem; border: 1px solid var(--ui-border) }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+  th, td { border-bottom: 1px solid var(--ui-border); padding: .7rem .25rem; text-align: right }
+  th:first-child { text-align: left }
+  @media (max-width: 30rem) { table { font-size: .85rem } }
+</style>
+<script src="../sim.js"></script>
+<main>
+  <strong>RepoTown · Dummy study</strong>
+  <h1>Can two reviews a day keep up?</h1>
+  <p>Both queues receive the same requests. Step through a day or finish the study, then change the seed to try another arrival pattern.</p>
+  <fieldset disabled>
+    <label>Seed <select></select></label>
+    <button id="step">Next day</button>
+    <button id="finish">Finish study</button>
+    <button id="reset">Reset</button>
+  </fieldset>
+  <output>Loading study…</output>
+  <table>
+    <thead><tr><th>Capacity</th><th>Arrived</th><th>Reviewed</th><th>Waiting</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p>Illustrative only. Reviews count work completed, not approvals or merges.</p>
+</main>
+<script type="module">
+  import { trials, advance } from "./study.js";
+
+  const controls = document.querySelector("fieldset"), seed = document.querySelector("select");
+  const status = document.querySelector("output"), rows = document.querySelector("tbody");
+  const step = document.querySelector("#step"), finish = document.querySelector("#finish");
+  let runs, sims = [], day = 0;
+  const close = () => Promise.all(sims.map(sim => sim.close()));
+  window.cracktroDispose = close;
+  window.addEventListener("pagehide", close);
+
+  async function update(count) {
+    controls.disabled = true;
+    try {
+      if (!runs) {
+        const url = new URL("./dummy.json", import.meta.url);
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Recipe: HTTP ${response.status}`);
+        const recipe = await response.json();
+        runs = trials(recipe, url);
+        for (const n of recipe.seeds) seed.add(new Option(n, n));
+      }
+      const pair = runs.filter(run => run.seed === Number(seed.value));
+      if (!count) {
+        await close();
+        sims = [];
+        for (const { model, config, seed } of pair) sims.push(CracktroSim.create({ model, config, seed }));
+        await Promise.all(sims.map(sim => sim.ready));
+      }
+      const frames = await Promise.all(sims.map(sim => advance(sim, count)));
+      day = frames[0].position.step;
+      rows.replaceChildren();
+      frames.forEach(({ state }, i) => {
+        const row = rows.insertRow();
+        const header = document.createElement("th");
+        header.scope = "row";
+        header.textContent = pair[i].arm;
+        row.append(header);
+        for (const n of [state.arrived, state.reviewed, state.waiting]) row.insertCell().textContent = n;
+      });
+      status.value = `Day ${day} of ${pair[0].steps}`;
+      step.disabled = finish.disabled = day === pair[0].steps;
+      controls.disabled = false;
+    } catch (error) {
+      status.value = error.message;
+      await close();
+    }
+  }
+  seed.onchange = document.querySelector("#reset").onclick = () => update(0);
+  step.onclick = () => update(1);
+  finish.onclick = () => update(runs[0].steps - day);
+  await update(0);
+</script>
+</html>

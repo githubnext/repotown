@@ -33,6 +33,7 @@
     "com-specialization": "people,issues",
     "com-population": "people,merged",
     "com-recipes": "people,pulls",
+    "com-review-gates": "pulls,merged",
     "ext-combined": "alerts,scans",
     "ext-map": "deployments,releases",
     "ext-hud": "pulls,failing",
@@ -82,7 +83,7 @@
   }
   // These clocks wait for input at time zero. Finish building entrances without advancing the simulation.
   const pausedStarts = new Set(["dev-assign", "dev-planning", "dev-coding", "dev-compare", "eco-quality", "eco-strategies",
-    "com-ab", "com-population", "com-experiment", "com-budget", "com-study", "com-specialization", "com-stats"]);
+    "com-ab", "com-population", "com-experiment", "com-budget", "com-study", "com-review-gates", "com-specialization", "com-stats"]);
   const cameraSubjects = {
     "play-github": ["branch", "i1", "p1", "dev01", "p2", "r1"],
     "play-residents": ["branch", "dev01", "dev02", "dev03", "s1", "a1", "r1"],

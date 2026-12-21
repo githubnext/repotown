@@ -5,6 +5,9 @@ working in this repository. No skill installation is required in this checkout.
 
 ## Agent guidance
 
+Use JavaScript (Node.js or browser workers) for studies, analysis and tooling.
+Avoid Python, including for one-off scripts.
+
 `.github/instructions/` is **LEGACY**. Do not use it or add files there.
 Put RepoTown guidance in the [RepoTown skill](skills/repotown/SKILL.md) or its references.
 

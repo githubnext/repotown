@@ -18,6 +18,7 @@
     "diagnose": "node src/runtime/diagnose.mjs",
     "statebyte": "node skills/repotown/scripts/statebyte.mjs",
     "policy": "node scripts/policy.mjs",
+    "study": "node scripts/study.mjs",
     "fit": "node scripts/policy.mjs fit --apply .repotown/playbooks --human",
     "eval:clover": "node scripts/eval-clover.mjs",
     "preperf": "node scripts/build.mjs 1>&2",
