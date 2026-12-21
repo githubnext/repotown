@@ -1974,7 +1974,7 @@ function view(container, input, options = {}, surface = {}) {
     else if (!mosaic && following && !islands?.overview && width > 1 && height > 1) trackGroup(now);
     const b = basis();
     const haloStart = dynAlpha.count;
-    if (!cursor.hidden) drawCursor(now, still, b);
+    const cursorRange = !cursor.hidden && drawCursor(now, still, b);
     if (gl && !gl.isContextLost()) {
       if (!mosaic) gl.viewport(0, 0, canvas.width, canvas.height);
       const waterLight = 1 - 0.3 * night;
@@ -1987,6 +1987,13 @@ function view(container, input, options = {}, surface = {}) {
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticSolid); prog.bind();
       const range = !islands?.overview && buildingRanges.get(glow?.id ?? highlightedSelection());
       drawBuffer(staticSolid, gl.TRIANGLES, range, glow && glow.id !== selected && !still ? 1 - glow.p : 1);
+      // Reuse the surface stripes without replacing the player's selection or painting occluders.
+      if (cursorRange) {
+        gl.uniform2f(prog.u.uGhost, 0, 0);
+        gl.uniform4f(prog.u.uHighlight, ...theme.accent, 1);
+        gl.drawArrays(gl.TRIANGLES, cursorRange.start, cursorRange.end - cursorRange.start);
+        gl.uniform4f(prog.u.uHighlight, 0, 0, 0, 0);
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.staticLines); prog.bind(); drawBuffer(staticLines, gl.LINES);
       gl.bindBuffer(gl.ARRAY_BUFFER, glBuffers.dyn); gl.bufferData(gl.ARRAY_BUFFER, dynSolid.view(), gl.DYNAMIC_DRAW); prog.bind(); drawBuffer(dynSolid);
       if (spriteCount) {
@@ -3518,13 +3525,21 @@ function view(container, input, options = {}, surface = {}) {
     }
     const p = cursorPosition(now);
     if (cursorMotion) positionCursor(p);
-    const { lot, point } = cursorTarget(p.x * width, p.y * height, b);
+    const { item, lot, point } = cursorTarget(p.x * width, p.y * height, b);
     const { x, z } = lot ?? point;
     const footprint = lot?.hall ?? lot?.airport;
     const radius = footprint ? Math.max(footprint.width, footprint.depth) / 2 : lot?.wide ? 1 : 0.58;
     const r = radius + (still ? 0 : 0.035 * Math.sin(now * 5));
+    if (lot) {
+      const rx = footprint ? footprint.width / 2 : lot.wide ? 1 : 0.5;
+      const rz = footprint ? footprint.depth / 2 : 0.5;
+      const hatch = packColor(theme.accent, 0.32, 1);
+      for (let u = -rx + 0.1; u < rx; u += 0.2)
+        flat(dynAlpha, x + u - 0.035, z - rz, x + u + 0.035, z + rz, 0.05, hatch, -1000);
+    }
     ring(dynAlpha, x, z, r - 0.14, r + 0.12, 0.055, 0.055, packColor(theme.accent, 0.28, 1), -1000, 48);
     ring(dynAlpha, x, z, r - 0.045, r + 0.035, 0.06, 0.06, packColor(theme.accent, 1, 1), -1000, 48);
+    return buildingRanges.get(item?.id);
   }
   function moveCursor(dx, dy) {
     if (!cursorAvailable()) return cursorInfo();
