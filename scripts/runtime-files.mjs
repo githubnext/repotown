@@ -11,6 +11,7 @@ const REFERENCES = `${SKILL}/references`;
 // The server imports the source modules; static hosts only need the public tree.
 export const RUNTIME_FILES = [
   ...PUBLIC_FILES.map(file => `public/${file}`),
+  "scripts/study.mjs", "scripts/study-worker.mjs",
   ...engineFiles.filter(file => file.endsWith(".json")).map(file => `src/engine/${file}`),
   ...readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
     .filter(file => /\.(mjs|js)$/.test(file)).map(file => `src/${file.replaceAll("\\", "/")}`),

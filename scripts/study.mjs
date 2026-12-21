@@ -1,10 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { glob, mkdir, readFile, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
 import "../public/cracktro/sim.js";
 import { advance, trials } from "../public/cracktro/studies/study.js";
+import { catalog, resolveStudy, shareLink, studyId } from "../public/studies.js";
 import { isMain } from "../src/is-main.mjs";
 import { serve } from "../src/runtime/browser.mjs";
 
@@ -40,6 +41,10 @@ async function run({ model, arm, seed, config, steps }) {
 }
 
 export async function study(file, jobs = availableParallelism()) {
+  if (catalog.has(file)) {
+    const { design, url } = await resolveStudy(file);
+    return runTrials(design, url, jobs);
+  }
   const recipe = pathToFileURL(file);
   return runTrials(null, recipe, jobs);
 }
@@ -62,17 +67,64 @@ export async function runTrials(input, recipe, jobs) {
   return results;
 }
 
-if (isMain(import.meta.url)) {
+const registry = ".repotown/studies";
+const readEntry = async file => JSON.parse(await readFile(file, "utf8"));
+
+async function lookup(id) {
+  if (id.endsWith(".json")) return resolveStudy(await readEntry(id));
+  if (catalog.has(id)) return resolveStudy(id);
+  if (!studyId.test(id)) throw new Error(`Invalid study ID: ${id}`);
+  const file = `${registry}/${id}.json`;
+  const spec = await readEntry(file).catch(error => {
+    if (error.code === "ENOENT") throw new Error(`Unknown study: ${id}`);
+    throw error;
+  });
+  if (spec.id !== id) throw new Error(`Expected study ID ${id} in ${file}`);
+  return resolveStudy(spec);
+}
+
+async function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     jobs: { type: "string" }, preview: { type: "boolean" },
   } });
-  if (values.preview && !positionals.length && values.jobs === undefined) {
-    const server = await serve(fileURLToPath(new URL("../public/cracktro/", import.meta.url)));
-    console.log(`http://127.0.0.1:${server.address().port}/studies/dummy.html`);
-  } else if (!values.preview && positionals.length === 1) {
-    const rows = await study(positionals[0], values.jobs === undefined ? undefined : Number(values.jobs));
-    for (const row of rows) console.log(JSON.stringify(row));
+  const [command, id] = positionals;
+  const jobs = values.jobs === undefined ? availableParallelism() : Number(values.jobs);
+  if (!values.preview && command === "run" && positionals.length === 2) {
+    const { design, url } = await lookup(id);
+    for (const row of await runTrials(design, url, jobs)) console.log(JSON.stringify(row));
+    return;
+  }
+  if (!values.preview && positionals.length === 1 && command !== "list") {
+    for (const row of await study(command, jobs)) console.log(JSON.stringify(row));
+    return;
+  }
+  if (values.jobs !== undefined) throw new Error("--jobs is only available when running trials");
+  if (values.preview && positionals.length <= 1) {
+    const hash = command ? new URL(shareLink((await lookup(command)).spec)).hash : "";
+    const server = await serve(fileURLToPath(new URL("../public/", import.meta.url)));
+    console.log(`http://127.0.0.1:${server.address().port}/studies.html${hash}`);
+  } else if (!values.preview && command === "list" && positionals.length === 1) {
+    for (const entry of catalog.values()) console.log(`${entry.id}\t${entry.title}`);
+    const ids = [];
+    for await (const file of glob("*.json", { cwd: registry })) ids.push(file.slice(0, -5));
+    for (const name of ids.sort()) {
+      if (catalog.has(name)) throw new Error(`Duplicate study: ${name}`);
+      const { entry } = await lookup(name);
+      console.log(`${name}\t${entry.title} (local)`);
+    }
+  } else if (!values.preview && command === "register" && positionals.length === 2) {
+    const { spec } = await resolveStudy(await readEntry(id));
+    if (catalog.has(spec.id)) throw new Error(`Duplicate study: ${spec.id}`);
+    await mkdir(registry, { recursive: true });
+    const file = `${registry}/${spec.id}.json`;
+    await writeFile(file, JSON.stringify(spec, null, 2) + "\n", { flag: "wx" });
+    console.log(file);
+  } else if (!values.preview && ["show", "share"].includes(command) && positionals.length === 2) {
+    const { entry, spec, design } = await lookup(id);
+    console.log(command === "share" ? shareLink(spec) : JSON.stringify({ ...entry, ...spec, ...design }, null, 2));
   } else {
-    throw new Error("Usage: npm run study -- recipe.json [--jobs N] | --preview");
+    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | recipe.json [--jobs N] | --preview [ID]");
   }
 }
+
+if (isMain(import.meta.url)) await main();

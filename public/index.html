@@ -270,8 +270,8 @@
   #menu #source { display:flex; align-items:center; gap:6px; padding:8px; border:0 }
   #source svg { width:20px; height:20px }
   #source span { text-decoration:underline; text-underline-offset:3px }
-  #menu :is(#creative,#generate) { display:grid; gap:4px; text-align:left; padding:12px 14px }
-  #menu :is(#creative,#generate) small { font-weight:400; font-size:14px }
+  #menu :is(#creative,#generate,#studies) { display:grid; gap:4px; text-align:left; padding:12px 14px }
+  #menu :is(#creative,#generate,#studies) small { font-weight:400; font-size:14px }
   #world header, #world label { display:flex; align-items:center; justify-content:space-between; gap:8px }
   #world h2 { margin:0; font-size:20px }
   #world-form, #load-world, #previous, #visit-repo:not([hidden]) { display:grid; gap:10px }
@@ -487,6 +487,7 @@
     <div id="levels"></div>
     <a id="creative" href="?creative">Creative<small>All features enabled. Customize them in Settings.</small></a>
     <button id="generate" aria-haspopup="dialog">Random town<small>Generate a synthetic town or resume a previous one.</small></button>
+    <a id="studies" href="studies.html" target="_blank" rel="noopener">Studies<small>Run experiments, compare results and share a study.</small></a>
   </nav>
   <div class="menu-foot">
     <div id="theme" role="radiogroup" aria-labelledby="theme-title"><span id="theme-title">Theme</span></div>

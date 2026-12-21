@@ -527,6 +527,13 @@ window.citySim = citySim;
         return;
       }
       landing?.ready(null);
+      const study = fragment().get("study");
+      if (study && params.has("demo")) {
+        viewer.ui.ready.then(async () => {
+          const { resolveStudy, showStudy } = await import("./studies.js");
+          await showStudy(viewer, await resolveStudy(JSON.parse(study)));
+        }).catch(error => window.alert(`Cannot open study dashboard: ${error.message}`));
+      }
       if (active) {
         document.querySelector("main").classList.add("campaign");
         menu.querySelector("p").textContent = active.brief;

@@ -8,6 +8,7 @@ import { ANALYTICS_PROTOCOL } from "./analytics-protocol.js";
 import { policyDashboards } from "./policy.js";
 import hud from "./hud.json" with { type: "json" };
 import workflowDashboards from "./workflow-dashboards.json" with { type: "json" };
+import studyDashboard from "./study-dashboard.json" with { type: "json" };
 import french from "./fr.json" with { type: "json" };
 import brandPack from "./brands.json" with { type: "json" };
 import tilePack from "./tiles.json" with { type: "json" };
@@ -680,9 +681,20 @@ export function createUI(host) {
     if (result) result.catch(() => {});
     return handle;
   }
-  let policy;
+  let policy, study;
   const ui = Object.freeze({
     install: (input, persist) => install(input, false, persist), points,
+    async showStudy(report) {
+      await analytics({ op: "loadStudy", report });
+      if (!study) {
+        study = install(studyDashboard);
+        try { await study.ready; }
+        catch (error) { study = null; throw error; }
+      }
+      const dashboard = "repotown.studies:results";
+      await analytics({ op: "updateVariables", dashboard, variables: { metric: report.metrics[0] } });
+      await host.showDashboard(dashboard);
+    },
     async loadPolicyReport(report) {
       const result = await analytics({ op: "loadPolicyReport", report });
       if (policy) notifyAnalytics();

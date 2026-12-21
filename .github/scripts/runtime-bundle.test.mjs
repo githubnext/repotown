@@ -52,7 +52,7 @@ test("Pages stages only public game files and the license in a fresh directory",
   const cracktroFiles = walk(cracktroDir)
     .filter(file => !file.endsWith(".d.ts") && !file.endsWith("README.md"))
     .map(file => `cracktro/${file}`);
-  const expected = [...PUBLIC_FILES, ...cracktroFiles, "LICENSE"].sort();
+  const expected = [...new Set([...PUBLIC_FILES, ...cracktroFiles, "LICENSE"])].sort();
   assert.deepEqual(walk(site), expected);
   assert.ok(cracktroFiles.includes("cracktro/index.html"), "Cracktro deck is staged");
   assert.ok(!expected.some(file => file.endsWith(".d.ts") || file.endsWith("README.md")), "non-runtime Cracktro files are excluded");

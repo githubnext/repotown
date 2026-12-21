@@ -10,7 +10,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
 
 - **Embed in Cracktro:** follow the [slide recipe](references/cracktro.md).
   Use the deck's runtime, not the downloader below.
-- **Author a simulation study:** in a source checkout, follow
+- **Run or share a simulation study:** open the [catalog](https://githubnext.github.io/repotown/studies.html)
+  or use [Clover studies](references/chat-command.md#studies) to create a matched comparison and inspect its dashboard.
+- **Author a new simulation model:** in a source checkout, follow
   `spec/empirical/studies.md`. Produce an ODD document, a shared JavaScript
   simulation script and recipe, and a [Cracktro study slide](references/cracktro.md#host-a-study)
   that hosts both a live RepoTown instance and that same script.

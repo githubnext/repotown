@@ -1,4 +1,5 @@
 import { readdirSync } from "node:fs";
+import { catalog } from "../public/studies.js";
 
 // Build and serve only engine modules from the source tree, never arbitrary files in public/.
 export const engineRoot = new URL("./engine/", import.meta.url);
@@ -8,6 +9,9 @@ export const engineFiles = readdirSync(engineRoot, { recursive: true, encoding: 
 export const PUBLIC_FILES = Object.freeze([
   "index.html", "favicon.ico", "landing.js", "preview.json", "play.js", "title-tour.js", "levels.js", "mona.js", "random-world.js", "engine/city.js", "engine/debug.js", "engine/room.js",
   "engine/recipes.json",
+  "studies.html", "studies.js", "studies.json", "study-catalog.js", "cracktro/sim.js", "cracktro/studies/study.js",
+  ...new Set([...catalog.values()].flatMap(({ id, assets }) =>
+    [`${id}.js`, `${id}.json`, ...assets].map(file => `cracktro/studies/${file}`))),
   ...engineFiles.map(file => `engine/modules/${file}`),
   "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/clover.jpg",
   "engine/assets/avatars/waypoint.jpg", "engine/assets/avatars/tusk.jpg",

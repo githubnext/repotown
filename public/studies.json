@@ -1,0 +1,34 @@
+[
+  {
+    "id": "review-gates",
+    "title": "Pull request approvals",
+    "question": "What changes when a pull request needs two approvals instead of one?",
+    "odd": "review-gates.md",
+    "metrics": ["merged", "open", "reviews", "reviewSeconds", "defectiveMerges"],
+    "assets": ["review-town.js"]
+  },
+  {
+    "id": "ai-trust",
+    "title": "AI trust and delegation",
+    "question": "After an API regression, who still delegates when independent review is required?",
+    "odd": "ai-trust-odd.md",
+    "metrics": ["delegations", "verified", "trust", "distrust", "failures", "merges", "debt", "value", "backlog"],
+    "assets": ["ai-trust-town.js", "ai-trust-design.json"]
+  },
+  {
+    "id": "green-storm",
+    "title": "Green Storm",
+    "question": "How do retry policies affect recovery and runner demand under different loads?",
+    "odd": "recovery-policy.md",
+    "metrics": ["green", "attempts", "runnerWait", "execution", "investigation", "reviews", "remaining"],
+    "assets": ["green-storm-town.js"]
+  },
+  {
+    "id": "dummy",
+    "title": "Review capacity",
+    "question": "Can a fixed daily review budget clear variable demand in a toy queue?",
+    "odd": "studies.md#dummy-odd-review-capacity",
+    "metrics": ["arrived", "reviewed", "waiting"],
+    "assets": ["dummy.html"]
+  }
+]
