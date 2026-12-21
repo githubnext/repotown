@@ -113,7 +113,8 @@ For a focused screenshot, use `repotown_city_fit` with
 `{"city":"town","refs":["bug","#2"]}` before querying `screenshot`.
 This separate command moves only the camera. See [screenshot framing](references/city.md#screenshot-framing).
 To show a feature in motion, [record a WebM movie](references/city.md#recording-movies)
-with the diagnose CLI.
+with the diagnose CLI. For PR videos, include timed closed captions describing
+what the viewer should notice.
 
 For a [paired playtest](references/city.md#paired-playtests), share one
 synthetic game tab. When listed in `queries`, use `actions` to find destinations

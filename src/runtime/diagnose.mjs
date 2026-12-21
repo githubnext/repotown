@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { parseArgs } from "node:util";
 import { isMain } from "../is-main.mjs";
 import { findChrome, launch } from "./browser.mjs";
-import { createRecorder } from "./record.mjs";
+import { createRecorder, parseCaptions } from "./record.mjs";
 
 const HELP = `Usage: node src/runtime/diagnose.mjs <url> city [id [query [ref] [key=value...]]]
   actions | navigation       Discover destinations or inspect recent player steps
@@ -30,6 +30,7 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   --size WxH                 Viewport size (default 1280x720)
   --fit ID,ID                Frame entities before recording
   --sound                    Turn on town sound in the fresh recording tab
+  --captions FILE            Embed closed captions from JSON [{start,end,text}] (movie seconds)
   --out FILE                 Save the movie (default: repotown.webm)
 
   node src/runtime/diagnose.mjs session --preview http://127.0.0.1:PORT/ --port 0 [--size 640x400]
@@ -51,7 +52,7 @@ Usage: node src/runtime/diagnose.mjs <url> record [id] [--seconds N] [--speed N]
   broadcast    {"text":"Inspect station clock"} (playtest only; waits for 10 real seconds per goal before replacement)
   play       {"seconds":3,"speed":1,"city":"town"} (while recording, step ?cityTime one frame at a time;
              without ?cityTime, wait in real time)
-  record-stop  {} (WebM response; redirect to a file)
+  record-stop  {} (WebM response; optional "captions":[{"start":0,"end":2,"text":"Commentary"}])
   close      {} (close this browser and session server)`;
 
 /** "1280x720" -> { width, height } */
@@ -74,16 +75,18 @@ function parseURL(raw) {
   return url;
 }
 
-/** <url> record [id] [--seconds N] [--speed N] [--fps N] [--size WxH] [--fit ID,ID] [--sound] [--out FILE] */
+/** <url> record [id] [--seconds N] [--speed N] [--fps N] [--size WxH] [--fit ID,ID] [--sound] [--captions FILE] [--out FILE] */
 export function parseRecordCLI(args) {
   const { values, positionals: [raw, command, ...rest] } = parseArgs({
     args, allowPositionals: true, options: {
       seconds: { type: "string" }, speed: { type: "string" }, fps: { type: "string" },
       size: { type: "string" }, fit: { type: "string" }, out: { type: "string" }, sound: { type: "boolean" },
+      captions: { type: "string" },
     },
   });
   if (!raw || command !== "record") throw new Error(HELP);
   if (rest.length > 1) throw new Error(`record: unexpected argument "${rest[1]}".`);
+  if (values.captions === "") throw new Error("--captions requires a JSON file");
   const url = parseURL(raw);
   url.searchParams.set("cityTime", "");
   return {
@@ -94,6 +97,7 @@ export function parseRecordCLI(args) {
     size: parseSize(values.size ?? "1280x720"),
     fit: values.fit ? values.fit.split(",").map(ref => ref.trim()).filter(Boolean) : null,
     sound: values.sound ?? false,
+    captionsFile: values.captions,
     out: values.out ?? "repotown.webm",
   };
 }
@@ -496,8 +500,8 @@ export async function startSession({ preview, port = 0, size = { width: 640, hei
         return { ms };
       },
       play: ({ seconds, speed, city = null }) => recording().play({ seconds, speed, city }),
-      async "record-stop"() {
-        const body = await recording().stop();
+      async "record-stop"({ captions = [] }) {
+        const body = await recording().stop(parseCaptions(captions));
         return { contentType: "video/webm", body };
       },
       logs: () => logs.splice(0),
@@ -609,7 +613,8 @@ async function run(options) {
   } finally { await browser.close(); }
 }
 
-async function record({ url, city, seconds, speed, fps, size, fit, sound, out }) {
+async function record({ url, city, seconds, speed, fps, size, fit, sound, captionsFile, out }) {
+  const captions = captionsFile ? parseCaptions(JSON.parse(await readFile(captionsFile, "utf8")), seconds) : [];
   const chrome = findChrome();
   if (!chrome) throw new Error("Chrome/Chromium not found; set CHROME_PATH");
   const browser = launch(chrome, ["--autoplay-policy=no-user-gesture-required"]);
@@ -633,7 +638,7 @@ async function record({ url, city, seconds, speed, fps, size, fit, sound, out })
     const recorder = createRecorder({ send, on: browser.on, sessionId, browser, fps });
     await recorder.start();
     const { frames } = await recorder.play({ seconds, speed, city });
-    await writeFile(out, await recorder.stop());
+    await writeFile(out, await recorder.stop(captions));
     const summary = await inspectCity(send, { target: city, query: { what: "state" } });
     console.log(JSON.stringify({ file: out, frames, seconds, speed, fps, ...size, ...(fit && { framed: state }), city: summary }));
     if (summary.errors) process.exitCode = 1;

@@ -4029,8 +4029,25 @@ rendering is slow. `--speed` sets wall-clock seconds simulated per movie
 second; use it for time-lapses:
 
 ```sh
-node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' record town --seconds 6 --speed 20 --fit bug,fix --sound --out merge.webm
+node src/runtime/diagnose.mjs 'http://127.0.0.1:4329/?config=%7B%7D' record town --seconds 6 --speed 20 --fit bug,fix --sound --captions commentary.json --out merge.webm
 ```
+
+For PR videos, write short, timed commentary describing what the viewer
+should notice. `--captions FILE` takes a UTF-8 JSON array:
+
+```json
+[
+  { "start": 0, "end": 2.5, "text": "The camera frames the issue and its proposed fix." },
+  { "start": 2.5, "end": 6, "text": "Watch the checks finish before the fix can merge." }
+]
+```
+
+Use seconds on the **finished movie** timeline, regardless of simulation
+speed or 5× playtest playback. Cues cannot start outside the movie; the
+recorder trims cue ends to the encoded duration if needed. Captions are a
+selectable WebM track, not burned into the picture. GitHub's inline player
+may not expose the track, so include the timed commentary as text under
+the video in the PR description as well.
 
 To film a player journey, record in a [CLI session](#paired-playtests).
 Between `record-start` and `record-stop`, the tab is captured in real time,
@@ -4045,8 +4062,10 @@ curl -fsS --json '{"fps":24}' "$session/record-start"
 curl -fsS --json '{"seconds":2,"speed":10}' "$session/play"
 curl -fsS --json '{"name":"1 OPEN ISSUES","role":"button"}' "$session/focus"
 curl -fsS --json '{"key":"Enter"}' "$session/press"
-curl -fsS --json '{}' "$session/record-stop" -o journey.webm
+curl -fsS --json '{"captions":[{"start":0,"end":2,"text":"Open the issue list from the town."}]}' "$session/record-stop" -o journey.webm
 ```
+
+Pass `{}` to `record-stop` for a movie without captions.
 
 Movies are VP8 WebM with Opus audio when the town supports sound. Recording
 follows the town's mute, music and effects settings, including changes made
