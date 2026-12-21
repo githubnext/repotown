@@ -67,8 +67,8 @@ safe-outputs:
     max-patch-files: 1
     allowed-files:
       - "spec/experiments/*-behavior-*.json"
-  report-failure-as-issue: false
-  report-failed-jobs: false
+  report-failure-as-issue: true
+  report-failed-jobs: true
   noop:
 ---
 
