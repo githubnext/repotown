@@ -102,7 +102,9 @@ total when its coin arrives. Without a flight, counting starts immediately.
 Embeds can call `viewer.setEconomyCoins(true)` or pass `false` to turn it off.
 
 Turn on **Preferences → Keyboard cursor** and Tab to the town. Arrow keys move
-the ring and announce what is under it. A halo marks the tile in the world.
+the ring and announce what is under it. A halo and hatch pattern mark the
+tile in the world. Stripes follow the building's visible surfaces without
+changing the selection.
 Reduced motion makes moves immediate and keeps the halo steady. In Clover,
 use `/cursor` for position, `/cursor tile` to inspect the tile or
 `/cursor move right 3` to move three steps without clicking.
