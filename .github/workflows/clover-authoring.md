@@ -61,8 +61,8 @@ safe-outputs:
       - "test/**"
       - "skills/repotown/references/contributes.md"
       - ".repotown/skills/**"
-  report-failure-as-issue: false
-  report-failed-jobs: false
+  report-failure-as-issue: true
+  report-failed-jobs: true
   noop:
 ---
 

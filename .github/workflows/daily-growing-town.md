@@ -85,8 +85,8 @@ safe-outputs:
       - "public/random-world.js"
       - "test/**"
       - "skills/repotown/references/city.md"
-  report-failure-as-issue: false
-  report-failed-jobs: false
+  report-failure-as-issue: true
+  report-failed-jobs: true
   noop:
 ---
 

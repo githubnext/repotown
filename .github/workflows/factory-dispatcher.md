@@ -35,8 +35,8 @@ safe-outputs:
       - factory-review
       - factory-sous-chef
     max: 2
-  report-failure-as-issue: false
-  report-failed-jobs: false
+  report-failure-as-issue: true
+  report-failed-jobs: true
   noop:
 steps:
   - name: Prepare bounded factory candidates

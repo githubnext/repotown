@@ -20,6 +20,11 @@ permissions:
   copilot-requests: write
 skills:
   - .github/skills/agent-playtest
+pre-agent-steps:
+  - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+    with:
+      node-version: 26
+      package-manager-cache: false
 env:
   XDG_CONFIG_HOME: /tmp/repotown-browser-config
   XDG_CACHE_HOME: /tmp/repotown-browser-cache
@@ -58,8 +63,8 @@ safe-outputs:
       - "public/play.js"
       - "test/**"
       - "skills/repotown/references/city.md"
-  report-failure-as-issue: false
-  report-failed-jobs: false
+  report-failure-as-issue: true
+  report-failed-jobs: true
   noop:
 ---
 
