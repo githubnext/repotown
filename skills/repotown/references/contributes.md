@@ -740,14 +740,16 @@ press Escape inside to close. Select a row to open the town item.
 - **Query columns** follow the current repository without making edits.
   Use RepoTown SQL `SELECT id` from `issues`, `pulls`, `agents` or `entities`.
   Issues, PRs and agentic workflows can appear. The first matching query wins, even over a label.
-- **Workflow columns** are read-only and independent. Open **AWs** in Creative
-  (`?creative&project=creative:aws`) to see all three. `"workflow": "execution"`
+- **Workflow columns** are read-only and independent. `"workflow": "execution"`
   lists workflows running now, not queued runs or Copilot sessions.
   `"workflow": "adoption"` ranks workflows by the percentage of decided outputs
   adopted by people or by rule. `"workflow": "delivery"` ranks them by safe
   outputs applied at their destination. The latter two use the simulation
   economy and omit workflows without decisions or deliveries, respectively.
-  An AW can appear in all three columns while running again.
+  Creative uses one built-in **Agentic workflows** board instead of separate
+  AW summary and lifecycle boards. It follows factories through **Running**,
+  **Run failed**, and their outputs through **Awaiting adoption**, **Adopted**
+  and **Not adopted**.
 - **Label columns** show remaining open issues. The first matching label
   wins (case-insensitive). `"label": null` collects issues with no matching
   project label. Without that column, unmatched issues stay off the board.
@@ -770,11 +772,11 @@ to 512 characters.
 #### Track agentic workflows
 
 The built-in `repotown.workflows:agentic` board appears once the town has an
-agentic workflow (not a Copilot session). Its lanes follow each safe output
-item from execution through delivery to adoption: **Running** and **Run
-failed** list factories by their current run; **Awaiting adoption**,
-**Adopted** and **Not adopted** list the issues and PRs those factories
-opened, by the [`adoption` column](city.md#ai-credits-economy). Hover a card
+agentic workflow (not a Copilot session). It is the single Creative board for
+agentic workflows. Its lanes follow execution and safe outputs through
+delivery to adoption. **Running** and **Run failed** list factories by their
+current run; **Awaiting adoption**, **Adopted** and **Not adopted** list the
+issues and PRs those factories opened, by the [`adoption` column](city.md#ai-credits-economy). Hover a card
 to see the workflow that opened it. Select a factory and open
 **Agentic workflow history** for its run success, minutes and AI Credits
 over the time range, plus a **Safe output delivery and adoption** row:
