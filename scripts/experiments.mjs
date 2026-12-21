@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { contrast, run, scorecard } from "./playbook-study.mjs";
 import { runFlow } from "./flow-study.mjs";
 import { deliveryScreen, extensions, extensionSeeds, horizon, sameInputs } from "./extension-design.mjs";
+import { describe } from "./policy/statistics.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -145,6 +146,32 @@ export function replay(record) {
   }
 }
 
+function recoveryReport(rows, policies, comparisons) {
+  const distributions = map(rows, group => map(group[0].metrics, (_, key) => {
+    const { count, q1, median, q3, p95 } = describe(group.map(row => row.metrics[key]));
+    return { count, q1, median, q3, p95 };
+  }));
+  const interactions = {}, crossings = {};
+  for (const [arm, { profile, runnerSlots, recovery }] of Object.entries(policies)) {
+    const policy = recovery.policy;
+    if (!comparisons[arm] || policy === "fail-fast") continue;
+    const matched = (name, rule) => Object.keys(policies).find(key => policies[key].profile === name &&
+      policies[key].runnerSlots === runnerSlots && policies[key].recovery.policy === rule);
+    if (profile === "storm") {
+      const group = [matched("storm", "fail-fast"), arm, matched("normal", "fail-fast"), matched("normal", policy)];
+      if (group.every(Boolean)) interactions[arm] = contrast(...group.map(key => rows[key]));
+    }
+    const key = `${profile}-${policy}`;
+    (crossings[key] ??= []).push({ runnerSlots, delta: comparisons[arm].merges.delta });
+  }
+  const thresholds = map(crossings, points => {
+    points.sort((a, b) => a.runnerSlots - b.runnerSlots);
+    const index = points.findIndex((p, i) => i > 0 && points[i - 1].delta * p.delta < 0);
+    return index < 0 ? null : points.slice(index - 1, index + 1);
+  });
+  return { distributions, interactions, thresholds };
+}
+
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
   const comparisons = map(rows, (runs, arm) => {
@@ -154,6 +181,7 @@ export function show(record) {
   });
   const selector = record.policies[record.reference].experiment;
   return { ...metadata, means: map(rows, scorecard), comparisons,
+    ...(selector === "recovery-policy" && recoveryReport(rows, record.policies, comparisons)),
     ...(extensions.includes(selector) && { screening: map(comparisons, comparison => deliveryScreen(selector, comparison)) }) };
 }
 

@@ -4,24 +4,26 @@ import { draw, fields, whole } from "./manifest.js";
 export const recoveryPolicies = ["fail-fast", "one-immediate", "backoff", "classified", "budgeted", "adaptive"];
 export const failureClasses = ["code", "flake", "environment", "dependency", "rate-limit", "authorization", "timeout", "ambiguous", "unknown"];
 const transient = ["flake", "environment", "dependency", "rate-limit", "timeout"];
+export const MAX_RETRIES = 10;
 const limits = {
-  maxRetries: [2, 0, 10], budget: [10, 0, 100000], deadlineSeconds: [14400, 1, 604800],
+  maxRetries: [2, 0, MAX_RETRIES], budget: [10, 0, 100000], deadlineSeconds: [14400, 1, 604800],
   backoffSeconds: [300, 1, 86400], jitterPercent: [25, 0, 100], overload: [2, 1, 1000],
   incidentPercent: [0, 0, 100], windowSeconds: [3600, 1, 86400], durationSeconds: [900, 1, 86400],
   classifierPercent: [100, 0, 100], unsafePercent: [0, 0, 100], duplicatePercent: [0, 0, 100],
-  escalationSeconds: [600, 1, 86400],
+  escalationSeconds: [600, 1, 86400], operationPercent: [0, 0, 100],
 };
 
 export function recoverySettings(input) {
   const at = "game.simulation.recovery";
-  fields(input, ["policy", "provenance", ...Object.keys(limits)], at);
+  fields(input, ["policy", "provenance", "operationClass", ...Object.keys(limits)], at);
   oneOf(input.policy, recoveryPolicies, `${at}.policy`);
-  const { policy, provenance = "synthetic:teaching" } = input;
+  const { policy, provenance = "synthetic:teaching", operationClass = "timeout" } = input;
+  oneOf(operationClass, ["rate-limit", "authorization", "ambiguous", "timeout", "dependency"], `${at}.operationClass`);
   if (typeof provenance !== "string" || !provenance.trim() || provenance.length > 160) fail("Invalid recovery provenance");
   const values = Object.fromEntries(Object.entries(limits).map(([key, [initial, lo, hi]]) =>
     [key, whole(key in input ? input[key] : initial, lo, hi, `${at}.${key}`)]));
   if (values.durationSeconds > values.windowSeconds) fail("Incident duration exceeds window");
-  return { policy, provenance, ...values };
+  return { policy, provenance, operationClass, ...values };
 }
 
 // Counter-based tickets: unrelated attempts never advance the incident stream.
@@ -44,9 +46,23 @@ export function classify(failure, incident, confidence, ticket) {
     scope: incident?.scope ?? (truth === "code" ? "workflow" : "attempt") };
 }
 
+export function workflowFailure(ctx, run) {
+  const config = ctx.config.recovery;
+  if (!config) return false;
+  run.incident = environment(ctx.seed, run.start, config);
+  if (run.incident) return true;
+  if (config.operationPercent && draw(100, ctx.seed, run.ref, run.trigger, "operation", run.attempt) < config.operationPercent) {
+    run.operationFailure = config.operationClass;
+    return true;
+  }
+  return false;
+}
+
 const budgeted = policy => policy === "budgeted" || policy === "adaptive";
+const retryLimit = ({ policy, maxRetries }) => policy === "fail-fast" ? 0 :
+  policy === "one-immediate" ? Math.min(1, maxRetries) : maxRetries;
 export function recoveryDecision(config, episode, now, queued, remaining, seed) {
-  const { policy, maxRetries, backoffSeconds, jitterPercent } = config;
+  const { policy, backoffSeconds, jitterPercent } = config;
   const retries = episode.attempts.length - 1;
   if (now >= episode.deadline) return { action: "cancel" };
   if (policy === "fail-fast") return { action: "fail-final" };
@@ -56,7 +72,7 @@ export function recoveryDecision(config, episode, now, queued, remaining, seed) 
   if (policy === "classified" && !episode.retryable) return { action: "fail-final" };
   if (policy === "adaptive" && (queued >= config.overload || retries && episode.failureClass === "flake"))
     return { action: "quarantine" };
-  if (retries >= maxRetries || policy === "one-immediate" && retries || budgeted(policy) && !remaining)
+  if (retries >= retryLimit(config) || budgeted(policy) && !remaining)
     return { action: policy === "adaptive" ? "escalate" : "fail-final" };
   const base = backoffSeconds * 2 ** retries;
   const spread = Math.floor(base * jitterPercent / 100);
@@ -78,9 +94,9 @@ export function queueAttempt(ctx, run) {
       attempts: [], first: null, eventual: null, masked: false, human: [], duplicateEffects: 0 };
   }
   const episode = ledger.episodes[run.episodeId];
-  if (episode.attempts.length !== run.attempt || run.attempt && (run.kind !== "pr" || !episode.authorizedBy ||
-      run.attempt > config.maxRetries || config.policy === "fail-fast" || config.policy === "one-immediate" && run.attempt > 1 ||
-      !["retry-now", "retry-later"].includes(episode.action) || episode.earliest >= episode.deadline))
+  if (episode?.attempts.length !== run.attempt || run.attempt && (run.kind !== "pr" || !episode.authorizedBy ||
+      run.attempt > retryLimit(config) || JSON.stringify(run.ref) !== JSON.stringify(episode.ref) ||
+      !["retry-now", "retry-later"].includes(episode.action) || episode.earliest < ctx.now || episode.earliest >= episode.deadline))
     fail("Invalid recovery admission");
   if (run.attempt) {
     if (budgeted(config.policy)) {
@@ -102,7 +118,7 @@ export function settleAttempt(ctx, run, failure, cancelled = false) {
   if (attempt.serial !== run.serial || attempt.outcome) fail("Duplicate recovery settlement");
   const outcome = cancelled ? "cancelled" : failure ? "failure" : "success";
   Object.assign(attempt, { start: run.start ?? null, end: ctx.now, outcome });
-  if (run.attempt && run.start != null && !episode.idempotent &&
+  if (run.attempt && run.start != null && (!episode.idempotent || episode.attempts.at(-2).ambiguous) &&
       draw(100, ctx.seed, episode.correlationId, "duplicate", run.attempt) < config.duplicatePercent) episode.duplicateEffects++;
   episode.first ??= outcome;
   episode.eventual = outcome;
@@ -117,17 +133,17 @@ export function recordFailure(ctx, run, failure) {
   if (!ctx.config.recovery) return;
   const config = ctx.config.recovery, episode = ctx.pool.recovery.episodes[run.episodeId];
   const attempt = episode.attempts.at(-1);
-  const classification = classify(failure, run.incident, config.classifierPercent,
+  const classification = classify(run.operationFailure ?? failure, run.incident, config.classifierPercent,
     draw(100, ctx.seed, episode.correlationId, "classifier", run.attempt));
   Object.assign(attempt, classification, { outcome: "failure", incident: run.incident ?? null });
+  if (run.operationFailure === "ambiguous") attempt.ambiguous = true;
   if (!run.attempt) episode.first = "failure";
   episode.eventual = "failure";
   episode.masked = false;
   episode.deadline ??= ctx.now + config.deadlineSeconds;
   Object.assign(episode, classification);
   if (episode.repairs) delete ctx.pool.recovery.episodes[episode.repairs].remediatedBy;
-  episode.action = failure !== "flake" ? "repair" : run.kind !== "pr" || config.policy === "fail-fast" ||
-    run.attempt >= config.maxRetries || config.policy === "one-immediate" && run.attempt ? "fail-final" : "investigate";
+  episode.action = failure !== "flake" ? "repair" : run.kind === "pr" && run.attempt < retryLimit(config) ? "investigate" : "fail-final";
 }
 
 export function validateRecovery(ctx, active) {
@@ -139,13 +155,32 @@ export function validateRecovery(ctx, active) {
   const invalid = () => fail("Invalid saved recovery episode");
   if (!ledger?.episodes) invalid();
   const live = new Map(active.map(r => [r.serial, r])), seen = new Set();
+  const totals = new Map(Object.keys(ctx.pool.counts).map(kind => [kind, { requested: 0, completed: 0, failed: 0, cancelled: 0 }]));
   let retries = 0;
   for (const [id, e] of Object.entries(ledger.episodes)) {
     if (!Array.isArray(e.attempts) || !e.attempts.length || e.id !== id || id !== `run:${e.attempts[0].serial}` ||
-        e.attempts.length > 1 + (config.policy === "fail-fast" ? 0 : config.policy === "one-immediate" ? 1 : config.maxRetries) ||
+        !totals.has(e.kind) || e.attempts.length > 1 + retryLimit(config) ||
         !Array.isArray(e.human) || typeof e.idempotent !== "boolean" || typeof e.correlationId !== "string") invalid();
-    for (const row of e.human) whole(row.seconds, 0, Number.MAX_SAFE_INTEGER, "recovery seconds");
+    const first = e.attempts[0].outcome ?? null, eventual = e.attempts.findLast(a => a.outcome)?.outcome ?? null;
+    if (e.first !== first || e.eventual !== eventual || e.masked !== (first === "failure" && eventual === "success") ||
+        first === "failure" && e.deadline !== e.attempts[0].end + config.deadlineSeconds ||
+        e.repairs && !Object.hasOwn(ledger.episodes, e.repairs)) invalid();
+    whole(e.duplicateEffects, 0, e.attempts.length - 1, "duplicate effects");
+    for (const row of e.human) {
+      whole(row.seconds, 0, Number.MAX_SAFE_INTEGER, "recovery seconds");
+      whole(row.at, 0, ctx.now, "recovery work time");
+      if (typeof row.owner !== "string" || !["agent", "review", "repair", "escalate", "investigate", "interrupt"].includes(row.kind)) invalid();
+    }
     for (const [index, a] of e.attempts.entries()) {
+      const count = totals.get(e.kind);
+      count.requested++;
+      if (a.outcome === "cancelled") count.cancelled++;
+      else if (a.outcome) count.completed++;
+      if (a.outcome === "failure") {
+        count.failed++;
+        if (!failureClasses.includes(a.failureClass) || a.retryable !== transient.includes(a.failureClass) ||
+            a.confidence !== config.classifierPercent) invalid();
+      }
       whole(a.serial, 1, ctx.pool.nextRun - 1, "recovery serial");
       whole(a.queuedAt, 0, ctx.now, "recovery request");
       const run = live.get(a.serial);
@@ -154,17 +189,22 @@ export function validateRecovery(ctx, active) {
       if (index) {
         retries++;
         const prior = e.attempts[index - 1];
-        if (prior.outcome !== "failure" || !a.by || prior.decision?.by !== a.by || prior.decision.earliest !== a.earliest ||
-            a.earliest >= e.deadline || e.deadline !== e.attempts[0].end + config.deadlineSeconds ||
+        if (e.kind !== "pr" || prior.outcome !== "failure" || !a.by || prior.decision?.by !== a.by ||
+            !["retry-now", "retry-later"].includes(prior.decision.action) || prior.decision.at !== a.queuedAt ||
+            prior.end > a.queuedAt || prior.decision.earliest !== a.earliest || a.earliest >= e.deadline ||
             (a.start ?? run?.start) >= e.deadline || run && (run.notBefore !== a.earliest || run.deadline !== e.deadline)) invalid();
       }
       if (run) {
-        if (a.outcome || run.episodeId !== id || run.attempt !== index || run.start < a.earliest ||
+        if (a.outcome || a.end != null || run.episodeId !== id || run.attempt !== index || run.start < a.earliest ||
+            !index && (run.notBefore != null || run.deadline != null) || JSON.stringify(run.ref) !== JSON.stringify(e.ref) ||
             run.queuedAt !== a.queuedAt || e.kind !== run.kind || index !== e.attempts.length - 1) invalid();
       } else if (!["success", "failure", "cancelled"].includes(a.outcome) || !Number.isSafeInteger(a.end) ||
-          a.end > ctx.now || a.end < a.queuedAt || a.start != null && (a.start < a.earliest || a.start > a.end)) invalid();
+          a.end > ctx.now || a.end < a.queuedAt || (a.start == null ? a.outcome !== "cancelled" :
+            !Number.isSafeInteger(a.start) || a.start < a.earliest || a.start > a.end)) invalid();
     }
   }
+  for (const [kind, row] of totals) for (const [field, value] of Object.entries(row))
+    if (ctx.pool.counts[kind][field] !== value) invalid();
   if (seen.size !== ctx.pool.nextRun - 1 || retries !== ctx.stats.retries ||
       ledger.remaining !== config.budget - (budgeted(config.policy) ? retries : 0) || ledger.remaining < 0) invalid();
   for (const p of ctx.items.values()) {

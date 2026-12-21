@@ -24,11 +24,13 @@ export function runs(ctx) {
 }
 
 export function requestRun(ctx, quote, kind, ref) {
-  const run = { ...quote, serial: ctx.pool.nextRun++, kind, ref, queuedAt: ctx.now };
+  const run = { ...quote, serial: ctx.pool.nextRun, kind, ref, queuedAt: ctx.now };
   delete run.start;
   delete run.due;
   delete run.incident;
+  delete run.operationFailure;
   queueAttempt(ctx, run);
+  ctx.pool.nextRun++;
   ctx.pool.counts[kind].requested++;
   if (!ctx.config.runnerSlots) {
     run.start = ctx.now;

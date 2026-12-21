@@ -10,7 +10,7 @@ import { advanceCoding, agentJob, coding, inCoding, startCoding, startThinking }
 import { assignFindings, workOnFinding } from "./repairs.js";
 import { machine } from "./statebyte.js";
 import { completeRun, requestRun } from "./runners.js";
-import { environment, recordWork } from "./recovery.js";
+import { recordWork, workflowFailure } from "./recovery.js";
 import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
@@ -264,8 +264,7 @@ export function finishAttempt(ctx, ci, key, files, evaluate = null) {
       failure = behavioral;
       ctx.stats[`${prefix}${failure === "flake" ? "Flakes" : "FindingRuns"}`]++;
     } else {
-      if (ctx.config.recovery) ci.incident = environment(ctx.seed, ci.start, ctx.config.recovery);
-      if (ci.incident || !evaluate && draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
+      if (workflowFailure(ctx, ci) || !evaluate && draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
         ctx.stats[`${prefix}Flakes`]++;
         failure = "flake";
       }

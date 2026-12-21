@@ -6,7 +6,7 @@ import { summarize } from "./model.js";
 import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "specifications", "git", "ui", "navigation", "actions", "chat", "screenshot", "tile",
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "recovery", "specifications", "git", "ui", "navigation", "actions", "chat", "screenshot", "tile",
   "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
@@ -175,7 +175,7 @@ function read(entry, q) {
   if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
   if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "recovery", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -310,6 +310,13 @@ function read(entry, q) {
       return { city: entry.id, economy: plain(world.economy?.() ?? null) };
     case "production":
       return { city: entry.id, production: structuredClone(world.production ?? null) };
+    case "recovery": {
+      const recovery = world.playbooks?.snapshot()?.recovery;
+      const rows = recovery?.episodes ?? [];
+      return { city: entry.id, metrics: recovery?.metrics ?? null, remaining: recovery?.remaining ?? null,
+        ...page(rows.filter(e => (q.ref == null || e.id === q.ref || e.correlationId === q.ref) &&
+          (!q.state || e.action === q.state) && matches(q.match, e.id, e.correlationId, e.failureClass, e.target))) };
+    }
     case "git": {
       const id = q.ref == null ? null : world.resolve?.(q.ref)?.id ?? q.ref;
       return { city: entry.id, ...page((world.playbooks?.git() ?? []).filter(row =>
