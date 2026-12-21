@@ -136,7 +136,7 @@
             "type": "object", "additionalProperties": false, "required": ["control"],
             "anyOf": [{ "required": ["label"] }, { "required": ["hint"] }, { "required": ["order"] }],
             "properties": {
-              "control": { "enum": ["language", "lighting", "economyCoins", "issueLabels", "keyboardHints", "polling", "sound", "music", "effects", "townHall", "features"] },
+              "control": { "enum": ["language", "lighting", "economyCoins", "issueLabels", "keyboardHints", "keyboardCursor", "polling", "sound", "music", "effects", "townHall", "features"] },
               "label": { "$ref": "#/definitions/caption" }, "order": { "type": "number" },
               "hint": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "$ref": "#/definitions/binding" }] }
             }
