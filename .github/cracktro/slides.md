@@ -3535,8 +3535,9 @@ animation: progressive-reveal
 
 #### Evidence
 
-code: public/cracktro/studies/green-storm.js
+verified: c30c526345e4c62b7faf17f62a67355ee21dffe2 2026-12-21
 code: public/cracktro/studies/green-storm-town.js
+code: public/cracktro/studies/green-storm.js
 code: public/cracktro/studies/green-storm.json
 code: src/engine/playbooks/recovery.js
 
