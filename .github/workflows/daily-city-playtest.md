@@ -20,7 +20,10 @@ builder who understands SimCity's legibility and progression and Minecraft's
 discovery and construction loops, without assuming RepoTown implements
 either game's mechanics.
 
-Choose one journey using the assigned day number modulo three:
+Choose one journey using `dayNumber` from the trusted factory target modulo
+three. It is the UTC epoch day supplied by workflow setup; do not derive a
+replacement from the runner clock. If `dayNumber` is missing, use
+`report_incomplete` instead of guessing:
 0: file, find and rename an issue; 1: change a factory engine in the crafting
 table and verify its exported gh-aw text after reopening; 2: select the clock
 repair PR, rotate, refit and open and close the menu without losing selection.

@@ -13,6 +13,8 @@ const CSS = `
 .ccity button:hover{background:color-mix(in srgb,var(--_cc-accent) 14%,var(--_cc-bg));box-shadow:0 2px 10px color-mix(in srgb,var(--_cc-accent) 18%,transparent)}.ccity button[aria-pressed=true]{border-color:var(--_cc-accent)}
 .ccity :focus-visible{outline:2px solid var(--_cc-accent);outline-offset:-2px}
 .ccity-map{position:relative;flex:1;min-height:0;overflow:hidden}.ccity-map canvas{position:absolute;inset:0;display:block;width:100%;height:100%}.ccity-gl{touch-action:none;cursor:grab}.ccity-gl.ccity-drag{cursor:grabbing}.ccity-labels{pointer-events:none}
+.ccity-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:24px;height:24px;border:3px solid var(--_cc-fg);border-radius:50%;box-shadow:0 0 0 2px var(--_cc-bg),inset 0 0 0 2px var(--_cc-bg)}
+.ccity-cursor::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--_cc-accent);outline:1px solid var(--_cc-bg)}
 .ccity-hud{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}.ccity-hud>*{pointer-events:auto}
 .ccity-hud .ccity-head{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:70%;pointer-events:none}
 .ccity-head .ccity-pill,.ccity-head .ccity-chip{pointer-events:auto}

@@ -28,11 +28,18 @@ export function eligiblePull(pr, repository) {
 /**
  * @param {string} workflow
  * @param {Inputs} inputs
- * @param {{repository: string, revision: string}} context
+ * @param {{repository: string, revision: string, dayNumber?: number}} context
  * @returns {Task}
  */
-export function factoryTarget(workflow, inputs, { repository, revision }) {
-  if (researchers.includes(workflow)) return { kind: "research", repository, revision };
+export function factoryTarget(workflow, inputs, { repository, revision, dayNumber }) {
+  if (researchers.includes(workflow)) {
+    if (workflow === "daily-city-playtest") {
+      if (!Number.isSafeInteger(dayNumber) || dayNumber < 0)
+        throw new Error("Invalid daily city playtest day number");
+      return { kind: "research", repository, revision, dayNumber };
+    }
+    return { kind: "research", repository, revision };
+  }
   const number = Number(workflow === "factory-code" ? inputs.issue : inputs.pr);
   if (!Number.isSafeInteger(number) || number <= 0) throw new Error("Invalid factory target number");
   if (workflow === "factory-code") return { kind: "code", repository, revision, issue: number };
@@ -76,8 +83,8 @@ export async function planFactory(context, read) {
 }
 
 /**
- * @typedef {{kind: string, repository: string, revision: string, issue?: number,
- * pr?: number, head?: string}} Task
+ * @typedef {{kind: string, repository: string, revision: string, dayNumber?: number,
+ * issue?: number, pr?: number, head?: string}} Task
  * @typedef {(route: string, parameters?: Record<string, unknown>) => Promise<unknown>} ReadAPI
  */
 
