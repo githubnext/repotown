@@ -113,7 +113,7 @@ export async function cloverConsole(viewer, key, footer) {
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
-  const commandHelp = "/clear clears the chat · /controls for shortcuts · /skills for commands and skills";
+  const commandHelp = "/studies to compare policies · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
       ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
@@ -122,6 +122,7 @@ export async function cloverConsole(viewer, key, footer) {
     ["/skills", [
       `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
+      "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
       "Chat maintenance: /clear",
       sdk.length && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
       extraSkills.length && `Additional local skills: ${extraSkills.join(" ")}`,
@@ -157,7 +158,7 @@ export async function cloverConsole(viewer, key, footer) {
     (viewer.setWeather ?? viewer.world.setWeather)(value === "auto" ? null : value);
     return value === "auto" ? "Weather: auto. The simulation controls the sky again." : `Weather: ${value}.`;
   } });
-  const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level"])];
+  const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies"])];
   const commandDescriptions = {
     "/help": "Show chat help and examples.",
     "/controls": "Show keyboard shortcuts.",
@@ -168,6 +169,7 @@ export async function cloverConsole(viewer, key, footer) {
     [GUIDE]: GUIDE_DESCRIPTION,
     "/levels": "List campaign lessons, optionally matching a search.",
     "/level": "Show a lesson’s brief and review criteria.",
+    "/studies": "List, create, run and share studies or open a dashboard.",
   };
   const entries = commands.map(word => ({ word, kind: sdk.includes(word) || !skills.includes(word) ? "Command" : "Skill",
     description: commandDescriptions[word] ?? catalog.descriptions?.[word.slice(1)] ?? "" }))
@@ -594,6 +596,25 @@ export async function cloverConsole(viewer, key, footer) {
     suggest();
     input.focus({ preventScroll: true });
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;
+    if (/^\/studies(?:\s|$)/.test(text)) {
+      message("You", text);
+      const waiting = message("Clover", "Loading studies…", false);
+      busy = true;
+      updateSend();
+      try {
+        const { studyCommand } = await import(new URL("../../studies.js", import.meta.url).href);
+        const result = await studyCommand(text, (done, total) => { waiting.lastChild.textContent = `Running ${done} / ${total} trials…`; });
+        const row = message("Clover", result.text);
+        row.append("\n", h("a", { href: result.href, target: "_blank", rel: "noopener noreferrer" }, result.label));
+        log.scrollTop = log.scrollHeight;
+      } catch (error) { message("Clover", error.message); }
+      finally {
+        waiting.remove();
+        busy = false;
+        updateSend();
+      }
+      return;
+    }
     const lesson = levelCommand.exec(text);
     if (lesson) {
       message("You", text);

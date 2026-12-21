@@ -20,6 +20,7 @@ field in each `SKILL.md` frontmatter.
 | `/list` | Player (level 0+) | Show the residents in town. |
 | `/clear` | Player (level 0+) | Clear the conversation log, pending proposal, command history and chat session. Accepts no arguments. |
 | `/levels [search]`, `/level [id]` | Local player | Browse campaign goals or inspect a goal and its review criteria. Runs locally without a model and never starts or completes work. |
+| `/studies` | Local player | List, create, run and share synthetic studies and inspect dashboards. |
 | `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local simulated town, override the [weather](city.md#weather) or return control to the simulation. With simulated production, this also sets the airport's external stress. |
 
 Like Minecraft, commands have a minimum permission level. NPCs are regular
@@ -28,6 +29,28 @@ players (level 0): assigned chat templates can run `/list`, `/help`,
 operator level 2 or higher. Only the local player has operator privileges
 (level 4). NPC commands never reach Copilot, local model downloads or checkout
 skills.
+
+## Studies
+
+Use `/studies` to list templates and saved entries. Try these in order:
+
+```text
+/studies create my-review review-gates 7,19 4
+/studies run my-review
+/studies dashboard my-review
+/studies share my-review
+```
+
+`create ID TEMPLATE [SEEDS] [STEPS]` registers a local comparison. Omit
+the comma-separated seeds or step count to keep the template defaults.
+`/studies show ID` links to the inputs. To select a subset of arms, use
+`/studies register {"id":"quick","template":"dummy","seeds":[7],"arms":["One review per day"]}`.
+Use a new ID for each design. Only `run` starts workers. The linked dashboard
+shows means and individual observations, and exports the entry or results.
+The share link includes the design, not your results, town or chat. A recipient
+can inspect, register and run it independently. The browser registry is local
+to this origin and separate from the CLI project registry. No Copilot connection
+is required.
 
 ## Card skill
 

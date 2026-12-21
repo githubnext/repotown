@@ -3,6 +3,57 @@ import { fileURLToPath } from "node:url";
 import { study } from "../scripts/study.mjs";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Clover registers and runs a study locally; the dashboard shares inputs, not results", async ({ evaluate, send, waitForNavigation }) => {
+  const result = await evaluate(async ({ document }) => {
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    const chat = async text => {
+      input.value = text;
+      input.form.requestSubmit();
+      const log = document.querySelector(".clover-log");
+      for (let i = 0; i < 500 && /^(Loading studies|Running )/.test(log.lastElementChild.textContent); i++)
+        await new Promise(resolve => setTimeout(resolve, 20));
+      return log.lastElementChild.textContent;
+    };
+    const created = await chat("/studies create small dummy 7");
+    const duplicate = await chat("/studies create small dummy 19");
+    const list = await chat("/studies");
+    const run = await chat("/studies run small");
+    return { created, duplicate, list, run, href: document.querySelector(".clover-log > :last-child a")?.href };
+  });
+  assert.match(result.created, /Registered locally/);
+  assert.match(result.duplicate, /already registered/);
+  assert.match(result.list, /small: dummy/);
+  assert.match(result.run, /waiting 5.*\n.*waiting 0/);
+  const open = async () => {
+    const loaded = waitForNavigation();
+    await send("Page.navigate", { url: result.href });
+    await loaded;
+    return evaluate(async ({ document }) => {
+      for (let i = 0; i < 100 && !document.querySelector(".primary"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+      return document.body.textContent;
+    });
+  };
+  assert.match(await open(), /Study dashboard/);
+  assert.deepEqual(await evaluate(({ document }) => Array.from(document.querySelectorAll("section > .scroll tbody tr"),
+    row => row.lastChild.textContent)), ["5", "0"]);
+  await evaluate(({ localStorage }) => localStorage.clear());
+  const blank = waitForNavigation();
+  await send("Page.navigate", { url: "about:blank" });
+  await blank;
+  const fresh = await open();
+  assert.match(fresh, /Register study/);
+  assert.doesNotMatch(fresh, /Study dashboard/);
+  assert.deepEqual(await evaluate(async ({ document }) => {
+    document.querySelector(".primary").click();
+    for (let i = 0; i < 500 && !document.querySelector("section"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const select = document.querySelector("section select");
+    select.value = "waiting";
+    select.dispatchEvent(new Event("change"));
+    return Array.from(document.querySelectorAll(".bar strong"), item => item.textContent);
+  }), ["5", "0"]);
+});
+
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");
   const loaded = waitForNavigation();

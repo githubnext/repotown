@@ -403,8 +403,9 @@ evidence each developer saw. An extra review is a real gate, not an automatic
 approval. An unavailable reviewer can leave the PR waiting. For draft-only
 work set `draftOnly: true`, replace `town.delegate` with `town.delegateDraft`
 and arrange a separate ready action. Omit `simulation.aiTrust` to run without
-this model. See the [parameter catalogue](../../../spec/empirical/ai-trust-parameters.md)
-and [paired worker study](../../../spec/empirical/ai-trust-odd.md).
+this model. See the [parameter catalogue](https://github.com/githubnext/repotown/blob/main/spec/empirical/ai-trust-parameters.md),
+[paired worker study](https://github.com/githubnext/repotown/blob/main/spec/empirical/ai-trust-odd.md)
+and [study dashboard](https://githubnext.github.io/repotown/studies.html#ai-trust).
 
 ### Post to chat
 

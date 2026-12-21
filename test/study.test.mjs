@@ -5,9 +5,49 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { study } from "../scripts/study.mjs";
+import { runTrials, study } from "../scripts/study.mjs";
+import { catalog, dashboard, resolveStudy, shareLink } from "../public/studies.js";
 
 const recipe = fileURLToPath(new URL("../public/cracktro/studies/dummy.json", import.meta.url));
+
+test("registered study IDs list and run the same ordered trials as local recipes", async () => {
+  const cli = (...args) => execFileSync(process.execPath, ["scripts/study.mjs", ...args], { encoding: "utf8" });
+  assert.deepEqual(cli("list").trim().split("\n").map(line => line.split("\t")[0]), [...catalog.keys()]);
+  for (const id of catalog.keys()) {
+    const { seeds } = JSON.parse(cli("show", id));
+    const sample = await resolveStudy({ id: "sample", template: id, seeds: [seeds[0]] });
+    const rows = await runTrials(sample.design, sample.url, 2);
+    assert.equal(dashboard(sample, rows).length, Object.keys(sample.design.arms).length);
+    assert.throws(() => dashboard(sample, rows.slice(1)), /Incomplete/);
+  }
+  assert.deepEqual(cli("run", "dummy", "--jobs", "2").trim().split("\n").map(line => JSON.parse(line)), await study(recipe, 1));
+});
+
+test("portable entries select only bounded, matched trials of trusted models", async () => {
+  const spec = { id: "short", template: "dummy", steps: 3, seeds: [0, 7], arms: ["Two reviews per day"] };
+  const shared = JSON.parse(decodeURIComponent(new URL(shareLink(spec)).hash.slice(1)));
+  assert.deepEqual(shared, spec);
+  const sample = await resolveStudy(shared);
+  assert.deepEqual(sample.runs.map(({ seed, steps, config }) => [seed, steps, config.capacity]), [[0, 3, 2], [7, 3, 2]]);
+  for (const override of [{ id: "dummy" }, { model: "./other.js" }, { template: "../test" }, { steps: 11 },
+    { seeds: [1, 1] }, { seeds: [-1] }, { arms: ["unknown"] }, { arms: [] }]) {
+    await assert.rejects(resolveStudy({ ...spec, ...override }));
+  }
+});
+
+test("the CLI persists portable studies in the working project without replacing existing entries", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "study-registry-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL("../scripts/study.mjs", import.meta.url));
+  const cli = (...args) => execFileSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", stdio: "pipe" });
+  const spec = { id: "capacity", template: "dummy", seeds: [7] };
+  await writeFile(join(cwd, "entry.json"), JSON.stringify(spec));
+  cli("register", "entry.json");
+  assert.match(cli("list"), /^capacity\tReview capacity \(local\)$/m);
+  assert.throws(() => cli("register", "entry.json"), /EEXIST/);
+  assert.equal(cli("share", "capacity").trim(), shareLink(spec));
+  assert.equal(cli("run", "capacity"), cli("run", "entry.json"));
+});
 
 test("each trial gets a fresh thread and the job limit includes worker teardown", async t => {
   const ids = new Set();

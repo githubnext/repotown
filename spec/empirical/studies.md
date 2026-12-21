@@ -3,6 +3,49 @@
 For full examples with the RepoTown engine, see the [PR approval study](review-gates.md)
 and [AI trust and delegation study](ai-trust-odd.md).
 
+## Register, run and share
+
+Open **Studies** in the game menu, [browse the catalog](https://githubnext.github.io/repotown/studies.html)
+or use [Clover chat](../../skills/repotown/references/chat-command.md#studies).
+Select **Run study** to start isolated workers. The dashboard compares
+terminal means across matched seeds, with a per-trial table for the underlying
+observations. These descriptive summaries are not confidence intervals.
+The last complete run stays in this browser. **Copy study link** targets
+GitHub Pages, not localhost. Opening a link neither saves nor runs the study.
+
+**Download entry** exports a portable JSON selection, for example:
+
+```json
+{"id":"short-review","template":"review-gates","seeds":[7,19],"steps":2}
+```
+
+From a built checkout or unpacked runtime:
+
+```sh
+node scripts/study.mjs list
+node scripts/study.mjs register short-review.json
+node scripts/study.mjs show short-review
+node scripts/study.mjs run short-review --jobs 2
+node scripts/study.mjs share short-review
+node scripts/study.mjs --preview short-review
+```
+
+Registration creates `.repotown/studies/<id>.json` in the working project
+without overwriting another entry. Commit that file to share with teammates,
+or run a downloaded entry directly with `run short-review.json`. Browser
+and project registries are independent. An entry selects a built-in template;
+omit seeds, steps or `arms` (an array of exact arm names) for the defaults.
+Choose a lowercase ID starting with a letter, up to 48 letters, digits or
+hyphens. Use at most 64 distinct uint32 seeds, 128 trials and the template's
+maximum horizon. Links refer to the current template; retain the source
+revision and **Download results** JSON for archival comparisons.
+
+To publish a new template, add its unique ID, title, question, ODD filename,
+numeric terminal metrics and supporting asset filenames to the
+[registry](../../public/studies.json). The recipe and worker must be named
+`<id>.json` and `<id>.js`, and the replay slide `com-<id>`. The runtime
+packages the registered files. Check `list`, `show`, a run and its dashboard.
+
 ## Required outputs for a new study
 
 1. **ODD (Overview, Design concepts, Details).** Write a study-specific
@@ -67,10 +110,11 @@ From a source checkout with Node.js 26.15.1+, run the
 
 ```sh
 npm run --silent study -- public/cracktro/studies/dummy.json --jobs 2
-npm run --silent study -- --preview
+npm run --silent study -- --preview dummy
 ```
 
-Open the printed loopback URL. Choose seed 7, advance a day, then finish.
+Open the printed loopback URL and select **Original interactive example**.
+Choose seed 7, advance a day, then finish.
 At day 10 both arms saw 13 requests. One review per day left 5 waiting;
 two left none. Reset replays the same seed. Stop the preview with Ctrl+C.
 The [page](../../public/cracktro/studies/dummy.html) also works on Pages

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studies · RepoTown</title>
+<link rel="icon" href="engine/assets/avatars/clover.jpg">
+<style>
+  :root { color-scheme:light dark; --ui-bg:light-dark(#fff,#0d1117); --ui-fg:light-dark(#1f2328,#f0f6fc);
+    --ui-line:light-dark(#d1d9e0,#3d444d); --ui-inset:light-dark(#f6f8fa,#151b23);
+    --ui-accent:light-dark(#1a7f37,#7ee787); --ui-muted:light-dark(#59636e,#9198a1) }
+  body { max-width:1040px; margin:3rem auto; padding:0 5%; background:var(--ui-bg); color:var(--ui-fg);
+    font:16px/1.5 var(--sans,"Mona Sans",system-ui,sans-serif); font-variant-ligatures:none }
+  a { color:var(--ui-accent); text-underline-offset:3px }
+  nav, .actions { display:flex; flex-wrap:wrap; gap:1rem; align-items:center }
+  h1,h2 { line-height:1.2; margin:1.5rem 0 .5rem }
+  article, section { border-top:1px solid var(--ui-line); margin-top:1.5rem }
+  article h2 { font-size:1.25rem }
+  button,select { font:inherit; color:inherit; background:var(--ui-inset); border:1px solid var(--ui-line);
+    border-radius:6px; padding:.35rem .8rem; cursor:pointer }
+  button:disabled { color:var(--ui-muted); cursor:wait }
+  button.primary { background:#1a7f37; color:white; font-weight:600 }
+  code,pre { font:14px/1.5 var(--mono,"Monaspace Neon",monospace); overflow:auto }
+  small { color:var(--ui-muted) }
+  .scroll { overflow:auto; margin:1rem 0 }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; text-align:right }
+  th,td { padding:.5rem .75rem; border-bottom:1px solid var(--ui-line); white-space:nowrap }
+  th:first-child { text-align:left; position:sticky; left:0; background:var(--ui-bg) }
+  .bar { display:grid; grid-template-columns:minmax(7rem,25%) 1fr 5rem; gap:.75rem; align-items:center; margin:.75rem 0 }
+  .bar span { height:1rem; background:var(--ui-accent); border-radius:3px }
+  .bar strong { text-align:right }
+</style>
+<nav><a href="./">RepoTown</a><a href="studies.html">All studies</a></nav>
+<main></main>
+<p role="status"></p>
+<script type="module" src="study-dashboard.js"></script>
+</html>
