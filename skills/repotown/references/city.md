@@ -100,6 +100,14 @@ The browser remembers this opt-in. Reduced motion skips the flights, and
 busy factories share one flight per counter. The number counts to the latest
 total when its coin arrives. Without a flight, counting starts immediately.
 Embeds can call `viewer.setEconomyCoins(true)` or pass `false` to turn it off.
+
+Turn on **Preferences → Keyboard cursor** and Tab to the town. Arrow keys move
+the ring and announce what is under it. Enter or Space clicks that spot, just
+like selecting a building or choosing a free lot with the pointer. Shift+arrows
+pan the map. The browser remembers this switch. It's off by default, so arrows
+normally pan. Embeds can call `viewer.setKeyboardCursor(true)` or pass `false`
+to turn it off.
+
 Tutorial instructions name what to choose or open, not keys. Turn on
 **Preferences → Show keyboard hints** in a lesson to add shortcuts such as B
 and Enter. It's off by default and the browser remembers it. Pages that call

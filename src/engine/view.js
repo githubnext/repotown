@@ -189,6 +189,13 @@ function view(container, input, options = {}, surface = {}) {
   const cover = h("a", { class: "ccity-cover", target: "_blank", rel: "noopener noreferrer", draggable: false, tabIndex: -1 });
   if (!surface.release) cover.append(canvas);
   const labels = h("canvas", { class: "ccity-labels", "aria-hidden": "true" });
+  const cursor = h("div", { class: "ccity-cursor", hidden: true, "aria-hidden": "true" });
+  let keyboardCursor = false, cursorX = 0.5, cursorY = 0.5;
+  function updateCanvasLabel() {
+    canvas.setAttribute("aria-label", keyboardCursor
+      ? `${canvasLabel} Arrow keys move the cursor, Enter or Space clicks, Shift plus arrows pans.`
+      : canvasLabel);
+  }
   const stats = h("div", { class: "ccity-stats", role: "list" });
   const bar = h("div", { class: "ccity-bar", role: "toolbar" });
   const head = h("div", { class: "ccity-head" }, stats);
@@ -493,7 +500,7 @@ function view(container, input, options = {}, surface = {}) {
     return { el: h("div", { class: "ccity-zen-caption", role: "status", "aria-live": "polite", hidden: true }, title, line), title, line };
   })() : null;
   const controls = h("div", { class: "ccity-hud" }, head, bar);
-  const map = h("div", { class: "ccity-map" }, cover, labels, buildMenu, pickMenu, controls,
+  const map = h("div", { class: "ccity-map" }, cover, labels, cursor, buildMenu, pickMenu, controls,
     foot, tooltip, list, tables.map(t => t.el), permit?.el, live ? realBox : null, zenCaption?.el);
   // Card art reuses the tile previewer, so a face shows the installed design in the current theme.
   const cardArt = new Map();
@@ -3465,14 +3472,36 @@ function view(container, input, options = {}, surface = {}) {
     const ps = [...pointers.values()];
     gesture = ps.length ? { camera: { ...camera }, center: ps.length > 1 ? { x: (ps[0].x + ps[1].x) / 2, y: (ps[0].y + ps[1].y) / 2 } : ps[0], distance: ps.length > 1 ? Math.hypot(ps[1].x - ps[0].x, ps[1].y - ps[0].y) : 0 } : null;
   };
+  function cursorAvailable() {
+    return keyboardCursor && gl && !islands?.overview && !zen && !playingScene;
+  }
+  function moveCursor(dx, dy) {
+    if (hovered || hoverPoint) { hovered = hoverPoint = null; schedule(); }
+    hoverOn(null);
+    cursorX = clamp(cursorX + dx / width, 0, 1);
+    cursorY = clamp(cursorY + dy / height, 0, 1);
+    cursor.style.left = `${cursorX * 100}%`;
+    cursor.style.top = `${cursorY * 100}%`;
+    cursor.hidden = false;
+    const x = cursorX * width, y = cursorY * height;
+    const item = model.byId.get(pick(x, y));
+    announceText(item ? describe(item) : freeLot(x, y) ? "Free lot" : "Empty space");
+  }
+  function hideCursor() { if (!cursor.hidden) cursor.hidden = true; }
+  on(canvas, "focus", () => {
+    if (cursorAvailable() && !pointers.size && canvas.matches(":focus-visible")) moveCursor(0, 0);
+  });
+  on(canvas, "blur", hideCursor);
   on(canvas, "pointerdown", e => {
     pointIsland(null);
     canvas.focus({ preventScroll: true });
+    hideCursor();
     const p = position(e);
     canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, p); moved = false; rebase();
     coverOn(e.pointerType === "touch" || islands?.overview ? null : pick(p.x, p.y));
   });
   on(canvas, "pointermove", e => {
+    hideCursor();
     const p = position(e);
     if (!pointers.has(e.pointerId)) {
       const b = basis(), id = islands?.overview ? null : pick(p.x, p.y, b);
@@ -3512,11 +3541,14 @@ function view(container, input, options = {}, surface = {}) {
     const p = position(e), item = model.byId.get(pick(p.x, p.y));
     if (modifiedClick(e, item)) return;
     e.preventDefault();
+    activatePoint(p, item, { x: e.clientX, y: e.clientY });
+  });
+  function activatePoint(p, item, anchor = null) {
     if (item) { clickItem(item); return; }
     const lot = freeLot(p.x, p.y);
-    if (lot) { hideTooltip(); openBuild(lot, { x: e.clientX, y: e.clientY }); return; }
+    if (lot) { hideTooltip(); openBuild(lot, anchor); return; }
     select(null); editor?.close();
-  });
+  }
   on(cover, "auxclick", e => { if (moved || e.button !== 1) e.preventDefault(); });
   on(canvas, "pointerleave", e => {
     pointIsland(null);
@@ -4010,14 +4042,28 @@ function view(container, input, options = {}, surface = {}) {
     else if (e.key === "R") rotate(-1);
     else if (e.key.toLowerCase() === "f") fullscreen(!isFullscreen());
     else if (e.key.toLowerCase() === "m" && sound) toggleSound();
-    else if (e.key === "]") step(1);
-    else if (e.key === "[") step(-1);
+    else if (e.key === "]" || e.key === "[") { hideCursor(); step(e.key === "]" ? 1 : -1); }
     else if (e.key.toLowerCase() === "i" && filing) fileAbout(selected);
     else if (e.key.toLowerCase() === "b" && (permit || agentTable || chat || simChat || lotAction || liveBuild)) handled = openBuild(nearestLot());
+    else if (e.target === canvas && !cursor.hidden && !islands?.overview && (e.key === "Enter" || e.key === " ")) {
+      if (!e.repeat) {
+        const p = { x: cursorX * width, y: cursorY * height };
+        hideCursor();
+        activatePoint(p, model.byId.get(pick(p.x, p.y)));
+      }
+    }
     else if (e.key === "Enter" && selected) { openDialog(model.byId.get(selected)); focus(selected); }
     else if (e.key.toLowerCase() === "o") handled = openSelected();
     else if (e.key.toLowerCase() === "n" && minimap) toggleMap.run();
-    else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) pan(e.key === "ArrowLeft" ? 60 : e.key === "ArrowRight" ? -60 : 0, e.key === "ArrowUp" ? 60 : e.key === "ArrowDown" ? -60 : 0);
+    else if (e.key.startsWith("Arrow") && (e.target === canvas || e.target === minimap?.canvas)) {
+      const dx = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+      const dy = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+      if (e.target === canvas && cursorAvailable() && !e.shiftKey) moveCursor(dx * 12, dy * 12);
+      else {
+        pan(-dx * 60, -dy * 60);
+        if (!cursor.hidden) moveCursor(0, 0);
+      }
+    }
     else handled = false;
     if (handled) { hideTooltip(); e.preventDefault(); }
   });
@@ -4330,7 +4376,7 @@ function view(container, input, options = {}, surface = {}) {
     if (gl && !gl.isContextLost()) {
       host.classList.remove("ccity-nogl");
       map.querySelector(".ccity-nogl-msg")?.remove();
-      canvas.setAttribute("aria-label", canvasLabel);
+      updateCanvasLabel();
       uploadAtlas();
       syncOwnerPhotos();
     } else {
@@ -4514,6 +4560,7 @@ function view(container, input, options = {}, surface = {}) {
       islands = scene;
       if (!scene) { greeting = null; inView = []; localVisible = true; }
       host.classList.toggle("ccity-overview", !!scene?.overview);
+      if (scene?.overview) hideCursor();
       staticDirty = true;
       if (frame) {
         hideTooltip(); hoverOn(null); closeBuild(false); closePick(false);
@@ -4609,6 +4656,12 @@ function view(container, input, options = {}, surface = {}) {
      */
     newIssue: ref => fileAbout(ref ?? null),
     setIssueLabelsVisible: visible => permit?.setLabelsVisible(visible),
+    setKeyboardCursor(enabled) {
+      keyboardCursor = enabled;
+      if (gl) updateCanvasLabel();
+      if (!enabled) hideCursor();
+      else if (cursorAvailable() && doc.activeElement === canvas) moveCursor(0, 0);
+    },
     setEconomyCoins(enabled) {
       economyCoins = enabled;
       if (!enabled) clearCoins();

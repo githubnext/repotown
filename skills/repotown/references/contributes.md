@@ -1214,7 +1214,8 @@ control. For example, move Music to the top and explain why it is silent:
 
 Preferences contains `language`, `lighting`, `economyCoins` (optional flights
 to the AIC and Value counters), `issueLabels` (the label picker
-in new and existing issues), `polling` (only in a live Node preview or live
+in new and existing issues), `keyboardCursor` (arrow-key navigation on the map),
+`polling` (only in a live Node preview or live
 Copilot canvas) and, in lessons, `keyboardHints`. Audio contains `sound`, `music` and
 `effects`. In Creative, `townHall` appears in Town and `features` controls
 the shared label, hint and order of the switches across Town, Work, Delivery
