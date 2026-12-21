@@ -441,29 +441,31 @@ cityTest("Creative's Project docks compact single-line issues and moves them wit
     edited: true, collapsed: true, closed: "closed", switched: true, dismissed: true });
 });
 
-cityTest("Creative's AWs board separates running workflows from delivered and adopted outputs", async ({ evaluate, navigate }) => {
+cityTest("Creative has one Agentic workflows board for execution, delivery and adoption", async ({ evaluate, navigate }) => {
   await navigate("?creative&cityTime");
-  const result = await evaluate(async ({ town, RepoTown }) => {
-    const { el, world } = town.viewer;
-    for (let i = 0; i < 120 && !el.querySelector('[data-project="creative:aws"]'); i++) {
+  const result = await evaluate(async ({ town }) => {
+    const { el } = town.viewer;
+    for (let i = 0; i < 120 && !el.querySelector('[data-project="repotown.workflows:agentic"]'); i++) {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
-    el.querySelector('[data-project="creative:aws"]').click();
+    const boards = [...el.querySelectorAll("[data-project]")]
+      .filter(button => ["creative:aws", "repotown.workflows:agentic"].includes(button.dataset.project));
+    const button = el.querySelector('[data-project="repotown.workflows:agentic"]');
+    button.click();
     const board = el.querySelector(".ccity-project[open]");
-    const snapshot = () => [...board.querySelectorAll("section")].map(lane =>
-      lane.querySelector('[data-card="aw-docs"] small')?.textContent ?? null);
-    world.dispatch("aw-docs");
-    const queued = snapshot();
-    RepoTown.advanceTime("town", { game: 1 });
-    const running = snapshot();
-    RepoTown.advanceTime("town", { game: 20 });
-    const finished = snapshot();
-    world.dispatch("aw-docs");
-    RepoTown.advanceTime("town", { game: 1 });
-    return { queued, running, finished, rerun: snapshot(), editable: !!board.querySelector("select,[draggable=true]") };
+    return {
+      boards: boards.map(item => item.dataset.project),
+      title: button.textContent.trim(),
+      columns: [...board.querySelectorAll("section")].map(lane => lane.dataset.column),
+      editable: !!board.querySelector("select,[draggable=true]"),
+    };
   });
-  assert.deepEqual(result, { queued: [null, null, null], running: ["Running", null, null],
-    finished: [null, "100%", "1"], rerun: ["Running", "100%", "1"], editable: false });
+  assert.deepEqual(result, {
+    boards: ["repotown.workflows:agentic"],
+    title: "Agentic workflows",
+    columns: ["running", "failed", "delivered", "adopted", "declined"],
+    editable: false,
+  });
 });
 
 cityTest("Creative's Pulse sits beside Project and shows live work and recent pull requests", async ({ evaluate, navigate }) => {
