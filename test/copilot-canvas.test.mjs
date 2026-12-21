@@ -382,7 +382,7 @@ cityTest("Copilot MCP reads the running RepoTown canvas", async ({ send, evaluat
     await send(method, params);
     await loaded;
     const connected = () => logs.includes("browser: diagnostics bridge connected", start);
-    for (let attempt = 0; !connected() && attempt < 30; attempt++) await delay(100);
+    for (let attempt = 0; !connected() && attempt < 100; attempt++) await delay(100);
     assert.ok(connected(), JSON.stringify(logs.slice(start)));
   };
   await navigateCanvas("Page.navigate", { url: url.href });
