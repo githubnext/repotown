@@ -28,6 +28,7 @@ import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
 import { GUIDES, createRig, measure, minimumJerk, smoothDamp } from "./cinematography.js";
 import { compileMosaic, unfoldMosaic } from "./mosaic.js";
+import { gamepadInput, padMotion } from "./gamepads.js";
 import { broadcastRenderer, titleArea } from "./render/broadcast.js";
 import { panelDrag } from "./ui/panel-drag.js";
 import { parseRef, resolveRef, refOf, linkOf, urlOf } from "./refs.js";
@@ -162,14 +163,17 @@ function view(container, input, options = {}, surface = {}) {
     if (features[key] === false || key === "sessions" && features.agents === false || key === "players" && features.people === false) options[key] = false;
   }
   let source = world.model, model = source, plan = world.plan, islands = null;
+  const pads = new Map();
+  const readPads = gamepadInput(win);
   function cameraPosition(e) {
     return e?.kind === "person" ? features.people !== false && world.npc(e.id) : e && plan.lots.get(e.id);
   }
   function locateTargets(edit) {
     const targets = new Map();
     for (const ref of edit?.targets ?? []) {
-      const e = resolveRef(model, ref), person = e?.kind === "person";
-      const at = cameraPosition(e);
+      const pad = pads.get(ref);
+      const e = pad ?? resolveRef(model, ref), person = e?.kind === "person";
+      const at = pad?.point ?? cameraPosition(e);
       if (!at) fail(`mosaic: no positioned tile or NPC for ${ref}`);
       targets.set(ref, { id: e.id, person, x: at.x, z: at.z, vx: 0, vz: 0, time: null });
     }
@@ -832,8 +836,8 @@ function view(container, input, options = {}, surface = {}) {
     const d = [x - b.eye[0], y - b.eye[1], z - b.eye[2]];
     return { x: width / 2 + dot(d, b.right) * camera.k, y: height / 2 - dot(d, b.up) * camera.k, depth: dot(d, b.forward) };
   };
-  const ground = (b, sx, sy) => {
-    const xv = (sx - width / 2) / camera.k, yv = (height / 2 - sy) / camera.k;
+  const ground = (b, sx, sy, scale = camera.k) => {
+    const xv = (sx - width / 2) / scale, yv = (height / 2 - sy) / scale;
     const o = [b.eye[0] + b.right[0] * xv + b.up[0] * yv, b.eye[1] + b.up[1] * yv, b.eye[2] + b.right[2] * xv + b.up[2] * yv];
     const t = -o[1] / b.forward[1];
     return { x: o[0] + b.forward[0] * t, z: o[2] + b.forward[2] * t };
@@ -1027,10 +1031,23 @@ function view(container, input, options = {}, surface = {}) {
   bar.append(cameras, exitMosaic);
   map.append(h("div", { class: "ccity-mosaic-controls" }, stopScene));
   function updateCameras() {
-    cameras.hidden = !cameraIds.size;
+    cameras.hidden = !cameraIds.size && !pads.size;
     cameras.textContent = `Cameras (${cameraIds.size})`;
     cameras.title = `Manage cameras · Mosaic after ${cameraDelay.value} seconds idle`;
+    if (details.open) updateCameraButton(details.querySelector('[data-control="inspector.camera"]'), inspected);
     cameraActivity();
+  }
+  function updateCameraButton(button, id) {
+    if (!button) return;
+    const attached = cameraIds.has(id);
+    button.disabled = !attached && cameraIds.size >= maxCameras;
+    button.title = attached ? "Detach camera" : button.disabled ? `Detach a camera first (maximum ${maxCameras})` : "Attach camera";
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-pressed", String(attached));
+  }
+  function toggleCamera(id) {
+    if (!cameraIds.delete(id) && cameraIds.size < maxCameras) cameraIds.add(id);
+    updateCameras();
   }
   function cameraActivity() {
     const now = clock();
@@ -1048,6 +1065,12 @@ function view(container, input, options = {}, surface = {}) {
     schedule();
   }
   function finishCameraReturn() {
+    for (const pad of pads.values()) {
+      if (!mosaicTargets.has(pad.id)) continue;
+      const p = project(basis(), pad.point.x, 0, pad.point.z);
+      pad.x = clamp(p.x / width, 0, 1);
+      pad.y = clamp(p.y / height, 0, 1);
+    }
     cameraControls(false, 1);
     closingUntil = null;
     mosaic = null;
@@ -1073,8 +1096,9 @@ function view(container, input, options = {}, surface = {}) {
     if (head.contains(doc.activeElement) || bar.contains(doc.activeElement) || foot.contains(doc.activeElement)) canvas.focus({ preventScroll: true });
     const panes = mosaicFrame(now, true, true);
     for (const [i, id] of targets.entries()) {
-      const label = `View ${pickText(model.byId.get(id))}`;
-      const button = h("button", { type: "button", "data-id": id, title: label, "aria-label": label, onclick: () => choosePick(id) });
+      const pad = pads.get(id);
+      const label = `View ${pad?.label ?? pickText(model.byId.get(id))}`;
+      const button = h("button", { type: "button", "data-id": id, title: label, "aria-label": label, onclick: () => pad ? viewPad(pad) : choosePick(id) });
       if (targets.length === 2) button.className = "ccity-camera-half";
       else {
         const [x, y, w, h] = panes[i].rect;
@@ -1095,6 +1119,8 @@ function view(container, input, options = {}, surface = {}) {
     cameraViews.lastChild.style.transform = `rotate(${angle}deg)`;
   }
   if (!zen) {
+    on(win, "gamepadconnected", schedule);
+    on(win, "gamepaddisconnected", schedule);
     // Let the player move to a pane and finish the click before changing the layout.
     for (const type of ["pointermove", "pointerdown", "pointerup", "input", "keydown"]) {
       on(host, type, () => { if (cameraIds.size && !currentMosaic()) cameraActivity(); }, true);
@@ -1156,6 +1182,8 @@ function view(container, input, options = {}, surface = {}) {
   function trackTarget(ref, now, still, preview) {
     const anchor = mosaicTargets.get(ref);
     const tracked = preview ? { ...anchor } : anchor;
+    const pad = pads.get(ref);
+    if (pad) return Object.assign(tracked, pad.point, { y: 0 });
     if (tracked.time === now) return tracked;
     const at = tracked.person ? world.npc(tracked.id) : lotOf(tracked.id);
     // Hold the last framing while an actor is offstage, rather than jumping to the origin.
@@ -1727,6 +1755,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     lastTick = now;
     refreshPipeline();
+    if (active && !zen && gl && !gl.isContextLost()) pollPads();
     if (!mosaic && now >= idleAt) showIdleCameras(now);
     draw(now, still);
     tickTicker(now, still);
@@ -1744,7 +1773,7 @@ function view(container, input, options = {}, surface = {}) {
       if (details.open) refreshWork?.();
     }
     const growing = !still && [...born.values()].some(t => now - t < 1.6);
-    if (fading || !manual && (motion || cursorMotion || growing || active || flash.size || (beacon && !still))) schedule();
+    if (fading || active && pads.size || !manual && (motion || cursorMotion || growing || active || flash.size || (beacon && !still))) schedule();
   }
   function advanceTime(amount, unit) {
     if (!active) fail("time travel requires an active city");
@@ -1884,7 +1913,8 @@ function view(container, input, options = {}, surface = {}) {
       gpu.enable(gpu.SCISSOR_TEST);
     }
     try {
-      for (const { id, rect, camera: shot, split, gutterScale = 1, left = 0, right = 1 } of mosaicFrame(now, still)) {
+      const views = mosaicFrame(now, still);
+      for (const { id, target, rect, camera: shot, split, gutterScale = 1, left = 0, right = 1 } of views) {
         const gap = Math.round(mosaic.gutter * ratio * gutterScale);
         // Round shared edges, not widths, so adjacent panes meet even at fractional display scales.
         const [x, y, w, h] = rect;
@@ -1907,6 +1937,12 @@ function view(container, input, options = {}, surface = {}) {
         if (split) {
           const offset = split.side * split.amount / (4 * Math.hypot(nx / width, ny / height));
           Object.assign(camera, ground(basis(), width / 2 - nx * offset, height / 2 - ny * offset));
+        }
+        for (const pad of pads.values()) {
+          if (!mosaicTargets.has(pad.id) || views.length > 1 && target !== pad.id) continue;
+          const b = basis(), p = project(b, pad.point.x, 0, pad.point.z);
+          pad.view = b;
+          placePad(pad, (px / ratio + p.x) / fullWidth, (py / ratio + p.y) / fullHeight);
         }
         if (filming) {
           panes.push(titleArea(id, px / ratio, py / ratio, width, height, split, gap / ratio));
@@ -2974,19 +3010,14 @@ function view(container, input, options = {}, surface = {}) {
     const title = itemTitle(`${tooltip.id}-title`, true);
     const close = h("button", { type: "button", "data-control": "inspector.close", title: "Close", "aria-label": "Close" }, octicon("x", "currentColor"));
     close.addEventListener("click", () => details.close());
-    const attached = cameraIds.has(e.id);
-    const full = !attached && cameraIds.size >= maxCameras;
-    const cameraLabel = attached ? "Detach camera" : full ? `Detach a camera first (maximum ${maxCameras})` : "Attach camera";
     const attach = !zen && !playingScene && cameraPosition(e) ? h("button", {
-      type: "button", "data-control": "inspector.camera", title: cameraLabel, "aria-label": cameraLabel,
-      "aria-pressed": String(attached), disabled: full, onclick() {
-        if (attached) cameraIds.delete(e.id);
-        else cameraIds.add(e.id);
+      type: "button", "data-control": "inspector.camera", onclick() {
         details.close();
-        updateCameras();
+        toggleCamera(e.id);
         canvas.focus({ preventScroll: true });
       },
     }, octicon("camera", "currentColor")) : null;
+    updateCameraButton(attach, e.id);
     const work = e.kind === "pull" || e.kind === "issue";
     const retry = e.kind === "run" && deploysPages(e.workflow) && !actionsTable && localActions() && h("button", {
       type: "button", "data-control": "run.dispatch", class: "ccity-context-action", onclick() {
@@ -3489,6 +3520,103 @@ function view(container, input, options = {}, surface = {}) {
     const ps = [...pointers.values()];
     gesture = ps.length ? { camera: { ...camera }, center: ps.length > 1 ? { x: (ps[0].x + ps[1].x) / 2, y: (ps[0].y + ps[1].y) / 2 } : ps[0], distance: ps.length > 1 ? Math.hypot(ps[1].x - ps[0].x, ps[1].y - ps[0].y) : 0 } : null;
   };
+  function placePad(pad, x, y) {
+    pad.ring.hidden = false;
+    pad.ring.style.left = `${x * 100}%`;
+    pad.ring.style.top = `${y * 100}%`;
+    pad.ring.classList.toggle("ccity-pad-left", x > 0.85);
+    pad.ring.classList.toggle("ccity-pad-above", y > 0.85);
+  }
+  function viewPad(pad) {
+    cameraActivity();
+    moveTo(pad.point);
+    pad.x = pad.y = 0.5;
+    canvas.focus({ preventScroll: true });
+  }
+  function pressPad(pad) {
+    if (liveMosaic()) { viewPad(pad); return; }
+    const rect = canvas.getBoundingClientRect();
+    const x = rect.left + pad.x * rect.width, y = rect.top + pad.y * rect.height;
+    const target = doc.elementFromPoint(x, y);
+    if (!host.contains(target) || host.querySelector("dialog[open]")) return;
+    if (target !== canvas) {
+      target.closest("button,summary,input,a[href]")?.click();
+      return;
+    }
+    if (!realBox.hidden) return;
+    closePick(false); closeBuild(false);
+    const p = { x: pad.x * width, y: pad.y * height };
+    const tile = islandAt(p);
+    if (tile) islands.choose(tile);
+    else if (!islands?.overview) activatePoint(p, model.byId.get(pick(p.x, p.y)), { x, y });
+  }
+  function pollPads() {
+    const devices = readPads();
+    if (!devices.length && !pads.size) return;
+    const now = win.performance.now() / 1000;
+    const owner = doc.activeElement?.closest(".ccity");
+    const focused = doc.hasFocus() && !doc.hidden && !playingScene && (!owner || owner === host);
+    let changed = false;
+    for (const [id, pad] of pads) {
+      if (devices[pad.index]?.connected) continue;
+      pad.ring.remove();
+      pads.delete(id);
+      cameraIds.delete(id);
+      changed = true;
+    }
+    for (const device of devices) {
+      if (!device?.connected) continue;
+      const { index, buttons } = device, id = `gamepad:${index}`;
+      const a = !!buttons[0]?.pressed, b = !!buttons[1]?.pressed;
+      let pad = pads.get(id);
+      if (!pad) {
+        const ring = h("div", { class: "ccity-cursor ccity-gamepad", "aria-hidden": "true", "data-pad": index },
+          h("span", {}, `P${index + 1}`));
+        map.append(ring);
+        pad = { id, index, ring, label: `Gamepad ${index + 1}`, x: 0.5 + (index % 4) * 0.08,
+          y: 0.5 + (Math.floor(index / 4) % 4) * 0.08, at: now, a, b };
+        pads.set(id, pad);
+        if (cameraIds.size < maxCameras) cameraIds.add(id);
+        changed = true;
+      }
+      const { dx, dy } = padMotion(device, now - pad.at);
+      const click = a && !pad.a, back = b && !pad.b;
+      Object.assign(pad, { at: now, a, b });
+      pad.ring.hidden = !!mosaic && !mosaicTargets.has(id);
+      if (focused && liveMosaic() && mosaicTargets.has(id) && pad.view && (dx || dy)) {
+        // Use the pane's orientation but keep the same town speed across pane sizes.
+        const { x0, x1, z0, z1 } = extent();
+        const from = ground(pad.view, width / 2, height / 2);
+        const to = ground(pad.view, width / 2 + dx, height / 2 + dy, 75);
+        pad.point.x = clamp(pad.point.x + to.x - from.x, x0, x1);
+        pad.point.z = clamp(pad.point.z + to.z - from.z, z0, z1);
+      } else if (!mosaic || !pad.point) {
+        if (focused && (dx || dy)) {
+          cameraActivity();
+          pad.x = clamp(pad.x + dx / width, 0, 1 - 1 / width);
+          pad.y = clamp(pad.y + dy / height, 0, 1 - 1 / height);
+        }
+        pad.point = ground(basis(), pad.x * width, pad.y * height);
+        if (!playingScene) placePad(pad, pad.x, pad.y);
+      }
+      if (!focused) continue;
+      if (back) {
+        const dialog = host.querySelector("dialog[open]");
+        if (dialog) dialog.requestClose ? dialog.requestClose() : dialog.close();
+        else canvas.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      } else if (click) {
+        if (!liveMosaic()) cameraActivity();
+        pressPad(pad);
+      }
+    }
+    if (changed) {
+      updateCameras();
+      if (pickAnchor === cameras) {
+        if (cameras.hidden) closePick();
+        else renderPick();
+      }
+    }
+  }
   function cursorAvailable() {
     return keyboardCursor && gl && !gl.isContextLost() && !islands?.overview && !zen && !mosaic && !playingScene;
   }
@@ -3757,8 +3885,8 @@ function view(container, input, options = {}, surface = {}) {
   }
   function pickerFor(key, source) {
     if (source === cameras) return {
-      heading: "Inspect a tile or NPC to attach or detach a camera",
-      items: () => [...model.entities, ...model.people].filter(cameraPosition)
+      heading: pads.size ? "Toggle a cursor camera or inspect a tile or NPC" : "Inspect a tile or NPC to attach or detach a camera",
+      items: () => [...pads.values(), ...[...model.entities, ...model.people].filter(cameraPosition)]
         .sort((a, b) => Number(cameraIds.has(b.id)) - Number(cameraIds.has(a.id))),
     };
     if (minimap && source === minimap.listButton && minimap.queryList?.key === key) return minimap.queryList;
@@ -3771,6 +3899,16 @@ function view(container, input, options = {}, surface = {}) {
     pickFilter.hidden = items.length <= 8 && !pickFilter.value && (switching || doc.activeElement !== pickFilter);
     const { secondary, reasons } = picker;
     const shown = items.flatMap(e => {
+      if (pickAnchor === cameras && pads.has(e.id)) {
+        const attached = cameraIds.has(e.id), full = !attached && cameraIds.size >= maxCameras;
+        if (!e.label.toLowerCase().includes(q)) return [];
+        return h("button", { type: "button", class: "ccity-build-item", "data-id": e.id,
+          "aria-pressed": String(attached), disabled: full, onclick() {
+            closePick();
+            toggleCamera(e.id);
+          } }, octicon("camera", "currentColor"), h("span", { class: "ccity-pick-label" }, e.label),
+        h("small", {}, attached ? "Detach camera" : full ? "Camera limit reached" : "Attach camera"));
+      }
       const label = pickText(e), title = describe(e);
       const detail = pickKey === "blocked" && e.stack.conflict ? stackBlockerReason(model, e) :
         secondary?.template ? renderTemplate(secondary.template, itemFacts(e)) :
@@ -4517,7 +4655,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     seedBirths(before);
     for (const id of cameraIds) {
-      if (!cameraPosition(model.byId.get(id))) {
+      if (!pads.has(id) && !cameraPosition(model.byId.get(id))) {
         cameraIds.delete(id);
         updateCameras();
       }

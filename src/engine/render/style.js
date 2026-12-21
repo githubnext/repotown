@@ -15,6 +15,9 @@ const CSS = `
 .ccity-map{position:relative;flex:1;min-height:0;overflow:hidden}.ccity-map canvas{position:absolute;inset:0;display:block;width:100%;height:100%}.ccity-gl{touch-action:none;cursor:grab}.ccity-gl.ccity-drag{cursor:grabbing}.ccity-labels{pointer-events:none}
 .ccity-cursor{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:24px;height:24px;border:3px solid var(--_cc-fg);border-radius:50%;box-shadow:0 0 0 2px var(--_cc-bg),inset 0 0 0 2px var(--_cc-bg)}
 .ccity-cursor::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--_cc-accent);outline:1px solid var(--_cc-bg)}
+.ccity-gamepad{z-index:100;user-select:none}
+.ccity-gamepad span{position:absolute;left:18px;top:16px;padding:1px 4px;border:1px solid var(--_cc-accent);border-radius:6px;background:var(--_cc-bg);color:var(--_cc-fg);font:700 12px var(--mono,monospace)}
+.ccity-pad-left span{left:auto;right:18px}.ccity-pad-above span{top:auto;bottom:16px}
 .ccity-hud{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}.ccity-hud>*{pointer-events:auto}
 .ccity-hud .ccity-head{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:70%;pointer-events:none}
 .ccity-head .ccity-pill,.ccity-head .ccity-chip{pointer-events:auto}

@@ -140,6 +140,95 @@ cityTest("idle panes fly out of the town and rejoin as soon as a view is selecte
   assert.equal(result.returned, 0);
 });
 
+cityTest("sparse gamepads get independent cursors and live mosaic cameras", async ({ evaluate }) => {
+  const result = await evaluate(async ({ town, RepoTown, navigator, frames2 }) => {
+    const v = town.viewer, find = selector => v.el.querySelector(selector);
+    const device = index => ({ index, connected: true, axes: [0, 0], buttons: [{ pressed: false }, { pressed: false }] });
+    const first = device(0), other = device(3), devices = [first, null, null, other];
+    Object.defineProperty(navigator, "getGamepads", { value: () => devices });
+    window.dispatchEvent(new Event("gamepadconnected"));
+    await frames2();
+    const one = find('[data-pad="0"]'), four = find('[data-pad="3"]');
+    const initial = [one.textContent, four.textContent, find(".ccity-cameras").textContent];
+    const x = one.style.left, y = four.style.left;
+    first.axes[0] = 0.1;
+    other.axes[0] = 1;
+    await frames2();
+    const independent = one.style.left === x && parseFloat(four.style.left) > parseFloat(y);
+    other.axes[0] = 0;
+    v.focus("pull-123");
+    await frames2();
+    const map = find(".ccity-gl").getBoundingClientRect();
+    const target = v.pick(map.width / 2, map.height / 2);
+    first.buttons[0].pressed = true;
+    await frames2();
+    const selected = RepoTown.query("town", "navigation").selected;
+    first.buttons[0].pressed = false;
+    first.buttons[1].pressed = true;
+    await frames2();
+    first.buttons[1].pressed = false;
+    const advance = () => RepoTown.advanceTime(v.debugId, { wall: 11 });
+    advance();
+    const before = v.mosaic.state();
+    const panes = [...v.el.querySelectorAll(".ccity-camera-views button")].map(b => b.title);
+    other.axes[0] = -1;
+    await frames2();
+    other.axes[0] = 0;
+    const tracked = JSON.stringify(before) !== JSON.stringify(v.mosaic.state());
+    first.buttons[0].pressed = true;
+    await frames2();
+    const returned = !v.mosaic;
+    devices[0] = null;
+    await frames2();
+    advance();
+    const solo = v.mosaic.state()[0].target;
+    devices[3] = null;
+    await frames2();
+    return { initial, independent, target, selected, panes, tracked, returned, solo,
+      removed: !v.mosaic && !find(".ccity-gamepad") && find(".ccity-cameras").hidden };
+  });
+  assert.deepEqual(result.initial, ["P1", "P4", "Cameras (2)"]);
+  assert.ok(result.independent);
+  assert.ok(result.target);
+  assert.equal(result.selected, result.target);
+  assert.deepEqual(result.panes, ["View Gamepad 1", "View Gamepad 4"]);
+  assert.ok(result.tracked);
+  assert.ok(result.returned);
+  assert.equal(result.solo, "gamepad:3");
+  assert.ok(result.removed);
+});
+
+cityTest("controller cameras share the four slots with inspected subjects without displacing them", async ({ navigate, evaluate }) => {
+  await navigate("?cityTime&config=%7B%7D");
+  const result = await evaluate(({ town, RepoTown, navigator }) => {
+    const v = town.viewer, find = selector => v.el.querySelector(selector);
+    v.inspect("#1");
+    find('[data-control="inspector.camera"]').click();
+    v.inspect("m");
+    const attach = find('[data-control="inspector.camera"]');
+    const devices = Array.from({ length: 4 }, (_, index) => ({ index, connected: true, axes: [], buttons: [] }));
+    Object.defineProperty(navigator, "getGamepads", { value: () => devices });
+    const advance = wall => RepoTown.advanceTime(v.debugId, { wall });
+    advance(0);
+    const capped = attach.disabled;
+    v.closeInspector();
+    const manage = i => {
+      find(".ccity-cameras").click();
+      return find(`.ccity-pick [data-id="gamepad:${i}"]`);
+    };
+    const full = manage(3).disabled;
+    find('.ccity-pick [data-id="gamepad:0"]').click();
+    manage(3).click();
+    advance(11);
+    const tracked = v.mosaic.state().map(p => p.target);
+    const rings = [...v.el.querySelectorAll(".ccity-gamepad")];
+    find('.ccity-camera-views [data-id="gamepad:3"]').click();
+    advance(0);
+    return { full, capped, tracked, returned: !v.mosaic && rings.length === 4 && rings.every(r => !r.hidden) };
+  });
+  assert.deepEqual(result, { full: true, capped: true, tracked: ["bug", "gamepad:1", "gamepad:2", "gamepad:3"], returned: true });
+});
+
 cityTest("camera delay, Escape and detaching work across repeated idle cycles", async ({ navigate, evaluate }) => {
   await navigate("?cityTime&config=%7B%7D");
   assert.deepEqual(await evaluate(({ town, RepoTown, document }) => {
