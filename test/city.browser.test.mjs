@@ -649,20 +649,28 @@ cityTest("Selection highlights the factory surface without painting the road", a
       const ctx = document.createElement("canvas").getContext("2d");
       const scale = image.width / v.el.querySelector(".ccity-gl").clientWidth;
       const { zoom, pitch } = v.camera();
-      const offset = zoom * scale * 1.1 * Math.sin(pitch * Math.PI / 180);
-      return [-1, 1].map(side => {
+      const offset = zoom * scale * Math.sin(pitch * Math.PI / 180);
+      // The wide factory's cursor halo extends past the near edge of the road.
+      return [-1.1, 1.1, 1.35].map(side => {
         ctx.drawImage(image, image.width / 2 - 6, image.height / 2 + side * offset - 6, 12, 12, 0, 0, 12, 12);
         return ctx.canvas.toDataURL();
       });
     };
     const [roof, road] = await sample();
     v.select(null);
-    const [plainRoof, plainRoad] = await sample();
+    const [plainRoof, plainRoad, beyondHalo] = await sample();
+    v.setKeyboardCursor(true);
+    const cursor = v.moveCursor(0, 0);
+    const [cursorRoof, , cursorRoad] = await sample();
+    v.setKeyboardCursor(false);
+    const [restoredRoof] = await sample();
     v.select(factory.id);
     const [selectedRoof] = await sample();
-    return { steady: roof === selectedRoof, highlighted: roof !== plainRoof, clear: road === plainRoad };
+    return { steady: roof === selectedRoof, highlighted: roof !== plainRoof, clear: road === plainRoad,
+      textured: cursor.tile.id === factory.id && cursorRoof !== plainRoof, roadClear: cursorRoad === beyondHalo,
+      restored: restoredRoof === plainRoof };
   });
-  assert.deepEqual(result, { steady: true, highlighted: true, clear: true });
+  assert.deepEqual(result, { steady: true, highlighted: true, clear: true, textured: true, roadClear: true, restored: true });
 });
 
 cityTest("Town Hall occludes a street circuit until the camera turns around", async ({ evaluate }) => {
