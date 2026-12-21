@@ -465,6 +465,31 @@ for (const theme of ["night", "day"]) cityTest(`Waypoint plans and places an epi
   }), { avatar: [true, 160], hall: "hall", offer: "createEpic", issues: 3, children: 2, staged: true, placed: true, visible: true, errors: [] });
 });
 
+cityTest("crew demo offers the resident portraits and assigns work through playbooks", async ({ navigate, evaluate }) => {
+  await navigate("?demo&crew&cityTime");
+  const { faces, claims } = await evaluate(async ({ town: { viewer } }) => {
+    await viewer.ui.ready;
+    viewer.editIssue("crumb");
+    const { world } = viewer;
+    const choices = [...viewer.el.querySelectorAll('.ccity-is [aria-label="Assignee"] button')];
+    const faces = await Promise.all(world.playbooks.roster().map(async id => {
+      const button = choices.find(b => b.textContent.toLowerCase() === id);
+      const image = button.querySelector("img");
+      await image.decode();
+      return [button.textContent, image.src.split("/").pop(), image.naturalWidth];
+    }));
+    viewer.el.querySelector('.ccity-is [data-control="issue.cancel"]').click();
+    for (let i = 0; i < 120; i++) world.step();
+    const claims = world.playbooks.snapshot().trace.filter(e => e.type === "claimed").map(e => `${e.owner}:${e.action}`);
+    return { faces, claims };
+  });
+  assert.deepEqual(faces, [["Beacon", "beacon.jpg", 160], ["Howl", "howl.jpg", 160],
+    ["Patch", "patch.jpg", 160], ["Pip", "pip.jpg", 160]]);
+  for (const job of ["beacon:investigate", "howl:review", "patch:code", "patch:delegate", "pip:code"]) {
+    assert.ok(claims.includes(job), `Missing ${job} in ${claims}`);
+  }
+});
+
 cityTest("Town Hall crafts a team from inventory and opens a resident's personal editor", async browser => {
   const { evaluate } = browser;
   await fixture(browser, { ...rows, people: [] });

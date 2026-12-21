@@ -29,6 +29,13 @@ world time). Reopening an issue before then cancels its removal.
 In Creative, selecting an editable resident opens their [crafting grid](#npc-playbooks).
 Item details show incoming and outgoing flow counts without drawing routes on the map.
 
+Open `/?demo&crew` to meet four residents in a synthetic town. Pip the mouse
+opens drafts and makes repairs, Patch the beaver codes and supervises one
+Copilot session at a time, Beacon the meerkat investigates failing checks,
+and Howl the owl reviews pull requests. The example in `public/examples/crew.json`
+sets their profiles and playbooks. Choosing a portrait in **Town Hall > Team**
+adds an idle resident, not the example's assignments.
+
 Designers working on the engine can start with the [design guide](design.md).
 See [GitHub branding](branding.md) before changing how the game looks.
 
@@ -1563,7 +1570,7 @@ world.step();
 ```
 
 The mascot pictures resolve relative to `city.js`
-(`assets/avatars/mona.jpg`, `ducky.jpg`, `waypoint.jpg`, `tusk.jpg`). Pass `assets` to override that base.
+(`assets/avatars/<avatar>.jpg`). Pass `assets` to override that base.
 
 ## Data
 
@@ -1613,7 +1620,7 @@ Unknown states, engines, avatars or flow ends throw with a message that names th
                number, repo, url }],      // optional; see "Repo memory data centers"
   secrets: [{ name, updatedAt }],         // Actions repository secrets: names only, never values; see "Secrets bank"
   variables: [{ name, value, updatedAt }], // Actions repository variables
-  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | "tusk" | engine, label, visits: [entityId, …],
+  people: [{ id, avatar: "mona" | "ducky" | "waypoint" | "tusk" | "pip" | "patch" | "beacon" | "howl" | engine, label, visits: [entityId, …],
             script }],                    // optional NPC script name, see "Games and NPC scripts"
   flows: [{ from, to, label, active }],
   events: [{ text, time }],               // the footer ticker, oldest first
@@ -2749,7 +2756,7 @@ Players build the way a city builder places a zone:
    label, and a feature suggests `<name>: next step` with `enhancement`. Add
    an optional Markdown description (up to 4,000 characters). Pick
    label stickers (the GitHub default labels) and an assignee (Copilot, Mona,
-   Ducky or Waypoint, each shown with an avatar; press the selected assignee
+   Ducky, Waypoint, Pip, Patch, Beacon or Howl; press the selected assignee
    again to unassign), then press **File issue** or `Enter`. `I` opens the permit about the selection directly, placed in
    the issues district.
 
@@ -2770,7 +2777,7 @@ The confirmed write sends that description without appending hidden text.
 
 `world.fileIssue(issue, by, { lot })` does the same from code. The title is required
 (at most 160 characters), there are at most 8 labels, the assignee is a mascot
-(`mona`, `ducky`, `waypoint`, `tusk`) or an engine id, and `about` is a building id or GitHub
+(`mona`, `ducky`, `waypoint`, `tusk`, `pip`, `patch`, `beacon`, `howl`) or an engine id, and `about` is a building id or GitHub
 reference. Filed issues survive later `update(data)` calls that omit them. A
 connected client replica has no `fileIssue`, so its build menu has no issue.
 A lot that is taken by the time it is built is ignored, and the building goes

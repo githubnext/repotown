@@ -1253,7 +1253,7 @@ or host code. It disappears when there are no open issues:
 
 `label` is the required heading. `value` is the progress line and `title`
 is visible guidance. All three accept HUD bindings. Omit `avatar` or
-choose `mona`, `ducky`, `waypoint` or `tusk`.
+choose `mona`, `ducky`, `waypoint`, `tusk`, `pip`, `patch`, `beacon` or `howl`.
 
 To add a next action, include `"command": "goal"` in the widget. As in
 the campaign, only the host supplies behavior. For example:
@@ -1771,7 +1771,8 @@ in `title`, `body` or `aboutLabel`. The optional plain-text `body` defaults
 to empty and is limited to 4000 characters, as is the result after replacement.
 In live towns the existing related-item reference is retained and counts
 toward that limit. Suggest up to eight `labels` and an `assignee`
-(`mona`, `ducky`, `copilot`, `avatar` for a person or `engine` for an agent).
+(`mona`, `ducky`, `waypoint`, `pip`, `patch`, `beacon`, `howl`, `copilot`,
+`avatar` for a person or `engine` for an agent).
 The permit filters unavailable repository choices. Only opening a new draft
 applies a template; reloads never rewrite drafts or existing issues. The player
 can edit or discard the draft; the template never submits it.
