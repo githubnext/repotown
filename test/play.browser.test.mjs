@@ -516,13 +516,18 @@ cityTest("Creative's Pulse sits beside Project and shows live work and recent pu
     const project = button().nextElementSibling;
     const adjacent = project?.dataset.project === "creative:project" && project.offsetTop === button().offsetTop;
     button().click();
-    const snapshot = () => RepoTown.query("town", { what: "dashboardSnapshot", ref: "creative:pulse" });
-    RepoTown.advanceTime("town", { game: 3 });
-    await snapshot();
+    const advanceAndObserve = async () => {
+      RepoTown.advanceTime("town", { game: 3 });
+      // A busy worker can coalesce this frame. Drain its queue without forcing
+      // an inspection transfer, then render again at the same simulation time.
+      await RepoTown.query("town", { what: "dashboardHistory", ref: "creative:issues", limit: 1 });
+      RepoTown.advanceTime("town", { game: 0 });
+    };
+    await advanceAndObserve();
     const issues = world.model.entities.filter(e => e.kind === "issue" && e.state === "open");
     world.editIssue(issues[0].id, { state: "closed" });
-    RepoTown.advanceTime("town", { game: 3 });
-    const { results } = await snapshot();
+    await advanceAndObserve();
+    const { results } = await RepoTown.query("town", { what: "dashboardSnapshot", ref: "creative:pulse" });
     const count = () => dialog.querySelector('[data-panel="issues"] strong')?.textContent;
     for (let i = 0; i < 120 && count() !== String(issues.length - 1); i++) await frame();
     const trend = results.find(r => r.panel === "trend").rows;
