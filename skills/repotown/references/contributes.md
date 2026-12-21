@@ -903,7 +903,10 @@ Use `SELECT open, limited, omittedItems, omittedRows FROM pipeline`, not
 PRs** map locates sampled waits. Bars show runner occupancy at Town Hall
 and unmet review demand on PRs; consult **Delivery** for counts and units.
 
-On a synthetic board with `game.simulation.aiTrust: {}`, open **AI trust**
+Creative opens with **AI trust** enabled by default. An explicit
+`game.simulation` in a Creative configuration replaces that default; include
+`aiTrust` there to enable it. On another synthetic board, set
+`game.simulation.aiTrust: {}` to enable it; open **AI trust**
 or pass `dashboard=repotown.ai-trust:overview`. Assign work with the usual
 playbooks (for example `town.code`, `town.delegate`, `town.review` and
 `town.repair`). Opening the dashboard neither assigns work nor changes beliefs.

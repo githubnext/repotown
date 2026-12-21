@@ -1161,7 +1161,10 @@ Choose **Pulse** next to **Project** to open the dashboard
 beside the map. It tracks open issues and pull requests (including drafts)
 over simulation time and shows checks and reviews for the five newest open
 pull requests. Try closing an issue and watch the count and trend change.
-Direct scenario links still work.
+Open **AI trust** to follow developers' trust and distrust in AI, compare
+delegation decisions and inspect observed evidence. It is enabled by default
+in Creative; opening it does not assign work or change beliefs. Direct
+scenario links still work.
 
 Each guided level runs in real time, twice the usual simulation speed.
 Professor Tusk, the campaign's bath-toy walrus guide, takes about two seconds to walk
