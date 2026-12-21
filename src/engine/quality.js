@@ -2,13 +2,13 @@
 // developer mascot, draws the health of the floors it builds from its own distribution: a normal around its mean
 // with its spread, clamped to 5..100. Games may retune producers with the quality option (data only).
 import { fail, isObject } from "./util.js";
-import { ENGINES, DECLARATIVE_ENGINES, AVATARS } from "./catalog.js";
+import { ENGINES, AVATARS } from "./catalog.js";
 
 const PRODUCERS = [...ENGINES, ...AVATARS];
 // Illustrative defaults, not measurements: steady producers have a small spread, experimental ones a wide one.
 const DEFAULT_QUALITY = Object.freeze({ mean: 70, spread: 15 });
 const QUALITY = Object.freeze({
-  ...Object.fromEntries(Object.keys(DECLARATIVE_ENGINES).map(id => [id, DEFAULT_QUALITY])),
+  ...Object.fromEntries(PRODUCERS.map(id => [id, DEFAULT_QUALITY])),
   copilot: Object.freeze({ mean: 78, spread: 12 }),
   claude: Object.freeze({ mean: 80, spread: 10 }),
   codex: Object.freeze({ mean: 75, spread: 14 }),
@@ -16,8 +16,6 @@ const QUALITY = Object.freeze({
   agy: Object.freeze({ mean: 70, spread: 18 }),
   mona: Object.freeze({ mean: 86, spread: 8 }),
   ducky: Object.freeze({ mean: 72, spread: 16 }),
-  waypoint: DEFAULT_QUALITY,
-  tusk: DEFAULT_QUALITY,
 });
 // Below this a floor is shoddy: developers ask for changes and rework it before they approve it.
 const SHODDY = 50;

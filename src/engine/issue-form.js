@@ -3,14 +3,14 @@
 // issue in the world (a zoned plot is staked out on the chosen lot, or in the issues district) and offers the same
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or comment on its timeline.
-import { ENGINE_NAMES } from "./catalog.js";
+import { AVATAR_NAMES, ENGINE_NAMES } from "./catalog.js";
 import { dialogFields, dialogForm, dialogLayout, phoneLayout, touchScreen, workState } from "./ui/dialog.js";
 import { createLabels } from "./ui/labels.js";
 import { createTimeline } from "./ui/timeline.js";
 import { createUserPicker } from "./ui/users.js";
 import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TIMELINE, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
-const ASSIGNEES = [["copilot", "Copilot"], ["mona", "Mona"], ["ducky", "Ducky"], ["waypoint", "Waypoint"]];
+const ASSIGNEES = [["copilot", "Copilot"], ...Object.entries(AVATAR_NAMES).filter(([id]) => id !== "tusk")];
 let forms = 0;
 
 /**

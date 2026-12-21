@@ -44,13 +44,16 @@ const DECLARATIVE_ENGINES = {
 const ENGINE_NAMES = { codex: "Codex", claude: "Claude", copilot: "Copilot", pi: "Pi", agy: "Antigravity", ...DECLARATIVE_ENGINES };
 const ENGINES = Object.keys(ENGINE_NAMES);
 const MODEL_ROUTERS = { router: "Automatic", "router/economy": "Economy", "router/balanced": "Balanced", "router/robust": "Robust" };
-const AVATARS = ["mona", "ducky", "waypoint", "tusk"];
-export const AVATAR_NAMES = { mona: "Mona", ducky: "Ducky", waypoint: "Waypoint", tusk: "Professor Tusk" };
+export const AVATAR_NAMES = {
+  mona: "Mona", ducky: "Ducky", waypoint: "Waypoint", tusk: "Professor Tusk",
+  pip: "Pip", patch: "Patch", beacon: "Beacon", howl: "Howl",
+};
+const AVATARS = Object.keys(AVATAR_NAMES);
 export function residentName(person) {
   const name = AVATAR_NAMES[person.avatar];
   return person.id === person.avatar ? name : `${name} (${person.id})`;
 }
-const AVATAR_FILES = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg", waypoint: "assets/avatars/waypoint.jpg", tusk: "assets/avatars/tusk.jpg" };
+const AVATAR_FILES = Object.fromEntries(AVATARS.map(id => [id, `assets/avatars/${id}.jpg`]));
 // The town hall's reserved id: flows and runs reference the default branch as "branch".
 const HALL = "branch";
 // The Actions secrets and variables bank's reserved id. GitHub caps a repository at 100 secrets and 500 variables.

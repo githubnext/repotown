@@ -1,0 +1,43 @@
+{
+  "data": {
+    "name": "sample/crew",
+    "host": false,
+    "people": [
+      { "id": "pip", "avatar": "pip", "label": "New contributor", "script": "idle" },
+      { "id": "patch", "avatar": "patch", "label": "Tech lead", "script": "idle" },
+      { "id": "beacon", "avatar": "beacon", "label": "On-call engineer", "script": "idle" },
+      { "id": "howl", "avatar": "howl", "label": "Senior reviewer", "script": "idle" }
+    ],
+    "issues": [
+      { "id": "crumb", "number": 1, "title": "Keep the last breadcrumb visible", "assignee": "pip" },
+      { "id": "gate", "number": 2, "title": "Add a floodgate control", "assignee": "patch" },
+      { "id": "gauge", "number": 3, "title": "Display the water level" }
+    ],
+    "pulls": [
+      { "id": "sensor", "number": 4, "title": "Read the upstream sensor", "author": "copilot", "checks": "failure" },
+      { "id": "units", "number": 5, "title": "Show units on the dashboard", "author": "patch", "checks": "success", "reviewers": ["howl"] }
+    ]
+  },
+  "game": {
+    "game": "town", "seed": "crew",
+    "simulation": {
+      "meetings": [],
+      "developers": {
+        "pip": { "proficiency": "learning", "familiarity": 15, "localChecks": "test", "sessionLimit": 0 },
+        "patch": { "proficiency": "experienced", "sessionLimit": 1 },
+        "beacon": { "team": "platform", "skills": { "ci": 95, "test": 85, "ops": 85, "api": 75, "ui": 70 }, "sessionLimit": 0 },
+        "howl": { "proficiency": "experienced", "familiarity": 90, "communicationPercent": 95,
+          "skills": { "ui": 94, "api": 92, "db": 85, "ops": 82, "ci": 89, "test": 96, "a11y": 93, "release": 84 } }
+      }
+    }
+  },
+  "playbooks": [
+    { "manifest": "town.codeDraft", "developers": [{ "id": "pip", "priority": 10 }] },
+    { "manifest": "town.ready", "developers": [{ "id": "pip", "priority": 20 }] },
+    { "manifest": "town.repair", "developers": [{ "id": "pip", "priority": 30 }] },
+    { "manifest": "town.code", "developers": [{ "id": "patch", "priority": 12 }] },
+    { "manifest": "town.delegate", "developers": [{ "id": "patch", "priority": 10 }] },
+    { "manifest": "town.triage", "developers": ["beacon"] },
+    { "manifest": "town.review", "developers": ["howl"] }
+  ]
+}

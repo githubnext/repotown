@@ -29,6 +29,42 @@
         { "label": "Kind", "value": "Resident" }
       ]
     } },
+    { "id": "pip", "point": "city.cards", "view": {
+      "title": "Pip", "subtitle": "New contributor", "icon": "smiley",
+      "body": "Pip the mouse follows tiny clues and shares a draft early. “Can you try it with just one crumb?”",
+      "fields": [
+        { "label": "Role", "value": "New contributor" },
+        { "label": "Works on", "value": "Drafts, review requests and repairs" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "patch", "point": "city.cards", "view": {
+      "title": "Patch", "subtitle": "Tech lead", "icon": "code",
+      "body": "Patch the beaver balances hands-on work with one Copilot session at a time. “I’ll fit the gate. Copilot can build the gauge.”",
+      "fields": [
+        { "label": "Role", "value": "Tech lead" },
+        { "label": "Works on", "value": "Code and delegation" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "beacon", "point": "city.cards", "view": {
+      "title": "Beacon", "subtitle": "On-call engineer", "icon": "search",
+      "body": "Beacon the meerkat investigates failing checks. “Two paws up means I spotted trouble. It doesn’t mean the coast is clear.”",
+      "fields": [
+        { "label": "Role", "value": "On-call engineer" },
+        { "label": "Works on", "value": "CI triage" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
+    { "id": "howl", "point": "city.cards", "view": {
+      "title": "Howl", "subtitle": "Senior reviewer", "icon": "book",
+      "body": "Howl the owl asks one precise question and returns to read the revised diff. “Take your time. I’ll keep my place.”",
+      "fields": [
+        { "label": "Role", "value": "Senior reviewer" },
+        { "label": "Works on", "value": "Pull request reviews" },
+        { "label": "Kind", "value": "Resident" }
+      ]
+    } },
     { "id": "tusk", "point": "city.cards", "view": {
       "title": "Professor Tusk", "subtitle": "Guide", "icon": "book",
       "body": "The bath-toy walrus guides new players through each level and merges pull requests once you approve them.",
@@ -212,7 +248,7 @@
     } },
     { "id": "residents", "point": "city.decks", "view": {
       "title": "Residents",
-      "cards": ["mona", "ducky", "waypoint", "tusk", "clover", "contributor", "visitor"]
+      "cards": ["mona", "ducky", "waypoint", "pip", "patch", "beacon", "howl", "tusk", "clover", "contributor", "visitor"]
     } },
     { "id": "agents", "point": "city.decks", "view": {
       "title": "Coding agents",

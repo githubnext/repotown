@@ -11,6 +11,8 @@ export const PUBLIC_FILES = Object.freeze([
   ...engineFiles.map(file => `engine/modules/${file}`),
   "engine/assets/avatars/mona.jpg", "engine/assets/avatars/ducky.jpg", "engine/assets/avatars/clover.jpg",
   "engine/assets/avatars/waypoint.jpg", "engine/assets/avatars/tusk.jpg",
+  "engine/assets/avatars/pip.jpg", "engine/assets/avatars/patch.jpg",
+  "engine/assets/avatars/beacon.jpg", "engine/assets/avatars/howl.jpg",
   "engine/fictional.html", "engine/fictional.js",
-  "examples/index.js", "examples/history.json",
+  "examples/index.js", "examples/history.json", "examples/crew.json",
 ]);

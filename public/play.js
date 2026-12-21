@@ -172,9 +172,11 @@ window.citySim = citySim;
     const requested = fragment().get("theme") ?? params.get("theme");
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
-    const configured = params.has("config") || params.has("configz");
+    const crew = params.has("demo") && params.has("crew") && !params.has("config") && !params.has("configz");
+    const configured = crew || params.has("config") || params.has("configz");
     const configText = params.has("configz") ? await inflate(params.get("configz")) : params.get("config");
-    const config = configured ? JSON.parse(configText) : {};
+    const config = crew ? (await import("./examples/crew.json", { with: { type: "json" } })).default :
+      configured ? JSON.parse(configText) : {};
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     if (Object.hasOwn(config, "world")) checkRecipeSize(configText);
     // ?zen watches a town read only while the camera follows its stories; ?zen=7 picks the random town's seed.
