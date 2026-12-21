@@ -22,6 +22,11 @@ outside PRs bypass that step. Checks and reviews act on revisions. A failed
 check does not heal on a timer, and a passing check does not guarantee a
 merge. Work can remain open at the observation boundary.
 
+The opt-in [recovery ODD+D](recovery-policy.md) extends these entities with a
+failure episode, shared incident windows, investigator decisions and a ledger
+of attempts and human work. Its paired intervention and predictive abstention
+rules are separate from fitting daily demand. The base study does not enable it.
+
 ## Design concepts
 
 Queues emerge from competition for attention, eligibility and repository

@@ -1,7 +1,8 @@
 // Exploratory designs only. Generating a design does not run or archive it.
 import assert from "node:assert/strict";
+import { recoveryPolicies } from "../src/engine/playbooks/recovery.js";
 
-export const extensions = ["integration", "overlap", "routing", "assignment", "recipe", "explanation", "capacity"];
+export const extensions = ["integration", "overlap", "routing", "assignment", "recipe", "explanation", "capacity", "recovery-policy"];
 export const extensionSeeds = experiment => Array.from({ length: 32 }, (_, i) => `extensions-v1-${experiment}-${i}`);
 export const horizon = { start: 9 * 3600, seconds: 5 * 86400, step: .25 };
 export const defaults = { weeklyCoins: 400, reviewCoins: 1, bonusCoins: 0, requiredReviewers: 1 };
@@ -15,7 +16,18 @@ export function extensionDesign(experiment) {
     if (reference) references[name] = reference;
   };
   let reference;
-  if (experiment === "capacity") {
+  if (experiment === "recovery-policy") {
+    reference = "normal-4-fail-fast";
+    for (const [profile, flakePercent, incidentPercent, classifierPercent, sessions, humans, unsafePercent] of [
+      ["normal", 15, 10, 95, 1, 10, 0], ["storm", 35, 60, 65, 4, 5, 30],
+    ]) for (const runnerSlots of [1, 2, 4]) for (const policy of recoveryPolicies) {
+      const prefix = `${profile}-${runnerSlots}`;
+      add(`${prefix}-${policy}`, { profile, sessions, humans, triage: true, runnerSlots, buildMinutes: 20, flakePercent,
+        recovery: { policy, provenance: "synthetic:recovery-policy-v1", incidentPercent, classifierPercent, unsafePercent,
+          duplicatePercent: 50, durationSeconds: 1800, backoffSeconds: 1200, budget: 5 },
+      }, policy === "fail-fast" ? null : `${prefix}-fail-fast`);
+    }
+  } else if (experiment === "capacity") {
     reference = "0.5x-baseline-2-unbounded-human";
     for (const intensity of [.5, 1, 2, 4]) for (const capacity of ["low", "baseline", "high"])
       for (const runnerSlots of [1, 2, 4]) for (const dispatch of ["unbounded", "fixed", "adaptive"])
@@ -98,6 +110,7 @@ export function extensionDesign(experiment) {
 }
 
 export const sameInputs = (a, b) => a.experiment === b.experiment &&
+  (a.experiment !== "recovery-policy" || a.profile === b.profile && a.runnerSlots === b.runnerSlots) &&
   ["layout", "simultaneous", "burst", "turnover", "timing"].every(key => a[key] === b[key]);
 
 export function deliveryScreen(experiment, comparison) {

@@ -1,5 +1,6 @@
 import { fail, isObject, random } from "../util.js";
 import { workflowTestSteps } from "../actions.js";
+import { MAX_RETRIES } from "./recovery.js";
 
 export const SPEC_ACTIONS = ["specify", "clarify", "reviewSpec", "writeTests", "checkBehavior", "explore", "commitPush", "stabilizeTests"];
 export const DEVELOPMENT = ["code-first", "spec-first", "test-first"];
@@ -421,7 +422,7 @@ export function validateSpecification(s) {
           typeof a.imported !== "boolean" || a.imported !== (a.run === null)) fail("Invalid Actions test evidence");
       if (a.run !== null) { integer(a.run, "Actions run"); if (!a.run) fail("Invalid Actions run"); }
       integer(a.attempt, "Actions attempt");
-      if (a.attempt > 1) fail("Invalid Actions attempt");
+      if (a.attempt > MAX_RETRIES) fail("Invalid Actions attempt");
       text(a.workflow, "Actions workflow");
       text(a.job, "Actions job");
     }

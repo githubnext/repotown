@@ -140,6 +140,7 @@ export function eligible(ctx, d, p, action, options = {}) {
   if (e.state === "draft" && action !== "investigate") return "Draft not ready for review";
   if (action === "investigate") {
     if (e.checks !== "failure" || !p.alert) return "Checks not failing";
+    if (ctx.config.recovery && ctx.jobs.has(seat("repair", p.id))) return "Repair underway";
     return p.alert.outcome ? `${p.alert.outcome} - checks still failing` : null;
   }
   if (action === "code" || action === "delegate") {
@@ -155,6 +156,7 @@ export function eligible(ctx, d, p, action, options = {}) {
   if ((p.ci || p.readyRun) && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
   const findings = known(p), blocked = needsRepair(p, e, findings);
   if (action === "repair") {
+    if (ctx.config.recovery && ctx.jobs.has(seat("investigate", p.id))) return "Investigation underway";
     if (p.workingSpecification?.dirty) return "Commit & push local artifact edits before repairing";
     if (!blocked && !findings.length && !specificationFindings(p.specification).length) return "No findings to repair";
     const artifact = options.artifact ?? "code";
