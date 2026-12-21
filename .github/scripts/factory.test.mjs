@@ -58,6 +58,10 @@ test("recent dispatches are skipped but an opted-in handoff can follow review", 
 test("worker identity fixes the task kind and invalid dispatch inputs fail closed", () => {
   const source = { repository, revision };
   assert.deepEqual(factoryTarget("daily-city-backend", {}, source), { ...source, kind: "research" });
+  assert.deepEqual(factoryTarget("daily-city-playtest", {}, { ...source, dayNumber: 20808 }),
+    { ...source, kind: "research", dayNumber: 20808 });
+  assert.throws(() => factoryTarget("daily-city-playtest", {}, source), /day number/);
+  assert.throws(() => factoryTarget("daily-city-playtest", {}, { ...source, dayNumber: -1 }), /day number/);
   assert.deepEqual(factoryTarget("factory-code", { issue: "7" }, source), task);
   assert.throws(() => factoryTarget("factory-code", { pr: "12" }, source), /number/);
   assert.throws(() => factoryTarget("factory-review", { pr: "12", head: "main" }, source), /PR target/);
