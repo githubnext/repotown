@@ -1,6 +1,7 @@
 # One study, two worker hosts
 
-For a full example with the RepoTown engine, see the [PR approval study](review-gates.md).
+For full examples with the RepoTown engine, see the [PR approval study](review-gates.md)
+and [AI trust and delegation study](ai-trust-odd.md).
 
 ## Required outputs for a new study
 

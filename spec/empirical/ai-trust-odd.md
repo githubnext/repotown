@@ -107,9 +107,33 @@ that the engine actually shipped or fixed a bug.
 ```sh
 npm run build
 npm run --silent study -- public/cracktro/studies/ai-trust.json --jobs 2
+node scripts/ai-trust-study.mjs --pilot
 node scripts/ai-trust-study.mjs
+node skills/repotown/scripts/statebyte.mjs --json spec/AITrust.sb.json
 node --test test/ai-trust*.test.mjs
 ```
+
+The [shared worker](../../public/cracktro/studies/ai-trust.js) and
+[panel runner](../../scripts/ai-trust-study.mjs) use the same scenario.
+At seed 7, step 4, 15 minutes with the API report, the optional and required
+arms respectively have 12 and 11 delegations, 7 and 7 verified, 5 and 7
+merges, 53 and 53 debt minutes, and 30 and 50 value. Ada's displayed
+trust/distrust are 39/69% and 44/65%. In the required arm she moved from
+one voluntary delegation at the first cutoff to two at the second, while
+her trust fell from .531 to .435. The observation affected the API belief;
+her second assignment concerned the database. The [browser check](../../test/ai-trust-slide.browser.test.mjs)
+compares both columns to the CLI and the required column to the live town,
+including reset, expensive review and removal of the report.
+
+The [StateByte model](../AITrust.sb.json) explores one head, one paid
+review and one report (20 reachable configurations, 30 transitions). It
+checks permission and capacity before holding the seat, independence and
+funding before payment, visible evidence before learning and inert duplicate
+delivery. A replaced head cannot receive payment. It is a finite abstraction,
+not a proof of the entire JavaScript engine. The [integration tests](../../test/ai-trust.test.mjs)
+also compare identical choice traces with a concealed defect versus a clean
+head, exercise a paid miss and a paid rejection, and reject an injected
+hidden-learning transition.
 
 Open the [study slide](https://githubnext.github.io/repotown/cracktro/#com-ai-trust).
 Compare the same seed, arm and cutoff, not wall-clock frames. See the

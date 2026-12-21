@@ -367,6 +367,45 @@ does not schedule this action. Marking it ready keeps the same PR and head,
 does not grant approval and does not turn failed checks green. Generated towns
 do not assign the draft or ready starters by default.
 
+### Let developers choose whether to delegate
+
+Add this fragment to a synthetic configuration with developers `ada` and
+`eli` and an API or test issue. Keep the town's regular CI and review policy.
+
+```json
+{
+  "game": {
+    "game": "town",
+    "simulation": {
+      "aiTrust": {
+        "disposition": { "preset": "professional" },
+        "domains": ["api", "test"],
+        "verificationMinutes": 30
+      },
+      "developers": {
+        "ada": { "sessionLimit": 1, "aiTrust": {
+          "experience": { "copilot": { "test": { "trust": 0.9 }, "api": { "distrust": 0.8 } } }
+        } }
+      }
+    }
+  },
+  "playbooks": [
+    { "manifest": "town.code", "developers": ["ada"] },
+    { "manifest": "town.delegate", "developers": [{ "id": "ada", "priority": 12 }] },
+    { "manifest": "town.review", "developers": ["eli"] },
+    { "manifest": "town.repair", "developers": ["eli"] }
+  ]
+}
+```
+
+Open **AI trust** to inspect competing offers, the chosen score and the
+evidence each developer saw. An extra review is a real gate, not an automatic
+approval. An unavailable reviewer can leave the PR waiting. For draft-only
+work set `draftOnly: true`, replace `town.delegate` with `town.delegateDraft`
+and arrange a separate ready action. Omit `simulation.aiTrust` to run without
+this model. See the [parameter catalogue](../../../spec/empirical/ai-trust-parameters.md)
+and [paired worker study](../../../spec/empirical/ai-trust-odd.md).
+
 ### Post to chat
 
 Open **Post a message in chat**, choose a **Message template** in Rules and save.

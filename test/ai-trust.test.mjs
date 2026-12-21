@@ -8,6 +8,7 @@ import { adoption, reliance } from "../src/engine/playbooks/ai-metrics.js";
 import { DAY } from "../src/engine/playbooks/settings.js";
 import { study } from "../scripts/study.mjs";
 import { matched } from "../scripts/ai-trust-study.mjs";
+import { advanceTrust, aiTrustTown } from "../public/cracktro/studies/ai-trust-town.js";
 import { checkMachine } from "../skills/repotown/scripts/statebyte.mjs";
 import contract from "../spec/AITrust.sb.json" with { type: "json" };
 
@@ -27,6 +28,7 @@ test("bounded, asymmetric learning is local, deduplicated and based on elapsed t
   assert.equal(learn(person, config, { ...event, at: 20, direct: false }, 20), false);
   const failed = read(10);
   assert.ok(failed.trust < .9 && failed.distrust > .9);
+  assert.ok(failed.verification > person.disposition.verification);
   assert.equal(failed.reliability, 1 / 3);
   assert.equal(read(20, "test").trust, .9);
   const tomorrow = read(10 + DAY);
@@ -129,6 +131,25 @@ test("explicit reports wake a board once; previews, save/restore and repeated pe
   const restored = town.createWorld(saved.data, w.game, { lots: saved.lots, playbookState: saved.playbooks });
   for (const world of [w, restored]) tick(world, 160);
   assert.deepEqual(JSON.parse(JSON.stringify(w.playbooks.aiTrust())), JSON.parse(JSON.stringify(restored.playbooks.aiTrust())));
+});
+
+test("a developer can become a repeat user while losing trust after a visible rollback", () => {
+  const config = { policy: "guarded", minutes: 15, failure: true };
+  const { data, game, playbooks } = aiTrustTown(7, config);
+  const world = town.createWorld(data, game);
+  for (const { manifest, developers } of playbooks)
+    world.playbooks.enable(town.playbooks.find(b => b.id === manifest), developers);
+  const next = day => {
+    advanceTrust(town, world, 7, config, day);
+    return world.playbooks.aiTrust().residents.find(p => p.id === "ada");
+  };
+  const before = next(0), after = next(1);
+  assert.equal(before.repeated, false);
+  assert.ok(after.repeated && after.voluntary > before.voluntary);
+  assert.ok(after.trust < before.trust && after.distrust > before.distrust);
+  const incident = after.events.find(e => e.outcome === "incident");
+  assert.ok(incident.direct && incident.at <= after.decisions.at(-1).at);
+  assert.equal(after.decisions.at(-1).selected.action, "delegate");
 });
 
 test("adoption is reversible and censored; conditional reliance requires opposing first judgments", () => {
