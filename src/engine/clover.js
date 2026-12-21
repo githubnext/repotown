@@ -113,7 +113,7 @@ export async function cloverConsole(viewer, key, footer) {
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
-  const commandHelp = "/studies to compare policies · /cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
+  const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /studies to compare policies · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
       ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
