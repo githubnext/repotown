@@ -25,6 +25,26 @@ cityTest("Clover registers and runs a study locally; the dashboard shares inputs
   assert.match(result.duplicate, /already registered/);
   assert.match(result.list, /small: dummy/);
   assert.match(result.run, /waiting 5.*\n.*waiting 0/);
+  const checkDock = async () => {
+    const report = await evaluate(async ({ document, town, RepoTown }) => {
+      const dock = document.querySelector(".ccity-dashboard");
+      for (let i = 0; i < 300 && !dock.querySelector('[data-panel="trials"] tbody'); i++)
+        await new Promise(resolve => setTimeout(resolve, 20));
+      const select = dock.querySelector("select");
+      if (!select) throw new Error(dock.textContent);
+      select.value = "waiting";
+      select.dispatchEvent(new Event("change"));
+      const values = () => Array.from(dock.querySelectorAll('[data-panel="comparison"] strong'), el => el.textContent);
+      for (let i = 0; i < 200 && values()[0] !== "5 / 5"; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      const snapshot = await RepoTown.query(town.viewer.debugId, { what: "dashboardSnapshot", ref: "repotown.studies:results" });
+      return { open: dock.open, values: values(), metric: snapshot.variables.metric, errors: snapshot.results.map(row => row.error),
+        trials: snapshot.results.find(row => row.panel === "trials").rows.map(row => [row.seed, row.value]),
+        range: !!dock.querySelector('input[type="range"]') };
+    });
+    assert.deepEqual(report, { open: true, values: ["5 / 5", "0 / 5"], metric: "waiting", errors: [null, null, null],
+      trials: [[7, 5], [7, 0]], range: false });
+  };
+  await checkDock();
   const open = async () => {
     const loaded = waitForNavigation();
     await send("Page.navigate", { url: result.href });
@@ -34,24 +54,23 @@ cityTest("Clover registers and runs a study locally; the dashboard shares inputs
       return document.body.textContent;
     });
   };
-  assert.match(await open(), /Study dashboard/);
-  assert.deepEqual(await evaluate(({ document }) => Array.from(document.querySelectorAll("section > .scroll tbody tr"),
-    row => row.lastChild.textContent)), ["5", "0"]);
+  assert.match(await open(), /Open in-game dashboard/);
   await evaluate(({ localStorage }) => localStorage.clear());
   const blank = waitForNavigation();
   await send("Page.navigate", { url: "about:blank" });
   await blank;
   const fresh = await open();
   assert.match(fresh, /Register study/);
-  assert.doesNotMatch(fresh, /Study dashboard/);
-  assert.deepEqual(await evaluate(async ({ document }) => {
+  assert.doesNotMatch(fresh, /Open in-game dashboard/);
+  const dashboard = await evaluate(async ({ document }) => {
     document.querySelector(".primary").click();
-    for (let i = 0; i < 500 && !document.querySelector("section"); i++) await new Promise(resolve => setTimeout(resolve, 20));
-    const select = document.querySelector("section select");
-    select.value = "waiting";
-    select.dispatchEvent(new Event("change"));
-    return Array.from(document.querySelectorAll(".bar strong"), item => item.textContent);
-  }), ["5", "0"]);
+    for (let i = 0; i < 500 && !document.querySelector('a[href*="#study="]'); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    return document.querySelector('a[href*="#study="]').href;
+  });
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: dashboard });
+  await loaded;
+  await checkDock();
 });
 
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {

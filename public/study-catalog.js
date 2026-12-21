@@ -1,10 +1,9 @@
 import { elements } from "./engine/modules/dom.js";
-import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
+import { catalog, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
 const status = document.querySelector('[role="status"]');
-const number = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
 
 function download(label, file, data) {
   return h("button", { onclick() {
@@ -15,27 +14,9 @@ function download(label, file, data) {
 }
 
 function results(study, rows) {
-  const { entry, design, spec } = study;
-  const summary = dashboard(study, rows);
-  const bars = h("div");
-  const select = h("select", {}, entry.metrics.map(name => h("option", {}, name)));
-  select.onchange = () => {
-    const values = summary.map(row => row.means[select.selectedIndex]);
-    const max = Math.max(...values.map(Math.abs)) || 1;
-    bars.replaceChildren(...summary.map(({ arm }, i) => h("div", { class: "bar" }, arm,
-      h("span", { style: { width: `${100 * Math.abs(values[i]) / max}%` } }), h("strong", {}, number.format(values[i])))));
-  };
-  select.onchange();
-  const header = names => h("thead", {}, h("tr", {}, names.map(name => h("th", { scope: "col" }, name))));
-  const row = (label, values) => h("tr", {}, h("th", { scope: "row" }, label), values.map(n => h("td", {}, number.format(n))));
-  return h("section", {}, h("h2", {}, "Study dashboard"),
-    h("p", {}, `Mean per arm at step ${design.steps} across ${design.seeds.length} matched seed(s). Synthetic results, not GitHub measurements.`),
-    h("label", {}, "Compare ", select), bars,
-    h("div", { class: "scroll" }, h("table", {}, header(["Arm", ...entry.metrics]),
-      h("tbody", {}, summary.map(item => row(item.arm, item.means))))),
-    h("details", {}, h("summary", {}, `Individual trials (${rows.length})`),
-      h("div", { class: "scroll" }, h("table", {}, header(["Arm", "Seed", ...entry.metrics]),
-        h("tbody", {}, rows.map(item => row(item.arm, [item.seed, ...entry.metrics.map(name => item.state[name])])))))),
+  const { design, spec } = study;
+  const href = `./?demo#study=${encodeURIComponent(JSON.stringify(spec))}`;
+  return h("p", { class: "actions" }, h("a", { href }, "Open in-game dashboard"),
     download("Download results", `${spec.id}-results.json`, { study: spec, design, rows }));
 }
 

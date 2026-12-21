@@ -7,7 +7,7 @@ import { expectedKeys } from "./expected-keys.js";
 export const DASHBOARD_LANGUAGE = schema.title;
 export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
 export const DASHBOARD_VISUALIZATIONS = Object.freeze([...schema.definitions.panel.properties.type.enum]);
-export const DASHBOARD_TABLES = Object.freeze([...TABLES, "workflow_runs", "observations", "policy"]);
+export const DASHBOARD_TABLES = Object.freeze([...TABLES, "workflow_runs", "observations", "policy", "study"]);
 
 function check(rule, value, path) {
   if (rule.$ref) return check(schema.definitions[rule.$ref.slice("#/definitions/".length)], value, path);
@@ -73,7 +73,9 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     const panelPath = `${path}.panels[${position}]`;
     if (panelIds.has(id)) throw new TypeError(`${panelPath}.id: duplicate panel ${id}`);
     panelIds.add(id);
-    for (const key of ["xUnit", "seriesField", "transform"]) if (key in options && type !== "timeseries") {
+    if (options.seriesField && type !== "timeseries" && type !== "stat")
+      throw new TypeError(`${panelPath}.options.seriesField: requires timeseries or stat`);
+    for (const key of ["xUnit", "transform"]) if (key in options && type !== "timeseries") {
       throw new TypeError(`${panelPath}.options.${key}: requires timeseries`);
     }
     if ("timeField" in options && type !== "timeseries" && type !== "activity") {
@@ -103,10 +105,8 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
         ...(options.valueField || options.aggregate === "max" || options.aggregate === "increase" ? [options.valueField ?? "value"] : [])] :
       [options.valueField ?? "value"];
     if (options.progress?.maxField) required.push(options.progress.maxField);
-    if (type === "timeseries") {
-      required.push(options.timeField ?? "time");
-      if (options.seriesField) required.push(options.seriesField);
-    }
+    if (type === "timeseries") required.push(options.timeField ?? "time");
+    if (options.seriesField) required.push(options.seriesField);
     const ids = new Set();
     for (const [index, { refId, rawSql }] of targets.entries()) {
       const targetPath = `${panelPath}.targets[${index}]`;

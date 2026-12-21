@@ -7,9 +7,12 @@ and [AI trust and delegation study](ai-trust-odd.md).
 
 Open **Studies** in the game menu, [browse the catalog](https://githubnext.github.io/repotown/studies.html)
 or use [Clover chat](../../skills/repotown/references/chat-command.md#studies).
-Select **Run study** to start isolated workers. The dashboard compares
-terminal means across matched seeds, with a per-trial table for the underlying
-observations. These descriptive summaries are not confidence intervals.
+Select **Run study** to start isolated workers, then **Open in-game dashboard**
+to inspect the results in a demo town. In Clover, `run` opens the same
+TownSignal dashboard directly in the current town. Select a metric to compare
+terminal means across matched seeds and inspect the per-trial table.
+Bars compare each mean with the largest arm mean, not a performance target.
+These descriptive summaries are not confidence intervals.
 The last complete run stays in this browser. **Copy study link** targets
 GitHub Pages, not localhost. Opening a link neither saves nor runs the study.
 

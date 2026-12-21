@@ -812,6 +812,12 @@ Each column names a SQL output field and its display label, for example
 `{ "name": "title", "label": "Pull request" }`. Without `options.columns`,
 the table can also show the `id` returned by a row query.
 
+For a `stat` target returning multiple rows, set `options.seriesField` to
+the column containing each value's label (up to 64 series per panel).
+For example, the study comparison uses `arm` to label each mean and
+`progress.maxField` to compare it with the highest mean. Without
+`seriesField`, each stat target must return at most one row.
+
 Add `labels` to a column to render its cells as GitHub labels. It maps
 displayed text to a semantic tone (`open`, `ok`, `warn`, `fail`, `info`,
 `accent`, `done`, `agent`, `run` or `idle`). Unmapped values use `idle`.
@@ -962,6 +968,14 @@ For a fixed numeric horizontal axis, set `timeField` to the numeric column
 and `xUnit` to a label such as `"epoch"`, `"bin"` or `"%"` in a
 `timeseries` panel's `options`. This disables the simulation-time filter for that axis;
 `transform: "rate"` requires simulation time. Include a table of values.
+
+Running a [Clover study](chat-command.md#studies) opens the
+`repotown.studies:results` TownSignal dashboard. The viewer-local `study`
+table holds the most recently opened results. Select `arm`, `metric` and
+`value` with `kind = 'mean'` for matched means or `kind = 'trial'` for
+individual rows with `seed`. For example, `SELECT arm, seed, value FROM study
+WHERE kind = 'trial' AND metric = 'merged'` shows the approval study's
+terminal merge counts. These results stay fixed as the town advances.
 
 With an exported [policy study](policy.md#inspect-a-study), call
 `await viewer.ui.loadPolicyReport(report)` explicitly. This installs three

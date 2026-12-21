@@ -103,7 +103,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       current.searchParams.set(kind, selected);
       if (collapsed) current.searchParams.set("dashboardCollapsed", "1");
       if (snapshot) {
-        if (!snapshot.policy && !trust) current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
+        if (!snapshot.policy && !snapshot.study && !trust) current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
         for (const [key, value] of Object.entries(snapshot.variables)) current.searchParams.set(`dashboardVar.${key}`, value);
       }
     }
@@ -230,7 +230,8 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       }));
     }
     trust?.refresh();
-    status.textContent = snapshot.policy ? `Study ${snapshot.policy.experiment.slice(0, 12)} · ${snapshot.policy.state}` :
+    status.textContent = snapshot.study ? `${snapshot.study.id} · Synthetic · Step ${snapshot.study.steps} · ${snapshot.study.seeds} matched ${snapshot.study.seeds === 1 ? "seed" : "seeds"}` :
+      snapshot.policy ? `Study ${snapshot.policy.experiment.slice(0, 12)} · ${snapshot.policy.state}` :
       `Simulation time ${snapshot.timeText} s · revision ${snapshot.revision}`;
     lastSnapshot = snapshot;
     writeURL(snapshot);
@@ -239,7 +240,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
   }
   const dockTitle = (name, context) => context && item ? `${item.label} · ${name}` : name;
   async function refresh() {
-    if (!dialog.open || collapsed || !selected || !definition || destroyed || lastSnapshot?.policy) return;
+    if (!dialog.open || collapsed || !selected || !definition || destroyed || lastSnapshot?.policy || lastSnapshot?.study) return;
     if (running) { dirty = true; return; }
     running = true;
     const token = serial, dashboard = selected;
@@ -321,7 +322,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       title.textContent = dockTitle(definition.title, definition.context);
       const controls = [];
       for (const { name, constant } of definition.variables ?? []) {
-        const input = h("input", { type: "text", value: dashboard.variables[name], maxLength: 512, disabled: !!constant });
+        const input = name === "metric" && dashboard.studyMetrics && !constant ?
+          h("select", {}, dashboard.studyMetrics.map(metric => h("option", { value: metric, selected: metric === dashboard.variables[name] }, metric))) :
+          h("input", { type: "text", value: dashboard.variables[name], maxLength: 512, disabled: !!constant });
         input.addEventListener("change", async () => {
           const current = ++serial;
           refreshController?.abort();
@@ -476,6 +479,14 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
   });
   dialog.addEventListener("close", dismissed);
   return {
+    async show(id) {
+      const listing = await request({ op: "listDashboards" });
+      if (destroyed) return;
+      dashboards = listing.dashboards;
+      updateDashboards();
+      if (!buttons.has(id)) throw new Error(`Unknown dashboard: ${id}`);
+      return openDock(id);
+    },
     get open() { return dialog.open; },
     get deliveryDock() { return delivery && dialog.open && !collapsed ? dialog : null; },
     get contextActive() { return dialog.open && !collapsed && !!buttons.get(selected)?.dataset.context; },

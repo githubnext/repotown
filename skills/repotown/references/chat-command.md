@@ -45,8 +45,11 @@ Use `/studies` to list templates and saved entries. Try these in order:
 the comma-separated seeds or step count to keep the template defaults.
 `/studies show ID` links to the inputs. To select a subset of arms, use
 `/studies register {"id":"quick","template":"dummy","seeds":[7],"arms":["One review per day"]}`.
-Use a new ID for each design. Only `run` starts workers. The linked dashboard
-shows means and individual observations, and exports the entry or results.
+Use a new ID for each design. Only `run` starts workers. It opens the
+[TownSignal dashboard](contributes.md#dashboards-and-metrics) in the current
+town. Pick a metric to compare arm means and individual observations.
+`/studies dashboard ID` reopens saved results without running again.
+Use **Study details and downloads** to export the entry or results.
 The share link includes the design, not your results, town or chat. A recipient
 can inspect, register and run it independently. The browser registry is local
 to this origin and separate from the CLI project registry. No Copilot connection

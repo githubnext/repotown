@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createAnalytics } from "../src/engine/ui/analytics.js";
 import creative from "../src/engine/ui/creative-dashboard.json" with { type: "json" };
 import workflowDashboards from "../src/engine/ui/workflow-dashboards.json" with { type: "json" };
+import studies from "../src/engine/ui/study-dashboard.json" with { type: "json" };
 import { validate } from "../src/engine/ui/manifest.js";
 import { validateDashboards } from "../src/server/dashboard-validation.mjs";
 import { normalize } from "../src/engine/model.js";
@@ -20,6 +21,30 @@ const dashboard = () => ({
     id: "pulls", title: "Open pull requests", type: "stat", options: { unit: "pulls", decimals: 0 },
     targets: [{ refId: "count", rawSql: "SELECT COUNT(*) AS value FROM pulls WHERE state = 'open'" }],
   }],
+});
+
+test("study comparisons fit Creative's dashboard budget and replace fixed results without stale rows", () => {
+  const worker = createAnalytics();
+  for (const manifest of [workflowDashboards, creative, studies]) {
+    for (const { id, point, view } of manifest.contributes) if (point === "dashboards")
+      worker.dispatch({ op: "installDashboard", dashboard: `${manifest.id}:${id}`, definition: view });
+  }
+  worker.dispatch({ op: "state", simulation: "town", time: 0, revision: 1, tables: {} });
+  const dashboard = "repotown.studies:results";
+  const load = rows => worker.dispatch({ op: "loadStudy", report: { id: "test", steps: 4, seeds: 1, metrics: ["reviews"], rows } });
+  const read = () => worker.dispatch({ op: "dashboardSnapshot", dashboard });
+  const means = Array.from({ length: 8 }, (_, i) => ({ id: String(i), arm: `Arm ${i}`, kind: "mean", metric: "reviews", value: i + 1, peak: 8 }));
+  load(means);
+  worker.dispatch({ op: "updateVariables", dashboard, variables: { metric: "reviews" } });
+  const first = read();
+  assert.equal(first.panelsById.comparison.values.length, 8);
+  assert.equal(first.panelsById.comparison.values[3].progress.percent, 50);
+  assert.throws(() => load([{ ...means[0], value: "invalid" }]), /Invalid study/);
+  assert.equal(read().contextRevision, first.contextRevision);
+  load(means.slice(-1));
+  const next = read();
+  assert.ok(next.contextRevision > first.contextRevision);
+  assert.deepEqual(next.panelsById.comparison.values.map(item => item.query), ["Arm 7"]);
 });
 
 test("contextual dashboards bind the selected id and invalidate results when selection changes", () => {

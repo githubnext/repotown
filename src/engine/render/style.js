@@ -62,7 +62,7 @@ const CSS = `
 .ccity-dashboard-filters{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:6px}
 .ccity-dashboard-filters:empty{display:none}
 .ccity-dashboard-filters label{display:flex;flex:1 1 120px;flex-direction:column;align-items:stretch;gap:2px;color:var(--_cc-muted);font:600 10px/1.4 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase}
-.ccity-dashboard input[type=text]{width:100%;min-height:24px;max-width:none;padding:2px 6px;color:var(--_cc-fg);background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px;font:12px var(--sans,system-ui,sans-serif);letter-spacing:normal;text-transform:none}
+.ccity-dashboard input[type=text],.ccity-dashboard-filters select{width:100%;min-height:24px;max-width:none;padding:2px 6px;color:var(--_cc-fg);background:var(--_cc-bg);border:1px solid var(--_cc-line);border-radius:6px;font:12px var(--sans,system-ui,sans-serif);letter-spacing:normal;text-transform:none}
 .ccity-dashboard-filters .ccity-dashboard-range{display:grid;flex-basis:100%;grid-template-columns:1fr auto;align-items:center}
 .ccity-dashboard-range-value{color:var(--_cc-fg);font:600 12px var(--sans,system-ui,sans-serif);letter-spacing:normal;text-transform:none}
 .ccity-dashboard input[type=range]{grid-column:1/-1;width:100%;min-width:0;min-height:24px;margin:0;accent-color:var(--_cc-accent)}

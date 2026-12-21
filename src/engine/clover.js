@@ -602,8 +602,9 @@ export async function cloverConsole(viewer, key, footer) {
       busy = true;
       updateSend();
       try {
-        const { studyCommand } = await import(new URL("../../studies.js", import.meta.url).href);
+        const { studyCommand, showStudy } = await import(new URL("../../studies.js", import.meta.url).href);
         const result = await studyCommand(text, (done, total) => { waiting.lastChild.textContent = `Running ${done} / ${total} trials…`; });
+        if (result.study) await showStudy(viewer, result.study);
         const row = message("Clover", result.text);
         row.append("\n", h("a", { href: result.href, target: "_blank", rel: "noopener noreferrer" }, result.label));
         log.scrollTop = log.scrollHeight;

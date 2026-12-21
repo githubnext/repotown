@@ -4215,6 +4215,7 @@ function view(container, input, options = {}, surface = {}) {
       if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));
       dashboardView?.changed();
     },
+    showDashboard: id => dashboardView.show(id),
     defaultBranch: () => model.branch, browse: live?.browse, queueTable, agentTable, actionsTable,
     actionStatus(key) {
       const buttons = [...host.querySelectorAll(`dialog[open] [data-action="${key}"], .ccity-pick:not([hidden]) [data-action="${key}"]`)];

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "repotown.studies",
+  "contributes": [{
+    "id": "results",
+    "point": "dashboards",
+    "view": {
+      "apiVersion": "repotown.dev/v1alpha2",
+      "title": "Study results",
+      "variables": [{ "name": "metric", "value": "" }],
+      "panels": [
+        {
+          "id": "comparison", "type": "stat", "title": "Means by arm",
+          "description": "Mean across matched seeds relative to the largest arm mean.",
+          "options": { "seriesField": "arm", "progress": { "maxField": "peak", "tone": "ok" } },
+          "targets": [{ "refId": "Mean", "rawSql": "SELECT arm, value, peak FROM study WHERE kind = 'mean' AND metric = :metric" }]
+        },
+        {
+          "id": "trials", "type": "table", "title": "Individual trials",
+          "options": { "columns": [{ "name": "arm", "label": "Arm" }, { "name": "seed", "label": "Seed" }, { "name": "value", "label": "Value" }] },
+          "targets": [{ "refId": "Observations", "rawSql": "SELECT arm, seed, value FROM study WHERE kind = 'trial' AND metric = :metric" }]
+        },
+        {
+          "id": "means", "type": "table", "title": "All means",
+          "options": { "columns": [{ "name": "metric", "label": "Metric" }, { "name": "arm", "label": "Arm" }, { "name": "value", "label": "Mean" }] },
+          "targets": [{ "refId": "Matched", "rawSql": "SELECT metric, arm, value FROM study WHERE kind = 'mean'" }]
+        }
+      ]
+    }
+  }]
+}

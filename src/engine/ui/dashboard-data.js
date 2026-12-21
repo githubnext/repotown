@@ -18,11 +18,11 @@ function requireColumn(result, name) {
   }
 }
 
-function progress(result, options) {
+function progress(result, options, row) {
   const { max: fixed, maxField, tone = "accent", thresholds = [] } = options.progress;
   if (maxField) requireColumn(result, maxField);
-  const value = result.rows[0]?.[options.valueField ?? "value"] ?? null;
-  const max = maxField ? result.rows[0]?.[maxField] ?? null : fixed;
+  const value = row?.[options.valueField ?? "value"] ?? null;
+  const max = maxField ? row?.[maxField] ?? null : fixed;
   if (max !== null && (typeof max !== "number" || !Number.isFinite(max))) throw new TypeError(`query ${result.id}: ${maxField} must be numeric`);
   const plain = { decimals: options.decimals };
   const text = value === null ? "No data" :
@@ -102,14 +102,19 @@ export function preparePanel(panel, results, range) {
     if (cells > MAX_CELLS) throw new RangeError(`panel exceeds ${MAX_CELLS} result cells`);
     if (kind === "stat") {
       const field = options.valueField ?? "value";
-      const values = results.map(result => {
+      const values = results.flatMap(result => {
         requireColumn(result, field);
-        if (result.rows.length > 1) throw new RangeError(`query ${result.id}: Stat requires at most one row`);
-        const value = result.rows[0]?.[field] ?? null;
-        if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
-        if (!options.progress) return { query: result.id, value, text: formatted(value, options), missing: value === null };
-        return { query: result.id, value, missing: value === null, ...progress(result, options) };
+        if (options.seriesField) requireColumn(result, options.seriesField);
+        else if (result.rows.length > 1) throw new RangeError(`query ${result.id}: Stat requires at most one row`);
+        return (result.rows.length ? result.rows : [null]).map(row => {
+          const query = options.seriesField && row ? String(row[options.seriesField] ?? "No data") : result.id;
+          const value = row?.[field] ?? null;
+          if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
+          return { query, value, missing: value === null,
+            ...(options.progress ? progress(result, options, row) : { text: formatted(value, options) }) };
+        });
       });
+      if (values.length > MAX_SERIES) throw new RangeError(`Stat exceeds ${MAX_SERIES} series`);
       return { id, kind, values, error: null };
     }
     if (kind === "table") {

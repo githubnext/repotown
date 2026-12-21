@@ -119,6 +119,7 @@ function setProp(target, key, value) {
  *   { op: "worldState", simulation: string, revision: number, time: number, entities: object[], people: object[], npcs: object[], repairs?: object[], workflowRuns?: readonly object[], attentionRules?: object[], pipeline?: ReturnType<typeof pipelineRows> | null, aiTrust?: ReturnType<typeof aiTrustRows> | null, sample?: boolean, frame?: number, worldVersion?: number } |
  *   { op: "snapshot", subscriptions: string[] } |
  *   { op: "loadPolicyReport", report: { version: number, experiment: string, state: string, model: string | null, artifacts: object, rows: object[] } } |
+ *   { op: "loadStudy", report: { id: string, metrics: string[], steps: number, seeds: number, rows: object[] } } |
  *   { op: "policyReport", ref?: string } |
  *   { op: "validateDashboard", definition: object } |
  *   { op: "installDashboard", dashboard: string, definition: object } |
@@ -146,11 +147,12 @@ export function createAnalytics() {
   let simulationStateRevision = null;
   let totalQueryMs = 0, lastSnapshot = null;
   let staged = null, observationRows = null;
-  let policyReport = null, selection = null;
+  let policyReport = null, study = null, selection = null;
 
   const root = Object.fromEntries(CITY_TABLES.map(name => [name, args => table(tables[name] ?? [], args)]));
   root.workflow_runs = args => table(tables.workflow_runs ?? [], args);
   root.policy = args => table(policyReport?.rows ?? [], args);
+  root.study = args => table(study?.rows ?? [], args);
   root.observations = args => {
     if (!observationRows) {
       observationRows = [];
@@ -191,9 +193,11 @@ export function createAnalytics() {
     const parameters = { ...candidate.variables, ...selectionParameters(candidate.definition, selectionId), range_start: range.start, range_end: range.end };
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
     const hasRangeQueries = candidate.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"));
-    const fixed = !hasRangeQueries && candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === "policy") &&
+    const source = candidate.queries[0].dependencies[0];
+    const fixed = !hasRangeQueries && ["policy", "study"].includes(source) &&
+      candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === source) &&
       candidate.definition.panels.every(p => p.type !== "timeseries" && p.type !== "activity" || p.options?.xUnit);
-    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, selectionId, ...(fixed && { fixed }) };
+    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, selectionId, ...(fixed && { fixed, source }) };
   }
   function prepareDashboard(definition, variables, durationOverride = null) {
     const selectionId = selectionFor(definition);
@@ -248,7 +252,8 @@ export function createAnalytics() {
   function execute(key) {
     const query = queries.get(key);
     if (query.result) { hits++; return query.result; }
-    for (const name of query.dependencies) if (name !== "observations" && name !== "workflow_runs" && !(name === "policy" && policyReport) && !Object.hasOwn(tables, name))
+    for (const name of query.dependencies) if (name !== "observations" && name !== "workflow_runs" &&
+        !(name === "policy" && policyReport) && !(name === "study" && study) && !Object.hasOwn(tables, name))
       throw new Error(`table ${name} is unavailable at revision ${revision}`);
     misses++;
     const start = performance.now();
@@ -362,6 +367,23 @@ export function createAnalytics() {
   /** @param {AnalyticsMessage} message */
   function dispatch(message) {
     switch (message.op) {
+      case "loadStudy": {
+        const { report } = message;
+        validateState(report);
+        if (!report || typeof report.id !== "string" || !report.id ||
+            !Number.isSafeInteger(report.steps) || report.steps < 1 || !Number.isSafeInteger(report.seeds) || report.seeds < 1 ||
+            !Array.isArray(report.metrics) || !report.metrics.length || report.metrics.some(name => typeof name !== "string" || !name) ||
+            !Array.isArray(report.rows) || !report.rows.length || report.rows.length > MAX_ROWS ||
+            report.rows.some(row => !row || typeof row.arm !== "string" || !report.metrics.includes(row.metric) ||
+              !Number.isFinite(row.value) || (row.kind === "mean" ? !Number.isFinite(row.peak) :
+                row.kind !== "trial" || !Number.isInteger(row.seed))))
+          throw new TypeError("Invalid study results");
+        study = structuredClone(report);
+        invalidate(["study"]);
+        for (const dashboard of dashboards.values()) if (dashboard.queries.some(q => q.dependencies.includes("study")))
+          dashboard.contextRevision = ++contextSerial;
+        return { id: report.id };
+      }
       case "loadPolicyReport": {
         const report = message.report;
         validateState(report);
@@ -651,7 +673,8 @@ export function createAnalytics() {
       case "getDashboard": {
         const dashboard = currentDashboard(message.dashboard);
         const { keys: _keys, planTime: _planTime, durationOverride: _durationOverride, hasRangeQueries: _hasRangeQueries, ...publicDashboard } = dashboard;
-        return structuredClone({ dashboard: message.dashboard, ...publicDashboard });
+        return structuredClone({ dashboard: message.dashboard, ...publicDashboard,
+          ...(dashboard.source === "study" && study && { studyMetrics: study.metrics }) });
       }
       case "getPanel": {
         const dashboard = currentDashboard(message.dashboard);
@@ -723,7 +746,8 @@ export function createAnalytics() {
         const cloneStart = performance.now();
         const snapshot = { dashboard: message.dashboard, definitionRevision: dashboard.definitionRevision,
           contextRevision: dashboard.contextRevision, variables: dashboard.variables, timeRange: dashboard.range, simulation, generation, revision, simulationStateRevision,
-          ...(dashboard.fixed && policyReport && { policy: { experiment: policyReport.experiment, state: policyReport.state } }),
+          ...(dashboard.source === "policy" && policyReport && { policy: { experiment: policyReport.experiment, state: policyReport.state } }),
+          ...(dashboard.source === "study" && study && { study: { id: study.id, steps: study.steps, seeds: study.seeds } }),
           time: simulationTime, timeText: timeFormat.format(simulationTime), results, panels, panelsById };
         const result = structuredClone(message.offset === undefined ? snapshot : snapshotPage(snapshot, message.offset, message.limit));
         const finished = performance.now();

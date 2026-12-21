@@ -115,6 +115,22 @@ export function lastRun(study) {
   return JSON.parse(localStorage.getItem(resultKey(study)) ?? "null");
 }
 
+export async function showStudy(viewer, study) {
+  const trials = lastRun(study);
+  if (!trials) throw new Error(`No results yet. Try /studies run ${study.spec.id}`);
+  const { spec, entry: { metrics }, design } = study;
+  const summary = dashboard(study, trials);
+  const rows = metrics.flatMap((metric, i) => {
+    const peak = Math.max(...summary.map(item => item.means[i]));
+    return [
+      ...summary.map(({ arm, means }) => ({ kind: "mean", arm, metric, value: means[i], peak })),
+      ...trials.map(({ arm, seed, state }) => ({ kind: "trial", arm, seed, metric, value: state[metric] })),
+    ];
+  });
+  await viewer.ui.showStudy({ id: spec.id, metrics, steps: design.steps,
+    seeds: design.seeds.length, rows: rows.map((row, index) => ({ id: String(index), ...row })) });
+}
+
 export async function studyCommand(text, progress) {
   const [, action = "list", id, template, seeds, steps, ...extra] = text.split(/\s+/);
   if (action === "list" && !id) {
@@ -143,5 +159,6 @@ export async function studyCommand(text, progress) {
       `${arm}: ${entry.metrics.map((name, i) => `${name} ${+means[i].toFixed(3)}`).join(", ")}`).join("\n");
   } else if (action === "share") reply = shareLink(spec);
   else if (action === "create" || action === "register") reply += `\nRegistered locally. Try /studies run ${spec.id}`;
-  return { text: reply, href: studyLink(spec), label: "Open study dashboard" };
+  return { text: reply, href: studyLink(spec), label: "Study details and downloads",
+    ...(["run", "dashboard"].includes(action) && { study }) };
 }
