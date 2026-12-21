@@ -2353,11 +2353,13 @@ cityTest("Cracktro playbook examples select real editor states without saving a 
   assert.match(states[0][7], /team.triage/);
 });
 
-cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
+cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation, phase }) => {
+  phase("navigate to play-big");
   const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
   await send("Page.navigate", { url: base + "/cracktro/index.html#play-big" });
   await loaded;
+  phase("wait for play-big iframe");
   await evaluate(window => {
     window.deck = window.CracktroDeck.deck();
     window.framesOnSlide = () => [...window.document.querySelectorAll(".rt-frame iframe")];
@@ -2372,12 +2374,14 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
     return window.readyTowns(1);
   });
   // Two size choices, then Cracktro nudges once before crossing the band.
+  phase("navigate with ArrowRight and wait for world-guide iframe");
   for (const hash of ["#play-big", "#play-big", "#play-big", "#band-world", "#world-guide"]) {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
     assert.equal(await evaluate(({ location }) => location.hash), hash);
   }
   await evaluate(({ readyTowns }) => readyTowns(1));
   assert.ok(await evaluate(({ document, framesOnSlide }) => document.activeElement !== framesOnSlide()[0]));
+  phase("wait for world-people iframe");
   await evaluate(({ deck, readyTowns }) => { deck.go("world-people"); return readyTowns(1); });
   assert.deepEqual(await evaluate(window => {
     window.first = window.framesOnSlide()[0];
@@ -2386,11 +2390,13 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
     window.play = window.first.closest(".rt-town").querySelector(".rt-primary");
     return [window.first === window.document.activeElement, new URL(window.first.src).searchParams.has("practice"), window.first.contentWindow.errors];
   }), [false, true, []]);
+  phase("focus world-people canvas and return focus with Alt+Escape");
   await evaluate(({ more, play }) => { more.click(); play.click(); });
   assert.ok(await evaluate(({ document, first }) => document.activeElement === first && first.contentDocument.activeElement.matches(".ccity-gl")));
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", modifiers: 8 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
   assert.ok(await evaluate(({ document, more, first }) => document.activeElement === more && first.inert));
+  phase("pause and resume world-people");
   const paused = await evaluate(({ deck, viewer }) => { deck.setView("reading"); return viewer.world.frame; });
   await evaluate(() => new Promise(resolve => setTimeout(resolve, 300)));
   assert.equal(await evaluate(({ viewer }) => viewer.world.frame), paused);
@@ -2399,6 +2405,7 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
     for (let i = 0; i < 60 && viewer.world.frame === paused; i++) await new Promise(requestAnimationFrame);
     return first.contentWindow.town.viewer === viewer && viewer.world.frame > paused && first.inert;
   }, paused));
+  phase("mount com-ab pair, reset one iframe and check disposal");
   await evaluate(({ deck, readyTowns }) => { deck.go("com-ab"); return readyTowns(2); });
   assert.deepEqual(await evaluate(window => {
     window.pair = window.framesOnSlide();
@@ -2415,6 +2422,7 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   });
   assert.ok(await evaluate(({ pair, originals, framesOnSlide }) => !pair[0].isConnected && !originals[0].el.isConnected &&
     pair[1].contentWindow.town === originals[1] && framesOnSlide()[0].src === pair[0].src));
+  phase("mount play-loop in stage only");
   await evaluate(({ deck }) => { deck.go("play-loop"); deck.setView("reading"); return new Promise(resolve => setTimeout(resolve, 500)); });
   assert.equal(await evaluate(({ framesOnSlide }) => framesOnSlide().length), 0);
   await evaluate(({ deck, readyTowns }) => { deck.setView("stage"); return readyTowns(1); });
@@ -2430,6 +2438,7 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     assert.ok(await evaluate(({ panel }) => panel.querySelector(".rt-bar").offsetHeight > 0));
   };
+  phase("focus play-loop, return focus and swap variant");
   await expand();
   await evaluate(({ panel }) => panel.querySelector(".rt-primary").click());
   assert.ok(await evaluate(({ document, oldFrame }) => document.activeElement === oldFrame && !oldFrame.inert));
@@ -2440,6 +2449,7 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   await evaluate(({ panel, readyTowns }) => { panel.querySelector('.rt-seg [aria-pressed="false"]').click(); return readyTowns(1); });
   assert.ok(await evaluate(({ oldFrame, framesOnSlide }) => !oldFrame.isConnected && framesOnSlide()[0].src !== oldFrame.src &&
     framesOnSlide()[0].src === framesOnSlide()[0].closest(".rt-town").querySelector("a.rt-btn").href));
+  phase("mount ext-hud, open disclosure and wait for replacement iframe");
   await evaluate(async ({ deck, readyTowns, document }) => {
     deck.go("ext-hud");
     await readyTowns(1);
@@ -2451,6 +2461,7 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
     await readyTowns(1);
   });
   assert.ok(await evaluate(({ framesOnSlide }) => framesOnSlide()[0].contentDocument.querySelector('.ccity-bar [title="Show or hide the Map"]')?.offsetHeight > 0));
+  phase("wait for auto-factory iframe and verify camera");
   await evaluate(({ deck, readyTowns }) => { deck.go("auto-factory"); return readyTowns(1); });
   assert.ok(await evaluate(({ framesOnSlide }) => {
     const v = framesOnSlide()[0].contentWindow.town.viewer;
