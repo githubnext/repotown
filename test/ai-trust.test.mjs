@@ -61,17 +61,17 @@ test("zero rates freeze expectations, not objective evidence; transfer stops at 
 });
 
 const tick = (world, n) => { for (let i = 0; i < n; i++) world.step(); };
-function fixture({ detection = 300, density = 100, ai = {}, simulation = {}, review = true, sessionLimit = 1 } = {}) {
+function fixture({ detection = 300, density = 100, ai = {}, simulation = {}, review = true, reviewers = ["r"], sessionLimit = 1 } = {}) {
   const coverage = Object.fromEntries(["perf", "security", "correctness", "ux", "config"].map(k => [k, { reach: 0, assertion: 0 }]));
   const w = town.createWorld({ name: "demo/trust", host: false,
-    people: ["d", "r"].map(id => ({ id, avatar: "mona", script: "idle" })), issues: [{ id: "i" }], runs: [{ id: "ci", status: "success" }] },
+    people: ["d", ...reviewers].map(id => ({ id, avatar: "mona", script: "idle" })), issues: [{ id: "i" }], runs: [{ id: "ci", status: "success" }] },
   { seed: 7, step: .25, quality: { copilot: { mean: 5, spread: 0 } }, simulation: {
     developers: { d: { sessionLimit } }, coverage, repair: { defectDensity: density, thoroughness: detection, blockingPercent: 100 },
     aiTrust: { disposition: prior, spread: 0, verificationMinutes: 60, ...ai },
     flakePercent: 0, meetings: [], requiredReviewers: 0, agentReviewRoute: "none", ...simulation } });
   for (const name of review ? ["review", "delegate", "code"] : ["delegate", "code"]) {
     w.playbooks.enable(town.playbooks.find(b => b.id === `town.${name}`),
-      name === "review" ? ["r"] : [{ id: "d", priority: name === "delegate" ? 30 : 7 }]);
+      name === "review" ? reviewers : [{ id: "d", priority: name === "delegate" ? 30 : 7 }]);
   }
   return w;
 }
@@ -94,6 +94,17 @@ test("a distrustful sponsor chooses paid review; undiscovered defects never chan
   assert.equal(c.reliance.acceptedCorrect, 1);
   assert.equal(b.reliance.relativeAI, null);
   assert.ok(b.economy.debt > c.economy.debt);
+});
+
+test("requesting a second independent vote preserves the mixed route's bot comment", () => {
+  const world = fixture({ reviewers: ["r", "s"], density: 0, ai: { weights: { reviewCost: 0 } },
+    simulation: { agentReviewRoute: "mixed", botDelayMinutes: 1 } });
+  tick(world, 240);
+  assert.equal(world.playbooks.aiTrust().residents[0].decisions[0].selected.reviews, 2);
+  const { stats } = world.playbooks.snapshot();
+  assert.equal(stats.reviews, 2);
+  assert.equal(stats.botPosts, 1);
+  assert.equal(stats.merges, 1);
 });
 
 test("ineligible delegations are not opportunities; missing review capacity cannot waive protection", () => {

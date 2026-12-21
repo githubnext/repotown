@@ -134,8 +134,13 @@ actual protections. `game.quality.copilot` controls production, not beliefs.
 Optional `simulation.agentUpgrade: { "hour": 48, "mean": 98 }` changes the
 Copilot sampling mean (0–100) after that offset, not an existing head or
 any resident's rating. Assignment edits, cancellation on invalidation and
-repair retain their normal semantics. There is no new automated revert;
-an external rollback report is not a simulated reversal.
+repair retain their normal semantics. A stronger human gate keeps a configured
+bot comment. In a deployment town, configure `rollback` and `allowFix` in
+the [on-call policy](../../skills/repotown/references/contributes.md#on-call-coverage)
+to control actual version rollback and emergency fixes independently.
+A version can contain several changes: the board does not attribute such
+incidents to an agent without an explicit report. There is no new automated
+PR revert; an external rollback report is not a simulated reversal.
 
 ## Measurement dictionary
 

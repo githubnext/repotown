@@ -245,7 +245,7 @@ function delegationOffers(ctx, person, item, offer) {
     const bonus = Object.values(terms).reduce((n, x) => n + x, 0);
     return { ...offer, parts: { ...offer.parts, ...terms }, score: offer.score + bonus,
       numerator: offer.numerator + bonus * offer.expectedMinutes100, reviews,
-      ...(reviews > minimum && { requiredReviewers: reviews, reviewRoute: route === "bot" ? "mixed" : "human" }) };
+      ...(reviews > minimum && { requiredReviewers: reviews, reviewRoute: route === "bot" || route === "mixed" ? "mixed" : "human" }) };
   });
 }
 
