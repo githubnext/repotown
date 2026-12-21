@@ -33,8 +33,9 @@ without rejoining. See the Cracktro skill's `repotown.md` for release options.
 
 ## RepoTown's own deck: use the local build
 
-Run `cracktro-setup`. Read the summary in `.github/cracktro/slides.md` before
-opening a slide. See `public/cracktro/deck/dev-planning.js` for scripted steps.
+Run `cracktro-setup`. Follow the link in `.github/cracktro/slides.md` to read
+the summary in `.github/cracktro/slides/<id>.md` before opening a slide.
+See `public/cracktro/deck/dev-planning.js` for scripted steps.
 Use the deck's `town()` helper instead of the release adapter. **Open** exposes
 the starting config in the URL.
 
