@@ -5,7 +5,8 @@ and [AI trust and delegation study](ai-trust-odd.md).
 
 ## Register, run and share
 
-Open **Studies** in the game menu, [browse the catalog](https://githubnext.github.io/repotown/studies.html)
+Choose a built-in or locally saved study under **Studies** on the landing page,
+[browse the catalog](https://githubnext.github.io/repotown/studies.html)
 or use [Clover chat](../../skills/repotown/references/chat-command.md#studies).
 Select **Run study** to start isolated workers, then **Open in-game dashboard**
 to inspect the results in a demo town. In Clover, `run` opens the same
