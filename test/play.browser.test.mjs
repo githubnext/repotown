@@ -2358,10 +2358,14 @@ cityTest("Cracktro playbook examples select real editor states without saving a 
   assert.match(states[0][7], /team.triage/);
 });
 
-cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async ({ evaluate, send, waitForNavigation }) => {
+/**
+ * @param {Parameters<Parameters<typeof cityTest>[1]>[0]} browser
+ * @param {string} slide
+ */
+async function openInteractiveTownDeck({ evaluate, send, waitForNavigation }, slide) {
   const base = await evaluate(({ location }) => location.origin);
   const loaded = waitForNavigation();
-  await send("Page.navigate", { url: base + "/cracktro/index.html#play-big" });
+  await send("Page.navigate", { url: `${base}/cracktro/index.html#${slide}` });
   await loaded;
   await evaluate(window => {
     window.deck = window.CracktroDeck.deck();
@@ -2372,10 +2376,20 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
         if (frames.length === count && frames.every(f => !f.parentElement.inert && f.contentWindow.town?.viewer)) return;
         await new Promise(resolve => setTimeout(resolve, 50));
       }
-      throw Error("Expected " + count + " ready towns");
+      const frames = window.framesOnSlide().map(f => ({
+        readyState: f.contentDocument?.readyState,
+        viewer: !!f.contentWindow?.town?.viewer,
+        parentInert: f.parentElement.inert,
+      }));
+      throw Error(`Expected ${count} ready towns on ${window.location.hash}; focus: ${window.document.activeElement?.className}; frames: ${JSON.stringify(frames)}`);
     };
-    return window.readyTowns(1);
   });
+}
+
+cityTest("interactive towns pause in reading view, hand back focus and dispose independently", async browser => {
+  const { evaluate, send } = browser;
+  await openInteractiveTownDeck(browser, "play-big");
+  await evaluate(({ readyTowns }) => readyTowns(1));
   // Two size choices, then Cracktro nudges once before crossing the band.
   for (const hash of ["#play-big", "#play-big", "#play-big", "#band-world", "#world-guide"]) {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowRight", code: "ArrowRight" });
@@ -2420,6 +2434,12 @@ cityTest("interactive towns pause in reading view, hand back focus and dispose i
   });
   assert.ok(await evaluate(({ pair, originals, framesOnSlide }) => !pair[0].isConnected && !originals[0].el.isConnected &&
     pair[1].contentWindow.town === originals[1] && framesOnSlide()[0].src === pair[0].src));
+});
+
+// These additional iframe mounts can exhaust the lifecycle test's timeout on CI.
+cityTest("interactive towns mount on stage and support keyboard controls, variants and slide options", async browser => {
+  const { evaluate, send } = browser;
+  await openInteractiveTownDeck(browser, "band-world");
   await evaluate(({ deck }) => { deck.go("play-loop"); deck.setView("reading"); return new Promise(resolve => setTimeout(resolve, 500)); });
   assert.equal(await evaluate(({ framesOnSlide }) => framesOnSlide().length), 0);
   await evaluate(({ deck, readyTowns }) => { deck.setView("stage"); return readyTowns(1); });
