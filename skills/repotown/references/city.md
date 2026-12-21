@@ -114,6 +114,13 @@ to turn it off. `viewer.cursorInfo()` reports the destination and tile;
 `viewer.moveCursor(dx, dy)` moves in arrow-key steps (right and down are positive)
 and returns the same information.
 
+In a playable town, press a button on each connected gamepad so the browser
+can expose it. Each gets its own numbered cursor (P1, P2, ...), independent
+of the keyboard cursor setting. Move with the left stick or D-pad, press
+**A / Cross** to click the map or a toolbar button, and **B / Circle** to
+go back. The first press that wakes a controller doesn't click the town.
+Gamepads require browser support and permission on HTTPS or localhost.
+
 Tutorial instructions name what to choose or open, not keys. Turn on
 **Preferences → Show keyboard hints** in a lesson to add shortcuts such as B
 and Enter. It's off by default and the browser remembers it. Pages that call
@@ -387,6 +394,14 @@ beside **Close**. Keep playing normally. After 10 seconds without input,
 the town shows the attached cameras in the automatic layout described below.
 Open **Cameras** in the toolbar to change the idle delay (5, 10, 30 or 60
 seconds) or search for another subject. You can attach up to four cameras.
+
+Each gamepad cursor automatically takes a free camera slot when it connects.
+Use **Cameras** to detach or reattach a cursor without disconnecting it.
+If all four slots are taken, new cursors still work on the map. In the idle
+mosaic, steer a tracked cursor to move its view without ending the mosaic.
+Press **A / Cross** to return to town centered on that cursor, or **B / Circle**
+to return to the previous view. Unplugging a controller removes its cursor
+and camera.
 
 Click or tap a pane, or Tab to it and press Enter, to return to play centered
 on that subject. **Exit mosaic** or Escape returns to the previous view.
