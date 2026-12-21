@@ -139,6 +139,8 @@ export function measure({ id, question, policies, reference, references = undefi
 }
 
 export function replay(record) {
+  if (record.policies[record.reference].experiment === "aiTrust")
+    return import("./ai-trust-study.mjs").then(({ replayAI }) => replayAI(record, unpack(record)));
   const rows = unpack(record), actual = simulate(record);
   for (const [arm, runs] of Object.entries(rows)) {
     runs.forEach((row, i) => assert.deepEqual(actual[arm][i], row, `${record.id}: ${arm} / ${row.seed} changed`));
@@ -173,7 +175,7 @@ if (import.meta.main) {
   } else if (command === "show" || command === "replay") {
     const record = load(arg);
     if (command === "replay") {
-      replay(record);
+      await replay(record);
       console.log(`Reproduced ${arg}`);
     } else console.log(JSON.stringify(show(record), null, 2));
   } else assert.fail("Usage: experiments.mjs list | show ID | replay ID | record RECIPE.json");

@@ -22,6 +22,8 @@ import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus,
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
 import { commitAndPush, publicGit, settleBranchRuns, validateGit } from "./git.js";
+import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
+  sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 
 const SCALE = 1000000, TRACE = 100;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
@@ -109,6 +111,7 @@ function fresh(host, step) {
     ctx.items.set(e.id, p);
     observeAlert(ctx, p, e);
   }
+  initializeAI(ctx);
   return ctx;
 }
 
@@ -145,7 +148,10 @@ function checkBatch(ctx, preview = false) {
       const run = p.readyRun;
       let failure = finishAttempt(ctx, run, [p.key, p.head, "ready_for_review"], p.files, p.specification ?
         () => runSpecificationActions(p.specification, run, p.head, ctx.now, "ready_for_review", p.files, ctx.seed) : null);
-      if (!failure && run.test && managed) findDefects(ctx, p);
+      if (!failure && run.test && managed) {
+        findDefects(ctx, p);
+        if (!preview) observeHead(ctx, p);
+      }
       if (!failure && run.test && p.bugs.some(b => b.blocking && b.found === "test")) {
         failure = "test";
         ctx.stats.prFindingRuns++;
@@ -196,7 +202,10 @@ function checkBatch(ctx, preview = false) {
     } else p.failedCheck = failedStep(suite, p.files);
     // A supplied green run has already elapsed, but may reveal a modeled finding.
     const tests = !p.failedCheck && suite?.test;
-    if (tests && managed) findDefects(ctx, p);
+    if (tests && managed) {
+      findDefects(ctx, p);
+      if (!preview) observeHead(ctx, p);
+    }
     const behaviorFailure = !timed && suite?.test && p.specification && runSpecificationActions(p.specification, suite, p.head, ctx.now,
       p.revision ? "synchronize" : p.openingActivity ?? "opened", p.files, ctx.seed);
     const finding = tests && p.bugs.some(b => b.blocking && b.found === "test") || behaviorFailure;
@@ -240,6 +249,7 @@ function unavailable(ctx, person, ready) {
 function clockWake(ctx) {
   if (ctx.nextChoice <= ctx.now) ctx.nextChoice = null;
   ctx.wake = ctx.nextChoice ?? Infinity;
+  if (ctx.ai) ctx.wake = Math.min(ctx.wake, nextAI(ctx));
   for (const m of ctx.minds.values()) if (m.until > ctx.now) ctx.wake = Math.min(ctx.wake, m.until);
   if (ctx.mainCI?.due != null) ctx.wake = Math.min(ctx.wake, ctx.mainCI.due);
   for (const run of ctx.branchRuns.values()) if (run.due != null) ctx.wake = Math.min(ctx.wake, run.due);
@@ -371,6 +381,8 @@ function restore(host, step, input) {
       r.paths.some(path => typeof path !== "string") || verdicts.add(JSON.stringify([r.owner, r.H])).size !== i + 1))
     fail("Invalid saved reviewer receipts");
   ctx.observingSince = whole(saved.observingSince, 0, ctx.now, "saved observation start");
+  if (!!saved.aiTrust !== !!ctx.config.aiTrust) fail("Missing or unexpected saved AI state");
+  initializeAI(ctx, saved.aiTrust);
   if (!Array.isArray(saved.merges) || saved.merges.some(m =>
     !Number.isSafeInteger(m?.time) || m.time < Math.max(ctx.observingSince, ctx.now - WEEK) || m.time > ctx.now ||
     typeof m.repo !== "string" || !DOMAINS.includes(m.domain) || !Array.isArray(m.regions) ||
@@ -709,6 +721,10 @@ export function createPlaybooks(host, saved) {
     else payroll.expired += pay;
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
+    if (ctx.ai && valid) {
+      if (action === "review" && p?.identity?.engine) ctx.ai.verificationPayroll += pay;
+      if (action === "repair") ctx.ai.reworkPayroll += pay;
+    }
     if (action === "investigate" && p?.alert) p.alert.outcome = result;
     if (walking && !ctx.meeting?.room?.seats[owner]) host.stop(owner);
     if (visiting(job) && host.roster().includes(owner)) resumePersonal(owner);
@@ -755,6 +771,7 @@ export function createPlaybooks(host, saved) {
     ctx.ci = ci;
     const ids = new Set([...(landing ?? []), ...[...before.entities, ...model.entities].filter(e => isWork(e) || e.kind === "hall").map(e => e.id)]);
     const people = new Set(host.roster());
+    syncAI(ctx);
     for (const id of ctx.morale.keys()) if (!people.has(id)) ctx.morale.delete(id);
     for (const id of ctx.minds.keys()) if (!people.has(id)) {
       ctx.minds.delete(id);
@@ -793,6 +810,7 @@ export function createPlaybooks(host, saved) {
           ctx.stats.issueLeadSeconds += ctx.now - p.opened;
         }
         if (p) {
+          if (e?.state === "merged") evaluateOutput(ctx, p, true, "merge");
           forget(ctx, p);
           cancelRun(ctx, p.ci);
           cancelRun(ctx, p.readyRun);
@@ -1034,12 +1052,14 @@ export function createPlaybooks(host, saved) {
       job.submitting = true;
       if (job.strategy) work.strategy = job.strategy;
       if (job.reviewRoute) work.reviewRoute = job.reviewRoute;
+      if (job.requiredReviewers) work.requiredReviewers = Math.max(ctx.config.requiredReviewers, job.requiredReviewers);
       const checks = !job.pushedHead && agent && job.ci ? (job.ciFailure ? "failure" : "success") : ctx.ci ? "pending" : null;
       const id = host.submit(e.id, agent ? "copilot" : ctx.model.byId.get(owner).avatar, owner, work, checks, job.debtPlan, job.changedLines,
         agent ? copilotPullBody : "", job.draft ? "draft" : "open", job.pushedBranch);
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
       const pull = ctx.items.get(id);
+      if (ctx.ai) recordSubmission(ctx, pull, job);
       pull.openingActivity = "opened";
       if (job.specification) {
         syncIntent(job.specification, p.specification);
@@ -1068,6 +1088,7 @@ export function createPlaybooks(host, saved) {
       forget(ctx, p);
       host.revoke(p.id);
       revise(ctx, p, d, job);
+      if (ctx.ai && job.assisted) p.agentRevision = p.revision;
       if (job.pushedHead) p.head = job.pushedHead;
       if (job.specification) {
         syncIntent(job.specification, p.specification);
@@ -1136,6 +1157,7 @@ export function createPlaybooks(host, saved) {
     recordVerdict(ctx, p, owner);
     if (p.repair) p.repair.reviews++;
     const changes = findDefects(ctx, p, d, job.productiveSeconds);
+    observeHead(ctx, p, owner, changes);
     if (!changes) p.votes.push(owner);
     else ctx.stats.changes++;
     ctx.stats.reviews++;
@@ -1189,6 +1211,7 @@ export function createPlaybooks(host, saved) {
     }
   }
   function stepBoard() {
+    if (ctx.ai) deliverAI(ctx);
     settleBranchRuns(ctx);
     if (ctx.wake <= ctx.now) ctx.dirty = true;
     if (ctx.dirty && !host.history) for (const [type, detail] of stepCommunity(ctx, host)) record(type, detail);
@@ -1275,7 +1298,8 @@ export function createPlaybooks(host, saved) {
     if (!onDuty(ctx.now)) return;
     const ids = [...staff].filter(id => ctx.held.has(id));
     ctx.waiting.clear();
-    for (const { id, pick, reasons, todo, reason, deferred, rejectedCount } of decide(ctx, ids, person => unavailable(ctx, person, ready), { claimsOnly: true, study: host.study })) {
+    for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, person => unavailable(ctx, person, ready), { claimsOnly: true, study: host.study })) {
+      if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
       if (m) {
         reviewQueue(ctx, m, deferred);
@@ -1386,6 +1410,7 @@ export function createPlaybooks(host, saved) {
     ctx.fraction = ticks % SCALE;
     if (!ctx.dirty && ctx.now < idleUntil) idle(ctx, Math.min(end, idleUntil));
     while (ctx.now < end) {
+      if (ctx.ai) sampleAI(ctx);
       stepBoard();
       idleUntil = interval(ctx, end, host) ?? 0;
     }
@@ -1661,6 +1686,7 @@ export function createPlaybooks(host, saved) {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: 7, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
+      ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       specificationOutcomes: [...ctx.specificationOutcomes],
@@ -1698,6 +1724,7 @@ export function createPlaybooks(host, saved) {
       target, seconds: bot ? ctx.config.botReadSeconds : 60 }, bot);
   }
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, currentWork, status, inspect, snapshot, delivery, save, room,
+    aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     request, repairs, specifications, git, changeRequirement: changeSpecificationRequirement,
     flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null,
     roster: host.roster, entries: () => ctx ? structuredClone(booksOf(ctx)) :

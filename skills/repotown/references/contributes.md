@@ -895,6 +895,37 @@ Use `SELECT open, limited, omittedItems, omittedRows FROM pipeline`, not
 PRs** map locates sampled waits. Bars show runner occupancy at Town Hall
 and unmet review demand on PRs; consult **Delivery** for counts and units.
 
+On a synthetic board with `game.simulation.aiTrust: {}`, open **AI trust**
+or pass `dashboard=repotown.ai-trust:overview`. Assign work with the usual
+playbooks (for example `town.code`, `town.delegate`, `town.review` and
+`town.repair`). Opening the dashboard neither assigns work nor changes beliefs.
+
+- **Developers:** filter by team. Each point shows distrust horizontally
+  and trust vertically; neither is the complement of the other. Shape and
+  color show the share of eligible opportunities delegated over the last
+  90 board days. No opportunity is distinct from 0% use. Select a point,
+  use Left/Right on the plot or choose a **Developer** from the list
+  to reach overlapping points. Inspect
+  task beliefs, the last eight direct or reported observations and the
+  decision history. **Why this choice?** compares the selected offer with
+  alternatives, including score contributions, time, pay and review demands.
+- **Timeline:** select a town sample for exact readings. The charts use
+  board seconds, not the viewer clock. Activity counts developers with
+  a delegation in the 90-day window. Missing rates are gaps, not zeroes.
+  Team filtering does not change town totals.
+- **Economy:** compare modeled value, payroll, incident costs and net
+  benefit in coins. Tokens and minutes have separate units. This is a
+  pedagogical model, not an estimate of real-world savings.
+
+The [TownSignal manifest](../../../src/engine/ui/ai-trust.json) and local
+queries share three read-only tables. They are empty without a board sample.
+`aiResidents` exposes `id`, `team`, `trust`, `distrust`, `opportunities`,
+`delegations`, `verified` and `usage` (null without opportunities).
+`aiTimeline` exposes `time`, `active`, `delegationRate`, `verificationRate`,
+`trust`, `distrust`, `failures`, `escaped` and `backlog`. Rates and beliefs
+are fractions, so multiply by 100 to display percentages. Use
+`SELECT metric, value, unit FROM aiEconomy` for the modeled ledger.
+
 For a **contextual dashboard**, set `view.context` to the selected item kind
 (for example, `"issue"`, `"run"` for Actions, or `"agent"` for an agentic
 workflow; `"session"` and `"lab"` match those agent subtypes instead). Its

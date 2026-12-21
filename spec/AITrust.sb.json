@@ -1,0 +1,35 @@
+{
+  "$schema": "../skills/repotown/scripts/statebyte.schema.json",
+  "name": "AITrust",
+  "start": "offer",
+  "end": ["done"],
+  "vars": {
+    "allowed": [false, true], "seat": [false, true], "independent": [false, true],
+    "funded": [false, true], "visible": [false, true], "used": [false, true],
+    "paid": [false, true], "head": ["first", "replaced"]
+  },
+  "transitions": [
+    { "from": "offer", "on": "permission", "to": "offer", "set": { "allowed": true } },
+    { "from": "offer", "on": "capacity", "to": "offer", "set": { "seat": true } },
+    { "from": "offer", "on": "delegate", "to": "held", "when": { "allowed": true, "seat": true } },
+    { "from": "offer", "on": "decline", "to": "done" },
+    { "from": "held", "on": "reviewer", "to": "held", "set": { "independent": true } },
+    { "from": "held", "on": "reserve", "to": "held", "set": { "funded": true } },
+    { "from": "held", "on": "replace", "to": "done", "set": { "head": "replaced" } },
+    { "from": "held", "on": "miss", "to": "done", "when": { "independent": true, "funded": true }, "set": { "paid": true } },
+    { "from": "held", "on": "finding", "to": "reported", "when": { "independent": true, "funded": true }, "set": { "paid": true, "visible": true } },
+    { "from": "reported", "on": "learn", "to": "learned", "when": { "visible": true, "used": false }, "set": { "used": true } },
+    { "from": "learned", "on": "duplicate", "to": "learned" },
+    { "from": "learned", "on": "stop", "to": "done" }
+  ],
+  "never": [
+    { "state": "held", "allowed": false }, { "state": "held", "seat": false },
+    { "paid": true, "independent": false }, { "paid": true, "funded": false },
+    { "used": true, "visible": false }, { "state": "reported", "used": true },
+    { "used": true, "head": "replaced" }, { "paid": true, "head": "replaced" }
+  ],
+  "reach": [
+    { "state": "done", "used": true }, { "state": "done", "paid": true, "visible": false },
+    { "state": "done", "head": "replaced" }
+  ]
+}

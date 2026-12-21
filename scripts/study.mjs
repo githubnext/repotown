@@ -40,9 +40,13 @@ async function run({ model, arm, seed, config, steps }) {
 }
 
 export async function study(file, jobs = availableParallelism()) {
-  if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error("--jobs must be a positive integer");
   const recipe = pathToFileURL(file);
-  const runs = trials(JSON.parse(await readFile(recipe, "utf8")), recipe);
+  return runTrials(null, recipe, jobs);
+}
+
+export async function runTrials(input, recipe, jobs) {
+  if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error("--jobs must be a positive integer");
+  const runs = trials(input ?? JSON.parse(await readFile(recipe, "utf8")), recipe);
   const results = [];
   const queue = runs.entries();
   let failure;

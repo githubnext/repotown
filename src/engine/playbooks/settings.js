@@ -5,6 +5,7 @@ import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
 import { specificationSettings } from "./specification.js";
+import { trustSettings, validateDisposition } from "./ai-trust.js";
 
 export const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
 export const STEERING = freeze({
@@ -130,11 +131,16 @@ export function workOf(input, at, pull = false) {
   return { work: freeze(structuredClone(input)) };
 }
 
+function agentUpgrade(input) {
+  fields(input, ["hour", "mean"], "game.simulation.agentUpgrade");
+  return { hour: whole(input.hour, 0, 87600, "upgrade hour"), mean: whole(input.mean, 0, 100, "upgraded Copilot quality") };
+}
+
 export function settings(input = {}) {
   const at = "game.simulation";
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
-    "runnerSlots", "mergeQueue", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications"], at);
+    "runnerSlots", "mergeQueue", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications", "aiTrust", "agentUpgrade"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
   oneOf(agentReviewRoute, routes, `${at}.agentReviewRoute`);
@@ -143,6 +149,8 @@ export function settings(input = {}) {
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input;
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("agentUpgrade" in input && { agentUpgrade: agentUpgrade(input.agentUpgrade) }),
+    ...("aiTrust" in input && { aiTrust: trustSettings(input.aiTrust) }),
     ...(pool && { runnerSlots: whole("runnerSlots" in input ? input.runnerSlots : 4, 1, 100, `${at}.runnerSlots`) }),
     ...("mergeQueue" in input && { mergeQueue: mergeQueue(input.mergeQueue) }) };
   const { coverage = {}, developers = {}, meetings = [{ start: 600, minutes: 20 }] } = input;
@@ -156,7 +164,8 @@ export function settings(input = {}) {
   for (const [key, person] of Object.entries(developers)) {
     const where = `${at}.developers.${key}`;
     id(key, where);
-    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity"], where);
+    fields(person, ["role", "skills", "affinity", "team", "buddies", "minimumScore", "riskAversion", "sessionLimit", "proficiency", "switchCost", "localChecks", "communicationPercent", "familiarity", "aiTrust"], where);
+    if ("aiTrust" in person) validateDisposition(person.aiTrust, `${where}.aiTrust`);
     if ("familiarity" in person) whole(person.familiarity, 0, 100, `${where}.familiarity`);
     if ("role" in person) oneOf(person.role, ["developer", "pm"], `${where}.role`);
     if ("localChecks" in person) {

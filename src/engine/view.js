@@ -23,6 +23,7 @@ import { flightAt } from "./production.js";
 import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
+import aiTrustManifest from "./ui/ai-trust.json" with { type: "json" };
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
 import { GUIDES, createRig, measure, minimumJerk, smoothDamp } from "./cinematography.js";
@@ -46,7 +47,7 @@ import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createCityDatabase, createMinimap, failing, buildingTone as toneOf, pipelineRows } from "./minimap.js";
+import { createCityDatabase, createMinimap, failing, buildingTone as toneOf, pipelineRows, aiTrustRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -552,6 +553,7 @@ function view(container, input, options = {}, surface = {}) {
     economy: () => ledger,
     production: () => world.production,
     pipeline: () => world.pipeline,
+    aiTrust: board && world.game?.simulation?.aiTrust ? () => board.aiTrust?.() : null,
     repairs: () => board?.repairs() ?? [],
     flow: id => {
       const focus = world.npc(id)?.memory?.focus;
@@ -4152,7 +4154,7 @@ function view(container, input, options = {}, surface = {}) {
     }).catch(error => console.warn("RepoTown delivery:", error.message));
     refreshMapList();
   }
-  let analyticsPipeline = null;
+  let analyticsPipeline = null, trustSample = null;
   let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
   // Projects with a when query show their toggle only while it matches an item in this town, after the
   // unconditional boards so they never displace them.
@@ -4192,15 +4194,17 @@ function view(container, input, options = {}, surface = {}) {
     if (!force) { analyticsTime = time; analyticsVersion = version; }
     const reset = previousTime >= 0 && time < previousTime;
     const workflowRuns = world.workflowRuns;
+    const trust = cityData.aiTrust?.();
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
       frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
+      ...(trust && { aiTrust: aiTrustRows(trust) }),
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
       repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force,
       ...(workflowRuns !== undefined && (reset || workflowRuns !== analyticsWorkflowRuns) && { workflowRuns }) };
     const captured = reset ? structuredClone(state) : state;
     analyticsRunning = (reset ? hud.analytics({ op: "reset" }).then(() => hud.analytics(captured)) : hud.analytics(captured))
-      .then(result => { analyticsWorkflowRuns = workflowRuns; dashboardView?.refresh(); return result; })
+      .then(result => { analyticsWorkflowRuns = workflowRuns; trustSample = trust; dashboardView?.refresh(); return result; })
       .finally(() => { analyticsRunning = null; });
     return analyticsRunning;
   }
@@ -4252,6 +4256,7 @@ function view(container, input, options = {}, surface = {}) {
     },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
+    aiTrustSample: cityData.aiTrust && (() => trustSample),
     deliveryHost: { world, model: () => model, message: key => message(key), selected: () => selected,
       focus: id => select(id, true), history: () => deliveryHistory },
     projectHost: {
@@ -4785,6 +4790,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   try {
     refreshPipeline();
+    if (cityData.aiTrust) hud.ui.install(aiTrustManifest);
     for (const extension of options.extensions ?? []) {
       try { hud.ui.install(extension); }
       catch (err) {

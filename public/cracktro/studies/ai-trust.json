@@ -1,0 +1,10 @@
+{
+  "question": "After a documented API regression, who still delegates when an independent human review is required?",
+  "model": "./ai-trust.js",
+  "steps": 4,
+  "seeds": [7],
+  "arms": {
+    "optional": { "policy": "open", "minutes": 15, "failure": true },
+    "required": { "policy": "guarded", "minutes": 15, "failure": true }
+  }
+}
