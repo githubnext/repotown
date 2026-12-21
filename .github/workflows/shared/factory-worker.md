@@ -34,10 +34,12 @@ steps:
     with:
       script: |
         const fs = require('node:fs/promises');
+        const path = require('node:path');
         const { factoryTarget, publicationReady } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/factory.mjs`);
         const workflow = process.env.GITHUB_WORKFLOW_REF.split('@')[0].split('/').pop().replace(/\.lock\.yml$/, '');
+        const dayNumber = Math.floor(Date.now() / 86_400_000);
         const task = factoryTarget(workflow, context.payload.inputs ?? {}, {
-          repository: process.env.GITHUB_REPOSITORY, revision: context.sha
+          repository: process.env.GITHUB_REPOSITORY, revision: context.sha, dayNumber
         });
         const read = async (route, parameters) => (await github.request(route, parameters)).data;
         if (!await publicationReady(task, {
@@ -45,6 +47,8 @@ steps:
         }, read)) throw new Error('Factory target no longer eligible');
         await fs.mkdir('/tmp/gh-aw/agent', { recursive: true });
         await fs.writeFile('/tmp/gh-aw/agent/factory-target.json', JSON.stringify(task));
+        await fs.mkdir(path.join(process.env.RUNNER_TEMP, 'gh-aw', 'safeoutputs', 'upload-artifacts', 'factory'),
+          { recursive: true });
   - name: Preserve trusted publication target
     uses: actions/upload-artifact@v7
     with:
