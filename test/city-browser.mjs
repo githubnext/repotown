@@ -46,60 +46,21 @@ export function trackErrors(window) {
  *   evaluate: ReturnType<typeof pageEvaluator>,
  *   send: (method: string, params?: object) => Promise<any>,
  *   navigate: (search?: string) => Promise<void>,
- *   waitForNavigation: () => Promise<unknown>,
- *   phase: (name: string) => void
+ *   waitForNavigation: () => Promise<unknown>
  * }) => Promise<void>} run
  */
 export function cityTest(name, run, previewOptions = null, timeout = 60000) {
   if (typeof run !== "function") throw new TypeError("cityTest requires a test function");
   test(name, { skip: !chrome && "no Chrome/Chromium found (set CHROME_PATH)", timeout }, async t => {
-    const trace = name.startsWith("interactive towns pause in reading view");
-    const started = performance.now();
-    const phase = name => {
-      if (trace) t.diagnostic(`${Math.round(performance.now() - started)}ms: ${name}`);
-    };
-    phase("start server");
     const preview = previewOptions && await startPreview({ ...await previewOptions(t), port: 0 });
     const server = preview?.server ?? await serve(fileURLToPath(new URL("../public/", import.meta.url)));
-    t.after(async () => {
-      phase("close server");
-      await new Promise(resolve => server.close(resolve));
-      phase("server closed");
-    });
-    phase("launch Chrome and attach");
+    t.after(() => new Promise(resolve => server.close(resolve)));
     const browser = launch(chrome, []);
-    t.after(async () => {
-      phase("close Chrome");
-      await browser.close();
-      phase("Chrome closed");
-    });
+    t.after(() => browser.close());
     const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
     const send = (method, params) => browser.send(method, params, sessionId);
     const evaluate = pageEvaluator(send);
-    if (trace) {
-      const pending = new Map();
-      browser.on(({ sessionId: owner, method, params }) => {
-        if (owner !== sessionId) return;
-        if (method === "Network.requestWillBeSent") pending.set(params.requestId, params.request.url);
-        if (method === "Network.loadingFinished" || method === "Network.loadingFailed") pending.delete(params.requestId);
-      });
-      const timer = setTimeout(() => {
-        phase(`watchdog; pending requests: ${JSON.stringify([...pending.values()].slice(0, 12))}`);
-        void evaluate(({ document, location, errors }) => ({
-          hash: location.hash, readyState: document.readyState, focus: document.activeElement?.className,
-          errors: errors?.slice(-3),
-          frames: [...document.querySelectorAll(".rt-frame iframe")].map(f => ({
-            url: f.contentWindow?.location.href, readyState: f.contentDocument?.readyState,
-            viewer: !!f.contentWindow?.town?.viewer, inert: f.inert, parentInert: f.parentElement.inert,
-            focus: f.contentDocument?.activeElement?.className, errors: f.contentWindow?.errors?.slice(-3),
-          })),
-          disclosureOpen: document.querySelector(".slide.active .rt-side details")?.open,
-        })).then(state => phase(`watchdog state: ${JSON.stringify(state)}`),
-          error => phase(`watchdog snapshot failed: ${error.message}`));
-      }, 45000);
-      t.after(() => clearTimeout(timer));
-    }
     await send("Page.enable");
     await send("Network.enable");
     await send("Network.setBlockedURLs", { urls: ["https://avatars.githubusercontent.com/*"] });
@@ -119,9 +80,7 @@ export function cityTest(name, run, previewOptions = null, timeout = 60000) {
       });
     }
     // Use the manual clock for a deterministic sample town without the repository islands overlay.
-    phase("navigate to demo");
     await navigate("?demo&cityTime");
-    phase("wait for demo UI and images");
     await evaluate(async window => {
       window.frames2 = () => new Promise(r => window.requestAnimationFrame(() => window.requestAnimationFrame(r)));
       const { viewer } = window.town;
@@ -134,8 +93,7 @@ export function cityTest(name, run, previewOptions = null, timeout = 60000) {
       return !!town.viewer.el.querySelector(".clover-toggle");
     }), "Clover did not finish loading");
     if (preview?.cloverUrl) assert.equal(await evaluate(({ location }) => location.hash), "");
-    await run({ send, evaluate, navigate, waitForNavigation, phase });
-    phase("check page errors");
+    await run({ send, evaluate, navigate, waitForNavigation });
     assert.deepEqual(await evaluate(window => window.errors), []);
   });
 }
