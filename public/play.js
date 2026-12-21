@@ -205,9 +205,15 @@ window.citySim = citySim;
       return data;
     }).catch(error => ({ manifests: [], diagnostics: [`Could not load checkout playbooks: ${error.message}`] })) : null;
     const creative = !generated && params.has("creative");
+    const creativeMode = creative || !generated && params.has("town");
+    function creativeOptions(game) {
+      if (!creativeMode) return game;
+      if (typeof game === "string") game = { game };
+      return !game || typeof game !== "object" || "simulation" in game ? game : { ...game, simulation: { aiTrust: {} } };
+    }
     // The auto-updating demo owns its cast. Creative uses the same town with editable residents.
-    const sampleGame = { ...citySim.game, production: params.has("production"),
-      ...(params.has("demo") && !creative && { features: { npcEditor: false } }) };
+    const sampleGame = creativeOptions({ ...citySim.game, production: params.has("production"),
+      ...(params.has("demo") && !creative && { features: { npcEditor: false } }) });
     const initialView = config.view ?? {};
     if (typeof initialView !== "object" || Array.isArray(initialView)) throw new Error("view: expected an object");
     for (const [key, value] of Object.entries(initialView)) {
@@ -280,7 +286,7 @@ window.citySim = citySim;
         const { data = creative ? citySim.snapshot : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" },
           extensions = creative && config.data === undefined ? [creativeDashboard] : undefined } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game, links: creative && !practice, islands, extensions, locale: config.locale, ...initialView, ...zen && { zen: true } };
+        return { data, game: creativeOptions(game), links: creative && !practice, islands, extensions, locale: config.locale, ...initialView, ...zen && { zen: true } };
       }
       if (!practice && params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -340,7 +346,7 @@ window.citySim = citySim;
     if (!Array.isArray(initialPlaybooks)) throw new Error("playbooks: expected an array of { manifest, developers }");
     let keyboardHints = false;
     const bindSettings = createSettings(document.querySelector("#settings"), creativeGame, (features, townHall) => {
-      const game = typeof config.game === "string" ? { game: config.game } : config.game ?? citySim.game;
+      const game = creativeOptions(typeof config.game === "string" ? { game: config.game } : config.game ?? sampleGame);
       const query = new URLSearchParams(location.search);
       const map = { ...game.map, townHall: townHall || undefined };
       query.delete("configz");

@@ -436,7 +436,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       button.lastElementChild.textContent = name ?? title;
       button.dataset.side = nextSide;
       if (button.parentNode !== buttonDock) {
-        buttonDock.insertBefore(button, kind === "dashboard" ? buttonDock.querySelector("[data-project]") : null);
+        // Keep the trust entry ahead of the scenario's dashboard and project pair.
+        if (id === AI_TRUST) buttonDock.prepend(button);
+        else buttonDock.insertBefore(button, kind === "dashboard" ? buttonDock.querySelector("[data-project]") : null);
       }
     }
     buttonDock.parentNode?.insertBefore(buttonDock, buttonDock.parentNode.querySelector(".ccity-minimap"));

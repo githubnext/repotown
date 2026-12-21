@@ -4416,7 +4416,7 @@ function view(container, input, options = {}, surface = {}) {
     refreshMapList();
   }
   let analyticsPipeline = null, trustSample = null;
-  let analyticsEnabled = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
+  let analyticsEnabled = false, analyticsMetrics = false, analyticsRunning = null, analyticsQueued = null, analyticsRevision = 0, analyticsTime = -1, analyticsVersion = -1, analyticsLatestTime = -1, dashboardView;
   // Projects with a when query show their toggle only while it matches an item in this town, after the
   // unconditional boards so they never displace them.
   let allProjects = [], shownProjects = null;
@@ -4471,9 +4471,12 @@ function view(container, input, options = {}, surface = {}) {
   }
   const hud = createUI({ doc, h, stats, head, bar, foot, minimap, notifications, details, fields: detailFields, sections, actions, dialogs: { issue: permit?.dialog, pull: review }, session: chat || simChat, face, octicon, swatch, color: tone => hex(theme[tone]), category: index => hex(theme.categories[index]), commands, replaceViews, localeChanged, locale, rows: () => entities(model),
     counters: options.counters, navigationButtons: options.navigationButtons, updateNumberLabel,
-    analyticsChanged(enabled) {
+    analyticsChanged(enabled, metrics) {
+      // A dashboard-only installation does not need a second forced state when analytics are already active.
+      const refresh = enabled && (!analyticsEnabled || metrics && !analyticsMetrics);
       analyticsEnabled = enabled;
-      if (enabled) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));
+      analyticsMetrics = metrics;
+      if (refresh) feedAnalytics(true).catch(error => console.warn("RepoTown analytics:", error.message));
       dashboardView?.changed();
     },
     showDashboard: id => dashboardView.show(id),
@@ -5060,7 +5063,6 @@ function view(container, input, options = {}, surface = {}) {
   }
   try {
     refreshPipeline();
-    if (cityData.aiTrust) hud.ui.install(aiTrustManifest);
     for (const extension of options.extensions ?? []) {
       try { hud.ui.install(extension); }
       catch (err) {
@@ -5068,6 +5070,7 @@ function view(container, input, options = {}, surface = {}) {
         console.warn("RepoTown UI:", err.message);
       }
     }
+    if (cityData.aiTrust) hud.ui.install(aiTrustManifest);
     planetariums.sync();
     if (cue) playCutScene(cue.cutScene, cue.args);
     if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);

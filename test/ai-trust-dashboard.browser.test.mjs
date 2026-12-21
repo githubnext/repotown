@@ -1,6 +1,53 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+cityTest("Creative shows AI trust by default and keeps explicit simulation settings and other modes separate", async ({ evaluate, navigate }) => {
+  const selector = '[data-dashboard="repotown.ai-trust:overview"]';
+  const open = () => evaluate(async (window, selector) => {
+    const { town, document } = window;
+    const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await town.viewer.ui.ready;
+    let button;
+    for (let i = 0; i < 120 && !(button = document.querySelector(selector)); i++) await frames2();
+    if (!button) return null;
+    button.click();
+    const dock = document.querySelector(".ccity-ai-trust");
+    for (let i = 0; i < 120 && !dock.querySelector("[data-resident]"); i++) await frames2();
+    const residents = [...dock.querySelectorAll("[data-resident]")].map(point => point.dataset.resident);
+    const beliefs = dock.querySelector(".ccity-trust-population").textContent;
+    const timeline = dock.querySelectorAll(".ccity-trust-nav button")[1];
+    timeline.click();
+    for (let i = 0; i < 120 && !dock.querySelector(".ccity-trust-view dd"); i++) await frames2();
+    return { residents, beliefs, readings: dock.querySelector(".ccity-trust-view").textContent };
+  }, selector);
+  for (const path of ["?creative&cityTime", "?town&cityTime",
+    `?creative&cityTime&config=${encodeURIComponent(JSON.stringify({ game: { features: { sessions: false } } }))}`]) {
+    await navigate(path);
+    const result = await open();
+    assert.ok(result, path);
+    assert.deepEqual(result.residents, ["ducky-1", "ducky-2", "mona"]);
+    assert.match(result.beliefs, /Trust.*Distrust/);
+    assert.match(result.readings, /Active users.*Delegation.*Average trust.*Average distrust/);
+  }
+  await navigate(`?creative&cityTime&config=${encodeURIComponent(JSON.stringify({ game: { simulation: { aiTrust: { verificationMinutes: 30 } } } }))}`);
+  assert.deepEqual(await evaluate(async ({ town, document }, selector) => {
+    await town.viewer.ui.ready;
+    const frames2 = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    for (let i = 0; i < 120 && !document.querySelector(selector); i++) await frames2();
+    return [!!document.querySelector(selector), town.viewer.world.game.simulation.aiTrust.verificationMinutes];
+  }, selector), [true, 30]);
+  await navigate(`?creative&cityTime&config=${encodeURIComponent(JSON.stringify({ game: { simulation: {} } }))}`);
+  assert.deepEqual(await evaluate(async ({ town, document }, selector) => {
+    await town.viewer.ui.ready;
+    return [!!document.querySelector(selector), town.viewer.world.playbooks.aiTrust()];
+  }, selector), [false, null]);
+  await navigate("?demo&cityTime");
+  assert.equal(await evaluate(async ({ town, document }, selector) => {
+    await town.viewer.ui.ready;
+    return !!document.querySelector(selector);
+  }, selector), false);
+});
+
 cityTest("AI trust is opt-in and lets keyboard users inspect overlapping developers, evidence and costs", async ({ evaluate, send }) => {
   const population = await evaluate(async window => {
     const { RepoTown, document, frames2 } = window;

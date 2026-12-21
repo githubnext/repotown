@@ -183,7 +183,9 @@ export function createUI(host) {
     if (errors.length > 32) errors.shift();
   };
   function notifyAnalytics() {
-    host.analyticsChanged?.([...extensions.values()].some(ext => ext.metrics.length || ext.dashboards.some(d => !d.definition.context)));
+    const active = [...extensions.values()];
+    host.analyticsChanged?.(active.some(ext => ext.metrics.length || ext.dashboards.some(d => !d.definition.context)),
+      active.some(ext => ext.metrics.length));
   }
   let activation = Promise.resolve();
   function trackAnalytics(operation, notify = false) {
