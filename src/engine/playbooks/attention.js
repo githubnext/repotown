@@ -10,6 +10,7 @@ import { advanceCoding, agentJob, coding, inCoding, startCoding, startThinking }
 import { assignFindings, workOnFinding } from "./repairs.js";
 import { machine } from "./statebyte.js";
 import { completeRun, requestRun } from "./runners.js";
+import { recordWork, workflowFailure } from "./recovery.js";
 import developerTask from "./developer-task.sb.json" with { type: "json" };
 import agentSession from "./agent-session.sb.json" with { type: "json" };
 import { implementSpecification, repairSpecification, checkSpecification } from "./specification.js";
@@ -263,9 +264,11 @@ export function finishAttempt(ctx, ci, key, files, evaluate = null) {
     else if (behavioral) {
       failure = behavioral;
       ctx.stats[`${prefix}${failure === "flake" ? "Flakes" : "FindingRuns"}`]++;
-    } else if (!evaluate && draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
-      ctx.stats[`${prefix}Flakes`]++;
-      failure = "flake";
+    } else {
+      if (workflowFailure(ctx, ci) || !evaluate && draw(100, ctx.seed, key, "flake", ci.attempt) < ci.flakePercent) {
+        ctx.stats[`${prefix}Flakes`]++;
+        failure = "flake";
+      }
     }
   }
   completeRun(ctx, ci, failure);
@@ -439,6 +442,8 @@ export function interval(ctx, end, host) {
       job.reviewSeconds = (job.reviewSeconds ?? 0) + dt;
     }
     const p = ctx.items.get(job.target), repair = job.action === "repair" && p.repair;
+    if (!travel && p?.recoveryId && ["investigate", "repair", "review"].includes(job.action))
+      recordWork(ctx, p.recoveryId, job.owner, job.assisted && suspended(job) ? "agent" : job.action, dt);
     if (travel) {
       ctx.stats.travelSeconds += dt;
       host.move(job.owner, dt, travel);

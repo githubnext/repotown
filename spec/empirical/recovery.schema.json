@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RepoTown recovery policy and FailureEpisode",
+  "oneOf": [{ "$ref": "#/$defs/RecoveryPolicy" }, { "$ref": "#/$defs/FailureEpisode" }],
+  "$defs": {
+    "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "seconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+    "clock": { "type": "integer", "minimum": 0 },
+    "outcome": { "enum": ["success", "failure", "cancelled", null] },
+    "RecoveryPolicy": {
+      "type": "object", "additionalProperties": false, "required": ["policy"],
+      "properties": {
+        "policy": { "enum": ["fail-fast", "one-immediate", "backoff", "classified", "budgeted", "adaptive"] },
+        "provenance": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+        "maxRetries": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "budget": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "overload": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "deadlineSeconds": { "type": "integer", "minimum": 1, "maximum": 604800 },
+        "backoffSeconds": { "$ref": "#/$defs/seconds" },
+        "jitterPercent": { "$ref": "#/$defs/percent" },
+        "windowSeconds": { "$ref": "#/$defs/seconds" },
+        "durationSeconds": { "$ref": "#/$defs/seconds", "description": "Must not exceed windowSeconds." },
+        "incidentPercent": { "$ref": "#/$defs/percent" },
+        "operationPercent": { "$ref": "#/$defs/percent" },
+        "operationClass": { "enum": ["rate-limit", "authorization", "ambiguous", "timeout", "dependency"] },
+        "classifierPercent": { "$ref": "#/$defs/percent" },
+        "unsafePercent": { "$ref": "#/$defs/percent" },
+        "duplicatePercent": { "$ref": "#/$defs/percent" },
+        "escalationSeconds": { "$ref": "#/$defs/seconds" }
+      }
+    },
+    "classification": {
+      "type": "object",
+      "properties": {
+        "failureClass": { "enum": ["code", "flake", "environment", "dependency", "rate-limit", "authorization", "timeout", "ambiguous", "unknown"] },
+        "scope": { "enum": ["attempt", "workflow", "repository", "provider"] },
+        "retryable": { "type": "boolean" },
+        "confidence": { "$ref": "#/$defs/percent" }
+      },
+      "dependentRequired": { "failureClass": ["scope", "retryable", "confidence"] }
+    },
+    "attempt": {
+      "$ref": "#/$defs/classification",
+      "required": ["serial", "queuedAt", "earliest"],
+      "properties": {
+        "serial": { "type": "integer", "minimum": 1 },
+        "queuedAt": { "$ref": "#/$defs/clock" },
+        "earliest": { "$ref": "#/$defs/clock" },
+        "start": { "anyOf": [{ "$ref": "#/$defs/clock" }, { "type": "null" }] },
+        "end": { "$ref": "#/$defs/clock" },
+        "by": { "type": "string" },
+        "remaining": { "$ref": "#/$defs/clock" },
+        "outcome": { "$ref": "#/$defs/outcome" },
+        "incident": {
+          "type": ["object", "null"], "required": ["id", "start", "end", "kind", "scope"],
+          "properties": { "kind": { "enum": ["network", "dependency", "runner", "provider"] } }
+        },
+        "decision": {
+          "type": "object", "required": ["by", "at", "action"],
+          "properties": { "action": { "enum": ["retry-now", "retry-later", "repair", "quarantine", "escalate", "cancel", "fail-final"] } }
+        }
+      }
+    },
+    "FailureEpisode": {
+      "$ref": "#/$defs/classification",
+      "required": ["id", "correlationId", "kind", "ref", "attempts", "idempotent", "human", "first", "eventual", "masked", "duplicateEffects"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^run:[1-9][0-9]*$" },
+        "correlationId": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["pr", "branch", "agent", "group", "push"] },
+        "idempotent": { "type": "boolean" },
+        "deadline": { "$ref": "#/$defs/clock" },
+        "earliest": { "$ref": "#/$defs/clock" },
+        "attempts": { "type": "array", "minItems": 1, "maxItems": 11, "items": { "$ref": "#/$defs/attempt" } },
+        "first": { "$ref": "#/$defs/outcome" },
+        "eventual": { "$ref": "#/$defs/outcome" },
+        "masked": { "type": "boolean" },
+        "duplicateEffects": { "$ref": "#/$defs/clock" },
+        "human": {
+          "type": "array", "items": {
+            "type": "object", "required": ["owner", "kind", "seconds", "at"],
+            "properties": {
+              "owner": { "type": "string" }, "kind": { "enum": ["investigate", "repair", "review", "agent", "interrupt", "escalate"] },
+              "seconds": { "$ref": "#/$defs/clock" }, "at": { "$ref": "#/$defs/clock" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

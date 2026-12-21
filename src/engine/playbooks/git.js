@@ -27,6 +27,13 @@ export function commitAndPush(ctx, job) {
   const suite = !ctx.history && workflowCI(ctx.model, "push", branch);
   if (suite) {
     const run = startBuild(ctx, job.owner, suite, "branch", [branch, head]);
+    if (ctx.config.recovery) {
+      const episode = ctx.pool.recovery.episodes[run.episodeId];
+      episode.session = job.key;
+      episode.localDebug = !!job.retry;
+      episode.target = job.target;
+      job.workflowEpisode = episode.id;
+    }
     Object.assign(run, { branch, head, target: job.target, files: structuredClone(record.files),
       specification: structuredClone(record.specification) });
     record.checks = "pending";

@@ -1462,6 +1462,58 @@ same episode. A rerun costs a full attempt, keeps the original file
 checks, risk and duration, and does not resample coverage or change votes.
 `stats.retries` counts requested reruns, including those waiting for a slot.
 
+### Recovery policies
+
+Opt in under `game.simulation`; keep the investigator and workflow above.
+For example:
+
+```json
+{
+  "runnerSlots": 2,
+  "recovery": {
+    "policy": "adaptive", "provenance": "synthetic:practice",
+    "budget": 5, "maxRetries": 2, "deadlineSeconds": 14400,
+    "backoffSeconds": 600, "jitterPercent": 25, "overload": 3,
+    "incidentPercent": 20, "windowSeconds": 3600, "durationSeconds": 900,
+    "classifierPercent": 85, "unsafePercent": 10, "duplicatePercent": 30
+  }
+}
+```
+
+Omit `recovery` for the original behavior and save shape. A policy enables
+the finite runner pool (four slots unless specified). It constrains a
+`rerun` decision, never assigns an investigator or creates a workflow.
+`fail-fast` denies retries. `one-immediate` allows the original single
+same-head rerun. `backoff` doubles the delay per attempt, with symmetric
+seeded jitter. `classified` requires a likely transient label. `budgeted`
+spends one repository token per reservation, without refunds or replenishment
+during the run. `adaptive` adds backoff, escalates unsafe or unknown work to
+the investigator's attention queue and quarantines on queue overload or
+repeated flakes. Quarantine stops retrying that check on this head, **not**
+enforcement of the required check. A repairer can still push a new revision.
+All policies respect `maxRetries` and the deadline from first failure. A
+retry that cannot start in time is cancelled, not green.
+
+`operationPercent` optionally samples a test-workflow service failure of
+`operationClass` (`timeout`, `rate-limit`, `dependency`, `authorization`
+or `ambiguous`). Correctly recognized authorization failures and ambiguous
+completion require escalation, not blind retries. `unsafePercent` samples
+non-idempotent suites; `duplicatePercent` is the conditional chance of a
+duplicate effect if a risky operation actually reruns. This records a risk
+event, never a second GitHub mutation.
+
+`board.snapshot().recovery` contains `remaining`, `metrics` and `episodes`.
+An episode links `session`, `workflow` and `repairs` when applicable.
+Inspect individual attempts for the investigator, shared incident, earliest
+start, conclusion and decision. First and eventual success count the same
+original runs with an observed first outcome. Amplification divides all
+requested attempts by original runs, not merges. Waiting excludes backoff.
+Effort is in simulated seconds; `tokenCost` uses existing token equivalents.
+All defaults are synthetic, including degradation of a classifier miss to
+`unknown`. Change `provenance` when using a different source.
+
+### Push results
+
 A broken build skips tests. A deterministic test break fails on the first
 attempt, even at 99% flake risk. An active board
 starts a separate `push` run on merge if the workflow subscribes to it.

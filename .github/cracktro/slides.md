@@ -3493,7 +3493,11 @@ code: public/cracktro/studies/review-gates.js
 code: public/cracktro/studies/review-town.js
 docs: spec/empirical/review-gates.md
 
+<<<<<<< HEAD
 ### Delegating to Copilot doesn’t prove trust {#com-ai-trust}
+=======
+### Green checks can hide a retry storm {#com-green-storm}
+>>>>>>> origin/main
 
 #### Notes
 
@@ -3501,6 +3505,7 @@ illustrative
 
 #### Summary
 
+<<<<<<< HEAD
 Compare optional and required human review on the same synthetic workload. Change the cost of checking Copilot’s work or report a rollback, then compare Ada’s beliefs with what the team delegates and delivers.
 
 #### Keywords
@@ -3515,18 +3520,41 @@ Copilot, AI trust, distrust, delegation, human review, verification cost, API ro
 - That gives her a second pair of eyes, but someone has to spend the time. Try raising the cost of checking.
 - So which number tells me whether she trusts Copilot?
 - Not the team’s delegation count. Compare Ada’s trust and distrust separately, then see how much work actually landed. These are simulated choices, not survey results.
+=======
+Compare first passes with green checks after retries. Diagnose a shared outage, limit the retries and decide what to do when a new town fails for a different reason.
+
+#### Keywords
+
+Green Storm, GitHub Actions, flaky tests, shared failures, retries, runner queue, reviewers, backoff, quarantine, escalation
+
+#### Captions
+
+- My pull request passed on the second try. Can I forget about the first failure?
+- Count the runner minutes you spent getting there. Now imagine a whole team pressing rerun together.
+- What if those failures have the same incident ID?
+- Give the service time to recover. Limit how many retries the team can spend, and keep unsafe work out of the queue.
+- Will that work in the next town?
+- Check the evidence. A broken test might need a code change. These synthetic towns let us practice telling the difference.
+>>>>>>> origin/main
 
 #### Reading
 
 [
+<<<<<<< HEAD
   {"type":"text","text":"Predict whether four authors delegate more to Copilot when a human must review every pull request. The worker replay compares optional and required review with the same issues. The live town shows required review."},
   {"type":"text","text":"Step one day or finish all four. Changing verification from 15 to 120 minutes or toggling the rollback report restarts both policies on the same seed. With the report on, all four authors learn at the start of day two that a Copilot API change was rolled back."},
   {"type":"text","text":"Trust and distrust are separate scores out of 100, averaged over Ada’s tasks. Failures are those Ada observed. Compare team delegations and human reviews with merged PRs, value from clean merges and minutes of technical debt. This single seed illustrates the model, not the full study panel."}
+=======
+  {"type":"text","text":"Predict whether retrying once improves first-pass reliability. Step one hour or finish six simulated hours. Compare green checks, attempts, runner minutes, wait and human investigation time. The live town shows the second policy. Reset starts over."},
+  {"type":"text","text":"Choose a response to the most common first failure. A flake can pass unchanged. A shared incident calls for backoff. A deterministic defect needs repair. Raise the load, apply a shared retry budget, then diagnose an unseen town with a different failure mix."},
+  {"type":"text","text":"These synthetic examples illustrate trade-offs, not estimates for real repositories. A green retry leaves the first failure and its cost in the record. Quarantined work is not green."}
+>>>>>>> origin/main
 ]
 
 #### Visualization
 
 slide-type: data
+<<<<<<< HEAD
 techniques: table, bar-chart, map
 composition: juxtaposed
 animation: progressive-reveal
@@ -3552,6 +3580,31 @@ rubric: 1
 ranked: 2026-12-21
 why: At 120 minutes, Ada’s identical trust scores accompany different delegation counts. The synthetic one-seed caveat and conversational explanation land the distinction, but eight simultaneous metrics and overwritten prior results make the turning point easy to miss.
 fix: Use directly labelled small multiples to retain both verification costs: “Compare Ada’s beliefs before you interpret team delegations.”
+=======
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: table, map
+composition: juxtaposed
+animation: progressive-reveal
+
+#### Evidence
+
+verified: c30c526345e4c62b7faf17f62a67355ee21dffe2 2026-12-21
+code: public/cracktro/studies/green-storm-town.js
+code: public/cracktro/studies/green-storm.js
+code: public/cracktro/studies/green-storm.json
+code: src/engine/playbooks/recovery.js
+
+#### Rank
+
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 062cfba3122e
+rubric: 1
+ranked: 2026-12-21
+why: The manual experiment turns a prediction into a striking result: seven extra runs buy three more green PRs without improving first-pass reliability. The diagnosis and transfer questions give the band a strong close, but seven equally prominent metrics make readers hunt for the payoff.
+fix: Use the juxtaposed comparison table technique to highlight First, Now and Runs, muting secondary costs. Retitle: “Retries can turn more PRs green without improving first-pass reliability.”
+>>>>>>> origin/main
 
 ### Programming automation {#band-automation}
 

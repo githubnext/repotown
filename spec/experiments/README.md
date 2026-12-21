@@ -51,6 +51,12 @@ credentials, or live repository events.
 
 ## Simulation extensions
 
+`recovery-policy` compares six investigator policies within matched runner
+and incident profiles. See the [ODD+D and report](../empirical/recovery-policy.md)
+for the seed-level analysis, transfer task and limits on prediction.
+`node scripts/experiments.mjs show 2026-12-21-recovery-policy` also returns
+quantiles, four-arm interactions and exploratory crossing intervals.
+
 [`extensionDesign`](../../scripts/extension-design.mjs) returns the matched
 policies, references and 32 ordered exploratory seed strings for each
 [extension question](../simulation-extensions.md#paired-studies). Add

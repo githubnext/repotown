@@ -164,7 +164,8 @@ function observer() {
 
 function prepare(seed, options, workload) {
   const { experiment, layout, simultaneous, turnover: _turnover, slowWatch: _slow, burst,
-    timing, mapping, tailCap, distribution, reviewPriority = 12, triage, capacity, intensity, dispatch, ...policy } = options;
+    timing, mapping, tailCap, distribution, reviewPriority = 12, triage, capacity, intensity, dispatch,
+    profile: _profile, sessions, humans, ...policy } = options;
   if (experiment === "capacity") return capacityStudy(seed, workload, { capacity, intensity, dispatch, reviewPriority, ...policy }, book);
   const town = experiment === "recipe" ? recipeWorkload(seed, workload, { timing, mapping, tailCap, distribution }) : workload(false, 24);
   const { people, developers, pulls } = town;
@@ -176,9 +177,11 @@ function prepare(seed, options, workload) {
     p.work.regions = ["a", "b"].map(r => layout === "disjoint" ? `${r}-${p.id}` : r);
     p.size = 160;
   }
-  if (experiment === "integration") for (const p of pulls) delete p.checks;
+  const recovery = experiment === "recovery-policy";
+  if (recovery) for (const person of Object.values(developers)) person.sessionLimit = sessions;
+  if (experiment === "integration" || recovery) for (const p of pulls) delete p.checks;
   const input = { name: "sample/review", host: false, people, pulls, issues: fixed || simultaneous ? [] : town.issues,
-    runs: experiment === "integration" ? timedCI : [{ id: "ci", status: "success" }],
+    runs: experiment === "integration" || recovery ? timedCI : [{ id: "ci", status: "success" }],
     ...(burst && { deployments: [{ id: "site" }] }) };
   const game = { seed: town.seed ?? seed, step: horizon.step,
     ...(burst && { production: { weather: "clear", delay: 0, baseline: .02, betaStress: 6, sample: 1 } }),
@@ -187,7 +190,7 @@ function prepare(seed, options, workload) {
   const world = server?.world ?? RepoTown.createWorld(input, game);
   const roster = world.playbooks.roster();
   function enable(board, exclude = null) {
-    const remaining = ids => ids.filter(id => id !== exclude);
+    const remaining = ids => ids.filter(id => id !== exclude).slice(0, humans);
     board.enable(book("review"), remaining(town.reviewers ?? roster).map(id => ({ id, priority: reviewPriority })));
     if (triage) {
       const rerun = structuredClone(book("triage"));
@@ -195,7 +198,7 @@ function prepare(seed, options, workload) {
       delete rule.when;
       rule.model = { version: 1, preferenceOffset: [[-1, 50], [1, 50]], startDelayMinutes: [[0, 50], [1, 50]],
         workMinutes: [[5, 50], [10, 50]], outcome: [["rerun", 95], ["inconclusive", 5]] };
-      board.enable(rerun, remaining(roster));
+      board.enable(rerun, recovery ? remaining(roster).map(id => ({ id, priority: 60 })) : remaining(roster));
     }
     for (const action of ["repair", "code", "delegate"])
       board.enable(book(action), remaining(action === "delegate" ? town.delegates ?? roster : roster));
@@ -365,6 +368,8 @@ export function runExtension(seed, options, workload, trace) {
     repairs: stats.repairs, reviews: stats.reviews, cancelled: cancellations, paid, reserved: payroll.reserved,
     ...delivery, ...Object.fromEntries(Object.entries(verdict).map(([k, v]) => [`verdict_${k}`, v])),
     ...(experiment === "integration" && integrationMetrics(saved, snapshot, highRisk)),
+    ...(experiment === "recovery-policy" && { ...snapshot.recovery.metrics, retries: stats.retries,
+      reviewSeconds: stats.reviewSeconds, utilization: snapshot.recovery.metrics.execution / (horizon.seconds * options.runnerSlots) }),
     ...(experiment === "overlap" && overlapMetrics(saved, ids.length)),
     ...(experiment === "assignment" && assignmentMetrics(saved.receipts, paths, expertise, departed)),
     ...(experiment === "routing" && {
