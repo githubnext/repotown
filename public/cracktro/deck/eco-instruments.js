@@ -173,7 +173,10 @@ window.CracktroDeck.slide({
     const KIND_NAMES = { hall: "Town hall", issue: "Issues", pull: "Pull requests", run: "Actions", agent: "Agents", dependency: "Dependencies",
       scan: "Scans", playbook: "Playbooks", queue: "Queues", deployment: "Deployments", release: "Releases", memory: "Memory", feature: "Features" };
     let selected = null, action = null, poll = 0;
-    const fmt = n => (Math.round(n * 10) / 10).toLocaleString("en-US");
+    const fmt = n => {
+      const value = Math.round(n * 10) / 10;
+      return Number.isFinite(value) ? window.CracktroMeasurements.format({ value }) : "—";
+    };
 
     function rowsFor(e, att, sum, eco, pullRows, deltas) {
       const rows = [];

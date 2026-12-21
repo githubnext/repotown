@@ -1,0 +1,45 @@
+{
+  "bands": [
+    {
+      "id": "intro",
+      "solo": true,
+      "arc": "Is this a dashboard or a game? Watch residents work, then take control of the town."
+    },
+    {
+      "id": "play",
+      "arc": "How do I get work done? Assign an issue, review the result and find the pull request again in a crowded town."
+    },
+    {
+      "id": "world",
+      "arc": "Where is the trouble? Follow work from buildings to deployments, then read the badges and structures that distinguish a failed check from a conflict."
+    },
+    {
+      "id": "economy",
+      "arc": "What does delegation cost? Trace credits, congestion and debt, then compare three strategies on the same budget."
+    },
+    {
+      "id": "extend",
+      "arc": "Can the town show what my team needs? Try individual contributions, then combine them into a security desk for one backlog."
+    },
+    {
+      "id": "developers",
+      "arc": "Why did a resident choose that task? Compare playbooks, inspect their rules and preview which targets a new rule would select."
+    },
+    {
+      "id": "communities",
+      "arc": "Can we trust a result across towns? Run matched experiments, then use a shared outage to see how retries can hide failures."
+    },
+    {
+      "id": "automation",
+      "arc": "What changes when a workflow joins the team? Follow triggers through their outputs and compare two towns with and without automated reviews."
+    },
+    {
+      "id": "learn",
+      "arc": "How do I move beyond guided missions? Unlock the editors in Creative and test whether a resident acts on a factory report."
+    },
+    {
+      "id": "clover",
+      "arc": "What should I ask Clover to do? Explore the available tools, then replay the same morning with two assignments and compare what remains unresolved."
+    }
+  ]
+}

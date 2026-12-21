@@ -15,26 +15,11 @@
   const ALWAYS = new Set(["font-size", "font-weight", "line-height", ...["top", "right", "bottom", "left"].flatMap(s => [`margin-${s}`, `padding-${s}`])]);
   const DROP = new Set(["script", "style", "noscript", "template", "dialog", "iframe", "video", "audio", "object", "embed"]);
 
-  // Default computed styles per element type, read in a hidden same-origin frame without the deck's CSS.
-  /** @type {HTMLIFrameElement | null} */
-  let frame = null;
-  let frameReady = null;
+  // A shadow tree isolates probes from deck selectors without navigating an iframe
+  // (embedded WebKit can block about:srcdoc). Reset inherited styles inside it too.
+  /** @type {HTMLDivElement | null} */
+  let sandbox = null;
   const defaults = new Map();
-  /** @returns {Document} */
-  const sandbox = async () => {
-    if (!frame?.isConnected) {
-      frame = document.createElement("iframe");
-      frame.setAttribute("aria-hidden", "true");
-      frame.tabIndex = -1;
-      frame.style.cssText = "position:fixed;left:-10000px;top:0;width:400px;height:300px;border:0;visibility:hidden";
-      frameReady = new Promise(resolve => frame.addEventListener("load", resolve, { once: true }));
-      frame.srcdoc = "<!doctype html>";
-      document.body.append(frame);
-      defaults.clear();
-    }
-    await frameReady;
-    return frame.contentDocument;
-  };
   /** @param {CSSStyleDeclaration} cs */
   const read = cs => {
     const m = new Map();
@@ -42,16 +27,26 @@
     return m;
   };
   /** @returns {Map<string, string>} */
-  const defaultsOf = async (ns, tag) => {
+  const defaultsOf = (ns, tag) => {
     const key = `${ns} ${tag}`;
     let d = defaults.get(key);
     if (d) return d;
-    const doc = await sandbox(),
-      probe = doc.createElementNS(ns || XHTML, tag),
-      host = ns === SVGNS && tag !== "svg" ? doc.body.appendChild(doc.createElementNS(SVGNS, "svg")) : doc.body;
+    // A quirks-mode deck cannot supply standards-mode defaults; inline all its styles instead.
+    if (document.compatMode !== "CSS1Compat") return new Map();
+    if (!sandbox?.isConnected) {
+      const host = document.createElement("div");
+      host.setAttribute("aria-hidden", "true");
+      host.style.cssText = "position:fixed;left:-10000px;top:0;opacity:0;pointer-events:none";
+      sandbox = document.createElement("div");
+      sandbox.style.cssText = "all:initial;direction:ltr;display:block;width:400px";
+      host.attachShadow({ mode: "closed" }).append(sandbox);
+      document.body.append(host);
+    }
+    const probe = document.createElementNS(ns || XHTML, tag),
+      host = ns === SVGNS && tag !== "svg" ? sandbox.appendChild(document.createElementNS(SVGNS, "svg")) : sandbox;
     host.append(probe);
-    d = read(doc.defaultView.getComputedStyle(probe));
-    (host === doc.body ? probe : host).remove();
+    d = read(getComputedStyle(probe));
+    (host === sandbox ? probe : host).remove();
     defaults.set(key, d);
     return d;
   };
@@ -83,9 +78,9 @@
    * @param {Node} src
    * @param {Map<string, string> | null} par computed values of the parent (null for the root)
    * @param {Ctx} ctx
-   * @returns {Promise<Node | null>}
+   * @returns {Node | null}
    */
-  async function clone(src, par, ctx) {
+  function clone(src, par, ctx) {
     if (src.nodeType === Node.TEXT_NODE) return document.createTextNode(/** @type {Text} */ src.data);
     if (src.nodeType !== Node.ELEMENT_NODE) return null;
     const el = /** @type {Element} */ src,
@@ -104,7 +99,7 @@
         out.setAttribute("src", /** @type {HTMLCanvasElement} */ el.toDataURL());
       } catch {}
     } else out = /** @type {Element} */ el.cloneNode(false);
-    let style = styleText(m, await defaultsOf(ns, tag), par, ctx.urls);
+    let style = styleText(m, defaultsOf(ns, tag), par, ctx.urls);
     if (tag === "canvas") style += `width:${m.get("width")};height:${m.get("height")};`;
     out.setAttribute("style", style);
     if (tag === "img") {
@@ -131,10 +126,10 @@
       if (!content || content === "none" || content === "normal") continue;
       const id = ctx.n++;
       out.setAttribute(`data-pdf-${pe}`, String(id));
-      ctx.css += `[data-pdf-${pe}="${id}"]::${pe}{${styleText(read(pcs), await defaultsOf(XHTML, "span"), m, ctx.urls)}}`;
+      ctx.css += `[data-pdf-${pe}="${id}"]::${pe}{${styleText(read(pcs), defaultsOf(XHTML, "span"), m, ctx.urls)}}`;
     }
     for (const child of el.childNodes) {
-      const c = await clone(child, m, ctx);
+      const c = clone(child, m, ctx);
       if (c) out.append(c);
     }
     return out;
@@ -159,7 +154,10 @@
                 fr.readAsDataURL(b);
               })
           )
-          .catch(() => null)
+          .catch(() => {
+            cache.delete(url);
+            return null;
+          })
       );
     return cache.get(url);
   };
@@ -212,7 +210,7 @@
   async function picture(el, { width, height, skip }) {
     /** @type {Ctx} */
     const ctx = { urls: new Set(), css: "", n: 0, raster: 0, skip };
-    const root = /** @type {Element} */ (await clone(el, null, ctx));
+    const root = /** @type {Element} */ (clone(el, null, ctx));
     root.setAttribute("style", `${root.getAttribute("style")}position:absolute;left:0;top:0;right:auto;bottom:auto;margin:0;width:${width}px;height:${height}px;transform:none;visibility:visible;`);
     const wrap = document.createElementNS(XHTML, "div");
     wrap.setAttribute("style", `position:relative;width:${width}px;height:${height}px;overflow:hidden;margin:0`);
@@ -235,7 +233,7 @@
         found = root.querySelector(`#${CSS.escape(id)}`);
       } catch {}
       const src = !found && document.getElementById(id);
-      const c = src && await clone(src, null, ctx);
+      const c = src && clone(src, null, ctx);
       if (c) defs.push(c);
     }
     if (defs.length) {
@@ -252,6 +250,11 @@
       if (d) replacements.set(u, d);
     }
     for (const node of [wrap, ...wrap.querySelectorAll("*")]) {
+      // Never publish an empty frame with only its disclosure left behind.
+      if (node.localName === "img" && !replacements.has(node.getAttribute("src"))) {
+        const frame = node.closest("[data-ct-image]");
+        if (frame) throw new Error(`could not embed image "${frame.getAttribute("data-ct-image")}"; serve the deck over HTTP and check the asset`);
+      }
       for (const attr of [...node.attributes]) {
         const data = replacements.get(attr.value);
         if (data && ["src", "href", "xlink:href"].includes(attr.name)) node.setAttribute(attr.name, data);
@@ -279,9 +282,10 @@
     await img.decode().catch(
       () =>
         new Promise((ok, no) => {
-          if (img.complete && img.naturalWidth) return ok(null);
+          const failed = () => no(new Error("the slide picture did not load"));
+          if (img.complete) return img.naturalWidth ? ok(null) : failed();
           img.onload = ok;
-          img.onerror = () => no(new Error("the slide picture did not load"));
+          img.onerror = failed;
         })
     );
     if (ctx.raster || ctx.urls.size) await settle(img, width, height);

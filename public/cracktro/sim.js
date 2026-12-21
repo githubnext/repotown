@@ -608,41 +608,313 @@
   }
   /** @type {CracktroDeck.Sim.API["statistics"]} */
   const statistics = {
+    invalid: invalidStat,
+    catalog: {
+      population: {
+        purpose: "Generate or import individuals and select a sample.",
+        inputs: ["Population", "Dataset", "Distribution"], outputs: ["Sample", "Dataset", "bias"],
+        next: ["inference", "bayes", "regression", "causal"],
+        limits: { rows: 10000, cells: 50000, columns: 32, cohorts: 128 },
+        assumptions: ["Rows identify individuals; repeated indices represent repeated draws."],
+        limitations: ["Selection weights are not analysis weights."],
+        example: { population: { size: 50 }, attributes: [{ name: "x", distribution: { kind: "uniform", min: 0, max: 1 } }], outcome: "x", count: 20 },
+        deterministic: true, replay: true,
+      },
+      monteCarlo: {
+        purpose: "Replicate paired scalar experiments using common random numbers.",
+        inputs: ["Distribution"], outputs: ["means", "paired deltas", "quantiles", "histograms"], next: ["inference"],
+        limits: { batch: 1000000000, inputDraws: 1000000000, experiments: 8, inputs: 32, bins: 128, reservoir: 2048 },
+        assumptions: ["Independent trials; corresponding input slots share uniforms across experiments."],
+        limitations: ["Reservoir quantiles are approximate. Mean intervals use a normal approximation."],
+        example: { experiments: [{ name: "baseline", inputs: [{ kind: "constant", value: 0 }] },
+          { name: "policy", inputs: [{ kind: "normal", mean: 0.5, sd: 1 }] }] },
+        deterministic: true, replay: true,
+      },
+      inference: {
+        purpose: "Estimate sampling uncertainty, compare arms or simulate test power.",
+        inputs: ["Dataset", "Sample", "Population", "standardized effect"], outputs: ["interval", "test", "power"], next: [],
+        limits: { batch: 100000, work: 1000000, comparisons: 100, size: 10000 },
+        assumptions: ["Permutation requires exchangeability under the null. Power assumes a known variance z test."],
+        limitations: ["Resampling does not undo selection bias."],
+        example: { method: "paired", a: "a", b: "b", data: { columns: [{ name: "a", values: [1, 2, 3] }, { name: "b", values: [1, 4, 4] }] } },
+        deterministic: true, replay: true,
+      },
+      bayes: {
+        purpose: "Update a prior one observation at a time and predict the next observation.",
+        inputs: ["Dataset", "Sample", "Population", "prior", "truth"], outputs: ["posterior", "predictive"], next: [],
+        limits: { observations: 10000, betaShape: 1000 }, assumptions: ["Observations are conditionally independent."],
+        limitations: ["Conjugate or binary families only; beta shapes are positive integers."],
+        example: { family: "beta", alpha: 1, beta: 1, truth: 0.6, count: 20 },
+        deterministic: true, replay: true,
+      },
+      regression: {
+        purpose: "Split observations, fit linear or logistic models and score predictions.",
+        inputs: ["Dataset", "Sample", "Population", "optional fixed partition"], outputs: ["coefficients", "residuals", "prediction"], next: [],
+        limits: { rows: 512, predictors: 8 }, assumptions: ["Rows are independent; the chosen link and predictors specify the conditional mean."],
+        limitations: ["Regression alone does not identify a causal effect."],
+        example: { predictors: ["x"], response: "y", data: { columns: [{ name: "x", values: [1, 2, 3, 4] }, { name: "y", values: [2, 4, 5, 9] }] } },
+        deterministic: true, replay: true,
+      },
+      causal: {
+        purpose: "Compare factual associations to paired interventions in an ordered structural model.",
+        inputs: ["Dataset", "Sample", "Population", "DAG"], outputs: ["Dataset", "association", "paired effect"],
+        next: ["inference", "bayes", "regression"], limits: { batch: 1024, nodes: 24, retainedRows: 128 },
+        assumptions: ["Intervention worlds reuse each individual's exogenous noise."],
+        limitations: ["Inputs cycle in row order. Categorical identifiers and cohorts are metadata, not equation inputs. Only the first 128 units are published as data; group estimates use all units. Identification depends on the declared equations and assumptions."],
+        example: { nodes: [{ name: "A", draw: { kind: "bernoulli", p: 0.5 } }, { name: "Y", equation: { ref: "A" } }],
+          treatment: "A", outcome: "Y", assumptions: "Random assignment, no interference." },
+        deterministic: true, replay: true,
+      },
+    },
+    register(engine, { summarize, ...def }) {
+      const { deterministic, replay, assumptions } = statistics.catalog[engine];
+      let seed;
+      simulator({
+        ...def,
+        capabilities: { deterministic, replay, checkpointing: true, backwardSeek: true },
+        types: {
+          ...statistics.types, ...def.types,
+          StatisticalReport: {
+            ...statistics.types.StatisticalOrigin,
+            assumptions: [5, "string", "repeated"], warnings: [6, "string", "repeated"],
+            diagnostics: [7, "string", "repeated"], estimates: [8, "StatisticalResult", "repeated"],
+            design: [9, "SamplingDesign"], model: [10, "FittedModel"], source: [11, "StatisticalOrigin"],
+          },
+          [def.state]: { ...def.types[def.state], report: [100, "StatisticalReport"] },
+        },
+        init(config, ctx) {
+          if (config.data?.source) statistics.checkRows(config.data.source.engine, engine);
+          seed = ctx.seed;
+          return def.init(config, ctx);
+        },
+        publicState(internal, at) {
+          const state = def.publicState(internal, at);
+          const design = state.sample?.design ?? at.config.data?.design;
+          const summary = summarize(state, at.config);
+          if (design?.weight && !state.sample)
+            summary.warnings = [...(summary.warnings ?? []), "Selection weights do not adjust this analysis."];
+          return { ...state, report: {
+            engine, seed, step: at.step, algorithm: "mulberry32",
+            assumptions: state.assumptions ? [...assumptions, state.assumptions] : assumptions,
+            design, source: at.config.data?.source ?? at.config.pilot, ...summary,
+          } };
+        },
+      });
+    },
+    checkRows(origin, target) {
+      const entry = Object.hasOwn(statistics.catalog, origin) && statistics.catalog[origin];
+      if (!entry || !entry.outputs.includes("Dataset") || !entry.next.includes(target))
+        invalidStat(`cannot pass ${origin} rows to ${target}; check the statistical catalog`);
+    },
+    dataFrom(state, target) {
+      const report = state?.report;
+      statistics.checkRows(report?.engine, target);
+      const { engine, seed, step, algorithm, design } = report;
+      if (!step) invalidStat(`step ${engine} before composing its observations`);
+      const data = "sample" in state ? statistics.dataset(state.sample) : statistics.dataset(state.data);
+      return Object.freeze({ ...data, ...(design && { design: Object.freeze({ ...design }) }),
+        source: Object.freeze({ engine, seed, step, algorithm }) });
+    },
+    splitFrom(state, validation, test, seed) {
+      const data = statistics.dataFrom(state, "regression");
+      const rows = statistics.validate(data);
+      const partition = statistics.partition(rows, validation, test, statistics.stream(seed, "regression.split"));
+      for (const group of Object.values(partition)) Object.freeze(group);
+      return Object.freeze({ data, partition: Object.freeze(partition) });
+    },
+    partition(rows, validation, test, random) {
+      const { limits } = statistics.catalog.regression;
+      if (![rows, validation, test].every(Number.isInteger) || rows > limits.rows ||
+          validation < 0 || test < 0 || validation + test >= rows)
+        invalidStat(`expected 1–${limits.rows} rows and nonnegative holdout counts leaving training rows`);
+      const order = Array.from({ length: rows }, (_, i) => i);
+      if (validation || test) {
+        for (let i = rows - 1; i > 0; i--) {
+          const j = Math.floor(random() * (i + 1));
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+      }
+      const n = rows - test - validation;
+      return { train: order.slice(0, n), validation: order.slice(n, n + validation), test: order.slice(n + validation) };
+    },
+    powerFrom(state, experiment, size) {
+      if (!Number.isInteger(size) || size < 1 || size > statistics.catalog.inference.limits.size)
+        invalidStat("powerFrom requires an integer study size within the inference limit");
+      if (state?.report?.engine !== "monteCarlo" || !state.report.step || !Array.isArray(state.results) || !(state.samples >= 2))
+        invalidStat("powerFrom requires at least two completed Monte Carlo trials");
+      const result = state.results.find(r => r.name === experiment);
+      if (!result || !(result.deltaStderr > 0))
+        invalidStat("choose a non-baseline experiment with nonzero paired variance");
+      const effect = result.deltaMean / (result.deltaStderr * Math.sqrt(state.samples));
+      if (!Number.isFinite(effect) || !effect || Math.abs(effect) > 100)
+        invalidStat("paired standardized effect must be nonzero with magnitude at most 100");
+      const { engine, seed, step, algorithm } = state.report;
+      return { method: "power", effect, size, pilot: { engine, seed, step, algorithm } };
+    },
     types: {
       Distribution: distributionType,
       Expression: {
         value: [1, "double", "optional"], ref: [2, "string", "optional"], lag: [3, "uint32", "optional"],
         op: [4, "string", "optional"], args: [5, "Expression", "repeated"],
       },
-      Variable: { name: [1, "string"], values: [2, "double", "repeated"], labels: [3, "string", "repeated"] },
-      Dataset: { columns: [1, "Variable", "repeated"] },
+      Variable: {
+        name: [1, "string"], values: [2, "double", "repeated"], labels: [3, "string", "repeated"],
+        booleans: [4, "bool", "repeated"], missing: [5, "uint32", "repeated"],
+      },
+      Individual: { id: [1, "string"] },
+      Observation: { individual: [1, "Individual"], row: [2, "uint32"] },
+      SamplingDesign: {
+        method: [1, "string"], replacement: [2, "bool"], count: [3, "uint32"],
+        strata: [4, "string", "optional"], cohort: [5, "string", "optional"], weight: [6, "string", "optional"],
+      },
+      StatisticalOrigin: { engine: [1, "string"], seed: [2, "uint32"], step: [3, "uint64"], algorithm: [4, "string"] },
+      Dataset: {
+        columns: [1, "Variable", "repeated"], individual: [2, "string", "optional"],
+        arm: [3, "string", "optional"], pair: [4, "string", "optional"], design: [5, "SamplingDesign"],
+        source: [6, "StatisticalOrigin"],
+      },
       Population: { size: [1, "uint32"], data: [2, "Dataset"] },
-      Sample: { data: [1, "Dataset"], indices: [2, "uint32", "repeated"] },
+      Sample: { data: [1, "Dataset"], indices: [2, "uint32", "repeated"], design: [3, "SamplingDesign"] },
+      Partition: { train: [1, "uint32", "repeated"], validation: [2, "uint32", "repeated"], test: [3, "uint32", "repeated"] },
+      Interval: { low: [1, "double"], high: [2, "double"], level: [3, "double"], kind: [4, "string"] },
+      HypothesisTest: { statistic: [1, "double"], pValue: [2, "double"], alpha: [3, "double"], reject: [4, "bool"] },
+      FittedModel: {
+        family: [1, "string"], coefficients: [2, "StatisticalResult", "repeated"], prediction: [3, "StatisticalResult"],
+      },
       StatisticalResult: {
         name: [1, "string"], estimate: [2, "double"], stderr: [3, "double", "optional"],
         low: [4, "double", "optional"], high: [5, "double", "optional"],
+        interval: [20, "Interval"], test: [21, "HypothesisTest"],
       },
     },
     validate(data) {
-      const cols = data?.columns;
-      if (!cols?.length || cols.length > 32) invalidStat("expected 1–32 columns");
+      const cols = data?.columns, { limits } = statistics.catalog.population;
+      if (!Array.isArray(cols) || !cols.length || cols.length > limits.columns) invalidStat(`expected 1–${limits.columns} columns`);
       const names = new Set();
       let rows = 0;
-      for (const { name, values = [], labels = [] } of cols) {
-        const n = values.length || labels.length;
-        if (!name?.trim() || name.length > 64 || names.has(name) || !n || n > 10000 ||
-            (rows && rows !== n) || n * cols.length > 50000 || (values.length && labels.length) ||
-            !values.every(Number.isFinite) || labels.some(x => x.length > 64))
-          invalidStat(`invalid dataset column ${name}: require unique names and aligned finite values or labels`);
+      for (const col of cols) {
+        const { name, values = [], labels = [], booleans = [], missing = [] } = col ?? {};
+        if (typeof name !== "string" || name.length > 64 || !name.trim() || names.has(name) ||
+            ![values, labels, booleans, missing].every(Array.isArray))
+          invalidStat("expected unique column names and arrays of observations");
+        // The wire fills inactive repeated fields with empty arrays.
+        const n = values.length || labels.length || booleans.length;
+        if (!n || n > limits.rows || (rows && rows !== n) || n * cols.length > limits.cells ||
+            n !== values.length + labels.length + booleans.length)
+          invalidStat(`invalid dataset column ${name}: require aligned rows of one kind within dataset limits`);
+        for (let i = 0; i < n; i++) {
+          if (values.length ? !Number.isFinite(values[i]) : labels.length
+            ? typeof labels[i] !== "string" || labels[i].length > 64 : typeof booleans[i] !== "boolean")
+            invalidStat(`invalid observation in ${name} at row ${i}: expected finite numbers, labels or booleans`);
+        }
+        if (missing.length > n || new Set(missing).size !== missing.length ||
+            Array.from(missing).some(i => !Number.isInteger(i) || i < 0 || i >= n))
+          invalidStat(`invalid missing row indices in ${name}`);
         names.add(name);
         rows = n;
       }
+      const { individual, arm, pair, design, source } = data;
+      if (source !== undefined && (!source || !Object.hasOwn(statistics.catalog, source.engine) ||
+          !Number.isSafeInteger(source.step) || source.step < 1 || (source.seed >>> 0) !== source.seed ||
+          source.algorithm !== "mulberry32")) invalidStat("invalid statistical source metadata");
+      if (design !== undefined && (!design || !["random", "weighted", "biased", "cluster", "stratified"].includes(design.method) ||
+          typeof design.replacement !== "boolean" || !Number.isInteger(design.count) || design.count < 1 || design.count > limits.rows))
+        invalidStat("invalid sampling design");
+      for (const ref of [individual, arm, pair, design?.strata, design?.cohort, design?.weight])
+        if (ref !== undefined && !names.has(ref)) invalidStat("unknown dataset column reference");
       return rows;
     },
     column(data, name) {
-      const values = data.columns.find(c => c.name === name)?.values;
-      if (!values?.length) invalidStat(`expected numeric column ${name}`);
-      return values;
+      const col = data.columns.find(c => c.name === name);
+      if (col?.missing?.length) invalidStat(`column ${name} contains missing observations`);
+      if (col?.booleans?.length) return col.booleans.map(Number);
+      if (!col?.values?.length) invalidStat(`expected numeric column ${name}`);
+      return col.values;
+    },
+    // Input frames are validated once, before repeated selection or publication.
+    subset(data, indices) {
+      const { limits } = statistics.catalog.population;
+      const first = data.columns[0];
+      const rows = first?.values?.length || first?.labels?.length || first?.booleans?.length;
+      if (!rows || !Array.isArray(indices) || indices.length > limits.rows || indices.length * data.columns.length > limits.cells)
+        invalidStat("selection requires a populated dataset and indices within dataset limits");
+      for (const i of indices) if (!Number.isInteger(i) || i < 0 || i >= rows) invalidStat("invalid selection index");
+      return { ...data, columns: data.columns.map(column => {
+        const kind = column.values?.length ? "values" : column.labels?.length ? "labels" : "booleans";
+        const selected = { ...column, [kind]: indices.map(i => column[kind][i]) };
+        if (column.missing?.length) {
+          const missing = new Set(column.missing);
+          selected.missing = indices.flatMap((row, i) => missing.has(row) ? [i] : []);
+        }
+        return selected;
+      }) };
+    },
+    dataset(source) {
+      if (!source || typeof source !== "object") invalidStat("expected a dataset, sample or population");
+      const data = "columns" in source ? source : source.data;
+      if (!data) invalidStat("expected a materialized population or sample with data");
+      const rows = statistics.validate(data);
+      let design = data.design;
+      if ("indices" in source) {
+        if (!Array.isArray(source.indices) || source.indices.length !== rows ||
+            Array.from(source.indices).some(i => !Number.isInteger(i) || i < 0 || i >= statistics.catalog.population.limits.rows))
+          invalidStat("expected one zero-based population index per sample row");
+        if (source.design !== undefined) {
+          design = source.design;
+          statistics.validate({ ...data, design });
+        }
+      } else if ("size" in source && source.size !== rows) invalidStat("population size must match data rows");
+      // Enforce the same strict fields as the worker before stripping wire defaults.
+      const type = "columns" in source ? "Dataset" : "indices" in source ? "Sample" : "Population";
+      if (type === "Population" && !("size" in source)) invalidStat("expected population size or sample indices");
+      const copy = coerce({ messages: statistics.types, enums: {} }, type, source);
+      const result = type === "Dataset" ? copy : copy.data;
+      for (const col of result.columns) {
+        for (const key of ["values", "labels", "booleans", "missing"]) {
+          if (col[key].length) Object.freeze(col[key]);
+          else delete col[key];
+        }
+        Object.freeze(col);
+      }
+      if (design) result.design = Object.freeze(copy.design ?? result.design);
+      if (result.source) Object.freeze(result.source);
+      Object.freeze(result.columns);
+      return Object.freeze(result);
+    },
+    serialize(value) {
+      // Emit JSON directly: no toJSON hooks, lossy coercions or unbounded expansion of shared subtrees.
+      const parts = [];
+      let remaining = 4 * 1024 * 1024, nodes = 200000;
+      function append(text) {
+        if ((remaining -= text.length) < 0) invalidStat("statistical JSON exceeds size limit");
+        parts.push(text);
+      }
+      function string(text) {
+        if (text.length > remaining) invalidStat("statistical JSON exceeds size limit");
+        append(JSON.stringify(text));
+      }
+      function write(x, depth) {
+        if (depth > 32 || --nodes < 0) invalidStat("statistical JSON exceeds depth or node limit");
+        if (typeof x === "string") return string(x);
+        if (x === null || typeof x === "boolean" || Number.isFinite(x)) return append(JSON.stringify(x));
+        const array = Array.isArray(x);
+        if (typeof x !== "object" || (!array && ![null, Object.prototype].includes(Object.getPrototypeOf(x))))
+          invalidStat("expected plain JSON with finite numbers");
+        const keys = Object.keys(x);
+        if (keys.length > nodes || (array && keys.length !== x.length)) invalidStat("invalid or oversized statistical JSON");
+        if (!array) keys.sort();
+        append(array ? "[" : "{");
+        for (let i = 0; i < keys.length; i++) {
+          if (i) append(",");
+          const key = keys[i], field = Object.getOwnPropertyDescriptor(x, key);
+          if (!field || !("value" in field) || (array && key !== String(i))) invalidStat("expected plain JSON fields");
+          if (!array) { string(key); append(":"); }
+          write(field.value, depth + 1);
+        }
+        append(array ? "]" : "}");
+      }
+      write(value, 0);
+      return parts.join("");
     },
     // Welford's recurrence for streaming observations and indexed subsets.
     update(m, x, n) {
@@ -657,10 +929,41 @@
       for (let i = 0; i < n; i++) statistics.update(m, values[indices ? indices[i] : i], i + 1);
       return m;
     },
+    stream(seed, name) {
+      if ((seed >>> 0) !== seed || typeof name !== "string" || !name.trim())
+        statistics.invalid("expected a uint32 seed and a nonempty stream name");
+      // Derive a seed from the name without drawing from the worker's checkpointed generator.
+      let hash = 0x811c9dc5;
+      for (let i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 0x01000193);
+      return prng(seed ^ hash);
+    },
+    async replicate(ctx, pending, target, trial, work = 4) {
+      if (!Number.isSafeInteger(pending.samples) || pending.samples < 0 ||
+          !Number.isSafeInteger(target) || target < pending.samples || !Number.isSafeInteger(work) || work < 1)
+        statistics.invalid("expected a valid trial range and positive integer work per trial");
+      let budget = 1024;
+      while (pending.samples < target) {
+        trial(++pending.samples);
+        budget -= work;
+        if (budget <= 0) {
+          budget = 1024;
+          if (ctx.shouldYield()) await ctx.yield();
+        }
+      }
+    },
     // Algorithm R: share a slot across paired results, ignoring slots outside the reservoir.
-    reservoirSize: 2048,
+    get reservoirSize() { return statistics.catalog.monteCarlo.limits.reservoir; },
     slot(n, random) {
       return n <= statistics.reservoirSize ? n - 1 : Math.floor(random() * n);
+    },
+    record(moments, reservoir, slot, value, n) {
+      statistics.update(moments, value, n);
+      if (slot < reservoir.length) reservoir[slot] = value;
+    },
+    histogram(counts, { min, max, bins }, value) {
+      // Underflow, then equal-width [left, right) buckets, then overflow (including max).
+      const bin = value < min ? 0 : value >= max ? bins + 1 : Math.min(bins, 1 + Math.floor((value - min) / (max - min) * bins));
+      counts[bin]++;
     },
     quantile(sorted, p) {
       if (!sorted.length || !(p >= 0 && p <= 1)) invalidStat("expected observations and probability in [0, 1]");
@@ -2213,15 +2516,28 @@
   const G = /** @type {any} */ (root);
   if (typeof G.WorkerGlobalScope === "function" && root instanceof G.WorkerGlobalScope && String(G.name || "").startsWith(WORKER_PREFIX)) workerBoot(root);
 
+  function statisticalOptions(engine, config) {
+    const file = engine === "monteCarlo" ? "monte-carlo.js" : `${engine}.js`;
+    const source = config?.data;
+    if (source && typeof source === "object" && ("indices" in source || "size" in source)) {
+      const kind = "indices" in source ? "Sample" : "Population";
+      if (!statistics.catalog[engine].inputs.includes(kind)) invalidStat(`${engine} does not accept ${kind}`);
+      config = { ...config, data: statistics.dataset(source) };
+    }
+    const origin = config?.data?.source?.engine;
+    if (origin) statistics.checkRows(origin, engine);
+    return { model: SELF_URL ? new URL(file, SELF_URL).href : file, config };
+  }
+
   return {
     Code, CODES, SimError, CancelToken, STATUS, CONTRACT, SERVICE, METHODS,
     compile, coerce, toJson, fromJson, toProto, serve, channel, prng, distributionType, validateDistribution, sample,
     statistics, operator, simulator, host, create, attach, closeAll, diagnostics, find, goto, knobs, CONTROLS,
-    population: (/** @type {CracktroDeck.Sim.PopulationConfig} */ config) => ({ model: SELF_URL ? new URL("population.js", SELF_URL).href : "population.js", config }),
-    inference: (/** @type {CracktroDeck.Sim.InferenceConfig} */ config) => ({ model: SELF_URL ? new URL("inference.js", SELF_URL).href : "inference.js", config }),
-    bayes: (/** @type {CracktroDeck.Sim.BayesConfig} */ config) => ({ model: SELF_URL ? new URL("bayes.js", SELF_URL).href : "bayes.js", config }),
-    regression: (/** @type {CracktroDeck.Sim.RegressionConfig} */ config) => ({ model: SELF_URL ? new URL("regression.js", SELF_URL).href : "regression.js", config }),
-    causal: (/** @type {CracktroDeck.Sim.CausalConfig} */ config) => ({ model: SELF_URL ? new URL("causal.js", SELF_URL).href : "causal.js", config }),
+    population: (/** @type {CracktroDeck.Sim.PopulationConfig} */ config) => statisticalOptions("population", config),
+    inference: (/** @type {CracktroDeck.Sim.InferenceConfig} */ config) => statisticalOptions("inference", config),
+    bayes: (/** @type {CracktroDeck.Sim.BayesConfig} */ config) => statisticalOptions("bayes", config),
+    regression: (/** @type {CracktroDeck.Sim.RegressionConfig} */ config) => statisticalOptions("regression", config),
+    causal: (/** @type {CracktroDeck.Sim.CausalConfig} */ config) => statisticalOptions("causal", config),
     /** Worker model options for create() or attach(); only the declaration crosses the wire. */
     pipeline: (/** @type {CracktroDeck.Sim.PipelineConfig | CracktroDeck.Sim.WorkflowConfig} */ config) => ({
       model: SELF_URL ? new URL("pipeline.js", SELF_URL).href : "pipeline.js", config,
@@ -2232,9 +2548,7 @@
     dynamics: (/** @type {CracktroDeck.Sim.DynamicsConfig} */ config) => ({
       model: SELF_URL ? new URL("dynamics.js", SELF_URL).href : "dynamics.js", config,
     }),
-    monteCarlo: (/** @type {CracktroDeck.Sim.MonteCarloConfig} */ config) => ({
-      model: SELF_URL ? new URL("monte-carlo.js", SELF_URL).href : "monte-carlo.js", config,
-    }),
+    monteCarlo: (/** @type {CracktroDeck.Sim.MonteCarloConfig} */ config) => statisticalOptions("monteCarlo", config),
     pde1d: (/** @type {CracktroDeck.Sim.Pde1dConfig} */ config) => ({
       model: SELF_URL ? new URL("pde1d.js", SELF_URL).href : "pde1d.js", config,
     }),

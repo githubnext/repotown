@@ -10,6 +10,31 @@ interface WindowEventMap {
 }
 
 declare namespace CracktroDeck {
+  /** Local images.js manifest. Only the manifest owns the file, alt text and provenance. */
+  interface ImageAsset {
+    id: string;
+    path: string;
+    source: "generated" | "ai-edited" | "authentic";
+    width: number;
+    height: number;
+    alt: string;
+  }
+  type ImageRect = readonly [x: number, y: number, width: number, height: number];
+  interface ImageOptions {
+    /** Stage pixels. A missing edge follows the crop aspect; omit both for native size. */
+    width?: number;
+    height?: number;
+    /** Default cover. Contain centers the entire crop without stretching it. */
+    fit?: "cover" | "contain";
+    /** Normalized source point to center where possible. Defaults to the crop center. */
+    focal?: readonly [x: number, y: number];
+    /** Normalized source rectangle to frame. Defaults to the whole image. */
+    crop?: ImageRect;
+    /** Normalized source region that must survive framing. */
+    safe?: ImageRect;
+    /** AI scenery only. Static foregrounds in stage pixels share the scene's disclosure. */
+    layers?: readonly (Omit<ImageOptions, "layers"> & { id: string; x: number; y: number; width: number; height: number })[];
+  }
   type Child = Node | string | number | null | undefined | Child[];
   type ElementAttrs = Record<string, any> & { innerHTML?: ""; outerHTML?: "" };
 
@@ -62,8 +87,40 @@ declare namespace CracktroDeck {
     demonstrate(competency: string): void;
     activities(competency?: string): { id: string; learning: Learning; missing: string[]; ready: boolean }[];
   }
+  /** One published use of a bundled CSL-JSON record. Step numbers start at one. */
+  interface Citation {
+    ref: string;
+    role: string;
+    note?: string;
+    locator?: string;
+    claim?: string;
+    step?: number;
+    element?: string;
+    evidence?: string;
+    measurement?: string;
+    display?: "inline" | "footer";
+    record: {
+      title: string;
+      author?: { literal?: string; given?: string; family?: string }[];
+      editor?: { literal?: string; given?: string; family?: string }[];
+      issued?: { "date-parts"?: (number | string)[][]; literal?: string; raw?: string };
+      accessed?: { "date-parts"?: number[][] };
+      DOI?: string;
+      URL?: string;
+      publisher?: string;
+      "container-title"?: string;
+      [field: string]: unknown;
+    };
+  }
   /** `steps[k - 1]` describes in-slide step k (slides.md `#### Steps`), announced when the step settles. */
-  type ReadingIndex = Record<string, ReadingSlide & { heading: string; needsDetail?: boolean; captions?: string[]; steps?: string[] }>;
+  type ReadingIndex = Record<string, ReadingSlide & {
+    heading: string; needsDetail?: boolean; captions?: string[]; steps?: string[];
+    bibliography?: Citation[];
+    /** Generated BibTeX entries keyed by the slide's cited reference IDs. */
+    bibliographyBibtex?: Record<string, string>;
+    /** Populate the slide's [data-bibliography-index] with the cited works and slide backlinks. */
+    bibliographyIndex?: boolean;
+  }>;
   interface StageVisibility { source: "cracktro"; visible: boolean }
   interface InteractiveFrameOptions { src: string; title: string; label?: string }
   type InteractiveFrameCommand = "next-step" | "previous-step";
@@ -248,6 +305,75 @@ declare namespace CracktroDeck {
     sound?: SoundStyle;
     /** First-paint loader overrides for this skin: --ld-bg, --ld-fg, --ld-muted, --ld-accent, --ld-track, --ld-font, --ld-size. */
     loader?: LoaderTokens;
+    /** Stylesheet applied only while this skin is active, after the deck CSS (and its derived light rules), so it can restyle runtime parts such as band headers. Not mirrored for light mode or color vision: write it for the skin's own scheme. */
+    css?: string;
+  }
+
+  /** The GitHub Universe title hero. Keep the heading to one or two lines above the artwork. */
+  interface GitHubMonaOptions extends Pick<Slide, "group" | "id" | "notes" | "reading" | "under"> {
+    title: string;
+    kicker?: string;
+  }
+
+  interface GitHubSlideTemplates {
+    /** A title slide with Mona gliding behind a tessellated banner. */
+    mona(options: GitHubMonaOptions): Slide;
+    /** A concept slide with Mona floating in at the left edge. Defaults to the center layout. */
+    floatingMona(options: Omit<AwConceptOptions, "mascot">): Slide;
+  }
+
+  /** A window or device around a screenshot (`src` with `alt`) or any element (`content`); pass exactly one. */
+  interface DraculaFrameOptions {
+    /** editor and terminal show traffic lights and `title`; browser shows `url`; phone and laptop draw the device. Default browser. */
+    kind?: "editor" | "terminal" | "browser" | "phone" | "laptop";
+    /** Window title: the editor tab or terminal title. */
+    title?: string;
+    /** Browser address bar text (default `title`, then "localhost"). */
+    url?: string;
+    /** Screenshot URL, relative to the deck page. */
+    src?: string;
+    /** Required with `src`; "" marks a decorative image. */
+    alt?: string;
+    content?: Node;
+    /** Accessible group name for the frame. */
+    label?: string;
+  }
+
+  interface DraculaCodeTourStop {
+    /** Absolute line numbers to light; [] focuses the whole file. */
+    lines: number[];
+    /** The explanation shown beside the code and announced when the stop settles. */
+    note: string;
+  }
+
+  /** A stepped walk through one source file in an editor window: each → lights the next stop's lines and note. */
+  interface DraculaCodeTourOptions extends Pick<Slide, "group" | "id" | "notes" | "reading" | "under"> {
+    title: string;
+    kicker?: string;
+    /** Editor tab title, usually the file path. */
+    file?: string;
+    /** Source with optional ANSI SGR colours, as for `ansi`. */
+    code: string | readonly string[];
+    /** Number of the first line (default 1). */
+    first?: number;
+    stops: DraculaCodeTourStop[];
+  }
+
+  /** A slide around one framed screenshot or element. `title` is the slide heading; `frameTitle` the window title. */
+  interface DraculaDeviceOptions extends Pick<Slide, "group" | "id" | "notes" | "reading" | "under">, Omit<DraculaFrameOptions, "title" | "label"> {
+    title: string;
+    kicker?: string;
+    caption?: string;
+    frameTitle?: string;
+  }
+
+  interface DraculaSlideTemplates {
+    /** A stepped code tour in a Dracula editor window. */
+    codeTour(options: DraculaCodeTourOptions): Slide;
+    /** A titled slide showing a screenshot in a window, phone or laptop frame. */
+    device(options: DraculaDeviceOptions): Slide;
+    /** The frame element alone, to place in your own slide. */
+    frame(options?: DraculaFrameOptions): HTMLElement;
   }
 
   /** index.html #cracktro-loader CSS variables (--ld-*). */
@@ -807,6 +933,7 @@ declare namespace CracktroDeck {
   interface DiagnoseBridge {
     controller: Controller;
     stage: HTMLElement;
+    theme(): Theme;
     enabled: boolean;
     errors: DiagnosticError[];
     site(el: Element): string | null;
@@ -1511,6 +1638,8 @@ declare namespace CracktroDeck {
     head(kicker: Child, title: Child, lede?: Child): HTMLElement;
     /** A card, `div.cr-card`: an optional `.cr-card-label`, an optional `h3` title, then the body. */
     card(label: Child, title: Child, ...body: Child[]): HTMLElement;
+    /** Frame a local manifest asset with its alt. Generated and AI-edited frames require at least 196 × 56 stage pixels for the automatic “Made by AI” disclosure. */
+    image(id: string, options?: ImageOptions): HTMLElement;
     /** Manage descendant data-step items (integer 0..n) with cr-reveal-item and exactly one cr-reveal-future/current/previous class, and toggle cr-reveal-lit on descendants whose data-lit lists the current step ("1 3"). Mirrors the step on `el.dataset.step`, snaps to step `n` with `cr-still` on `still()`, and calls `options.onStep(step, n, meta)` after every change. n is the consumable press count; omitted/0 keeps every item current and visible. Items are captured at construction. Throws on invalid counts, markers or options. */
     reveal(el: HTMLElement, n?: number, options?: RevealOptions): Reveal;
     /** Step state machine for slides driven by JS/SVG/canvas updates: manages `0..n` steps, `enter(dir)`, `reset(dir)`, `onNext()`, `onPrev()`, `still()` (toggling `cr-still` on `options.el`), and optional `describe`. */
@@ -1534,6 +1663,19 @@ declare namespace CracktroDeck {
     /** Add a top-level dock button before or after create/load. Returns a function that removes this registration. */
     registerToolbarButton(options: ToolbarButton): () => void;
     create(config?: Config): Controller;
+    /** Built-in skins to list in `config.skins` or spread and extend. `github`: GitHub Universe light and Primer dark, with opt-in slide templates. `academic`: white research slides with serif headings. `science`: white figure-ready slides with Okabe–Ito `--sci-*` data tokens, math type and booktabs tables. `business`: white product, sales and executive slides with KPI tokens. `dracula`: Dracula dark and a white light for code demos, with code tour and device templates. */
+    readonly skins: Readonly<{
+      github: Readonly<Skin & { slideTemplates: Readonly<GitHubSlideTemplates> }>;
+      academic: Readonly<Skin>;
+      science: Readonly<Skin>;
+      business: Readonly<Skin>;
+      editorial: Readonly<Skin>;
+      fieldbook: Readonly<Skin>;
+      workshop: Readonly<Skin>;
+      poster: Readonly<Skin>;
+      gallery: Readonly<Skin>;
+      dracula: Readonly<Skin & { slideTemplates: Readonly<DraculaSlideTemplates> }>;
+    }>;
     /** Reads `config.content`, passes it to `config.parse` (which owns the format) and calls `create` with the result merged over the rest of `config`. Rejects, and dispatches the window event `cracktro:error` (`detail.error`), when reading, parsing or creating fails; a fetch from a `file://` page names HTTP serving as the fix. */
     load(config: LoadConfig): Promise<Controller>;
     /** A WebAudio synth for `config.sound` from a declaration of band music and in-slide sounds (or a function of the voice kit returning one). */
@@ -1550,7 +1692,7 @@ declare namespace CracktroDeck {
     animationLoops(): number;
     /** The current slide's clock in ms, `performance.now()` less the time it spent parked by a jump out of a tour (the clock `tick(t)` gets); slide code times its steps with it so a resumed tour continues from the exact step it left. */
     now(): number;
-    /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
+    /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one inert, silent slide with optional references outside the stage. */
     readonly embed: boolean;
     /** True in the presenter window (`#<id>&presenter=<sid>`, <sid> pairing it with the audience window that opened it): live slide beside notes, next slide, timer and controls, synced with the audience window. */
     readonly presenter: boolean;
@@ -1672,10 +1814,10 @@ declare namespace CracktroDeck.BrandGrid {
     /** Minimum logo height in stage px (verified minimum, draft fallback, and the recognition floor). */
     minH: number;
     clear: { ratio: number; basis: "height" | "width" | "min-side" | "max-side"; minPx: number };
-    /** Transformations the guidelines permit; anything else is instant or static. */
+    /** Effective motion permissions; internal mode may assume unknown opacity is allowed. */
     allow: Record<Rule, boolean>;
     synthetic: boolean;
-    /** Shown with draft fallbacks (draft compliance only). */
+    /** Shown with unverified fallbacks (draft or internal compliance). */
     draft: boolean;
     issues: string[];
   }
@@ -1736,8 +1878,10 @@ declare namespace CracktroDeck.BrandGrid {
     maxLogoHeight?: number;
     maxLogoWidth?: number;
     optical?: number;
-    compliance?: "strict" | "draft";
-    fallback?: { minHeight: number; clear: number };
+    /** Public decks must use strict. Internal mode is not for public use. */
+    compliance?: "strict" | "draft" | "internal";
+    /** Preview assumptions; minWidth optionally scales unknown minimum heights by artwork aspect. */
+    fallback?: { minHeight?: number; minWidth?: number; clear?: number };
     mode?: ModeId | "auto";
     maxVisible?: number;
     /** Overlay area at the centre of the content rect (stage px), kept free of logos. Defaults to 480 x 240 when a counter is set. */
@@ -1815,6 +1959,10 @@ declare namespace CracktroDeck.BrandGrid {
 
   interface Report {
     ok: boolean;
+    /** Compliance mode used to plan the slide. */
+    compliance: "strict" | "draft" | "internal";
+    /** Preview modes are not for public use; false does not imply legal approval. */
+    notForPublicUse: boolean;
     /** Constraint violations in sampled frames (intermediate animation states included). */
     errors: Finding[];
     warnings: string[];
@@ -1852,6 +2000,8 @@ declare namespace CracktroDeck.BrandGrid {
     resolved: Resolved;
     /** Validation of sampled frames (computed on first read). */
     readonly report: Report;
+    /** `[0, 2]` before the final reveal, `[1, 2]` at it, and `[2, 2]` during departure. */
+    steps(): [number, number];
     /** Jump to a timeline time in seconds (previews, recordings, tests). */
     seek(t: number): void;
   }
@@ -2058,12 +2208,40 @@ declare namespace CracktroDeck.Sim {
     flows: { name: string; value: number }[];
     history: { time: number; stocks: number[]; auxiliaries: number[]; flows: number[] }[];
   }
-  type Variable = { name: string; values: number[]; labels?: never }
-    | { name: string; labels: string[]; values?: never };
-  interface Dataset { columns: Variable[] }
+  /** Missing indices are zero-based; retain a typed placeholder at every missing position. */
+  type Variable = { name: string; missing?: number[] } & (
+    | { values: number[]; labels?: never; booleans?: never }
+    | { labels: string[]; values?: never; booleans?: never }
+    | { booleans: boolean[]; values?: never; labels?: never }
+  );
+  type StatisticalEngine = "population" | "monteCarlo" | "inference" | "bayes" | "regression" | "causal";
+  interface StatisticalOrigin {
+    engine: StatisticalEngine; seed: number; step: number; algorithm: string;
+  }
+  interface StatisticalReport extends StatisticalOrigin {
+    source?: StatisticalOrigin;
+    assumptions: string[]; warnings: string[]; diagnostics: string[]; estimates: StatisticalResult[];
+    design?: SamplingDesign; model?: FittedModel;
+  }
+  interface StatisticalState { report: StatisticalReport }
+  type DataSource = Dataset | Population | Sample;
+  interface Individual { id: string }
+  interface Observation { individual: Individual; row: number }
+  interface SamplingDesign {
+    method: NonNullable<PopulationConfig["method"]>; replacement: boolean; count: number;
+    strata?: string; cohort?: string; weight?: string;
+  }
+  /** individual, arm and pair refer to columns by name. */
+  interface Dataset { columns: Variable[]; individual?: string; arm?: string; pair?: string; design?: SamplingDesign; source?: StatisticalOrigin }
   interface Population { size: number; data?: Dataset }
-  interface Sample { data: Dataset; indices: number[] }
-  interface StatisticalResult { name: string; estimate: number; stderr?: number; low?: number; high?: number }
+  interface Sample { data: Dataset; indices: number[]; design?: SamplingDesign }
+  interface Interval { low: number; high: number; level: number; kind: string }
+  interface HypothesisTest { statistic: number; pValue: number; alpha: number; reject: boolean }
+  interface FittedModel { family: string; coefficients: StatisticalResult[]; prediction?: StatisticalResult }
+  interface StatisticalResult {
+    name: string; estimate: number; stderr?: number; low?: number; high?: number;
+    interval?: Interval; test?: HypothesisTest;
+  }
   type PopulationAttribute = { name: string } & (
     | { distribution: Distribution; expression?: never }
     | { expression: StatisticalExpression; distribution?: never }
@@ -2079,7 +2257,7 @@ declare namespace CracktroDeck.Sim {
     replacement?: boolean;
     weight?: string;
   }
-  interface PopulationState {
+  interface PopulationState extends StatisticalState {
     size: number;
     draws: number;
     sample: Sample;
@@ -2093,11 +2271,11 @@ declare namespace CracktroDeck.Sim {
     distance?: number;
   }
   type InferenceConfig = { batch?: number; alpha?: number; comparisons?: number } & (
-    | { method: "sampling"; data: Dataset; column: string; size: number }
-    | { method: "independent" | "paired"; data: Dataset; a: string; b: string }
-    | { method: "power"; size: number; effect: number }
+    | { method: "sampling"; data: DataSource; column: string; size: number }
+    | { method: "independent" | "paired"; data: DataSource; a: string; b: string }
+    | { method: "power"; size: number; effect: number; pilot?: StatisticalOrigin }
   );
-  interface InferenceState {
+  interface InferenceState extends StatisticalState {
     samples: number;
     cutoff: number;
     result?: StatisticalResult;
@@ -2117,25 +2295,27 @@ declare namespace CracktroDeck.Sim {
     | { family: "normal"; mean: number; sd: number; noise: number }
     | { family: "binary"; baseRate: number; sensitivity: number; falsePositive: number }
   ) & (
-    | { data: Dataset; column: string; truth?: never; count?: never }
+    | { data: DataSource; column: string; truth?: never; count?: never }
     | { truth: number; count: number; data?: never; column?: never }
   ) & { level?: number };
   interface BayesDistribution extends StatisticalResult {
     sd: number; alpha?: number; beta?: number;
   }
-  interface BayesState {
+  interface BayesState extends StatisticalState {
     family: BayesConfig["family"]; observations: number; last?: number; level: number;
     prior: BayesDistribution; posterior: BayesDistribution; predictive: BayesDistribution;
     likelihood: { successes?: number; mean?: number; sd?: number; logTrue?: number; logFalse?: number };
   }
+  interface Partition { train: readonly number[]; validation: readonly number[]; test: readonly number[] }
   interface RegressionConfig {
-    data: Dataset;
+    data: DataSource;
     predictors: string[];
     response: string;
     family?: "linear" | "logistic";
     ridge?: number;
     validation?: number;
     test?: number;
+    partition?: Partition;
     predict?: number[];
   }
   interface RegressionScore {
@@ -2154,7 +2334,7 @@ declare namespace CracktroDeck.Sim {
     standardized?: number;
     cook?: number;
   }
-  interface RegressionState {
+  interface RegressionState extends StatisticalState {
     fits: number;
     associations: { name: string; covariance: number; correlation: number }[];
     coefficients: StatisticalResult[];
@@ -2167,6 +2347,8 @@ declare namespace CracktroDeck.Sim {
     | { ref: string; lag?: never }
     | { op: "add" | "sub" | "mul" | "div" | "min" | "max"; args: [StatisticalExpression, StatisticalExpression] };
   interface CausalConfig {
+    /** Numeric exogenous rows shared by both worlds, cycled in source order. Defaults to one pass per batch. */
+    data?: DataSource;
     nodes: ({ name: string } & (
       | { draw: Distribution; equation?: never; probability?: never }
       | { equation: StatisticalExpression; draw?: never; probability?: never }
@@ -2175,7 +2357,7 @@ declare namespace CracktroDeck.Sim {
     treatment: string; outcome: string; assumptions: string;
     stratum?: string; selection?: string; batch?: number;
   }
-  interface CausalState {
+  interface CausalState extends StatisticalState {
     samples: number; assumptions: string; data: Dataset;
     groups: {
       name: string; counts: number[];
@@ -2191,7 +2373,7 @@ declare namespace CracktroDeck.Sim {
       threshold?: number; scale?: number; offset?: number;
     }[];
   }
-  interface MonteCarloState {
+  interface MonteCarloState extends StatisticalState {
     samples: number;
     results: {
       name: string; mean: number; variance: number; stderr: number; ciLow: number; ciHigh: number;
@@ -2299,13 +2481,34 @@ declare namespace CracktroDeck.Sim {
     simulator<I, C>(def: Definition<I, C>): any;
     distributionType: Record<string, Field>;
     statistics: {
+      register<I, C>(engine: StatisticalEngine, def: Definition<I, C> & {
+        summarize(state: any, config: C): Pick<StatisticalReport, "estimates" | "model"> & Partial<Pick<StatisticalReport, "warnings" | "diagnostics">>;
+      }): void;
+      powerFrom(state: MonteCarloState, experiment: string, size: number): InferenceConfig;
+      checkRows(origin: StatisticalEngine, target: StatisticalEngine): void;
+      splitFrom(state: PopulationState | CausalState, validation: number, test: number, seed: number): { data: Dataset; partition: Partition };
+      partition(rows: number, validation: number, test: number, random: () => number): Partition;
+      dataFrom(state: PopulationState | CausalState, target: "inference" | "bayes" | "regression" | "causal"): Dataset;
+      invalid(message: string): never;
+      dataset(source: DataSource): Dataset;
+      stream(seed: number, name: string): () => number;
+      replicate(ctx: Context, pending: { samples: number }, target: number, trial: (n: number) => void, work?: number): Promise<void>;
+      serialize(value: unknown): string;
+      catalog: Record<StatisticalEngine, {
+        purpose: string; inputs: string[]; outputs: string[]; next: StatisticalEngine[];
+        limits: Record<string, number>; assumptions: string[]; limitations: string[];
+        example: object; deterministic: boolean; replay: boolean;
+      }>;
       types: Record<string, Record<string, Field>>;
       validate(data: Dataset): number;
       column(data: Dataset, name: string): number[];
+      subset(data: Dataset, indices: number[]): Dataset;
       update(m: { mean: number; m2: number }, x: number, n: number): void;
       moments(values: number[], indices?: number[]): { mean: number; m2: number };
       readonly reservoirSize: number;
       slot(n: number, random: () => number): number;
+      record(moments: { mean: number; m2: number }, reservoir: Float64Array, slot: number, value: number, n: number): void;
+      histogram(counts: Float64Array, spec: { min: number; max: number; bins: number }, value: number): void;
       quantile(sorted: ArrayLike<number>, p: number): number;
       normalQuantile(p: number): number;
       validateExpression(expr: StatisticalExpression, limit: number, visit: (ref: string) => void): number;
@@ -2609,6 +2812,7 @@ interface Window {
   /** UAS explorer (engine/uas-explorer.js); engine/uas-modules.js registers the built-in views and tracks. */
   CracktroUASExplorer?: CracktroDeck.UASExplorer.API;
   CracktroDeck: CracktroDeck.API;
+  CracktroImages?: { assets: readonly CracktroDeck.ImageAsset[] };
   /**
    * Namespaced diagnostic logger (debug.js beside runtime.js). The runtime loads it only when debugging is requested
    * with `?debug=<patterns>`, `localStorage.debug` or `window.DEBUG`, for example `?debug=cracktro:*,-cracktro:nav`.

@@ -113,11 +113,14 @@ window.CracktroDeck.slide({
       t.el.hidden = true;
     }
 
+    function formatCount(value) {
+      return Number.isFinite(value) ? window.CracktroMeasurements.format({ value }) : "—";
+    }
     function describe(p) {
       const { owner, incident, health, freeze, metrics, incidents, telemetry } = p;
       if (!incident && incidents.length) return freeze
         ? [`Incident #${incidents.at(-1).id} resolved`, "The release freeze stays until the policy sees enough healthy readings.", 2]
-        : ["Ordinary releases resume", `The freeze lifts after four healthy readings. Total failed requests: ${metrics.failed.toLocaleString("en-US")}.`, 3];
+        : ["Ordinary releases resume", `The freeze lifts after four healthy readings. Total failed requests: ${formatCount(metrics.failed)}.`, 3];
       if (incident && health === "healthy")
         return ["Traffic returns", "Requests are getting through again. The on-call view still shows the previous failed batch.", 2];
       if (incident?.stage === "mitigating")
@@ -131,7 +134,7 @@ window.CracktroDeck.slide({
       if (incident)
         return [`${owner} gets paged · Incident #${incident.id}`, "The failed batch reaches on-call 15 minutes later. The critical page pauses ordinary releases.", 0];
       if (health === "unavailable")
-        return ["A green deploy, a closed runway", `${telemetry.failed.toLocaleString("en-US")} of ${telemetry.requests.toLocaleString("en-US")} requests failed in the latest 15 minutes. The deployment still says success.`, 0];
+        return ["A green deploy, a closed runway", `${formatCount(telemetry.failed)} of ${formatCount(telemetry.requests)} requests failed in the latest 15 minutes. The deployment still says success.`, 0];
       return [`${owner} is on call`, "One hour until the weekly shift change. Step to see what the storm does to traffic.", -1];
     }
 

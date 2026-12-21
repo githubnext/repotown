@@ -102,7 +102,7 @@ under `cracktro/studies/dummy.html`; use HTTP, not `file:`.
   calculation. Close handles on exit. In a slide, pass those same options to
   `CracktroSim.attach` for slide-managed lifetime. Models must be same-origin.
   Both hosts use the unmodified `engine/sim.js` from githubnext/cracktro
-  v0.7.0 (MIT); refresh [the copy](../../public/cracktro/sim.js) with the
+  (MIT); refresh [the copy](../../public/cracktro/sim.js) with the
   version pinned in [the deck configuration](../../.github/cracktro.md).
 
 ## Dummy ODD: review capacity
