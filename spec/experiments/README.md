@@ -18,6 +18,12 @@ reference, with 95% bootstrap intervals. `replay` runs every arm on the
 not switch branches or overwrite the evidence. A difference after an
 engine change is a reason to investigate, not to refresh old files.
 
+For the [AI trust panel](../empirical/ai-trust-results.md), use
+`node scripts/ai-trust-study.mjs --read spec/experiments/2026-12-21-ai-trust.json`
+for the planned within-experiment references, complete-pair counts and
+intervals. `replay` dispatches to the same study worker as the interactive
+illustration. Record a new panel with the study-specific `--record` option.
+
 ## Record another experiment
 
 Use Node.js 26.15.1+ with committed engine and study code. Put a recipe like

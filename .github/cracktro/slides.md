@@ -3543,6 +3543,16 @@ code: public/cracktro/studies/ai-trust-town.js
 docs: spec/empirical/ai-trust-odd.md
 docs: spec/empirical/ai-trust-results.md
 
+#### Rank
+
+total: 83.3
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: e5c9655d2d59
+rubric: 1
+ranked: 2026-12-21
+why: At 120 minutes, Ada’s identical trust scores accompany different delegation counts. The synthetic one-seed caveat and conversational explanation land the distinction, but eight simultaneous metrics and overwritten prior results make the turning point easy to miss.
+fix: Use directly labelled small multiples to retain both verification costs: “Compare Ada’s beliefs before you interpret team delegations.”
+
 ### Programming automation {#band-automation}
 
 #### Summary
