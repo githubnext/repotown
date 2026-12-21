@@ -1,5 +1,6 @@
 import { compare, draw, expected, isMeeting, minutes, PM_ACTIONS, quantile } from "./manifest.js";
-import { HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
+import { DAY, HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
+import { aiTerms } from "./ai-trust.js";
 import { threshold } from "./townbyte.js";
 import { known } from "./quality.js";
 import { quoteDebt } from "../debt.js";
@@ -187,7 +188,9 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   const pay = review ? config.reviewCoins + (ctx.now - p.opened >= config.bonusAfterHours * HOUR ? config.bonusCoins : 0) :
     action === "repair" && !plan.abandon ? config.repairCoins : action === "code" ? config.codeCoins : 0;
   const model = rule.model;
-  const delay = expected(minutes(model, "startDelay")), work = expected(minutes(model, "work"));
+  const verificationMinutes = review && p.identity?.engine && config.aiTrust?.verificationMinutes;
+  const delay = expected(minutes(model, "startDelay"));
+  const work = verificationMinutes ? verificationMinutes * 100 : expected(minutes(model, "work"));
   const steering = STEERING[d.proficiency];
   const checks = agent ? "test" : coding(action) ? preference : null;
   const overhead = triage ? 0 : config.setupMinutes + (coding(action) ? localMinutes(checks) : 0) +
@@ -216,6 +219,7 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   };
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
+    ...(verificationMinutes && { verificationMinutes }),
     ...plan,
     focus: rule.action.focus, assignment: rule.action.assignment, request: null,
     ...(rule.action.development && { development: rule.action.development }),
@@ -227,14 +231,35 @@ function price(ctx, d, binding, rule, p, preference, plan) {
     score: numerator / expectedMinutes100, opened: triage ? p.alert.since : p.opened, key, model, size };
 }
 
+function delegationOffers(ctx, person, item, offer) {
+  const config = ctx.config.aiTrust, resident = ctx.ai.people.get(person.id);
+  if (!resident || config.model === "M0") return [offer];
+  const route = offer.reviewRoute ?? ctx.config.agentReviewRoute;
+  const minimum = Math.max(ctx.config.requiredReviewers, Number(route === "human" || route === "mixed"));
+  const options = [minimum];
+  if (config.additionalReview) {
+    const reviewers = ctx.roster().filter(id => id !== person.id && competency(developer(ctx.config, id), item.domain) != null &&
+      [...ctx.books.values()].some(b => b.enabled && b.developers.some(d => d.id === id) && b.rules.some(r => r.action.id === "review")));
+    for (let n = minimum + 1; n <= Math.min(2, reviewers.length); n++) options.push(n);
+  }
+  return options.map(reviews => {
+    const terms = aiTerms(resident, config, item.domain, ctx.now, person.riskAversion, reviews, offer.draft, item.priority === "security");
+    const bonus = Object.values(terms).reduce((n, x) => n + x, 0);
+    return { ...offer, parts: { ...offer.parts, ...terms }, score: offer.score + bonus,
+      numerator: offer.numerator + bonus * offer.expectedMinutes100, reviews,
+      ...(reviews > minimum && { requiredReviewers: reviews, reviewRoute: route === "bot" || route === "mixed" ? "mixed" : "human" }) };
+  });
+}
+
 function order(a, b) {
   return compareUtility(a, b, a.adjustment, b.adjustment) ||
     a.opened - b.opened || compare(a.seat, b.seat) || compare(a.rule, b.rule);
 }
-export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when, reviewRoute, arbitration, draft,
+export function describe({ action, target, rule, owner, pay, parts, score, expectedMinutes100, when, reviewRoute, reviews, arbitration, draft,
   policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes, development, artifact }) {
   return { action, target, rule, owner, pay, ...(when && { when }),
     ...(reviewRoute && { reviewRoute }), ...(arbitration && { arbitration }),
+    ...(reviews != null && { reviews }),
     ...(policy && { policy, preempt, assisted, escalate, abandon, familiarity, estimateMinutes, replacementMinutes }),
     ...(draft && { draft }),
     ...(development && { development }), ...(artifact && { artifact }),
@@ -371,6 +396,8 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
     const load = count + Number(!!busy) + Number(!!ci) + Number(parked);
     const heard = new Map(rememberedClaims(ctx, id, occupied).map(c => [c.target, c.owner]));
     const preference = localChecks(ctx.config, person);
+    const ai = ctx.config.aiTrust;
+    if (ai && claimsOnly && !blocked) choice.comparison = [];
     let waitPriority = -1;
     const observations = new Map();
     function reject(rule, reason, target = null, priority = 0) {
@@ -426,6 +453,12 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           if (!reason && ctx.cooldowns.size && ctx.cooldowns.get(cooldownKey(rule.id, target)) > ctx.now) reason = "Cooling down";
           if (!reason && (action === "delegate" || rule.action.policy === "agent") && count >= person.sessionLimit) reason = "Session limit reached";
           if (!reason && load >= ctx.config.wipLimit) reason = "Work in progress limit reached";
+          if (!reason && ai && action === "delegate") {
+            if (!ai.domains.includes(p.domain)) reason = "Agent not permitted in this domain";
+            else if (ai.draftOnly && !rule.action.draft) reason = "Agent must submit a draft";
+          }
+          if (!reason && ai && action === "code" && ai.domains.includes(p.domain) &&
+              ctx.now - ctx.observingSince < ai.mandatoryDays * DAY) reason = "Delegation required by policy";
           let plan;
           if (!reason && (action === "repair" || rule.repair)) {
             if (!observations.has(p)) observations.set(p, repairFacts(ctx, person, p, busy, agents, ci));
@@ -437,7 +470,12 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
             }
           }
           if (reason) { reject(rule, reason, target, DISABLED.has(reason) ? -0.5 : 0); continue; }
-          const offer = price(ctx, person, binding, rule, p, preference, plan);
+          let offer = price(ctx, person, binding, rule, p, preference, plan);
+          if (ai && action === "delegate") {
+            const alternatives = delegationOffers(ctx, person, p, offer).sort(order);
+            choice.comparison?.push(...alternatives);
+            offer = alternatives[0];
+          } else if (ai && action === "code" && !busy && offer.pay <= available) choice.comparison?.push(offer);
           if (offer.pay > available) reject(rule, "Not enough payroll", target, 3);
           else if (offer.numerator < person.minimumScore * offer.expectedMinutes100) reject(rule, "Below willingness threshold", target, 2);
           else {

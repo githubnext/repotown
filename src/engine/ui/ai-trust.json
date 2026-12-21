@@ -1,0 +1,33 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.ai-trust",
+  "contributes": [
+    { "id": "overview", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "AI trust",
+      "description": "Developer beliefs, observed behavior and pedagogical economics in the simulated town.",
+      "panels": [
+        { "id": "usage", "title": "Observed rates", "type": "timeseries",
+          "options": { "xUnit": "board s", "unit": "%", "decimals": 1, "seriesField": "series" },
+          "targets": [{ "refId": "Usage", "rawSql": "SELECT time, delegationRate * 100 AS value, 'Delegation' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250 UNION SELECT time, verificationRate * 100 AS value, 'Verification' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250" }]
+        },
+        { "id": "beliefs", "title": "Average beliefs", "type": "timeseries",
+          "options": { "xUnit": "board s", "unit": "%", "decimals": 1, "seriesField": "series" },
+          "targets": [{ "refId": "Beliefs", "rawSql": "SELECT time, trust * 100 AS value, 'Trust' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250 UNION SELECT time, distrust * 100 AS value, 'Distrust' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250" }]
+        },
+        { "id": "outcomes", "title": "Activity and outcomes", "type": "timeseries",
+          "options": { "xUnit": "board s", "seriesField": "series" },
+          "targets": [{ "refId": "Outcomes", "rawSql": "SELECT time, active AS value, 'Active users' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250 UNION SELECT time, backlog AS value, 'Review backlog' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250 UNION SELECT time, failures AS value, 'Observed failures' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250 UNION SELECT time, escaped AS value, 'Escaped defects' AS series FROM aiTimeline ORDER BY time DESC LIMIT 250" }]
+        },
+        { "id": "economy", "title": "Pedagogical economics", "type": "table",
+          "options": { "columns": [
+            { "name": "label", "label": "Measure" },
+            { "name": "value", "label": "Amount", "decimals": 2 },
+            { "name": "unit", "label": "Unit" }
+          ] },
+          "targets": [{ "refId": "Economy", "rawSql": "SELECT label, value, unit FROM aiEconomy" }]
+        }
+      ]
+    } }
+  ]
+}

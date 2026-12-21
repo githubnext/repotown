@@ -177,7 +177,7 @@ export function assignment(ctx, offer) {
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
   const samples = [...key, rule];
   const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
-  const effort = sample(minutes(model, "work"), ...samples, "work") * 60 * size;
+  const effort = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size;
   const agent = action === "delegate" || offer.assisted, cognitive = action !== "investigate", task = taskOf(offer);
   const steering = STEERING[person.proficiency];
   const job = {
@@ -185,6 +185,7 @@ export function assignment(ctx, offer) {
     ...(offer.draft && { draft: true }),
     ...(offer.broadcast && { broadcast: offer.broadcast }),
     ...(offer.reviewRoute && { reviewRoute: offer.reviewRoute }),
+    ...(offer.requiredReviewers && { requiredReviewers: offer.requiredReviewers }),
     ...(offer.development && { development: offer.development }),
     ...(offer.artifact && { artifact: offer.artifact }),
     score: offer.score, cooldown: offer.cooldown, head: item.head, domain: item.domain,

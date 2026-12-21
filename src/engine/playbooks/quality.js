@@ -3,7 +3,7 @@ import { clamp, fail, random } from "../util.js";
 import { ENGINES } from "../catalog.js";
 import { sampleHealth } from "../quality.js";
 import { draw, sample } from "./manifest.js";
-import { DAY, WEEK, competency, developer } from "./settings.js";
+import { DAY, HOUR, WEEK, competency, developer } from "./settings.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const known = p => p.bugs.filter(b => b.found);
@@ -124,7 +124,10 @@ export function produce(ctx, p, pull) {
   const skill = owner ? competency(developer(ctx.config, owner), p.domain) : null;
   const ability = skill ?? 60 + draw(36, ...key, "external");
   const engine = ENGINES.includes(pull.author);
-  const health = engine && (pull.health ?? sampleHealth(ctx.quality, pull.author, random(JSON.stringify([...key, "engine"]))));
+  const upgrade = ctx.config.agentUpgrade;
+  const table = upgrade && pull.author === "copilot" && ctx.now - ctx.observingSince >= upgrade.hour * HOUR ?
+    { copilot: { ...ctx.quality.copilot, mean: upgrade.mean } } : ctx.quality;
+  const health = engine && (pull.health ?? sampleHealth(table, pull.author, random(JSON.stringify([...key, "engine"]))));
   const base = !engine ? ability : p.sponsor ? Math.round((ability + health) / 2) : health;
   const quality = pull.work?.initialQuality ?? pull.health ??
     clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);

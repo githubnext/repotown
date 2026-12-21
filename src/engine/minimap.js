@@ -16,7 +16,8 @@ import { signOf } from "./render/atlas.js";
 // The database's tables: every building, every person, and the buildings of one kind.
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", advisories: "advisory", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", banks: "bank", playbooks: "playbook" };
 export const PIPELINE_TABLES = ["pipeline", "pipelineItems", "decisions"];
-export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", ...PIPELINE_TABLES, ...Object.keys(KIND_TABLES)];
+export const AI_TABLES = ["aiResidents", "aiTimeline", "aiEconomy"];
+export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", ...PIPELINE_TABLES, ...AI_TABLES, ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
   success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
@@ -152,6 +153,23 @@ export function pipelineRows(sample) {
   return { pipeline, pipelineItems, decisions };
 }
 
+// Keep individual observations and offer histories in the local inspector, not in every worker update.
+export function aiTrustRows(sample) {
+  if (!sample) return { aiResidents: [], aiTimeline: [], aiEconomy: [] };
+  const aiResidents = sample.residents.map(person => ({
+    ...fields(person, ["id", "team", "trust", "distrust", "opportunities", "delegations", "verified"]),
+    usage: person.opportunities ? person.delegations / person.opportunities : null,
+  }));
+  const aiTimeline = sample.timeline.map(row => ({ id: HALL,
+    ...fields(row, ["time", "active", "delegationRate", "verificationRate", "trust", "distrust", "failures", "escaped", "backlog"]) }));
+  const aiEconomy = [
+    ["tokens", "AI tokens", "tokens"], ["verificationPayroll", "Verification payroll"], ["reworkPayroll", "Rework cost"],
+    ["humanMinutes", "Human implementation", "min"], ["value", "Delivered value"], ["debt", "Technical debt", "min"],
+    ["incidentCost", "Modeled incident cost"], ["net", "Net benefit"],
+  ].map(([metric, label, unit = "coins"]) => ({ id: HALL, metric, label, value: scalar(sample.economy[metric]), unit }));
+  return { aiResidents, aiTimeline, aiEconomy };
+}
+
 // Bars use the same city tables even when the minimap is disabled.
 export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
@@ -192,6 +210,8 @@ export function createCityDatabase(host) {
     const sample = host.pipeline?.();
     let delivery;
     for (const name of PIPELINE_TABLES) root[name] = args => table((delivery ??= pipelineRows(sample))[name], args);
+    let trust;
+    for (const name of AI_TABLES) root[name] = args => table((trust ??= aiTrustRows(host.aiTrust?.()))[name], args);
     return root;
   };
 }
