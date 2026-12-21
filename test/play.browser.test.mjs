@@ -125,6 +125,43 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
   }), [["false", true, null], ["true", false, "on"], ["false", true, "off"]]);
 });
 
+cityTest("The landing page lets players select built-in and locally saved studies", async ({ navigate, evaluate, send, waitForNavigation }) => {
+  const saved = { id: "my-review", template: "review-gates", seeds: [7, 19] };
+  await evaluate(async (window, spec) => {
+    const { registerStudy } = await import(new URL("./studies.js", window.location.href).href);
+    await registerStudy(spec);
+  }, saved);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 640, deviceScaleFactor: 1, mobile: true });
+  await navigate("?theme=daylight");
+  const press = async (key, windowsVirtualKeyCode, text) => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode, text });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode });
+  };
+  await evaluate(async ({ document, town }) => {
+    await town.loading;
+    document.querySelector(".landing-studies summary").focus();
+  });
+  await press("Enter", 13, "\r");
+  const links = await evaluate(async ({ document }) => {
+    const picker = document.querySelector(".landing-studies");
+    const deadline = performance.now() + 5000;
+    while (!picker.querySelector("li") && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+    return [...picker.querySelectorAll("li a")].map(link => [link.textContent, new URL(link.href).hash]);
+  });
+  assert.ok(links.some(([title, hash]) => title === "Pull request approvals" && hash === "#review-gates"), JSON.stringify(links));
+  assert.deepEqual(links.at(-1), ["my-review · Pull request approvals", `#${encodeURIComponent(JSON.stringify(saved))}`]);
+  await press("ArrowDown", 40);
+  assert.equal(await evaluate(({ document }) => document.activeElement.textContent), "Pull request approvals");
+  const loaded = waitForNavigation();
+  await evaluate(({ document }) => [...document.querySelectorAll(".landing-studies li a")].at(-1).click());
+  await loaded;
+  assert.deepEqual(await evaluate(async ({ document }) => {
+    const deadline = performance.now() + 5000;
+    while (!document.querySelector("main h1") && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+    return [document.querySelector("main h1")?.textContent, document.querySelector("main small")?.textContent];
+  }), ["Pull request approvals", "my-review"]);
+});
+
 cityTest("The title tour runs without a pause control and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
   await onNewDocument(send, window => {
     window.tourTime = 0;
