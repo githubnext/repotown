@@ -3,6 +3,7 @@ import { fields, validateFocus, whole } from "./manifest.js";
 import { competency, DAY, developer, HOUR } from "./settings.js";
 import { agentJob, inCoding } from "./coding.js";
 import { focusDecision } from "./townbyte.js";
+import { recordWork } from "./recovery.js";
 
 const sources = ["review", "assignment", "question", "ci", "agent", "meeting", "incident", "voluntary", "shift"];
 const urgencies = ["routine", "urgent", "emergency"];
@@ -189,6 +190,8 @@ export function service(ctx, id, job) {
     if (decision === "defer") { defer(ctx, m, r); continue; }
     m.pending.splice(m.pending.indexOf(r), 1);
     accept(ctx, job, r, decision === "suspend");
+    if (r.source === "ci" && ctx.config.recovery)
+      recordWork(ctx, ctx.items.get(r.target)?.recoveryId, id, r.activity === "escalate failure" ? "escalate" : "interrupt", r.seconds);
     if (r.seconds) m.until = Math.max(ctx.now, m.until) + r.seconds;
   }
 }

@@ -1,5 +1,6 @@
 import { fail } from "../util.js";
 import { whole } from "./manifest.js";
+import { queueAttempt, settleAttempt } from "./recovery.js";
 
 export const H = p => [p.key, p.head];
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -19,13 +20,15 @@ export function runs(ctx) {
   for (const p of ctx.items.values()) if (p.readyRun) active.push(p.readyRun);
   for (const job of ctx.jobs.values()) if (job.phase === "ci" && !job.pushRun) active.push(job.ci);
   for (const group of ctx.integration?.groups ?? []) if (group.run && group.phase !== "green") active.push(group.run);
-  return active.sort((a, b) => a.queuedAt - b.queuedAt || a.serial - b.serial);
+  return active.sort((a, b) => (a.notBefore ?? a.queuedAt) - (b.notBefore ?? b.queuedAt) || a.serial - b.serial);
 }
 
 export function requestRun(ctx, quote, kind, ref) {
   const run = { ...quote, serial: ctx.pool.nextRun++, kind, ref, queuedAt: ctx.now };
   delete run.start;
   delete run.due;
+  delete run.incident;
+  queueAttempt(ctx, run);
   ctx.pool.counts[kind].requested++;
   if (!ctx.config.runnerSlots) {
     run.start = ctx.now;
@@ -40,18 +43,20 @@ export function grant(ctx, granted) {
   let free = ctx.config.runnerSlots - active.filter(r => r.start != null).length;
   for (const run of active) {
     if (!free) break;
-    if (run.start != null) continue;
+    if (run.start != null || run.notBefore > ctx.now || run.deadline <= ctx.now) continue;
     run.start = ctx.now;
     run.due = ctx.now + run.seconds;
     free--;
     if (run.kind === "group") granted(ctx, run);
-    ctx.pool.counts[run.kind].wait += run.start - run.queuedAt;
+    ctx.pool.counts[run.kind].wait += run.start - (run.notBefore ?? run.queuedAt);
     ctx.note?.("ci", "started", { ref: ["run", run.serial], cause: run.cause });
   }
 }
 
-export function cancelRun(ctx, run) {
+export function cancelRun(ctx, run, superseded = true) {
   if (!run?.serial) return;
+  settleAttempt(ctx, run, null, true);
+  if (ctx.config.recovery && superseded) ctx.pool.recovery.episodes[run.episodeId].superseded = true;
   const counts = ctx.pool.counts[run.kind];
   counts.cancelled++;
   if (run.start != null) counts.wasted += ctx.now - run.start;
@@ -60,6 +65,7 @@ export function cancelRun(ctx, run) {
 
 export function completeRun(ctx, run, failure) {
   if (!run.serial) return;
+  settleAttempt(ctx, run, failure);
   const counts = ctx.pool.counts[run.kind];
   counts.completed++;
   counts.service += run.seconds;
