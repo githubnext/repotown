@@ -155,11 +155,45 @@ declare namespace CracktroDeck {
     mount(base: string): EngineHooks & { prefetch?(): void | Promise<unknown> };
     error(message: string): string;
   }
+  interface SlideFrame {
+    /** Time of the latest applied worker sample in slide-local seconds. */
+    readonly t: number;
+    /** Animated custom properties on the slide host. */
+    readonly values: Readonly<Record<`--${string}`, number>>;
+    /** Animated properties by mounted node ID; node zero is the slide host. */
+    readonly nodes: Readonly<Record<number, SlideFrame["values"]>>;
+  }
+  interface SlideGraph extends Partial<import("./protocol.js").GraphDoc> {
+    operators: Record<string, import("./protocol.js").GraphNode>;
+    root?: string;
+    tracks?: import("./protocol.js").TrackDoc;
+    cycleMs?: number;
+    stillMs?: number;
+  }
+  /** A duration in milliseconds drives --progress from 0 to 1 once per visit. */
+  type SlideLoopSpec = number | SlideLoop;
+  interface SlideLoop {
+    /** A complete graph private to this slide, instead of the bindings/cues shorthand. */
+    graph?: import("./protocol.js").GraphDoc;
+    /** Numeric worker expressions or track references, keyed by inherited CSS variable. */
+    bindings?: Record<`--${string}`, string>;
+    /** Millisecond cues, exposed as --name progress from 0 to 1. Mutually exclusive with tracks. */
+    cues?: Record<string, { delay?: number; duration: number; bezier?: [number, number, number, number] }>;
+    tracks?: import("./protocol.js").TrackDoc;
+    context?: Record<`--${string}`, string | number>;
+    /** Cycle length for the deck's animation loop cap. */
+    cycleMs?: number;
+    /** Export and reduced-motion sample; defaults to the latest cue end or zero. */
+    stillMs?: number;
+  }
   interface Slide {
     group: string;
     el: HTMLElement & { _lt?: ReturnType<typeof setTimeout> };
     /** Stable `#id` link; defaults to a slug of the heading (set it to keep a link after renaming). */
     id?: string;
+    /** Omit both declarations or use "legacy" for an ordinary tick(t). */
+    loop?: "legacy" | SlideLoopSpec;
+    graph?: SlideGraph;
     /** Show a lock card until all requirements are met: visit `afterSlides` by id, complete `tour`, and/or reach `notBefore` (YYYY-MM-DD, midnight UTC). Locked slides need a stable id. */
     lock?: SlideLock;
     notes?: string;
@@ -181,7 +215,7 @@ declare namespace CracktroDeck {
     enter?(direction: number): void;
     /** Called on the slide being left, before the next slide enters (also on restart); stop timers and simulators here. The window then fires `cracktro:slide` with `detail: { index, id, previous, previousId, total, exporting }` (`exporting` is true while a PDF, capture or video steps through the deck). */
     leave?(direction: number): void;
-    tick?(time: number): void;
+    tick?(time: number, frame?: SlideFrame): void;
     onNext?(): boolean | void;
     onPrev?(): boolean | void;
     onKey?(event: KeyboardEvent): boolean | void;
@@ -293,6 +327,8 @@ declare namespace CracktroDeck {
     scheme?: "dark" | "light";
     /** One line shown in the switch toast and the share dialog. */
     summary?: string;
+    /** Author guidance for optional image generation, not a viewer setting. */
+    imageStyle?: string;
     band?: Partial<Theme>;
     dark?: Partial<Theme>;
     light?: Partial<Theme>;
@@ -643,6 +679,9 @@ declare namespace CracktroDeck {
   interface SlideModule {
     /** Stable slide id; `build` may omit it, but a different id throws. */
     id: string;
+    /** Local worker graph. Declare here or on the built slide, not both. */
+    loop?: "legacy" | SlideLoopSpec;
+    graph?: SlideGraph;
     /** This slide's CSS, appended after `config.css`. */
     css?: string;
     /** Scope `css` selectors and `@keyframes` names to `[data-slide-scope="<id>"]` on the built slide element. */
@@ -689,6 +728,8 @@ declare namespace CracktroDeck {
   interface Config {
     /** Slides, or a factory receiving the services (extended by `kit`). Omit to build the `CracktroDeck.slide` modules in registration order. */
     slides?: Slide[] | ((services: Services & Record<string, any>) => Slide[]);
+    /** Supply per-slide shorthand only where the author didn't choose a loop or graph. */
+    loopFor?(slide: Slide): SlideLoopSpec | undefined;
     /** Deck-wide helpers and data merged into the services passed to slide builders. */
     kit?: (services: Services) => Record<string, any>;
     /**
@@ -1674,6 +1715,11 @@ declare namespace CracktroDeck {
       workshop: Readonly<Skin>;
       poster: Readonly<Skin>;
       gallery: Readonly<Skin>;
+      circuit: Readonly<Skin>;
+      folio: Readonly<Skin>;
+      tempo: Readonly<Skin>;
+      transit: Readonly<Skin>;
+      storybook: Readonly<Skin>;
       dracula: Readonly<Skin & { slideTemplates: Readonly<DraculaSlideTemplates> }>;
     }>;
     /** Reads `config.content`, passes it to `config.parse` (which owns the format) and calls `create` with the result merged over the rest of `config`. Rejects, and dispatches the window event `cracktro:error` (`detail.error`), when reading, parsing or creating fails; a fetch from a `file://` page names HTTP serving as the fix. */
@@ -2826,7 +2872,9 @@ interface Window {
     picture(el: Element, opts: { width: number; height: number; skip?: (el: Element) => boolean }): Promise<HTMLImageElement>;
     /** JPEG bytes of a canvas; rejects with a SecurityError where the browser taints foreignObject pictures. */
     jpeg(canvas: HTMLCanvasElement, quality?: number): Promise<Uint8Array>;
+    /** PDF-ready resources for the deck's bundled web fonts. */
+    pdfFonts(): Promise<{ key: string; name: string; flags: number; bbox: number[]; ascent: number; descent: number; capHeight: number; widths: number[]; length: number; data: Uint8Array }[]>;
     /** One PDF of JPEG pages, each edge to edge with an outline entry named by its title. */
-    build(pages: { jpeg: Uint8Array; width: number; height: number; title?: string }[], meta?: { title?: string }): Blob;
+    build(pages: { jpeg: Uint8Array; width: number; height: number; title?: string }[], meta?: { title?: string; fonts?: Awaited<ReturnType<NonNullable<Window["CracktroPdf"]>["pdfFonts"]>> }): Blob;
   };
 }

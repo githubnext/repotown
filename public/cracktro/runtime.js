@@ -6,7 +6,7 @@
   // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
   const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ (document.currentScript)?.src || "";
   // Release identity: the release bundle and the scaffold (from installer metadata) stamp this line; null is unversioned.
-  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.10.0"}); // cracktro-release
+  const RELEASE = /** @type {CracktroDeck.Release | null} */ ({"repo":"githubnext/cracktro","tag":"v0.11.0"}); // cracktro-release
   // GitHub Pages serves every project site of an owner from one origin (owner.github.io/<repo>/), so saved viewer
   // preferences are keyed with the first path segment ("aw-skin@/repo/"); a deck at the site root keeps the bare name.
   // index.html's inline loader scripts (scaffold.mjs loaderBody, loaderAuto) apply the same rule.
@@ -1401,6 +1401,122 @@
         body.light .bh-row li, body:not(.light) .bh-row li { background: transparent; border: 1px solid var(--bh); border-radius: 0; }
       `,
       sound: { music: false, ui: 0 },
+    },
+    circuit: {
+      title: "Circuit",
+      summary: "Monospaced part numbers and copper traces for embedded systems and hardware makers",
+      imageStyle: "Use a top-down macro of one component on matte solder mask, with copper traces and side lighting. Use real board photos or schematics for pinouts.",
+      dark: {
+        base: [9, 24, 24], pattern: "none", glow: 0, drift: 0,
+        accent: ["#ffb480", "#ffe1c4", "#ffc695", "#492817"],
+      },
+      light: {
+        base: [244, 250, 248], pattern: "none", glow: 0, drift: 0,
+        accent: ["#953e0c", "#612806", "#803308", "#ffe7d5"],
+      },
+      tokens: { "--surface": "#091818", "--ui-accent": "#ffc695" },
+      lightTokens: { "--surface": "#f4faf8", "--ui-accent": "#803308" },
+      type: { display: '"Monaspace Neon", Consolas, monospace' },
+      css: `
+        html, body { background: var(--surface); }
+        .stage :is(h1, h2) { font-weight: 600; letter-spacing: -.045em; }
+        .stage .ch { font-variation-settings: "wght" 600; }
+        .bh-head h2 { font-size: 104px; line-height: 1.08; }
+        body .stage .l-grad .ch { background-image: linear-gradient(var(--ui-accent), var(--ui-accent)); }
+        .stage .kicker { font-family: var(--display); letter-spacing: .12em; border-bottom: 2px solid var(--ui-accent); }
+        body .stage .bh-row li { border: 2px solid var(--bh); border-radius: 0 18px; box-shadow: none; }
+      `,
+      sound: { wave: "square", echo: 0, music: false },
+    },
+    folio: {
+      title: "Folio",
+      summary: "Inscriptional small caps and russet rules for archives and digital humanities",
+      imageStyle: "Do not generate historical evidence. Pair credited scans with optional decorative woodcuts in russet ink on ivory, without lettering or seals.",
+      scheme: "light",
+      light: {
+        base: [253, 249, 237], pattern: "none", glow: 0, drift: 0,
+        accent: ["#883d2d", "#51291c", "#763421", "#f6e4d3"],
+      },
+      lightTokens: { "--surface": "#fdf9ed", "--ui-accent": "#763421" },
+      type: { display: '"Palatino Linotype", Palatino, "Book Antiqua", serif', sans: 'Georgia, serif' },
+      css: `
+        html, body { background: var(--surface); }
+        .stage :is(h1, h2) { font-variant-caps: small-caps; font-weight: 400; letter-spacing: .045em; }
+        .bh-head h2 { font-size: 112px; line-height: 1.08; }
+        body.light .stage .l-grad .ch { background-image: linear-gradient(#51291c, #51291c); }
+        .stage .kicker, .stage figcaption { font-family: var(--sans); font-style: italic; text-transform: none; letter-spacing: .015em; }
+        body.light .bh-row li { border: 0; border-block: 1px solid var(--bh); border-radius: 0; background: transparent; box-shadow: none; }
+      `,
+      sound: { music: false, ui: 0 },
+    },
+    tempo: {
+      title: "Tempo",
+      summary: "Wide italic headlines and electric violet for electronic musicians and audio developers",
+      imageStyle: "Frame a single synth knob in extreme close-up, with violet rim light and long exposure trails on black. Render actual waveforms from audio, not generated art.",
+      dark: {
+        base: [19, 12, 32], pattern: "none", glow: 0, drift: 0,
+        accent: ["#c4a0ff", "#f6eaff", "#d9bcff", "#402266"],
+      },
+      light: {
+        base: [250, 247, 255], pattern: "none", glow: 0, drift: 0,
+        accent: ["#691ac1", "#401064", "#591497", "#eedfff"],
+      },
+      tokens: { "--surface": "#130c20", "--ui-accent": "#d9bcff" },
+      lightTokens: { "--surface": "#faf7ff", "--ui-accent": "#591497" },
+      type: { display: '"Mona Sans", "Arial Black", sans-serif', width: 120 },
+      css: `
+        html, body { background: var(--surface); }
+        .stage :is(h1, h2) { font-style: italic; font-weight: 900; letter-spacing: -.055em; }
+        .stage .ch { font-variation-settings: "wght" 900, "wdth" 120; }
+        .bh-head h2 { font-size: 108px; line-height: 1.04; }
+        body .stage .l-grad .ch { background-image: linear-gradient(110deg, var(--bh, var(--ui-accent)), var(--ui-accent)); }
+        .stage .kicker { font-family: var(--mono); letter-spacing: .24em; font-variant-numeric: tabular-nums; }
+        body .stage .bh-row li { border-radius: 40px; border-bottom: 5px solid var(--bh); }
+      `,
+      sound: { wave: "triangle", echo: 1.25, detune: 1.2 },
+    },
+    transit: {
+      title: "Transit",
+      summary: "Wayfinding type and blue route markers for public transport and urban planning",
+      imageStyle: "Use a flat side elevation of one vehicle in cobalt and white with a single ground line. Draw routes and station names separately from verified data.",
+      scheme: "light",
+      light: {
+        base: [245, 249, 255], pattern: "grid", cell: 48, grid: [0, 66, 155, .02, .05], glow: 0, drift: 0,
+        accent: ["#0054b4", "#002d68", "#004797", "#dceaff"],
+      },
+      lightTokens: { "--surface": "#f5f9ff", "--ui-accent": "#004797" },
+      type: { display: 'Frutiger, "Trebuchet MS", "Mona Sans", sans-serif', features: '"tnum"' },
+      css: `
+        html, body { background: var(--surface); }
+        .stage :is(h1, h2) { font-weight: 700; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+        .stage .ch { font-variation-settings: "wght" 700, "wdth" 100; }
+        .bh-head h2 { font-size: 120px; line-height: 1.05; }
+        body.light .stage .l-grad .ch { background-image: linear-gradient(#002d68, #002d68); }
+        body.light .stage .kicker { font-family: var(--display); font-weight: 700; letter-spacing: .06em; color: white; background: var(--ui-accent); padding: .12em .55em; border-radius: 1em; }
+        body.light .bh-row li { border: 0; border-top: 8px solid var(--bh); border-radius: 0; box-shadow: none; }
+      `,
+      sound: { music: false, bell: "sine" },
+    },
+    storybook: {
+      title: "Storybook",
+      summary: "Soft, bold book type and leaf-green frames for children's authors and librarians",
+      imageStyle: "Layer torn-paper shapes in moss, ochre and cream, with visible fibers and soft shadows. Keep one clear silhouette and leave the facing page blank for live text.",
+      scheme: "light",
+      light: {
+        base: [255, 251, 235], pattern: "none", glow: 0, drift: 0,
+        accent: ["#356725", "#203e1b", "#315c20", "#e3efd3"],
+      },
+      lightTokens: { "--surface": "#fffbeb", "--ui-accent": "#315c20" },
+      type: { display: '"Cooper Black", "Bookman Old Style", Georgia, serif', sans: 'Verdana, system-ui, sans-serif' },
+      css: `
+        html, body { background: var(--surface); }
+        .stage :is(h1, h2) { font-weight: 900; letter-spacing: -.035em; }
+        .bh-head h2 { font-size: 118px; line-height: 1.1; }
+        body.light .stage .l-grad .ch { background-image: linear-gradient(#315c20, #203e1b); }
+        body.light .stage .kicker { font-family: var(--display); font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ui-accent); }
+        body.light .bh-row li { border: 2px solid var(--bh); border-radius: 36px 6px; box-shadow: 4px 5px #cdddb4; }
+      `,
+      sound: { music: false, wave: "sine", transpose: 5 },
     },
   };
   const deepFreeze = o => {
@@ -4560,6 +4676,12 @@
   .smp-l { display: flex; align-items: baseline; gap: 10px; margin: 0; padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
     font: 600 13px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--c); }
   .smp-l small { font: 500 11px/1 var(--mono); letter-spacing: .04em; text-transform: none; color: #9198a1; }
+  .smp-help > summary { display: list-item; padding: 8px 0; cursor: pointer; }
+  .smp-help > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .smp-help[open] > summary { margin-bottom: 8px; }
+  .smp-help ol { margin: 0; padding-inline-start: 2em; font: 400 14px/1.5 var(--sans); }
+  .smp-help li + li { margin-top: 6px; }
+  .smp-help code { overflow-wrap: anywhere; }
   /* tiles fill the width: as many 150px+ columns as fit; a pattern's block reuses the same tracks (subgrid) so its examples align */
   .smp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; align-items: stretch; }
   .smp-col { grid-column: var(--gc, 1 / -1); display: grid; grid-template-columns: subgrid; gap: 6px; align-items: start; }
@@ -4957,12 +5079,23 @@
     color-scheme: light; color: #1f2328; background: #fff; visibility: visible; }
   .slide.cr-bib-page h2 { font: 700 ${W * .03}px/1.2 var(--sans); margin: 0; }
   .slide.cr-bib-page .cr-bib-index { font-size: ${W * .013}px; }
-  .slide.cr-bib-auto { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: ${H * .022}px;
-    padding: ${H * .055}px ${W * .047}px ${H * .09}px; color: light-dark(#1f2328, #f0f6fc); }
-  .cr-bib-auto > header { display: flex; align-items: center; gap: ${W * .016}px; }
-  .cr-bib-auto > header h2 { margin: 0; font: 700 ${W * .042}px/1.05 var(--display); }
+  /* The automatic bibliography is an appendix: plain system type and neutral greys instead of the deck skin. */
+  .slide.cr-bib-auto { --cr-bib-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: grid; grid-template-rows: auto minmax(0, 1fr); gap: ${H * .022}px;
+    padding: ${H * .055}px ${W * .047}px ${H * .09}px; color: #d1d7e0; font-family: var(--cr-bib-font); text-align: start; }
+  body.light .slide.cr-bib-auto { color: #25292e; }
+  .slide.cr-bib-auto > header { display: flex; align-items: baseline; justify-content: space-between; gap: ${W * .016}px;
+    padding-bottom: ${H * .018}px; border-bottom: 1px solid #3d444d; }
+  body.light .slide.cr-bib-auto > header { border-color: #d1d9e0; }
+  .slide.cr-bib-auto > header h2 { margin: 0; color: inherit; background: none; -webkit-text-fill-color: currentColor; text-shadow: none;
+    font: 600 ${W * .026}px/1.2 var(--cr-bib-font); font-variation-settings: normal; letter-spacing: 0; text-transform: none; }
+  .slide.cr-bib-auto [data-bibliography-downloads] { font: 500 ${W * .012}px/1 var(--cr-bib-font); }
   .slide.cr-bib-auto [data-bibliography-index] { max-height: none; }
-  .slide.cr-bib-auto .cr-bib-index { font-size: ${W / 60}px; }
+  .slide.cr-bib-auto .cr-bib-index { font: 400 ${W / 66}px/1.45 var(--cr-bib-font); }
+  .slide.cr-bib-auto .cr-bib-item + .cr-bib-item { border-top-color: #3d444d; }
+  body.light .slide.cr-bib-auto .cr-bib-item + .cr-bib-item { border-top-color: #d1d9e0; }
+  .slide.cr-bib-auto :is(.cr-bib-use, .cr-bib-back) { color: #9198a1; border-color: #3d444d; }
+  body.light .slide.cr-bib-auto :is(.cr-bib-use, .cr-bib-back) { color: #59636e; border-color: #d1d9e0; }
   .evd .cr-bib-item { font-size: var(--evd-text-size); color-scheme: dark; }
   .notes .cr-bib-item, .prv-notes .cr-bib-item { color-scheme: dark; }
   .slide [data-bibliography-index] { min-height: 0; min-width: 0; max-height: ${H * .72}px; display: grid; grid-template-rows: minmax(0, 1fr); }
@@ -5478,6 +5611,73 @@
     };
   }
   // ---------- slide workers ----------
+  /** @param {CracktroDeck.Slide} slide @param {CracktroDeck.SlideLoopSpec | CracktroDeck.SlideGraph} spec */
+  function attachLoop(slide, spec) {
+    const { enter, leave, remaining, still, tick } = slide;
+    let start = 0, visit = 0;
+    /** @type {{tick(ms:number):CracktroDeck.SlideFrame | undefined, remaining(ms:number):number, still():Promise<CracktroDeck.SlideFrame | undefined>, destroy():void} | undefined} */
+    let loop;
+    /** @type {Promise<void> | undefined} */
+    let loading;
+    let failure;
+    const report = error => {
+      failure = error;
+      console.error(`CracktroDeck: loop for #${slide.id}`, error);
+      window.dispatchEvent(new CustomEvent("cracktro:error", { detail: { error } }));
+    };
+    function stop() {
+      visit++;
+      loop?.destroy();
+      loop = loading = failure = undefined;
+    }
+    function mount() {
+      if (loading) return loading;
+      if (location.protocol === "file:") {
+        report(new Error(`CracktroDeck: serve #${slide.id} over HTTP(S) to use its worker loop`));
+        loading = Promise.resolve();
+        return loading;
+      }
+      const current = visit;
+      loading = loadEngineScript("loop.js", "CracktroSlideLoop", RUNTIME_SRC, "module").then(() => {
+        if (current !== visit) return;
+        loop = Reflect.get(window, "CracktroSlideLoop")(slide.el, spec, {
+          reducedMotion, animationLoops, onError: report, captureFrame: !!tick, steps: slide.steps?.bind(slide),
+        });
+        loop.tick(now() - start);
+      }).catch(error => { if (current === visit) report(error); });
+      return loading;
+    }
+    slide.enter = function (dir) {
+      stop();
+      start = now();
+      enter?.call(this, dir);
+      void mount();
+    };
+    slide.leave = function (dir) {
+      stop();
+      leave?.call(this, dir);
+    };
+    slide.tick = function (t) {
+      // A parked tour resumes without enter; reuse its original deck-clock origin.
+      if (!loading) void mount();
+      const frame = loop?.tick(t - start);
+      if (frame) tick?.call(this, t, frame);
+    };
+    slide.remaining = function () {
+      return Math.max(remaining?.call(this) ?? 0, failure ? 0 : loop?.remaining(now() - start) ?? 1);
+    };
+    slide.still = async function () {
+      const current = visit;
+      await mount();
+      if (failure) throw failure;
+      if (current !== visit) throw new DOMException("Slide loop stopped", "AbortError");
+      const frame = await loop.still();
+      if (current !== visit) throw new DOMException("Slide loop stopped", "AbortError");
+      if (frame) tick?.call(this, now(), frame);
+      await still?.call(this);
+    };
+  }
+
   /** @type {CracktroDeck.API["registerWorker"]} */
   function registerWorker(slide, name) {
     if (!slide?.el || typeof name !== "string" || !/^[a-zA-Z0-9_-]+$/.test(name))
@@ -5543,28 +5743,31 @@
   };
   /** @type {Map<string, Promise<void>>} */
   const engineLoads = new Map();
+  function loadEngineScript(file, name, base, type = "text/javascript") {
+    const ready = () => Reflect.get(window, name);
+    if (ready()) return Promise.resolve();
+    let pending = engineLoads.get(file);
+    if (!pending) {
+      pending = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.type = type;
+        script.src = new URL(file, base).href;
+        script.onload = () => ready() ? resolve(undefined) : reject(new Error(`${file} did not register ${name}`));
+        script.onerror = () => reject(new Error(`could not load ${file}`));
+        document.head.appendChild(script);
+      }).finally(() => engineLoads.delete(file));
+      engineLoads.set(file, pending);
+    }
+    return pending;
+  }
   /** @type {CracktroDeck.API["lazyEngine"]} */
   function lazyEngine(id, options) {
     if (typeof id !== "string" || !Object.hasOwn(engineScripts, id)) throw new Error("CracktroDeck.lazyEngine: unknown engine");
     const { el, wait, prewarm } = options;
     const base = new URL(".", RUNTIME_SRC || location.href).href;
     const load = async () => {
-      for (const [file, name] of engineScripts[id]) {
-        const ready = () => Reflect.get(window, name);
-        if (ready()) continue;
-        let pending = engineLoads.get(file);
-        if (!pending) {
-          pending = new Promise((resolve, reject) => {
-            const script = document.createElement("script");
-            script.src = new URL(file, base).href;
-            script.onload = () => ready() ? resolve(undefined) : reject(new Error(`${file} did not register ${name}`));
-            script.onerror = () => reject(new Error(`could not load ${file}`));
-            document.head.appendChild(script);
-          }).finally(() => engineLoads.delete(file));
-          engineLoads.set(file, pending);
-        }
-        await pending;
-      }
+      for (const [file, name] of engineScripts[id])
+        if (!Reflect.get(window, name)) await loadEngineScript(file, name, base);
     };
     /** @type {ReturnType<CracktroDeck.LazyEngineOptions["mount"]> | undefined} */
     let inner;
@@ -5639,6 +5842,14 @@
       if (!s || typeof s !== "object" || !s.el) throw new Error(`CracktroDeck.slide: #${m.id} build() must return a slide with an el`);
       if (s.id == null) s.id = m.id;
       else if (s.id !== m.id) throw new Error(`CracktroDeck.slide: #${m.id} build() returned #${s.id}`);
+      if (m.loop !== undefined) {
+        if (s.loop !== undefined) throw new Error(`CracktroDeck: duplicate loop for #${m.id}`);
+        s.loop = m.loop;
+      }
+      if (m.graph !== undefined) {
+        if (s.graph !== undefined) throw new Error(`CracktroDeck: duplicate graph for #${m.id}`);
+        s.graph = m.graph;
+      }
       if (m.scope) s.el?.setAttribute?.("data-slide-scope", m.id);
       return s;
     });
@@ -6099,6 +6310,19 @@
     const kit = config.kit ? { ...services, ...config.kit(services) } : services;
     const modules = config.slides ? [] : [...MODULES];
     const authored = typeof config.slides === "function" ? config.slides(kit) : config.slides ? [...config.slides] : buildModules(modules, kit);
+    for (const slide of authored) {
+      if (slide.graph !== undefined) {
+        if (slide.loop !== undefined) throw new Error(`CracktroDeck: choose graph or loop for #${slide.id}`);
+        if (!slide.graph?.operators) throw new TypeError(`CracktroDeck: #${slide.id} graph needs operators`);
+        attachLoop(slide, slide.graph);
+        continue;
+      }
+      const loop = slide.loop === undefined ? config.loopFor?.(slide) : slide.loop;
+      if (loop === undefined || loop === "legacy") continue;
+      if (typeof loop === "number" ? !Number.isFinite(loop) || loop < 0 : !loop || typeof loop !== "object" || Array.isArray(loop))
+        throw new TypeError(`CracktroDeck: #${slide.id} loop must be "legacy", a nonnegative duration in ms or a graph configuration`);
+      attachLoop(slide, loop);
+    }
     const lockStorageKey = (kind, name) => `cracktro-${kind}:${location.pathname}:${name}`;
     const requiredTours = new Set();
     const requiredSlides = new Set();
@@ -6198,6 +6422,10 @@
     })();
     const THEME = {};
     const GROUPS = [...new Set(slides.map(s => s.group))];
+    // The automatic bibliography band (set once it is appended) keeps a plain, skin-independent background.
+    /** @type {string | null} */
+    let bibGroup = null;
+    const NEUTRAL_BAND = { pattern: "none", glow: 0, drift: 0, fixed: ["base", "pal", "grid", "pattern", "glow", "drift", "accent", "ang", "cell", "blend"] };
     // Forced-light decks and skins stay light; a dark skin takes precedence over auto mode.
     /** @returns {"dark" | "light"} */
     const modeFor = (sk, prefLight = prefLightNow()) => {
@@ -6210,7 +6438,7 @@
     // Brand Grid's pure white, gridless background), which no skin changes. In light mode a band authored dark is
     // `derived`: autoLight(that dark theme) < config.lightThemes[g] < skin.light, its fixed keys again winning.
     const resolveTheme = (g, sk = SKINS[skin], mode = modeFor(sk)) => {
-      const base = { ...SCHEME_THEME, ...config.themes?.[g] };
+      const base = g === bibGroup ? { ...SCHEME_THEME, ...NEUTRAL_BAND } : { ...SCHEME_THEME, ...config.themes?.[g] };
       const kept = Object.fromEntries((base.fixed || []).map(k => [k, base[k]]));
       const own = { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], ...kept, light: !!base.light };
       if (mode === "dark" || own.light) return mode === "dark" && !own.light && colorVision !== "off" ? visionTheme(own, colorVision) : own;
@@ -6574,21 +6802,25 @@
     let learningStorage = null;
     try { learningStorage = localStorage; } catch {}
     const publishedReading = config.captions?.reading || window.CracktroReading;
-    // Append after band placement and ID assignment so authored links and slide numbers stay stable.
+    // Append as its own final band after band placement and ID assignment so authored links and slide numbers stay stable.
     let autoBibliography = -1;
     if (slides.some((_, n) => citations(n).length) && !slides.some(s => publishedReading?.[s.id]?.bibliographyIndex)) {
       let id = "bibliography";
       for (let k = 2; slides.some(s => s.id === id) || Object.hasOwn(publishedReading, id); k++) id = `bibliography-${k}`;
-      const row = rows.at(-1);
+      let group = "Bibliography";
+      for (let k = 2; GROUPS.includes(group); k++) group = `Bibliography ${k}`;
+      bibGroup = group;
+      GROUPS.push(group);
+      THEME[group] = resolveTheme(group);
       const appendix = {
-        id, group: row.group, band: rows.length - 1, step: slides.length - row.start,
+        id, group, band: rows.length, step: 0, red: false,
         el: h("section", { class: "slide cr-bib-auto" },
           h("header", {}, h("h2", {}, "Bibliography"),
             h("nav", { "data-bibliography-downloads": "", "aria-label": "Citation downloads" })),
           h("div", { "data-bibliography-index": "" })),
       };
       autoBibliography = slides.length;
-      row.items.push(appendix);
+      rows.push({ group, items: [appendix], start: slides.length, first: slides.length + 1 });
       slides.push(appendix);
     }
     const learner = createLearning(slides.map(slide => ({ id: slide.id, learning: publishedReading?.[slide.id]?.learning })), learningStorage, `cracktro-learning:${location.pathname}`);
@@ -10415,10 +10647,13 @@
       card.append(svg, dl);
       return card;
     })();
-    const smpKeys = h(
-      "section",
-      { class: "smp-row smp-keys", "--c": "#4493f8", "aria-labelledby": "smp-keys-h" },
-      h("h3", { class: "smp-l", id: "smp-keys-h" }, "Keyboard and touch", " ", h("small", {}, "every shortcut and touch gesture")),
+    const smpHelp = (title, hint, content, cls = "") =>
+      h("details", { class: `smp-help ${cls}`, "--c": "#4493f8" },
+        h("summary", { class: "smp-l" }, title, " ", h("small", {}, hint)),
+        content
+      );
+    const smpKeys = smpHelp(
+      "Keyboard and touch", "every shortcut and touch gesture",
       h(
         "div",
         { class: "smp-kg" },
@@ -10436,6 +10671,18 @@
             )
           )
         )
+      ),
+      "smp-keys"
+    );
+    const smpRoom = smpHelp(
+      "Room mode", "let your audience follow and participate from their phones",
+      h("ol", {},
+        h("li", {}, h("strong", {}, "Start the room. "), "Make sure your deck loads ", h("code", {}, "room.js"), ", then run ",
+          h("code", {}, "node <skill-dir>/serve.mjs --dir <deck> --port 0 --room"), ". Open the printed ", h("code", {}, "presenter:"),
+          " URL on your presenting machine. Keep it private."),
+        h("li", {}, h("strong", {}, "Invite your audience. "), "Click the room pill in the top right to show the QR code, or share the participant URL and six-character join code. If phones can't reach your local network, install ",
+          h("code", {}, "cloudflared"), " and add ", h("code", {}, "--cloudflared-tunnel"), " to the command above. Cloudflare Quick Tunnel gives participants a temporary public HTTPS link."),
+        h("li", {}, h("strong", {}, "Present together. "), "Participants join with a GitHub username or as Mona or Ducky. They can follow the slides, cast priority votes, and take part in activities such as quizzes when the deck includes them.")
       )
     );
     const smpCount = h("span", { class: "smp-dc", "aria-live": "polite" });
@@ -10660,7 +10907,8 @@
         }),
         smpTours,
         smpTimer,
-        smpKeys
+        smpKeys,
+        smpRoom
       );
     };
     // nearest tile on the next visual line above or below (tiles wrap, so bands can span several lines)
@@ -10694,6 +10942,7 @@
       if (fz.open) fz.close();
       if (!smpTiles || smpSkin !== skin) smpBuild();
       if (smpDesign) smpDesignMode(false);
+      for (const help of smpBody.querySelectorAll("details.cr-smp-help[open]")) help.removeAttribute("open");
       smpTiles.forEach((t, i) => {
         t.classList.toggle("on", i === cur);
         if (i === cur) t.setAttribute("aria-current", "true");
@@ -11409,6 +11658,9 @@
       say("Loading the PDF generator…");
       try {
         const lib = await loadSlideRenderer();
+        say("Loading PDF fonts…");
+        const fonts = await lib.pdfFonts();
+        if (run.cancelled) return;
         if (kiosk) setKiosk(false);
         setInk(null);
         setZoom(false);
@@ -11434,7 +11686,7 @@
         }
         if (run.cancelled) return;
         say("Writing the PDF…");
-        const blob = lib.build(pages, { title: document.title || "" }),
+        const blob = lib.build(pages, { title: document.title || "", fonts }),
           url = URL.createObjectURL(blob),
           a = h("a", { href: url, download: name });
         document.body.append(a);
