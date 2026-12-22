@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 
+// Browsers answer our pings and never ping on their own, so a small control-frame budget only stops floods.
+const CONTROL_BURST = 8, CONTROL_REFILL = 1, MAX_PONG_BACKLOG = 64 * 1024;
+
 // RFC 6455, text messages only, no extensions. Bound the whole message, including continuations.
 export function acceptSocket(req, socket, head, limit, receive) {
   const key = req.headers["sec-websocket-key"];
@@ -46,7 +49,7 @@ export function acceptSocket(req, socket, head, limit, receive) {
     },
   };
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  let buffer = Buffer.alloc(0), fragments = [], size = 0;
+  let buffer = Buffer.alloc(0), fragments = [], size = 0, controls = CONTROL_BURST, controlAt = Date.now();
   function read(chunk) {
     buffer = buffer.length ? Buffer.concat([buffer, chunk]) : chunk;
     while (buffer.length >= 2 && socket.writable) {
@@ -61,7 +64,17 @@ export function acceptSocket(req, socket, head, limit, receive) {
       for (let i = 0; i < n; i++) data[i] ^= buffer[offset + (i & 3)];
       buffer = buffer.subarray(offset + 4 + n);
       if (op === 8) return peer.end();
-      if (op === 9) { write(data, 10); continue; }
+      if (op >= 9) {
+        const now = Date.now();
+        controls = Math.min(CONTROL_BURST, controls + ((now - controlAt) / 1000) * CONTROL_REFILL);
+        controlAt = now;
+        if (--controls < 0) return socket.destroy();
+      }
+      if (op === 9) {
+        if (socket.writableLength > MAX_PONG_BACKLOG) return socket.destroy();
+        write(data, 10);
+        continue;
+      }
       if (op === 10) { awaitingPong = false; continue; }
       if (op !== (fragments.length ? 0 : 1) || fragments.length >= 1024) return socket.destroy();
       fragments.push(data);

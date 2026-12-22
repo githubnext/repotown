@@ -5,12 +5,14 @@
 // participants, and the room server's lack of file-system access.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import { connect } from "node:net";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startPreview } from "../src/runtime/serve.mjs";
 import roomTransport from "../src/engine/net/transport.js";
 import { CODE, LIMITS, createRoom, normalizeCode, normalizeLogin, startRoom } from "../src/room/server.mjs";
+import { acceptSocket } from "../src/room/socket.mjs";
 import { tcpAddress } from "./address.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -407,4 +409,25 @@ test("phone username fallback reads only the public GitHub API without presenter
   assert.equal(await publicLookup("unknown"), null);
   request.mock.mockImplementationOnce(async () => new Response(null, { status: 429 }));
   await assert.rejects(publicLookup("octocat"), /HTTP 429/);
+});
+
+test("shared WebSockets answer occasional pings but close a connection that floods control frames", async t => {
+  const server = createServer();
+  server.on("upgrade", (req, socket, head) => acceptSocket(req, socket, head, 1024, () => {}));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve(undefined)));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const client = connect(tcpAddress(server).port, "127.0.0.1");
+  let received = Buffer.alloc(0);
+  client.on("data", (/** @type {Buffer} */ chunk) => { received = Buffer.concat([received, chunk]); });
+  const closed = new Promise(resolve => client.on("close", resolve));
+  client.write("GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+    "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+  const ping = Buffer.from([0x89, 0x80, 0, 0, 0, 0]);
+  client.write(ping);
+  for (const end = Date.now() + 3000; !received.includes(Buffer.from([0x8a, 0x00])); await new Promise(r => setTimeout(r, 5)))
+    if (Date.now() > end) assert.fail("timed out waiting for the pong");
+  client.write(Buffer.concat(Array(20).fill(ping)));
+  await closed;
+  const pongs = received.subarray(received.indexOf("\r\n\r\n") + 4);
+  assert.ok(pongs.length / 2 <= 8, `answered ${pongs.length / 2} pings`);
 });
