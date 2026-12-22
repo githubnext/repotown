@@ -346,6 +346,7 @@ cityTest("the Engine table crafts engine and model blocks in separate slots in b
         dialog.querySelector('[data-tab="engine"]').click();
         const panel = dialog.querySelector('.ccity-wf-panel:not([hidden])');
         const slot = i => panel.querySelector('[data-slot="' + i + '"]');
+        const click = node => node.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
         const original = panel.firstElementChild.querySelectorAll('.ccity-wf-grid [data-slot]').length === 2 &&
           !!panel.firstElementChild.querySelector(".ccity-wf-arrow") && !!panel.firstElementChild.querySelector('[data-act="run"]') &&
           !panel.children[1].querySelector("h3") && !panel.querySelector("select,input") &&
@@ -358,10 +359,19 @@ cityTest("the Engine table crafts engine and model blocks in separate slots in b
           slot(to).dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }));
           slot(to).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
         };
-        drag("engine:codex", 0);
+        click(panel.querySelector('[data-inv="engine:codex"]'));
+        const engineAffordance = slot(0).getAttribute("aria-label").includes("place engine: codex") &&
+          !slot(1).getAttribute("aria-label").includes("place");
+        click(slot(1));
+        const wrongSlot = wf().engine == null && wf().model === "" && dialog.classList.contains("ccity-wf-holding") &&
+          dialog.querySelector(".ccity-wf-status").textContent.includes("engine slot");
+        click(slot(0));
         const enginePlaced = wf().engine === "codex" && slot(0).dataset.block === "engine:codex";
+        click(panel.querySelector('[data-inv="model:router"]'));
+        const modelAffordance = slot(1).getAttribute("aria-label").includes("place model: router");
+        click(slot(1));
+        const routerPlaced = wf().model === "router" && slot(1).dataset.block === "model:router";
         drag("model:router", 0);
-        const wrongSlot = wf().engine === "codex" && wf().model === "" && dialog.querySelector(".ccity-wf-status").textContent.includes("model slot");
         const routers = ["router", "router/economy", "router/balanced", "router/robust"].map(value => {
           drag("model:" + value, 1);
           return wf().model === value && wf().engine === "codex" && slot(1).dataset.block === "model:" + value;
@@ -394,13 +404,14 @@ cityTest("the Engine table crafts engine and model blocks in separate slots in b
         const engineCleared = wf().engine === null && wf().model === "copilot/gpt-5" && !slot(0).dataset.block;
         slot(1).click();
         panel.querySelector('[data-zone="inv"]').click();
-        out.push({ original, enginePlaced, wrongSlot, routers, routerNames, highlighted, inventoryLoading, modelCleared, keyboardTarget, clickPlaced,
+        out.push({ original, engineAffordance, wrongSlot, enginePlaced, modelAffordance, routerPlaced, routers, routerNames, highlighted, inventoryLoading, modelCleared, keyboardTarget, clickPlaced,
           detected, reopened, exported, engineCleared, cleared: wf().model, fits: dialog.scrollWidth === dialog.clientWidth });
       }
       return { out, calls };
     } finally { v.destroy(); box.remove(); window.fetch = originalFetch; window.citySim.skin("night"); }
   });
-  const expected = { original: true, enginePlaced: true, wrongSlot: true, routers: [true, true, true, true],
+  const expected = { original: true, engineAffordance: true, wrongSlot: true, enginePlaced: true, modelAffordance: true, routerPlaced: true,
+    routers: [true, true, true, true],
     routerNames: ["Automatic", "Economy", "Balanced", "Robust"], highlighted: true,
     modelCleared: true, keyboardTarget: true, clickPlaced: true, detected: "copilot/gpt-5", reopened: true,
     exported: true, engineCleared: true, cleared: "", fits: true };
