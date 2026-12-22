@@ -1,4 +1,5 @@
 import { fail } from "../util.js";
+import { childGate, childOf, landChild, objectiveSnapshot, refreshChild, restoreObjective, selectChild, startObjective } from "./objective.js";
 import { becameReady, checksAllowMerge, failedStep, validateWorkflowSuite, workflowCI } from "../actions.js";
 import { pullStatus, updatePullStatus } from "../model.js";
 import { defineQuality } from "../quality.js";
@@ -73,7 +74,7 @@ function observeAlert(ctx, p, e) {
   if (e.checks === "failure" && !p.alert) p.alert = { since: ctx.now, episode: opening(ctx, p.id) };
   if (e.checks === "success") delete p.alert;
 }
-function fresh(host, step) {
+function fresh(host, step, restoring = false) {
   const { model, game } = host;
   let config = game.simulation;
   if (host.history) {
@@ -111,6 +112,13 @@ function fresh(host, step) {
     const p = item(ctx, e, true);
     ctx.items.set(e.id, p);
     observeAlert(ctx, p, e);
+  }
+  if (config.objective && !host.history && !restoring) {
+    for (const c of config.objective.children) {
+      const issue = model.byId.get(c.id);
+      if (issue?.kind !== "issue" || !same(issue.work?.regions, c.regions)) fail("Objective child needs matching issue regions");
+    }
+    ctx.objective = startObjective(config.objective, now);
   }
   initializeAI(ctx);
   return ctx;
@@ -345,7 +353,7 @@ function validRoom(room, end) {
 }
 
 function restore(host, step, input) {
-  const saved = structuredClone(input), ctx = fresh(host, step);
+  const saved = structuredClone(input), ctx = fresh(host, step, true);
   const legacy = saved.version < 6;
   const legacyPipeline = saved.version === 6 && !Object.hasOwn(saved, "pool");
   if (![4, 5, 6, 7].includes(saved.version) || saved.repo !== ctx.model.name || saved.step !== step ||
@@ -618,6 +626,7 @@ function restore(host, step, input) {
     held += whole(job.pay, 0, 200, "reserved coins");
   }
   restoreFlow(ctx, people, saved.minds);
+  restoreObjective(ctx, saved.objective);
   validateQueue(ctx, validBuild);
   validatePool(ctx);
   validateRecovery(ctx, runs(ctx));
@@ -662,6 +671,7 @@ export function createPlaybooks(host, saved) {
   };
   const exempt = p => p?.managed && p.humanGoal === 0 && same(p.H, H(p));
   function queueReady(p) {
+    if (ctx.objective && !childGate(ctx, p)) return false;
     const e = ctx.model.byId.get(p.id);
     return protectedPull(ctx.model, e) && pullStatus(e, !!e.stack.blockingPR, exempt(p)).ready &&
       (!policy(ctx, p) || approved(p, e)) && !host.awaitsAdoption(p.id, H(p));
@@ -694,7 +704,7 @@ export function createPlaybooks(host, saved) {
     const e = ctx.model.byId.get(p.id);
     if (e?.kind !== "pull" || e.state !== "open") return;
     const status = pullStatus(e, !!e.stack.blockingPR, exempt(p));
-    if (policy(ctx, p) && !approved(p, e)) status.ready = false;
+    if (policy(ctx, p) && !approved(p, e) || ctx.objective && !childGate(ctx, p)) status.ready = false;
     if (status.ready !== e.stack.ready || status.blocked !== e.stack.blocked) {
       updatePullStatus(ctx.model, e, status);
       host.gateChanged();
@@ -846,6 +856,7 @@ export function createPlaybooks(host, saved) {
           record("closed", { target: id, ...(p && { H: H(p) }), reason: e.work?.closeReason ?? "unknown" });
         }
         if (p && e?.state === "merged") {
+          if (ctx.objective && p.kind === "pull") landChild(ctx, p, e);
           if (p.kind === "pull" && (!s || protectedPull(model, e))) {
             if (s && !landing) {
               s.baseVersion++;
@@ -959,17 +970,25 @@ export function createPlaybooks(host, saved) {
     host.publish(new Map([[p.id, changes]]), event && { id: p.id, ...event });
   }
   function directMerge(p) {
+    if (ctx.objective && !childGate(ctx, p)) return;
     if (host.merge(p.id)) ctx.note?.("world", "landed", { target: p.id, head: p.head, episode: p.episode });
   }
   function reconcile(p) {
     const pull = ctx.model.byId.get(p.id);
     if (pull.state === "draft") return waitFor(p, ctx.now, null);
     if (!p.H) return;
+    if (ctx.objective && !childGate(ctx, p, true)) {
+      refreshGate(p);
+      return;
+    }
+    if (ctx.objective && !ctx.jobs.has(seat("review", p.id)))
+      waitFor(p, ctx.now, !p.ci && checksAllowMerge(pull) && !needsRepair(p, pull) && p.votes.length < p.humanGoal ? "review" : null);
     const positive = p.humanGoal > 0 && p.votes.length >= p.humanGoal && !needsRepair(p, pull);
     if (pull.review === "approved" && !positive) publish(p, { review: "pending" });
     else if (positive && pull.review !== "approved") publish(p, { review: "approved" });
     refreshGate(p);
     if (!approved(p, ctx.model.byId.get(p.id))) return;
+    if (ctx.objective) selectChild(ctx, p);
     if (ctx.integration && protectedPull(ctx.model, pull)) {
       if (ctx.config.mergeQueue.autoEnter && queueReady(p)) enqueue(ctx, p, "Developers", false);
     } else directMerge(p);
@@ -1094,6 +1113,8 @@ export function createPlaybooks(host, saved) {
         agent ? copilotPullBody : "", job.draft ? "draft" : "open", job.pushedBranch);
       if (!id) return release(job, "Town capacity reached", false);
       ctx.stats.submissions++;
+      const child = childOf(ctx, target);
+      if (child) Object.assign(child, { submitted: ctx.now, pull: id });
       const pull = ctx.items.get(id);
       if (ctx.ai) recordSubmission(ctx, pull, job);
       pull.openingActivity = "opened";
@@ -1126,6 +1147,7 @@ export function createPlaybooks(host, saved) {
       forget(ctx, p);
       host.revoke(p.id);
       revise(ctx, p, d, job);
+      if (ctx.objective) refreshChild(ctx, p);
       if (ctx.ai && job.assisted) p.agentRevision = p.revision;
       if (job.pushedHead) p.head = job.pushedHead;
       if (job.specification) {
@@ -1264,6 +1286,8 @@ export function createPlaybooks(host, saved) {
       for (const row of run.specifications ?? []) ctx.specificationMain.set(row.specification.issue, row);
       const flake = failure === "flake";
       const status = failure ? "failure" : "success";
+      if (!failure && ctx.objective?.joined != null && ctx.objective.delivered == null)
+        ctx.objective.delivered = ctx.now;
       host.publish(new Map([[HALL, { status }]]));
       ctx.note?.("ci", "checked", { target: run.target, ref: ["run", run.serial], cause: run.cause });
       record("main-checks", { target: run.target, checks: status, failedCheck: flake ? "test" : failure, flake, flakePercent: run.flakePercent });
@@ -1702,7 +1726,8 @@ export function createPlaybooks(host, saved) {
   function delivery() {
     if (!ctx) return null;
     const { stats } = ctx, cleanMerges = stats.managedMerges - stats.defectiveMerges;
-    return { cleanMerges, features: stats.featuresShipped, teamValue: cleanMerges * VALUE["create-pull-request"].value,
+    const value = ctx.objective?.delivered != null ? ctx.config.objective.value : 0;
+    return { cleanMerges, features: stats.featuresShipped, teamValue: (cleanMerges - (ctx.objective?.clean ?? 0)) * VALUE["create-pull-request"].value + value,
       meanIssueLead: stats.issuesDelivered ? stats.issueLeadSeconds / stats.issuesDelivered : null };
   }
   function snapshot() {
@@ -1714,6 +1739,7 @@ export function createPlaybooks(host, saved) {
     const integration = ctx.integration && { ...ctx.integration,
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
     return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
+      ...(ctx.objective && { objective: objectiveSnapshot(ctx) }),
       ...(ctx.config.recovery && { recovery: recoverySnapshot(ctx, runs(ctx)) }),
       overlaps: ctx.overlaps, receipts: ctx.receipts, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
       delivery: delivery(), community: communitySummary(ctx), repairs: repairs(),
@@ -1728,6 +1754,7 @@ export function createPlaybooks(host, saved) {
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: 7, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
+      ...(ctx.objective && { objective: ctx.objective }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       specificationOutcomes: [...ctx.specificationOutcomes],
@@ -1798,6 +1825,7 @@ export function createPlaybooks(host, saved) {
     manages: id => !!ctx?.items.get(id)?.managed,
     permits(id, action) {
       const p = ctx?.items.get(id);
+      if (action === "merge" && ctx?.objective && p && !childGate(ctx, p)) return false;
       if (action === "merge" && !host.history && (ctx?.integration || host.game.simulation.mergeQueue) && protectedPull(host.model, host.model.byId.get(id))) return false;
       if (action === "merge" && p?.readyCI && ctx.model.byId.get(id).requireCI !== false) return false;
       return !p || !policy(ctx, p) || (action === "merge" && approved(p, ctx.model.byId.get(id)));

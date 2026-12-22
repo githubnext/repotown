@@ -1,0 +1,30 @@
+{
+  "$schema": "../skills/repotown/scripts/statebyte.schema.json",
+  "name": "ObjectiveJoin",
+  "start": "fork",
+  "end": ["delivered"],
+  "vars": { "upstream": [false, true], "validated": [false, true], "invalidated": [false, true], "paid": [false, true] },
+  "transitions": [
+    { "from": "fork", "on": "land", "to": "ready", "set": { "upstream": true } },
+    { "from": "fork", "on": "speculate", "to": "tentative" },
+    { "from": "tentative", "on": "changed", "to": "repair", "set": { "upstream": true, "invalidated": true } },
+    { "from": "tentative", "on": "compatible", "to": "check", "set": { "upstream": true } },
+    { "from": "ready", "on": "implement", "to": "check" },
+    { "from": "repair", "on": "revise", "to": "check" },
+    { "from": "check", "on": "approve", "to": "join", "set": { "validated": true } },
+    { "from": "join", "on": "activate", "to": "delivered", "set": { "paid": true } }
+  ],
+  "never": [
+    { "state": "ready", "upstream": false },
+    { "state": "check", "upstream": false },
+    { "state": "join", "validated": false },
+    { "state": "join", "paid": true },
+    { "state": "delivered", "validated": false },
+    { "state": "delivered", "paid": false }
+  ],
+  "reach": [
+    { "state": "tentative" },
+    { "state": "delivered", "invalidated": true },
+    { "state": "delivered", "invalidated": false }
+  ]
+}

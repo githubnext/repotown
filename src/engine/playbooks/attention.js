@@ -1,5 +1,6 @@
 import { accept, accumulate, cognitive, focusDeadline, prepare, requestFor, sufficient, taskKey } from "./flow.js";
 import { failedStep } from "../actions.js";
+import { accountChild, claimChild } from "./objective.js";
 import { CAFETERIA } from "../catalog.js";
 import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
 import { quoteDebt } from "../debt.js";
@@ -200,6 +201,7 @@ export function assignment(ctx, offer) {
     ...task.initial,
     ...((item.workingSpecification ?? item.specification) && { specification: structuredClone(item.workingSpecification ?? item.specification) }),
   };
+  if (ctx.objective) claimChild(ctx, job);
   if (action === "repair") {
     job.policy = offer.policy;
     job.assisted = !!offer.assisted;
@@ -437,6 +439,7 @@ export function interval(ctx, end, host) {
   }
   for (const job of active) {
     const travel = travelLeft(job);
+    if (!travel && ctx.objective) accountChild(ctx, job, dt);
     if (job.action === "review" && !travel && cognitive(job) && sufficient(ctx, job)) {
       ctx.stats.reviewSeconds += dt;
       job.reviewSeconds = (job.reviewSeconds ?? 0) + dt;

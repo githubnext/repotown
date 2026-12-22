@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { contrast, run, scorecard } from "./playbook-study.mjs";
 import { runFlow } from "./flow-study.mjs";
 import { deliveryScreen, extensions, extensionSeeds, horizon, sameInputs } from "./extension-design.mjs";
-import { describe } from "./policy/statistics.mjs";
+import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -174,6 +174,39 @@ function recoveryReport(rows, policies, comparisons) {
   return { distributions, interactions, thresholds };
 }
 
+export function decompositionReport(rows) {
+  const report = {};
+  for (const design of ["deadline", "compute"]) {
+    const arm = name => rows[`${design}-${name}`]?.map(r => r.metrics);
+    if (!arm("module") || !arm("tiny") || !arm("sequential") || !arm("dynamic") || !arm("monolith")) continue;
+    const n = arm("module").length, training = Math.floor(n * .75);
+    const fixed = ["monolith", "g2", "g3", "g4", "g5", "tiny"].filter(name => arm(name));
+    const loss = name => mean(arm(name).slice(0, training).map(m => m.cappedLead));
+    const winner = fixed.sort((a, b) => loss(a) - loss(b))[0];
+    const effect = xs => ({ n: xs.length, delta: mean(xs), ci95: bootstrap(xs, "swarm-paired") });
+    const transfer = effect(arm("dynamic").slice(training).map((m, i) => m.cappedLead - arm(winner)[training + i].cappedLead));
+    const interactions = {};
+    for (const factor of ["reviewers", "runners", "credits", "density", "observable", "handoff", "parallel", "variance", "heterogeneity", "size"]) {
+      const values = arm("module").map(m => m[factor]);
+      const delta = arm("module").map((m, i) => m.cappedLead - arm("sequential")[i].cappedLead);
+      interactions[factor] = Object.fromEntries([...new Set(values)].map(v => [v, effect(delta.filter((_, i) => values[i] === v))]));
+    }
+    const summary = Object.fromEntries(["monolith", "module", "tiny", "dynamic"].map(name => {
+      const a = arm(name);
+      const bottleneck = m => {
+        const costs = { ciQueue: m.runnerWait, reviewQueue: m.reviewWait, rework: m.rework,
+          integration: m.integrationSeconds, planning: m.planning + m.handoffs };
+        return Object.keys(costs).sort((x, y) => costs[y] - costs[x])[0];
+      };
+      return [name, { median: describe(a.map(m => m.cappedLead)).median, joinP95: describe(a.map(m => m.joinWait)).p95,
+        bottlenecks: counts(a.map(bottleneck)) }];
+    }));
+    report[design] = { summary, interactions, training, winner, transfer,
+      withinFivePercent: fixed.filter(name => loss(name) <= loss(winner) * 1.05) };
+  }
+  return report;
+}
+
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
   const comparisons = map(rows, (runs, arm) => {
@@ -184,6 +217,7 @@ export function show(record) {
   const selector = record.policies[record.reference].experiment;
   return { ...metadata, means: map(rows, scorecard), comparisons,
     ...(selector === "recovery-policy" && recoveryReport(rows, record.policies, comparisons)),
+    ...(selector === "decomposition" && { decomposition: decompositionReport(rows) }),
     ...(extensions.includes(selector) && { screening: map(comparisons, comparison => deliveryScreen(selector, comparison)) }) };
 }
 

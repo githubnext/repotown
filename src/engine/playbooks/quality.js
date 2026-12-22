@@ -62,7 +62,7 @@ export function defectCount(lambda, rng, dispersion = 0, limit = MAX_DEFECTS) {
 }
 
 function defect(ctx, p, pull, size, id, type) {
-  const c = ctx.config.repair, key = [ctx.seed, p.key, id];
+  const c = ctx.config.repair, key = id.startsWith("objective:") ? [ctx.seed, id] : [ctx.seed, p.key, id];
   const row = sample(c.categories.map(r => [r, r.weight]), ...key, "kind");
   const rng = random(JSON.stringify([...key, "workload"]));
   const z = Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
@@ -82,13 +82,15 @@ function defect(ctx, p, pull, size, id, type) {
     found: null, detectedBy: null, assigned: false, resolved: false, resolvingRevision: null };
 }
 
-function introduce(ctx, p, pull, size, quality) {
+function introduce(ctx, p, pull, size, quality, child) {
   const key = [ctx.seed, p.key, p.revision];
-  const count = defectCount(intensity(ctx.config, size, quality, p.history), random(JSON.stringify([...key, "count"])),
+  const faults = child?.outputs.filter((_, i) => child.tickets[i] >= quality);
+  const count = faults?.length ?? defectCount(intensity(ctx.config, size, quality, p.history), random(JSON.stringify([...key, "count"])),
     ctx.config.repair.dispersion, MAX_DEFECTS - p.bugs.length - p.resolved.length);
   for (let i = 0; i < count; i++) {
-    const id = `${p.episode}:${p.revision}:${i}`;
-    const type = sample(Object.entries(defects.mix[p.domain]), ...key, i, "category");
+    const id = faults ? `objective:${faults[i]}` : `${p.episode}:${p.revision}:${i}`;
+    const categoryKey = faults ? [ctx.seed, id] : [...key, i];
+    const type = sample(Object.entries(defects.mix[p.domain]), ...categoryKey, "category");
     ctx.ledger[type][p.revision ? "regressions" : "initial"]++;
     ctx.ledger[type].pending++;
     p.bugs.push(defect(ctx, p, pull, size, id, type));
@@ -129,10 +131,11 @@ export function produce(ctx, p, pull) {
     { copilot: { ...ctx.quality.copilot, mean: upgrade.mean } } : ctx.quality;
   const health = engine && (pull.health ?? sampleHealth(table, pull.author, random(JSON.stringify([...key, "engine"]))));
   const base = !engine ? ability : p.sponsor ? Math.round((ability + health) / 2) : health;
-  const quality = pull.work?.initialQuality ?? pull.health ??
+  const child = ctx.config.objective?.children.find(c => c.id === pull.closes);
+  const quality = child?.quality ?? pull.work?.initialQuality ?? pull.health ??
     clamp(base + sample([[-12, 20], [0, 60], [12, 20]], ...key, "craft"), 0, 100);
   initialize(p, pull, quality);
-  introduce(ctx, p, pull, pull.size, quality);
+  introduce(ctx, p, pull, pull.size, quality, child);
 }
 
 // Tests keep their tickets across reruns. Each completed review is a new pass.
@@ -144,7 +147,7 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
   let found = false;
   for (const b of p.bugs) {
     if (b.found) continue;
-    const profile = ctx.suites[b.type], key = [ctx.seed, p.key, b.id];
+    const profile = ctx.suites[b.type], key = b.id.startsWith("objective:") ? [ctx.seed, b.id] : [ctx.seed, p.key, b.id];
     const probability = reviewer && Math.min(.99, ability / 100 * profile.notice / 100 *
       (b.category === "functional" ? .9 : 1) * effort * c.thoroughness / 100 * (1 + c.toolingPercent / 100));
     const detected = reviewer ?

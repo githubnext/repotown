@@ -2022,3 +2022,18 @@ sharing observable work, and [supervisory fan-out](https://doi.org/10.1145/98569
 and [reorientation costs](https://scholars.duke.edu/individual/pub1108409)
 motivate finite attention. The numbers above are synthetic assumptions,
 not measurements from these sources.
+
+## Study task decomposition
+
+In a source checkout, play **Agent Swarm** with `node scripts/agent-swarm.mjs`.
+Compare the same objective with one agent and many small issues. Inspect
+the revealed dependencies, choose the critical chain, grouping, review
+route and WIP cap, then choose concurrency on a different objective.
+
+For a paired run use `extensionDesign("decomposition")` and the ordinary
+playbook study runner. `game.simulation.objective` is opt-in; declare
+matching issue IDs and regions and explicitly enable implementation,
+review and repair playbooks. Inspect `world.playbooks.snapshot().objective`
+for input heads, evidence, slack, cost and join status. The
+[ODD+D](../../../spec/empirical/decomposition.md) specifies the schema,
+assumptions and limits of inference. Do not count child merges as parent value.
