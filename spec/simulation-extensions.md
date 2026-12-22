@@ -940,6 +940,11 @@ writes. Browser skips are not evidence of passing browser scenarios.
 
 ## Paired studies
 
+For a single objective with dependent child work, see the implemented
+[`decomposition` ODD+D](empirical/decomposition.md). It uses these same
+claim, overlap, review and integration systems; the parent is the unit
+of replication and value.
+
 Follow [experiment memory](experiments/README.md#format-v1). Extend
 [run and contrast](../scripts/playbook-study.mjs) and `simulate` in
 [experiments.mjs](../scripts/experiments.mjs) before recording; the current

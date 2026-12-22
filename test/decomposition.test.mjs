@@ -125,11 +125,26 @@ test("paired objective runs respect compute limits, redundancy and unchanged def
   assert.deepEqual(trial().metrics, metrics);
   assert(metrics.compute <= decompose(latentObjective(seed), arms["compute-redundant"]).budget);
   assert(metrics.value <= metrics.size * 10);
+  const race = run(seeds[0], arms["deadline-redundant"]).metrics;
+  assert.equal(race.submissions, race.children);
+  assert.equal(race.merges, race.children - 1);
+  assert.equal(race.value, race.size * 10);
   const normal = RepoTown.createWorld({ name: "a/b", host: false, people: studyWorkload().people }, { seed });
   normal.playbooks.enable(book("review"), ["ada"]);
   normal.step();
   assert(!("objective" in normal.playbooks.save()));
   assert(!("objective" in normal.playbooks.snapshot()));
+});
+
+test("dynamic keeps its pilot and activates exactly one remainder using observed capacity", () => {
+  const trial = runners => run(seeds[3], { ...arms["deadline-dynamic"],
+    factors: { size: 8, reviewers: 4, runners, credits: 3, density: 0, parallel: 100 } }).metrics;
+  const spare = trial(4), constrained = trial(1);
+  assert.equal(spare.split, 1);
+  assert.equal(spare.completed, 6);
+  assert.equal(spare.value, 80);
+  assert.equal(constrained.split, 0);
+  assert.equal(constrained.children, 2);
 });
 
 test("Agent Swarm scores a new objective rather than rewarding the training WIP rule", async () => {

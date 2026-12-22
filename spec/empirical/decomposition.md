@@ -185,3 +185,75 @@ follow-up of unfinished objectives.
 - [Gousios et al., pull-based development](https://doi.org/10.1145/2568225.2568260)
   observes variation in PR processing and review. Selection into review
   precludes treating observed differences as a causal review penalty.
+
+## Exploratory results, 2026-12-22
+
+[Raw observations](../experiments/2026-12-22-decomposition.json) at
+`376200a` (Node 26.13.1, below the recommended version) reproduced exactly.
+There are 38 arms × 32 objectives = 1,216 runs, **not** 1,216 independent
+replications. These are simulator measurements, not GitHub or AW telemetry.
+Time is elapsed wall-clock time in the simulation, including nights.
+
+| Policy | Delivered by day 3 /32 | Delivered under compute cap by day 5 /32 | Day-3 mean completed children | Day-3 mean CI requests |
+|---|---:|---:|---:|---:|
+| Monolith | 25 | 31 | 0.78 | 6.34 |
+| Module | 13 | 26 | 2.56 | 14.28 |
+| Tiny | 10 | 22 | 4.88 | 23.97 |
+| Critical path | 15 | 25 | 3.78 | 20.25 |
+| Ownership | 13 | 25 | 1.69 | 9.91 |
+| Review-aware | 23 | 31 | 1.00 | 7.31 |
+| Dynamic | 19 | 26 | 1.47 | 8.13 |
+| Redundant | 12 | 16 | 2.53 | 15.72 |
+
+**Granularity and balance.** Contrary to the moderate-split hypothesis,
+median capped lead rose from 50.4 hours to the 72-hour deadline for module.
+The paired mean increase was 15.0 hours (95% bootstrap interval 10.4–19.9).
+Under fixed compute it was 26.6 hours (18.7–34.1). A single child has
+zero within-objective execution range by construction; module's positive
+range cannot establish better load balance.
+
+**Overhead and the join tail.** Relative to module, tiny added 9.69 CI
+requests and 2.44 reviews per objective by day three. Mean observed join
+wait increased by 7.46 hours (1.91–13.08, 31 pairs with a first landing).
+The observed 95th percentiles were 67.2 versus 67.8 hours; the deadline
+truncates this tail. Under fixed compute the mean difference was 13.49 hours
+(4.02–23.07, 32 pairs). The largest recorded overhead moved from rework
+(19/32 monolith) toward review waiting (13/32 tiny vs 2/32 monolith).
+Tiny completed more children **and** had a longer capped parent lead in
+24/32 deadline pairs and 29/32 compute pairs.
+
+**Concurrency and downstream capacity.** With one runner, four vs one
+module agents changed mean capped deadline lead by +0.74 hours (−0.40
+to +2.75); with four runners, −1.44 hours (−8.55 to +6.84). One vs four
+reviewers gave respective concurrency effects of −0.32 and −0.25 hours,
+both intervals spanning zero. Queue migration is visible, but these
+small heterogeneous strata do not establish a concurrency threshold.
+
+**Dependencies and quality.** The adjacent-visible-edge heuristic did
+not reduce invalidation: module averaged 0.25 vs 0.125 for equal-sized
+splits by day three. Delaying speculation with validation reduced it to
+zero, without a clear lead-time gain. The disjoint-region regression
+isolates interface invalidation with zero collisions. Sequential specialists
+changed escaped defects by zero in the deadline design and −0.031 per
+objective under fixed compute (−0.094 to 0); no clear quality gain.
+Escapes on undelivered work are not observable as post-merge defects.
+
+**Transfer.** Only one child was within 5% of the minimum training mean
+in each design. On eight held-out objectives, dynamic minus that frozen
+monolith was +4.66 hours (−3.91 to +11.81) and +13.73 hours (−3.67 to
++32.59) respectively. No pilot in this panel activated the fine remainder;
+these comparisons test the fallback, not the effectiveness of the split
+branch. A separate deterministic high-capacity test exercises that branch.
+The Agent Swarm transfer exercise deliberately selects a case favorable
+to concurrency; it is not evidence about prevalence.
+
+**Synthetic calibration check.** Run `node scripts/empirical/decomposition.mjs`.
+Eight search evaluations fit a single density (29%) and handoff time
+(342 seconds) to the first 24 compute-module and compute-tiny pairs.
+On the final eight pairs, Wasserstein distances were 9,265 seconds for
+mean child duration, 5,739 seconds for join wait, 0.063 submissions,
+1.69 CI requests, 0.31 reviews, 0.31 invalidations and 9,735 seconds for
+capped lead. Two-arm order agreed in all eight. This reuses the same
+simulator and paired latent seeds, not independent repository or temporal
+evidence. No complete external lineage data or prospective pilot was
+available. Abstain from real-world predictions and causal claims.

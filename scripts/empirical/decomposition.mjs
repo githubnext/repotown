@@ -3,6 +3,7 @@ import { calibrate } from "./calibration.mjs";
 import { distance, group, mean, spearman } from "../policy/statistics.mjs";
 import { run } from "../playbook-study.mjs";
 import { extensionDesign } from "../extension-design.mjs";
+import { load, unpack } from "../experiments.mjs";
 
 // Local, de-identified projections only. Unknown arrays are not empty arrays.
 function project(source, repo, root, fields) {
@@ -65,6 +66,10 @@ function predict(row, parameters) {
 
 // Fit whole-objective distributions; no child or session is an independent sample.
 export function validateObjectives(rows, { repositories, roots, cutoff, bounds, trials }, simulate = predict) {
+  assert(rows.every(r => r.repo && r.root != null && r.period != null && typeof r.period === typeof cutoff && r.arm),
+    "Expected dated, identified objective observations");
+  assert.equal(new Set(rows.map(r => JSON.stringify([r.repo, r.root, r.arm]))).size, rows.length,
+    "Pool repeated observations within each objective and arm before fitting");
   const hold = new Set(rows.filter(r => repositories.includes(r.repo) || roots.includes(r.root) ||
     r.period >= cutoff).map(key));
   const train = rows.filter(r => !hold.has(key(r)) && complete(r));
@@ -92,4 +97,17 @@ export function validateObjectives(rows, { repositories, roots, cutoff, bounds, 
   const rankings = group(matched, key, arms => arms.length < 2 || new Set(arms.map(r => r.arm)).size !== arms.length ?
     null : spearman(arms.map(r => r.metrics.cappedLead), arms.map(r => r.predicted.cappedLead)));
   return { fit, coverage, distributions, rankings, abstained: validation.filter(r => !supported.includes(r)).map(key) };
+}
+
+// Smoke test the estimator on the archived synthetic panel, not a fit to GitHub.
+if (import.meta.main) {
+  const record = load("2026-12-22-decomposition"), panel = unpack(record);
+  const rows = ["compute-module", "compute-tiny"].flatMap(arm => panel[arm].map(({ seed, metrics }, i) => ({
+    repo: "sample/swarm", root: seed, period: i, arm, source: "synthetic", complete: true, metrics,
+    factors: Object.fromEntries(axes.map(k => [k, metrics[k]])),
+  })));
+  const result = validateObjectives(rows, { repositories: [], roots: record.seeds.slice(24), cutoff: 32,
+    bounds: { density: [10, 40], handoff: [60, 900] }, trials: 8 },
+  (r, factors) => run(r.root, { ...record.policies[r.arm], factors }).metrics);
+  console.log(JSON.stringify(result, null, 2));
 }
