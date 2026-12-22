@@ -87,7 +87,12 @@ export function gameProfile({ h, octicon }, craft) {
         const input = /^(held|pressed)\((\w+)\)$/.exec(token);
         return craftSlot(h, color ? swatch(h, token) : null, {
           "aria-label": color ? `Color ${token}` : token.trim(), "data-value": token, title: token,
-          onclick(event) { if (color || name === "Name") fresh = true; type(token, event.detail > 0); },
+          onclick(event) {
+            if (color || name === "Name") fresh = true;
+            const target = event.currentTarget;
+            type(token, event.detail > 0);
+            if (event.detail === 0) target.focus({ preventScroll: true });
+          },
         }, h("small", {}, input ? `${input[1]} ${input[2]}` : token));
       }), craftSlot(h, craftItem(h, "chevron-left", "var(--_cc-fg)"), {
         "aria-label": "Backspace", onclick: event => type("Backspace", event.detail > 0),
