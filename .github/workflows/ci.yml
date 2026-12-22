@@ -159,7 +159,7 @@ jobs:
         working-directory: spec
         run: |
           set -e
-          for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityCoding CityCheckTime CityRecovery CityReview CityFlow CityRepair CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
+          for model in CityReplication CityWatch CityRoom CityClover CityPlaybooks CityObjective CityCoding CityCheckTime CityRecovery CityReview CityFlow CityRepair CityAdoption CityAdvisory Production ProductionStaff ProductionProjection; do
             echo "Checking $model"
             java -Xmx2g -cp "$RUNNER_TEMP/tla2tools.jar" tlc2.TLC -workers 1 -cleanup "$model"
           done

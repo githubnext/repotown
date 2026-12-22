@@ -1,4 +1,5 @@
 import { compare, draw, expected, isMeeting, minutes, PM_ACTIONS, quantile } from "./manifest.js";
+import { childGate, dispatchBlock } from "./objective.js";
 import { DAY, HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
 import { aiTerms } from "./ai-trust.js";
 import { threshold } from "./townbyte.js";
@@ -50,7 +51,7 @@ export function overflow(ctx) {
 // Switched-off features and targets of the wrong shape (epics to implement, plain issues to close as epics) are never
 // claimable; never let them hide a blocker on actual work.
 const DISABLED = new Set(["Clover chat disabled", "Agent sessions disabled", "Implement the child issues", "Assign the child issues", "Not an epic"]);
-export const needsRepair = (p, e, findings = known(p)) => specificationBlocked(p.specification, e.requireCI !== false) || findings.some(b => b.blocking && (b.found === "review" || e.requireCI !== false)) ||
+export const needsRepair = (p, e, findings = known(p)) => !!p.staleContract || specificationBlocked(p.specification, e.requireCI !== false) || findings.some(b => b.blocking && (b.found === "review" || e.requireCI !== false)) ||
   !!((p.failedCheck || e.checks === "failure") && !checksAllowMerge(e) || e.review === "changes" || p.extra > 0 && p.votes.length >= (p.humanGoal ?? p.required));
 
 export function pruneReceipts(ctx) {
@@ -154,6 +155,7 @@ export function eligible(ctx, d, p, action, options = {}) {
     return specificationBlocker(p.workingSpecification ?? p.specification, action, d.id, options.development);
   }
   if ((p.ci || p.readyRun) && (action === "repair" || e.requireCI !== false)) return "Waiting for CI";
+  if (ctx.objective && action === "review" && !childGate(ctx, p)) return "Waiting for validated contract";
   const findings = known(p), blocked = needsRepair(p, e, findings);
   if (action === "repair") {
     if (ctx.config.recovery && ctx.jobs.has(seat("investigate", p.id))) return "Investigation underway";
@@ -360,6 +362,10 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
   let scores;
   const grade = (person, target) => (scores ??= reviewerScores(ctx, policy))(person, target);
   function blocker(person, offer) {
+    if (ctx.objective && ["code", "delegate"].includes(offer.action)) {
+      const blocked = dispatchBlock(ctx, offer.target, person, occupied);
+      if (blocked) return blocked;
+    }
     const heard = announced.get(person.id)?.get(offer.target);
     if (heard) return `Claimed by ${heard}`;
     if (occupied.has(offer.seat)) return "Work slot occupied";
@@ -446,6 +452,8 @@ export function decide(ctx, ids, canAct, { onlyTarget = null, onlyAction = null,
           const artifactWork = SPEC_ACTIONS.includes(action);
           const otherSeat = artifactWork ? (p.kind === "pull" ? "pull" : "issue") + `:${target}` : `artifact:${target}`;
           let reason = claimant ? `Claimed by ${claimant}` : owner || occupied.has(otherSeat) ? "Work slot occupied" : eligible(ctx, person, p, action, rule.action);
+          if (!reason && ctx.objective && (action === "delegate" || action === "code"))
+            reason = dispatchBlock(ctx, target, person, occupied);
           if (!reason && ci && (action === "code" || action === "repair")) {
             reject(rule, `Waiting for CI on ${ci}`, target, 1);
             continue;

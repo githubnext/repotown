@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
 
+async function openCardDemo(navigate, evaluate, search = "?demo&cards&cityTime") {
+  await navigate(search);
+  // The demo module can finish loading after the page's load event.
+  assert.ok(await evaluate(async ({ document }) => {
+    for (let i = 0; i < 120 && !document.querySelector(".card-handle"); i++)
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    return !!document.querySelector(".card-handle");
+  }), "Card demo did not finish dealing the opening hand");
+}
+
 cityTest("Planetariums draw independent copies, retain face edits and retire only the changed deck", async ({ navigate, evaluate }) => {
   const planetariums = ["north", "south"].map(id => ({ id, name: id, contributes: [
     { id: "sky", point: "city.decks", view: { title: "Night sky", cards: ["comet", "comet"] } },
@@ -79,7 +89,7 @@ cityTest("tile cards show their terrain rendered with the installed tile design"
 
 cityTest("live demo deals quietly, rewards issue filing and moves individual copies over the same town", async ({ evaluate, navigate, send }) => {
   assert.equal(await evaluate(({ document }) => !!document.querySelector(".ccity-cards")), false);
-  await navigate("?demo&cards&cityTime");
+  await openCardDemo(navigate, evaluate);
   const count = () => evaluate(({ document }) => [
     document.querySelector(".card-bottom .card-row").checkVisibility(),
     ...["bottom", "right"].map(side => document.querySelectorAll(`.card-${side} .card-face`).length),
@@ -173,7 +183,7 @@ cityTest("live demo deals quietly, rewards issue filing and moves individual cop
 
 cityTest("hand and world cards share a subtly tinted surface in both themes", async ({ evaluate, navigate }) => {
   for (const theme of ["night", "daylight"]) {
-    await navigate(`?demo&cards&cityTime&theme=${theme}`);
+    await openCardDemo(navigate, evaluate, `?demo&cards&cityTime&theme=${theme}`);
     const { paper, ground, world } = await evaluate(({ document, RepoTown }) => {
       const q = selector => document.querySelector(selector);
       q(".card-handle").click();
@@ -202,7 +212,7 @@ cityTest("hand and world cards share a subtly tinted surface in both themes", as
 
 cityTest("a draw ticks and bumps just the count on the retracted hand", async ({ evaluate, navigate, send }) => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  await navigate("?demo&cards&cityTime");
+  await openCardDemo(navigate, evaluate);
   const result = await evaluate(({ document, RepoTown }) => {
     const count = document.querySelector(".card-count"), handle = document.querySelector(".card-handle");
     handle.focus();
@@ -226,7 +236,7 @@ cityTest("a draw ticks and bumps just the count on the retracted hand", async ({
 });
 
 cityTest("selecting a card lifts and outlines it with inline actions that slide in and out", async ({ evaluate, navigate, send }) => {
-  await navigate("?demo&cards&cityTime");
+  await openCardDemo(navigate, evaluate);
   await evaluate(({ document }) => {
     document.querySelector(".card-handle").click();
     document.querySelector(".card-bottom .card-face").click();
@@ -267,7 +277,7 @@ cityTest("selecting a card lifts and outlines it with inline actions that slide 
 
 cityTest("Play slides up and Toss slides down without delaying focus or closing the hand", async ({ evaluate, navigate, send }) => {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  await navigate("?demo&cards&cityTime");
+  await openCardDemo(navigate, evaluate);
   await evaluate(async ({ document }) => {
     document.querySelector(".card-handle").click();
     await Promise.all(document.querySelector(".card-bottom .card-row").getAnimations().map(a => a.finished));
@@ -303,7 +313,7 @@ cityTest("Play slides up and Toss slides down without delaying focus or closing 
 cityTest("vertical swipes move one hand card; short, cancelled and horizontal gestures leave it alone", async ({ evaluate, navigate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true });
-  await navigate("?demo&cards&cityTime");
+  await openCardDemo(navigate, evaluate);
   await evaluate(({ document }) => document.querySelector(".card-handle").click());
   const swipe = async (dx, dy, cancel = false) => {
     const { x, y, id } = await evaluate(({ document }) => {
@@ -378,7 +388,7 @@ cityTest("a drag uses the host's current action and snaps back on rejection", as
 });
 
 cityTest("the hand slides up and down above a fixed handle and skips motion when requested", async ({ evaluate, navigate, send }) => {
-  await navigate("?demo&cards&cityTime");
+  await openCardDemo(navigate, evaluate);
   const toggle = () => evaluate(async ({ document }) => {
     const row = document.querySelector(".card-bottom .card-row"), handle = document.querySelector(".card-handle");
     const top = handle.getBoundingClientRect().top;

@@ -27,6 +27,13 @@ failure episode, shared incident windows, investigator decisions and a ledger
 of attempts and human work. Its paired intervention and predictive abstention
 rules are separate from fitting daily demand. The base study does not enable it.
 
+The optional [decomposition ODD+D](decomposition.md) adds an immutable
+objective, child issue contracts and typed dependency edges. Claims fork
+only on eligible children. A validated upstream head can make an input
+available or invalidate speculative work. The parent joins required outputs
+and earns value once at activation. Neither a child merge nor the number
+of open branches is a delivery measure for this intervention.
+
 ## Design concepts
 
 Queues emerge from competition for attention, eligibility and repository

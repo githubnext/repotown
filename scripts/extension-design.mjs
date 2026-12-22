@@ -1,8 +1,9 @@
 // Exploratory designs only. Generating a design does not run or archive it.
 import assert from "node:assert/strict";
 import { recoveryPolicies } from "../src/engine/playbooks/recovery.js";
+import { policies as splits } from "../src/engine/playbooks/objective.js";
 
-export const extensions = ["integration", "overlap", "routing", "assignment", "recipe", "explanation", "capacity", "recovery-policy"];
+export const extensions = ["integration", "overlap", "routing", "assignment", "recipe", "explanation", "capacity", "recovery-policy", "decomposition"];
 export const extensionSeeds = experiment => Array.from({ length: 32 }, (_, i) => `extensions-v1-${experiment}-${i}`);
 export const horizon = { start: 9 * 3600, seconds: 5 * 86400, step: .25 };
 export const defaults = { weeklyCoins: 400, reviewCoins: 1, bonusCoins: 0, requiredReviewers: 1 };
@@ -16,7 +17,19 @@ export function extensionDesign(experiment) {
     if (reference) references[name] = reference;
   };
   let reference;
-  if (experiment === "recovery-policy") {
+  if (experiment === "decomposition") {
+    reference = "deadline-monolith";
+    for (const design of ["deadline", "compute"]) {
+      for (const policy of splits) add(`${design}-${policy}`, { design, policy },
+        policy === "monolith" ? null : `${design}-monolith`);
+      for (const granularity of [2, 3, 4, 5])
+        add(`${design}-g${granularity}`, { design, policy: "module", granularity }, `${design}-monolith`);
+      for (const [name, change] of Object.entries({ sequential: { concurrency: 1 },
+        specialist: { concurrency: 1, specialist: true }, routed: { routing: true },
+        validated: { validate: true }, equal: { equal: true }, finisher: { finisher: true }, expertise: { expertise: true } }))
+        add(`${design}-${name}`, { design, policy: "module", ...change }, `${design}-${name === "specialist" ? "sequential" : "module"}`);
+    }
+  } else if (experiment === "recovery-policy") {
     reference = "normal-4-fail-fast";
     for (const [profile, flakePercent, incidentPercent, classifierPercent, sessions, humans, unsafePercent] of [
       ["normal", 15, 10, 95, 1, 10, 0], ["storm", 35, 60, 65, 4, 5, 30],
@@ -110,6 +123,7 @@ export function extensionDesign(experiment) {
 }
 
 export const sameInputs = (a, b) => a.experiment === b.experiment &&
+  (a.experiment !== "decomposition" || a.design === b.design && JSON.stringify(a.factors) === JSON.stringify(b.factors)) &&
   (a.experiment !== "recovery-policy" || a.profile === b.profile && a.runnerSlots === b.runnerSlots) &&
   ["layout", "simultaneous", "burst", "turnover", "timing"].every(key => a[key] === b[key]);
 

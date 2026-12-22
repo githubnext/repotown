@@ -51,6 +51,12 @@ credentials, or live repository events.
 
 ## Simulation extensions
 
+`decomposition` compares fork–join policies, fixed grain sizes and independent
+mechanism controls on matched objectives. The deadline arms stop at day 3;
+compute arms have the full five-day horizon. See the
+[ODD+D and evidence](../empirical/decomposition.md). `show` includes
+training-only grain selection and the held-out comparison with dynamic splitting.
+
 `recovery-policy` compares six investigator policies within matched runner
 and incident profiles. See the [ODD+D and report](../empirical/recovery-policy.md)
 for the seed-level analysis, transfer task and limits on prediction.

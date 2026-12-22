@@ -12,6 +12,7 @@ import { checkApprovals } from "./check-approvals.mjs";
 import { defaults, horizon, timedCI } from "./extension-design.mjs";
 import { recipeWorkload } from "./extension-recipe-study.mjs";
 import { capacityStudy } from "./extension-capacity-study.mjs";
+import { decompositionStudy } from "./extension-decomposition-study.mjs";
 import { mean, nearestRank, sum } from "./policy/statistics.mjs";
 
 const ticks = GAME_DAY / horizon.step;
@@ -46,7 +47,8 @@ export function checkCut(saved, snapshot) {
     const { stats, requests, queue } = integration;
     assert.equal(stats.requested, requests.length + queue.length + stats.removed + stats.landed);
   }
-  const live = runs({ ...saved, items: new Map(saved.items), jobs: new Map(saved.jobs) });
+  const live = runs({ ...saved, items: new Map(saved.items), jobs: new Map(saved.jobs), branchRuns: new Map(saved.branchRuns) });
+  if (saved.config?.runnerSlots) assert(live.filter(r => r.start != null).length <= saved.config.runnerSlots);
   assert.equal(new Set(live.map(r => r.serial)).size, live.length);
   for (const [kind, count] of Object.entries(snapshot.runners)) {
     const active = live.filter(r => r.kind === kind && r.start != null);
@@ -167,6 +169,7 @@ function prepare(seed, options, workload) {
     timing, mapping, tailCap, distribution, reviewPriority = 12, triage, capacity, intensity, dispatch,
     profile: _profile, sessions, humans, ...policy } = options;
   if (experiment === "capacity") return capacityStudy(seed, workload, { capacity, intensity, dispatch, reviewPriority, ...policy }, book);
+  if (experiment === "decomposition") return decompositionStudy(seed, workload, options, book);
   const town = experiment === "recipe" ? recipeWorkload(seed, workload, { timing, mapping, tailCap, distribution }) : workload(false, 24);
   const { people, developers, pulls } = town;
   const fixed = layout === "disjoint" || layout === "shared";
@@ -298,7 +301,8 @@ export function runExtension(seed, options, workload, trace) {
   });
   const cpu = process.cpuUsage();
   let shadow, saved, snapshot;
-  for (let tick = 0; tick < 5 * ticks; tick++) {
+  const days = experiment === "decomposition" ? game.simulation.objective.deadline / DAY : 5;
+  for (let tick = 0; tick < days * ticks; tick++) {
     const submit = study?.batch(tick, merged.size, sum(Object.values(closures)));
     // Checkpoint after enrollment and at subsequent daily cuts, including mid-flight work.
     // Production has its own worker state and is replayed from the input log.
@@ -330,6 +334,7 @@ export function runExtension(seed, options, workload, trace) {
     if (shadow) {
       assert.deepEqual(shadow.errors, []);
       const resumed = shadow.playbooks.save();
+      if (saved.objective) assert.deepEqual(resumed.objective, saved.objective);
       for (const field of ["stats", "payroll", "ledger", "receipts", "items", "jobs", "integration", "pool", "trace"])
         assert.deepEqual(authoritative(resumed[field]), authoritative(saved[field]), `Reload drift in ${field}: ${seed}`);
     }

@@ -4,6 +4,7 @@ import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } fro
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
+import { objectiveSettings } from "./objective.js";
 import { recoverySettings } from "./recovery.js";
 import { specificationSettings } from "./specification.js";
 import { trustSettings, validateDisposition } from "./ai-trust.js";
@@ -142,7 +143,7 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade"], at);
+    "aiTrust", "agentUpgrade", "objective"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
   oneOf(agentReviewRoute, routes, `${at}.agentReviewRoute`);
@@ -151,6 +152,7 @@ export function settings(input = {}) {
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("objective" in input && { objective: objectiveSettings(input.objective) }),
     ...("agentUpgrade" in input && { agentUpgrade: agentUpgrade(input.agentUpgrade) }),
     ...("aiTrust" in input && { aiTrust: trustSettings(input.aiTrust) }),
     ...("recovery" in input && { recovery: recoverySettings(input.recovery) }),
