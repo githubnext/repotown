@@ -15,7 +15,7 @@ resident, Mona, Ducky, Maintainer, Contributor, coding agent, engine avatar, NPC
 #### Captions
 
 - Who are all these little people walking around town?
-- Residents and agents. Residents wear one of two avatars and default to Maintainer or Contributor; coding agents wear their engine's badge, like Copilot or Claude.
+- Residents and agents. This town uses Mona and Ducky for its residents. Coding agents wear their engine's badge, like Copilot or Claude.
 - What decides where they go?
 - Either a built-in script, like a reviewer that walks to open pull requests and says the checks are red, or a playbook that offers a resident paid work such as coding an issue or reviewing a teammate's pull request.
 - And how do I see what one is doing?

@@ -9,7 +9,7 @@ social-description: A playable tour of RepoTown, the game where repositories bec
 people: mascots
 engines: workflow
 visualization: editorial
-release: v0.10.0
+release: v0.11.0
 ---
 
 # Cracktro deck layout
@@ -35,7 +35,7 @@ The committed `cracktro-setup` skill installs the pinned `release` on demand
 if the full Cracktro skill is missing or out of date. The full skill stays
 gitignored. To install it manually:
 
-    gh skill install githubnext/cracktro skills/cracktro@v0.10.0 --agent universal --force </dev/null
+    gh skill install githubnext/cracktro skills/cracktro@v0.11.0 --agent universal --force </dev/null
 
 CI does not reinstall the skill: the committed deck (including `runtime.js`) is copied
 as-is. To upgrade, change `release` here, reinstall, rerun the scaffold and commit
@@ -55,6 +55,8 @@ Check the split with
 `node .agents/skills/cracktro/split-deck.mjs --check` and
 `node .agents/skills/cracktro/build/cli.mjs --check --lint`. After reordering
 slides by hand, run `node .agents/skills/cracktro/scaffold.mjs --sync-scripts`.
+Then restore `type="module"` instead of `defer` on `com-review-gates`,
+`com-ai-trust` and `com-green-storm`; those slides use static imports.
 To reorder visually, preview with `serve.mjs --edit`, press **G**, and use
 **Organize slides** → **Save**. Refresh the static metadata before publishing.
 

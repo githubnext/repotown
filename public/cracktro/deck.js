@@ -198,6 +198,18 @@
     .rt-card b { font-size: 22px; }
     .rt-card small { color: var(--rt-muted); font-size: 18px; }
     .rt-card .rt-glyph { font: 700 22px/1 var(--mono); color: var(--rt-accent, var(--rt-green)); }
+    .rt-cast .rt-cards { padding: 6px; gap: 16px; }
+    .rt-cast .rt-card { grid-template-columns: auto 1fr; align-items: center; gap: 4px 24px; padding: 16px 22px; border-radius: 20px; }
+    .rt-cast .rt-glyph { grid-row: span 2; }
+    .rt-cast img { display: block; width: 150px; height: 150px; border-radius: 50%; object-fit: cover; }
+    .rt-cast .rt-card b { align-self: end; font: 700 34px/1.1 var(--display, var(--sans)); }
+    .rt-cast .rt-card small { align-self: start; font-size: 24px; color: var(--rt-fg); }
+    .rt-cast .rt-card small span { display: block; margin-bottom: 8px; font: 600 19px/1.3 var(--mono); color: var(--rt-muted); }
+    .rt-cast .rt-card[aria-pressed="true"] img { outline: 4px solid var(--rt-accent, var(--rt-green)); outline-offset: 4px; }
+    @media (prefers-reduced-motion: no-preference) {
+      .rt-cast img { transition: transform .2s ease-out; }
+      .rt-cast .rt-card[aria-pressed="true"] img { transform: scale(1.05); }
+    }
 
     /* Facts, tables and readouts. */
     .rt-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; font-size: 24px; }
@@ -714,6 +726,37 @@
       return h("div", { class: "rt-cards", style: `--cols:${cols}` }, cards);
     }
 
+    function cast({ title, lede, name, members, issues, pulls, notes }) {
+      // A field guide, not a simulation of the playbooks. Clover lives in chat, not on a lot.
+      const people = members.filter(m => m.visit).map(({ id, name, visit }) =>
+        ({ id, label: name, avatar: id, script: "idle", visits: [visit] }));
+      const t = town({
+        title: name, minimal: true,
+        districts: ["people", "issues", "pulls", ...(members.some(m => m.id === "clover") ? ["clover"] : [])],
+        config: { data: { name, issues, pulls, people }, game: { game: "town", seed: name } },
+      });
+      function chat(v, open) {
+        const form = v.el.querySelector(".clover-console form");
+        if (form?.hidden === open) v.el.querySelector(".clover-toggle").click();
+      }
+      const cards = inventory(t, members.map(({ id, name, role, text }) => ({
+        id, name, text: [h("span", {}, role), " ", text],
+        glyph: h("img", { src: `../engine/assets/avatars/${id}.jpg`, alt: "" }),
+      })), { cols: 1, action(v, id) {
+        const assistant = id === "clover";
+        chat(v, assistant);
+        v.select(assistant ? null : id);
+        if (assistant) v.fit();
+        else v.focus(id);
+      } });
+      const result = slide({
+        group: "world", layout: "narrow", kicker: "The world of RepoTown · Meet the cast", title, lede,
+        side: [tags("simulated"), cards], towns: [t], clearCard: v => chat(v, false), notes,
+      });
+      result.el.classList.add("rt-cast");
+      return result;
+    }
+
     const facts = pairs => h("dl", { class: "rt-facts" }, pairs.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
     const table = (heads, rows) => h("table", { class: "rt-table" },
       h("thead", {}, h("tr", {}, heads.map(x => h("th", { scope: "col" }, x)))),
@@ -727,7 +770,7 @@
       people: (n, f = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: `dev${String(i + 1).padStart(2, "0")}`, avatar: AVATARS[i % 2], ...f(i) })),
     };
 
-    return { h, tag, tags, json, code, url, link, town, slide, inventory, facts, table, button, data, GAME };
+    return { h, tag, tags, json, code, url, link, town, slide, inventory, cast, facts, table, button, data, GAME };
   }
 
   // Cracktro owns mute and the gesture-unlocked context. Keep one RepoTown
