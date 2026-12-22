@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { archive, measure, saveExperiment, unpack } from "./experiments.mjs";
+import { archive, load, measure, replay, saveExperiment, unpack } from "./experiments.mjs";
 import { pairedSeeds, policies, workloads } from "./explore-delegation.mjs";
 import { contrast, scorecard } from "./playbook-study.mjs";
 
@@ -66,7 +66,7 @@ export function behaviorReport(record) {
   return { finding, interaction: effect.merges.delta, report: lines.join("\n") };
 }
 
-export function explore(args, memory) {
+export async function explore(args, memory) {
   const [command, key] = args;
   const attempts = existsSync(memory) ? JSON.parse(readFileSync(memory, "utf8")) : [];
   const plan = behaviorPlan(archive(), attempts);
@@ -87,7 +87,8 @@ export function explore(args, memory) {
   saveExperiment({ ...record, finding });
   attempt.interaction = interaction;
   remember();
-  return report;
+  await replay(load(id));
+  return `${report}\nReproduced ${id}`;
 }
 
-if (import.meta.main) console.log(explore(process.argv.slice(2), "/tmp/gh-aw/repo-memory/default/attempts.json"));
+if (import.meta.main) console.log(await explore(process.argv.slice(2), "/tmp/gh-aw/repo-memory/default/attempts.json"));

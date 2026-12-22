@@ -10,6 +10,10 @@ permissions: {contents: read, issues: read, pull-requests: read, copilot-request
 description: Inspect synthetic multiplayer, room and hosted-service boundaries for reliability, security and scalability gaps.
 intent: Keep multiplayer authoritative, bounded and reliable as concurrent players and repositories increase.
 imports: [shared/factory-research.md]
+safe-outputs:
+  create-code-scanning-alert:
+    max: 1
+    driver: RepoTown City Backend
 ---
 
 # Multiplayer backend / DevOps specialist
@@ -37,6 +41,9 @@ runtime dependencies or cloud infrastructure as an automatic solution.
 
 For an observed reliability or scale gap include the workload, bound,
 failure mode, protocol invariants and focused regression acceptance.
-Never publish exploit details or sensitive security evidence to a public
-issue. For a suspected exploitable vulnerability, use `report_incomplete`
-with a minimal private-maintainer-handoff reason rather than create_issue.
+Never publish exploit details or sensitive security evidence in an issue,
+`noop` or `report_incomplete`. For a suspected exploitable vulnerability,
+use `create_code_scanning_alert` once instead of `create_issue`, at the
+owning source line, with the finding key, affected boundary and the
+existing fixture that exercises it. Code scanning alerts are visible only
+to maintainers with security access. Do not include exploit steps.

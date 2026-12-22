@@ -134,6 +134,9 @@ test("publication rejects wrong targets and PRs missing capacity markers", () =>
   assert.equal(effectsMatch(review, [{ type: "add_comment", item_number: 12, reply_to_id: 1 }]), false);
   assert.equal(effectsMatch(review, [{ type: "create_issue", body: "Wrong effect" }]), false);
   assert.equal(effectsMatch(review, [{ type: "noop", repo: "someone/else" }]), false);
+  const research = { kind: "research", repository, revision };
+  assert.equal(effectsMatch(research, [{ type: "create_code_scanning_alert" }]), true);
+  assert.equal(effectsMatch(review, [{ type: "create_code_scanning_alert" }]), false);
   assert.equal(effectsMatch(task, [{
     type: "create_pull_request",
     body: "<!-- factory-issue:7 -->\n<!-- repotown-factory-code -->",
