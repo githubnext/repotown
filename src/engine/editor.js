@@ -501,9 +501,13 @@ function createEditor(env, profile = AGENT) {
     const pos = layout(st, spec);
     grids[st.id].replaceChildren(...pos.map((key, i) => {
       const lifted = held && held.from === i && tab === st.id;
-      if (!key) return h("button", { type: "button", class: "ccity-wf-slot ccity-wf-empty", "data-slot": String(i), "data-key": `grid:${st.id}:${i}`,
-        "aria-label": `Empty ${st.slots?.[i] || st.title.toLowerCase()} slot ${i + 1}${held ? `: place ${label(held.key)}` : ""}`, ...(readOnly ? { "aria-disabled": "true" } : {}) },
+      if (!key) {
+        const prefix = held && blockOf(held.key).prefix;
+        const canPlace = held && STATION_OF[prefix] === st && (!st.slots || st.slots[i] === prefix) && fits(st, held.key, spec);
+        return h("button", { type: "button", class: "ccity-wf-slot ccity-wf-empty", "data-slot": String(i), "data-key": `grid:${st.id}:${i}`,
+          "aria-label": `Empty ${st.slots?.[i] || st.title.toLowerCase()} slot ${i + 1}${canPlace ? `: place ${label(held.key)}` : ""}`, ...(readOnly ? { "aria-disabled": "true" } : {}) },
       ...(st.slots ? [h("span", { class: "ccity-wf-hint" }, st.slots[i] === "engine" ? "Engine" : "Model")] : []));
+      }
       return slotButton(key, { "data-slot": String(i), "data-block": key, "data-key": `grid:${st.id}:${i}`, "data-kind": blockOf(key).prefix,
         class: `ccity-wf-slot${lifted ? " ccity-wf-lifted" : ""}`, "aria-label": `${label(key)}, slot ${i + 1}${readOnly ? "" : held ? (lifted ? ": held" : `: swap with ${label(held.key)}`) : ": pick up"}` });
     }));
