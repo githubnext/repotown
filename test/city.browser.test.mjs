@@ -41,6 +41,17 @@ cityTest("inspector camera stays reachable when resizing an open inspector", asy
   }
 });
 
+cityTest("trend counter pickers read as one label in diagnostics", async ({ navigate, evaluate }) => {
+  await navigate("?cityTime&config=%7B%7D");
+  const { count, label } = await evaluate(({ document, RepoTown }) => {
+    const button = document.querySelector('button[data-pick="issues"]');
+    button?.focus();
+    return { count: button?.querySelector("b")?.textContent ?? null, label: RepoTown.query("town", "navigation").focused?.label ?? null };
+  });
+  assert.ok(count, "the open issues picker is enabled");
+  assert.equal(label, `${count} open issues`);
+});
+
 cityTest("inspector cameras wait for idle and selecting a pane returns to play without detaching", async ({ navigate, evaluate, send }) => {
   await navigate("?cityTime&config=%7B%7D");
   const result = await evaluate(({ town, RepoTown, document }) => {

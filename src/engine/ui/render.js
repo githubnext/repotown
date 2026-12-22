@@ -257,7 +257,8 @@ export function renderer({ doc, h, face, octicon, swatch, color, category, comma
           }
           count = h("b");
           caption = h("span", { class: "ccity-chip-label" });
-          el.append(count, caption);
+          // Trend pickers have no aria-label, so their text is their label; a flex gap separates it visually.
+          el.append(count, ...(pick && widget.trend ? [" "] : []), caption);
           if (widget.trend) {
             spark = trendBars(h, [], ink, "ccity-ui-chart ccity-ui-spark");
             spark.setAttribute("aria-hidden", "true");
