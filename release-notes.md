@@ -8,6 +8,8 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+## v0.4.0
+
 **Spec-driven development and Git publication.** Synthetic towns can opt
 into independently versioned specs, assertions and code with
 `game.simulation.specifications`. New playbook actions, development-order
