@@ -40,7 +40,7 @@ safe-outputs:
   noop:
 steps:
   - name: Prepare bounded factory candidates
-    uses: actions/github-script@v9
+    uses: actions/github-script@v9.0.0
     with:
       script: |
         const fs = require('node:fs/promises');
