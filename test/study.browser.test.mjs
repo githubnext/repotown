@@ -54,23 +54,64 @@ cityTest("Clover registers and runs a study locally; the dashboard shares inputs
       return document.body.textContent;
     });
   };
-  assert.match(await open(), /Open in-game dashboard/);
+  assert.match(await open(), /Download results/);
+  assert.deepEqual(await evaluate(({ document }) => Array.from(document.querySelectorAll("tbody tr"),
+    row => row.lastElementChild.textContent)), ["5", "0"]);
   await evaluate(({ localStorage }) => localStorage.clear());
   const blank = waitForNavigation();
   await send("Page.navigate", { url: "about:blank" });
   await blank;
   const fresh = await open();
   assert.match(fresh, /Register study/);
-  assert.doesNotMatch(fresh, /Open in-game dashboard/);
-  const dashboard = await evaluate(async ({ document }) => {
+  assert.doesNotMatch(fresh, /Download results/);
+  const attempt = await evaluate(async ({ document }) => {
     document.querySelector(".primary").click();
-    for (let i = 0; i < 500 && !document.querySelector('a[href*="#study="]'); i++) await new Promise(resolve => setTimeout(resolve, 20));
-    return document.querySelector('a[href*="#study="]').href;
+    for (let i = 0; i < 500 && !document.querySelector(".explore"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    return document.querySelector(".explore").href;
   });
   const loaded = waitForNavigation();
-  await send("Page.navigate", { url: dashboard });
+  await send("Page.navigate", { url: attempt });
   await loaded;
-  await checkDock();
+  assert.deepEqual(await evaluate(async w => {
+    for (let i = 0; i < 500 && !w.town; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const issues = w.town.viewer.world.model.entities.filter(e => e.kind === "issue");
+    return [issues.length, issues.filter(e => e.state === "open").length];
+  }), [13, 5]);
+});
+
+cityTest("study filters open the selected arm and seed at the recorded step", async ({ evaluate, send, waitForNavigation }) => {
+  const spec = { id: "short", template: "review-gates", steps: 2, seeds: [101, 103] };
+  const origin = await evaluate(w => w.location.origin);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: `${origin}/studies.html#${encodeURIComponent(JSON.stringify(spec))}` });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    for (let i = 0; i < 100 && !document.querySelector(".primary"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    document.querySelector(".primary").click();
+    for (let i = 0; i < 500 && !document.querySelector(".explore"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const all = [...document.querySelectorAll("tbody tr")];
+    const [arm, seed] = document.querySelectorAll("select");
+    arm.value = "Two approvals";
+    arm.dispatchEvent(new Event("change"));
+    const filtered = document.querySelectorAll("tbody tr").length;
+    seed.value = "103";
+    seed.dispatchEvent(new Event("change"));
+    const rows = document.querySelectorAll("tbody tr");
+    return { counts: [all.length, filtered, rows.length], href: rows[0].querySelector("a").href,
+      metrics: Array.from(rows[0].cells).slice(3).map(cell => Number(cell.textContent.replaceAll(",", ""))) };
+  });
+  assert.deepEqual(result.counts, [4, 2, 1]);
+  const replay = waitForNavigation();
+  await send("Page.navigate", { url: result.href });
+  await replay;
+  const actual = await evaluate(async w => {
+    for (let i = 0; i < 500 && w.document.querySelector("body > [role=status]"); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const { world, timeTravel } = w.town.viewer;
+    const { now, stats } = world.playbooks.snapshot();
+    const open = world.model.entities.filter(e => e.kind === "pull" && e.state === "open").length;
+    return { timeTravel, now, seed: world.game.seed, metrics: [stats.merges, open, stats.reviews, stats.reviewSeconds, stats.defectiveMerges] };
+  });
+  assert.deepEqual(actual, { timeTravel: true, now: 25 * 3600, seed: 103, metrics: result.metrics });
 });
 
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {

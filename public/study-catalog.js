@@ -1,5 +1,5 @@
 import { elements } from "./engine/modules/dom.js";
-import { catalog, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
+import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
 
 const h = elements(document);
 const main = document.querySelector("main");
@@ -13,11 +13,50 @@ function download(label, file, data) {
   } }, label);
 }
 
-function results(study, rows) {
-  const { design, spec } = study;
-  const href = `./?demo#study=${encodeURIComponent(JSON.stringify(spec))}`;
-  return h("p", { class: "actions" }, h("a", { href }, "Open in-game dashboard"),
-    download("Download results", `${spec.id}-results.json`, { study: spec, design, rows }));
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
+const label = name => name[0].toUpperCase() + name.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`);
+const quantity = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+
+function results(study, rows, summary = dashboard(study, rows)) {
+  const { design, spec, entry: { metrics } } = study;
+  const cards = metrics.map((metric, i) => {
+    const peak = Math.max(...summary.map(item => Math.abs(item.means[i])));
+    return h("article", {}, h("h3", {}, label(metric)), summary.map(({ arm, means }) => [
+      h("div", { class: "measure" }, arm, h("b", {}, number.format(means[i]))),
+      h("div", { class: "track", "aria-hidden": "true" },
+        h("span", { style: { width: `${peak ? 100 * Math.abs(means[i]) / peak : 0}%` } })),
+    ]));
+  });
+  const body = h("tbody");
+  const count = h("small", { "aria-live": "polite" });
+  const filter = (name, items) => h("select", { "aria-label": `Filter by ${name}`, onchange: update },
+    h("option", { value: "" }, `All ${name}s`), items.map(item => h("option", { value: item }, String(item))));
+  const armFilter = filter("arm", Object.keys(design.arms));
+  const seedFilter = filter("seed", design.seeds);
+  function update() {
+    const selected = rows.filter(({ arm, seed }) => (!armFilter.value || arm === armFilter.value) &&
+      (!seedFilter.value || String(seed) === seedFilter.value));
+    selected.sort((a, b) => a.seed - b.seed);
+    count.textContent = `${selected.length} of ${rows.length}`;
+    body.replaceChildren(...selected.map(({ arm, seed, state }) => {
+      const url = new URL(studyLink(spec));
+      url.search = new URLSearchParams({ cityTime: "", arm, seed: String(seed) }).toString();
+      return h("tr", {}, h("td", {}, arm), h("td", {}, seed),
+        h("td", {}, h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
+          "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗")),
+        metrics.map(metric => h("td", { title: String(state[metric]) }, number.format(state[metric]))));
+    }));
+  }
+  update();
+  return h("section", {},
+    h("div", { class: "heading" }, h("h2", {}, "Results"),
+      download("Download results", `${spec.id}-results.json`, { study: spec, design, rows })),
+    h("p", { class: "hint" }, `Means across ${quantity(design.seeds.length, "matched seed")}. Bars show magnitude relative to the largest mean in each card.`),
+    h("div", { class: "grid" }, cards),
+    h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),
+    h("p", { class: "hint" }, "Explore opens the selected attempt in a separate RepoTown tab at the final step."),
+    h("div", { class: "scroll" }, h("table", { "aria-label": "Individual attempts" },
+      h("thead", {}, h("tr", {}, ["Arm", "Seed", "Town", ...metrics.map(label)].map(title => h("th", { scope: "col" }, title)))), body)));
 }
 
 async function render() {
@@ -26,27 +65,50 @@ async function render() {
   if (!hash) {
     main.append(h("h1", {}, "RepoTown studies"), h("p", {}, "Compare policies on the same seeds. Runs stay in your browser and never change your town."),
       h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")));
+    const grid = h("div", { class: "grid catalog" });
+    main.append(grid);
     for (const spec of [...Array.from(catalog.keys(), id => ({ id })), ...saved]) {
       const entry = catalog.get(spec.template ?? spec.id);
-      main.append(h("article", {}, h("h2", {}, h("a", { href: studyLink(spec) }, entry.title, ` · ${spec.id}`)),
-        h("p", {}, entry.question)));
+      grid.append(h("article", {}, h("code", {}, spec.id), h("h2", {}, h("a", { href: studyLink(spec) }, entry.title)),
+        h("p", {}, entry.question), h("small", {}, entry.metrics.map(label).join(" · "))));
     }
     return;
   }
   const study = await resolveStudy(hash.startsWith("{") ? JSON.parse(hash) : hash);
   const { spec, entry, design, runs } = study;
+  document.title = `${entry.title} · RepoTown studies`;
+  const params = new URLSearchParams(location.search);
+  if (params.has("arm") || params.has("seed")) {
+    const trial = runs.find(run => run.arm === params.get("arm") && String(run.seed) === params.get("seed"));
+    if (!trial || !params.has("cityTime")) throw new Error("Invalid study attempt.");
+    document.body.className = "town";
+    document.querySelector("nav").replaceChildren(h("a", { href: studyLink(spec) }, "← Study results"),
+      entry.title, h("strong", {}, trial.arm), `Seed ${trial.seed} · Step ${trial.steps}`,
+      h("span", {}, entry.id === "dummy" ? "Queue snapshot: closed issues represent reviewed items." : "Paused at cutoff"));
+    status.textContent = "Loading attempt…";
+    const { explore } = await import("./study-town.js");
+    await explore(main, entry.id, trial);
+    status.remove();
+    return;
+  }
   const actions = h("div", { class: "actions" });
   const output = h("div");
+  const progress = h("progress", { hidden: true, max: runs.length, "aria-label": "Completed attempts" });
   const run = h("button", { class: "primary", async onclick() {
     run.disabled = true;
-    output.replaceChildren();
     try {
       status.textContent = "Starting study…";
-      const result = await runStudy(study, (done, total) => { status.textContent = `Running ${done} / ${total} trials…`; });
-      output.append(results(study, result.rows));
+      progress.hidden = false;
+      progress.value = 0;
+      const result = await runStudy(study, (done, total) => {
+        progress.value = done;
+        status.textContent = `${done} of ${total} attempts complete…`;
+      });
+      output.replaceChildren(results(study, result.rows, result.summary));
+      run.textContent = "Run again";
       status.textContent = "Run complete. Saved in this browser.";
     } catch (error) { status.textContent = error.message; }
-    finally { run.disabled = false; }
+    finally { run.disabled = false; progress.hidden = true; }
   } }, "Run study");
   actions.append(run, h("button", { async onclick() {
     try {
@@ -65,13 +127,24 @@ async function render() {
     actions.append(save);
   }
   const replay = entry.id === "dummy" ? "./cracktro/studies/dummy.html" : `https://githubnext.github.io/repotown/cracktro/#com-${entry.id}`;
-  main.append(h("h1", {}, entry.title), h("small", {}, spec.id), h("p", {}, entry.question),
-    h("p", {}, `${Object.keys(design.arms).length} arms · ${design.seeds.length} seeds · ${design.steps} steps · ${runs.length} trials`),
-    h("details", {}, h("summary", {}, "Inputs and assumptions"), h("pre", {}, JSON.stringify(design, null, 2))),
-    h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
-      " · ", h("a", { href: replay }, "Original interactive example")), actions, output);
+  main.append(h("small", {}, h("code", {}, spec.id)), h("h1", {}, entry.title), h("p", {}, entry.question),
+    h("div", { class: "setup" }, h("p", {}, h("strong", {}, quantity(runs.length, "attempt")),
+      ` · ${quantity(Object.keys(design.arms).length, "arm")} · ${quantity(design.seeds.length, "seed")} · ${quantity(design.steps, "step")}`),
+      actions, status, progress),
+    h("details", {}, h("summary", {}, "Inputs and assumptions"),
+      h("p", {}, h("a", { href: `https://github.com/githubnext/repotown/blob/main/spec/empirical/${entry.odd}` }, "Study design (ODD)"),
+        " · ", h("a", { href: replay }, "Original interactive example")), h("pre", {}, JSON.stringify(design, null, 2))), output);
   const rows = lastRun(study);
-  if (rows) output.append(results(study, rows));
+  if (rows) {
+    output.append(results(study, rows));
+    run.textContent = "Run again";
+  } else {
+    output.append(h("div", { class: "heading" }, h("h2", {}, "Study arms")),
+      h("div", { class: "grid" }, Object.entries(design.arms).map(([arm, config]) =>
+        h("article", {}, h("h3", {}, arm), Object.entries(config).map(([key, value]) =>
+          h("div", { class: "measure" }, label(key), h("b", {}, String(value))))))),
+      h("p", { class: "hint" }, `Run locally to compare ${entry.metrics.map(label).join(", ")}. Results stay in this browser.`));
+  }
 }
 
 window.addEventListener("hashchange", () => location.reload());
