@@ -2035,5 +2035,5 @@ playbook study runner. `game.simulation.objective` is opt-in; declare
 matching issue IDs and regions and explicitly enable implementation,
 review and repair playbooks. Inspect `world.playbooks.snapshot().objective`
 for input heads, evidence, slack, cost and join status. The
-[ODD+D](../../../spec/empirical/decomposition.md) specifies the schema,
+[ODD+D](https://github.com/githubnext/repotown/blob/main/spec/empirical/decomposition.md) specifies the schema,
 assumptions and limits of inference. Do not count child merges as parent value.
