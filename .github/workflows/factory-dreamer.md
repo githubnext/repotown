@@ -23,7 +23,7 @@ safe-outputs:
     deduplicate-by-title: true
 steps:
   - name: Collect anonymous public factory outcomes
-    uses: actions/github-script@v9
+    uses: actions/github-script@v9.0.0
     with:
       script: |
         const fs = require('node:fs/promises');

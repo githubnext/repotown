@@ -35,7 +35,7 @@ pre-agent-steps:
 steps:
   - name: Validate assigned factory target
     id: factory_target
-    uses: actions/github-script@v9
+    uses: actions/github-script@v9.0.0
     with:
       script: |
         const fs = require('node:fs/promises');
@@ -55,7 +55,7 @@ steps:
         await fs.mkdir(path.join(process.env.RUNNER_TEMP, 'gh-aw', 'safeoutputs', 'upload-artifacts', 'factory'),
           { recursive: true });
   - name: Preserve trusted publication target
-    uses: actions/upload-artifact@v7
+    uses: actions/upload-artifact@v7.0.2
     with:
       name: factory-target
       path: /tmp/gh-aw/agent/factory-target.json
@@ -74,21 +74,21 @@ jobs:
       ready: ${{ steps.gate.outputs.ready }}
       run_attempt: ${{ steps.gate.outputs.run_attempt }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: factory-target
           path: ${{ runner.temp }}/factory-target
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: "{agent,agent-output-fallback}"
           merge-multiple: true
           path: ${{ runner.temp }}/factory-outputs
       - id: gate
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const fs = require('node:fs/promises');
