@@ -128,7 +128,7 @@ export function effectsMatch(task, items) {
         item.body.includes(`<!-- factory-issue:${task.issue} -->`) &&
         item.body.includes("<!-- repotown-factory-code -->");
     }
-    if (item.type === "create_issue") return task.kind === "research";
+    if (["create_issue", "create_code_scanning_alert"].includes(item.type)) return task.kind === "research";
     return item.type === "upload_artifact" && ["research", "code"].includes(task.kind);
   });
 }

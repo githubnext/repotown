@@ -10,6 +10,9 @@ permissions: {contents: read, issues: read, pull-requests: read, copilot-request
 description: Measure seeded replication costs and report one verified bottleneck or missing performance signal.
 intent: Keep larger City simulations responsive without changing client-server behavior or wire compatibility.
 imports: [shared/factory-research.md]
+tools:
+  bash:
+    - "node scripts/profile-transact.mjs"
 ---
 
 # Performance wizard
@@ -22,7 +25,8 @@ at 1, 8 and 32 repositories, medians across runs, variability and time per
 repository. Delivery includes scheduling and transport, not just client CPU.
 Larger total work alone is not a regression.
 
-Trace one repeatable cost to the owning source. Report a bottleneck only
+Trace one repeatable cost to the owning source. To attribute server
+`transact` samples, run `node scripts/profile-transact.mjs` after the build. Report a bottleneck only
 with evidence beyond run-to-run noise, or a specific missing measurement
 that prevents attribution. Include the same-workload before/after experiment
 an implementer must run and deterministic correctness checks, not flaky

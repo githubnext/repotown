@@ -4794,84 +4794,19 @@ connected to the first repository.
 
 The separate `test/bench.mjs` benchmark writes one issue per repository per
 sequence. To attribute its server `transact` CPU samples without changing
-the benchmark or engine, build once and profile each existing test separately.
-Run on the same machine and Node version, sequentially; keep the profiles in
-a new temporary directory:
+the benchmark or engine, build once, then run the profiler:
 
 ```sh
 node scripts/build.mjs
-profiles=$(mktemp -d)
-for repos in 1 8 32; do
-  for run in 1 2 3; do
-    dir="$profiles/$repos-$run"
-    mkdir "$dir"
-    node --cpu-prof --cpu-prof-dir="$dir" \
-      --test-name-pattern="^City replication with $repos active " test/bench.mjs \
-      > "$dir/bench.txt" || exit 1
-  done
-done
+node scripts/profile-transact.mjs
 ```
 
-Aggregate the three profiles for each count with Node. The table reports the
+It profiles each existing test separately, three times per repository count,
+sequentially on the same machine and Node version, and keeps the profiles in
+a new temporary directory. For each count, it reports the
 median percentage of samples under `transact` and the relative spread
 `(max - min) / median` across the three percentages, for inclusive and self
 samples. A zero median has undefined spread.
-
-```sh
-node --input-type=module - "$profiles" <<'NODE'
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
-const root = process.argv[2];
-const callees = {
-  applyOps: ["applyOps", "/net/store.js"],
-  dataOf: ["dataOf", "/net/store.js"],
-  overlay: ["overlay", "/net/store.js"],
-  update: ["update", "/world.js"],
-  normalize: ["normalize", "/model.js"],
-  layout: ["layout", "/layout.js"],
-  commit: ["commit", "/net/server.js"],
-  syncLots: ["syncLots", "/net/server.js"],
-};
-const matches = (node, [name, path]) =>
-  node.callFrame.functionName === name && node.callFrame.url.endsWith(path);
-const summarize = values => {
-  const [min, median, max] = values.toSorted((a, b) => a - b);
-  return `${median.toFixed(1)}% (spread ${median ? ((max - min) / median * 100).toFixed(1) + "%" : "n/a"})`;
-};
-for (const repos of [1, 8, 32]) {
-  const runs = [];
-  for (let run = 1; run <= 3; run++) {
-    const dir = join(root, `${repos}-${run}`);
-    const files = readdirSync(dir).filter(name => name.endsWith(".cpuprofile"));
-    if (files.length !== 1) throw new Error(`Expected one profile in ${dir}`);
-    const profile = JSON.parse(readFileSync(join(dir, files[0]), "utf8"));
-    const nodes = new Map(profile.nodes.map(node => [node.id, node]));
-    const parents = new Map();
-    for (const node of profile.nodes) for (const child of node.children || []) parents.set(child, node.id);
-    const counts = Object.fromEntries(Object.keys(callees).map(name => [name, [0, 0]]));
-    let total = 0;
-    for (const id of profile.samples) {
-      const stack = [];
-      for (let current = id; nodes.has(current); current = parents.get(current)) stack.push(nodes.get(current));
-      if (!stack.some(node => matches(node, ["transact", "/net/server.js"]))) continue;
-      total++;
-      for (const [name, target] of Object.entries(callees)) {
-        if (stack.some(node => matches(node, target))) counts[name][0]++;
-        if (matches(stack[0], target)) counts[name][1]++;
-      }
-    }
-    if (!total) throw new Error(`No transact samples in ${dir}`);
-    runs.push({ total, counts });
-  }
-  console.log(`repos=${repos} transact samples=${runs.map(run => run.total).join("/")}`);
-  for (const name of Object.keys(callees)) {
-    const values = index => runs.map(run => run.counts[name][index] / run.total * 100);
-    console.log(`${name}: inclusive ${summarize(values(0))}; self ${summarize(values(1))}`);
-  }
-}
-NODE
-```
 
 Inclusive counts overlap: `normalize` and `layout` are inside `update`,
 and `syncLots` is inside `commit`. They must not be added together. Other

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import RepoTown from "../src/engine/index.js";
 import { contrast, run, scorecard, studyWorkload } from "../scripts/playbook-study.mjs";
@@ -380,6 +381,12 @@ test("NPC exploration balances workloads and behaviors, remembering even unmerge
     attempts.push({ key, id: `2026-12-14-behavior-${key}`, interaction: 0 });
   }
   assert.deepEqual(behaviorPlan([], attempts).choices, []);
+});
+
+test("NPC exploration workflow allows exactly the runner's keys", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/npc-exploration.md", import.meta.url), "utf8");
+  const allowed = [...workflow.matchAll(/^\s+- "node scripts\/explore-behaviors\.mjs run (\S+)"$/gm)].map(m => m[1]);
+  assert.deepEqual(allowed.toSorted(), behaviorPlan([], []).choices.map(c => c.key).toSorted());
 });
 
 test("NPC results compare the two changes, not the two final throughputs", () => {

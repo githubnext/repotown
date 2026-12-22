@@ -114,7 +114,7 @@ export function simulate({ policies, seeds }) {
   }));
 }
 
-function load(id) {
+export function load(id) {
   const record = read(pathFor(id));
   assert.equal(record.id, id);
   return record;
