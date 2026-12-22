@@ -41,6 +41,52 @@ cityTest("inspector camera stays reachable when resizing an open inspector", asy
   }
 });
 
+cityTest("camera toolbar reflows at 320px and stays on one row at desktop widths", async ({ evaluate, send }) => {
+  await evaluate(({ town }) => Object.assign(town.viewer.el.style, {
+    position: "fixed", inset: "0", width: "100vw", height: "100vh", zIndex: "9999",
+  }));
+  const measure = async width => {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: width <= 640 ? 568 : 720, deviceScaleFactor: 1, mobile: false });
+    return evaluate(async ({ town, frames2 }) => {
+      await frames2();
+      const bar = town.viewer.el.querySelector(".ccity-bar");
+      const rect = bar.getBoundingClientRect();
+      const buttons = [...bar.querySelectorAll("button")].filter(button => button.getClientRects().length);
+      return {
+        buttons: buttons.map(button => {
+          const { left, right, top, width } = button.getBoundingClientRect();
+          return { label: button.getAttribute("aria-label") ?? button.title, left, right, top, width };
+        }),
+        left: rect.left,
+        right: rect.right,
+        clientWidth: bar.clientWidth,
+        scrollWidth: bar.scrollWidth,
+        tops: [...new Set(buttons.map(button => Math.round(button.getBoundingClientRect().top)))],
+      };
+    });
+  };
+  const narrow = await measure(320);
+  assert.ok(narrow.left >= 0 && narrow.right <= 320, "the toolbar fits within the narrow viewport");
+  assert.ok(narrow.scrollWidth <= narrow.clientWidth, "the toolbar does not scroll horizontally");
+  assert.ok(narrow.buttons.every(button => button.width > 0 && button.left >= 0 && button.right <= 320),
+    "every visible toolbar button fits within the narrow viewport");
+  for (const label of ["Zoom out", "Zoom in", "Fit the city", "Full screen", "Sound"]) {
+    assert.ok(narrow.buttons.some(button => button.label.startsWith(label)), `${label} is visible`);
+  }
+  assert.ok(narrow.tops.length > 1, "the toolbar wraps onto multiple rows");
+
+  await evaluate(({ town }) => town.viewer.update({ name: "octo/toolbar" }));
+  const desktop = await measure(1280);
+  assert.ok(desktop.left >= 0 && desktop.right <= 1280, "the toolbar fits within the desktop viewport");
+  assert.ok(desktop.scrollWidth <= desktop.clientWidth, "the toolbar does not scroll horizontally");
+  assert.ok(desktop.buttons.every(button => button.width > 0 && button.left >= 0 && button.right <= 1280),
+    "every visible toolbar button fits within the desktop viewport");
+  for (const label of ["Zoom out", "Zoom in", "Fit the city", "Full screen", "Sound"]) {
+    assert.ok(desktop.buttons.some(button => button.label.startsWith(label)), `${label} is visible`);
+  }
+  assert.equal(desktop.tops.length, 1, "the toolbar stays on one row at desktop width");
+});
+
 cityTest("trend counter pickers read as one label in diagnostics", async ({ navigate, evaluate }) => {
   await navigate("?cityTime&config=%7B%7D");
   const { count, label } = await evaluate(({ document, RepoTown }) => {
