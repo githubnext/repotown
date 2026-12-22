@@ -88,19 +88,23 @@ async function simulator() {
   return globalThis.CracktroSim;
 }
 
-export async function runStudy(study, progress = (_done, _total) => {}) {
+export async function runTrial({ arm, seed, model, config, steps }) {
   const runtime = await simulator();
+  const sim = runtime.create({ model, config, seed });
+  try {
+    await sim.ready;
+    const { state, position } = await advance(sim, steps);
+    return { arm, seed, config, state, position };
+  } catch (error) {
+    throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
+  } finally { await sim.close(); }
+}
+
+export async function runStudy(study, progress = (_done, _total) => {}) {
   const rows = [];
-  for (const { arm, seed, model, config, steps } of study.runs) {
-    const sim = runtime.create({ model, config, seed });
-    try {
-      await sim.ready;
-      const { state, position } = await advance(sim, steps);
-      rows.push({ arm, seed, config, state, position });
-      progress(rows.length, study.runs.length);
-    } catch (error) {
-      throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
-    } finally { await sim.close(); }
+  for (const trial of study.runs) {
+    rows.push(await runTrial(trial));
+    progress(rows.length, study.runs.length);
   }
   const summary = dashboard(study, rows);
   localStorage.setItem(resultKey(study), JSON.stringify(rows));

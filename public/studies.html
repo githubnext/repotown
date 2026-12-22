@@ -8,21 +8,69 @@
   :root { color-scheme:light dark; --ui-bg:light-dark(#fff,#0d1117); --ui-fg:light-dark(#1f2328,#f0f6fc);
     --ui-line:light-dark(#d1d9e0,#3d444d); --ui-inset:light-dark(#f6f8fa,#151b23);
     --ui-accent:light-dark(#1a7f37,#7ee787); --ui-muted:light-dark(#59636e,#9198a1) }
-  body { max-width:1040px; margin:3rem auto; padding:0 5%; background:var(--ui-bg); color:var(--ui-fg);
-    font:16px/1.5 var(--sans,"Mona Sans",system-ui,sans-serif); font-variant-ligatures:none }
-  a { color:var(--ui-accent); text-underline-offset:3px }
-  nav, .actions { display:flex; flex-wrap:wrap; gap:1rem; align-items:center }
-  h1,h2 { line-height:1.2; margin:1.5rem 0 .5rem }
-  article { border-top:1px solid var(--ui-line); margin-top:1.5rem }
-  article h2 { font-size:1.25rem }
-  button { font:inherit; color:inherit; background:var(--ui-inset); border:1px solid var(--ui-line);
-    border-radius:6px; padding:.35rem .8rem; cursor:pointer }
+  :where(body:not(.town), body:not(.town) *) { box-sizing:border-box }
+  body { --sans:"Mona Sans",system-ui,sans-serif; --mono:"Monaspace Neon",ui-monospace,monospace;
+    margin:auto; max-width:1240px; padding:0 4% 3rem; background:var(--ui-bg); color:var(--ui-fg);
+    font:16px/1.5 var(--sans); font-variant-ligatures:none; overflow-wrap:anywhere }
+  nav a, body:not(.town) a { color:var(--ui-accent); text-underline-offset:3px }
+  nav { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; padding:1rem 0; margin-bottom:2rem;
+    border-bottom:1px solid var(--ui-line); font-size:14px }
+  nav a { text-decoration:none; font-weight:600 }
+  nav a:first-child { display:flex; align-items:center; gap:.5rem; color:inherit }
+  nav img { border-radius:50% }
+  nav a:hover { text-decoration:underline }
+  @scope (body:not(.town)) {
+  .actions, .heading, .measure { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center }
+  article a, .explore { text-decoration:none; font-weight:600 }
+  a:hover { text-decoration:underline }
+  h1,h2,h3 { font-family:var(--display,var(--sans)); line-height:1.2; margin:0 }
+  h1 { font-size:clamp(1.8rem,4vw,2.5rem); margin-top:.4rem }
+  h2 { font-size:1.35rem }
+  h3 { font-size:1rem; margin-bottom:1rem }
+  p { margin:.6rem 0 1.2rem }
+  .heading, .measure { justify-content:space-between }
+  .heading { margin:2rem 0 .8rem }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:1rem }
+  .catalog { grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr)) }
+  article, .scroll, .setup { border:1px solid var(--ui-line); border-radius:12px; overflow:hidden }
+  article, .setup { padding:1.2rem }
+  article h2 { margin-top:.5rem }
+  .catalog article:hover { border-color:var(--ui-accent) }
+  .setup, th, tbody tr:hover { background:var(--ui-inset) }
+  .setup { margin-top:1rem }
+  .setup p { margin:0 }
+  .setup .actions { margin-top:1rem }
+  progress { accent-color:var(--ui-accent); width:100%; height:.75rem }
+  .setup [role=status]:not(:empty) { margin:1rem 0 0 }
+  button, select, .explore { font:600 14px/1.5 var(--sans); color:inherit; background:var(--ui-bg);
+    border:1px solid var(--ui-line); border-radius:6px; padding:.4rem .8rem; cursor:pointer; max-width:100% }
+  button:hover, select:hover, .explore:hover { border-color:var(--ui-accent) }
   button:disabled { color:var(--ui-muted); cursor:wait }
   button.primary { background:#1a7f37; color:white; font-weight:600 }
-  code,pre { font:14px/1.5 var(--mono,"Monaspace Neon",monospace); overflow:auto }
-  small { color:var(--ui-muted) }
+  button.primary:hover { background:#116329 }
+  code,pre,td,.measure b { font:14px/1.5 var(--mono) }
+  code,small,.hint,summary { color:var(--ui-muted) }
+  .hint,summary,.measure,details { font-size:14px }
+  summary { cursor:pointer; width:fit-content }
+  details { margin-top:1rem }
+  pre { overflow:auto }
+  .track { height:7px; background:var(--ui-inset); border-radius:4px; margin:.35rem 0 .75rem }
+  .track:last-child { margin-bottom:0 }
+  .track span { display:block; height:100%; border-radius:inherit; background:var(--ui-accent) }
+  .track:nth-of-type(4n) span { background:light-dark(#0969da,#79c0ff) }
+  .scroll { overflow:auto; max-height:65vh }
+  table { border-spacing:0; width:100%; white-space:nowrap; text-align:right }
+  th,td { padding:.8rem; border-bottom:1px solid var(--ui-line) }
+  th { position:sticky; top:0; font-size:14px }
+  :is(th,td):first-child { text-align:left; font-family:var(--sans); font-weight:600 }
+  .explore { display:inline-block; color:var(--ui-accent); padding:.25rem .6rem }
+  @media (forced-colors:active) { .track span { forced-color-adjust:none; background:CanvasText !important } }
+  }
+  .town { max-width:none; height:100dvh; padding:0; display:flex; flex-direction:column; overflow-wrap:normal }
+  .town nav { padding:.7rem 1rem; margin:0 }
+  .town main { flex:1; min-height:0 }
 </style>
-<nav><a href="./">RepoTown</a><a href="studies.html">All studies</a></nav>
+<nav><a href="./"><img src="engine/assets/avatars/clover.jpg" alt="" width="28" height="28">RepoTown</a> / <a href="studies.html">All studies</a></nav>
 <main></main>
 <p role="status"></p>
 <script type="module" src="study-catalog.js"></script>

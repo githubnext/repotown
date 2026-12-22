@@ -8,11 +8,13 @@ and [AI trust and delegation study](ai-trust-odd.md).
 Choose a built-in or locally saved study under **Studies** on the landing page,
 [browse the catalog](https://githubnext.github.io/repotown/studies.html)
 or use [Clover chat](../../skills/repotown/references/chat-command.md#studies).
-Select **Run study** to start isolated workers, then **Open in-game dashboard**
-to inspect the results in a demo town. In Clover, `run` opens the same
-TownSignal dashboard directly in the current town. Select a metric to compare
-terminal means across matched seeds and inspect the per-trial table.
-Bars compare each mean with the largest arm mean, not a performance target.
+Select **Run study** to start isolated workers and compare terminal means
+on the study page. Filter **Attempts** by arm or seed, then choose **Explore**
+to replay that combination in a separate RepoTown tab paused at the cutoff.
+The review-capacity toy queue has no simulated town, so its snapshot uses
+open issues for waiting items and closed issues for reviewed items.
+In Clover, `run` opens the TownSignal dashboard directly in the current town.
+Bars on the study page compare magnitudes within each metric, not a performance target.
 These descriptive summaries are not confidence intervals.
 The last complete run stays in this browser. **Copy study link** targets
 GitHub Pages, not localhost. Opening a link neither saves nor runs the study.

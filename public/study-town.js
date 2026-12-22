@@ -1,0 +1,47 @@
+import RepoTown from "./engine/city.js";
+import { reviewTown } from "./cracktro/studies/review-town.js";
+import { greenStormTown } from "./cracktro/studies/green-storm-town.js";
+import { aiTrustTown, advanceTrust } from "./cracktro/studies/ai-trust-town.js";
+import { runTrial } from "./studies.js";
+
+async function scenario(id, trial) {
+  const { seed, config } = trial;
+  switch (id) {
+    case "review-gates": return reviewTown(seed, config.requiredReviewers);
+    case "green-storm": return greenStormTown(seed, config);
+    case "ai-trust": return aiTrustTown(seed, config);
+    case "dummy": {
+      // The queue model has counts, not people, pull requests or a decision history.
+      const { state } = await runTrial(trial);
+      const issues = Array.from({ length: state.arrived }, (_, i) => ({
+        id: `item${i + 1}`, title: `Review item ${i + 1}`, state: i < state.reviewed ? "closed" : "open",
+      }));
+      return { data: { name: "demo/review-queue", host: false, issues }, game: { game: "town", seed }, playbooks: [] };
+    }
+    default: throw new Error(`No town for study: ${id}`);
+  }
+}
+
+export async function explore(container, id, trial) {
+  const { data, game, playbooks } = await scenario(id, trial);
+  const { seed, config, steps } = trial;
+  window.RepoTown = RepoTown;
+  window.town = RepoTown.mount(container, { id: "town", data, game });
+  const { viewer } = window.town;
+  const { world } = viewer;
+  for (const { manifest, developers } of playbooks) {
+    const book = typeof manifest === "string" ? RepoTown.playbooks.find(item => item.id === manifest) : manifest;
+    world.playbooks.enable(book, developers);
+  }
+  await viewer.ui.ready;
+  if (id === "dummy") return;
+  if (id === "ai-trust") {
+    for (let day = 0; day < steps; day++)
+      advanceTrust(RepoTown, world, seed, config, day, () => RepoTown.advanceTime("town", { game: 20 }));
+  } else {
+    // The review model observes eight-hour intervals, Green Storm one hour.
+    const hours = steps * (id === "review-gates" ? 8 : 1);
+    RepoTown.advanceTime("town", { game: hours * 20 / 24 });
+    if (world.playbooks.room().now !== (9 + hours) * 3600) throw new Error("Town missed the study cutoff.");
+  }
+}
