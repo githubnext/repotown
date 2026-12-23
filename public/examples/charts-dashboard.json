@@ -1,0 +1,49 @@
+{
+  "data": {
+    "name": "example/charts",
+    "host": false,
+    "pulls": [
+      { "id": "p1", "number": 1, "title": "Fix typo", "state": "merged", "size": 2, "health": 98 },
+      { "id": "p2", "number": 2, "title": "Add filters", "state": "merged", "size": 100, "health": 85 },
+      { "id": "p3", "number": 3, "title": "Tune defaults", "state": "open", "size": 10, "health": 92 },
+      { "id": "p4", "number": 4, "title": "Import data", "state": "draft", "size": 1000, "health": 58 },
+      { "id": "p5", "number": 5, "title": "Test filters", "state": "open", "size": 50, "health": 96 },
+      { "id": "p6", "number": 6, "title": "Render results", "state": "open", "size": 320, "health": 81 }
+    ]
+  },
+  "extensions": [{
+    "version": 1, "id": "charts",
+    "contributes": [{
+      "point": "dashboards", "id": "pulls",
+      "view": {
+        "apiVersion": "repotown.dev/v1alpha2", "title": "Pull request charts",
+        "panels": [
+          {
+            "id": "health", "type": "line", "title": "Health by PR number",
+            "options": { "unit": "%" },
+            "targets": [{ "refId": "Health", "rawSql": "SELECT number AS x, health AS value FROM pulls" }]
+          },
+          {
+            "id": "size", "type": "logline", "title": "Change size by PR number",
+            "options": { "xField": "number", "valueField": "size", "unit": "lines" },
+            "targets": [{ "refId": "Size", "rawSql": "SELECT number, size FROM pulls" }]
+          },
+          {
+            "id": "states", "type": "bar", "title": "Pull requests by state",
+            "targets": [{ "refId": "PRs", "rawSql": "SELECT state AS label, COUNT(*) AS value FROM pulls GROUP BY state ORDER BY value DESC" }]
+          },
+          {
+            "id": "quality", "type": "scatter", "title": "Health vs. change size",
+            "options": { "xUnit": "lines", "unit": "%", "seriesField": "state" },
+            "targets": [{ "refId": "PRs", "rawSql": "SELECT size AS x, health AS value, state FROM pulls" }]
+          },
+          {
+            "id": "distribution", "type": "histogram", "title": "Distribution of PR health",
+            "options": { "bins": 5, "unit": "%" },
+            "targets": [{ "refId": "Health", "rawSql": "SELECT health AS value FROM pulls" }]
+          }
+        ]
+      }
+    }]
+  }]
+}

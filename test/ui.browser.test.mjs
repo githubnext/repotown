@@ -210,6 +210,40 @@ cityTest("dashboard label columns and progress stats render semantic tones", asy
   assert.deepEqual(labels, { progress: ["ok", "9 / 10 findings", "90%"], cells: ["PENDING:run", "low:info", "api:idle"], colored: true });
 });
 
+cityTest("dashboard plots distinguish lines, log scales, ordered bars, scatter markers and histogram bins", async ({ evaluate, navigate }) => {
+  const config = JSON.parse(await readFile(new URL("../public/examples/charts-dashboard.json", import.meta.url), "utf8"));
+  await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}&dashboard=charts:pulls`);
+  const result = await evaluate(async ({ town, document }) => {
+    await town.viewer.ui.ready;
+    const dock = document.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 120 && !dock.querySelector(".ccity-dashboard-bin"); i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    const plot = kind => dock.querySelector(`[data-kind="${kind}"] .ccity-dashboard-plot-svg`);
+    const scatter = plot("scatter");
+    const details = dock.querySelector('[data-kind="histogram"] details');
+    details.querySelector("summary").click();
+    return {
+      range: !!dock.querySelector('input[type="range"]'),
+      line: plot("line").querySelector("path").getAttribute("d"),
+      log: plot("logline").getAttribute("aria-label"),
+      bars: [...dock.querySelectorAll(".ccity-dashboard-bars li")].map(row =>
+        [row.firstElementChild.textContent, row.lastElementChild.textContent, row.querySelector("i").getBoundingClientRect().width]),
+      markers: [...scatter.querySelectorAll(".ccity-dashboard-point")].map(node => node.tagName),
+      connected: !!scatter.querySelector(".ccity-dashboard-line"),
+      counts: [...plot("histogram").querySelectorAll("rect")].map(rect => rect.getBoundingClientRect().height),
+      readings: details.open && details.querySelector("pre").textContent,
+    };
+  });
+  assert.equal(result.range, false);
+  assert.equal(result.line.split("L").length, 6);
+  assert.match(result.log, /logarithmic Y axis/);
+  assert.deepEqual(result.bars.map(([name, count]) => [name, count]), [["open", "3"], ["merged", "2"], ["draft", "1"]]);
+  assert.ok(result.bars[0][2] > result.bars[1][2] && result.bars[1][2] > result.bars[2][2]);
+  assert.deepEqual(result.markers, ["circle", "rect", "rect", "polygon", "polygon", "polygon"]);
+  assert.equal(result.connected, false);
+  assert.deepEqual(result.counts.map(height => Math.round(height * 3 / result.counts[4])), [1, 0, 1, 1, 3]);
+  assert.match(result.readings, /\[90 %, 98 %\]: 3/);
+});
+
 cityTest("closing a dashboard cancels its pending snapshot", async ({ evaluate }) => {
   const result = await evaluate(async ({ document, frames2 }) => {
     const { dashboardOverlay } = await import(new URL("/engine/modules/ui/dashboard-overlay.js", location.href).href);

@@ -18,8 +18,9 @@ and array order for the dock. Omit `gridPos`, datasources, plugins and
 Grafana macros. Each target's `rawSql` runs in the RepoTown worker, and
 its `refId` identifies the query in results.
 
-Use `stat`, `timeseries`, `activity` or `table`. Optional panel `options` support
-`unit`, `decimals`, `valueField`, `timeField`, `seriesField`, `xUnit`,
+Use `stat`, `timeseries`, `line`, `logline`, `scatter`, `bar`, `histogram`,
+`activity` or `table`. Optional panel `options` support
+`unit`, `decimals`, `valueField`, `timeField`, `xField`, `seriesField`, `xUnit`, histogram `bins`,
 activity `bucket`, `rows`, `aggregate` and `tone`, and labeled table
 `columns` where appropriate. A `variables` entry binds a
 named SQL parameter with `{ "name": "state", "value": "open" }`; set
@@ -29,9 +30,17 @@ integer seconds, minutes, hours or days (such as `5m`, default `1h`),
 interpreted against simulation time rather than wall time.
 
 Every SELECT in a panel must return the configured fields: `value` for
-stats, `time` and `value` for charts (or their configured aliases), the
+stats and histograms, `time` and `value` for time series, `x` and `value`
+for lines and scatter plots, `label` and `value` for bars (or their configured aliases), the
 optional series field, and any explicitly listed table columns. A binding
 error identifies the query and missing column before activation.
+
+The [chart example](../public/examples/charts-dashboard.json) uses numeric
+axes independent of simulation time. `logline` scales positive values in
+base 10 without changing the readings. Bars use a shared zero baseline.
+Each histogram target bins non-null samples over its own range; see the
+[authoring guide](../skills/repotown/references/contributes.md#dashboards-and-metrics)
+for defaults and boundary rules.
 
 `activity` buckets rows by simulation time into a contribution graph. It
 counts rows, sums or takes the maximum `value`, or adds counter increases
@@ -111,18 +120,20 @@ column types, units, missing/empty indicators, errors and evaluation freshness.
 version; `revision` is the worker's strictly increasing transfer sequence and
 may advance on repeated inspection of the same state.
 The same snapshot includes worker-prepared panel data: formatted stat values,
-labeled table cells, and time-sorted chart points with a shared normalized
+labeled table cells, bar endpoints, histogram counts and x-sorted points with a shared normalized
 domain. A time-series panel clips points to its simulation-time range and
 represents missing values as gaps. The overlay renders those datasets.
-Charts show a legend and an accessible summary but do not list raw
-observations; use a `table` panel when exact values matter.
+Line, log-line, scatter and histogram panels have a **View data** disclosure
+for formatted readings or bin counts. Bars label each value directly.
+For raw time-series observations, add a `table` panel.
 Dashboards open only as a compact, non-modal column docked beside the town,
 below the HUD and above the minimap, legend or ticker, so the map stays
-interactive; there is no full-screen view. `dock` (`left` or `right`,
+interactive; the header can expand it to full size. `dock` (`left` or `right`,
 default right) picks the side. The title is a minimap-style disclosure toggle
 that collapses the column to its title, and `dashboardCollapsed=1` keeps that
 state in the URL. Each dashboard has a named toggle on its configured dock side;
-the active toggle or Escape closes it. A stepped slider sets the time range.
+the active toggle or Escape closes it. A stepped slider sets the time range
+when a panel or SQL parameter uses simulation time.
 Variable and time-range changes have a separate context revision and preserve
 compatible values across definition reloads. A worker-side `observations` SQL
 table exposes retained metric samples for time-window and `TIME_BUCKET`

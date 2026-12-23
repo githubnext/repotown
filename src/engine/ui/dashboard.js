@@ -75,11 +75,15 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     const panelPath = `${path}.panels[${position}]`;
     if (panelIds.has(id)) throw new TypeError(`${panelPath}.id: duplicate panel ${id}`);
     panelIds.add(id);
-    if (options.seriesField && type !== "timeseries" && type !== "stat")
-      throw new TypeError(`${panelPath}.options.seriesField: requires timeseries or stat`);
-    for (const key of ["xUnit", "transform"]) if (key in options && type !== "timeseries") {
-      throw new TypeError(`${panelPath}.options.${key}: requires timeseries`);
-    }
+    const xy = ["line", "logline", "scatter"].includes(type);
+    if (options.seriesField && !xy && type !== "timeseries" && type !== "stat")
+      throw new TypeError(`${panelPath}.options.seriesField: requires timeseries, line, logline, scatter or stat`);
+    if (options.xField && !xy && type !== "bar")
+      throw new TypeError(`${panelPath}.options.xField: requires line, logline, scatter or bar`);
+    if (options.xUnit && !xy && type !== "timeseries")
+      throw new TypeError(`${panelPath}.options.xUnit: requires timeseries, line, logline or scatter`);
+    if (options.transform && type !== "timeseries") throw new TypeError(`${panelPath}.options.transform: requires timeseries`);
+    if ("bins" in options && type !== "histogram") throw new TypeError(`${panelPath}.options.bins: requires histogram`);
     if ("timeField" in options && type !== "timeseries" && type !== "activity") {
       throw new TypeError(`${panelPath}.options.timeField: requires timeseries or activity`);
     }
@@ -108,6 +112,7 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
       [options.valueField ?? "value"];
     if (options.progress?.maxField) required.push(options.progress.maxField);
     if (type === "timeseries") required.push(options.timeField ?? "time");
+    if (xy || type === "bar") required.push(options.xField ?? (type === "bar" ? "label" : "x"));
     if (options.seriesField) required.push(options.seriesField);
     const ids = new Set();
     for (const [index, { refId, rawSql }] of targets.entries()) {

@@ -12,10 +12,70 @@ function formatted(value, options) {
   return options.unit ? `${number} ${options.unit}` : number;
 }
 
+// A small positive reading must not look like zero on a log axis.
+function chartNumber(value, options) {
+  if (options.decimals == null && value && Math.abs(value) < 0.001) {
+    const number = Number(value.toPrecision(4)).toExponential();
+    return options.unit ? `${number} ${options.unit}` : number;
+  }
+  return formatted(value, options);
+}
+
 function requireColumn(result, name) {
   if (!result.columns.some(column => column.name === name)) {
     throw new TypeError(`query ${result.id} does not select column ${name}`);
   }
+}
+
+function fraction(value, min, max) {
+  if (min === max) return 0.5;
+  // Finite endpoints can still overflow when they straddle zero.
+  if (!Number.isFinite(max - min)) return (value / 2 - min / 2) / (max / 2 - min / 2);
+  return (value - min) / (max - min);
+}
+
+function barChart(results, options) {
+  const field = options.xField ?? "label", valueField = options.valueField ?? "value";
+  let min = 0, max = 0;
+  const bars = results.flatMap(result => {
+    requireColumn(result, field);
+    requireColumn(result, valueField);
+    return result.rows.map(row => {
+      const label = formatted(row[field], {}), value = row[valueField] ?? null;
+      if (value !== null) {
+        if (!Number.isFinite(value)) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      }
+      return { label: results.length > 1 ? `${result.id}: ${label}` : label, value, text: chartNumber(value, options) };
+    });
+  });
+  const zero = fraction(0, min, max);
+  return { zero, bars: bars.map(bar => ({ ...bar, end: bar.value === null ? null : fraction(bar.value, min, max) })) };
+}
+
+function histogram(result, options) {
+  const field = options.valueField ?? "value";
+  requireColumn(result, field);
+  const values = result.rows.map(row => row[field]).filter(value => value != null);
+  if (values.some(value => !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
+  if (!values.length) return { query: result.id, bins: [], total: 0 };
+  const min = Math.min(...values), max = Math.max(...values);
+  const count = min === max ? 1 : options.bins ?? Math.ceil(Math.sqrt(values.length));
+  const edge = i => Number.isFinite(max - min) ? min + (max - min) * (i / count) :
+    min * (1 - i / count) + max * (i / count);
+  const bins = Array.from({ length: count }, (_, i) => ({
+    low: i ? edge(i) : min, high: i === count - 1 ? max : edge(i + 1), count: 0,
+  }));
+  // Internal edges belong to the bin on the right; include the maximum in the last bin.
+  for (const value of values) (bins.find(bin => value < bin.high) ?? bins.at(-1)).count++;
+  const peak = Math.max(...bins.map(bin => bin.count));
+  const domain = { start: chartNumber(min, options), end: chartNumber(max, options), minimum: "0", maximum: String(peak) };
+  return { query: result.id, total: values.length, domain, bins: bins.map((bin, i) => {
+    const label = min === max ? domain.start :
+      `[${chartNumber(bin.low, options)}, ${chartNumber(bin.high, options)}${i === count - 1 ? "]" : ")"}`;
+    return { ...bin, y: bin.count / peak, text: `${label}: ${bin.count}` };
+  }) };
 }
 
 function progress(result, options, row) {
@@ -132,59 +192,66 @@ export function preparePanel(panel, results, range) {
       return { id, kind, tables, error: null };
     }
     if (kind === "activity") return { id, kind, grids: results.map(result => activity(result, options, range)), error: null };
-    const timeField = options.timeField ?? "time", valueField = options.valueField ?? "value";
+    if (kind === "bar") return { id, kind, ...barChart(results, options), error: null };
+    if (kind === "histogram") return { id, kind, histograms: results.map(result => histogram(result, options)), error: null };
+    const timed = kind === "timeseries", log = kind === "logline";
+    const xField = timed ? options.timeField ?? "time" : options.xField ?? "x", valueField = options.valueField ?? "value";
+    const xFormat = { unit: options.xUnit ?? (timed ? "s" : undefined) };
+    const format = timed ? formatted : chartNumber;
     const byKey = new Map();
     for (const result of results) {
-      requireColumn(result, timeField);
+      requireColumn(result, xField);
       requireColumn(result, valueField);
       if (options.seriesField) requireColumn(result, options.seriesField);
       for (const row of result.rows) {
-        const time = row[timeField], value = row[valueField] ?? null;
-        if (typeof time !== "number" || !Number.isFinite(time)) throw new TypeError(`query ${result.id}: ${timeField} must be numeric`);
-        if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
-        if (!options.xUnit && (time < range.start || time > range.end)) continue;
+        const xValue = row[xField], value = row[valueField] ?? null;
+        if (!Number.isFinite(xValue)) throw new TypeError(`query ${result.id}: ${xField} must be numeric`);
+        if (value !== null && !Number.isFinite(value)) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
+        if (timed && !options.xUnit && (xValue < range.start || xValue > range.end)) continue;
         const label = options.seriesField ? String(row[options.seriesField] ?? "No data") : result.id;
         const key = JSON.stringify([result.id, label]);
         if (!byKey.has(key)) {
           if (byKey.size >= MAX_SERIES) throw new RangeError(`panel exceeds ${MAX_SERIES} series`);
           byKey.set(key, { query: result.id, label, points: [] });
         }
-        byKey.get(key).points.push({ time, value });
+        byKey.get(key).points.push({ xValue, value });
       }
     }
     const series = [...byKey.values()].sort((a, b) => a.query < b.query ? -1 : a.query > b.query ? 1 :
       a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
     for (const item of series) {
-      item.points.sort((a, b) => a.time - b.time);
+      item.points.sort((a, b) => a.xValue - b.xValue);
       if (options.transform === "rate") {
         let previous = null;
         item.points = item.points.map(point => {
           const current = point.value === null ? null : point;
-          const value = current && previous && current.time > previous.time && current.value >= previous.value ?
-            (current.value - previous.value) / (current.time - previous.time) : null;
+          const value = current && previous && current.xValue > previous.xValue && current.value >= previous.value ?
+            (current.value - previous.value) / (current.xValue - previous.xValue) : null;
           if (value !== null && !Number.isFinite(value)) throw new RangeError("rate produced a non-finite result");
           previous = current;
           return { ...point, value };
         });
       }
     }
-    let minTime = Infinity, maxTime = -Infinity, minValue = Infinity, maxValue = -Infinity;
+    const plottable = value => value !== null && (!log || value > 0);
+    const scale = value => log ? Math.log10(value) : value;
+    let minX = Infinity, maxX = -Infinity, minValue = Infinity, maxValue = -Infinity;
     for (const item of series) for (const point of item.points) {
-      minTime = Math.min(minTime, point.time); maxTime = Math.max(maxTime, point.time);
-      if (point.value !== null) { minValue = Math.min(minValue, point.value); maxValue = Math.max(maxValue, point.value); }
+      minX = Math.min(minX, point.xValue); maxX = Math.max(maxX, point.xValue);
+      if (plottable(point.value)) { minValue = Math.min(minValue, point.value); maxValue = Math.max(maxValue, point.value); }
     }
     for (const item of series) {
-      item.points = item.points.map(point => ({
-        ...point,
-        x: maxTime === minTime ? 0.5 : (point.time - minTime) / (maxTime - minTime),
-        y: point.value === null ? null : maxValue === minValue ? 0.5 : (point.value - minValue) / (maxValue - minValue),
-        text: `${formatted(point.time, { unit: options.xUnit ?? "s" })}: ${formatted(point.value, options)}`,
+      item.points = item.points.map(({ xValue, value }) => ({
+        ...(timed ? { time: xValue } : { xValue }), value,
+        x: fraction(xValue, minX, maxX),
+        y: plottable(value) ? fraction(scale(value), scale(minValue), scale(maxValue)) : null,
+        text: `${format(xValue, xFormat)}: ${format(value, options)}`,
       }));
     }
     const domain = series.length ? {
-      start: formatted(minTime, { unit: options.xUnit ?? "s" }), end: formatted(maxTime, { unit: options.xUnit ?? "s" }),
-      minimum: minValue === Infinity ? "No data" : formatted(minValue, options),
-      maximum: maxValue === -Infinity ? "No data" : formatted(maxValue, options),
+      start: format(minX, xFormat), end: format(maxX, xFormat),
+      minimum: minValue === Infinity ? "No data" : format(minValue, options),
+      maximum: maxValue === -Infinity ? "No data" : format(maxValue, options),
     } : null;
     return { id, kind, series, domain, error: null };
   } catch (error) {

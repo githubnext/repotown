@@ -807,12 +807,42 @@ panels. For example, add this entry to `contributes`:
 ```
 
 Give each panel a stable string `id`, a `title`, a `type` (`stat`,
-`timeseries`, `activity` or `table`) and one or more `targets`. Each `refId` must be
+`timeseries`, `line`, `logline`, `scatter`, `bar`, `histogram`, `activity`
+or `table`) and one or more `targets`. Each `refId` must be
 unique within its panel. Put formatting and field bindings in `options`.
 Use `options.columns` to select and order display columns in a table.
 Each column names a SQL output field and its display label, for example
 `{ "name": "title", "label": "Pull request" }`. Without `options.columns`,
 the table can also show the `id` returned by a row query.
+
+The [chart example](../../../public/examples/charts-dashboard.json) shows
+five ways to plot the same pull requests. Use SQL aliases or bind columns
+with `options.xField` and `options.valueField`.
+
+| Panel type | Default SQL columns | Display |
+| --- | --- | --- |
+| `line` | `x`, `value` | Connect numeric points in ascending x order. Null values break the line. |
+| `logline` | `x`, `value` | Use a base-10 logarithmic vertical scale. Nonpositive values leave gaps but remain in **View data**. |
+| `scatter` | `x`, `value` | Show individual points without connecting them, including repeated x coordinates. |
+| `bar` | `label`, `value` | Draw one horizontal bar per row in SQL order. Positive and negative values share a zero baseline. `xField` selects the label. |
+| `histogram` | `value` | Count numeric samples in equal-width bins, separately for each target. Nulls are ignored. |
+
+`line`, `logline` and `scatter` share axes across targets. Use `seriesField`
+to split rows by a label and `xUnit` to label x values. These x coordinates
+are not simulation times: use `timeseries` for a sliding window, or filter
+explicitly in SQL using `:range_start` and `:range_end`.
+
+For a histogram, select **one row per sample**, not precomputed counts.
+Set `options.bins` to 1–64 or omit it for the square root of the sample
+count rounded up. A constant sample produces one bin. A value on a boundary
+goes in the bin to its right, except that the last bin includes the maximum.
+`unit` and `decimals` format the sample values, not the counts.
+
+```json
+{ "id": "sizes", "title": "PR size distribution", "type": "histogram",
+  "options": { "bins": 8, "unit": "lines" },
+  "targets": [{ "refId": "PRs", "rawSql": "SELECT size AS value FROM pulls" }] }
+```
 
 For a `stat` target returning multiple rows, set `options.seriesField` to
 the column containing each value's label (up to 64 series per panel).

@@ -63,6 +63,58 @@ test("time series share a domain, sort points and preserve missing observations"
   assert.equal(data.series[1].points[0].y, 0);
 });
 
+test("fixed-axis lines and scatter keep out-of-window and coincident points on a shared scale", () => {
+  const rows = [result("q", [
+    { step: 30, value: 6, team: "A" }, { step: -10, value: 2, team: "A" },
+    { step: 0, value: 4, team: "B" }, { step: 0, value: null, team: "B" },
+  ], ["step", "value", "team"])];
+  for (const type of ["line", "scatter"]) {
+    const data = preparePanel(panel("plot", type, { seriesField: "team", xField: "step" }), rows, range);
+    assert.deepEqual(data.domain, { start: "-10", end: "30", minimum: "2", maximum: "6" });
+    assert.deepEqual(data.series.map(s => s.points.map(p => [p.x, p.y])), [[[0, 0], [1, 1]], [[0.25, 0.5], [0.25, null]]]);
+  }
+});
+
+test("log lines space powers evenly, keep original readings and leave gaps at nonpositive values", () => {
+  const plot = values => preparePanel(panel("size", "logline", { unit: "lines" }),
+    [result("q", values.map((value, x) => ({ x, value })), ["x", "value"])], range);
+  const data = plot([1, 10, 100, 0, -1, null]);
+  assert.deepEqual(data.series[0].points.map(p => p.y), [0, 0.5, 1, null, null, null]);
+  assert.equal(data.series[0].points[4].text, "4: -1 lines");
+  assert.deepEqual(data.domain, { start: "0", end: "5", minimum: "1 lines", maximum: "100 lines" });
+  assert.equal(plot([0, 0.1]).series[0].points[1].y, 0.5);
+  assert.equal(plot([0.00001, 1]).domain.minimum, "1e-5 lines");
+  assert.equal(plot([0, null]).domain.maximum, "No data");
+});
+
+test("bars keep query order and scale both signs from a common zero", () => {
+  const plot = values => preparePanel(panel("change", "bar", { xField: "name", valueField: "delta" }),
+    [result("q", values.map((delta, i) => ({ name: `PR ${i}`, delta })), ["name", "delta"])], range);
+  const data = plot([3, -1, null, 0]);
+  assert.ok("bars" in data);
+  assert.equal(data.zero, 0.25);
+  assert.deepEqual(data.bars.map(b => [b.label, b.end]), [["PR 0", 1], ["PR 1", 0], ["PR 2", null], ["PR 3", 0.25]]);
+  const zero = plot([0]);
+  assert.ok("bars" in zero);
+  assert.equal(zero.bars[0].end, zero.zero);
+  assert.match(plot(["three"]).error, /delta must be numeric/);
+});
+
+test("histograms count each sample once, including boundaries, empty bins and constant inputs", () => {
+  const plot = (values, bins = undefined) => preparePanel(panel("dist", "histogram", { valueField: "size", bins }),
+    [result("q", values.map(size => ({ size })), ["size"])], range);
+  const [dist] = plot([-2, -1, -1, null, 1, 2], 4).histograms;
+  assert.equal(dist.total, 5);
+  assert.deepEqual(dist.bins.map(b => [b.low, b.high, b.count, b.y]), [
+    [-2, -1, 1, 0.5], [-1, 0, 2, 1], [0, 1, 0, 0], [1, 2, 2, 1],
+  ]);
+  assert.equal(dist.bins.at(-1).text, "[1, 2]: 2");
+  assert.equal(plot([0, 1, 2, 3, 4]).histograms[0].bins.length, 3);
+  assert.deepEqual(plot([7, 7], 8).histograms[0].bins.map(b => b.count), [2]);
+  assert.deepEqual(plot([null]).histograms[0].bins, []);
+  assert.match(plot(["many"]).error, /size must be numeric/);
+});
+
 test("presentation reports invalid data and bounded result violations", () => {
   assert.match(preparePanel(panel("bad", "stat"), [result("q", [{ value: "invalid" }], ["value"])], range).error, /must be numeric/);
   assert.match(preparePanel(panel("bad", "table"), [result("q", Array(1001).fill({ value: 1 }), ["value"])], range).error, /1000 display rows/);

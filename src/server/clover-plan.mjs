@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { defineSessionPrompt, SESSION_PROMPT_LIMIT } from "../engine/workflow.js";
-import { DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION } from "../engine/ui/dashboard.js";
+import { DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "../engine/ui/dashboard.js";
 import { contributesSchema, validateExtensionResult, validateExtensionTool, validateProposal } from "./clover-proposal.mjs";
 
 // Private stdio MCP server. Only the player can accept a proposal.
@@ -25,7 +25,7 @@ const ui = {
 };
 const extension = {
   name: "propose_extension", title: "Propose a RepoTown extension",
-  description: `Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {"id":"triage","point":"picker.views","view":{"heading":"Triage","filter":{"kind":"issue","state":"open"}}}. For ${DASHBOARD_LANGUAGE} (point: dashboards), view needs apiVersion "${DASHBOARD_API_VERSION}", title and ordered panels with id, title, type (stat, timeseries or table), optional options and targets [{refId, rawSql}]. Use RepoTown SQL, not Grafana macros or grid positions.`,
+  description: `Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {"id":"triage","point":"picker.views","view":{"heading":"Triage","filter":{"kind":"issue","state":"open"}}}. For ${DASHBOARD_LANGUAGE} (point: dashboards), view needs apiVersion "${DASHBOARD_API_VERSION}", title and ordered panels with id, title, type (${DASHBOARD_VISUALIZATIONS.join(", ")}), optional options and targets [{refId, rawSql}]. Select x and value for line, logline (positive values) or scatter; label and value for bar; numeric value samples for histogram. Use RepoTown SQL, not Grafana macros or grid positions.`,
   inputSchema: contributesSchema,
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
