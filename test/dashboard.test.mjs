@@ -24,12 +24,20 @@ const dashboard = () => ({
   }],
 });
 
-test("study comparisons fit beside Creative, workflow and delivery dashboards and replace fixed results without stale rows", () => {
+const crowded = () => {
+  const definition = dashboard();
+  definition.panels = Array.from({ length: 11 }, (_, i) => ({ ...definition.panels[0], id: `p${i}`,
+    targets: Array.from({ length: 3 }, (_, j) => ({ refId: `q${j}`, rawSql: "SELECT COUNT(*) AS value FROM pulls" })) }));
+  return definition;
+};
+
+test("study results install beside Creative, workflow and delivery dashboards; only one dashboard's queries count and replace fixed results without stale rows", () => {
   const worker = createAnalytics();
   for (const manifest of [workflowDashboards, creative, delivery, studies]) {
     for (const { id, point, view } of manifest.contributes) if (point === "dashboards")
       worker.dispatch({ op: "installDashboard", dashboard: `${manifest.id}:${id}`, definition: view });
   }
+  assert.throws(() => worker.dispatch({ op: "installDashboard", dashboard: "town:crowded", definition: crowded() }), /at most 32 queries/);
   worker.dispatch({ op: "state", simulation: "town", time: 0, revision: 1, tables: {} });
   const dashboard = "repotown.studies:results";
   const load = rows => worker.dispatch({ op: "loadStudy", report: { id: "test", steps: 4, seeds: 1, metrics: ["reviews"], rows } });
