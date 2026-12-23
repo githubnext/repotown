@@ -6,6 +6,7 @@ import { query, trackClover } from "./debug.js";
 import { OCTICONS, octiconSvg } from "./octicons.js";
 import { parseRef, resolveRef, urlOf } from "./refs.js";
 import { stackBlockerReason } from "./model.js";
+import { parseLabDraft, readLabReply } from "./lab.js";
 import { SESSION_PROMPT_LIMIT } from "./workflow.js";
 import { matchesSearch } from "./ui/action-browser.js";
 import { controls, shortcuts, shortcutHint } from "./ui/shortcuts.js";
@@ -95,7 +96,7 @@ export function parseCloverMessage(text, format = true) {
 }
 
 // Without a Copilot connection, Clover still offers local commands and saved searches.
-export async function cloverConsole(viewer, key, footer) {
+export async function cloverConsole(viewer, key, footer, lab) {
   const headers = { Authorization: `Bearer ${key}` };
   let catalog = { repo: viewer.model.repo || viewer.model.name, skills: [], commands: [], chatOnly: false };
   if (key) {
@@ -113,7 +114,7 @@ export async function cloverConsole(viewer, key, footer) {
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
   const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
-  const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /studies to compare policies · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
+  const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
   const builtins = new Map([
     ["/help", key
       ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
@@ -123,6 +124,7 @@ export async function cloverConsole(viewer, key, footer) {
       `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
+      "Local Lab: /lab opens the control center · /lab draft JSON reviews a swarm or scenario",
       "Keyboard cursor: /cursor · /cursor tile · /cursor move <direction> [steps]",
       "Chat maintenance: /clear",
       sdk.length && `Built-in Copilot SDK commands: ${sdk.join(" ")}`,
@@ -173,7 +175,7 @@ export async function cloverConsole(viewer, key, footer) {
     (viewer.setWeather ?? viewer.world.setWeather)(value === "auto" ? null : value);
     return value === "auto" ? "Weather: auto. The simulation controls the sky again." : `Weather: ${value}.`;
   } });
-  const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies"])];
+  const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/lab"])];
   const commandDescriptions = {
     "/help": "Show chat help and examples.",
     "/controls": "Show keyboard shortcuts.",
@@ -186,6 +188,7 @@ export async function cloverConsole(viewer, key, footer) {
     "/levels": "List campaign lessons, optionally matching a search.",
     "/level": "Show a lesson’s brief and review criteria.",
     "/studies": "List, create, run and share studies or open a dashboard.",
+    "/lab": "Open the Lab or review a synthetic swarm or scenario draft.",
   };
   const entries = commands.map(word => ({ word, kind: sdk.includes(word) || !skills.includes(word) ? "Command" : "Skill",
     description: commandDescriptions[word] ?? catalog.descriptions?.[word.slice(1)] ?? "" }))
@@ -612,6 +615,15 @@ export async function cloverConsole(viewer, key, footer) {
     suggest();
     input.focus({ preventScroll: true });
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;
+    if (/^\/lab(?:\s|$)/.test(text)) {
+      message("You", text);
+      try {
+        const draft = /^\/lab\s+draft\s+([\s\S]+)$/.exec(text);
+        if (text !== "/lab" && !draft) throw new Error("Usage: /lab or /lab draft JSON");
+        lab.open(draft ? parseLabDraft(draft[1]) : null);
+      } catch (error) { message("Clover", `Could not open the Lab: ${error.message}`); }
+      return;
+    }
     if (/^\/studies(?:\s|$)/.test(text)) {
       message("You", text);
       const waiting = message("Clover", "Loading studies…", false);
@@ -679,8 +691,22 @@ export async function cloverConsole(viewer, key, footer) {
       if (!response.ok) message("Clover", result.error);
       else {
         chatId = result.chat;
-        if (result.answer) message("Clover", result.answer);
-        if (result.plan || result.contributes) showProposal(result);
+        let labReply = false;
+        if (result.answer) {
+          try {
+            const draft = readLabReply(result.answer);
+            if (draft) {
+              labReply = true;
+              const row = message("Clover", draft.text || `Drafted ${draft.design.title} for the Lab.`, false);
+              row.append(" ", h("button", { type: "button", onclick: () => lab.open(draft.design) }, "Review Lab draft"));
+              log.scrollTop = log.scrollHeight;
+            } else message("Clover", result.answer);
+          } catch (error) {
+            labReply = true;
+            message("Clover", `I could not produce a valid Lab draft: ${error.message}`);
+          }
+        }
+        if (!labReply && (result.plan || result.contributes)) showProposal(result);
       }
     } catch {
       message("Clover", "Could not reach the local server. Press Up in chat to try again.");

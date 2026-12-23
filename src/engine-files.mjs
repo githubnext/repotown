@@ -7,7 +7,7 @@ export const engineFiles = readdirSync(engineRoot, { recursive: true, encoding: 
   .filter(file => file.endsWith(".js") || file.endsWith(".json")).map(file => file.replaceAll("\\", "/")).sort();
 
 export const PUBLIC_FILES = Object.freeze([
-  "index.html", "favicon.ico", "landing.js", "preview.json", "play.js", "title-tour.js", "levels.js", "mona.js", "random-world.js", "engine/city.js", "engine/debug.js", "engine/room.js",
+  "index.html", "favicon.ico", "landing.js", "preview.json", "play.js", "lab.js", "title-tour.js", "levels.js", "mona.js", "random-world.js", "engine/city.js", "engine/debug.js", "engine/room.js",
   "engine/recipes.json",
   "studies.html", "studies.js", "studies.json", "study-catalog.js", "study-town.js", "cracktro/sim.js", "cracktro/studies/study.js",
   ...new Set([...catalog.values()].flatMap(({ id, assets }) =>

@@ -412,6 +412,27 @@
   #lighting input:focus-visible + .lighting-icon-box { outline:2px solid currentColor; outline-offset:2px }
   #settings small[hidden] { display:none }
   #settings > form.actions { margin:0 20px 20px }
+  main footer .lab-toggle { display:flex; align-items:center; gap:4px; margin:0 4px; min-height:24px; padding:2px 9px; pointer-events:auto }
+  .lab { box-sizing:border-box; width:min(660px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto;
+    color:var(--ui-hi); background:var(--ui-bg); border:1px solid var(--ui-line); border-radius:12px;
+    padding:0; font:14px/1.5 var(--sans,system-ui,sans-serif); overflow-wrap:anywhere }
+  .lab header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; border-bottom:1px solid var(--ui-line) }
+  .lab h2, .lab h3, .lab p { margin:0 }
+  .lab h2 { font-size:18px }
+  .lab h3 { font-size:15px }
+  .lab section { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:14px 18px }
+  .lab section + section { border-top:1px solid var(--ui-line) }
+  .lab .lab-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+  .lab select, .lab a { max-width:100%; min-height:32px; padding:5px 10px; font:inherit; color:inherit;
+    background:var(--ui-bg); border:1px solid var(--ui-line); border-radius:8px }
+  .lab a { text-decoration:none }
+  .lab :is(a,select,button):focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px }
+  .lab :is(a,button:not(:disabled)):hover { border-color:var(--ui-accent) }
+  .lab :disabled { opacity:.65; cursor:default; box-shadow:none }
+  .lab .lab-preview { padding:10px 12px; border:1px solid var(--ui-line); border-radius:8px }
+  .lab ul { margin:4px 0 0; padding-inline-start:20px }
+  .lab :is([role=status],.lab-hint) { color:var(--ui-fg) }
+  .lab [role=status]:empty { display:none }
   #settings .switch { flex:none }
   #settings .setting:not([hidden]) ~ .setting { border-top:1px solid var(--ui-line,#3d444d) }
   #settings .setting strong { display:block; font-size:14px; font-weight:600 }
@@ -559,6 +580,47 @@
     <form method="dialog"><button class="close" aria-label="Close settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.75.75 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.75.75 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 0 1-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></svg></button></form>
   </header>
 </dialog>
+<template id="lab-template">
+  <dialog class="lab" aria-labelledby="lab-title">
+    <header>
+      <h2 id="lab-title">Lab control center</h2>
+      <form method="dialog"><button autofocus>Close</button></form>
+    </header>
+    <section aria-labelledby="lab-studies-title">
+      <h3 id="lab-studies-title">Studies</h3>
+      <p>Compare policies on the same seeds. Study runs do not change this town.</p>
+      <label for="lab-study">Study to run</label>
+      <select id="lab-study"></select>
+      <div class="lab-actions">
+        <button id="lab-run" type="button" disabled>Run study</button>
+        <button id="lab-results" type="button" disabled>View study results</button>
+      </div>
+      <p id="lab-study-status" role="status"></p>
+    </section>
+    <section aria-labelledby="lab-designs-title">
+      <h3 id="lab-designs-title">Swarms and scenarios</h3>
+      <p>Run NPC agents in a synthetic swarm, or open a scenario in a separate practice town. Nothing runs on GitHub.</p>
+      <p class="lab-hint">Ask Clover to draft a swarm or scenario, or start with an example.</p>
+      <div class="lab-actions">
+        <button type="button" data-example="swarm">Example swarm</button>
+        <button type="button" data-example="scenario">Example scenario</button>
+      </div>
+      <label for="lab-design">Saved design</label>
+      <select id="lab-design"></select>
+      <div id="lab-preview" class="lab-preview" tabindex="-1" hidden></div>
+      <div class="lab-actions">
+        <button id="lab-save" type="button" hidden>Save design</button>
+        <button id="lab-discard" type="button" hidden>Discard draft</button>
+        <button id="lab-launch" type="button" hidden>Launch swarm</button>
+        <button id="lab-cancel" type="button" hidden>Cancel swarm</button>
+        <a id="lab-open-scenario" target="_blank" rel="noopener noreferrer" hidden>Open scenario (new tab)</a>
+      </div>
+      <p id="lab-design-status" role="status"></p>
+      <p id="lab-swarm-status" role="status"></p>
+      <div id="lab-report"></div>
+    </section>
+  </dialog>
+</template>
 <footer id="trace" hidden>
   <button disabled>Capture City trace</button>
   <pre></pre>
