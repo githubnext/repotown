@@ -1,5 +1,6 @@
 import { elements } from "./engine/modules/dom.js";
 import { labDesign } from "./engine/modules/lab.js";
+import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import { catalog, lastRun, resolveStudy, runStudy, savedStudies, showStudy } from "./studies.js";
 
 const storageKey = "repotown.lab.v1";
@@ -19,7 +20,8 @@ export function createLab(viewer, footer, theme) {
   const h = elements(doc);
   const template = /** @type {HTMLTemplateElement} */ (doc.getElementById("lab-template"));
   const panel = /** @type {HTMLDialogElement} */ (template.content.firstElementChild.cloneNode(true));
-  const button = h("button", { class: "lab-toggle", type: "button", "aria-haspopup": "dialog", title: "Open the Lab control center" }, "Lab");
+  const button = h("button", { class: "lab-toggle", type: "button", "aria-haspopup": "dialog", title: "Open the Lab control center" },
+    octiconSvg(doc, OCTICONS.beaker, "currentColor"), "Lab");
   footer.append(button);
   viewer.el.append(panel);
   const study = /** @type {HTMLSelectElement} */ (panel.querySelector("#lab-study"));
