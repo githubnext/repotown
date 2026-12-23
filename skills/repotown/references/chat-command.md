@@ -23,6 +23,7 @@ field in each `SKILL.md` frontmatter.
 | `/clear` | Player (level 0+) | Clear the conversation log, pending proposal, command history and chat session. Accepts no arguments. |
 | `/levels [search]`, `/level [id]` | Local player | Browse campaign goals or inspect a goal and its review criteria. Runs locally without a model and never starts or completes work. |
 | `/studies` | Local player | List, create, run and share synthetic studies and inspect dashboards. |
+| `/lab`, `/lab draft JSON` | Local player | Open the Lab control center or review a synthetic swarm or scenario draft. |
 | `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local simulated town, override the [weather](city.md#weather) or return control to the simulation. With simulated production, this also sets the airport's external stress. |
 
 Enable **Settings → Preferences → Keyboard cursor** before using `/cursor`.
@@ -59,6 +60,28 @@ The share link includes the design, not your results, town or chat. A recipient
 can inspect, register and run it independently. The browser registry is local
 to this origin and separate from the CLI project registry. No Copilot connection
 is required.
+
+## Lab control center
+
+Open **Lab** in the town footer or type `/lab`. Select a built-in or saved
+study, choose **Run study**, then **View study results** to open its TownSignal
+dashboard. Use `/studies create` to add a custom comparison to the picker.
+
+In connected chat, ask Clover to draft a swarm with two agents and a task
+dependency, or a scenario with a few issues and a failing pull request. Select
+**Review Lab draft** to see the inputs. With no Copilot connection, use an
+example in the Lab or paste a design with `/lab draft`:
+
+```text
+/lab draft {"kind":"swarm","id":"clockwork","title":"Clockwork","agents":2,"tasks":[{"id":"clock","title":"Repair the clock"},{"id":"board","title":"Update the board","after":["clock"]}]}
+/lab draft {"kind":"scenario","id":"station","title":"Station review","issues":["Document the reset"],"pulls":[{"title":"Repair the clock","checks":"failure"}]}
+```
+
+Saving or replacing a draft only stores its design in this browser. **Launch
+swarm** runs an isolated NPC simulation and reports task states and whether the
+objective merged by the cutoff. **Open scenario** opens a separate synthetic
+practice town with the configured starting state. Neither action uses real
+coding agents, writes to GitHub, or changes the current town.
 
 ## Card skill
 

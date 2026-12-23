@@ -2,6 +2,8 @@ import "./landing.js";
 import "./engine/debug.js";
 import RepoTown from "./engine/city.js";
 import { cloverConsole } from "./engine/modules/clover.js";
+import { parseLabDraft, scenarioConfig } from "./engine/modules/lab.js";
+import { createLab } from "./lab.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
@@ -40,7 +42,8 @@ window.citySim = citySim;
   const params = new URLSearchParams(location.search);
   const fragment = () => new URLSearchParams(location.hash.slice(1));
   const requestedLevel = () => fragment().get("level") ?? params.get("level");
-  const practice = params.has("practice");
+  const labScenario = fragment().get("labScenario");
+  const practice = params.has("practice") || labScenario !== null;
   const minimal = practice && window !== window.parent && params.has("minimal");
   document.querySelector("main").classList.toggle("minimal", minimal);
   let stageVisible = true;
@@ -173,10 +176,13 @@ window.citySim = citySim;
     if (Object.hasOwn(citySim.skins, requested)) theme = requested;
     citySim.skin(theme);
     const crew = params.has("demo") && params.has("crew") && !params.has("config") && !params.has("configz");
-    const configured = crew || params.has("config") || params.has("configz");
-    const configText = params.has("configz") ? await inflate(params.get("configz")) : params.get("config");
-    const config = crew ? (await import("./examples/crew.json", { with: { type: "json" } })).default :
+    const configured = labScenario !== null || crew || params.has("config") || params.has("configz");
+    const design = labScenario === null ? null : parseLabDraft(labScenario);
+    if (design && design.kind !== "scenario") throw new Error("Expected a Lab scenario.");
+    const configText = design ? null : params.has("configz") ? await inflate(params.get("configz")) : params.get("config");
+    const config = design?.kind === "scenario" ? scenarioConfig(design) : crew ? (await import("./examples/crew.json", { with: { type: "json" } })).default :
       configured ? JSON.parse(configText) : {};
+    if (design) document.title = `${design.title} · RepoTown`;
     if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected a JSON object");
     if (Object.hasOwn(config, "world")) checkRecipeSize(configText);
     // ?zen watches a town read only while the camera follows its stories; ?zen=7 picks the random town's seed.
@@ -187,7 +193,7 @@ window.citySim = citySim;
     for (const key of Object.keys(config)) {
       if (!(generated ? ["world", "view"] : ["data", "game", "extensions", "locale", "view", "playbooks"]).includes(key)) throw new Error(`Unknown option: ${key}`);
     }
-    if (window.RepoTownCanvasLaunch) canvasKeys = await window.RepoTownCanvasLaunch;
+    if (!design && window.RepoTownCanvasLaunch) canvasKeys = await window.RepoTownCanvasLaunch;
     const clover = !generated && localKey("clover"), modelsKey = !generated && localKey("models");
     const libraryKey = !generated && localKey("playbooks"), replayKey = !generated && localKey("replay");
     const canvasKey = localKey("copilot-canvas");
@@ -242,7 +248,7 @@ window.citySim = citySim;
       name: params.get("screens") || "default", data: config.data ?? (configured ? sample : citySim.snapshot()),
       game: config.game ?? (configured ? { game: "town", seed: "playtest" } : sampleGame),
     }) : null;
-    const islands = !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
+    const islands = !design && !params.has("room") && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       (params.has("islands") ? "map" : true);
     const hashLevels = !live && !shared && !configured && !generated && !globalThis.RepoTownRoom && !globalThis.CracktroRoom &&
       !["creative", "demo", "town", "islands", "picker", "history", "build", "review", "story", "room"].some(key => params.has(key));
@@ -286,7 +292,8 @@ window.citySim = citySim;
         const { data = creative ? citySim.snapshot : sample, game = creative ? citySim.game : { game: "town", seed: "playtest" },
           extensions = creative && config.data === undefined ? [creativeDashboard] : undefined } = config;
         if (game === null) throw new Error("Expected a game id or game options");
-        return { data, game: creativeOptions(game), links: creative && !practice, islands, extensions, locale: config.locale, ...initialView, ...zen && { zen: true } };
+        return { data, game: creativeOptions(game), links: creative && !practice, islands, extensions, locale: config.locale,
+          ...design && { room: false }, ...initialView, ...zen && { zen: true } };
       }
       if (!practice && params.has("picker")) return { picker: { repos: ["githubnext/repotown"] }, data: citySim.snapshot, islands };
       if (params.has("history")) return { playlist: "examples/history.json", replay: { loop: true } };
@@ -507,6 +514,7 @@ window.citySim = citySim;
     }
     // Zen mode only watches, so it never saves the town.
     const worldSession = generated ? await openWorld(generated, practice || zen) : null;
+    const labs = new Set();
     function controls(viewer) {
       if (reportCanvasLoad) {
         reportCanvasLoad("viewer-mounted");
@@ -567,8 +575,13 @@ window.citySim = citySim;
       const footer = document.createElement("footer");
       info.before(footer);
       footer.append(info);
-      // Clover's local /clover skill works without the Copilot SDK; the clover key adds GitHub chat.
-      if (!viewer.world.replay && viewer.world.plan.features?.clover !== false) cloverConsole(viewer, clover || null, footer).catch(error => console.error("Clover:", error));
+      if (!viewer.world.replay) {
+        const lab = createLab(viewer, footer, () => theme);
+        labs.add(lab);
+        // Clover's local commands work without the Copilot SDK; the clover key adds connected chat.
+        if (viewer.world.plan.features?.clover !== false)
+          cloverConsole(viewer, clover || null, footer, lab).catch(error => console.error("Clover:", error));
+      }
       const version = document.createElement("button");
       version.className = "version";
       version.textContent = revision ? `RepoTown ${RepoTown.release?.tag || revision.slice(0, 7)}` : "RepoTown";
@@ -662,6 +675,8 @@ window.citySim = citySim;
         }),
         playbooks: !!generated || !steps && !shared && !hosted, playbookLibrary,
         onDestroy() {
+          for (const lab of labs) lab.destroy();
+          labs.clear();
           cards?.destroy();
           cards = undefined;
           tutorial?.close();
