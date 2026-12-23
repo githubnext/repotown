@@ -2762,16 +2762,25 @@ function view(container, input, options = {}, surface = {}) {
       previous = { label, ref, url: gh?.url };
       if (!e || e.kind === "portal") { heading.removeAttribute("aria-label"); heading.textContent = label; return; }
       const purpose = inspector ? `${KIND_NAMES[e.kind]} details: ` : e.kind === "issue" || e.kind === "playbook" ? `Edit ${e.kind}: ` : "";
+      const copyButton = () => {
+        const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
+        const copy = h("button", { type: "button", "data-control": "item.copy", title: action, "aria-label": action }, octicon("copy", "currentColor"));
+        copy.addEventListener("click", () => {
+          const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
+          if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
+          else done(false);
+        });
+        return copy;
+      };
+      if (e.kind === "person" && label !== e.label) {
+        heading.setAttribute("aria-label", `${purpose}${label}`);
+        heading.replaceChildren(label, copyButton());
+        return;
+      }
       heading.setAttribute("aria-label", `${purpose}${label}${!ref || label === ref ? "" : ` ${ref}`}`);
       if (!ref) { heading.textContent = label; return; }
       const link = gh ? h("a", { href: gh.url, target: "_blank", rel: "noopener noreferrer", title: gh.fictional || gh.site ? `Open ${gh.title}` : `Open ${gh.title} on GitHub`, "--_cc-item-link": hex((theme || readTheme()).info) }, ref) : h("span", {}, ref);
-      const action = gh ? (gh.fictional || gh.site ? "Copy link" : "Copy GitHub link") : "Copy item ID";
-      const copy = h("button", { type: "button", "data-control": "item.copy", title: action, "aria-label": action }, octicon("copy", "currentColor"));
-      copy.addEventListener("click", () => {
-        const done = ok => { if (copy.isConnected) status.textContent = ok ? "Copied!" : "Could not copy"; };
-        if (win.navigator.clipboard?.writeText) win.navigator.clipboard.writeText(gh ? gh.url : ref).then(() => done(true), () => done(false));
-        else done(false);
-      });
+      const copy = copyButton();
       heading.replaceChildren(label === ref ? "" : `${label} `, h("span", { class: gh?.site ? "ccity-item-ref ccity-site" : "ccity-item-ref" }, link, copy));
     }
     return { heading, status, metrics, render };

@@ -368,6 +368,7 @@ export function residentProfile({ world, h, face, catalog, readOnly }) {
   }
   return {
     kind: "person", home: "craft",
+    title: person => nameOf(person),
     groups: { playbook: ["playbooks", "Personal playbooks", {}, "book"] },
     stations: [
       { id: "craft", size: 6, cols: 3, grow: true, labels: true, groups: ["playbook"], one: [],
