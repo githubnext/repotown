@@ -167,8 +167,9 @@ sample, but contention with normal transfers can still affect which states are
 sampled. Do not rely on this prototype for replay-grade history until
 sampling is tied to deterministic simulation steps.
 
-The prototype bounds each viewer to 16 dashboards with at most 32 dashboard
-queries in total, 32 other subscriptions, 16 metrics, 1,024
+The prototype bounds each viewer to 16 dashboards. Only the docked dashboard
+runs its queries, so each dashboard may contain at most 32 queries; installed
+dashboards do not share that budget. It also allows 32 other subscriptions, 16 metrics, 1,024
 samples per metric, 256 samples per history request, 10,000 rows per table and
 result, 50,000 cells and 64 series per presented panel, and one selected
 aggregate per historical metric. A state patch is

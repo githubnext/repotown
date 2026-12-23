@@ -7,6 +7,8 @@ import { expectedKeys } from "./expected-keys.js";
 export const DASHBOARD_LANGUAGE = schema.title;
 export const DASHBOARD_API_VERSION = schema.properties.apiVersion.const;
 export const DASHBOARD_VISUALIZATIONS = Object.freeze([...schema.definitions.panel.properties.type.enum]);
+// Only the docked dashboard runs its queries, so the budget applies per dashboard.
+export const MAX_DASHBOARD_QUERIES = 32;
 export const DASHBOARD_TABLES = Object.freeze([...TABLES, "workflow_runs", "observations", "policy", "study"]);
 
 function check(rule, value, path) {
@@ -124,5 +126,6 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
         columns: [...new Set(compiled.selects.flatMap(select => select.columns))] });
     }
   }
+  if (queries.length > MAX_DASHBOARD_QUERIES) throw new RangeError(`${path}: a dashboard may contain at most ${MAX_DASHBOARD_QUERIES} queries`);
   return { definition, variables, duration, queries };
 }

@@ -581,7 +581,6 @@ export function createAnalytics() {
           catch (error) { throw new TypeError(`metric ${extension}:${entry.id}: ${error.message}`); }
         }
         const old = [...dashboards].filter(([id]) => id.startsWith(`${extension}:`));
-        let totalQueries = [...dashboards].reduce((sum, [id, value]) => sum + (id.startsWith(`${extension}:`) ? 0 : value.queries.length), 0);
         if (dashboards.size - old.length + entries.length > MAX_DASHBOARDS) throw new RangeError(`at most ${MAX_DASHBOARDS} dashboards are allowed`);
         const compiled = [];
         for (const entry of entries) {
@@ -596,10 +595,8 @@ export function createAnalytics() {
               return { start: Math.max(0, simulationTime - effective), end: simulationTime };
             }, entry.path, selectionFor(entry.definition));
           } catch (error) { throw new TypeError(`dashboard ${id}: ${error.message}`); }
-          totalQueries += candidate.queries.length;
           compiled.push({ id, candidate, durationOverride: previous?.durationOverride ?? null });
         }
-        if (totalQueries > MAX_SUBSCRIPTIONS) throw new RangeError(`dashboards may contain at most ${MAX_SUBSCRIPTIONS} queries in total`);
         const existingKeys = new Set(queries.keys());
         /** @type {[string, ReturnType<typeof bindDashboard>][]} */
         let next;
@@ -639,8 +636,6 @@ export function createAnalytics() {
           const effective = previous?.durationOverride ?? duration;
           return { start: Math.max(0, simulationTime - effective), end: simulationTime };
         }, "dashboard", selectionFor(message.definition));
-        const total = [...dashboards.entries()].reduce((sum, [id, value]) => sum + (id === dashboard ? 0 : value.queries.length), checked.queries.length);
-        if (total > MAX_SUBSCRIPTIONS) throw new RangeError(`dashboards may contain at most ${MAX_SUBSCRIPTIONS} queries in total`);
         const candidate = bindDashboard(checked, previous?.durationOverride ?? null);
         const definitionRevision = ++definitionSerial;
         const contextRevision = ++contextSerial;
