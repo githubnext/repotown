@@ -6,6 +6,7 @@ import { createAnalytics } from "../src/engine/ui/analytics.js";
 import creative from "../src/engine/ui/creative-dashboard.json" with { type: "json" };
 import workflowDashboards from "../src/engine/ui/workflow-dashboards.json" with { type: "json" };
 import studies from "../src/engine/ui/study-dashboard.json" with { type: "json" };
+import delivery from "../src/engine/ui/delivery.json" with { type: "json" };
 import { validate } from "../src/engine/ui/manifest.js";
 import { validateDashboards } from "../src/server/dashboard-validation.mjs";
 import { normalize } from "../src/engine/model.js";
@@ -23,9 +24,9 @@ const dashboard = () => ({
   }],
 });
 
-test("study comparisons fit Creative's dashboard budget and replace fixed results without stale rows", () => {
+test("study comparisons fit beside Creative, workflow and delivery dashboards and replace fixed results without stale rows", () => {
   const worker = createAnalytics();
-  for (const manifest of [workflowDashboards, creative, studies]) {
+  for (const manifest of [workflowDashboards, creative, delivery, studies]) {
     for (const { id, point, view } of manifest.contributes) if (point === "dashboards")
       worker.dispatch({ op: "installDashboard", dashboard: `${manifest.id}:${id}`, definition: view });
   }
