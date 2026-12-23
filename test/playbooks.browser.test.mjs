@@ -1311,6 +1311,20 @@ cityTest("residents sharing a doorway have independent crafting grids, prioritie
   assert.deepEqual(await evaluate(({ shift, block, person, bindings }) => { shift(block("triage")); person.querySelector(".ccity-wf-save").click(); return bindings()[1][1]; }), [{ id: "mona" }]);
 });
 
+cityTest("resident crafting-table headings use the resident display name", async browser => {
+  await fixture(browser, { ...rows, people: [{ id: "d", avatar: "ducky" }, { id: "m", avatar: "mona" }] });
+  const titles = await browser.evaluate(({ v }) => ["d", "m"].map(id => {
+    v.editPlaybooks(id);
+    const dialog = v.el.querySelector('[data-table="person"]');
+    const heading = document.getElementById(dialog.getAttribute("aria-labelledby"));
+    return { text: heading.textContent, ariaLabel: heading.getAttribute("aria-label") };
+  }));
+  assert.deepEqual(titles, [
+    { text: "Ducky (d)", ariaLabel: "Ducky (d)" },
+    { text: "Mona (m)", ariaLabel: "Mona (m)" },
+  ]);
+});
+
 cityTest("delayed checkout tiles join the open inventory by ID without enrolling residents or replacing pinned rules", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
   const result = await evaluate(async ({ document, RepoTown, frames2 }, rows) => {
