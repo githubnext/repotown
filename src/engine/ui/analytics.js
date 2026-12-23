@@ -194,10 +194,11 @@ export function createAnalytics() {
     const keys = candidate.queries.map(query => prepare(query.sql, parameters).key);
     const hasRangeQueries = candidate.queries.some(query => query.parameters.includes("range_start") || query.parameters.includes("range_end"));
     const source = candidate.queries[0].dependencies[0];
-    const fixed = !hasRangeQueries && ["policy", "study"].includes(source) &&
-      candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === source) &&
-      candidate.definition.panels.every(p => p.type !== "timeseries" && p.type !== "activity" || p.options?.xUnit);
-    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, selectionId, ...(fixed && { fixed, source }) };
+    const fixed = !hasRangeQueries && candidate.definition.panels.every(p =>
+      p.type !== "activity" && (p.type !== "timeseries" || p.options?.xUnit));
+    const report = fixed && ["policy", "study"].includes(source) &&
+      candidate.queries.every(q => q.dependencies.length === 1 && q.dependencies[0] === source);
+    return { ...candidate, keys, range, durationOverride, hasRangeQueries, planTime: simulationTime, selectionId, fixed, ...(report && { source }) };
   }
   function prepareDashboard(definition, variables, durationOverride = null) {
     const selectionId = selectionFor(definition);

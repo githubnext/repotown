@@ -103,7 +103,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
       current.searchParams.set(kind, selected);
       if (collapsed) current.searchParams.set("dashboardCollapsed", "1");
       if (snapshot) {
-        if (!snapshot.policy && !snapshot.study && !trust) current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
+        if (filters.querySelector(".ccity-dashboard-range")) current.searchParams.set("dashboardRange", String(snapshot.timeRange.duration));
         for (const [key, value] of Object.entries(snapshot.variables)) current.searchParams.set(`dashboardVar.${key}`, value);
       }
     }
@@ -138,43 +138,93 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     });
     return element("circle", { cx: x, cy: y, r: size, class: "ccity-dashboard-point" });
   }
-  function chart(data) {
-    if (!data.series.length) return h("p", {}, "No data in this time range.");
-    const seriesNames = data.series.map(series => series.label);
-    const lineStyles = ["none", "5 2", "1 2", "5 2 1 2", "8 2", "2 2", "8 2 2 2", "3 2 1 2 1 2"];
-    const legend = h("ul", { class: "ccity-dashboard-legend", "aria-label": "Chart series" });
-    const svg = element("svg", { viewBox: "0 0 100 100", role: "img",
-      "aria-label": `Time-series chart with ${seriesNames.length} series, from ${data.domain.start} to ${data.domain.end}, values ${data.domain.minimum} to ${data.domain.maximum}. Series: ${seriesNames.join(", ")}. Dash and point-marker combinations distinguish up to 64 series without color; each is named in the legend.`,
-      class: "ccity-dashboard-plot-svg", preserveAspectRatio: "none" });
-    const plotArea = h("div", { class: "ccity-dashboard-plot-area" }, svg);
+  function bars({ bars, zero }) {
+    if (!bars.length) return h("p", {}, "No data.");
+    return h("ul", { class: "ccity-dashboard-bars", "aria-label": "Bar chart", "--zero": `${zero * 100}%` },
+      bars.map(({ label, text, end }) => h("li", {},
+        h("span", {}, label),
+        h("span", { "aria-hidden": "true" }, end === null ? null : h("i", { style: {
+          marginLeft: `${Math.min(zero, end) * 100}%`, width: `${Math.abs(end - zero) * 100}%`,
+        } })),
+        h("span", {}, text))));
+  }
+  function chartPlot(domain, label, log = false) {
+    const svg = element("svg", { role: "img", "aria-label": label, class: "ccity-dashboard-plot-svg" });
     for (const y of [0, 25, 50, 75, 100]) svg.append(element("line", {
-      x1: 0, x2: 100, y1: y, y2: y, class: "ccity-dashboard-gridline", "aria-hidden": "true",
+      x1: 0, x2: "100%", y1: `${y}%`, y2: `${y}%`, class: "ccity-dashboard-gridline", "aria-hidden": "true",
     }));
-    for (const [index, series] of data.series.entries()) {
-      const strokeDasharray = lineStyles[index % lineStyles.length];
-      const markerStyle = Math.floor(index / lineStyles.length);
-      let path = "";
-      const sample = element("svg", { viewBox: "0 0 32 12", class: "ccity-dashboard-legend-sample", "aria-hidden": "true" });
-      sample.append(element("path", { d: "M1,6 H31", class: "ccity-dashboard-line", "stroke-dasharray": strokeDasharray }));
-      sample.append(chartMarker(markerStyle, 16, 6, 2));
-      legend.append(h("li", {}, sample, h("span", {}, series.label)));
-      for (const [i, point] of series.points.entries()) {
-        if (point.y === null) { path += " "; continue; }
-        const x = point.x * 100, y = 100 - point.y * 100;
-        path += `${!path || path.endsWith(" ") ? "M" : "L"}${x},${y}`;
-        if (series.points[i - 1]?.y == null && series.points[i + 1]?.y == null) svg.append(chartMarker(markerStyle, x, y, 1.5));
-      }
-      const line = element("path", { d: path, fill: "none", class: "ccity-dashboard-line",
-        "stroke-dasharray": strokeDasharray });
-      svg.append(line);
-    }
     const plot = h("div", { class: "ccity-dashboard-plot" },
       h("div", { class: "ccity-dashboard-y-axis", "aria-hidden": "true" },
-        h("span", {}, data.domain.maximum), h("span", {}, data.domain.minimum)), plotArea);
-    const axis = h("div", { class: "ccity-dashboard-axis" },
-      h("span", { "aria-hidden": "true" }),
-      h("div", {}, h("span", {}, data.domain.start), h("span", {}, data.domain.end)));
-    return h("div", { class: "ccity-dashboard-chart", "data-series": String(seriesNames.length) }, plot, axis, legend);
+        h("span", {}, domain.maximum), log ? h("span", {}, "log₁₀") : null, h("span", {}, domain.minimum)),
+      h("div", { class: "ccity-dashboard-plot-area" }, svg),
+      h("div", { class: "ccity-dashboard-axis" },
+        h("div", {}, h("span", {}, domain.start), h("span", {}, domain.end))));
+    return { svg, plot };
+  }
+  function withReadings(graph, readings) {
+    return h("div", {}, graph,
+      h("details", { class: "ccity-dashboard-readings" }, h("summary", {}, "View data"), h("pre", {}, readings)));
+  }
+  function histograms({ histograms }) {
+    const graphs = histograms.map(({ query, total, domain, bins }) => {
+      const heading = histograms.length > 1 ? h("strong", {}, query) : null;
+      if (!total) return h("div", {}, heading, h("p", {}, "No data."));
+      const { svg, plot } = chartPlot(domain,
+        `Histogram of ${total} samples from ${domain.start} to ${domain.end} in ${bins.length} bins. Peak count: ${domain.maximum}.`);
+      for (const [i, bin] of bins.entries()) {
+        const rect = element("rect", { x: `${i * 100 / bins.length}%`, width: `${100 / bins.length}%`,
+          y: `${100 - bin.y * 100}%`, height: `${bin.y * 100}%`, class: "ccity-dashboard-bin" });
+        const tip = element("title");
+        tip.textContent = bin.text;
+        rect.append(tip);
+        svg.append(rect);
+      }
+      return h("div", { class: "ccity-dashboard-chart" }, heading, plot);
+    });
+    const readings = histograms.map(({ query, bins }) => [query, ...bins.map(bin => bin.text)].join("\n")).join("\n\n");
+    return withReadings(h("div", {}, graphs), readings);
+  }
+  function chart(data) {
+    const timed = data.kind === "timeseries", scatter = data.kind === "scatter", log = data.kind === "logline";
+    if (!data.series.length) return h("p", {}, timed ? "No data in this time range." : "No data.");
+    const seriesNames = data.series.map(series => series.label);
+    const name = timed ? "Time-series chart" : scatter ? "Scatter plot" : log ? "Line chart (logarithmic Y axis)" : "Line chart";
+    const key = scatter ? "" : " Dash and point-marker combinations distinguish up to 64 series without color; each is named in the legend.";
+    const lineStyles = ["none", "5 2", "1 2", "5 2 1 2", "8 2", "2 2", "8 2 2 2", "3 2 1 2 1 2"];
+    const legend = h("ul", { class: "ccity-dashboard-legend", "aria-label": "Chart series" });
+    const { svg, plot } = chartPlot(data.domain,
+      `${name} with ${seriesNames.length} series, from ${data.domain.start} to ${data.domain.end}, values ${data.domain.minimum} to ${data.domain.maximum}. Series: ${seriesNames.join(", ")}.${key}`, log);
+    // Stretch paths to the available space, but keep point markers in pixels.
+    const lines = element("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", overflow: "visible" });
+    if (!scatter) svg.append(lines);
+    for (const [index, series] of data.series.entries()) {
+      const strokeDasharray = lineStyles[index % lineStyles.length];
+      const markerStyle = scatter ? index : Math.floor(index / lineStyles.length);
+      let path = "";
+      const sample = element("svg", { viewBox: "0 0 32 12", class: "ccity-dashboard-legend-sample", "aria-hidden": "true" });
+      if (!scatter) sample.append(element("path", { d: "M1,6 H31", class: "ccity-dashboard-line", "stroke-dasharray": strokeDasharray }));
+      sample.append(chartMarker(markerStyle, 16, 6, scatter ? 4 : 2));
+      legend.append(h("li", {}, sample, h("span", {}, series.label)));
+      for (const [i, point] of series.points.entries()) {
+        if (point.y === null) continue;
+        const x = point.x * 100, y = 100 - point.y * 100;
+        if (scatter || series.points[i - 1]?.y == null && series.points[i + 1]?.y == null) {
+          const dot = element("svg", { x: `${x}%`, y: `${y}%`, width: 1, height: 1, overflow: "visible" });
+          const tip = element("title");
+          tip.textContent = `${series.label}: ${point.text}`;
+          dot.append(tip, chartMarker(markerStyle, 0, 0, 3));
+          svg.append(dot);
+        }
+        if (!scatter) path += `${series.points[i - 1]?.y == null ? "M" : "L"}${x},${y}`;
+      }
+      if (!scatter) lines.append(element("path", { d: path, fill: "none", class: "ccity-dashboard-line",
+        "stroke-dasharray": strokeDasharray }));
+    }
+    const graph = h("div", { class: "ccity-dashboard-chart", "data-series": String(seriesNames.length) }, plot, legend);
+    if (timed) return graph;
+    const readings = data.series.map(series => [series.label, ...series.points.map(point => point.text)].join("\n")).join("\n\n");
+    const empty = data.series.every(series => series.points.every(point => point.y === null));
+    return withReadings(empty ? h("p", {}, log ? "No positive values to plot." : "No values to plot.") : graph, readings);
   }
   // Label columns map displayed text to a semantic tone, like GitHub issue labels.
   function cellNode({ labels }, cell) {
@@ -195,7 +245,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     if (data.kind === "stat") return h("div", { class: "ccity-dashboard-stats" },
       data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query),
         ...(value.progress ? [progressBar(value)] : []))));
-    if (data.kind === "timeseries") return chart(data);
+    if (data.kind === "bar") return bars(data);
+    if (data.kind === "histogram") return histograms(data);
+    if (data.series) return chart(data);
     if (data.kind === "activity") return h("div", { class: "ccity-dashboard-activity" }, data.grids.map(grid =>
       h("figure", {},
         ...(data.grids.length > 1 ? [h("figcaption", {}, grid.query)] : []),
@@ -214,7 +266,10 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
         const data = snapshot.panelsById[card.dataset.panel];
         const next = data ? renderPanel(data) : h("p", {}, "Panel data unavailable.");
         const current = card.lastElementChild;
-        if (current.querySelector("table") && next.querySelector("table")) {
+        if (current.querySelector(".ccity-dashboard-readings") && next.querySelector(".ccity-dashboard-readings")) {
+          current.firstElementChild.replaceWith(next.firstElementChild);
+          current.querySelector("pre").textContent = next.querySelector("pre").textContent;
+        } else if (current.querySelector("table") && next.querySelector("table")) {
           const existing = current.querySelectorAll("table"), tables = next.querySelectorAll("table");
           if (existing.length === tables.length) existing.forEach((table, index) => table.replaceWith(tables[index]));
           else current.replaceWith(next);

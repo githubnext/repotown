@@ -229,6 +229,21 @@ test("activity panels validate their options and follow the simulation time rang
   assert.deepEqual(month.cells.filter(cell => cell.value).map(cell => [cell.time, cell.value]), [[3600, 2], [7200, 1], [169200, 1]]);
 });
 
+test("fixed plots only need a time range when SQL uses it, and bin settings are histogram-only", () => {
+  const { dispatch } = createAnalytics(), definition = dashboard();
+  const install = (type, options, rawSql = "SELECT health AS value FROM pulls") => {
+    Object.assign(definition.panels[0], { type, options, targets: [{ refId: "A", rawSql }] });
+    dispatch({ op: "installDashboard", dashboard: "town:plots", definition });
+    return dispatch({ op: "getDashboard", dashboard: "town:plots" })["fixed"];
+  };
+  assert.equal(install("histogram", { bins: 8 }), true);
+  assert.equal(install("line", {}, "SELECT time AS x, value FROM observations WHERE time >= :range_start"), false);
+  assert.throws(() => install("histogram", { bins: 65 }), /bins: out of range/);
+  assert.throws(() => install("histogram", { bins: 1.5 }), /bins: expected integer/);
+  assert.throws(() => install("bar", { bins: 2 }), /bins: requires histogram/);
+  assert.throws(() => install("histogram", { xField: "x" }), /xField: requires/);
+});
+
 test("panel field bindings are checked before committing replacement or approving Clover proposals", async () => {
   const runtime = createAnalytics();
   const first = runtime.dispatch({ op: "installDashboard", dashboard: "town:community", definition: dashboard() });
@@ -237,6 +252,11 @@ test("panel field bindings are checked before committing replacement or approvin
     ["stat", { valueField: "n" }, "SELECT COUNT(*) AS value FROM pulls", "n"],
     ["timeseries", {}, "SELECT value FROM observations", "time"],
     ["timeseries", { seriesField: "metric" }, "SELECT time, value FROM observations", "metric"],
+    ["line", {}, "SELECT value FROM observations", "x"],
+    ["logline", { xField: "step" }, "SELECT time, value FROM observations", "step"],
+    ["bar", {}, "SELECT COUNT(*) AS value FROM pulls", "label"],
+    ["scatter", { seriesField: "team" }, "SELECT time AS x, value FROM observations", "team"],
+    ["histogram", { valueField: "size" }, "SELECT health FROM pulls", "size"],
     ["table", { columns: [{ name: "state", label: "State" }] }, "SELECT title FROM pulls", "state"],
   ]) {
     const definition = dashboard(), panel = definition.panels[0];
@@ -294,7 +314,7 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.equal(listing.dashboards[0].contribution, "community");
   assert.equal(listing.language, "TownSignal");
   assert.deepEqual(listing.schemaVersions, ["repotown.dev/v1alpha2"]);
-  assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table", "activity"]);
+  assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table", "activity", "line", "logline", "bar", "scatter", "histogram"]);
   const panel = runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "pulls" });
   assert.ok("panel" in panel && "queries" in panel);
   assert.equal(panel.queries[0].sql, sql);
