@@ -414,9 +414,10 @@ function view(container, input, options = {}, surface = {}) {
         showDetails(pull);
       },
     }),
-    onFile: (id, issue) => {
+    onFile: (id, issue, lot) => {
       sync(); if (issue) select(id, true); sound?.ui("issue", { id });
-      announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the issues district.`);
+      const district = plan.map.districts[lot?.district || "issue"];
+      announceText(live ? `Filed ${issue?.ref || id} on GitHub.` : `Filed ${issue.label}: a new zoned plot in the ${district} district.`);
       if (issue) options.onIssue?.(issue);
     },
     onEdit: issueEdited,

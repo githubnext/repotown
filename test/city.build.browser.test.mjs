@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { heightOf } from "../src/engine/layout.js";
+import { heightOf, PITCH } from "../src/engine/layout.js";
 import { OCTICONS } from "../src/engine/octicons.js";
 import { cityTest } from "./city-browser.mjs";
 
@@ -333,6 +333,36 @@ cityTest("the issue editor shows activity below the body and closes or reopens w
     description: "Issue Repair the clock: closed as not planned",
     activity: ["You closed this issue as not planned (description)"],
     unrelated: "No activity recorded yet.", filing: true });
+});
+
+cityTest("filing on a zoned lot announces that lot's district", async ({ evaluate }) => {
+  const announcements = await evaluate(({ document, RepoTown }, pitch) => {
+    const box = document.createElement("div");
+    box.style.cssText = "width:900px;height:600px";
+    document.body.append(box);
+    const v = RepoTown.view(box, { name: "sample/districts", host: false, issues: [{ id: "anchor-issue" }],
+      agents: [{ id: "anchor-agent", engine: "copilot" }] }, {
+      map: { grid: "iaH" }, renderer: "none", motion: false, sound: false, minimap: false,
+    });
+    try {
+      const result = {};
+      for (const kind of ["agent", "issue"]) {
+        const block = [...v.world.plan.blocks.values()].find(block => block.kind === kind && block.slots.some(slot => slot == null));
+        if (!block) throw new Error(`No free ${kind} block in ${JSON.stringify([...v.world.plan.blocks.values()].map(({ kind, bx, bz }) => [kind, bx, bz]))}`);
+        const slot = block.slots.findIndex(id => id == null);
+        const x = pitch * block.bx + (slot % 2) - 0.5, z = pitch * block.bz + (slot >> 1) - 0.5;
+        if (!v.buildMenu({ x, z })) throw new Error(`Could not open a build menu in the ${kind} district`);
+        v.el.querySelector('.ccity-build-item[data-kind="issue"]').click();
+        const form = v.el.querySelector(".ccity-is");
+        form.querySelector(".ccity-is-name").value = `Issue in ${kind}`;
+        form.querySelector('[data-control="issue.submit"]').click();
+        result[kind] = v.el.querySelector(".ccity-info").textContent;
+      }
+      return result;
+    } finally { v.destroy(); box.remove(); }
+  }, PITCH);
+  assert.equal(announcements.agent, "Filed Issue in agent: a new zoned plot in the Agents district.");
+  assert.equal(announcements.issue, "Filed Issue in issue: a new zoned plot in the Issues district.");
 });
 
 cityTest("the Assignee picker stages Copilot until Save issue and Cancel keeps the original assignee", async ({ evaluate }) => {
