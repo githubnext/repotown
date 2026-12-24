@@ -4,8 +4,8 @@ import test from "node:test";
 import RepoTown from "../src/engine/index.js";
 import { contrast, run, scorecard, studyWorkload } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
-import { pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
-import { enterpriseComparisons } from "../scripts/enterprise-aw-study.mjs";
+import { load, pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
+import { enterpriseComparisons, enterprisePairs } from "../scripts/enterprise-aw-study.mjs";
 import { checkApprovals } from "../scripts/check-approvals.mjs";
 import { deliveryScreen, extensionDesign, extensions, horizon } from "../scripts/extension-design.mjs";
 import { checkCut, cohort, runExtension } from "../scripts/extension-study.mjs";
@@ -201,6 +201,21 @@ test("the experiment reader rejects incompatible formats and incomplete series",
   const broken = structuredClone(flow);
   broken.measurements.treatment.merges.pop();
   assert.throws(() => unpack(broken), /treatment.merges/);
+});
+
+test("enterprise replay matches intake before dispatch and keeps failed runs out of the PR count", () => {
+  const record = load("2026-12-23-enterprise-aw");
+  const pair = enterprisePairs(record);
+  const { manual, aw, ranked, combined } = pair(0);
+  assert.equal(manual.metrics.runs + ranked.metrics.runs, 0);
+  for (const { metrics: m } of [aw, combined]) {
+    assert(m.awMerges > 0 && m.failed > 0);
+    assert.equal(m.runs, m.failed + m.awPRs);
+    assert.equal(m.awPRs, m.awMerges + m.awClosed + m.awPending);
+    assert.equal(m.merges + m.open + m.unsubmitted, 50);
+  }
+  record.inputHashes[1] = record.inputHashes[0];
+  assert.throws(() => pair(1), /Changed sprint input/);
 });
 
 test("enterprise comparisons pool defects and apply limits to the paired interval, not just the estimate", () => {
