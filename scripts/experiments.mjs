@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { contrast, run, scorecard } from "./playbook-study.mjs";
 import { runFlow } from "./flow-study.mjs";
+import { enterpriseComparisons, enterprisePairs } from "./enterprise-aw-study.mjs";
 import { deliveryScreen, extensions, extensionSeeds, horizon, sameInputs } from "./extension-design.mjs";
 import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
 
@@ -142,6 +143,14 @@ export function measure({ id, question, policies, reference, references = undefi
 export function replay(record) {
   if (record.policies[record.reference].experiment === "aiTrust")
     return import("./ai-trust-study.mjs").then(({ replayAI }) => replayAI(record, unpack(record)));
+  if (record.policies[record.reference].experiment === "enterprise-aw") {
+    const rows = unpack(record), pair = enterprisePairs(record);
+    for (const [i, seed] of record.seeds.entries()) {
+      const actual = pair(i);
+      for (const arm of Object.keys(rows)) assert.deepEqual(actual[arm], rows[arm][i], `${record.id}: ${arm} / ${seed} changed`);
+    }
+    return;
+  }
   const rows = unpack(record), actual = simulate(record);
   for (const [arm, runs] of Object.entries(rows)) {
     runs.forEach((row, i) => assert.deepEqual(actual[arm][i], row, `${record.id}: ${arm} / ${row.seed} changed`));
@@ -209,6 +218,8 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === "enterprise-aw")
+    return { ...metadata, means: map(rows, scorecard), comparisons: enterpriseComparisons(rows, record.design) };
   const comparisons = map(rows, (runs, arm) => {
     const base = record.references?.[arm] ?? record.reference;
     if (arm === base || (runs[0].experiment && !sameInputs(record.policies[arm], record.policies[base]))) return null;
