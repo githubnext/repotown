@@ -4,7 +4,8 @@ import test from "node:test";
 import RepoTown from "../src/engine/index.js";
 import { contrast, run, scorecard, studyWorkload } from "../scripts/playbook-study.mjs";
 import { frontier } from "../scripts/tune-playbooks.mjs";
-import { pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
+import { load, pack, replay, show, simulate, unpack } from "../scripts/experiments.mjs";
+import { enterpriseComparisons, enterprisePairs } from "../scripts/enterprise-aw-study.mjs";
 import { checkApprovals } from "../scripts/check-approvals.mjs";
 import { deliveryScreen, extensionDesign, extensions, horizon } from "../scripts/extension-design.mjs";
 import { checkCut, cohort, runExtension } from "../scripts/extension-study.mjs";
@@ -200,6 +201,40 @@ test("the experiment reader rejects incompatible formats and incomplete series",
   const broken = structuredClone(flow);
   broken.measurements.treatment.merges.pop();
   assert.throws(() => unpack(broken), /treatment.merges/);
+});
+
+test("enterprise replay matches intake before dispatch and keeps failed runs out of the PR count", () => {
+  const record = load("2026-12-23-enterprise-aw");
+  const pair = enterprisePairs(record);
+  const { manual, aw, ranked, combined } = pair(0);
+  assert.equal(manual.metrics.runs + ranked.metrics.runs, 0);
+  for (const { metrics: m } of [aw, combined]) {
+    assert(m.awMerges > 0 && m.failed > 0);
+    assert.equal(m.runs, m.failed + m.awPRs);
+    assert.equal(m.awPRs, m.awMerges + m.awClosed + m.awPending);
+    assert.equal(m.merges + m.open + m.unsubmitted, 50);
+  }
+  record.inputHashes[1] = record.inputHashes[0];
+  assert.throws(() => pair(1), /Changed sprint input/);
+});
+
+test("enterprise comparisons pool defects and apply limits to the paired interval, not just the estimate", () => {
+  const design = { seeds: { statistics: "enterprise-test" }, gates: { minimumHoursSaved: 2, minimumExtraMerges: 0,
+    maxExtraEscapesPer100: 1, maxExtraInitialReviewHours: 3, maxMeanAicPerGroup: 100 } };
+  const panel = (aw, ranked) => Array.from({ length: 20 }, (_, i) => ({
+    seed: `pair-${i}`, metrics: { merges: (i % 2 ? 39 : 9) + Number(aw), escaped: Number(aw && ranked && i < 4),
+      cappedHours: aw ? 97 : 100, initialReviewHours: 10, aic: aw ? 50 : 0 },
+  }));
+  const rows = { manual: panel(false, false), ranked: panel(false, true), aw: panel(true, false), combined: panel(true, true) };
+  const { aw, combined, combinedVsAW } = enterpriseComparisons(rows, design);
+  assert(aw.passed);
+  assert.equal(aw.extraMerges.delta, 20);
+  assert.equal(combined.escapesPer100.delta, 100 * 4 / 500);
+  assert(combined.escapesPer100.ci95[1] > 1);
+  assert.deepEqual(combined.failures, ["escapes per 100"]);
+  assert.equal(combinedVsAW.cappedHours.delta, 0);
+  rows.aw.reverse();
+  assert.throws(() => enterpriseComparisons(rows, design), /Unmatched aw sprint/);
 });
 
 test("study approval evidence follows the event head and current goal, including zero", () => {

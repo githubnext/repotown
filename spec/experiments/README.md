@@ -24,6 +24,11 @@ for the planned within-experiment references, complete-pair counts and
 intervals. `replay` dispatches to the same study worker as the interactive
 illustration. Record a new panel with the study-specific `--record` option.
 
+For the [1,000-team overnight maintenance experiment](../empirical/enterprise-aw.md),
+run `node scripts/experiments.mjs show 2026-12-23-enterprise-aw` for the four
+planned contrasts and their decision limits. `replay` runs the frozen sprint
+for 500 matched team pairs without retraining the ranking or running live AW.
+
 ## Record another experiment
 
 Use Node.js 26.15.1+ with committed engine and study code. Put a recipe like
