@@ -168,8 +168,9 @@ function createIssueForm(env) {
   function done(id, changed) {
     const saved = world.model.byId.get(id);
     if (changed) { api.close(); if (changed.length) env.onEdit?.(id, saved, changed); return; }
+    const filedAt = lot;
     api.close(false);
-    env.onFile?.(id, saved);
+    env.onFile?.(id, saved, filedAt);
   }
   changeState.addEventListener("click", () => save(true));
   function save(transition) {
