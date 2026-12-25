@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Printable stickers · RepoTown</title>
+<link rel="icon" href="engine/assets/avatars/clover.jpg">
+<style>
+  :root { color-scheme:light dark; --ink:light-dark(#1f2328,#f0f6fc); --accent:light-dark(#1a7f37,#7ee787) }
+  body { margin:0 auto; max-width:760px; padding:24px; color:var(--ink); background:light-dark(#fff,#0d1117);
+    font:16px/1.5 var(--sans,"Mona Sans",system-ui,sans-serif); font-variant-ligatures:none }
+  header, figcaption { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
+  a { color:var(--accent); font-weight:600 }
+  button { background:#1a7f37; color:white; border:0; border-radius:8px; padding:8px 16px; font:inherit; font-weight:600; cursor:pointer }
+  button:hover { background:#116329 }
+  h1 { margin:24px 0 0; line-height:1.2 }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:24px }
+  figure { margin:0 }
+  figcaption { margin:8px 0 12px }
+  img { display:block; width:100%; background:white; border-radius:12px; outline:1px solid light-dark(#d1d9e0,#3d444d) }
+  @page { size:4in 7in; margin:0 }
+  @media print {
+    body { padding:0; background:white }
+    header, h1, p, figcaption { display:none }
+    main { display:block }
+    figure + figure { break-before:page }
+    img { width:4in; height:7in; outline:none; border-radius:0 }
+  }
+</style>
+</head>
+<body>
+<header><a href="./">← RepoTown</a><button type="button">Print both sheets</button></header>
+<h1>Printable stickers</h1>
+<p>Drop one PNG at a time into <a href="https://brencut.brennan.computer/">BrenCut</a>. The transparent space around each sticker defines its cut line. For regular printing, use 4 × 7 inch paper at 100% scale.</p>
+<main>
+  <figure>
+    <figcaption><strong>Characters</strong><a href="repotown-characters.png" download aria-label="Download characters PNG">Download PNG</a></figcaption>
+    <img src="repotown-characters.png" alt="Clover, Mona, Ducky, Tusk, Pip, Patch, Beacon, Howl and Waypoint with RepoTown wordmarks">
+  </figure>
+  <figure>
+    <figcaption><strong>Logos</strong><a href="repotown-logos.png" download aria-label="Download logos PNG">Download PNG</a></figcaption>
+    <img src="repotown-logos.png" alt="RepoTown wordmarks, four-pixel marks and Clover app icons">
+  </figure>
+</main>
+<script>document.querySelector("button").addEventListener("click", () => window.print());</script>
+</body>
+</html>

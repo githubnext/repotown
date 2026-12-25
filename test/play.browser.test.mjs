@@ -125,6 +125,27 @@ cityTest("The title screen toggles sound and keeps the town's player in step", a
   }), [["false", true, null], ["true", false, "on"], ["false", true, "off"]]);
 });
 
+cityTest("The title screen links to two transparent BrenCut sheets", async ({ navigate, evaluate, send, waitForNavigation }) => {
+  await navigate();
+  await evaluate(({ document }) => document.querySelector(".landing-studies summary").focus());
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown" });
+  assert.equal(await evaluate(({ document }) => document.activeElement.getAttribute("aria-label")), "Printable stickers");
+  const loaded = waitForNavigation();
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await loaded;
+  const sheets = await evaluate(({ document }) => [...document.querySelectorAll("figure")].map(figure => {
+    const img = figure.querySelector("img");
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
+    return [figure.querySelector("a[download]").href === img.src, canvas.width, canvas.height, alpha(0, 0), alpha(600, 180)];
+  }));
+  assert.deepEqual(sheets, Array(2).fill([true, 1200, 2100, 0, 255]));
+});
+
 cityTest("The landing page lets players select built-in and locally saved studies", async ({ navigate, evaluate, send, waitForNavigation }) => {
   const saved = { id: "my-review", template: "review-gates", seeds: [7, 19] };
   await evaluate(async (window, spec) => {

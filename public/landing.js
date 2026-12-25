@@ -290,7 +290,7 @@ if (preview.room) await import("./engine/room.js");
   });
   root.addEventListener("keydown", event => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const list = [...root.querySelectorAll(".landing-menu :is(button, summary, details[open] a)")]
+    const list = [...root.querySelectorAll(".landing-menu :is(button, summary, a)")]
       .filter(control => control.checkVisibility());
     const index = list.indexOf(document.activeElement);
     if (index === -1) return;

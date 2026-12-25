@@ -18,6 +18,9 @@ dependencies. A sinking boat leaking oil marks a Dependabot alert.
 The title screen tours a simulated town while you choose a mode. Use **Pause
 tour** to hold a shot; the town continues running.
 
+Select the sticker icon beside **Studies** for [printable characters and logos](https://githubnext.github.io/repotown/stickers.html).
+Drop one transparent PNG at a time into [BrenCut](https://brencut.brennan.computer/) for a 4 × 7 inch sheet.
+
 Choose **Tutorial** to start Level 1 of 8 and build **Three in a Row**, a
 TownByte mini-game about catching drops. Professor Tusk walks you through
 each step. Pick an outlined tile to draft an issue, choose **Copilot** under
