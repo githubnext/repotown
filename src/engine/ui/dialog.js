@@ -258,11 +258,12 @@ function mergeState(item) {
   return "unavailable";
 }
 
-export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus = null) {
+export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus = null, close = null) {
   const open = h("button", { type: "button", "data-control": "pull.reviewChanges", "aria-haspopup": "dialog" });
   const mergeStatus = h("small", { id: `${prefix}-merge-status`, class: "ccity-merge-status", hidden: true });
   const mergeButton = h("button", { type: "button", "data-control": "pull.merge", "aria-describedby": mergeStatus.id, hidden: true });
-  const mergeBox = h("div", { class: "ccity-merge", hidden: true }, mergeStatus, mergeButton);
+  const closeButton = h("button", { type: "button", class: "ccity-merge-close", "data-control": "pull.close", hidden: true });
+  const mergeBox = h("div", { class: "ccity-merge", hidden: true }, mergeStatus, h("span", { class: "ccity-merge-buttons" }, closeButton, mergeButton));
   let mergeKey = "", agent = "", queue = null;
   const heading = h("h3", { id: `${prefix}-review-title` });
   const input = h("textarea", { rows: 4, maxLength: MAX_BODY, autofocus: true, "data-control": "pull.review" });
@@ -313,6 +314,7 @@ export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus
     send.textContent = message("review.submit");
     mergeButton.textContent = message(!queue ? "merge.button" : queue.queued ? "merge.remove" : "merge.add");
     mergeStatus.textContent = mergeKey ? message(`merge.${mergeKey}`) : "";
+    closeButton.textContent = message("merge.close");
   }
   function clearError() {
     status.textContent = "";
@@ -338,6 +340,12 @@ export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus
   mergeButton.onclick = () => {
     if (!id || mergeButton.hidden || mergeButton.disabled || !form.closest("dialog[open]")) return;
     if (merge(id, queue)) return;
+    mergeKey = "unavailable";
+    captions();
+  };
+  closeButton.onclick = () => {
+    if (!id || closeButton.hidden || !form.closest("dialog[open]")) return;
+    if (close(id)) return;
     mergeKey = "unavailable";
     captions();
   };
@@ -396,6 +404,7 @@ export function pullReview(h, octicon, prefix, submit, merge = null, queueStatus
       if (open.hidden) dialog.close();
       agent = ENGINES.includes(item.author) ? item.author : "";
       const merging = !!merge && item.state === "open";
+      closeButton.hidden = !close || !merging;
       const lost = mergeButton.ownerDocument.activeElement === mergeButton && !merging;
       queue = merging && queueStatus?.(id);
       mergeKey = !merging ? "" : !queue ? mergeState(item) : !queue.H ? "assignment" :

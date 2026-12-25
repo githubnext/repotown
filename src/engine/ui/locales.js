@@ -91,6 +91,7 @@ const controls = {
   "review.required": "Write a comment before submitting.",
   "review.unavailable": "This action is unavailable for this pull request.",
   "merge.button": "Merge pull request",
+  "merge.close": "Close pull request",
   "merge.add": "Add to merge queue",
   "merge.remove": "Remove from queue",
   "merge.assignment": "Waiting for playbook assignment",

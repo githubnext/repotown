@@ -2963,7 +2963,14 @@ function view(container, input, options = {}, surface = {}) {
     const pull = model.byId.get(id), issue = relatedItem(pull, "closes");
     if (ok) announceText(`Merged ${pull.ref || pull.label}${issue?.state === "closed" ? ` and closed ${issue.ref || issue.label}` : ""}.`);
     return ok;
-  } : null, world.queueStatus) : null;
+  } : null, world.queueStatus, options.merge !== false && typeof world.closePull === "function" ? id => {
+    if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    const ok = world.closePull(id, "You");
+    sync();
+    const pull = model.byId.get(id);
+    if (ok) announceText(`Closed ${pull?.ref || pull?.label || id}.`);
+    return ok;
+  } : null) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {

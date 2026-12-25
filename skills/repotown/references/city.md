@@ -1214,6 +1214,39 @@ Nothing is sent to GitHub.
    a manually triggered workflow limited to suggesting next steps.
 8. **Propose a scheduled audit agent** (`?level=agent-scheduled-audit`).
    Review a scheduled workflow that proposes an issue.
+9. **Run the Review Gauntlet** (`?level=review-gauntlet`), a timed
+   challenge. Six pull requests to the TownByte game Catch arrive one at a
+   time. You approve, merge, request changes or close each one yourself.
+   See [Review Gauntlet](#review-gauntlet).
+
+#### Review Gauntlet
+
+`src/engine/review-gauntlet.js` generates a seeded batch from the level's
+`gauntlet` options (`count`, `start`, `spacing`, `rework`,
+`notice`, optional `authors` and scoring `rules`) and
+`config.game.seed`. Each pull request changes one knob line of the Catch
+source (`sources.catch`). Its author draws a hidden health from
+`quality.js`; below `shoddy` (default 50) it carries a
+defect whose category comes from the knob's domain mix in
+`playbooks/defects.json`. The town never sees health or defects: play
+the PR in **Simulator** or read `main.tb` under **Files**.
+
+Requesting changes sends the PR back to its author for about `rework`
+seconds. A defect is fixed as often as its category's `repair` rate, and
+the PR returns for another review. Merging a defect is not flagged. It
+lands on main, and with its category's `notice` chance a resident files
+an issue about the symptom later. A sound PR that you close or send back is
+a needless rejection, and the round's clock keeps running.
+
+The score stays hidden until the round ends after `challenge.days` or
+a day after the last decision. Each well-judged review (merging a sound
+PR, or rejecting a defective one) earns 100 points times a streak
+multiplier that grows by 0.5 every two consecutive good calls, up to 3×.
+An escaped defect costs 150 and a needless rejection 50; both reset the
+streak. The results list each pull request's consequence, including the
+issue each merged defect caused. The best score is saved per level and seed.
+Metrics `reviewScore`, `correctReviews`, `defectsEscaped` and
+`needlessRejections` read 0 until the round ends.
 
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
@@ -2490,10 +2523,11 @@ The world adds:
   (optional review text up to 4,000 characters),
   `repair(id, producer, by)` (redraws the floor's health from the producer's
   distribution and keeps the better value), `merge(id, by)` (only a ready
-  floor), `markReady(id, by)` (draft to open) and `build(feature, producer,
-  by)` (a new draft floor, at most 12 per feature; returns its id). Each
-  emits `pull:reviewed`, `pull:repaired`, `pull:merged`, `pull:ready` or
-  `pull:built`. Scripts call the same actions on their NPC API, as that
+  floor), `closePull(id, by)` (an open or draft PR, without merging it or
+  closing its linked issue), `markReady(id, by)` (draft to open) and
+  `build(feature, producer, by)` (a new draft floor, at most 12 per feature;
+  returns its id). Each emits `pull:reviewed`, `pull:repaired`,
+  `pull:merged`, `pull:closed`, `pull:ready` or `pull:built`. Scripts call the same actions on their NPC API, as that
   person. On a draft, `api.edit(id, files)` replaces the proposed files;
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.
@@ -2504,7 +2538,8 @@ The world adds:
   alone. Drafts accept only comments. **Approve** records a verdict, not a
   merge. In player-review lessons it asks Professor Tusk to merge the assigned PR.
   **Request changes** blocks that merge until approval. The PR timeline
-  retains the last 12 entries, including review text.
+  retains the last 12 entries, including review text. When the town allows merging, the
+  Details merge box also offers **Close pull request**.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
   unknown id, returns `false` when the dependency is already healthy and emits

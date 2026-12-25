@@ -626,6 +626,20 @@ test("workflows cover the gh-aw frontmatter: engine, reaction, stop-after, permi
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("plan").workflow, wf);
 });
 
+test("closing a pull request leaves its linked issue open and cannot close a merged one", () => {
+  const world = C.createWorld(state({ issues: [{ id: "i1" }], pulls: [{ id: "p1", state: "open", closes: "i1" }, { id: "p2", state: "merged" }] }));
+  const events = [];
+  world.on("pull:closed", event => events.push(event));
+  assert.ok(world.closePull("p1", "You"));
+  assert.equal(world.closePull("p1", "You"), false);
+  assert.equal(world.closePull("p2", "You"), false);
+  world.step();
+  assert.deepEqual(events, [{ type: "pull:closed", id: "p1", by: "You" }]);
+  assert.equal(world.model.byId.get("p1").state, "closed");
+  assert.equal(world.model.byId.get("i1").state, "open");
+  assert.match(world.model.byId.get("p1").timeline.at(-1).text, /You closed this pull request/);
+});
+
 test("merging completes only open issues with closing links in the same update", () => {
   const world = C.createWorld(state({
     issues: [{ id: "i1" }, { id: "i2", related: [{ relation: "closedBy", ref: "p1" }] },
