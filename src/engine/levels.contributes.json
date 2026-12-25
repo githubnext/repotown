@@ -441,10 +441,10 @@
         "features": ["task","merge","issues","editor","npcEditor","minimap"],
         "brief": "Start from an empty repository, then use real GitHub actions to test, publish and star a TownByte game.",
         "changes": "Each milestone comes from a real repository action: a merge, a passing check on main, a Pages deployment, a team and a release. Visitors star a version that runs without errors.",
-        "roadmap": ["paddle","drop","movement","score"],
         "challenge": {
           "days": 30,
           "controller": "greenfield",
+          "config": {"roadmap":["paddle","drop","movement","score"]},
           "constraints": [
             {"name":"firstMerge","target":1,"label":"Initial commit"},
             {"name":"ciGreen","target":1,"label":"CI green on main"},
@@ -592,13 +592,13 @@
         "challenge": {
           "days": 10,
           "controller": "review-gauntlet",
+          "config": {"count":6,"start":10,"spacing":25,"rework":20,"notice":20},
           "results": [
             {"label": "Well-judged reviews", "metric": "correctReviews"},
             {"label": "Defects that escaped", "metric": "defectsEscaped"},
             {"label": "Needless rejections", "metric": "needlessRejections"}
           ]
         },
-        "gauntlet": {"count": 6, "start": 10, "spacing": 25, "rework": 20, "notice": 20},
         "config": {
           "data": {
             "name": "octo/catch", "host": false,

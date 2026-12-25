@@ -55,7 +55,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "shared",
-        "text": "For a timed single-player synthetic RepoTown city challenge, use the campaign-game skill to draft one campaign.levels contribution. A campaign challenge is not a Planetarium extension or a turn-based card game. Never submit its JSON to extension tools or claim that it is validated, installed or playable yet."
+        "text": "For a timed single-player synthetic RepoTown city challenge, use the campaign-game skill to draft one campaign.levels contribution and repotown-validate_game to check it. A campaign challenge is not a Planetarium extension or a turn-based card game. Never submit its JSON to extension tools or claim that validation means it is installed, playtested or balanced."
       }
     },
     {

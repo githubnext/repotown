@@ -1,4 +1,4 @@
-import { controllers, metrics } from "./challenge-registry.js";
+import { controllerConfigValidators, controllers, metrics } from "./challenge-registry.js";
 
 /** @typedef {import("./levels.js").Level} Level */
 /** @typedef {import("./levels.js").World} World */
@@ -8,7 +8,7 @@ import { controllers, metrics } from "./challenge-registry.js";
  *   {economy: string}} Observation */
 /** @typedef {{label: string, metric: string, per?: string, decimals?: number, zero?: string, prefix?: string}} Stat */
 /** @typedef {{days?: number, rate?: number, controller?: string, constraints?: import("./levels.js").Goal[],
- *   observations?: Record<string, Observation>, results?: Stat[],
+ *   config?: Record<string, unknown>, observations?: Record<string, Observation>, results?: Stat[],
  *   action?: {label: string, hint?: string, when?: {metric: string, atLeast: number, hint: string}}}} Challenge */
 
 // Observations are read-only. Each event exposes only the fields supported by this contract.
@@ -32,6 +32,8 @@ export function validateChallenge(level) {
   };
   const requireText = (value, path) => { if (!text(value)) fail(path, "must be non-empty text"); };
   const { challenge, config } = level;
+  fields(level, "level", ["id", "kind", "goal", "icon", "features", "events", "requires", "brief", "changes",
+    "reviewCriteria", "adds", "townbyte", "inherits", "metric", "playerMerge", "challenge", "config"]);
   for (const key of ["goal", "brief", "changes"]) requireText(level[key], key);
   if (!record(config) || !record(config.game) || !record(config.data)) fail("config", "must provide data and game objects");
   if (config.data.host !== false) fail("config.data.host", "must be false for a synthetic challenge");
@@ -40,11 +42,22 @@ export function validateChallenge(level) {
     "editor", "npcEditor", "minimap", "clover"].includes(feature))) fail("features", "must list supported campaign features");
   if (level.playerMerge !== undefined && typeof level.playerMerge !== "boolean") fail("playerMerge", "must be boolean");
   if (level.events !== undefined) fail("events", "is for tutorials; use challenge.observations for challenges");
-  fields(challenge, "challenge", ["days", "controller", "rate", "constraints", "observations", "results", "action"]);
-  const { days, controller, rate, constraints = [], observations = {}, results = [], action } = challenge;
+  fields(challenge, "challenge", ["days", "controller", "config", "rate", "constraints", "observations", "results", "action"]);
+  const { days, controller, config: controllerConfig, rate, constraints = [], observations = {}, results = [], action } = challenge;
   if (days === undefined && controller === undefined ||
       days !== undefined && (!Number.isSafeInteger(days) || days < 1)) fail("challenge.days", "must be a positive integer (required without a controller)");
   if (controller !== undefined && !controllers.has(controller)) fail("challenge.controller", `references unknown controller ${JSON.stringify(controller)}`);
+  if (controllerConfig !== undefined && !record(controllerConfig)) fail("challenge.config", "must be an object");
+  if (controllerConfig !== undefined && controller === undefined) fail("challenge.config", "requires a registered controller");
+  if (controller !== undefined) {
+    const validateConfig = controllerConfigValidators.get(controller);
+    if (validateConfig) {
+      try { validateConfig(controllerConfig ?? {}, level); }
+      catch (error) { fail("challenge.config", error instanceof Error ? error.message : String(error)); }
+    } else if (controllerConfig !== undefined) {
+      fail("challenge.config", `controller ${JSON.stringify(controller)} does not accept configuration`);
+    }
+  }
   if (rate !== undefined && (!Number.isFinite(rate) || rate <= 0 || rate > 8)) fail("challenge.rate", "must be greater than 0 and at most 8");
   if (!record(observations)) fail("challenge.observations", "must map names to observation objects");
   const hasEconomy = config.game.features?.economy === true && config.game.economy !== false;

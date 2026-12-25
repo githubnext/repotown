@@ -9,7 +9,9 @@ import { controllers, registerChallenge, registerMetric } from "./challenge-regi
 import { observeChallenge, validateChallenge } from "./challenge-definition.js";
 import "./storm-season.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
-import { reviewGauntletChallenge, reviewGauntletMetrics } from "./engine/modules/review-gauntlet.js";
+import {
+  reviewGauntletChallenge, reviewGauntletMetrics, validateReviewGauntletConfig,
+} from "./engine/modules/review-gauntlet.js";
 import "./greenfield.js";
 
 export { registerChallenge, registerMetric };
@@ -21,7 +23,7 @@ export { registerChallenge, registerMetric };
  *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
  *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
  *   game: {seed: string | number, maxRepos: number, economy?: boolean | {budget?: number, maxAic?: number, maxDailyAic?: number, build?: number}, map: {grid: string, ring: number,
- *     townHall?: "village" | "city" | "capital"}, features?: Partial<Record<keyof typeof RepoTown.features, boolean>>,
+ *     townHall?: "village" | "city" | "capital", growTownHall?: boolean}, features?: Partial<Record<keyof typeof RepoTown.features, boolean>>,
  *     simulation?: {meetings?: object[], [option: string]: unknown}, debt?: boolean | object, production?: object, weather?: boolean | object},
  *   links: boolean, islands: boolean,
  *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
@@ -30,7 +32,7 @@ export { registerChallenge, registerMetric };
  * @typedef {{stats?: {label: string, value: string | number}[], explanations?: string[]}} Report
  * @typedef {{label: string, title?: string, text?: string, hint?: string, directions?: string, criteria?: string[]}} ChallengeAction
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
- *   kind?: "tutorial" | "challenge", playerMerge?: boolean, gauntlet?: object,
+ *   kind?: "tutorial" | "challenge", playerMerge?: boolean,
  *   challenge?: import("./challenge-definition.js").Challenge,
  *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string,
  *   reviewCriteria?: string[], adds?: {runs?: {id: string, workflow: object, status: string}[], agents?: object[]},
@@ -47,7 +49,7 @@ registerMetric("pullsMerged", world => {
   world.on("pull:merged", ({ by }) => { if (by === "You") count++; });
   return () => count;
 });
-registerChallenge("review-gauntlet", reviewGauntletChallenge);
+registerChallenge("review-gauntlet", reviewGauntletChallenge, validateReviewGauntletConfig);
 for (const [name, read] of Object.entries(reviewGauntletMetrics)) registerMetric(name, read);
 
 /** Read a campaign manifest or an individual contribution draft without launching a world. */

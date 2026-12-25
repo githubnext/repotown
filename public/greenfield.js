@@ -44,11 +44,20 @@ for (const name of ["firstMerge", "ciGreen", "deployed", "team", "released"]) {
 }
 registerMetric("stars", world => () => world.model.stars ?? 0);
 
-const roadmapOf = level => (level.roadmap ?? []).map(name => {
+const roadmapOf = level => level.challenge.config.roadmap.map(name => {
   const lines = catalog.sources[name];
   if (!lines) throw new Error(`Unknown TownByte source: ${name}`);
   return lines.join("\n");
 });
+
+function validateGreenfieldConfig(config) {
+  if (Object.keys(config).some(key => key !== "roadmap") ||
+      !Array.isArray(config.roadmap) || !config.roadmap.length ||
+      config.roadmap.some(name => typeof name !== "string" || !Object.hasOwn(catalog.sources, name)) ||
+      new Set(config.roadmap).size !== config.roadmap.length) {
+    throw new Error("roadmap must list unique TownByte source names");
+  }
+}
 
 registerChallenge("greenfield", ({ world, level }) => {
   const { reached, start } = milestones(world);
@@ -112,7 +121,7 @@ registerChallenge("greenfield", ({ world, level }) => {
       };
     },
   };
-});
+}, validateGreenfieldConfig);
 
 const MILESTONES = { firstMerge: "first commit merged", ciGreen: "main passed CI", deployed: "game published on GitHub Pages",
   team: "team grew", released: "first release launched" };

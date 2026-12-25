@@ -42,7 +42,8 @@ const githubToolPrefix = "clover-";
 const awServer = "github-agentic-workflows";
 const awTools = ["health", "checks", "work-queue", "audit"];
 const planTool = "repotown-create_agent_session";
-const uiTool = "repotown-ui", extensionTool = "repotown-propose_extension", validateTool = "repotown-validate_extension";
+const uiTool = "repotown-ui", extensionTool = "repotown-propose_extension",
+  validateTool = "repotown-validate_extension", validateGameTool = "repotown-validate_game";
 const exec = promisify(execFile);
 
 // Snapshot only declarations. Never mount the checkout, follow links or copy scripts into the SDK workspace.
@@ -227,7 +228,7 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
           XDG_DATA_HOME: env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share"),
         },
       },
-      repotown: { type: "stdio", command: process.execPath, args: [join(import.meta.dirname, "clover-plan.mjs")], tools: authoring ? ["ui", "validate_extension", "propose_extension"] : ["create_agent_session", "ui", "validate_extension", "propose_extension"] },
+      repotown: { type: "stdio", command: process.execPath, args: [join(import.meta.dirname, "clover-plan.mjs")], tools: authoring ? ["ui", "validate_extension", "propose_extension"] : ["create_agent_session", "ui", "validate_extension", "propose_extension", "validate_game"] },
     },
     tools: [
       { name: "repository_read", description: `Read ${repo} metadata or its latest deployments by environment.`, skipPermission: true,
@@ -245,7 +246,8 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
     availableTools: [...Array.from(extra, name => `mcp:${name}`),
       ...(authoring ? [] : [...githubTools.map(name => `mcp:${githubToolPrefix}${name}`),
       ...awTools.map(name => `mcp:${awServer}-${name}`), `mcp:${planTool}`, "custom:repository_read"]),
-      `mcp:${uiTool}`, `mcp:${validateTool}`, `mcp:${extensionTool}`, "custom:town_read", ...(skills.size ? ["builtin:skill"] : [])],
+      `mcp:${uiTool}`, `mcp:${validateTool}`, `mcp:${extensionTool}`,
+      ...(!authoring ? [`mcp:${validateGameTool}`] : []), "custom:town_read", ...(skills.size ? ["builtin:skill"] : [])],
     managedSettings: { permissions: { limitTo: [...domains].map(domain => `Domain(${domain})`) } },
     // The SDK runs readOnlyHint tools without a prompt. Reject writes and missing annotations.
     onPermissionRequest: () => ({ kind: "reject" }),
@@ -254,7 +256,7 @@ export function cloverConfig(repo, token, skillRoot, skills, turn, { env = proce
         if (authoring && ![uiTool, validateTool, extensionTool, "town_read", "skill"].includes(toolName)) return { permissionDecision: "deny" };
         if (toolName === uiTool && turn.queryUi && toolArgs && typeof toolArgs === "object" && !Array.isArray(toolArgs) &&
           Object.keys(toolArgs).every(key => ["what", "ref", "panel", "match", "customOnly", "offset", "limit"].includes(key))) return;
-        if (toolName === validateTool) return;
+        if (toolName === validateTool || toolName === validateGameTool) return;
         if (toolName === planTool || toolName === extensionTool) {
           if (turn.plan || turn.contributes) return { permissionDecision: "deny", permissionDecisionReason: "Only one proposal per turn." };
           return;

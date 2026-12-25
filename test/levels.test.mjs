@@ -301,6 +301,16 @@ test("challenge draft errors identify invalid observations, results and world op
     /challenge\.results\[0\]\.metric.*unknown metric "missing"/);
   assert.throws(() => check(level => { level.config.game.features.economy = false; }), /requires the AI Credits economy/);
   assert.throws(() => check(level => { level.config.game.maxRepos = -1; }), /level\.config\.game\.maxRepos/);
+  assert.throws(() => check(level => { level.gauntlet = {}; }), /level\.gauntlet is not supported/);
+
+  const gauntlet = structuredClone(catalog.contributes.find(entry => entry.id === "review-gauntlet"));
+  const validateGauntlet = mutate => {
+    const entry = structuredClone(gauntlet);
+    mutate(entry.level.challenge.config);
+    return createLevels(readCampaign({ ...catalog, contributes: [entry] }), host);
+  };
+  assert.throws(() => validateGauntlet(config => { config.extra = true; }),
+    /review-gauntlet.*challenge\.config.*supported timing fields/);
 });
 
 test("Factory Tycoon awards adopted Value and keeps exhausted factories broken after day 30", () => {
@@ -782,7 +792,7 @@ test("the Review Gauntlet withholds its score, explains every problem and reward
   const [level] = createLevels([definition], host);
   const world = RepoTown.createWorld(level.config.data, level.config.game);
   const mission = playLevel(level, world, () => {});
-  const truth = reviewBatch({ ...definition.gauntlet, seed: String(definition.config.game.seed) });
+  const truth = reviewBatch({ ...definition.challenge.config, seed: String(definition.config.game.seed) });
   const defective = truth.filter(p => p.defect);
   assert.ok(defective.length >= 1 && defective.length < truth.length);
   const [sound, broken] = [truth.find(p => !p.defect), defective[0]];
@@ -812,7 +822,7 @@ test("merging an escaped Gauntlet defect causes a later issue and identifies its
   const definition = levels.find(l => l.id === "review-gauntlet");
   const world = RepoTown.createWorld(definition.config.data, definition.config.game);
   const round = createGauntlet(world, {
-    ...definition.gauntlet, seed: String(definition.config.game.seed), count: 1,
+    ...definition.challenge.config, seed: String(definition.config.game.seed), count: 1,
     shoddy: 101, start: 1, notice: 1,
   });
   const [hidden] = round.batch;

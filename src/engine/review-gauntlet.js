@@ -235,11 +235,25 @@ function explain(pull, problems) {
 // Campaign glue: public/levels.js registers these as the "review-gauntlet" challenge and its metrics.
 const rounds = new WeakMap();
 
-/** A challenge controller for registerChallenge. Options come from the level's `gauntlet` field. */
+export function validateReviewGauntletConfig(config) {
+  const allowed = ["count", "start", "spacing", "rework", "notice", "settle"];
+  if (Object.keys(config).some(key => !allowed.includes(key)) ||
+      !Number.isSafeInteger(config.count) || config.count < 1 || config.count > KNOBS.length) {
+    throw new Error(`expected count from 1 to ${KNOBS.length} and supported timing fields`);
+  }
+  for (const name of ["start", "rework", "notice", "settle"]) {
+    if (name === "settle" && config[name] === undefined) continue;
+    if (!Number.isFinite(config[name]) || config[name] < 0) throw new Error(`${name} must be a non-negative number`);
+  }
+  if (!Number.isFinite(config.spacing) || config.spacing <= 0) throw new Error("spacing must be a positive number");
+}
+
+/** A challenge controller for registerChallenge. Options come from challenge.config. */
 export function reviewGauntletChallenge({ world, level, refresh, finish }) {
-  const round = createGauntlet(world, { ...level.gauntlet, seed: String(level.config.game.seed) });
+  const options = level.challenge.config;
+  const round = createGauntlet(world, { ...options, seed: String(level.config.game.seed) });
   rounds.set(world, round);
-  const { settle = DAY } = level.gauntlet ?? {};
+  const { settle = DAY } = options;
   let previous = round.state(), settled = null;
   world.onStep(() => {
     if (round.result()) return;

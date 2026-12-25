@@ -64,6 +64,44 @@ test("Clover's MCP validates an extension without proposing it", () => {
   assert.equal(validate([]).structuredContent.valid, false);
 });
 
+test("Clover validates declarative game payloads through the campaign runtime", () => {
+  const contribution = {
+    id: "sample-score",
+    point: "campaign.levels",
+    level: {
+      kind: "challenge", goal: "Sample Score", icon: "workflow", features: [],
+      brief: "File issues.", changes: "File issues from empty lots.",
+      metric: { name: "score", target: 2 },
+      challenge: {
+        days: 30,
+        observations: { score: { event: "issue:filed", where: { by: "You" } } },
+        action: { label: "Play the challenge", hint: "Earn points." },
+        results: [{ label: "Score", metric: "score" }],
+      },
+      config: {
+        data: { name: "sample/game", host: false },
+        game: { seed: "sample-game-seed", maxRepos: 1, economy: false, map: { grid: "Hi", ring: 0 } },
+        links: false, islands: false,
+      },
+    },
+  };
+  const validate = contribution => {
+    const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+      name: "validate_game", arguments: { contribution },
+    } }) + "\n";
+    return JSON.parse(execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input, encoding: "utf8" })).result;
+  };
+  assert.deepEqual(validate(contribution).structuredContent, { valid: true });
+  const invalid = validate({ ...contribution, level: { ...contribution.level, metric: { name: "unknown", target: 1 } } });
+  assert.equal(invalid.structuredContent.valid, false);
+  assert.match(invalid.structuredContent.error, /unknown metric/);
+  const customCode = validate({ ...contribution, level: {
+    ...contribution.level, challenge: { ...contribution.level.challenge, controller: "custom" },
+  } });
+  assert.match(customCode.structuredContent.error, /must use declarative metrics and timing/);
+  assert.doesNotMatch(validate(contribution).content[0].text, /proposed|installed/);
+});
+
 test("Clover's private tools playtest drafts on paired seeds and identify runtime-only policy failures", () => {
   const draft = structuredClone(workshop.contributes.slice(0, 4));
   draft[3].view.strategies.builder.utility = "gain / (turn - 1)";
@@ -368,7 +406,8 @@ test("extension-only Clover omits GitHub credentials, external tools and session
   assert.match(config.systemMessage.content, /send the complete contributes array to repotown-validate_extension.*repotown-propose_extension validates again/);
   assert.doesNotMatch(config.systemMessage.content, /repository_read/);
   assert.deepEqual(Object.keys(config.mcpServers), ["repotown"]);
-  assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-validate_extension", "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
+  assert.deepEqual(config.availableTools, ["mcp:repotown-ui", "mcp:repotown-validate_extension",
+    "mcp:repotown-propose_extension", "custom:town_read", "builtin:skill"]);
   assert.deepEqual(config.tools.map(tool => tool.name), ["town_read"]);
 });
 
@@ -579,7 +618,8 @@ test("the SDK loads town skills and scopes GitHub and Agentic Workflows MCP read
   assert.deepEqual(prompts[0].tools.map(tool => tool.function.name).sort(), ["clover-actions_get", "clover-issue_read", "clover-search_issues",
     "docs-lookup", "docs-write", "docs-unknown",
     "github-agentic-workflows-health", "github-agentic-workflows-checks", "github-agentic-workflows-work-queue", "github-agentic-workflows-audit",
-    "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-validate_extension", "repotown-propose_extension", "skill", "town_read"].sort());
+    "repository_read", "repotown-create_agent_session", "repotown-ui", "repotown-validate_extension",
+    "repotown-propose_extension", "repotown-validate_game", "skill", "town_read"].sort());
   const workflow = (name, args) => execute(`github-agentic-workflows-${name}`, args);
   await workflow("health", { workflow_name: "triage" });
   await workflow("checks", { pr_number: "42" });
