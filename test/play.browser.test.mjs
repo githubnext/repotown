@@ -2831,15 +2831,20 @@ cityTest("Factory Tycoon builds and scores a workflow through its month-end resu
     }
     const { engine, workflow } = w.model.byId.get(factory.id);
     v.closeEditor();
+    await v.ui.ready;
+    const credits = v.el.querySelector('.ccity-stats [data-counter-icon="aic"]');
+    const afterBuild = credits?.checkVisibility() ? credits.getAttribute("aria-label") : null;
     v.newIssue();
     const title = v.el.querySelector(".ccity-is-name");
     title.value = "Share workshop feedback";
     title.dispatchEvent(new Event("input"));
     v.el.querySelector(".ccity-is-file").click();
     RepoTown.advanceTime("town", { game: 601 });
+    await v.ui.ready;
     const dialog = document.querySelector("#challenge-results");
     const first = { engine, trigger: workflow.on, maxAic: workflow.maxAic, maxDailyAic: workflow.maxDailyAic,
-      month: w.economy().month, score: w.economy().value, open: dialog.open, text: dialog.innerText };
+      month: w.economy().month, score: w.economy().value, open: dialog.open, text: dialog.innerText,
+      afterBuild, afterRun: credits?.getAttribute("aria-label"), wallet: w.economy().wallet };
     dialog.querySelector('form button').click();
     document.querySelector(".level").click();
     return { ...first, reopened: dialog.open };
@@ -2847,6 +2852,9 @@ cityTest("Factory Tycoon builds and scores a workflow through its month-end resu
   assert.deepEqual([attempt.engine, attempt.trigger, attempt.maxAic, attempt.maxDailyAic], ["copilot", "issues", 20, 12]);
   assert.equal(attempt.month, 1);
   assert.ok(attempt.score > 0);
+  assert.match(attempt.afterBuild, /1990\/2000/);
+  assert.ok(attempt.wallet < 1990);
+  assert.match(attempt.afterRun, new RegExp(`${Math.floor(attempt.wallet)}/2000`));
   assert.equal(attempt.open, true);
   assert.equal(attempt.reopened, true);
   assert.match(attempt.text, /Factory Tycoon results[\s\S]*Personal best[\s\S]*Value per credit[\s\S]*Failed runs[\s\S]*Stalled days/);
