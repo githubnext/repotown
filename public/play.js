@@ -532,10 +532,15 @@ window.citySim = citySim;
         } else row.append(`${level.number}. ${level.goal}`, status);
         if (current) {
           const action = mission.action();
+          const goals = mission.goals;
+          const score = goals?.length > 1
+            ? goals.map(goal => `${goal.label ?? goal.name}: ${goal.value} / ${goal.target}`).join(" · ")
+            : `${level.metric.label ?? level.metric.name}: ${mission.score}`;
           if (challenge) {
             if (action) {
+              const duration = level.challenge.days ? ` of ${level.challenge.days}` : "";
               mona.show({
-                key: action.label, progress: `Day ${mission.day}${level.challenge.days ? ` of ${level.challenge.days}` : ""} · ${level.metric.label ?? level.metric.name}: ${mission.score}`,
+                key: action.label, progress: `Day ${mission.day}${duration} · ${score}`,
                 heading: action.title ?? level.goal, say: action.hint ?? action.label,
                 details: { title: action.title, text: action.text ?? level.brief, directions: action.directions ?? level.changes },
               });
@@ -547,7 +552,7 @@ window.citySim = citySim;
           } else showTutorial(action);
           levelViewer.setCommand("level", {
             icon: level.icon, disabled: mission.busy, run: () => openMission(),
-            label: challenge ? action ? `Day ${mission.day} · ${level.metric.label ?? level.metric.name}: ${mission.score}` : "Challenge results"
+            label: challenge ? action ? `Day ${mission.day} · ${score}` : "Challenge results"
               : action ? `Level ${level.number} · ${action.label}` : `Level ${level.number} complete · ${progress}`,
           });
         }

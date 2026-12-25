@@ -113,7 +113,7 @@ function playChallenge(level, world, refresh) {
   const observations = observeChallenge(world, level);
   const { progress } = observations;
   const day = () => Math.min(days ?? Infinity, Math.floor((world.time - start + 1e-8) / DAY) + 1);
-  let requested = false, result, lastDay = day(), lastScore = progress()[0].value, lastHint = observations.action?.()?.hint;
+  let requested = false, result, lastDay = day(), lastGoals = progress(), lastHint = observations.action?.()?.hint;
   const custom = controllers.get(controller)?.({ world, level, refresh, finish: () => { requested = true; } });
   const off = world.onStep(() => {
     if (requested || days !== undefined && world.time - start + 1e-8 >= days * DAY) {
@@ -133,10 +133,10 @@ function playChallenge(level, world, refresh) {
       return;
     }
     if (world.frame % Math.ceil(1 / world.game.step) !== 0) return;
-    const nextDay = day(), score = progress()[0].value, hint = observations.action?.()?.hint;
-    if (nextDay === lastDay && score === lastScore && hint === lastHint) return;
+    const nextDay = day(), goals = progress(), hint = observations.action?.()?.hint;
+    if (nextDay === lastDay && goals.every((goal, index) => goal.value === lastGoals[index].value) && hint === lastHint) return;
     lastDay = nextDay;
-    lastScore = score;
+    lastGoals = goals;
     lastHint = hint;
     refresh();
   });
@@ -146,7 +146,8 @@ function playChallenge(level, world, refresh) {
     action, index: 0, busy: false, canBuild: () => false, choose: () => false, played() {},
     get result() { return result; },
     get day() { return day(); },
-    get score() { return result?.score ?? lastScore; },
+    get score() { return result?.score ?? lastGoals[0].value; },
+    get goals() { return result?.goals ?? lastGoals; },
     snapshot() {
       return { ...custom?.snapshot?.(), id: level.id, index: 0, step: result ? "complete" : "challenge",
         action: action()?.label ?? null, day: day(), score: result?.score ?? progress()[0].value, result };

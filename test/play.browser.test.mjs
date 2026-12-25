@@ -2826,6 +2826,22 @@ cityTest("the level picker enters a lesson and returns to the picker without rel
   }), [true, "", true, true]);
 });
 
+cityTest("Storm Season shows both goals and updates uptime during the round", async ({ evaluate, navigate }) => {
+  await navigate("?cityTime&level=storm-season");
+  const progress = await evaluate(async ({ town, RepoTown, document }) => {
+    const read = () => document.querySelector(".mona-progress").textContent;
+    const initial = read();
+    await town.viewer.ui.ready;
+    for (let i = 0; i < 12 && read() === initial; i++) {
+      RepoTown.advanceTime("town", { game: 12 });
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return { initial, current: read() };
+  });
+  assert.match(progress.initial, /Features shipped: 0 \/ 32 · Uptime %: 100 \/ 97\.5/);
+  assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: 75 \/ 97\.5/);
+});
+
 cityTest("Factory Tycoon builds and scores a workflow through its month-end results", async ({ evaluate, navigate }) => {
   await navigate("?cityTime&level=factory-tycoon&theme=daylight");
   const attempt = await evaluate(async ({ town, RepoTown, document }) => {
