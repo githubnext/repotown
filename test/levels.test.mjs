@@ -712,7 +712,9 @@ test("Storm Season scores shipped features and uptime from production, with the 
   const [features, uptime] = mission.result.goals;
   assert.ok(features.value > 0 && features.value === mission.result.score);
   assert.ok(uptime.value > 90 && uptime.value <= 100);
+  assert.ok(mission.result.stats.some(row => row.label === "Deployments" && row.value > 0));
   assert.ok(mission.result.stats.some(row => row.label === "Hours frozen" && row.value > 0));
+  assert.ok(mission.result.stats.some(row => row.label === "Incidents that began in a storm"));
   assert.ok(mission.result.explanations.some(text => text.includes("froze deploys")));
   assert.deepEqual(world.errors, []);
 });

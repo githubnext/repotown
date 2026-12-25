@@ -397,7 +397,19 @@
         "changes": "Residents pick up issues, open pull requests, review and merge them; every merge flies to production.",
         "playerMerge": true,
         "metric": {"name":"featuresShipped","target":32,"label":"Features shipped"},
-        "challenge": {"days":30,"controller":"stormSeason","rate":4,"constraints":[{"name":"uptime","target":97.5,"label":"Uptime %"}]},
+        "challenge": {
+          "days": 30,
+          "controller": "stormSeason",
+          "rate": 4,
+          "constraints": [{"name":"uptime","target":97.5,"label":"Uptime %"}],
+          "results": [
+            {"label":"Deployments","metric":"productionDeployments"},
+            {"label":"Incidents","metric":"productionIncidents"},
+            {"label":"Rollbacks","metric":"productionRollbacks"},
+            {"label":"Hours frozen","metric":"productionFrozenHours","decimals":2},
+            {"label":"Technical debt (minutes)","metric":"technicalDebtMinutes"}
+          ]
+        },
         "config": {
           "data": {
             "name": "octo/storm-season",

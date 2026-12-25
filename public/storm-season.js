@@ -22,6 +22,13 @@ registerMetric("uptime", world => {
   };
 });
 
+const productionMetric = read => world => () => read(world.production);
+registerMetric("productionDeployments", productionMetric(p => p?.metrics.deployments ?? 0));
+registerMetric("productionIncidents", productionMetric(p => p?.incidents.length ?? 0));
+registerMetric("productionRollbacks", productionMetric(p => p?.metrics.rollbacks ?? 0));
+registerMetric("productionFrozenHours", productionMetric(p => p?.metrics.frozenHours ?? 0));
+registerMetric("technicalDebtMinutes", world => () => world.model.debt?.principal ?? 0);
+
 const hoursOf = time => time * 24 / DAY;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -91,15 +98,7 @@ registerChallenge("stormSeason", ({ world, level, refresh }) => {
       return { weather: p?.weather ?? null, held: p?.held ?? false, owner: p?.owner ?? null, storm: p ? nextStorm(world) : null };
     },
     report() {
-      const p = world.production;
-      const stats = [
-        { label: "Deployments", value: p?.metrics.deployments ?? 0 },
-        { label: "Incidents", value: p?.incidents.length ?? 0 },
-        { label: "Incidents that began in a storm", value: tally.stormIncidents },
-        { label: "Rollbacks", value: p?.metrics.rollbacks ?? 0 },
-        { label: "Hours frozen", value: p?.metrics.frozenHours ?? 0 },
-        { label: "Technical debt (minutes)", value: world.model.debt?.principal ?? 0 },
-      ];
+      const stats = [{ label: "Incidents that began in a storm", value: tally.stormIncidents }];
       const explanations = [];
       if (tally.stormIncidents) explanations.push(`${plural(tally.stormIncidents, "incident")} began during storms. ` +
         "Fragile, debt-heavy releases fail more often under storm stress.");
