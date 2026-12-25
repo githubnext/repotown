@@ -98,6 +98,28 @@ cityTest("trend counter pickers read as one label in diagnostics", async ({ navi
   assert.equal(label, `${count} open issues`);
 });
 
+cityTest("the repository map toggle keeps its visible label in its accessible name", async ({ navigate, evaluate }) => {
+  await navigate("?islands&cityTime&config=%7B%7D");
+  const states = await evaluate(async ({ document }) => {
+    const read = () => {
+      const toggle = document.querySelector(".ccity-island-nav");
+      return { label: toggle?.textContent ?? null, name: toggle?.getAttribute("aria-label") ?? null, pressed: toggle?.getAttribute("aria-pressed") ?? null };
+    };
+    const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const states = [read()];
+    document.querySelector(".ccity-island-nav")?.click();
+    await settle();
+    states.push(read());
+    document.querySelector(".ccity-island-nav")?.click();
+    await settle();
+    states.push(read());
+    return states;
+  });
+  assert.notEqual(states[0].pressed, states[1].pressed, "the repository map toggle changes its pressed state");
+  for (const { label, name, pressed } of states) assert.ok(name?.includes(label), `pressed ${pressed}: "${name}" includes its visible label "${label}"`);
+  assert.ok(states.some(({ label, pressed }) => label === "Return to town" && pressed === "true"));
+});
+
 cityTest("inspector cameras wait for idle and selecting a pane returns to play without detaching", async ({ navigate, evaluate, send }) => {
   await navigate("?cityTime&config=%7B%7D");
   const result = await evaluate(({ town, RepoTown, document }) => {

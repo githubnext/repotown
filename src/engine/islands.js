@@ -293,8 +293,9 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
       viewer.el.querySelector(".ccity-hud").before(layer);
       if (!full()) viewer.el.append(dialog);
     }
+    const toggleLabel = overview ? "Return to town" : viewer.model.name;
     viewer.setCommand("islands.toggle", {
-      label: overview ? "Return to town" : viewer.model.name, title: `${viewer.model.name} \u00b7 ${shortcutHint("islands.toggle")}`,
+      label: toggleLabel, title: `${toggleLabel} \u00b7 ${shortcutHint("islands.toggle")}`,
       pressed: overview, run: () => show(!overview),
     });
     refresh(true, origin);
