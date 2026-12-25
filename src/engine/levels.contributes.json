@@ -431,6 +431,60 @@
       }
     },
     {
+      "id": "greenfield",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "playerMerge": true,
+        "icon": "rocket",
+        "goal": "Build and ship a TownByte game",
+        "features": ["task","merge","issues","editor","npcEditor","minimap"],
+        "brief": "Start from an empty repository, then use real GitHub actions to test, publish and star a TownByte game.",
+        "changes": "Each milestone comes from a real repository action: a merge, a passing check on main, a Pages deployment, a team and a release. Visitors star a version that runs without errors.",
+        "roadmap": ["paddle","drop","movement","score"],
+        "challenge": {
+          "days": 30,
+          "controller": "greenfield",
+          "constraints": [
+            {"name":"firstMerge","target":1,"label":"Initial commit"},
+            {"name":"ciGreen","target":1,"label":"CI green on main"},
+            {"name":"deployed","target":1,"label":"Deployed to Pages"},
+            {"name":"team","target":1,"label":"Team"},
+            {"name":"released","target":1,"label":"Released"}
+          ],
+          "results": [
+            {"label":"Uptime","metric":"uptime","decimals":2},
+            {"label":"Stars","metric":"stars"}
+          ]
+        },
+        "metric": {"name":"stars","target":3,"label":"Stars"},
+        "config": {
+          "data": {
+            "name": "octo/greenfield",
+            "host": false,
+            "stars": 0,
+            "branch": {"files": []},
+            "people": [
+              {"id":"visitor-pip","avatar":"pip","label":"Visitor Pip","script":"stargazer"},
+              {"id":"visitor-patch","avatar":"patch","label":"Visitor Patch","script":"stargazer"},
+              {"id":"visitor-beacon","avatar":"beacon","label":"Visitor Beacon","script":"stargazer"},
+              {"id":"visitor-howl","avatar":"howl","label":"Visitor Howl","script":"stargazer"}
+            ]
+          },
+          "game": {
+            "seed": "greenfield",
+            "maxRepos": 1,
+            "economy": {"budget":600},
+            "map": {"grid":"Hi","ring":1,"river":"launched","growTownHall":true},
+            "features": {"issues":true,"pulls":true,"runs":true,"deployments":true,"releases":true,"agents":true,"people":true,"editor":true,"npcEditor":true,"economy":true,"minimap":true},
+            "production": {"stormChance":0.2}
+          },
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
       "id": "storm-season",
       "point": "campaign.levels",
       "level": {
@@ -553,58 +607,6 @@
           "game": {
             "seed": "gauntlet", "maxRepos": 1, "economy": false, "map": {"grid": "Hi", "ring": 0},
             "features": {"pulls": true, "issues": true, "people": true, "clover": false}
-          },
-          "links": false,
-          "islands": false
-        }
-      }
-    },
-    {
-      "id": "greenfield",
-      "point": "campaign.levels",
-      "level": {
-        "kind": "challenge",
-        "playerMerge": true,
-        "icon": "rocket",
-        "goal": "Build and ship a TownByte game",
-        "features": ["task","merge","issues","editor","npcEditor","minimap"],
-        "brief": "Start from an empty repository, then use real GitHub actions to test, publish and star a TownByte game.",
-        "changes": "Each milestone comes from a real repository action: a merge, a passing check on main, a Pages deployment, a team and a release. Visitors star a version that runs without errors.",
-        "roadmap": ["paddle","drop","movement","score"],
-        "challenge": {
-          "days": 30,
-          "controller": "greenfield",
-          "constraints": [
-            {"name":"firstMerge","target":1,"label":"Initial commit"},
-            {"name":"ciGreen","target":1,"label":"CI green on main"},
-            {"name":"deployed","target":1,"label":"Deployed to Pages"},
-            {"name":"team","target":1,"label":"Team"},
-            {"name":"released","target":1,"label":"Released"}
-          ],
-          "results": [
-            {"label":"Stars","metric":"stars"}
-          ]
-        },
-        "metric": {"name":"stars","target":3,"label":"Stars"},
-        "config": {
-          "data": {
-            "name": "octo/greenfield",
-            "host": false,
-            "stars": 0,
-            "branch": {"files": []},
-            "people": [
-              {"id":"visitor-pip","avatar":"pip","label":"Visitor Pip","script":"stargazer"},
-              {"id":"visitor-patch","avatar":"patch","label":"Visitor Patch","script":"stargazer"},
-              {"id":"visitor-beacon","avatar":"beacon","label":"Visitor Beacon","script":"stargazer"},
-              {"id":"visitor-howl","avatar":"howl","label":"Visitor Howl","script":"stargazer"}
-            ]
-          },
-          "game": {
-            "seed": "greenfield",
-            "maxRepos": 1,
-            "economy": {"budget":600},
-            "map": {"grid":"Hi","ring":1,"river":"launched","growTownHall":true},
-            "features": {"issues":true,"pulls":true,"runs":true,"deployments":true,"releases":true,"agents":true,"people":true,"editor":true,"npcEditor":true,"economy":true,"minimap":true}
           },
           "links": false,
           "islands": false

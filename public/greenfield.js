@@ -101,13 +101,9 @@ registerChallenge("greenfield", ({ world, level }) => {
     report() {
       const { model } = world, economy = world.economy();
       const merged = model.entities.filter(e => e.kind === "pull" && e.state === "merged").length;
-      const pages = model.entities.filter(e => e.kind === "deployment" && isPages(e.environment));
-      const runs = world.workflowRuns.filter(run => run.kind === "run" && model.byId.get(run.workflow)?.workflow.jobs.some(job => job.steps.includes("deploy-pages")));
-      const uptime = runs.length ? Math.round(100 * runs.filter(run => run.conclusion === "success").length / runs.length) : 0;
       return {
         stats: [
           { label: "Days to release", value: reached.released === undefined ? "Not released" : day(reached.released) },
-          { label: "Deploy success", value: pages.length ? `${uptime}%` : "Not deployed" },
           { label: "Credits per merged PR", value: economy && merged ? Math.round(economy.spent / merged) : "—" },
           { label: "Skyline", value: `${model.entities.filter(e => e.kind !== "hall").length} buildings` },
         ],

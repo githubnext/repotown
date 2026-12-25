@@ -907,7 +907,8 @@ test("Greenfield grows an empty repository through player actions, never scripte
   assert.equal(result.score, world.model.stars);
   assert.ok(result.score >= 3, "visitors star a deployed game that plays without errors");
   assert.deepEqual(result.goals.map(goal => goal.value), [result.score, 1, 1, 1, 1, 1]);
-  assert.deepEqual(result.stats.map(stat => stat.label), ["Days to release", "Deploy success", "Credits per merged PR", "Skyline", "Stars"]);
+  assert.deepEqual(result.stats.map(stat => stat.label), ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Stars"]);
+  assert.ok(Number(result.stats.find(stat => stat.label === "Uptime").value) <= 100);
   assert.equal(level.best, result.score);
   assert.deepEqual(world.errors, []);
 });
