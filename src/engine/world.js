@@ -492,13 +492,16 @@ function createWorld(state, gameInput, options = {}) {
   }
   trackClosures(model);
   let queuedSteps = 0;
+  let clockStopped = false;
+  function dispatchQueued() {
+    const events = queue; queue = [];
+    for (const event of events) dispatch(event);
+  }
   function step() {
+    if (clockStopped) return world;
     if (production?.waiting) { queuedSteps++; return world; }
     if (npcs.size) for (const n of npcs.values()) { n.px = n.x; n.pz = n.z; }
-    if (queue.length) {
-      const events = queue; queue = [];
-      for (const event of events) dispatch(event);
-    }
+    if (queue.length) dispatchQueued();
     try { workflows.tick(time, model); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
     playbooks?.tick();
     if (runtime.size) {
@@ -531,7 +534,7 @@ function createWorld(state, gameInput, options = {}) {
     return world;
   }
   function advance(seconds) {
-    if (typeof seconds !== "number" || !(seconds > 0)) return alpha;
+    if (clockStopped || typeof seconds !== "number" || !(seconds > 0)) return alpha;
     acc += Math.min(seconds, MAX_FRAME);
     let steps = 0;
     while (acc >= game.step - 1e-12 && steps < MAX_STEPS) { step(); acc -= game.step; steps++; }
@@ -777,6 +780,12 @@ function createWorld(state, gameInput, options = {}) {
     resolve,
     random: rng,
     step,
+    stopClock() {
+      if (clockStopped) return;
+      clockStopped = true;
+      // A timed attempt ends after the last tick's events, before another tick can refill the bank.
+      dispatchQueued();
+    },
     advance, update, on, emit, createPlayer, deliverSession, setPlanetarium,
     dispatch: (id, target) => workflows.dispatch(id, target),
     dispatchWork: (id, item, agent) => workflows.dispatchWork(id, item, agent),

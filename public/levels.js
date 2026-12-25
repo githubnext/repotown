@@ -3,6 +3,7 @@ import { keyLabel } from "./engine/modules/dom.js";
 import { lotAt } from "./engine/modules/layout.js";
 import { deploysPages } from "./engine/modules/actions.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
+import { DAY } from "./engine/modules/economy.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
 /**
@@ -11,19 +12,52 @@ import catalog from "./engine/modules/levels.contributes.json" with { type: "jso
  * @typedef {{
  *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
  *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
- *   game: {seed: string, maxRepos: number, economy: boolean, map: {grid: string, ring: number,
- *     townHall?: "village" | "city" | "capital"}, features?: {clover?: boolean},
+ *   game: {seed: string | number, maxRepos: number, economy?: boolean | {budget?: number, maxAic?: number, maxDailyAic?: number, build?: number}, map: {grid: string, ring: number,
+ *     townHall?: "village" | "city" | "capital"}, features?: Partial<Record<keyof typeof RepoTown.features, boolean>>,
  *     simulation?: {meetings?: object[]}},
  *   links: boolean, islands: boolean,
  *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
  * }} LevelConfig
+ * @typedef {{name: string, target: number, label?: string}} Goal
+ * @typedef {{stats?: {label: string, value: string | number}[], explanations?: string[]}} Report
+ * @typedef {{label: string, title?: string, text?: string, hint?: string, directions?: string, criteria?: string[]}} ChallengeAction
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
+ *   kind?: "tutorial" | "challenge", playerMerge?: boolean,
+ *   challenge?: {days?: number, controller?: string, constraints?: Goal[], rate?: number},
  *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string,
  *   reviewCriteria?: string[], adds?: {runs?: {id: string, workflow: object, status: string}[], agents?: object[]},
  *   townbyte?: {head: string}, inherits?: string,
- *   metric: {name: "pullsMerged", target: number}, config: LevelConfig}} Level
+ *   metric: Goal, config: LevelConfig}} Level
+ * @typedef {ReturnType<typeof RepoTown.createWorld>} World
+ * @typedef {ReturnType<typeof createLevels>[number]} PlayableLevel
+ * @typedef {{action?: () => ChallengeAction, snapshot?: () => object, end?: () => void, report?: () => Report}} ChallengeController
  */
 export const guide = catalog.guide;
+
+/** @type {Map<string, (world: World, level: PlayableLevel) => () => number>} */
+const metrics = new Map();
+/** @type {Map<string, (context: {world: World, level: PlayableLevel, refresh: () => void, finish: () => void}) => ChallengeController>} */
+const controllers = new Map();
+
+/** @param {Parameters<typeof metrics.set>[0]} name
+ * @param {Parameters<typeof metrics.set>[1]} read */
+export function registerMetric(name, read) {
+  if (!name || metrics.has(name) || typeof read !== "function") throw new Error(`Invalid or duplicate campaign metric: ${name}`);
+  metrics.set(name, read);
+}
+
+/** @param {Parameters<typeof controllers.set>[0]} name
+ * @param {Parameters<typeof controllers.set>[1]} start */
+export function registerChallenge(name, start) {
+  if (!name || controllers.has(name) || typeof start !== "function") throw new Error(`Invalid or duplicate challenge controller: ${name}`);
+  controllers.set(name, start);
+}
+
+registerMetric("pullsMerged", world => {
+  let count = 0;
+  world.on("pull:merged", ({ by }) => { if (by === "You") count++; });
+  return () => count;
+});
 
 const sources = new Map(Object.entries(catalog.sources).map(([name, lines]) => [name, lines.join("\n")]));
 function source(name) {
@@ -33,7 +67,7 @@ function source(name) {
 
 if (catalog.version !== 1) throw new Error(`Unsupported campaign version: ${catalog.version}`);
 export const levels = catalog.contributes.map(({ id, point, level }) => {
-  if (point !== "campaign.levels" || !Object.hasOwn(OCTICONS, level.icon) || level.metric.name !== "pullsMerged") {
+  if (point !== "campaign.levels" || !Object.hasOwn(OCTICONS, level.icon)) {
     throw new Error(`Invalid campaign contribution: ${id}`);
   }
   const { townbyte, config, ...fields } = level;
@@ -66,6 +100,57 @@ export function updateTutorialCopy(campaign, next) {
  * @param {{ keyboardHints?: () => boolean }} [options] Mention keyboard shortcuts in hints when this returns true.
  */
 export function playLevel(level, world, refresh, options = {}) {
+  return level.kind === "challenge" ? playChallenge(level, world, refresh) : playTutorial(level, world, refresh, options);
+}
+
+/** @param {PlayableLevel} level @param {World} world @param {() => void} refresh */
+function playChallenge(level, world, refresh) {
+  const { days, controller, constraints = [] } = level.challenge;
+  const start = world.time;
+  const goals = [level.metric, ...constraints].map(goal => ({ goal, read: metrics.get(goal.name)(world, level) }));
+  const day = () => Math.min(days ?? Infinity, Math.floor((world.time - start + 1e-8) / DAY) + 1);
+  const progress = () => goals.map(({ goal, read }) => {
+    const value = read();
+    if (!Number.isFinite(value)) throw new Error(`Invalid value for campaign metric ${goal.name}`);
+    return { ...goal, value };
+  });
+  let requested = false, result, lastDay = day(), lastScore = progress()[0].value;
+  const custom = controllers.get(controller)?.({ world, level, refresh, finish: () => { requested = true; } });
+  const off = world.onStep(() => {
+    if (requested || days !== undefined && world.time - start + 1e-8 >= days * DAY) {
+      off();
+      world.stopClock();
+      custom?.end?.();
+      const goals = progress(), { value: score } = goals[0];
+      const met = goals.every(goal => goal.value >= goal.target);
+      const report = structuredClone(custom?.report?.() ?? {});
+      const { best, record } = level.saveResult(score, met);
+      result = { goals, score, met, best, record, ...report };
+      refresh();
+      return;
+    }
+    if (world.frame % Math.ceil(1 / world.game.step) !== 0) return;
+    const nextDay = day(), score = progress()[0].value;
+    if (nextDay === lastDay && score === lastScore) return;
+    lastDay = nextDay;
+    lastScore = score;
+    refresh();
+  });
+  const action = () => result ? null : custom?.action?.() ?? { label: "Challenge in progress", directions: level.changes };
+  return {
+    action, index: 0, busy: false, canBuild: () => false, choose: () => false, played() {},
+    get result() { return result; },
+    get day() { return day(); },
+    get score() { return result?.score ?? lastScore; },
+    snapshot() {
+      return { ...custom?.snapshot?.(), id: level.id, index: 0, step: result ? "complete" : "challenge",
+        action: action()?.label ?? null, day: day(), score: result?.score ?? progress()[0].value, result };
+    },
+  };
+}
+
+/** @param {PlayableLevel} level */
+function playTutorial(level, world, refresh, options) {
   const { keyboardHints = () => false } = options;
   let index = -1, lot, issue, agentId, pull, reviewing = false;
   const enter = keyLabel("Enter");
@@ -212,6 +297,7 @@ export function playLevel(level, world, refresh, options = {}) {
   }
   return {
     action, canBuild,
+    result: null, day: null, score: null,
     snapshot() {
       return { id: level.id, index, step: index < 0 ? "briefing" : step() ?? "complete",
         action: action()?.label ?? null, issue: issue ?? null, pull: pull ?? null };
@@ -245,13 +331,30 @@ export function createLevels(definitions, host = window) {
   return definitions.map((definition, index) => {
     const { id, requires = [], metric, events = ["task", "review"] } = definition;
     if (!id || byId.has(id)) throw new Error(`Missing or duplicate level id: ${id}`);
-    if (!Number.isSafeInteger(metric.target) || metric.target < 1) throw new Error(`Invalid target for level ${id}`);
+    const challenge = definition.kind === "challenge";
+    if (challenge) {
+      const { days, controller, constraints = [], rate } = definition.challenge ?? {};
+      if (days === undefined && !controller || days !== undefined && (!Number.isSafeInteger(days) || days < 1) ||
+          controller !== undefined && !controllers.has(controller) ||
+          rate !== undefined && (!Number.isFinite(rate) || rate <= 0 || rate > 8) ||
+          definition.config.game.seed == null || definition.events !== undefined || !Array.isArray(constraints) ||
+          new Set([metric, ...constraints].map(goal => goal.name)).size !== 1 + constraints.length) {
+        throw new Error(`Invalid challenge for level ${id}`);
+      }
+      for (const goal of [metric, ...constraints]) {
+        if (!metrics.has(goal.name) || !Number.isFinite(goal.target)) throw new Error(`Invalid goal ${goal.name} for level ${id}`);
+      }
+    } else if ((definition.kind !== undefined && definition.kind !== "tutorial") || metric.name !== "pullsMerged") {
+      throw new Error(`Invalid tutorial metric for level ${id}`);
+    } else if (!Number.isSafeInteger(metric.target) || metric.target < 1) {
+      throw new Error(`Invalid target for level ${id}`);
+    }
     const task = events?.[0] === "tile" ? 1 : 0;
     const preview = events?.[task + 2];
     const pages = definition.adds?.runs?.find(run => deploysPages(RepoTown.defineActions(run.workflow)));
-    if (!Array.isArray(events) || events.length !== task + (preview ? 3 : 2) || events[task] !== "task" ||
+    if (!challenge && (!Array.isArray(events) || events.length !== task + (preview ? 3 : 2) || events[task] !== "task" ||
         !["review", "guide-merge"].includes(events[task + 1]) ||
-        preview && (!definition.townbyte || !["play-main", "play-pages"].includes(preview))) {
+        preview && (!definition.townbyte || !["play-main", "play-pages"].includes(preview)))) {
       throw new Error(`Invalid event sequence for level ${id}`);
     }
     if (preview === "play-pages") {
@@ -266,10 +369,18 @@ export function createLevels(definitions, host = window) {
       return byId.get(required);
     });
     const key = `repotown-level:${id}`;
+    const resultKey = challenge ? challengeStorageKey(definition) : null;
     let count = 0;
+    let best = null, cleared = false;
     try {
-      const saved = Number(host.localStorage.getItem(key));
-      if (Number.isSafeInteger(saved) && saved > 0) count = Math.min(saved, metric.target);
+      if (challenge) {
+        const saved = JSON.parse(host.localStorage.getItem(resultKey));
+        if (Number.isFinite(saved?.best)) best = saved.best;
+        cleared = saved?.cleared === true;
+      } else {
+        const saved = Number(host.localStorage.getItem(key));
+        if (Number.isSafeInteger(saved) && saved > 0) count = Math.min(saved, metric.target);
+      }
     } catch (error) {
       console.warn("Could not load RepoTown level progress", error);
     }
@@ -277,7 +388,7 @@ export function createLevels(definitions, host = window) {
     const enabled = feature => feature === "clover"
       ? definition.config.game.features?.clover ?? true
       : definition.features.includes(feature);
-    if (metric.name === "pullsMerged" && (!enabled("task") || !enabled("merge"))) {
+    if (!challenge && (!enabled("task") || !enabled("merge"))) {
       throw new Error(`Level ${id} requires task and merge features`);
     }
     const { map } = definition.config.game;
@@ -294,17 +405,20 @@ export function createLevels(definitions, host = window) {
     const people = (data.people ?? []).filter(person => person.id !== guide.id);
     const featureCount = new Set(definition.features).size;
     const townHall = map?.townHall ?? (featureCount <= 2 ? "village" : featureCount <= 4 ? "city" : "capital");
+    const switches = definition.config.game.features;
     const level = {
-      ...definition, events, pages, number: index + 1, enabled,
+      ...definition, events: challenge ? [] : events, pages, number: index + 1, enabled,
       config: {
-        ...definition.config, issues: enabled("issues"), editor: enabled("editor") || enabled("npcEditor"),
-        data: { ...data, ...seeded, people: [guide, ...people] },
-        sessions: enabled("sessions"), minimap: enabled("minimap"),
-        // The guide reviews and merges lesson pull requests, so players approve but never merge them.
-        merge: false,
+        ...definition.config, issues: (challenge ? switches?.issues : undefined) ?? enabled("issues"),
+        editor: (challenge ? switches?.editor ?? enabled("editor") : enabled("editor")) ||
+          ((challenge ? switches?.npcEditor : undefined) ?? enabled("npcEditor")),
+        data: { ...data, ...seeded, people: challenge ? people : [guide, ...people] },
+        sessions: (challenge ? switches?.sessions : undefined) ?? enabled("sessions"),
+        minimap: (challenge ? switches?.minimap : undefined) ?? enabled("minimap"),
+        merge: challenge && definition.playerMerge === true,
         game: {
           ...definition.config.game,
-          simulation: { ...definition.config.game.simulation, meetings: [] },
+          ...(!challenge && { simulation: { ...definition.config.game.simulation, meetings: [] } }),
           map: { ...map, townHall },
           features: {
             ...Object.fromEntries(Object.keys(RepoTown.features).map(key => [key, false])),
@@ -314,24 +428,44 @@ export function createLevels(definitions, host = window) {
             people: enabled("task"),
             editor: enabled("editor"), npcEditor: enabled("npcEditor"), sessions: enabled("sessions"), minimap: enabled("minimap"),
             clover: enabled("clover"), sound: true, motion: true,
+            ...(challenge && switches),
           },
         },
       },
       get blockedBy() { return prerequisites.find(level => !level.complete); },
-      get count() { return count; },
-      get complete() { return count >= metric.target && !this.blockedBy; },
+      get count() { return challenge ? best ?? 0 : count; },
+      get best() { return best; },
+      get complete() { return (challenge ? cleared : count >= metric.target) && !this.blockedBy; },
+      saveResult(score, met) {
+        const record = best === null || score > best;
+        if (!challenge || this.blockedBy) return { best, record: false };
+        if (record) best = score;
+        cleared ||= met;
+        try {
+          host.localStorage.setItem(resultKey, JSON.stringify({ best, cleared }));
+        } catch (error) {
+          console.warn("Could not save RepoTown challenge result", error);
+        }
+        return { best, record };
+      },
       record(name) {
-        if (this.blockedBy || this.complete || name !== metric.name) return false;
+        if (challenge || this.blockedBy || this.complete || name !== metric.name) return false;
         count++;
         try {
           host.localStorage.setItem(key, String(count));
         } catch (error) {
           console.warn("Could not save RepoTown level progress", error);
         }
+
         return true;
       },
     };
     byId.set(id, level);
     return level;
   });
+}
+
+/** @param {Level} level */
+export function challengeStorageKey(level) {
+  return `repotown-challenge:${JSON.stringify([level.id, level.config.game.seed])}`;
 }

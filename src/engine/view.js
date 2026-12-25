@@ -659,7 +659,7 @@ function view(container, input, options = {}, surface = {}) {
   if (options.motion === false || options.staticScene) host.classList.add("ccity-no-motion");
   const reduceCameraMotion = () => options.motion === false || systemReduced?.matches;
   const reducedMotion = () => options.staticScene || reduceCameraMotion();
-  const gameRate = options.realTime === true ? 1 : GAME_SECONDS_PER_SECOND;
+  const gameRate = options.simulationRate ?? (options.realTime === true ? 1 : GAME_SECONDS_PER_SECOND);
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
     && !inRoom() && !params.has("room") && !/(?:^#|&)room=/.test(win.location?.hash)

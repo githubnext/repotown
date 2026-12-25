@@ -244,6 +244,11 @@
   dialog { color:inherit; background:var(--ui-bg,#0d1117); border:1px solid var(--ui-line,#3d444d); border-radius:16px; padding:20px; width:min(360px,80vw) }
   dialog::backdrop { background:#01040999 }
   #menu header { display:flex; align-items:center; justify-content:space-between }
+  #challenge-results { max-height:80dvh; overflow:auto }
+  #challenge-results dl { display:grid; grid-template-columns:1fr auto; gap:8px 16px }
+  #challenge-results dd { margin:0; text-align:right; font-family:var(--mono,monospace) }
+  #challenge-results ul:empty { display:none }
+  #challenge-results footer { display:flex; flex-wrap:wrap; gap:8px }
   h1 { margin:0; font-size:22px; letter-spacing:-1px }
   #menu p { line-height:1.6 }
   #menu nav:not([hidden]) { display:grid; gap:6px; margin:16px 0 }
@@ -544,6 +549,16 @@
     <div id="theme" role="radiogroup" aria-labelledby="theme-title"><span id="theme-title">Theme</span></div>
     <a id="source" aria-label="Source" title="Open RepoTown on GitHub"><span>Source</span></a>
   </div>
+</dialog>
+<dialog id="challenge-results" aria-labelledby="challenge-results-title">
+  <h2 id="challenge-results-title">Challenge results</h2>
+  <p></p>
+  <dl></dl>
+  <ul></ul>
+  <footer>
+    <button type="button" data-replay>Play again</button>
+    <form method="dialog"><button>Close</button></form>
+  </footer>
 </dialog>
 <dialog id="world" aria-labelledby="world-title">
   <header><h2 id="world-title">Random town</h2><form method="dialog"><button>Close</button></form></header>

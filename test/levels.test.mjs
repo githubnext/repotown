@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
-import { createLevels, levels, playLevel, updateTutorialCopy } from "../public/levels.js";
+import { createLevels, levels, playLevel, registerChallenge, registerMetric, updateTutorialCopy } from "../public/levels.js";
 import catalog from "../src/engine/levels.contributes.json" with { type: "json" };
 import { enableStarters, randomWorld } from "../public/random-world.js";
 import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
@@ -186,6 +186,56 @@ test("levels unlock only after their prerequisites and restore partial progress 
   assert.equal(b.count, 2);
   assert.equal(c.blockedBy, undefined);
   assert.equal(c.count, 0);
+});
+
+test("challenges freeze event scores at the deadline and keep best and completion per seed", () => {
+  registerMetric("testPoints", world => {
+    let points = 0;
+    world.on("test:points", event => { points += event.points; });
+    return () => points;
+  });
+  registerMetric("testCondition", world => () => world.time >= 20 ? 1 : 0);
+  registerChallenge("testReport", ({ world }) => {
+    world.onStep(() => { if (world.time === 20) world.emit("test:points", { points: 2 }); });
+    return { report: () => ({ stats: [{ label: "Tick", value: world.frame }] }) };
+  });
+  const saved = new Map();
+  const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
+  const definition = {
+    ...levels[0], id: "score-test", kind: /** @type {const} */ ("challenge"), events: undefined,
+    playerMerge: true, features: [],
+    metric: { name: "testPoints", target: 4 },
+    challenge: { days: 1, controller: "testReport", constraints: [{ name: "testCondition", target: 1 }] },
+    config: {
+      ...levels[0].config,
+      data: { name: "octo/score", host: false },
+      game: { ...levels[0].config.game, seed: "score", economy: { budget: 33 }, features: { economy: true, pulls: true }, step: 0.25 },
+    },
+  };
+  const [level] = createLevels([definition], host);
+  assert.equal(level.config.merge, true);
+  assert.deepEqual(level.config.data.people, []);
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const mission = playLevel(level, world, () => {});
+  assert.equal(world.economy().budget, 33);
+  world.emit("test:points", { points: 3 });
+  for (let i = 0; i < 79; i++) world.step();
+  assert.equal(mission.result, undefined);
+  assert.equal(level.complete, false);
+  world.step();
+  assert.equal(mission.result.score, 5);
+  assert.equal(mission.result.met, true);
+  assert.equal(mission.result.stats[0].value, 80);
+  world.emit("test:points", { points: 50 });
+  world.advance(1);
+  assert.equal(world.time, 20);
+  assert.equal(mission.snapshot().score, 5);
+  const [replay] = createLevels([definition], host);
+  assert.equal(replay.best, 5);
+  assert.equal(replay.complete, true);
+  const [other] = createLevels([{ ...definition, config: { ...definition.config, game: { ...definition.config.game, seed: "other" } } }], host);
+  assert.equal(other.best, null);
+  assert.equal(other.complete, false);
 });
 
 test("keyboard hints appear in tutorial instructions only while the mode is on", () => {
