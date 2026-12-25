@@ -16,6 +16,23 @@ import { cityTest, onNewDocument, pageEvaluator } from "./city-browser.mjs";
 import campaignCatalog from "../src/engine/levels.contributes.json" with { type: "json" };
 
 const chrome = findChrome();
+
+cityTest("Greenfield exposes a unique Apply team changes button after placing a resident", async ({ evaluate, navigate, send }) => {
+  await navigate("?level=greenfield&cityTime");
+  await evaluate(({ town, document }) => {
+    town.viewer.inspect("branch");
+    const button = name => [...document.querySelectorAll("button")].find(el =>
+      el.checkVisibility() && (el.getAttribute("aria-label") || el.textContent.trim()) === name);
+    button("New NPC · Mona").click();
+    button("Empty team slot 5: place New NPC · Mona").click();
+  });
+  const { nodes } = await send("Accessibility.getFullAXTree");
+  assert.equal(nodes.filter(node => !node.ignored && node.role?.value === "button" &&
+    node.name?.value === "Apply team changes").length, 1);
+  await evaluate(({ document }) => document.querySelector('button.ccity-wf-save[aria-label="Apply team changes"]').click());
+  assert.ok(await evaluate(({ town }) => town.viewer.world.model.people.some(person => person.id === "mona-1")));
+});
+
 cityTest("Demo refreshes keep closed issues for one game day without bringing them back", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(({ town, citySim }) => {
     const v = town.viewer, w = v.world;
