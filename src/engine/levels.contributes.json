@@ -431,6 +431,66 @@
       }
     },
     {
+      "id": "crew-chief",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "icon": "book",
+        "goal": "Crew Chief",
+        "features": ["issues", "npcEditor", "minimap"],
+        "brief": "Direct Pip, Patch, Beacon and Howl through 10 simulated days of seeded backlog. Only their playbooks can do the work. Close issues and land green pull requests with as few playbook tiles as possible.",
+        "changes": "Open Buildings, then People to open a resident's crafting grid. Assign Code an open issue to Pip and Patch, Repair findings to Beacon, and Review open PRs to Howl to start. Explore New playbook to combine rules and save tiles. The city clock pauses in the crafting grid. Each backlog issue closed earns 20 points and each green merge earns 5. Each distinct playbook tile used or repeated completed action on the same work costs 2. Each idle resident-shift with a backlog costs 1, and each PR left red costs 3.",
+        "metric": {"name":"crewScore","label":"Score","target":80},
+        "challenge": {
+          "days": 10,
+          "rate": 1,
+          "controller": "crew",
+          "config": {"arrivals":[2,1,2,1,1,0,0,2,1,1]},
+          "observations": {
+            "crewScore": {"weighted":{"crewClosed":20,"crewGreen":5,"crewTiles":-2,"crewLoops":-2,"crewStalls":-1,"crewRed":-3}}
+          },
+          "constraints": [{"name":"crewClosed","label":"Backlog issues closed","target":4}],
+          "action": {
+            "label": "Direct the crew",
+            "hint": "Open Buildings → People to assign playbooks."
+          },
+          "results": [
+            {"label":"Green merges","metric":"crewGreen"},
+            {"label":"Pull requests left red","metric":"crewRed"},
+            {"label":"Playbook tiles used","metric":"crewTiles"},
+            {"label":"Repeated actions","metric":"crewLoops"},
+            {"label":"Idle resident-shifts","metric":"crewStalls"}
+          ]
+        },
+        "config": {
+          "data": {
+            "name": "octo/crew-chief",
+            "host": false,
+            "branch": {"status":"success"},
+            "people": [
+              {"id":"pip","avatar":"pip","script":"idle"},
+              {"id":"patch","avatar":"patch","script":"idle"},
+              {"id":"beacon","avatar":"beacon","script":"idle"},
+              {"id":"howl","avatar":"howl","script":"idle"}
+            ],
+            "runs": [
+              {"id":"ci","name":"CI","status":"success","workflow":{"on":["pull_request"],"jobs":[{"id":"build","steps":["build","test"]}]}}
+            ]
+          },
+          "game": {
+            "seed": "crew-chief-1",
+            "maxRepos": 1,
+            "playerActions": false,
+            "simulation": {"meetings":[],"flakePercent":10},
+            "features": {"people":true,"issues":true,"pulls":true,"runs":true,"npcEditor":true,"clover":false},
+            "map": {"grid":"pHp\niir\nipp","ring":1}
+          },
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
       "id": "greenfield",
       "point": "campaign.levels",
       "level": {

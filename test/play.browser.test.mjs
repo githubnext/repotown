@@ -2893,6 +2893,42 @@ cityTest("Factory Tycoon builds and scores a workflow through its month-end resu
   assert.match(attempt.text, /Factory Tycoon results[\s\S]*Personal best[\s\S]*Value per credit[\s\S]*Failed runs[\s\S]*Stalled days/);
 });
 
+cityTest("Crew Chief allows crafting but not direct repository actions, and replays the seeded challenge", async ({ evaluate, navigate }) => {
+  const url = "?cityTime&level=crew-chief";
+  await navigate(url);
+  const win = await evaluate(async ({ town, RepoTown, document }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    if (v.newIssue() || v.createSession || v.editActions("ci") || v.world.canManageTeam) {
+      throw new Error("Direct actions are available in Crew Chief");
+    }
+    for (const [person, rule] of [["pip", "code"], ["patch", "code"], ["beacon", "repair"], ["howl", "review"]]) {
+      if (!v.editPlaybooks(person)) throw new Error(`Cannot open ${person}'s crafting table`);
+      const table = v.el.querySelector('[data-table="person"]');
+      table.querySelector(`[data-inv="playbook:town.${rule}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      table.querySelector('[data-control="playbooks.apply"]').click();
+      v.closeEditor();
+    }
+    RepoTown.advanceTime("town", { game: 201 });
+    const pull = v.world.model.entities.find(item => item.kind === "pull" && item.state === "open");
+    const dialog = document.querySelector("#challenge-results");
+    return { text: dialog.innerText, open: dialog.open,
+      review: !!v.el.querySelector('[data-control="pull.reviewChanges"]'), hasOpenPull: !!pull };
+  });
+  assert.equal(win.open, true);
+  assert.equal(win.hasOpenPull, true);
+  assert.equal(win.review, false);
+  assert.match(win.text, /Crew Chief results[\s\S]*Goal reached[\s\S]*Personal best[\s\S]*new record/);
+  await navigate(url);
+  const loss = await evaluate(async ({ town, RepoTown, document }) => {
+    await town.viewer.ui.ready;
+    RepoTown.advanceTime("town", { game: 201 });
+    return document.querySelector("#challenge-results").innerText;
+  });
+  assert.match(loss, /Crew Chief results[\s\S]*without reaching every goal[\s\S]*Personal best/);
+  assert.doesNotMatch(loss, /new record/);
+});
+
 cityTest("the campaign teaches review and Professor Tusk merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(({ document }) => {

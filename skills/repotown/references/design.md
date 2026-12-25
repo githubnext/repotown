@@ -273,6 +273,10 @@ fields are `spent`, `value`, `runs`, `failures`, `stalledDays` and
 economy on to use these measures. `stalledDays` and `exhaustedDay` refer to
 the current budget month; `exhaustedDay` is zero until funds run out.
 
+Combine metrics with `{ "weighted": { "issuesClosed": 20, "tilesUsed": -2 } }`.
+Each term must name a registered metric or a non-weighted observation; positive
+and negative weights reward and penalize measurable outcomes.
+
 Use `challenge.results` to add rows such as
 `{ "label": "Value per credit", "metric": "valueEarned", "per": "creditsSpent", "decimals": 2 }`.
 `per` is an optional divisor metric, `decimals` formats with 0–6 digits,
@@ -292,6 +296,17 @@ holds controller-specific data, validated by the registered controller;
 keep game-specific settings out of the level's top-level fields. Import the
 trusted capability from `public/levels.js`; JSON may only select registered
 names.
+
+**Crew Chief** (`?level=crew-chief`) uses the `crew` controller. Its `arrivals`
+array lists the number of seeded backlog issues entering on each day, starting
+on day one. Use `config.game.playerActions: false` to lock the player's direct
+repository and roster controls while leaving the NPC crafting grid available.
+The real-time city clock pauses in the resident or playbook crafting table.
+Residents use the ordinary work, check, review and merge rules. The score
+counts closed backlog issues and green merges, and charges for red PRs left
+open, distinct tiles enabled during the round, repeated completed actions on
+the same work/head, and resident shifts without work while the backlog waits.
+The chooser shows the browser's local personal best for this level and seed.
 
 ### Town Hall sizing
 

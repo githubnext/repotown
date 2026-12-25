@@ -770,7 +770,7 @@ export function createPlaybooks(host, saved) {
       }
     }
     const previous = ctx.last.get(owner);
-    const last = { owner, action, rule, target, result, time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0),
+    const last = { owner, action, rule, target, result, ...(job.head && { head: job.head }), time: now, pay: valid ? pay : 0, earned: (previous?.earned ?? 0) + (valid ? pay : 0),
       ...(action === "review" && { reviewSeconds: job.reviewSeconds ?? 0 }) };
     ctx.last.set(owner, last);
     ctx.note?.("rule", valid ? "completed" : "cancelled", { actor: owner, target, rule, cause: job.cause });
