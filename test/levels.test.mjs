@@ -799,7 +799,12 @@ test("the Review Gauntlet withholds its score, explains every problem and reward
   let closed = false, merges = 0;
   for (let i = 0; i < 20000 && !mission.result; i++) {
     world.step();
-    if (!mission.result) assert.equal(mission.snapshot().score, 0);
+    if (!mission.result) {
+      assert.equal(mission.snapshot().score, 0);
+      const decided = world.model.entities.filter(e => e.kind === "pull" && e.state !== "open").length;
+      const action = mission.action();
+      assert.equal("progress" in action && action.progress, `${decided} of ${truth.length} PRs decided · score hidden`);
+    }
     for (const pull of world.model.entities.filter(e => e.kind === "pull" && e.state === "open")) {
       if (pull.id === sound.id && !closed) closed = world.closePull(pull.id, "You");
       else if (pull.id === broken.id && pull.review !== "changes" && !pull.timeline.some(t => /requested changes/.test(t.text))) {

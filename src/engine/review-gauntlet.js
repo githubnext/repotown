@@ -276,6 +276,8 @@ export function reviewGauntletChallenge({ world, level, refresh, finish }) {
       const { arrived, total, decisions, open } = round.state();
       return {
         label: `${decisions} decisions · ${open} PRs waiting`,
+        // The metric reads 0 until the round ends, so show decided pull requests instead of a misleading score.
+        progress: `${total - open} of ${total} PRs decided · score hidden`,
         title: level.goal,
         text: level.brief,
         hint: arrived < total ? `${arrived} of ${total} pull requests have arrived. Open a PR building to review it.` :

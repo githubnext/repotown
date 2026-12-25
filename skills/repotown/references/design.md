@@ -285,7 +285,9 @@ value or divisor (the default for a zero divisor is “Not applicable”).
 Definitions never emit events or perform GitHub actions. For mechanics
 that don't exist yet, keep reusable code in a built-in capability:
 `registerMetric` supplies numeric readers, and `registerChallenge` supplies
-attempt-specific behavior or rich reports. Its optional `challenge.config`
+attempt-specific behavior or rich reports. A controller's `action()` may
+return `progress` to replace the live “metric: score” text, for example
+when the score stays hidden until the round ends. Its optional `challenge.config`
 holds controller-specific data, validated by the registered controller;
 keep game-specific settings out of the level's top-level fields. Import the
 trusted capability from `public/levels.js`; JSON may only select registered

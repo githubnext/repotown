@@ -30,7 +30,7 @@ export { registerChallenge, registerMetric };
  * }} LevelConfig
  * @typedef {{name: string, target: number, label?: string}} Goal
  * @typedef {{stats?: {label: string, value: string | number}[], explanations?: string[]}} Report
- * @typedef {{label: string, title?: string, text?: string, hint?: string, directions?: string, criteria?: string[]}} ChallengeAction
+ * @typedef {{label: string, progress?: string, title?: string, text?: string, hint?: string, directions?: string, criteria?: string[]}} ChallengeAction
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
  *   kind?: "tutorial" | "challenge", playerMerge?: boolean,
  *   challenge?: import("./challenge-definition.js").Challenge,
