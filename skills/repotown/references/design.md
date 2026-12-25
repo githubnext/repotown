@@ -234,8 +234,8 @@ ordinary world events and engine rules still determine outcomes.
 Every challenge appears automatically under **Play games** on the standalone
 landing page. Use `goal` for the game title, `brief` for a short pitch, and
 `icon` for a built-in Octicon key. Omit `requires` for games players can start
-immediately. The chooser uses the saved best for that level ID and seed;
-changing the seed starts a separate record.
+immediately. Each card shows the saved best for that level ID and seed as
+`Personal best · <metric.label or metric.name>: <value>`. Changing the seed starts a separate record.
 
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and

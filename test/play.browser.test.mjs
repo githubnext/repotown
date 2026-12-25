@@ -217,7 +217,7 @@ cityTest("Play games lists catalog challenges, shows the seeded best and launche
     icon: OCTICONS.book, status: `Continue with Level 2 of ${lessonCount}: Add an Action for Pages`, target: "pages-action" });
   assert.deepEqual(cards.slice(1).map(({ title, pitch, icon }) => ({ title, pitch, icon })),
     challenges.map(({ level }) => ({ title: level.goal, pitch: level.brief, icon: OCTICONS[level.icon] })));
-  assert.equal(cards.find(card => card.target === factory.id).status, "Personal best: 0 Value");
+  assert.equal(cards.find(card => card.target === factory.id).status, "Personal best · Value: 0");
   assert.ok(cards.filter(card => card.target !== factory.id).every(card => !card.status?.includes("Personal best")));
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });

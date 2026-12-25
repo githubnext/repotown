@@ -409,7 +409,7 @@ window.citySim = citySim;
         icon: octiconSvg(document, OCTICONS[level.icon], "currentColor"),
         href: level.blockedBy ? null : launch(level),
         status: [
-          level.best === null ? "" : `Personal best: ${level.best}${level.metric.label ? ` ${level.metric.label}` : ""}`,
+          level.best === null ? "" : `Personal best · ${level.metric.label ?? level.metric.name}: ${level.best}`,
           level.blockedBy ? `Locked: Finish ${level.blockedBy.goal}` : "",
         ].filter(Boolean).join(" · "),
       }));
