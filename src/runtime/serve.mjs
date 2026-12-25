@@ -73,7 +73,7 @@ export { PUBLIC_FILES };
 const PUBLIC = new Set(PUBLIC_FILES.map(file => `/${file}`));
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".ico": "image/vnd.microsoft.icon",
+  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".ico": "image/vnd.microsoft.icon",
 };
 const inside = (root, path) => {
   const rel = relative(root, path);
