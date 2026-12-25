@@ -5,7 +5,7 @@ import { controllerConfigValidators, controllers, metrics } from "./challenge-re
 /** @typedef {import("./levels.js").PlayableLevel} PlayableLevel */
 /** @typedef {string | number | boolean} Scalar */
 /** @typedef {{event: string, field?: string, where?: Record<string, Scalar>} |
- *   {economy: string}} Observation */
+ *   {economy: string} | {weighted: Record<string, number>}} Observation */
 /** @typedef {{label: string, metric: string, per?: string, decimals?: number, zero?: string, prefix?: string}} Stat */
 /** @typedef {{days?: number, rate?: number, controller?: string, constraints?: import("./levels.js").Goal[],
  *   config?: Record<string, unknown>, observations?: Record<string, Observation>, results?: Stat[],
@@ -65,6 +65,17 @@ export function validateChallenge(level) {
     const path = `challenge.observations.${name}`;
     if (!slug(name) || metrics.has(name)) fail(path, "must have a unique name starting with a letter and not shadow a registered metric");
     if (!record(observation)) fail(path, "must be an object");
+    if ("weighted" in observation) {
+      fields(observation, path, ["weighted"]);
+      if (!record(observation.weighted) || !Object.keys(observation.weighted).length)
+        fail(`${path}.weighted`, "must map one or more observation or registered metric names to finite weights");
+      for (const [key, weight] of Object.entries(observation.weighted)) {
+        if (!Number.isFinite(weight) || !metrics.has(key) &&
+            (!Object.hasOwn(observations, key) || !record(observations[key]) || "weighted" in observations[key]))
+          fail(`${path}.weighted.${key}`, "must give a finite weight to a registered metric or a non-weighted observation");
+      }
+      continue;
+    }
     if ("economy" in observation) {
       fields(observation, path, ["economy"]);
       if (!ledgerFields.has(observation.economy)) fail(`${path}.economy`, `must be one of ${[...ledgerFields].join(", ")}`);
@@ -132,6 +143,10 @@ export function observeChallenge(world, level) {
     if (!reads.has(name)) {
       const observation = Object.hasOwn(observations, name) ? observations[name] : undefined;
       if (!observation) reads.set(name, metrics.get(name)(world, level));
+      else if ("weighted" in observation) {
+        const terms = Object.entries(observation.weighted).map(([metric, weight]) => ({ read: reader(metric), weight }));
+        reads.set(name, () => terms.reduce((sum, { read, weight }) => sum + read() * weight, 0));
+      }
       else if ("economy" in observation) reads.set(name, () => {
         const economy = world.economy();
         if (!economy) throw new Error(`Level ${level.id}: metric ${name} requires an active economy`);

@@ -7,6 +7,7 @@ import { DAY } from "./engine/modules/economy.js";
 import { normalize } from "./engine/modules/model.js";
 import { controllers, registerChallenge, registerMetric } from "./challenge-registry.js";
 import { observeChallenge, validateChallenge } from "./challenge-definition.js";
+import { crewChallenge, crewMetrics, validateCrewConfig } from "./crew-chief.js";
 import "./storm-season.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 import {
@@ -22,7 +23,7 @@ export { registerChallenge, registerMetric };
  * @typedef {{
  *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
  *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
- *   game: {seed: string | number, maxRepos: number, economy?: boolean | {budget?: number, maxAic?: number, maxDailyAic?: number, build?: number}, map: {grid: string, ring: number,
+ *   game: {seed: string | number, maxRepos: number, playerActions?: boolean, economy?: boolean | {budget?: number, maxAic?: number, maxDailyAic?: number, build?: number}, map: {grid: string, ring: number,
  *     townHall?: "village" | "city" | "capital", growTownHall?: boolean}, features?: Partial<Record<keyof typeof RepoTown.features, boolean>>,
  *     simulation?: {meetings?: object[], [option: string]: unknown}, debt?: boolean | object, production?: object, weather?: boolean | object},
  *   links: boolean, islands: boolean,
@@ -51,6 +52,8 @@ registerMetric("pullsMerged", world => {
 });
 registerChallenge("review-gauntlet", reviewGauntletChallenge, validateReviewGauntletConfig);
 for (const [name, read] of Object.entries(reviewGauntletMetrics)) registerMetric(name, read);
+registerChallenge("crew", crewChallenge, validateCrewConfig);
+for (const [name, read] of Object.entries(crewMetrics)) registerMetric(name, read);
 
 /** Read a campaign manifest or an individual contribution draft without launching a world. */
 export function readCampaign(input) {
@@ -110,11 +113,12 @@ export function playLevel(level, world, refresh, options = {}) {
 function playChallenge(level, world, refresh) {
   const { days, controller } = level.challenge;
   const start = world.time;
+  let requested = false, result;
+  const custom = controllers.get(controller)?.({ world, level, refresh, finish: () => { requested = true; } });
   const observations = observeChallenge(world, level);
   const { progress } = observations;
   const day = () => Math.min(days ?? Infinity, Math.floor((world.time - start + 1e-8) / DAY) + 1);
-  let requested = false, result, lastDay = day(), lastGoals = progress(), lastHint = observations.action?.()?.hint;
-  const custom = controllers.get(controller)?.({ world, level, refresh, finish: () => { requested = true; } });
+  let lastDay = day(), lastGoals = progress(), lastHint = observations.action?.()?.hint;
   const off = world.onStep(() => {
     if (requested || days !== undefined && world.time - start + 1e-8 >= days * DAY) {
       off();

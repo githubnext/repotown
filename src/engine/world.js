@@ -30,7 +30,7 @@ export const GAME_SECONDS_PER_SECOND = 0.5;
 const COURIER_SECONDS = 1.6, WALK_SECONDS = COURIER_SECONDS / 0.8;
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production", "weather"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "playerActions", "economy", "quality", "debt", "features", "simulation", "production", "weather"];
 function defineScript(name, value) {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -60,6 +60,8 @@ function defineGame(def = {}) {
   if (maxRepos !== undefined && (!Number.isSafeInteger(maxRepos) || maxRepos < 1)) fail("game.maxRepos must be a positive safe integer");
   const { maxTaskAgents = 2 } = def;
   if (!Number.isSafeInteger(maxTaskAgents) || maxTaskAgents < 1) fail("game.maxTaskAgents must be a positive safe integer");
+  const { playerActions = true } = def;
+  if (typeof playerActions !== "boolean") fail("game.playerActions must be a boolean");
   const { closedIssueRetentionDays = 1 } = def;
   if (!Number.isSafeInteger(closedIssueRetentionDays) || closedIssueRetentionDays < 0) fail("game.closedIssueRetentionDays must be a non-negative safe integer");
   const defaultScript = def.defaultScript ?? GAMES[id];
@@ -80,7 +82,7 @@ function defineGame(def = {}) {
   const game = Object.freeze({
     production: def.production === undefined ? false : defineProduction(def.production),
     weather: defineWeather(def.weather),
-    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
+    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, playerActions, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
   });
@@ -693,7 +695,7 @@ function createWorld(state, gameInput, options = {}) {
     },
     isAway: id => away.has(id),
     get canManageTeam() {
-      return !!playbooks && game.features.npcEditor && !options.replicated && !options.history && (!portal || teamHome);
+      return !!playbooks && game.playerActions && game.features.npcEditor && !options.replicated && !options.history && (!portal || teamHome);
     },
     updateTeam(removals, avatars) {
       if (!world.canManageTeam) fail("Team editing is unavailable in this town");

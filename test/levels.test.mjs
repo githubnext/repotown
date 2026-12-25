@@ -7,6 +7,7 @@ import { enableStarters, randomWorld } from "../public/random-world.js";
 import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
 import { createMachine } from "../src/engine/townbyte/runtime.js";
 import { lotAt } from "../src/engine/layout.js";
+import { DAY } from "../src/engine/economy.js";
 import { createGauntlet, GAUNTLET_SOURCE, KNOBS, reviewBatch, scoreReviews, setKnob } from "../src/engine/review-gauntlet.js";
 import { playsCleanly } from "../src/engine/scripts.js";
 
@@ -299,6 +300,8 @@ test("challenge draft errors identify invalid observations, results and world op
     /challenge\.observations\.valueEarned\.field/);
   assert.throws(() => check(level => { level.challenge.results[0].metric = "missing"; }),
     /challenge\.results\[0\]\.metric.*unknown metric "missing"/);
+  assert.throws(() => check(level => { level.challenge.observations.valueEarned = { weighted: { valueEarned: 1 } }; }),
+    /challenge\.observations\.valueEarned\.weighted\.valueEarned/);
   assert.throws(() => check(level => { level.config.game.features.economy = false; }), /requires the AI Credits economy/);
   assert.throws(() => check(level => { level.config.game.maxRepos = -1; }), /level\.config\.game\.maxRepos/);
   assert.throws(() => check(level => { level.gauntlet = {}; }), /level\.gauntlet is not supported/);
@@ -311,6 +314,47 @@ test("challenge draft errors identify invalid observations, results and world op
   };
   assert.throws(() => validateGauntlet(config => { config.extra = true; }),
     /review-gauntlet.*challenge\.config.*supported timing fields/);
+});
+
+test("Crew Chief replays its intake and scores real playbook work at the day-ten deadline", () => {
+  const saved = new Map();
+  const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
+  const definitions = levels.filter(level => level.id === "crew-chief");
+  const play = (assignments, input = definitions) => {
+    const [level] = createLevels(input, host);
+    const world = RepoTown.createWorld(level.config.data, level.config.game);
+    const intake = [];
+    world.on("issue:filed", ({ id, by }) => {
+      if (by === "Backlog") intake.push([Math.floor((world.time + 1e-8) / DAY) + 1, world.model.byId.get(id).label]);
+    });
+    const attempt = playLevel(level, world, () => {});
+    assert.equal(world.canManageTeam, false);
+    for (const [name, people] of assignments) {
+      world.playbooks.enable(RepoTown.playbooks.find(book => book.id === `town.${name}`), people);
+    }
+    for (let i = 0; i < 5999; i++) world.step();
+    assert.equal(attempt.result, undefined);
+    world.step().step();
+    assert.equal(world.frame, 6000);
+    assert.deepEqual(world.errors, []);
+    return { intake, result: attempt.result };
+  };
+  const win = play([["code", ["pip", "patch"]], ["review", ["howl"]], ["repair", ["beacon"]]]);
+  const loss = play([]);
+  assert.deepEqual(win.intake, loss.intake);
+  assert.deepEqual(loss.intake.map(([day]) => day), [1, 1, 2, 3, 3, 4, 5, 8, 8, 9, 10]);
+  assert.ok(win.result.met);
+  const [green, red, tiles, loops, stalls] = win.result.stats.map(row => row.value);
+  assert.equal(tiles, 3);
+  assert.equal(red, 1);
+  assert.equal(green, win.result.goals[1].value);
+  assert.equal(win.result.score, 20 * win.result.goals[1].value + 5 * green - 3 * red - 2 * (tiles + loops) - stalls);
+  assert.deepEqual([loss.result.met, loss.result.score, loss.result.best], [false, -32, win.result.score]);
+  const chatVariant = structuredClone(definitions);
+  chatVariant[0].config.game.features.clover = true;
+  const loop = play([["chat", ["pip"]]], chatVariant);
+  assert.ok(loop.result.stats.find(row => row.label === "Repeated actions").value > 0);
+  assert.ok(!loop.result.met);
 });
 
 test("Factory Tycoon awards adopted Value and keeps exhausted factories broken after day 30", () => {
