@@ -8,6 +8,7 @@ export const engineFiles = readdirSync(engineRoot, { recursive: true, encoding: 
 
 export const PUBLIC_FILES = Object.freeze([
   "index.html", "favicon.ico", "landing.js", "preview.json", "play.js", "lab.js", "title-tour.js", "levels.js", "mona.js", "random-world.js", "engine/city.js", "engine/debug.js", "engine/room.js",
+  "challenge-registry.js", "factory-tycoon.js",
   "engine/recipes.json",
   "stickers.html", "repotown-characters.png", "repotown-logos.png",
   "studies.html", "studies.js", "studies.json", "study-catalog.js", "study-town.js", "cracktro/sim.js", "cracktro/studies/study.js",

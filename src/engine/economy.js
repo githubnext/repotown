@@ -133,6 +133,11 @@ function createEconomy(host, settings, rng) {
     return f;
   };
   const capOf = (agent, key) => agent.workflow?.[key] ?? settings[key];
+  function breakIfEmpty(id) {
+    if (wallet > 0 || broken) return;
+    broken = true;
+    host.emit("economy:broken", { id, month: month + 1, day: (day % DAYS) + 1 });
+  }
 
   /** Rolls the calendar forward; returns true when a new month refilled the budget. */
   function clock(now) {
@@ -178,7 +183,7 @@ function createEconomy(host, settings, rng) {
     const failed = run.failed || short;
     if (failed) failures++;
     host.emit("economy:charged", { id: agent.id, aic, failed, capped: !!run.capped, wallet, today: f.today });
-    if (wallet <= 0 && !broken) { broken = true; host.emit("economy:broken", { id: agent.id, month: month + 1, day: (day % DAYS) + 1 }); }
+    breakIfEmpty(agent.id);
     return { aic, failed };
   }
   /** Charges a flat cost (building a factory); throws when the budget cannot pay it. */
@@ -188,6 +193,7 @@ function createEconomy(host, settings, rng) {
     wallet = round(wallet - amount); spent = round(spent + amount);
     factory(id).spent = amount;
     host.emit("economy:charged", { id, aic: amount, failed: false, capped: false, wallet, reason });
+    breakIfEmpty(id);
   }
   function recordDelivery(id) {
     const local = factory(id).counts;

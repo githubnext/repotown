@@ -13,6 +13,7 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { LABELS } from "../src/engine/issues.js";
 import { safeSlug } from "../src/engine/safe-names.js";
 import { cityTest, onNewDocument, pageEvaluator } from "./city-browser.mjs";
+import campaignCatalog from "../src/engine/levels.contributes.json" with { type: "json" };
 
 const chrome = findChrome();
 cityTest("Demo refreshes keep closed issues for one game day without bringing them back", async ({ evaluate }) => {
@@ -2756,6 +2757,49 @@ cityTest("the level picker enters a lesson and returns to the picker without rel
   }), [true, "", true, true]);
 });
 
+cityTest("Factory Tycoon builds and scores a workflow through its month-end results", async ({ evaluate, navigate }) => {
+  await navigate("?cityTime&level=factory-tycoon&theme=daylight");
+  const attempt = await evaluate(async ({ town, RepoTown, document }) => {
+    const v = town.viewer, w = v.world;
+    await v.ui.ready;
+    if (!v.buildMenu({ x: -2.5, z: -0.5 })) throw new Error("No build menu on the factory lot");
+    v.el.querySelector('.ccity-build [data-kind="agent"]').click();
+    const factory = w.model.entities.find(e => e.kind === "agent");
+    const table = v.el.querySelector('[data-table="agent"]');
+    const choose = block => table.querySelector(`[data-inv="${block}"]`)
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true, detail: 1 }));
+    choose("on:issues");
+    table.querySelector('[data-tab="engine"]').click();
+    choose("engine:copilot");
+    table.querySelector('[data-tab="settings"]').click();
+    for (const [name, credit] of [["max-ai-credits", 20], ["max-daily-ai-credits", 12]]) {
+      const field = table.querySelector(`input[aria-label^="${name}:"]`);
+      field.value = String(credit);
+      field.dispatchEvent(new Event("change"));
+    }
+    const { engine, workflow } = w.model.byId.get(factory.id);
+    v.closeEditor();
+    v.newIssue();
+    const title = v.el.querySelector(".ccity-is-name");
+    title.value = "Share workshop feedback";
+    title.dispatchEvent(new Event("input"));
+    v.el.querySelector(".ccity-is-file").click();
+    RepoTown.advanceTime("town", { game: 601 });
+    const dialog = document.querySelector("#challenge-results");
+    const first = { engine, trigger: workflow.on, maxAic: workflow.maxAic, maxDailyAic: workflow.maxDailyAic,
+      month: w.economy().month, score: w.economy().value, open: dialog.open, text: dialog.innerText };
+    dialog.querySelector('form button').click();
+    document.querySelector(".level").click();
+    return { ...first, reopened: dialog.open };
+  });
+  assert.deepEqual([attempt.engine, attempt.trigger, attempt.maxAic, attempt.maxDailyAic], ["copilot", "issues", 20, 12]);
+  assert.equal(attempt.month, 1);
+  assert.ok(attempt.score > 0);
+  assert.equal(attempt.open, true);
+  assert.equal(attempt.reopened, true);
+  assert.match(attempt.text, /Factory Tycoon results[\s\S]*Personal best[\s\S]*Value per credit[\s\S]*Failed runs[\s\S]*Stalled days/);
+});
+
 cityTest("the campaign teaches review and Professor Tusk merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(({ document }) => {
@@ -2763,7 +2807,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
     return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
       menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  }), [true, true, 8, 7, null, false, true]);
+  }), [true, true, campaignCatalog.contributes.length, 7, null, false, true]);
   for (let n = 1; n <= 3; n++) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: n === 2 ? "reduce" : "no-preference" }] });
     await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);

@@ -140,7 +140,7 @@ test("lessons include Clover unless explicitly disabled", () => {
 });
 
 test("campaign lessons seed the previous game and installed workflows without meeting rooms", () => {
-  const campaign = createLevels(levels, { localStorage: { getItem: () => null, setItem() {} } });
+  const campaign = createLevels(levels.filter(level => level.kind !== "challenge"), { localStorage: { getItem: () => null, setItem() {} } });
   for (const [index, level] of campaign.entries()) {
     const world = RepoTown.createWorld(level.config.data, level.config.game);
     assert.equal(world.model.name, campaign[0].config.data.name);
@@ -194,6 +194,7 @@ test("challenges freeze event scores at the deadline and keep best and completio
     world.on("test:points", event => { points += event.points; });
     return () => points;
   });
+
   registerMetric("testCondition", world => () => world.time >= 20 ? 1 : 0);
   registerChallenge("testReport", ({ world }) => {
     world.onStep(() => { if (world.time === 20) world.emit("test:points", { points: 2 }); });
@@ -236,6 +237,38 @@ test("challenges freeze event scores at the deadline and keep best and completio
   const [other] = createLevels([{ ...definition, config: { ...definition.config, game: { ...definition.config.game, seed: "other" } } }], host);
   assert.equal(other.best, null);
   assert.equal(other.complete, false);
+});
+
+test("Factory Tycoon awards adopted Value and keeps exhausted factories broken after day 30", () => {
+  const host = { localStorage: { getItem: () => null, setItem() {} } };
+  const [level] = createLevels([levels.find(level => level.id === "factory-tycoon")], host);
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const mission = playLevel(level, world, () => {});
+  assert.equal(world.economy().budget, 2000);
+  assert.equal(world.model.entities.filter(item => item.kind === "agent").length, 0);
+  const id = world.addWorkflow({ on: "issues", engine: "copilot", outputs: ["add-comment"], maxAic: 100, maxDailyAic: 0.01 });
+  world.fileIssue({ title: "Provide feedback" }, "You");
+  world.fileIssue({ title: "More workshop feedback" }, "You");
+  world.advance(0.25);
+  for (let i = 0; i < 700; i++) world.step();
+  assert.ok(world.economy().value > 0);
+  assert.ok(world.economy().spent > 10);
+  assert.ok(world.economy().factories[id].runs >= 2);
+  const heavy = Array.from({ length: 6 }, () =>
+    world.addWorkflow({ on: "schedule", schedule: "1h", engine: "claude", outputs: ["noop"], maxDailyAic: 200 }));
+  for (let i = world.frame; i < 18100; i++) world.step();
+  const ledger = world.economy();
+  assert.equal(ledger.month, 1);
+  assert.equal(ledger.day, 30);
+  assert.equal(ledger.spent, 2000);
+  assert.equal(ledger.broken, true);
+  assert.deepEqual(heavy.map(id => world.model.byId.get(id).state), heavy.map(() => "failure"));
+  assert.equal(mission.result.score, ledger.value);
+  const stats = Object.fromEntries(mission.result.stats.map(({ label, value }) => [label, value]));
+  assert.equal(stats["Value per credit"], (ledger.value / 2000).toFixed(2));
+  assert.equal(stats["Failed runs"], ledger.failures);
+  assert.ok(stats["Stalled days"] > 0);
+  assert.match(String(stats["Budget exhausted"]), /^Day [1-9]/);
 });
 
 test("keyboard hints appear in tutorial instructions only while the mode is on", () => {
@@ -415,7 +448,7 @@ test("agent lessons unlock in order and require the player to review each matchi
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
   const campaign = createLevels(levels, host);
-  const lessons = campaign.slice(3);
+  const lessons = campaign.slice(3).filter(level => level.kind !== "challenge");
   assert.equal(lessons.length, 5);
   for (const level of campaign.slice(0, 3)) level.record("pullsMerged");
 
@@ -466,7 +499,7 @@ test("agent lessons unlock in order and require the player to review each matchi
     }
     assert.deepEqual(world.errors, []);
   }
-  assert.ok(createLevels(levels, host).every(level => level.complete));
+  assert.ok(createLevels(levels, host).every(level => level.kind === "challenge" || level.complete));
 });
 
 test("the TownByte game rewards three consecutive catches and resets after a miss or restart", () => {

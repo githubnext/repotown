@@ -1286,8 +1286,28 @@ replaying a completed level starts a fresh sequence.
 
 The `metric` has a `name` and positive integer `target`. Set `requires`
 to earlier level IDs; all must be complete before the level can start.
-The browser stores only the count per level in local storage, not the
+The browser stores the lesson count per level in local storage, not the
 town. Clearing site data resets progress.
+
+For a free-play score challenge, set `kind: "challenge"`. A challenge
+doesn't need tutorial `events`, a TownByte source, or a guide merge.
+`playerMerge: true` exposes the player's merge controls; repository rules
+still apply. Explicit `config.game.features` switches override the level
+defaults, so enabling `economy` there keeps the city budget and ledger.
+`challenge.days` sets the deadline in 20-second simulation days,
+`challenge.rate` optionally sets simulation seconds per real second,
+and `challenge.constraints` adds minimum goals to the primary `metric`.
+The results show the final score, goal thresholds and any challenge-specific
+statistics. Personal best and goal completion are saved by level ID and seed.
+
+**Factory Tycoon** starts with an empty factory district and 2,000 AI
+Credits for 30 days. Build agentic workflows from empty lots and set the
+trigger, engine, safe outputs and credit caps in the crafting table. Adopted
+outputs earn Value; failed runs and unadopted outputs don't. When the wallet
+runs out, the factories break and don't refill during the attempt. The report
+shows credits spent, Value per credit, failed runs and stalled days. A
+stalled day is a day when any factory hits its daily cap or the city is
+out of credits.
 
 ### Push-to-talk dictation
 

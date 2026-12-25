@@ -331,6 +331,37 @@
           "islands": false
         }
       }
+    },
+    {
+      "id": "factory-tycoon",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "icon": "workflow",
+        "goal": "Factory Tycoon",
+        "features": ["issues", "merge", "editor"],
+        "playerMerge": true,
+        "brief": "Earn as much Value as you can in 30 simulated days with a city budget of 2,000 AI Credits. Building a factory costs 10 credits. Only adopted outputs earn Value.",
+        "changes": "Choose an empty lot and build an agentic workflow. In the crafting table, pick a trigger such as a schedule, and an output such as Create pull request. Choose an engine in Engine and set the per-run and daily AI Credits caps in Settings. Review and merge useful pull requests before the month ends. To earn Value from issue comments, set an Issues trigger, then file an issue to start a run.",
+        "metric": {"name":"valueEarned","label":"Value","target":100},
+        "challenge": {"days":30,"rate":4,"controller":"factory-tycoon"},
+        "config": {
+          "data": {
+            "name": "octo/factory-tycoon",
+            "host": false,
+            "issues": [{"id":"workshop-feedback","title":"Collect feedback on the workshop","state":"open"}]
+          },
+          "game": {
+            "seed": "factory-tycoon-month-1",
+            "maxRepos": 1,
+            "economy": {"budget":2000,"maxAic":100,"maxDailyAic":60,"build":10},
+            "features": {"economy":true,"agents":true,"runs":true},
+            "map": {"grid":"aaa\naHi\napp","ring":0}
+          },
+          "links": false,
+          "islands": false
+        }
+      }
     }
   ]
 }

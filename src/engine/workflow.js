@@ -855,6 +855,7 @@ function createRunner(host) {
       own(id, "agent", state);
       host.want?.(id, options.lot);
     });
+    if (economy.broken && !broken) { broken = true; breakAll(); }
     host.emit("workflow:changed", { id });
     return id;
   }

@@ -221,6 +221,16 @@ Lessons [lock NPC behavior](playbooks.md#lock-npc-behavior) by default.
 Add `npcEditor` and an eligible resident in `config.data.people` to let
 players craft playbooks. `editor` controls workflows separately.
 
+For a score challenge, use `kind: "challenge"`, a fixed `config.game.seed`
+and a `metric` with a finite minimum `target`. Use `challenge.days` for a
+time limit, or name a built-in `challenge.controller` that decides when to
+finish. Optional `challenge.constraints` entries are additional `{name,
+target, label?}` goals checked at the end. A built-in module registers
+metric readers with `registerMetric(name, (world, level) => () => value)`
+from `public/challenge-registry.js` and is imported by `public/levels.js`.
+Use `registerChallenge` for attempt-specific instructions and report data;
+ordinary world events and engine rules still determine outcomes.
+
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
 5 or more **Capital** (2×2). To override, set `config.game.map.townHall` to `"city"`.

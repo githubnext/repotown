@@ -4,6 +4,8 @@ import { lotAt } from "./engine/modules/layout.js";
 import { deploysPages } from "./engine/modules/actions.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
 import { DAY } from "./engine/modules/economy.js";
+import { controllers, metrics, registerMetric } from "./challenge-registry.js";
+import "./factory-tycoon.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
 /**
@@ -33,25 +35,7 @@ import catalog from "./engine/modules/levels.contributes.json" with { type: "jso
  * @typedef {{action?: () => ChallengeAction, snapshot?: () => object, end?: () => void, report?: () => Report}} ChallengeController
  */
 export const guide = catalog.guide;
-
-/** @type {Map<string, (world: World, level: PlayableLevel) => () => number>} */
-const metrics = new Map();
-/** @type {Map<string, (context: {world: World, level: PlayableLevel, refresh: () => void, finish: () => void}) => ChallengeController>} */
-const controllers = new Map();
-
-/** @param {Parameters<typeof metrics.set>[0]} name
- * @param {Parameters<typeof metrics.set>[1]} read */
-export function registerMetric(name, read) {
-  if (!name || metrics.has(name) || typeof read !== "function") throw new Error(`Invalid or duplicate campaign metric: ${name}`);
-  metrics.set(name, read);
-}
-
-/** @param {Parameters<typeof controllers.set>[0]} name
- * @param {Parameters<typeof controllers.set>[1]} start */
-export function registerChallenge(name, start) {
-  if (!name || controllers.has(name) || typeof start !== "function") throw new Error(`Invalid or duplicate challenge controller: ${name}`);
-  controllers.set(name, start);
-}
+export { registerChallenge, registerMetric } from "./challenge-registry.js";
 
 registerMetric("pullsMerged", world => {
   let count = 0;

@@ -1253,6 +1253,12 @@ test("adopted agent outputs earn Value, building factories costs AIC and economy
   assert.equal(world.economy().wallet, before - C.economy.defaults.build);
   const poor = C.createWorld(state(), { economy: { budget: 5 } });
   assert.throws(() => poor.addWorkflow({}, {}), /costs 10 AIC; only 5 AIC left/);
+  const exact = C.createWorld(state({ agents: [{ id: "existing", engine: "copilot" }] }), { economy: { budget: 10 } });
+  const last = exact.addWorkflow({}, {});
+  assert.equal(exact.economy().broken, true);
+  assert.equal(exact.model.byId.get("existing").state, "failure");
+  assert.equal(exact.model.byId.get(last).state, "failure");
+  assert.equal(exact.dispatch(last), false);
   assert.equal(C.createWorld(state(), { economy: false }).economy(), null);
   assert.throws(() => C.createWorld(state(), { economy: { coins: 1 } }), /not an economy option/);
   assert.throws(() => C.defineWorkflow({ maxDailyAic: -1 }), /positive number of AI Credits/);
