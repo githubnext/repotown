@@ -1088,6 +1088,19 @@ function createRunner(host) {
     host.emit("pull:ready", { id: pull.id, by });
     return true;
   }
+  /** Closes an open or draft pull request without merging it. */
+  function closePull(id, by = "") {
+    const pull = pullOf(id, "closePull");
+    if (pull.state !== "open" && pull.state !== "draft" || host.permits?.(pull.id, "close") === false) return false;
+    edit(state => {
+      const row = state.pulls.find(x => x.id === pull.id);
+      row.state = "closed";
+      recordActivity(row, `${by || "Someone"} closed this pull request`);
+      say(state, `${by ? `${by} ` : ""}closed ${pull.label}`);
+    });
+    host.emit("pull:closed", { id: pull.id, by });
+    return true;
+  }
   function comment(id, body, by = "", bot = false) {
     const target = host.model.byId.get(id), issue = target?.kind === "issue";
     if (!issue && (target?.kind !== "pull" || !["open", "draft"].includes(target.state))) return false;
@@ -1396,7 +1409,7 @@ function createRunner(host) {
     },
     canSubmit: () => !full() && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, revise, proposeTownByte, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
+    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, closePull, revise, proposeTownByte, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {

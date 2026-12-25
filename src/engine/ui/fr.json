@@ -196,6 +196,7 @@
           "review.required": "Écrivez un commentaire avant de l’envoyer.",
           "review.unavailable": "Cette action est indisponible pour cette pull request.",
           "merge.button": "Fusionner la pull request",
+          "merge.close": "Fermer la pull request",
           "merge.ready": "Prête à fusionner",
           "merge.add": "Ajouter à la file de fusion",
           "merge.remove": "Retirer de la file",

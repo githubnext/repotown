@@ -19,6 +19,51 @@
       "    flip()",
       ""
     ],
+    "catch": [
+      "# Catch: move with Left and Right to catch the drops.",
+      "# background color",
+      "bg = 15",
+      "# paddle width",
+      "pw = 12",
+      "# paddle color",
+      "pc = 7",
+      "# paddle speed",
+      "ps = 2",
+      "# drop speed",
+      "ds = 1",
+      "# drop color",
+      "dc = 5",
+      "# catches to win",
+      "goal = 3",
+      "# game",
+      "x = 76",
+      "dx = 78",
+      "y = 0",
+      "streak = 0",
+      "while 1:",
+      "    if held(LEFT) and x >= ps:",
+      "        x = x - ps",
+      "    if held(RIGHT) and x <= 160 - pw - ps:",
+      "        x = x + ps",
+      "    y = y + ds",
+      "    if y >= 104:",
+      "        if dx < x + pw and dx + 4 > x:",
+      "            streak = streak + 1",
+      "        else:",
+      "            streak = 0",
+      "        y = 0",
+      "        dx = dx + 52",
+      "        if dx > 150:",
+      "            dx = dx - 140",
+      "    clear(bg)",
+      "    rect(x, 108, pw, 4, pc)",
+      "    rect(dx, y, 4, 4, dc)",
+      "    number(streak, 2, 2, 1)",
+      "    if streak >= goal:",
+      "        number(goal, 76, 54, 5)",
+      "    flip()",
+      ""
+    ],
     "movement": [
       "x = 76",
       "dx = 78",
@@ -471,6 +516,43 @@
                 "waypoint": {"role":"pm","sessionLimit":0,"team":"Core"}
               }
             }
+          },
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "review-gauntlet",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "git-pull-request",
+        "kind": "challenge",
+        "playerMerge": true,
+        "goal": "Run the Review Gauntlet",
+        "features": ["merge"],
+        "brief": "Six pull requests to the TownByte game Catch arrive one after another, and some quietly break the game. Nobody will tell you which: merge the sound ones and turn back the rest before time runs out. Your score is revealed when the round ends.",
+        "changes": "Open each PR building, play it in Simulator and read main.tb under Files. Approve and merge sound changes. Request changes or close broken ones. Your score, streaks and the PR behind every later problem are revealed when the round ends.",
+        "metric": {"name": "reviewScore", "target": 400, "label": "Score"},
+        "townbyte": {"base": "catch", "head": "catch"},
+        "challenge": {
+          "days": 10,
+          "controller": "review-gauntlet",
+          "results": [
+            {"label": "Well-judged reviews", "metric": "correctReviews"},
+            {"label": "Defects that escaped", "metric": "defectsEscaped"},
+            {"label": "Needless rejections", "metric": "needlessRejections"}
+          ]
+        },
+        "gauntlet": {"count": 6, "start": 10, "spacing": 25, "rework": 20, "notice": 20},
+        "config": {
+          "data": {
+            "name": "octo/catch", "host": false,
+            "people": [{"id":"pip","avatar":"pip"},{"id":"patch","avatar":"patch"},{"id":"beacon","avatar":"beacon"}]
+          },
+          "game": {
+            "seed": "gauntlet", "maxRepos": 1, "economy": false, "map": {"grid": "Hi", "ring": 0},
+            "features": {"pulls": true, "issues": true, "people": true, "clover": false}
           },
           "links": false,
           "islands": false

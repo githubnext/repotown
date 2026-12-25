@@ -7,6 +7,7 @@ import { enableStarters, randomWorld } from "../public/random-world.js";
 import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
 import { createMachine } from "../src/engine/townbyte/runtime.js";
 import { lotAt } from "../src/engine/layout.js";
+import { createGauntlet, GAUNTLET_SOURCE, KNOBS, reviewBatch, scoreReviews, setKnob } from "../src/engine/review-gauntlet.js";
 
 function assignTask(mission, world, tile = { x: 2.5, z: -0.5 }) {
   const draft = mission.choose(tile);
@@ -734,4 +735,107 @@ test("refactoring Storm Season work can meet the feature and uptime goals by day
   assert.ok(mission.result.goals[1].value >= 97.5);
   assert.equal(level.best, mission.result.score);
   assert.deepEqual(world.errors, []);
+});
+
+test("Review Gauntlet batches are seeded, keep quality hidden and author playable or visibly broken games", () => {
+  const batch = reviewBatch({ seed: "gauntlet", count: 7, shoddy: 101 });
+  assert.deepEqual(reviewBatch({ seed: "gauntlet", count: 7, shoddy: 101 }), batch);
+  assert.notDeepEqual(reviewBatch({ seed: "other", count: 7, shoddy: 101 }).map(p => p.author), batch.map(p => p.author));
+  assert.ok(batch.every(p => p.defect));
+  assert.ok(reviewBatch({ seed: "gauntlet", count: 7, shoddy: 0 }).every(p => !p.defect));
+  const run = source => {
+    const game = createMachine(source);
+    game.input(2);
+    for (let i = 0; i < 240 && !game.error; i++) game.tick();
+    return game;
+  };
+  for (const knob of KNOBS) {
+    for (const value of knob.good) assert.equal(run(setKnob(GAUNTLET_SOURCE, knob.name, value)).error, null, `${knob.name} = ${value}`);
+    for (const [type, { value }] of Object.entries(knob.defects)) {
+      const game = run(setKnob(GAUNTLET_SOURCE, knob.name, value));
+      const vars = game.inspect().variables;
+      assert.ok(game.error || vars.pc === vars.bg || vars.dc === vars.bg || vars.pw === 0 || vars.ps <= 0 || vars.ds === 0 ||
+        vars.ds > 20 || vars.goal <= 0 || vars.pw > 100, `${knob.name} ${type} defect is observable`);
+    }
+  }
+  const [level] = createLevels([levels.find(l => l.id === "review-gauntlet")],
+    { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  let refreshes = 0;
+  playLevel(level, world, () => refreshes++);
+  while (!world.model.entities.some(e => e.kind === "pull")) world.step();
+  assert.ok(refreshes > 0, "the first arrival refreshes challenge guidance");
+  const firstArrivalRefreshes = refreshes;
+  while (world.model.entities.filter(e => e.kind === "pull").length < 2) world.step();
+  assert.ok(refreshes > firstArrivalRefreshes, "later arrivals refresh challenge guidance");
+  const pull = world.model.entities.find(e => e.kind === "pull");
+  assert.equal(pull.health, null);
+  assert.equal(level.config.merge, true);
+});
+
+test("the Review Gauntlet withholds its score, explains every problem and rewards well-judged reviews", () => {
+  const saved = new Map();
+  const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
+  const definition = levels.find(l => l.id === "review-gauntlet");
+  const [level] = createLevels([definition], host);
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const mission = playLevel(level, world, () => {});
+  const truth = reviewBatch({ ...definition.gauntlet, seed: String(definition.config.game.seed) });
+  const defective = truth.filter(p => p.defect);
+  assert.ok(defective.length >= 1 && defective.length < truth.length);
+  const [sound, broken] = [truth.find(p => !p.defect), defective[0]];
+  let closed = false, merges = 0;
+  for (let i = 0; i < 20000 && !mission.result; i++) {
+    world.step();
+    if (!mission.result) assert.equal(mission.snapshot().score, 0);
+    for (const pull of world.model.entities.filter(e => e.kind === "pull" && e.state === "open")) {
+      if (pull.id === sound.id && !closed) closed = world.closePull(pull.id, "You");
+      else if (pull.id === broken.id && pull.review !== "changes" && !pull.timeline.some(t => /requested changes/.test(t.text))) {
+        assert.ok(world.requestChanges(pull.id, "You", "The game looks wrong."));
+      } else if (pull.review !== "changes" && world.approve(pull.id, "You") && world.merge(pull.id, "You")) merges++;
+    }
+  }
+  const { result } = mission;
+  assert.ok(result && closed && merges);
+  assert.equal(result.stats.find(s => s.label === "Needless rejections").value, 1);
+  assert.ok(result.explanations.some(text => text.startsWith(`${sound.title} by ${sound.author} was sound but closed`)));
+  const escaped = result.stats.find(s => s.label === "Defects that escaped").value;
+  assert.equal(result.explanations.filter(text => text.includes("merged a defect")).length, escaped);
+  assert.equal(world.model.entities.filter(e => e.kind === "issue").length <= escaped, true);
+  assert.equal(result.score, result.goals[0].value);
+  assert.equal(level.best, result.score);
+});
+
+test("merging an escaped Gauntlet defect causes a later issue and identifies its pull request", () => {
+  const definition = levels.find(l => l.id === "review-gauntlet");
+  const world = RepoTown.createWorld(definition.config.data, definition.config.game);
+  const round = createGauntlet(world, {
+    ...definition.gauntlet, seed: String(definition.config.game.seed), count: 1,
+    shoddy: 101, start: 1, notice: 1,
+  });
+  const [hidden] = round.batch;
+  assert.ok(hidden.defect);
+  for (let i = 0; i < 200 && !world.model.byId.has(hidden.id); i++) world.step();
+  const pull = world.model.byId.get(hidden.id);
+  assert.equal(pull.health, null, "the town does not expose hidden quality");
+  assert.ok(world.approve(pull.id, "You"));
+  assert.ok(world.merge(pull.id, "You"));
+  for (let i = 0; i < 200 && !world.model.entities.some(e => e.kind === "issue"); i++) world.step();
+  const issue = world.model.entities.find(e => e.kind === "issue");
+  assert.ok(issue);
+  const result = round.end();
+  assert.equal(result.escaped, 1);
+  assert.equal(result.problems.length, 1);
+  assert.equal(result.problems[0].issue, issue.ref || null);
+  assert.ok(result.explanations.some(text => text.includes(pull.label) && text.includes(issue.label)));
+  round.dispose();
+
+  const scored = scoreReviews([
+    { pull: "good-1", action: "changes", defect: "ux" },
+    { pull: "good-1", action: "merge", defect: null },
+    { pull: "good-2", action: "close", defect: "ux" },
+    { pull: "bad-1", action: "merge", defect: "correctness" },
+    { pull: "good-3", action: "close", defect: null },
+  ]);
+  assert.deepEqual([scored.score, scored.correct, scored.escaped, scored.needless, scored.bestStreak], [150, 3, 1, 1, 3]);
 });

@@ -5,10 +5,11 @@ import { deploysPages } from "./engine/modules/actions.js";
 import { OCTICONS } from "./engine/modules/octicons.js";
 import { DAY } from "./engine/modules/economy.js";
 import { normalize } from "./engine/modules/model.js";
-import { controllers, registerMetric } from "./challenge-registry.js";
+import { controllers, registerChallenge, registerMetric } from "./challenge-registry.js";
 import { observeChallenge, validateChallenge } from "./challenge-definition.js";
 import "./storm-season.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
+import { reviewGauntletChallenge, reviewGauntletMetrics } from "./engine/modules/review-gauntlet.js";
 
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
@@ -26,7 +27,7 @@ import catalog from "./engine/modules/levels.contributes.json" with { type: "jso
  * @typedef {{stats?: {label: string, value: string | number}[], explanations?: string[]}} Report
  * @typedef {{label: string, title?: string, text?: string, hint?: string, directions?: string, criteria?: string[]}} ChallengeAction
  * @typedef {{id: string, goal: string, icon: keyof import("./engine/modules/octicons.js").OCTICONS,
- *   kind?: "tutorial" | "challenge", playerMerge?: boolean,
+ *   kind?: "tutorial" | "challenge", playerMerge?: boolean, gauntlet?: object,
  *   challenge?: import("./challenge-definition.js").Challenge,
  *   requires?: string[], features: Feature[], events?: LevelEvent[], brief: string, changes: string,
  *   reviewCriteria?: string[], adds?: {runs?: {id: string, workflow: object, status: string}[], agents?: object[]},
@@ -44,6 +45,8 @@ registerMetric("pullsMerged", world => {
   world.on("pull:merged", ({ by }) => { if (by === "You") count++; });
   return () => count;
 });
+registerChallenge("review-gauntlet", reviewGauntletChallenge);
+for (const [name, read] of Object.entries(reviewGauntletMetrics)) registerMetric(name, read);
 
 /** Read a campaign manifest or an individual contribution draft without launching a world. */
 export function readCampaign(input) {

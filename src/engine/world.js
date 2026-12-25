@@ -836,6 +836,7 @@ function createWorld(state, gameInput, options = {}) {
     requestChanges: (id, by, body) => workflows.review(id, "changes", by, body),
     repair: (id, producer = "mona", by) => workflows.repair(id, producer, by),
     merge: (id, by, expected = null) => workflows.merge(id, by, expected),
+    closePull: (id, by) => workflows.closePull(id, by),
     queueStatus: id => queued && protectedPull(model, model.byId.get(id)) ? playbooks.queueStatus(id) : null,
     addToMergeQueue: (id, head, by = "You") => queued && playbooks.enqueue(id, head, by, true),
     removeFromMergeQueue: (id, head, by = "You") => queued && playbooks.remove(id, head, by),
