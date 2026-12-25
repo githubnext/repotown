@@ -1348,6 +1348,20 @@ shows credits spent, Value per credit, failed runs and stalled days. A
 stalled day is a day when any factory hits its daily cap or the city is
 out of credits.
 
+The **Greenfield** challenge (`greenfield`, controller in
+`public/greenfield.js`) starts from `data.branch.files: []`. Town Hall
+shows CI as "no commits yet" in gray. There are no workflows or residents, and
+no river until the first release (`map.river: "launched"`). `playerMerge` lets
+the player approve and merge. `map.growTownHall` grows the hall from village
+to city when main has files, then to a capital when a release is published.
+Its `roadmap` names `sources` in order. A Copilot task receives the stage after
+the current `main.tb` on main. The milestone
+metrics `firstMerge`, `ciGreen`, `deployed`, `team` and `released` record what
+the repository reaches: a player merge that adds `main.tb`, a passing push
+check on main, a live Pages deployment, an agentic workflow or hired resident,
+and a release made while main is green and deployed. The score is `stars`
+from `stargazer` visitors.
+
 ### Push-to-talk dictation
 
 Focus an editable text field in the town or repository picker. Hold the
@@ -2813,7 +2827,19 @@ job's state while it runs and the job that failed after. A job containing
 `deploy-pages` creates or updates the GitHub Pages airport as it runs. A
 skipped job leaves the airport unchanged. This simulation never publishes a site.
 
-The world adds `setActions(id, spec)` (validates and sets a run's workflow; it
+Merging into the default branch is a push: it dispatches every run whose
+workflow has the `push` trigger for that branch. Unless playbooks own main's
+status, Town Hall's CI follows those runs, and a failed check stays red until
+a later run of the same workflow passes. In a simulated town, an empty lot's
+**Actions workflow** commits a new workflow to main and opens its crafting table.
+
+The world adds `addActions(spec, { lot, name, by })` (commits a new workflow
+file to main. A `null` spec uses the default build-and-test workflow, and the
+commit starts its push-triggered run), `release({ tag, name, notes }, by)`
+(publishes a release of main, docks it at the Shipyard, dispatches runs with
+the `release` trigger and emits `release:published`. It throws on a duplicate
+tag or a branch with no commits. Town Hall's **Create release** calls it),
+`setActions(id, spec)` (validates and sets a run's workflow; it
 survives later `update(data)` calls), `dispatchRun(id)` (`false` without
 `workflow_dispatch` or while the run is queued or running) and
 `runStatus(id)` (`{ state, running, queued, dispatchable, reason, until,
@@ -4498,7 +4524,12 @@ hall's block is `H`. The other blocks hold buildings of a zoned kind, terrain,
 or open space that any land building may fill. The river runs the full
 width of the town outside the grid and its parkland ring, even without
 releases, unless both `game.features.dependencies` and `game.features.releases`
-are `false`. Shipyard docks and dependency boats follow the river as the town
+are `false`. Set `game.map.river` to `"launched"` to keep dry land until
+the first release or dependency exists; the default is `"always"`.
+Set `game.map.growTownHall` to `true` to grow from a village hall with no
+default-branch files, to a city hall once files exist, and to a capital after
+the first release. It cannot be combined with the fixed `game.map.townHall`.
+Shipyard docks and dependency boats follow the river as the town
 grows and can't be pinned to the grid. The `~` tile still adds water inside the grid.
 Every town includes at least one block on each side of Town Hall (a minimum
 3 by 3 footprint), even with `ring: 0` or an asymmetric grid.
@@ -4632,6 +4663,10 @@ The built-in scripts, available in every game, are:
   build and edit new draft floors on features. Developers leave another
   NPC's draft alone through editing, building and testing.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
+- `stargazer`: a visitor who arrives within the first ten days. It walks to a
+  successful GitHub Pages deployment with a new `main.tb` revision, plays it
+  headlessly and stars the repository once if the game runs without a runtime
+  error (`repo:starred`). After a broken or unchanged site, it waits for the next deployment.
 - `guide`: leave Town Hall on `level:start`, say the hint (or the goal if no hint is supplied) and emit
   `level:briefed`. Walk to, approve and merge the matching open Copilot
   pull request on `level:review` (`id` and `issue`).

@@ -9,7 +9,8 @@ import { quoteDebt } from "./debt.js";
 import { regionsOf } from "./playbooks/settings.js";
 import { agentLoop, linesForRegions } from "./playbooks/coding.js";
 import { CLOSE_REASONS, defineIssue, aboutOf, issueBody, MAX_TIMELINE } from "./issues.js";
-import { createActions, DEFAULT_ACTIONS, deploysPages, workflowCI } from "./actions.js";
+import { createActions, defineActions, DEFAULT_ACTIONS, deploysPages, matchesBranches, workflowCI } from "./actions.js";
+import { validReleaseTag } from "./refs.js";
 import { isPages } from "./deployments.js";
 import { EMPTY_EPISODES, EPISODE_RUN_LIMIT, groupEpisodes } from "./related.js";
 import { lotAt } from "./layout.js";
@@ -329,7 +330,34 @@ function createRunner(host) {
       dirty = true;
     }
   });
-  let pagesPush = false;
+  // A merge into the default branch is a push: drain it on tick, after merge listeners may have installed workflows.
+  // Unless playbooks own the branch status, main follows its push checks, and a red check stays red until a later run passes.
+  let pushed = false, playbookMain = false;
+  const mainChecks = new Map();
+  host.on("actions:completed", ({ id, conclusion }) => {
+    const run = host.model.byId.get(id);
+    if (playbookMain || run?.kind !== "run" || run.for || !run.workflow.on.includes("push") ||
+        !matchesBranches(run.workflow.branches?.push, host.model.branch.label)) return;
+    if (!mainChecks.size || mainChecks.has(id)) mainChecks.set(id, conclusion);
+    const results = [...mainChecks.values()];
+    if (results.includes(null)) return;
+    edit(state => { state.branch.status = results.includes("failure") ? "failure" : "success"; });
+  });
+  function pushToMain(model = host.model) {
+    const suite = [];
+    pushed = false;
+    for (const run of model.entities) {
+      if (run.kind !== "run" || !matchesBranches(run.workflow.branches?.push, model.branch.label)) continue;
+      const pages = deploysPages(run.workflow);
+      if (pages ? !model.branch.townbyte || !enabled("deployments") : !run.workflow.on.includes("push")) continue;
+      if (actions.dispatch(run.id, "push") && run.workflow.on.includes("push")) suite.push(run.id);
+    }
+    if (!playbookMain && suite.length) {
+      mainChecks.clear();
+      for (const id of suite) mainChecks.set(id, null);
+      edit(state => { state.branch.status = "running"; });
+    }
+  }
   const readyRuns = new Map();
   // Capture subscriptions at the state transition. Dispatching Actions edits the town, so drain on tick.
   function readyForReview(target) {
@@ -345,7 +373,11 @@ function createRunner(host) {
     if (e.kind === "issue" && (e.changed.includes("assignee") || e.changed.includes("state"))) summon(e.id);
     if (e.kind === "pull" && e.changed.includes("state") && now?.state === "merged" && !e.suppressPush) {
       fire("push", e.id);
-      pagesPush = !!host.model.branch.townbyte && enabled("deployments");
+      const base = now.base || host.model.branch.label;
+      if (base === host.model.branch.label) {
+        pushed = true;
+        playbookMain = host.pushStatus?.(e.id) !== undefined;
+      }
     }
     if (e.kind === "pull" && e.changed.includes("review") && now?.review && now.review !== "pending") fire("pull_request_review", e.id);
     if (e.kind === "run" && e.changed.includes("state") && ["success", "failure", "cancelled"].includes(now?.state)) fire("workflow_run", now.for && host.model.byId.has(now.for) ? now.for : e.id);
@@ -732,12 +764,7 @@ function createRunner(host) {
       if (!targets.length) readyRuns.delete(id);
     }
     // A merge can install the Pages workflow itself. Read it after merge listeners finish.
-    if (pagesPush) {
-      pagesPush = false;
-      for (const run of model.entities) {
-        if (run.kind === "run" && deploysPages(run.workflow)) actions.dispatch(run.id, "push");
-      }
-    }
+    if (pushed) pushToMain(model);
     if (mine && now >= nextSample && (dirty || sampled !== model)) sampleEpisodes(now, model);
     // Only a new model can add a factory, session or Actions run. Adoptions can outlive their factory.
     if (clockOnly === model && !economy.pending) {
@@ -857,6 +884,57 @@ function createRunner(host) {
     });
     if (economy.broken && !broken) { broken = true; breakAll(); }
     host.emit("workflow:changed", { id });
+    return id;
+  }
+  /** Commits a new GitHub Actions workflow file to the default branch; like any push, it starts its push workflows. */
+  function addActions(spec, options = {}) {
+    if (!isObject(options)) fail("addActions: options must be an object");
+    if (!enabled("runs")) fail("addActions: Actions are disabled");
+    const workflow = defineActions(spec ?? DEFAULT_ACTIONS, "addActions workflow");
+    let id = "";
+    edit(state => {
+      if (buildingCount(state) >= MAX_ENTITIES) fail(`more than ${MAX_ENTITIES} buildings`);
+      id = uid(state, "actions");
+      const name = String(options.name ?? "").trim().slice(0, 160) || "CI";
+      // No run yet: the push below queues the first one when the workflow listens for push.
+      state.runs.push({ id, name, status: "cancelled", workflow });
+      own(id, "run", state);
+      say(state, `${options.by || "Someone"} added the ${name} workflow`);
+      host.want?.(id, options.lot);
+    });
+    playbookMain = host.pushStatus?.(id) !== undefined;
+    host.emit("workflow:changed", { id });
+    pushToMain();
+    return id;
+  }
+  // Like GitHub, each account stars a repository at most once.
+  const stargazers = new Set();
+  function star(id, by = "") {
+    if (stargazers.has(id)) return false;
+    stargazers.add(id);
+    edit(state => { state.stars = (state.stars ?? 0) + 1; });
+    host.emit("repo:starred", { id, by, stars: host.model.stars });
+    return true;
+  }
+  /** Publishes a release of the default branch: a Shipyard dock, then every workflow listening for release: published. */
+  function release(input, by = "") {
+    if (!isObject(input)) fail("release: expects { tag, name?, notes? }");
+    if (!enabled("releases")) fail("release: Releases are disabled");
+    const tag = typeof input.tag === "string" ? input.tag.trim() : input.tag;
+    if (!validReleaseTag(tag)) fail("release: tag must be a non-empty name without spaces");
+    if (!host.model.branch.files?.length && !host.model.branch.sourceRevision) fail("release: the default branch has no commits to tag");
+    if (host.model.entities.some(e => e.kind === "release" && e.tag === tag)) fail(`release: tag ${tag} already exists`);
+    let id = "";
+    edit(state => {
+      if (buildingCount(state) >= MAX_ENTITIES) fail(`more than ${MAX_ENTITIES} buildings`);
+      id = uid(state, "release");
+      state.releases.push({ id, tag, name: String(input.name ?? "").trim().slice(0, 160) || tag, state: "published",
+        publishedAt: `Day ${Math.floor(host.time / DAY) + 1}`, notes: String(input.notes ?? "").slice(0, 2000) });
+      own(id, "release", state);
+      say(state, `${by || "Someone"} published release ${tag}`);
+    });
+    for (const run of host.model.entities) if (run.kind === "run") actions.dispatch(run.id, "release");
+    host.emit("release:published", { id, tag, by });
     return id;
   }
   function dispatch(id, target, source = null) {
@@ -1398,7 +1476,7 @@ function createRunner(host) {
       const reason = host.replay ? "replay" : s.reason === "trigger" ? "trigger" : "";
       return { ...s, dispatchable: !reason, reason, until: null, failed: null, jobs: [] };
     };
-    return { tick, ...(host.replay && { perform }), set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), runStatus,
+    return { tick, ...(host.replay && { perform }), set: real("setWorkflow"), add: real("addWorkflow"), dispatch: real("dispatch"), dispatchWork: real("dispatchWork"), cancelWork: real("cancelWork"), status, setActions: real("setActions"), dispatchRun: real("dispatchRun"), addActions: real("addActions"), release: real("release"), star: no, runStatus,
       file: real("fileIssue"), editIssue: real("editIssue"), startSession: real("startSession"), replySession: real("replySession"), withOverrides, carry, economy: snapshot, review: no, repair: no, upgrade: no, merge: no, revise: no, proposeTownByte: real("proposeTownByte"), resolveTownByte: no, markReady: no, comment: no, steer: no, build: none, code: none, editPull: no, advisory: real("advisory"), leave, summon, SHODDY };
   }
   return { tick, set, add, dispatch, status, episodes: () => graph, syncEpisodes, publish, saveWork, resumeWork, canPlan, createPlan,
@@ -1409,7 +1487,7 @@ function createRunner(host) {
     },
     canSubmit: () => !full() && host.model.entities.length + host.reserved.size < MAX_ENTITIES,
     dispatchWork: (id, item, agent) => takeWork(id, item, agent, false), cancelWork: (id, item) => takeWork(id, item, null, true),
-    setActions: actions.set, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, closePull, revise, proposeTownByte, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
+    setActions: actions.set, addActions, release, star, dispatchRun: actions.dispatch, runStatus: actions.status, file, editIssue, startSession, replySession, withOverrides, carry, economy: snapshot, review, repair, upgrade, advisory, merge, closePull, revise, proposeTownByte, resolveTownByte, markReady, comment, steer, build, code, editPull, leave, summon, SHODDY };
 }
 
 function isFarm(workflow, lab) {

@@ -2587,7 +2587,7 @@ function view(container, input, options = {}, surface = {}) {
       facts.itemVisits = e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza";
     } else if (e.kind === "hall") {
       facts.itemBranch = e.label;
-      facts.itemCI = stateText(e);
+      facts.itemCI = Array.isArray(e.files) && !e.files.length && !e.townbyte ? "no commits yet" : stateText(e);
     } else if (["run", "deployment", "agent"].includes(e.kind)) facts.itemStatus = e.sessionPrompt ? sessionStatus(e) : stateText(e);
     else facts.itemCondition = stateText(e);
     if (e.debtDelta != null) {
@@ -3249,6 +3249,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "bank") details.append(bankTabs(e));
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
+    if (e.kind === "hall" && !live && localActions() && features.releases !== false && typeof world.release === "function") content.append(releaseForm());
     if (extension) {
       const games = !readOnly && !observed && cardGames.api.list().filter(game => game.id.startsWith(`${e.id}:`)).map(game => {
         const error = h("span", { role: "alert" });
@@ -3824,7 +3825,8 @@ function view(container, input, options = {}, surface = {}) {
   // lots, so the poll places what GitHub creates. The presenter of a cloud room starts tasks instead.
   const liveKinds = lot => [...(lot.kinds.includes("issue") ? ["issue"] : []), ...(agentTable ? ["agent"] : []), ...(actionsTable ? ["run"] : [])];
   const kindsHere = lot => readOnly ? [] : chat ? ["task"] : live ? (liveBuild ? liveKinds(lot) : []) : [
-    ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(simChat ? ["task"] : []),
+    ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(actionsTable && typeof world.addActions === "function" ? ["run"] : []),
+    ...(simChat ? ["task"] : []),
   ];
   const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);
   /** The free lot under the screen point that something can be built on, or null. */
@@ -3854,6 +3856,20 @@ function view(container, input, options = {}, surface = {}) {
       if (d < distance && buildable(lot)) { best = lot; distance = d; }
     }
     return best;
+  }
+  /** Tags the default branch and publishes a release, which docks at the Shipyard. */
+  function releaseForm() {
+    const count = model.entities.filter(x => x.kind === "release").length;
+    const tag = h("input", { type: "text", name: "tag", value: `v${count + 1}.0`, "aria-label": "Release tag", spellcheck: "false", maxlength: 64 });
+    const error = h("span", { role: "alert" });
+    const publish = h("button", { type: "button", class: "ccity-session", "data-control": "release.create", onclick() {
+      try {
+        const id = world.release({ tag: tag.value }, "You");
+        sync(); select(id, true); sound?.ui("build", { id });
+        details.close();
+      } catch (err) { error.textContent = String(err.message).replace(/^RepoTown: (release: )?/, ""); }
+    } }, octicon("rocket", "currentColor"), "Create release");
+    return h("div", { class: "ccity-memory-files" }, h("label", {}, "Tag ", tag), publish, error);
   }
   function editWithAgent(e, status = info, intent = null) {
     const lot = nearestLot(plan.lots.get(e.id));
@@ -3919,6 +3935,12 @@ function view(container, input, options = {}, surface = {}) {
     if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
     if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
     if (live) { if (!liveBuild) return false; permit?.close(false); return craftNew(kind); }
+    if (kind === "run" && actionsTable) {
+      let id;
+      try { id = world.addActions(null, { lot, by: "You" }); } catch (err) { announceText(String(err.message).replace(/^RepoTown: (addActions: )?/, "")); canvas.focus({ preventScroll: true }); return false; }
+      sync(); select(id, true); editor.open(id); sound?.ui("build", { id });
+      return true;
+    }
     if (kind !== "agent" || !agentTable) return false;
     let id;
     try { id = world.addWorkflow({}, { lot }); } catch (err) { announceText(String(err.message).replace(/^RepoTown: (addWorkflow: )?/, "")); canvas.focus({ preventScroll: true }); return false; }

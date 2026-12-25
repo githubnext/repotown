@@ -6,6 +6,23 @@ import { SHODDY } from "./quality.js";
 import { agentLoop, copilotPullBody, copilotReadyBody } from "./playbooks/coding.js";
 import { ACTION_TARGETS, materialize, REPLAY_BOOKS } from "./playbooks/manifest.js";
 import { threshold } from "./playbooks/board.js";
+import { createMachine } from "./townbyte/runtime.js";
+import { isPages } from "./deployments.js";
+import { DAY } from "./economy.js";
+
+// Frames a visitor plays before judging a published game: about four seconds at 30 frames per second.
+const PLAYTEST_FRAMES = 120;
+
+/** Plays a published TownByte game headlessly; true when it ran every frame without a runtime error. */
+export function playsCleanly(source, revision = null) {
+  try {
+    const game = createMachine(source, revision);
+    for (let i = 0; i < PLAYTEST_FRAMES && !game.finished; i++) game.tick();
+    return !game.error;
+  } catch {
+    return false;
+  }
+}
 
 const stopsOf = npc => [HALL, ...npc.person.visits.filter(v => v !== HALL)];
 
@@ -232,6 +249,31 @@ function* agent(npc, api) {
   }
 }
 
+// A visitor who lands at the airport once the repository publishes a GitHub Pages site. It plays the deployed
+// main.tb and stars the repository, once, the first time it finds a version that runs without errors. A broken or
+// unchanged site sends it away to wait for the next deployment. Visitors first arrive over the first ten days.
+function* stargazer(npc, api) {
+  api.place(HALL);
+  const arrival = api.random() * 10 * DAY;
+  yield api.until(() => api.time >= arrival);
+  for (;;) {
+    const site = api.find(e => e.kind === "deployment" && isPages(e.environment) && e.state === "success" && e.sourceRevision)[0];
+    if (site && site.sourceRevision !== npc.memory.played && !npc.memory.starred) {
+      yield api.walkTo(site.id);
+      const now = api.get(site.id), source = now?.files?.find(file => file.path === "main.tb")?.content;
+      npc.memory.played = now?.sourceRevision;
+      if (source != null && playsCleanly(source, now.sourceRevision) && api.star()) {
+        npc.memory.starred = true;
+        api.say("Starred!");
+      } else api.say(source == null ? "Nothing to play" : "It crashed");
+      yield 1.5;
+    }
+    const e = api.pick(api.find());
+    if (e) yield api.walkTo(e.id);
+    yield 1 + api.random() * 2;
+  }
+}
+
 // Patrol, and greet whoever sends a "wave" event (a client's emit carries its client id).
 const greeter = {
   run: patrol,
@@ -271,4 +313,4 @@ export const replay = {
   },
 };
 
-export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent, guide });
+export default Object.freeze({ patrol, wander, idle, reviewer, greeter, developer, coder, agent, guide, stargazer });

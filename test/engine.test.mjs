@@ -242,6 +242,18 @@ test("automatic halls scale with enabled world features and explicit map sizes r
   assert.throws(() => C.defineMap({ townHall: "castle" }), /map.townHall/);
 });
 
+test("opt-in Town Hall growth follows commits and releases", () => {
+  const map = C.mapInput(C.defineMap({ growTownHall: true }));
+  assert.equal(map.growTownHall, true);
+  const world = C.createWorld({ branch: { files: [] } }, { map });
+  assert.equal(world.plan.lots.get(C.HALL).hall.name, "Village Hall");
+  world.update({ branch: { files: [{ path: "main.tb", content: "game" }] } });
+  assert.equal(world.plan.lots.get(C.HALL).hall.name, "City Hall");
+  world.release({ tag: "v1.0" });
+  assert.equal(world.plan.lots.get(C.HALL).hall.name, "Capital");
+  assert.throws(() => C.defineMap({ townHall: "village", growTownHall: true }), /growTownHall/);
+});
+
 test("towns keep a tile on every side of Town Hall and only enabled waterfronts get a river", () => {
   for (const map of [{ grid: "H", ring: 0 }, { grid: "Hii", ring: 0 }]) {
     const world = C.createWorld({}, { map, features: { dependencies: false, releases: false } });
@@ -296,7 +308,7 @@ test("games and people validate script names", () => {
   assert.throws(() => C.defineGame({ cast: { m: "nope" } }), /game.cast.m script "nope" is not defined/);
   const cast = C.createWorld(state(), { defaultScript: "idle", cast: { m: "wander" } });
   assert.deepEqual(cast.npcs.map(n => [n.id, n.script]), [["m", "wander"], ["d", "idle"]]);
-  assert.deepEqual(C.scripts, ["patrol", "wander", "idle", "reviewer", "greeter", "developer", "coder", "agent", "guide"]);
+  assert.deepEqual(C.scripts, ["patrol", "wander", "idle", "reviewer", "greeter", "developer", "coder", "agent", "guide", "stargazer"]);
 });
 
 test("games are picked by id; game options never carry game code", () => {

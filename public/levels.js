@@ -10,6 +10,9 @@ import { observeChallenge, validateChallenge } from "./challenge-definition.js";
 import "./storm-season.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 import { reviewGauntletChallenge, reviewGauntletMetrics } from "./engine/modules/review-gauntlet.js";
+import "./greenfield.js";
+
+export { registerChallenge, registerMetric };
 
 /**
  * @typedef {"task" | "merge" | "issues" | "sessions" | "editor" | "npcEditor" | "minimap" | "clover"} Feature
@@ -38,7 +41,6 @@ import { reviewGauntletChallenge, reviewGauntletMetrics } from "./engine/modules
  * @typedef {{action?: () => ChallengeAction, snapshot?: () => object, end?: () => void, report?: () => Report}} ChallengeController
  */
 export const guide = catalog.guide;
-export { registerChallenge, registerMetric } from "./challenge-registry.js";
 
 registerMetric("pullsMerged", world => {
   let count = 0;
@@ -411,7 +413,7 @@ export function createLevels(definitions, host = window) {
         game: {
           ...definition.config.game,
           ...(!challenge && { simulation: { ...definition.config.game.simulation, meetings: [] } }),
-          map: { ...map, townHall },
+          map: { ...map, ...(!map?.growTownHall && { townHall }) },
           features: {
             ...Object.fromEntries(Object.keys(RepoTown.features).map(key => [key, false])),
             issues: enabled("task") || enabled("issues"), pulls: enabled("merge"),

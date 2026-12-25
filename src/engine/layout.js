@@ -49,7 +49,10 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   const lots = new Map(), blocks = new Map();
   blocks.set(keyOf(0, 0), { kind: "hall", bx: 0, bz: 0, slots: [HALL, HALL, HALL, HALL] });
   const featureCount = Object.keys(FEATURES).filter(key => features?.[key] !== false).length;
-  const hall = HALLS[map.townHall ?? (featureCount <= 5 ? "village" : featureCount <= 10 ? "city" : "capital")];
+  const hallSize = map.growTownHall
+    ? model.entities.some(e => e.kind === "release") ? "capital" : model.branch.files?.length ? "city" : "village"
+    : map.townHall ?? (featureCount <= 5 ? "village" : featureCount <= 10 ? "city" : "capital");
+  const hall = HALLS[hallSize];
   lots.set(HALL, { id: HALL, kind: "hall", bx: 0, bz: 0, slot: -1, x: 0, z: 0, hall });
   // Zoned map cells are empty blocks from the start, so their district fills them before it sprawls.
   for (const [key, kind] of zoned) { const [bx, bz] = key.split(",").map(Number); blocks.set(key, { kind, bx, bz, slots: [null, null, null, null] }); }
@@ -205,7 +208,8 @@ function layout(model, previous, map, wanted, features = previous?.features) {
   // A ring of parkland around the built-up area (and the map).
   const r = map.ring;
   const bounds = { minBx: Math.min(-1, minBx - r), maxBx: Math.max(1, maxBx + r), minBz: Math.min(-1, minBz - r), maxBz: Math.max(1, maxBz + r) };
-  if (features?.dependencies === false && features?.releases === false) {
+  // A "launched" map keeps dry land until the first release or dependency reaches the water.
+  if (features?.dependencies === false && features?.releases === false || map.river === "launched" && !docks.length && !boats.length) {
     return withPlaybookLots({ lots, blocks, bounds, river: null, terrain, map, features }, tables, previous);
   }
   // Reserve a strip of land between the northern road and the river, outside player-buildable lots.

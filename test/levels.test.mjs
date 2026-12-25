@@ -8,6 +8,7 @@ import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
 import { createMachine } from "../src/engine/townbyte/runtime.js";
 import { lotAt } from "../src/engine/layout.js";
 import { createGauntlet, GAUNTLET_SOURCE, KNOBS, reviewBatch, scoreReviews, setKnob } from "../src/engine/review-gauntlet.js";
+import { playsCleanly } from "../src/engine/scripts.js";
 
 function assignTask(mission, world, tile = { x: 2.5, z: -0.5 }) {
   const draft = mission.choose(tile);
@@ -141,7 +142,8 @@ test("lessons include Clover unless explicitly disabled", () => {
 });
 
 test("campaign lessons seed the previous game and installed workflows without meeting rooms", () => {
-  const campaign = createLevels(levels.filter(level => level.kind !== "challenge"), { localStorage: { getItem: () => null, setItem() {} } });
+  const campaign = createLevels(levels.filter(level => level.kind !== "challenge"),
+    { localStorage: { getItem: () => null, setItem() {} } });
   for (const [index, level] of campaign.entries()) {
     const world = RepoTown.createWorld(level.config.data, level.config.game);
     assert.equal(world.model.name, campaign[0].config.data.name);
@@ -509,8 +511,8 @@ test("Professor Tusk's Pages merge runs the configured push workflow before the 
 test("agent lessons unlock in order and require the player to review each matching pull request", () => {
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
-  const campaign = createLevels(levels, host);
-  const lessons = campaign.slice(3).filter(level => level.kind !== "challenge");
+  const campaign = createLevels(levels.filter(level => level.kind !== "challenge"), host);
+  const lessons = campaign.slice(3);
   assert.equal(lessons.length, 5);
   for (const level of campaign.slice(0, 3)) level.record("pullsMerged");
 
@@ -561,7 +563,7 @@ test("agent lessons unlock in order and require the player to review each matchi
     }
     assert.deepEqual(world.errors, []);
   }
-  assert.ok(createLevels(levels, host).every(level => level.kind === "challenge" || level.complete));
+  assert.ok(createLevels(levels.filter(level => level.kind !== "challenge"), host).every(level => level.complete));
 });
 
 test("the TownByte game rewards three consecutive catches and resets after a miss or restart", () => {
@@ -838,4 +840,79 @@ test("merging an escaped Gauntlet defect causes a later issue and identifies its
     { pull: "good-3", action: "close", defect: null },
   ]);
   assert.deepEqual([scored.score, scored.correct, scored.escaped, scored.needless, scored.bestStreak], [150, 3, 1, 1, 3]);
+});
+
+test("Greenfield grows an empty repository through player actions, never scripted rewards", () => {
+  const store = new Map();
+  const level = createLevels(levels, { localStorage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) } })
+    .find(level => level.id === "greenfield");
+  assert.equal(level.config.merge, true);
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const mission = playLevel(level, world, () => {});
+  const until = (test, limit = 5000) => { for (let i = 0; i < limit && !test(); i++) world.step(); return test(); };
+  const run = id => world.model.byId.get(id);
+  assert.deepEqual([world.model.branch.files, world.model.branch.state, world.plan.river], [[], "pending", null]);
+  assert.equal(world.plan.lots.get(RepoTown.HALL).hall.name, "Village Hall");
+  assert.throws(() => world.release({ tag: "v0.1" }), /no commits/);
+  assert.equal(mission.action().label, "File issue #1");
+
+  world.fileIssue({ title: "Scaffold the game", body: "Start a TownByte game.", assignee: "copilot" }, "You",
+    { lot: lotAt(world.plan, 2.5, -0.5) });
+  assert.ok(until(() => world.model.entities.some(e => e.kind === "pull" && e.state === "open")));
+  const pull = world.model.entities.find(e => e.kind === "pull");
+  assert.equal(mission.snapshot().milestones.firstMerge, undefined);
+  world.approve(pull.id, "You");
+  assert.ok(world.merge(pull.id, "You"));
+  world.step();
+  assert.equal(world.model.branch.files.find(file => file.path === "main.tb").content, catalog.sources.paddle.join("\n"));
+  assert.equal(world.plan.lots.get(RepoTown.HALL).hall.name, "City Hall");
+  assert.equal(mission.snapshot().milestones.firstMerge, 1);
+
+  // Committing a CI workflow is a push: main follows its checks, and a red check stays red until a later run passes.
+  const ci = world.addActions(null, { by: "You" });
+  assert.equal(world.model.branch.state, "running");
+  for (let attempt = 0; attempt < 8 && run(ci).state !== "success"; attempt++) {
+    assert.ok(until(() => ["success", "failure"].includes(run(ci).state)));
+    world.step();
+    assert.equal(world.model.branch.state, run(ci).state);
+    if (run(ci).state === "failure") {
+      for (let i = 0; i < 50; i++) world.step();
+      assert.equal(world.model.branch.state, "failure");
+      assert.ok(world.dispatchRun(ci));
+    }
+  }
+  assert.equal(world.model.branch.state, "success");
+  assert.equal(mission.snapshot().milestones.ciGreen, 1);
+
+  const pages = world.addActions({ on: ["push", "workflow_dispatch"], jobs: ["build", { id: "deploy", needs: ["build"] }] }, { by: "You" });
+  for (let attempt = 0; attempt < 8 && !mission.snapshot().milestones.deployed; attempt++) {
+    assert.ok(until(() => ["success", "failure"].includes(run(pages).state)));
+    world.step();
+    if (run(pages).state === "failure") world.dispatchRun(pages);
+  }
+  assert.ok(world.model.entities.some(e => e.kind === "deployment" && e.state === "success" && e.files));
+  world.addWorkflow({}, {});
+  world.step();
+  assert.equal(mission.action().label, "Cut a release");
+  assert.ok(until(() => world.model.branch.state === "success"));
+  world.release({ tag: "v1.0" }, "You");
+  world.step();
+  assert.ok(world.plan.river.docks.length === 1);
+  assert.equal(world.plan.lots.get(RepoTown.HALL).hall.name, "Capital");
+  assert.throws(() => world.release({ tag: "v1.0" }), /already exists/);
+
+  assert.ok(until(() => mission.result, 20000));
+  const { result } = mission;
+  assert.equal(result.met, true);
+  assert.equal(result.score, world.model.stars);
+  assert.ok(result.score >= 3, "visitors star a deployed game that plays without errors");
+  assert.deepEqual(result.goals.map(goal => goal.value), [result.score, 1, 1, 1, 1, 1]);
+  assert.deepEqual(result.stats.map(stat => stat.label), ["Days to release", "Deploy success", "Credits per merged PR", "Skyline", "Stars"]);
+  assert.equal(level.best, result.score);
+  assert.deepEqual(world.errors, []);
+});
+
+test("Greenfield visitors star once, and only a game that runs without errors", () => {
+  assert.equal(playsCleanly(catalog.sources.score.join("\n")), true);
+  assert.equal(playsCleanly("while 1:\n    x = y\n    flip()\n"), false);
 });
