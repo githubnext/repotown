@@ -1354,7 +1354,7 @@ shows CI as "no commits yet" in gray. There are no workflows or residents, and
 no river until the first release (`map.river: "launched"`). `playerMerge` lets
 the player approve and merge. `map.growTownHall` grows the hall from village
 to city when main has files, then to a capital when a release is published.
-Its `roadmap` names `sources` in order. A Copilot task receives the stage after
+Its `challenge.config.roadmap` names unique `sources` in order. A Copilot task receives the stage after
 the current `main.tb` on main. The milestone
 metrics `firstMerge`, `ciGreen`, `deployed`, `team` and `released` record what
 the repository reaches: a player merge that adds `main.tb`, a passing push
