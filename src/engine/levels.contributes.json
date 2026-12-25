@@ -384,6 +384,86 @@
           "islands": false
         }
       }
+    },
+    {
+      "id": "storm-season",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "zap",
+        "kind": "challenge",
+        "goal": "Survive storm season",
+        "features": ["issues","minimap"],
+        "brief": "You lead a team with a production airport, technical debt and an on-call rotation. Ship features for 30 days while production stays up. Storms stress fragile, debt-heavy releases.",
+        "changes": "Residents pick up issues, open pull requests, review and merge them; every merge flies to production.",
+        "playerMerge": true,
+        "metric": {"name":"featuresShipped","target":32,"label":"Features shipped"},
+        "challenge": {"days":30,"controller":"stormSeason","rate":4,"constraints":[{"name":"uptime","target":97.5,"label":"Uptime %"}]},
+        "config": {
+          "data": {
+            "name": "octo/storm-season",
+            "host": false,
+            "people": [
+              {"id":"mona","label":"Mona · api","avatar":"mona","script":"idle"},
+              {"id":"ducky","label":"Ducky · ui","avatar":"ducky","script":"idle"},
+              {"id":"pip","label":"Pip · db","avatar":"pip","script":"idle"},
+              {"id":"patch","label":"Patch · ops","avatar":"patch","script":"idle"},
+              {"id":"beacon","label":"Beacon · test","avatar":"beacon","script":"idle"},
+              {"id":"howl","label":"Howl · ci","avatar":"howl","script":"idle"},
+              {"id":"waypoint","label":"Waypoint · product","avatar":"waypoint","script":"idle"}
+            ],
+            "issues": [
+              {"id":"issue-1","number":1,"title":"Ship saved searches","work":{"domain":"ui","regions":["search"],"priority":"ux","unplaced":true}},
+              {"id":"issue-2","number":2,"title":"Add billing exports","work":{"domain":"api","regions":["billing"],"priority":"ux","unplaced":true}},
+              {"id":"issue-3","number":3,"title":"Speed up report queries","work":{"domain":"db","regions":["reports"],"priority":"maintenance","unplaced":true}},
+              {"id":"issue-4","number":4,"title":"Harden profile monitoring","work":{"domain":"ops","regions":["profiles"],"priority":"security","unplaced":true}},
+              {"id":"issue-5","number":5,"title":"Add notification digests","work":{"domain":"api","regions":["notifications"],"priority":"ux","unplaced":true}},
+              {"id":"issue-6","number":6,"title":"Cover billing with tests","work":{"domain":"test","regions":["billing"],"priority":"maintenance","unplaced":true}},
+              {"id":"issue-7","number":7,"title":"Improve search accessibility","work":{"domain":"a11y","regions":["search"],"priority":"ux","unplaced":true}},
+              {"id":"issue-8","number":8,"title":"Cache profile pages","work":{"domain":"ui","regions":["profiles"],"priority":"ux","unplaced":true}},
+              {"id":"issue-9","number":9,"title":"Retry failed CI builds","work":{"domain":"ci","regions":["notifications"],"priority":"maintenance","unplaced":true}},
+              {"id":"issue-10","number":10,"title":"Paginate reports","work":{"domain":"ui","regions":["reports"],"priority":"ux","unplaced":true}},
+              {"id":"issue-11","number":11,"title":"Audit billing access","work":{"domain":"db","regions":["billing"],"priority":"security","unplaced":true}},
+              {"id":"issue-12","number":12,"title":"Add search suggestions","work":{"domain":"api","regions":["search"],"priority":"ux","unplaced":true}}
+            ],
+            "pulls": [
+              {"id":"legacy-1","number":100,"title":"Rush checkout launch","state":"merged","author":"mona","size":120,"health":60,"work":{"domain":"api","regions":["billing"],"strategy":"rapid"}},
+              {"id":"legacy-2","number":101,"title":"Hotfix search ranking","state":"merged","author":"ducky","size":120,"health":60,"work":{"domain":"api","regions":["search"],"strategy":"rapid"}},
+              {"id":"legacy-3","number":102,"title":"Ship report builder","state":"merged","author":"pip","size":120,"health":60,"work":{"domain":"ui","regions":["reports"],"strategy":"rapid"}},
+              {"id":"legacy-4","number":103,"title":"Quick profile redesign","state":"merged","author":"patch","size":120,"health":60,"work":{"domain":"ui","regions":["profiles"],"strategy":"rapid"}},
+              {"id":"legacy-5","number":104,"title":"Skip flaky notification tests","state":"merged","author":"beacon","size":120,"health":60,"work":{"domain":"test","regions":["notifications"],"strategy":"rapid"}},
+              {"id":"legacy-6","number":105,"title":"Hand-roll billing migrations","state":"merged","author":"howl","size":120,"health":60,"work":{"domain":"db","regions":["billing"],"strategy":"rapid"}},
+              {"id":"legacy-7","number":106,"title":"Patch search index","state":"merged","author":"mona","size":120,"health":60,"work":{"domain":"db","regions":["search"],"strategy":"rapid"}},
+              {"id":"legacy-8","number":107,"title":"Silence noisy alerts","state":"merged","author":"ducky","size":120,"health":60,"work":{"domain":"ops","regions":["profiles"],"strategy":"rapid"}},
+              {"id":"legacy-9","number":108,"title":"Inline report styles","state":"merged","author":"pip","size":120,"health":60,"work":{"domain":"ui","regions":["reports"],"strategy":"rapid"}},
+              {"id":"legacy-10","number":109,"title":"Copy-paste notification sender","state":"merged","author":"patch","size":120,"health":60,"work":{"domain":"api","regions":["notifications"],"strategy":"rapid"}}
+            ],
+            "deployments": [{"id":"production","environment":"production","status":"success"}]
+          },
+          "game": {
+            "seed": "storm-season",
+            "maxRepos": 1,
+            "economy": false,
+            "map": {"grid":"aHi","ring":0},
+            "features": {"issues":true,"pulls":true,"deployments":true,"people":true,"minimap":true,"npcEditor":true},
+            "debt": {"strategy":"standard"},
+            "production": {"order":["mona","ducky","pip","patch","beacon","howl"],"stormChance":0.2},
+            "simulation": {
+              "weeklyCoins": 300,
+              "developers": {
+                "mona": {"team":"Core","sessionLimit":2,"proficiency":"experienced","affinity":{"api":5}},
+                "ducky": {"team":"Core","sessionLimit":2,"proficiency":"experienced","affinity":{"ui":5}},
+                "pip": {"team":"Core","sessionLimit":0,"proficiency":"experienced","affinity":{"db":5}},
+                "patch": {"team":"Core","sessionLimit":0,"proficiency":"learning","affinity":{"ops":5}},
+                "beacon": {"team":"Core","sessionLimit":0,"proficiency":"learning","affinity":{"test":5}},
+                "howl": {"team":"Core","sessionLimit":2,"proficiency":"learning","affinity":{"ci":5}},
+                "waypoint": {"role":"pm","sessionLimit":0,"team":"Core"}
+              }
+            }
+          },
+          "links": false,
+          "islands": false
+        }
+      }
     }
   ]
 }
