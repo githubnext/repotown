@@ -22,6 +22,7 @@ import { domainOf, headOf, HOUR, protectedPull, settings, sizeOf } from "./playb
 import { concentrationRate, levelAt } from "./playbooks/flow.js";
 import { defineProduction } from "./playbooks/on-call.js";
 import { productionHost } from "./production-host.js";
+import { forecastProduction } from "./production.js";
 import { defineWeather, weatherAt, weatherTypes } from "./weather.js";
 
 // Convert wall time at playback boundaries, not inside deterministic simulation steps.
@@ -770,6 +771,38 @@ function createWorld(state, gameInput, options = {}) {
       if (!ambientWeather && !production?.state) fail("Weather simulation is unavailable");
       if (production?.state) production.setWeather(weather);
       weatherOverride = weather;
+      return true;
+    },
+    /** The seeded sky for the next periods weather changes: [{ start, end, weather }] in world time, starting with the
+     * current period. It follows production's own weather while the airport runs and ignores any test override. */
+    forecast(periods = 8) {
+      if (!Number.isSafeInteger(periods) || periods < 1 || periods > 240) fail("forecast needs 1 to 240 periods");
+      const hours = time * 24 / DAY, toTime = h => h * DAY / 24;
+      const p = production?.state;
+      if (p) {
+        const from = hours - p.startHours, span = p.config.weatherSteps * .25;
+        return forecastProduction(p.seed, p.config, from, from + span * (periods + 1)).slice(0, periods)
+          .map(({ start, end, weather }) => ({ start: toTime(p.startHours + start), end: toTime(p.startHours + end), weather }));
+      }
+      if (!ambientWeather) return [];
+      const span = game.weather.hours, first = Math.floor(hours / span + 1e-9);
+      return Array.from({ length: periods }, (_, i) => {
+        const start = toTime((first + i) * span);
+        return { start, end: toTime((first + i + 1) * span), weather: weatherAt(sources.seed, game.weather, start) };
+      });
+    },
+    /** Holds (true) or releases (false) ordinary production deployments; emergency fixes and rollbacks still ship. */
+    freezeDeploys(on, by = "You") {
+      if (!production?.state) fail("No production deployment to freeze");
+      production.hold(on);
+      emit("production:hold", { on, by });
+      return true;
+    },
+    /** Hands the on-call pager to an eligible developer until the next scheduled weekly handoff. */
+    setOnCall(id, by = "You") {
+      if (!production?.state) fail("No production on-call rotation");
+      production.assign(String(id));
+      emit("production:oncall", { id: String(id), by });
       return true;
     },
     disposeProduction: () => production?.dispose(),

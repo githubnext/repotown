@@ -23,6 +23,7 @@ const { values } = parseArgs({ options: {
   days: { type: "string" },
   ci: { type: "boolean" },
   policy: { type: "string" },
+  game: { type: "string" },
   disable: { type: "string" },
   stale: { type: "string" },
   stall: { type: "string" },
@@ -36,8 +37,8 @@ function integer(key, min, max, value = values[key]) {
 }
 
 const probing = values.days !== undefined;
-assert.ok(probing || ["ci", "policy", "disable", "stale", "stall", "trace"].every(key => values[key] === undefined),
-  "--ci, --policy, --disable, --stale, --stall and --trace need --days");
+assert.ok(probing || ["ci", "policy", "game", "disable", "stale", "stall", "trace"].every(key => values[key] === undefined),
+  "--ci, --policy, --game, --disable, --stale, --stall and --trace need --days");
 const seeds = (values.seed ?? (probing ? "1" : "42")).split(",").flatMap(part => {
   const [a, b = a] = part.split("-").map(value => integer("seed", 0, 0xffffffff, value));
   assert.ok(b >= a && b - a < 1000, "--seed ranges are low-high with at most 1000 seeds");
@@ -230,6 +231,9 @@ function probeTowns() {
   const staleDays = integer("stale", 1, 10000, values.stale ?? "2"), overrides = JSON.parse(values.policy ?? "{}");
   assert.ok(overrides && typeof overrides === "object" && !Array.isArray(overrides), "--policy must be a JSON object of simulation settings");
   const disabled = values.disable?.split(",").filter(Boolean) ?? [];
+  // Game options such as {"production":{},"debt":true,"weather":true}; production adds a deployment airport.
+  const extra = JSON.parse(values.game ?? "{}");
+  assert.ok(extra && typeof extra === "object" && !Array.isArray(extra), "--game must be a JSON object of game options");
   const perDay = Math.round(City.economy.dayLength / step), hour = Math.max(1, Math.round(perDay / 24));
   const label = reason => String(reason ?? "?").replace(/\b[\w-]*?\d+\b/g, "N");
   const count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
@@ -249,6 +253,8 @@ function probeTowns() {
         const policy = policyAt(towns.length);
         if (values.ci) data.runs = [{ id: "ci", status: "success" }];
         Object.assign(game.simulation, policies[policy], overrides);
+        Object.assign(game, extra);
+        if (extra.production && !data.deployments?.length) data.deployments = [{ id: "production", environment: "production", status: "success" }];
         if (policy === "manual") for (const d of Object.values(game.simulation.developers)) d.sessionLimit = 0;
         const world = City.createWorld(data, { ...game, step });
         enableStarters(world);
@@ -306,6 +312,8 @@ function probeTowns() {
     const authors = new Map(), community = { arrivals: 0, contributors: 0, oneTime: 0, returning: 0, merged: 0, closed: 0,
       abandoned: 0, unanswered: 0, responded: 0, responseHours: 0 };
     let communal = false;
+    const ops = { deployments: 0, incidents: 0, requests: 0, failed: 0, frozenHours: 0, debt: 0 };
+    let operated = false;
     for (const { world, changed } of towns) {
       const items = world.model.entities, board = world.playbooks.snapshot();
       const open = items.filter(e => e.kind === "pull" && e.state === "open");
@@ -326,6 +334,16 @@ function probeTowns() {
         community.responded += c.firstResponseHours.responded;
         community.responseHours += (c.firstResponseHours.median ?? 0) * c.firstResponseHours.responded;
       }
+      const p = world.production;
+      if (p) {
+        operated = true;
+        ops.deployments += p.metrics.deployments;
+        ops.incidents += p.incidents.length;
+        ops.requests += p.metrics.requests;
+        ops.failed += p.metrics.failed;
+        ops.frozenHours += p.metrics.frozenHours;
+      }
+      ops.debt += world.model.debt?.principal ?? 0;
       coins += board.payroll.available;
       npcs += world.playbooks.roster().length;
       errors.push(...world.errors.map(String), ...(board.error ? [String(board.error)] : []));
@@ -347,6 +365,8 @@ function probeTowns() {
         returning: community.returning, outsideMerged: community.merged,
         abandonShare: settled ? round3(community.abandoned / settled) : 0, unanswered: community.unanswered,
         responseHours: community.responded ? round3(community.responseHours / community.responded) : 0 }),
+      ...(operated && { deployments: ops.deployments, incidents: ops.incidents, frozenHours: ops.frozenHours,
+        uptime: ops.requests ? round3(1 - ops.failed / ops.requests) : 1 }), ...(ops.debt && { debt: ops.debt }),
       idle: lastIdle, idleTop: top(recent), waitTop: top(waits), stalled,
       errors: errors.length, ...(errors.length && { error: errors[0].slice(0, 160) }), nan: nan.length, ...(nan.length && { nanAt: nan[0] }),
       ...(exception && { exception }),

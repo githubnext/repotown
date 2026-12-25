@@ -2881,6 +2881,41 @@ function view(container, input, options = {}, surface = {}) {
     const target = relatedItem(model.byId.get(inspectedPull?.id), relation);
     if (target) showDetails(target, { ...inspectedPull, relation, button });
   });
+  // The next two days of seeded weather, merging consecutive periods: "Clear 5 h → Storm 6 h → Rain 12 h".
+  function forecastText(periods = 8) {
+    const now = world.time, spans = [];
+    for (const { start, end, weather } of world.forecast?.(periods) ?? []) {
+      const hours = (end - Math.max(start, now)) * 24 / DAY;
+      if (hours <= 0) continue;
+      if (spans.at(-1)?.weather === weather) spans.at(-1).hours += hours;
+      else spans.push({ weather, hours });
+    }
+    return spans.map(({ weather, hours }) => message("airport.forecastSpan")
+      .replace("{weather}", message(`weather.${weather}`)).replace("{hours}", numbers.format(Math.round(hours)))).join(" → ") || "—";
+  }
+  // The tech lead's production decisions: hold ordinary deploys at the airport, or page a developer onto on-call.
+  function productionButtons(item) {
+    const p = world.production;
+    if (!p || !localActions() || typeof world.freezeDeploys !== "function") return [];
+    if (item.kind === "deployment" && item.id === airportId()) {
+      return [h("button", { type: "button", "data-control": "airport.hold", class: "ccity-context-action", onclick() {
+        const now = world.production;
+        if (!now || !localActions()) return;
+        world.freezeDeploys(!now.held);
+        sync();
+        refreshDetails?.();
+      } }, octicon(p.held ? "rocket" : "lock", "currentColor"), message(p.held ? "airport.release" : "airport.hold"))];
+    }
+    if (item.kind === "person" && p.owner !== item.id && p.engineers.some(e => e.id === item.id)) {
+      return [h("button", { type: "button", "data-control": "airport.page", class: "ccity-context-action", onclick() {
+        if (!world.production || !localActions()) return;
+        world.setOnCall(item.id);
+        sync();
+        refreshDetails?.();
+      } }, octicon("bell", "currentColor"), message("airport.page"))];
+    }
+    return [];
+  }
   function productionDetails(item) {
     const p = world.production;
     if (!p || item.kind !== "person" && item.id !== airportId()) return [];
@@ -2898,6 +2933,7 @@ function view(container, input, options = {}, surface = {}) {
       add("incident", p.incident ? `#${p.incident.id} · ${p.incident.severity} · ${p.incident.stage}` : "—");
       add("freeze", p.freeze ? p.freeze.reasons.join(", ") : "—");
       add("pending", `${p.pending.ordinary} · ${p.pending.emergency} ${message("airport.emergency")}`);
+      add("forecast", forecastText());
     }
     const owner = world.model.byId.get(p.owner)?.label;
     add("owner", `${owner && owner !== p.owner ? `${owner} (${p.owner})` : p.owner} · ${hours(p.remainingHours)}`);
@@ -3145,7 +3181,7 @@ function view(container, input, options = {}, surface = {}) {
       refreshWork?.();
       const controls = [];
       if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
-      inspectorActions.replaceChildren(...controls, ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      inspectorActions.replaceChildren(...controls, ...productionButtons(item), ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
       if (focused === retry) (focused.isConnected ? focused : dismiss()).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);

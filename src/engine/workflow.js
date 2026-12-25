@@ -1267,7 +1267,7 @@ function createRunner(host) {
       if (buildingCount(state) >= MAX_ENTITIES) fail(`fileIssue: more than ${MAX_ENTITIES} buildings`);
       id = host.replay ? options.id : uid(state, "issue");
       const row = { id, ...(host.replay && { number: options.number }), title: issue.title, body: issue.body, state: "open", labels: issue.labels, ...(issue.assignee ? { assignee: issue.assignee } : {}),
-        ...(options.work && { work: options.work }) };
+        ...((options.work || issue.strategy) && { work: { ...options.work, ...(issue.strategy && { strategy: issue.strategy }) } }) };
       recordActivity(row, by ? `${by} opened this issue` : "Issue opened");
       if (issue.assignee) recordAssignment(row, "", issue.assignee, by);
       state.issues.push(row);
@@ -1306,7 +1306,7 @@ function createRunner(host) {
     return ids;
   }
   /**
-   * Edits an issue: patch { title, body, labels, assignee, about, state, closeReason } (see issues.js; state is open or closed, and keys
+   * Edits an issue: patch { title, body, labels, assignee, about, strategy, state, closeReason } (see issues.js; state is open or closed, and keys
    * left out keep their value). A new about replaces the issue's about flow. Returns the changed keys ([] when nothing
    * changed); throws on an unknown issue or invalid input.
    */
@@ -1316,7 +1316,8 @@ function createRunner(host) {
     if (!isObject(patch)) fail("editIssue: the patch must be an object");
     if (patch.closeReason != null && (patch.state !== "closed" || !CLOSE_REASONS.includes(patch.closeReason)))
       fail("editIssue: closeReason must be completed or not planned when closing an issue");
-    const was = { title: issue.label, body: issue.body, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(host.model, issue.id), state: issue.state };
+    const was = { title: issue.label, body: issue.body, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(host.model, issue.id),
+      strategy: issue.work?.strategy ?? "", state: issue.state };
     const next = { ...defineIssue({ ...was, ...patch }, host.model, "editIssue"), state: patch.state == null ? was.state : oneOf(patch.state, STATES.issue, "editIssue: state") };
     if (next.about === issue.id) fail("editIssue: an issue cannot be about itself");
     const changed = Object.keys(next).filter(k => JSON.stringify(next[k]) !== JSON.stringify(was[k]));
@@ -1333,11 +1334,15 @@ function createRunner(host) {
         o.work = { ...o.work };
         delete o.work.assigneeId;
       }
+      if (changed.includes("strategy")) {
+        o.work = { ...o.work, strategy: next.strategy };
+        if (!next.strategy) delete o.work.strategy;
+      }
       if (changed.includes("about")) {
         state.flows = state.flows.filter(f => !(f.from === issue.id && f.label === "about"));
         if (next.about && state.flows.length < MAX_FLOWS) state.flows.push({ from: issue.id, to: next.about, label: "about", active: true });
       }
-      const fields = changed.filter(k => k !== "state" && k !== "assignee").map(k => k === "body" ? "description" : k);
+      const fields = changed.filter(k => k !== "state" && k !== "assignee").map(k => k === "body" ? "description" : k === "strategy" ? "debt strategy" : k);
       const action = changed.includes("state") ? (next.state === "closed" ? "closed" : "reopened") : "edited";
       const reason = action === "closed" && patch.closeReason ? ` as ${patch.closeReason}` : "";
       if (changed.includes("state") || fields.length)

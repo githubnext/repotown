@@ -117,6 +117,20 @@ export function productionHost(host, game, browser) {
     get waiting() { return waiting; },
     get state() { return state; },
     truth: () => structuredClone(truth),
+    hold(on) {
+      if (!airport || failed) fail("No active production simulation");
+      if (typeof on !== "boolean") fail("Expected a deploy freeze switch");
+      if (worker) commands.push({ hold: on });
+      else runtime.hold(on);
+      return true;
+    },
+    assign(id) {
+      if (!airport || failed) fail("No active production simulation");
+      if (!state?.engineers.some(e => e.id === id)) fail(`${id} is not an eligible on-call developer`);
+      if (worker) commands.push({ owner: id });
+      else runtime.assign(id);
+      return true;
+    },
     setWeather(weather) {
       if (!airport || failed) fail("No active production simulation");
       if (weather !== null) oneOf(weather, weatherTypes, "weather");
