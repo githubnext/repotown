@@ -1,7 +1,8 @@
 # One study, two worker hosts
 
-For full examples with the RepoTown engine, see the [PR approval study](review-gates.md)
-and [AI trust and delegation study](ai-trust-odd.md).
+For full examples with the RepoTown engine, see the [PR approval study](review-gates.md),
+[AI trust and delegation study](ai-trust-odd.md) and
+[gameplay balance study](gameplay-balance.md).
 
 ## Register, run and share
 

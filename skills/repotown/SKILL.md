@@ -6,6 +6,11 @@ license: MIT
 
 # RepoTown
 
+**Yesterday's gameplay becomes tomorrow's automation.** The reward for
+mastering a system is the ability to build and manage a larger one. Before
+adding mechanics, levels, cards, NPC rules or workflows, use the
+[responsibility and handoff checklist](references/design.md#design-for-mastery).
+
 Use Node.js 26.15.1+. Choose the path that matches the work:
 
 - **Embed in Cracktro:** follow the [slide recipe](references/cracktro.md).
