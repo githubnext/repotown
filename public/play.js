@@ -533,7 +533,8 @@ window.citySim = citySim;
         if (current) {
           const action = mission.action();
           const goals = mission.goals;
-          const score = goals?.length > 1
+          const score = action && "progress" in action && action.progress ? action.progress
+            : goals?.length > 1
             ? goals.map(goal => `${goal.label ?? goal.name}: ${goal.value} / ${goal.target}`).join(" · ")
             : `${level.metric.label ?? level.metric.name}: ${mission.score}`;
           if (challenge) {
