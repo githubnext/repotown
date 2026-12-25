@@ -1957,7 +1957,7 @@ cityTest("issue templates seed only new drafts and field copy never changes the 
     return out;
   });
   assert.deepEqual(result, { draft: "Repair Clock $&", body: "Inspect Clock $&\n<b>Steps</b>", label: "Goal", placeholder: "What changes?", help: "Describe <scope>",
-    selected: ["bug", "Ducky"], retained: ["Player", "Scope", true], next: ["New title", "New Clock $&"], edit: ["Clock $&", "Original"],
+    selected: ["bug", "Ducky", "Town default (standard)"], retained: ["Player", "Scope", true], next: ["New title", "New Clock $&"], edit: ["Clock $&", "Original"],
     restored: ["Edited", "Title", "What needs doing?", false] });
 });
 
@@ -1981,8 +1981,8 @@ cityTest("town views reorder eligible lot actions and make repo memory keyboard 
     memory().click(); out.open = v.el.querySelector("dialog[open]").textContent.includes("memory/docs");
     return out;
   });
-  assert.deepEqual(result.before, ["Issue about Clock", "Agentic workflow 10 AIC", "Agent session"]);
-  assert.deepEqual(result.after, ["Notes", "Automate 10 AIC", "Plan: Clock", "Agent session", "Create a workflow", "issue"]);
+  assert.deepEqual(result.before, ["Issue about Clock", "Agentic workflow 10 AIC", "Actions workflow", "Agent session"]);
+  assert.deepEqual(result.after, ["Notes", "Automate 10 AIC", "Plan: Clock", "Actions workflow", "Agent session", "Create a workflow", "issue"]);
   assert.deepEqual(result.restored, result.before);
   assert.equal(result.heading, "Repo memory");
   assert.equal(result.open, true);
@@ -2108,7 +2108,7 @@ cityTest("issue dialog contributions reorder existing controls without losing dr
     const focused = document.activeElement === title;
     v.closeIssue();
     return { before, after, moved, rejected, retained, restored, focused, draft: title.value };
-  }), { before: ["Assignee", "Labels"], after: ["Labels", "Assignee"], moved: true,
+  }), { before: ["Assignee", "Debt strategy", "Labels"], after: ["Labels", "Assignee", "Debt strategy"], moved: true,
     rejected: true, retained: true, restored: true, focused: true, draft: "Keep this draft" });
 });
 

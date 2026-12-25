@@ -750,7 +750,7 @@ cityTest("build on empty lots, edit issues and switch between saved repositories
     town.viewer.closeIssue(); out.cancelled = permit.hidden;
     return out;
   }, [free.lot.bx, free.lot.bz, free.lot.slot].join());
-  assert.deepEqual(issued, { bar: false, menu: true, items: ["issue", "agent", "task"], focused: true, about: true, menuClosed: true, open: true, prefilled: true, github: true,
+  assert.deepEqual(issued, { bar: false, menu: true, items: ["issue", "agent", "run", "task"], focused: true, about: true, menuClosed: true, open: true, prefilled: true, github: true,
     closed: true, assignee: "ducky", flow: true, placed: true, listed: true, required: true, cancelled: true });
   // The keyboard: B opens the menu on the free lot nearest the view's centre, Escape closes it; an agentic workflows lot builds a factory there.
   const workflowLot = await spot("agent");

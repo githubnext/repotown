@@ -3865,7 +3865,7 @@ function view(container, input, options = {}, surface = {}) {
     const count = model.entities.filter(x => x.kind === "release").length;
     const tag = h("input", { type: "text", name: "tag", value: `v${count + 1}.0`, "aria-label": "Release tag", spellcheck: "false", maxlength: 64 });
     const error = h("span", { role: "alert" });
-    const publish = h("button", { type: "button", class: "ccity-session", "data-control": "release.create", onclick() {
+    const publish = h("button", { type: "button", class: "ccity-release", "data-control": "release.create", onclick() {
       try {
         const id = world.release({ tag: tag.value }, "You");
         sync(); select(id, true); sound?.ui("build", { id });

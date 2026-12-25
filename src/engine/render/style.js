@@ -457,8 +457,8 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-light .ccity-tb-function{color:color-mix(in srgb,var(--city-done,#8250df) 65%,var(--_cc-fg))}
 .ccity-light .ccity-tb-constant{color:color-mix(in srgb,var(--city-info,#0969da) 65%,var(--_cc-fg))}
 .ccity-memory-files pre:has([class^=ccity-tb-]){background:var(--_cc-bg)}
-.ccity-details button.ccity-session{display:inline-flex;align-items:center;gap:7px;margin-top:20px;padding:8px 14px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg));font-size:14px}
-.ccity-details button.ccity-session:hover{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
+.ccity-details button.ccity-session,.ccity-details button.ccity-release{display:inline-flex;align-items:center;gap:7px;margin-top:20px;padding:8px 14px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg));font-size:14px}
+.ccity-details button.ccity-session:hover,.ccity-details button.ccity-release:hover{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
 .ccity-inspector{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.ccity-inspector:empty{display:none}
 .ccity-inspector section{width:100%}.ccity-inspector :is(h3,p){margin:0}.ccity-inspector h3{margin-bottom:6px}
 .ccity-inspector :is(.ccity-chip,.ccity-pill){max-width:100%;white-space:normal;flex-wrap:wrap;text-transform:none;letter-spacing:normal}
