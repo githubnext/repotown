@@ -24,6 +24,15 @@
     "assets": ["green-storm-town.js"]
   },
   {
+    "id": "gameplay-balance",
+    "title": "From Contributor to Orchestrator",
+    "question": "Does handing off review and triage save player operations without leaving more contributions unfinished?",
+    "interpretation": "Completed means merged with a label and, from day 6, a reply. Interventions count direct player operations including setup, not minutes. Verified counts tested team merges; autonomous also needs both delivered outputs on a day 6+ request. Hands off is the best count across uninterrupted stretches of at least two days. Compare remaining work, resident review seconds and AI Credits spent before claiming leverage. Failures count distinct PRs with red checks, not hidden defects.",
+    "odd": "gameplay-balance.md",
+    "metrics": ["completed", "interventions", "remaining", "merged", "verified", "autonomous", "spent", "reviewSeconds", "failures", "recovered", "handsOff"],
+    "assets": ["balance-town.js"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

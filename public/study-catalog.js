@@ -52,6 +52,7 @@ function results(study, rows, summary = dashboard(study, rows)) {
     h("div", { class: "heading" }, h("h2", {}, "Results"),
       download("Download results", `${spec.id}-results.json`, { study: spec, design, rows })),
     h("p", { class: "hint" }, `Means across ${quantity(design.seeds.length, "matched seed")}. Bars show magnitude relative to the largest mean in each card.`),
+    ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
     h("div", { class: "grid" }, cards),
     h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),
     h("p", { class: "hint" }, "Explore opens the selected attempt in a separate RepoTown tab at the final step."),

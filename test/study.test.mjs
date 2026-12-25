@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runTrials, study } from "../scripts/study.mjs";
+import { analyze, balanceWarnings, grade } from "../scripts/gameplay-balance.mjs";
 import { catalog, dashboard, resolveStudy, shareLink } from "../public/studies.js";
 
 const recipe = fileURLToPath(new URL("../public/cracktro/studies/dummy.json", import.meta.url));
@@ -21,6 +22,33 @@ test("registered study IDs list and run the same ordered trials as local recipes
     assert.throws(() => dashboard(sample, rows.slice(1)), /Incomplete/);
   }
   assert.deepEqual(cli("run", "dummy", "--jobs", "2").trim().split("\n").map(line => JSON.parse(line)), await study(recipe, 1));
+});
+
+test("gameplay grading pairs the same demand, keeps missed deliveries and rejects broken panels", async () => {
+  const { design, url } = await resolveStudy({ id: "handoff", template: "gameplay-balance", seeds: [101, 116] });
+  const rows = await runTrials(design, url, 3);
+  assert.deepEqual(await runTrials(design, url, 1), rows);
+  const { Manual, Delegated, Automated } = analyze(rows, design);
+  assert.ok(Manual.metrics.completed.distribution.min > 0);
+  assert.ok(Delegated.metrics.operationsPerDelivery.difference.mean < 0);
+  assert.ok(Automated.metrics.operationsPerDelivery.ci95[1] < 0);
+  assert.ok(Automated.metrics.spent.distribution.min > 0);
+  assert.ok(Automated.metrics.remaining.distribution.max > 0);
+  assert.equal(Automated.wins, 2);
+  assert.equal(Manual.metrics.automationReliability.distribution.count, 0);
+  assert.throws(() => analyze(rows.slice(1), design), /Missing trial/);
+  assert.throws(() => analyze([...rows, rows[0]], design), /Duplicate trial/);
+  rows.at(-1).state.workload = "different";
+  assert.throws(() => analyze(rows, design), /Unmatched demand/);
+});
+
+test("gameplay warnings flag stalling, unpaid automation, failed recovery and redundant intervention", () => {
+  const base = { completed: 4, interventions: 8 };
+  const idle = { completed: 0, interventions: 0 };
+  assert.equal(grade(idle).operationsPerDelivery, null);
+  assert.deepEqual(balanceWarnings(base, idle), ["no delivery", "delivery regression"]);
+  assert.deepEqual(balanceWarnings(base, { ...base, runs: 5, spent: 0, failures: 2, recovered: 0 }),
+    ["unpriced automation", "no player leverage", "no observed recovery"]);
 });
 
 test("portable entries select only bounded, matched trials of trusted models", async () => {

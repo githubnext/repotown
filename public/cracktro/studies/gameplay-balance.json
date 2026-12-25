@@ -1,0 +1,10 @@
+{
+  "model": "./gameplay-balance.js",
+  "steps": 14,
+  "seeds": [101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116],
+  "arms": {
+    "Manual": {"policy":"manual","delay":90},
+    "Delegated": {"policy":"delegated","delay":90},
+    "Automated": {"policy":"automated","delay":90}
+  }
+}
