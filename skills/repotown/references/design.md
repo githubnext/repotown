@@ -225,17 +225,70 @@ For a score challenge, use `kind: "challenge"`, a fixed `config.game.seed`
 and a `metric` with a finite minimum `target`. Use `challenge.days` for a
 time limit, or name a built-in `challenge.controller` that decides when to
 finish. Optional `challenge.constraints` entries are additional `{name,
-target, label?}` goals checked at the end. A built-in module registers
-metric readers with `registerMetric(name, (world, level) => () => value)`
-from `public/challenge-registry.js` and is imported by `public/levels.js`.
-Use `registerChallenge` for attempt-specific instructions and report data;
-ordinary world events and engine rules still determine outcomes.
+target, label?}` minimums checked at the end. A run can set a personal best
+below the primary target, but only if it reaches every constraint. The
+primary goal and all constraints must pass to clear the level.
 
 Every challenge appears automatically under **Play games** on the standalone
 landing page. Use `goal` for the game title, `brief` for a short pitch, and
 `icon` for a built-in Octicon key. Omit `requires` for games players can start
 immediately. Each card shows the saved best for that level ID and seed as
 `Personal best · <metric.label or metric.name>: <value>`. Changing the seed starts a separate record.
+
+### Author a declarative challenge
+
+Ask Clover `/campaign-game Design a one-week issue intake challenge` for a
+JSON draft, or copy the `factory-tycoon` contribution from the catalog.
+Save one `campaign.levels` contribution object to a file, then validate it:
+
+```sh
+npm run build
+node scripts/validate-challenge.mjs draft.json
+```
+
+The validator checks the draft in catalog order, replacing an existing
+entry with the same ID for a revision, without changing the catalog or
+launching a town. Errors identify the level and the invalid field. Once
+reviewed, add or replace the entry in `src/engine/levels.contributes.json`,
+build again and playtest it on loopback with `?level=<id>`. Set
+`config.data.host` to `false` and use only synthetic setup. Give players
+the features and a reproducible starting town needed to reach the goal.
+
+`challenge.observations` maps local metric names to read-only observations.
+Use `{ "event": "issue:filed", "where": { "by": "You" } }` to count human
+filings. `where` compares literal event fields for exact equality; omit it
+to count all matching events. Supported events and filter fields:
+
+| Event | Filter fields | Numeric sum field |
+| --- | --- | --- |
+| `pull:merged` | `by` | — |
+| `issue:filed` | `by`, `assignee` | — |
+| `actions:completed` | `conclusion`, `failed` | — |
+| `economy:value` | `adopted`, `output`, `outcome` | `value` |
+
+Set `field` to the numeric field to sum instead of count. An economy
+observation can also read `{ "economy": "spent" }`; supported ledger
+fields are `spent`, `value`, `runs`, `failures`, `stalledDays` and
+`exhaustedDay`. Set `config.game.features.economy: true` and leave the
+economy on to use these measures. `stalledDays` and `exhaustedDay` refer to
+the current budget month; `exhaustedDay` is zero until funds run out.
+
+Use `challenge.results` to add rows such as
+`{ "label": "Value per credit", "metric": "valueEarned", "per": "creditsSpent", "decimals": 2 }`.
+`per` is an optional divisor metric, `decimals` formats with 0–6 digits,
+`prefix` prepends text, and `zero` supplies alternate text for a zero
+value or divisor (the default for a zero divisor is “Not applicable”).
+`challenge.action` sets `label` and optional `hint`; an optional
+`when: {metric, atLeast, hint}` replaces the hint once a threshold is met.
+`changes` supplies the directions.
+
+Definitions never emit events or perform GitHub actions. For mechanics
+that don't exist yet, keep reusable code in a built-in capability:
+`registerMetric` supplies numeric readers, and `registerChallenge` supplies
+attempt-specific behavior or rich reports. Import the trusted capability
+from `public/levels.js`; JSON may only select registered names.
+
+### Town Hall sizing
 
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and

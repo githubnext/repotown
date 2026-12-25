@@ -1028,6 +1028,9 @@ modes or tasks.
   campaign data from this tab. Ask it to draft a new lesson or propose a
   revision as an agent session. It cannot install campaign data as a HUD
   extension or start the session for you.
+- `/campaign-game Design a one-week issue intake challenge` drafts a
+  [declarative city challenge](design.md#author-a-declarative-challenge).
+  Clover returns JSON; it doesn't register or run the draft in your town.
 - `/aw Design a workflow to triage new issues` helps design or troubleshoot
   GitHub Agentic Workflows.
 
@@ -1299,8 +1302,9 @@ defaults, so enabling `economy` there keeps the city budget and ledger.
 `challenge.days` sets the deadline in 20-second simulation days,
 `challenge.rate` optionally sets simulation seconds per real second,
 and `challenge.constraints` adds minimum goals to the primary `metric`.
-The results show the final score, goal thresholds and any challenge-specific
-statistics. Personal best and goal completion are saved by level ID and seed.
+The results show the final score, which constraints were missed, and any
+challenge-specific statistics. A run that misses a constraint cannot set a
+personal best. Best scores and goal completion are saved by level ID and seed.
 
 **Factory Tycoon** starts with an empty factory district and 2,000 AI
 Credits for 30 days. Build agentic workflows from empty lots and set the

@@ -1099,6 +1099,7 @@ test("agent factories stall at max-daily-ai-credits and resume the next game day
   run(world, 15);
   const e = world.economy();
   assert.deepEqual([e.day, e.factories.t.runs, e.factories.t.stalled], [2, 3, false]);
+  assert.equal(e.stalledDays, 1);
   assert.ok(e.value >= 2 && e.wallet < e.budget, "runs cost AIC and adopted labels earn Value");
 });
 
@@ -1118,10 +1119,12 @@ test("max-ai-credits fails a run, and an empty budget breaks every factory until
   world.dispatch("x");
   run(world, 6);
   assert.equal(world.economy().broken, true);
+  assert.partialDeepStrictEqual(world.economy(), { stalledDays: 1, exhaustedDay: 1 });
   assert.equal(world.dispatch("x"), false, "a broken city cannot run its factories");
   assert.equal(world.model.byId.get("x").state, "failure");
   run(world, C.economy.dayLength * C.economy.days);
   assert.deepEqual([world.economy().broken, world.economy().month, world.model.byId.get("x").state], [false, 2, "idle"], "the next month refills the budget");
+  assert.partialDeepStrictEqual(world.economy(), { stalledDays: 0, exhaustedDay: 0 });
   assert.partialDeepStrictEqual(world.economy().factories.x, { spent: 0, lastAic: 0.01 }, "the actual charge survives a refill");
   assert.deepEqual(seen, ["economy:broken", "economy:month"]);
 });

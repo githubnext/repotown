@@ -485,8 +485,9 @@ window.citySim = citySim;
       results.querySelector("h2").textContent = `${active.goal} results`;
       results.querySelector("p").textContent = result.met ? "Goal reached." : "Challenge ended without reaching every goal.";
       const lines = [
-        ...result.goals.map(goal => ({ label: goal.label ?? goal.name, value: `${goal.value} / ${goal.target}` })),
-        { label: "Personal best", value: result.record ? `${result.best} (new record)` : result.best },
+        ...result.goals.map((goal, index) => ({ label: goal.label ?? goal.name,
+          value: `${goal.value} / ${goal.target}${index && goal.value < goal.target ? " (constraint not met)" : ""}` })),
+        { label: "Personal best", value: result.record ? `${result.best} (new record)` : result.best ?? "None yet" },
         ...(result.stats ?? []),
       ];
       results.querySelector("dl").replaceChildren(...lines.flatMap(({ label, value }) => {

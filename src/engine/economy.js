@@ -125,6 +125,7 @@ function createEconomy(host, settings, rng) {
   }
   const factories = new Map(), targetValue = new Map();
   let wallet = settings?.budget ?? 0, spent = 0, value = 0, runs = 0, failures = 0, month = 0, day = 0, broken = false;
+  let stalledDays = 0, lastStall = -1, exhaustedDay = 0;
   const pending = [];
   const factory = id => {
     if (!factories.has(id)) factories.set(id, { day: -1, today: 0, spent: 0, lastAic: null, value: 0, runs: 0, stalled: false, counts: counts() });
@@ -136,7 +137,8 @@ function createEconomy(host, settings, rng) {
   function breakIfEmpty(id) {
     if (wallet > 0 || broken) return;
     broken = true;
-    host.emit("economy:broken", { id, month: month + 1, day: (day % DAYS) + 1 });
+    exhaustedDay = (day % DAYS) + 1;
+    host.emit("economy:broken", { id, month: month + 1, day: exhaustedDay });
   }
 
   /** Rolls the calendar forward; returns true when a new month refilled the budget. */
@@ -149,6 +151,7 @@ function createEconomy(host, settings, rng) {
     day = d;
     if (refill) {
       month = m; wallet = settings.budget; spent = 0; broken = false;
+      stalledDays = 0; lastStall = -1; exhaustedDay = 0;
       for (const f of factories.values()) f.spent = 0;
       host.emit("economy:month", { month: month + 1, budget: wallet });
     }
@@ -163,7 +166,11 @@ function createEconomy(host, settings, rng) {
     const f = factory(agent.id), cap = capOf(agent, "maxDailyAic");
     // gh-aw skips the daily guardrail for manual workflow_dispatch runs: a person chose to spend.
     if (manual || f.today < cap) return "ok";
-    if (!f.stalled) { f.stalled = true; host.emit("economy:stalled", { id: agent.id, today: round(f.today), cap }); }
+    if (!f.stalled) {
+      f.stalled = true;
+      if (lastStall !== day) { lastStall = day; stalledDays++; }
+      host.emit("economy:stalled", { id: agent.id, today: round(f.today), cap });
+    }
     return "stalled";
   }
   /** Samples a run's cost when it starts. */
@@ -254,8 +261,11 @@ function createEconomy(host, settings, rng) {
   /** A plain snapshot for HUDs, tests and clients. */
   function snapshot(agents = []) {
     if (!settings) return null;
-    return { day: (day % DAYS) + 1, month: month + 1, days: DAYS, dayLength: DAY, budget: settings.budget, wallet: round(wallet),
-      spent: round(spent), value, runs, failures, broken, pending: pending.length, targetValue: Object.fromEntries(targetValue),
+    const monthDay = (day % DAYS) + 1;
+    const brokenDays = broken ? monthDay - exhaustedDay + 1 - Number(lastStall === day - monthDay + exhaustedDay) : 0;
+    return { day: monthDay, month: month + 1, days: DAYS, dayLength: DAY, budget: settings.budget, wallet: round(wallet),
+      spent: round(spent), value, runs, failures, broken, stalledDays: stalledDays + brokenDays, exhaustedDay,
+      pending: pending.length, targetValue: Object.fromEntries(targetValue),
       adoption: adoption(totals), factories: Object.fromEntries(agents.map(a => [a.id, factoryStatus(a)])) };
   }
   const awaitsAdoption = (id, head = null) => pending.some(p => p.target === id && p.output === "create-pull-request" &&

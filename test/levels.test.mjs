@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
-import { createLevels, levels, playLevel, registerChallenge, registerMetric, updateTutorialCopy } from "../public/levels.js";
+import { createLevels, levels, playLevel, readCampaign, registerChallenge, registerMetric, updateTutorialCopy } from "../public/levels.js";
 import catalog from "../src/engine/levels.contributes.json" with { type: "json" };
 import { enableStarters, randomWorld } from "../public/random-world.js";
 import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
@@ -237,6 +237,67 @@ test("challenges freeze event scores at the deadline and keep best and completio
   const [other] = createLevels([{ ...definition, config: { ...definition.config, game: { ...definition.config.game, seed: "other" } } }], host);
   assert.equal(other.best, null);
   assert.equal(other.complete, false);
+});
+
+test("a JSON-only challenge counts real player events and only saves scores meeting constraints", () => {
+  const draft = {
+    id: "intake-sprint", point: "campaign.levels", level: {
+      kind: "challenge", goal: "Issue intake sprint", icon: "issue-opened", features: ["issues"],
+      brief: "File five issues and run a successful check.", changes: "File issues from empty lots.",
+      config: { data: { name: "octo/intake-sprint", host: false }, game: { seed: "intake", step: 0.25, map: { grid: "aHi", ring: 0 }, features: { runs: true } } },
+      metric: { name: "intake", target: 5 },
+      challenge: {
+        days: 1, constraints: [{ name: "green", target: 1 }],
+        observations: {
+          intake: { event: "issue:filed", where: { by: "You" } },
+          green: { event: "actions:completed", where: { conclusion: "success" } },
+        },
+        results: [{ label: "Issues per successful check", metric: "intake", per: "green", decimals: 2 }],
+      },
+    },
+  };
+  const saved = new Map();
+  const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
+  const [definition] = readCampaign({ version: 1, contributes: [draft] });
+  const run = (count, green) => {
+    const [level] = createLevels([definition], host);
+    const world = RepoTown.createWorld(level.config.data, level.config.game);
+    const attempt = playLevel(level, world, () => {});
+    for (let i = 0; i < count; i++) world.fileIssue({ title: `Issue ${i}` }, "You");
+    world.fileIssue({ title: "Not filed by the player" }, "Octocat");
+    world.emit("actions:completed", { conclusion: green ? "success" : "failure" });
+    for (let i = 0; i < 80; i++) world.step();
+    return attempt.result;
+  };
+  const failed = run(4, false);
+  assert.deepEqual([failed.score, failed.qualifies, failed.best, saved.size], [4, false, null, 0]);
+  assert.equal(failed.stats[0].value, "Not applicable");
+  const partial = run(2, true);
+  assert.deepEqual([partial.score, partial.qualifies, partial.met, partial.best], [2, true, false, 2]);
+  assert.equal(partial.stats[0].value, "2.00");
+  const later = run(4, false);
+  assert.deepEqual([later.score, later.record, later.best], [4, false, 2]);
+  assert.equal(run(5, true).met, true);
+  const [replay] = createLevels([definition], host);
+  assert.deepEqual([replay.best, replay.complete], [5, true]);
+});
+
+test("challenge draft errors identify invalid observations, results and world options", () => {
+  const draft = catalog.contributes.find(entry => entry.id === "factory-tycoon");
+  const host = { localStorage: { getItem: () => null, setItem() {} } };
+  const check = edit => {
+    const entry = structuredClone(draft);
+    edit(entry.level);
+    return createLevels(readCampaign({ version: 1, contributes: [entry] }), host);
+  };
+  assert.throws(() => check(level => { level.challenge.observations.valueEarned.event = "typo:value"; }),
+    /factory-tycoon.*challenge\.observations\.valueEarned\.event.*economy:value/);
+  assert.throws(() => check(level => { level.challenge.observations.valueEarned.field = "constructor"; }),
+    /challenge\.observations\.valueEarned\.field/);
+  assert.throws(() => check(level => { level.challenge.results[0].metric = "missing"; }),
+    /challenge\.results\[0\]\.metric.*unknown metric "missing"/);
+  assert.throws(() => check(level => { level.config.game.features.economy = false; }), /requires the AI Credits economy/);
+  assert.throws(() => check(level => { level.config.game.maxRepos = -1; }), /level\.config\.game\.maxRepos/);
 });
 
 test("Factory Tycoon awards adopted Value and keeps exhausted factories broken after day 30", () => {

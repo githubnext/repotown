@@ -344,7 +344,29 @@
         "brief": "Earn as much Value as you can in 30 simulated days with a city budget of 2,000 AI Credits. Building a factory costs 10 credits. Only adopted outputs earn Value.",
         "changes": "Choose an empty lot and build an agentic workflow. In the crafting table, pick a trigger such as a schedule, and an output such as Create pull request. Choose an engine in Engine and set the per-run and daily AI Credits caps in Settings. Review and merge useful pull requests before the month ends. To earn Value from issue comments, set an Issues trigger, then file an issue to start a run.",
         "metric": {"name":"valueEarned","label":"Value","target":100},
-        "challenge": {"days":30,"rate":4,"controller":"factory-tycoon"},
+        "challenge": {
+          "days": 30,
+          "rate": 4,
+          "observations": {
+            "valueEarned": {"event":"economy:value","field":"value"},
+            "creditsSpent": {"economy":"spent"},
+            "failedRuns": {"economy":"failures"},
+            "stalledDays": {"economy":"stalledDays"},
+            "exhaustedDay": {"economy":"exhaustedDay"}
+          },
+          "action": {
+            "label": "Manage agentic workflows",
+            "hint": "Choose an empty lot and build an agentic workflow.",
+            "when": {"metric":"exhaustedDay","atLeast":1,"hint":"The AI Credits budget ran out. Factories stay broken through the end of the month."}
+          },
+          "results": [
+            {"label":"AI Credits spent","metric":"creditsSpent"},
+            {"label":"Value per credit","metric":"valueEarned","per":"creditsSpent","decimals":2},
+            {"label":"Failed runs","metric":"failedRuns"},
+            {"label":"Stalled days","metric":"stalledDays"},
+            {"label":"Budget exhausted","metric":"exhaustedDay","prefix":"Day ","zero":"No"}
+          ]
+        },
         "config": {
           "data": {
             "name": "octo/factory-tycoon",
