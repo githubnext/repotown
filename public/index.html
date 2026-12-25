@@ -384,7 +384,8 @@
   @media (prefers-reduced-motion:reduce) { #mona, #mona * { transition:none !important; animation:none !important } }
   .confetti { position:fixed; left:50%; top:50%; width:8px; height:14px; background:var(--ui-accent); pointer-events:none }
   .confetti:nth-child(even) { background:var(--ui-hi); border-radius:50%; height:8px }
-  main.campaign .ccity-legend, main.campaign .ccity-stats > :not(:has([data-pick="issues"],[data-pick="pulls"],[data-pick="deployments"])) { display:none }
+  main.campaign .ccity-legend,
+  main.campaign .ccity-stats > :not(:has([data-pick="issues"],[data-pick="pulls"],[data-pick="deployments"]), .campaign-economy :has([data-counter-icon="aic"])) { display:none }
   main.campaign .ccity-chip-label { position:static; width:auto; height:auto; clip-path:none }
   main.campaign .ccity-bar { max-width:100% }
   /* Settings: a Copilot app style dialog with a divided settings list, a toggle switch and volume rows. */

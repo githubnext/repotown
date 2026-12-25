@@ -622,7 +622,9 @@ window.citySim = citySim;
         }).catch(error => window.alert(`Cannot open study dashboard: ${error.message}`));
       }
       if (active) {
-        document.querySelector("main").classList.add("campaign");
+        const classes = document.querySelector("main").classList;
+        classes.add("campaign");
+        classes.toggle("campaign-economy", active.config.game.features.economy === true);
         menu.querySelector("p").textContent = active.brief;
         mona.start(viewer.world);
         mission = playLevel(active, viewer.world, showLevels, { keyboardHints: () => keyboardHints });
@@ -786,7 +788,7 @@ window.citySim = citySim;
           celebrated = false;
           const main = document.querySelector("main");
           main.inert = false;
-          main.classList.remove("campaign", "failed");
+          main.classList.remove("campaign", "campaign-economy", "failed");
           menu.classList.remove("admission");
           document.getElementById("startup-error").hidden = true;
           document.title = title;
