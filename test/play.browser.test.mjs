@@ -184,6 +184,58 @@ cityTest("The landing page lets players select built-in and locally saved studie
   }), ["Pull request approvals", "my-review"]);
 });
 
+cityTest("Play games lists catalog challenges, shows the seeded best and launches the selected level", async ({
+  navigate, evaluate, send, waitForNavigation,
+}) => {
+  const challenges = campaignCatalog.contributes.filter(({ level }) => level.kind === "challenge");
+  const factory = challenges.find(({ id }) => id === "factory-tycoon");
+  await evaluate(({ localStorage }, seed) => {
+    localStorage.setItem(`repotown-challenge:${JSON.stringify(["factory-tycoon", "old-seed"])}`, JSON.stringify({ best: 100 }));
+    localStorage.setItem(`repotown-challenge:${JSON.stringify(["factory-tycoon", seed])}`, JSON.stringify({ best: 0 }));
+    localStorage.setItem("repotown-level:poem-generator", "1");
+  }, factory.level.config.game.seed);
+  await navigate("?theme=daylight");
+  const cards = await evaluate(async ({ document }) => {
+    const opener = document.querySelector('[data-choice="games"]');
+    const dialog = document.querySelector("#game-chooser");
+    opener.focus();
+    opener.click();
+    for (let i = 0; i < 100 && !dialog.open; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    if (!dialog.matches(":modal") || document.activeElement !== dialog.querySelector("a")) {
+      throw new Error("Game chooser did not open and focus the first game");
+    }
+    return [...dialog.querySelectorAll(".game-chooser-card")].map(card => ({
+      title: card.querySelector("strong").textContent,
+      pitch: card.querySelector("small").textContent,
+      icon: [...card.querySelectorAll("svg path")].map(path => path.getAttribute("d")),
+      status: card.querySelector(".game-chooser-status")?.textContent ?? null,
+      target: card instanceof HTMLAnchorElement ? new URL(card.href).searchParams.get("level") : null,
+    }));
+  });
+  const lessonCount = campaignCatalog.contributes.length - challenges.length;
+  assert.deepEqual(cards[0], { title: "Tutorial", pitch: "Learn to work with Copilot, one level at a time.",
+    icon: OCTICONS.book, status: `Continue with Level 2 of ${lessonCount}: Add an Action for Pages`, target: "pages-action" });
+  assert.deepEqual(cards.slice(1).map(({ title, pitch, icon }) => ({ title, pitch, icon })),
+    challenges.map(({ level }) => ({ title: level.goal, pitch: level.brief, icon: OCTICONS[level.icon] })));
+  assert.equal(cards.find(card => card.target === factory.id).status, "Personal best: 0 Value");
+  assert.ok(cards.filter(card => card.target !== factory.id).every(card => !card.status?.includes("Personal best")));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.ok(await evaluate(({ document }) => !document.querySelector("#game-chooser").open &&
+    document.activeElement === document.querySelector('[data-choice="games"]')));
+  const loaded = waitForNavigation();
+  await evaluate(({ document }) => {
+    document.querySelector('[data-choice="games"]').click();
+    document.querySelector('#game-chooser a[href*="level=factory-tycoon"]').click();
+  });
+  await loaded;
+  assert.deepEqual(await evaluate(async ({ document, location }) => {
+    for (let i = 0; i < 100 && !document.querySelector("main.campaign"); i++) await new Promise(resolve => setTimeout(resolve, 50));
+    return [location.hash, new URLSearchParams(location.search).get("theme"),
+      !!document.querySelector("main.campaign"), !!document.querySelector("#game-chooser:modal")];
+  }), ["#level=factory-tycoon", "daylight", true, false]);
+});
+
 cityTest("The title tour runs without a pause control and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
   await onNewDocument(send, window => {
     window.tourTime = 0;

@@ -86,6 +86,20 @@
   #landing button:hover b, #landing button:focus-visible b { color:var(--l-accent); transform:translate(3px,-3px) }
   #landing button:active { transform:translateY(0) scale(.98) }
   #landing button[aria-busy=true] small::after { content:" · Starting when the town is ready…" }
+  #game-chooser { box-sizing:border-box; width:min(520px,calc(100% - 32px)); max-height:calc(100% - 32px);
+    color:var(--l-fg); background:var(--l-bg); border-color:var(--l-line) }
+  #game-chooser header { display:flex; align-items:center; justify-content:space-between; gap:16px }
+  #game-chooser h2 { margin:0; font:700 24px var(--display,"Mona Sans",system-ui,sans-serif) }
+  #game-chooser header button { display:block; width:auto; padding:6px 12px }
+  #game-chooser p { margin:8px 0 16px; color:var(--l-body) }
+  .game-chooser-list { display:grid; gap:8px; margin:0; padding:0; list-style:none }
+  .game-chooser-card { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:start; gap:4px 12px;
+    padding:12px; border:1px solid var(--l-line); border-radius:8px; background:var(--l-card); color:var(--l-fg); text-decoration:none }
+  .game-chooser-card svg { width:24px; height:24px }
+  .game-chooser-card small { grid-column:2 / -1; color:var(--l-body); font-size:14px }
+  .game-chooser-card .game-chooser-status { color:var(--l-muted) }
+  a.game-chooser-card:hover { border-color:var(--l-accent) }
+  a.game-chooser-card:focus-visible { outline:2px solid var(--l-accent); outline-offset:-2px }
   .landing-more { display:flex; gap:10px }
   #landing .landing-more button { display:block; flex:auto; width:auto; padding:10px 14px; font-weight:600; text-align:center }
   #landing .landing-more .landing-sound { display:flex; justify-content:center; align-self:center; flex:none; width:46px; aspect-ratio:1; padding:0; color:var(--l-body) }
@@ -500,7 +514,7 @@
     <p class="landing-tag"><strong>Play GitHub.</strong> Assign work to Copilot, review its pull requests and grow a town of repositories.</p>
     <p class="landing-label" aria-hidden="true" data-type="choose-your-mode/"></p>
     <nav class="landing-menu" aria-label="RepoTown modes">
-      <button class="landing-primary" data-choice="tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z"/></svg><strong>Tutorial</strong><small>Learn to work with Copilot, one level at a time.</small><b aria-hidden="true">↗</b></button>
+      <button class="landing-primary" data-choice="games" aria-haspopup="dialog" aria-controls="game-chooser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z"/></svg><strong>Play games</strong><small>Start the tutorial or try a solo challenge.</small><b aria-hidden="true">↗</b></button>
       <button data-choice="creative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7Zm0 2.3L5.5 7.9 12 11.5l6.5-3.6ZM5 9.6v6.2l6 3.4v-6.3Zm8 9.6 6-3.4V9.6l-6 3.3Z"/></svg><strong>Creative</strong><small>Every feature unlocked. Build your own town.</small><b aria-hidden="true">↗</b></button>
       <button data-choice="cardGames"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7 4a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2Zm2 0v14h11V4Z"/><path d="M14.5 6.5 18 11l-3.5 4.5L11 11ZM5 5 2.5 6a2 2 0 0 0-1.2 2.4L5 21a2 2 0 0 0 2.4 1.4L9 22a4 4 0 0 1-3.8-3L3.2 8 5 7.3Z"/></svg><strong>Card games</strong><small>Challenge an NPC to a match.</small><b aria-hidden="true">↗</b></button>
       <div class="landing-more"><button data-choice="levels">All levels</button><button data-choice="random">Random town</button><button class="landing-sound" type="button" aria-label="Sound" aria-pressed="false" title="Sound is off"><svg class="landing-mute" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.75v16.5a.75.75 0 0 1-1.255.555L5.46 16H2.75A1.75 1.75 0 0 1 1 14.25v-4.5C1 8.784 1.784 8 2.75 8h2.71l5.285-4.805A.75.75 0 0 1 12 3.75ZM6.255 9.305a.748.748 0 0 1-.505.195h-3a.25.25 0 0 0-.25.25v4.5c0 .138.112.25.25.25h3c.187 0 .367.069.505.195l4.245 3.86V5.445ZM16.28 8.22a.75.75 0 1 0-1.06 1.06L17.94 12l-2.72 2.72a.75.75 0 1 0 1.06 1.06L19 13.06l2.72 2.72a.75.75 0 1 0 1.06-1.06L20.06 12l2.72-2.72a.75.75 0 0 0-1.06-1.06L19 10.94l-2.72-2.72Z"/></svg><svg class="landing-unmute" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.553 3.064A.75.75 0 0 1 12 3.75v16.5a.75.75 0 0 1-1.255.555L5.46 16H2.75A1.75 1.75 0 0 1 1 14.25v-4.5C1 8.784 1.784 8 2.75 8h2.71l5.285-4.805a.752.752 0 0 1 .808-.13ZM10.5 5.445l-4.245 3.86a.748.748 0 0 1-.505.195h-3a.25.25 0 0 0-.25.25v4.5c0 .138.112.25.25.25h3c.187 0 .367.069.505.195l4.245 3.86Zm8.218-1.223a.75.75 0 0 1 1.06 0c4.296 4.296 4.296 11.26 0 15.556a.75.75 0 0 1-1.06-1.06 9.5 9.5 0 0 0 0-13.436.75.75 0 0 1 0-1.06Z M16.243 7.757a.75.75 0 1 0-1.061 1.061 4.5 4.5 0 0 1 0 6.364.75.75 0 0 0 1.06 1.06 6 6 0 0 0 0-8.485Z"/></svg></button></div>
@@ -519,6 +533,11 @@
         </a>
       </div>
     </nav>
+    <dialog id="game-chooser" aria-labelledby="game-chooser-title">
+      <header><h2 id="game-chooser-title">Choose a game</h2><form method="dialog"><button>Close</button></form></header>
+      <p>Learn to work with Copilot or see how far you can get in a challenge.</p>
+      <ul class="game-chooser-list" aria-label="Games"></ul>
+    </dialog>
   </div>
   <div class="landing-load"><div class="landing-bar"><i></i></div><span class="landing-status" role="status"></span></div>
 </section>

@@ -393,6 +393,34 @@ window.citySim = citySim;
       if (practice) query.set("practice", "");
       return `${location.pathname}${query.size ? `?${query}` : ""}${hash}`;
     }
+    function landingGames() {
+      const lessons = campaign.filter(level => level.kind !== "challenge");
+      const next = lessons.find(level => !level.blockedBy && !level.complete) ?? lessons.findLast(level => !level.blockedBy);
+      // Load a separate document so Back returns to the title screen, not the in-game level picker.
+      const launch = level => {
+        const query = new URLSearchParams(display);
+        query.set("theme", theme);
+        query.set("level", level.id);
+        return `?${query}`;
+      };
+      const challenges = campaign.filter(level => level.kind === "challenge").map(level => ({
+        title: level.goal,
+        pitch: level.brief,
+        icon: octiconSvg(document, OCTICONS[level.icon], "currentColor"),
+        href: level.blockedBy ? null : launch(level),
+        status: [
+          level.best === null ? "" : `Personal best: ${level.best}${level.metric.label ? ` ${level.metric.label}` : ""}`,
+          level.blockedBy ? `Locked: Finish ${level.blockedBy.goal}` : "",
+        ].filter(Boolean).join(" · "),
+      }));
+      return next ? [{
+        title: "Tutorial",
+        pitch: "Learn to work with Copilot, one level at a time.",
+        icon: octiconSvg(document, OCTICONS.book, "currentColor"),
+        href: launch(next),
+        status: `${lessons.some(level => level.count) ? "Continue with" : "Start with"} Level ${lessons.indexOf(next) + 1} of ${lessons.length}: ${next.goal}`,
+      }, ...challenges] : challenges;
+    }
     function celebrate() {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const modal = document.querySelector("dialog:modal");
@@ -431,7 +459,7 @@ window.citySim = citySim;
         !step ? `Level ${active.number} · Complete` :
           `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {
-        const next = campaign.slice(active.number).find(level => !level.blockedBy);
+        const next = campaign.slice(active.number).find(level => level.kind !== "challenge" && !level.blockedBy);
         mona.show({
           key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`, say: `We did it! ${active.changes}`,
           link: {
@@ -568,10 +596,8 @@ window.citySim = citySim;
         menu.querySelector("h2").textContent = "Choose a level";
         showLevels();
         menu.show();
-        const next = campaign.find(level => !level.blockedBy && !level.complete) ?? campaign.findLast(level => !level.blockedBy);
-        landing?.ready(next && {
-          tutorial: () => location.assign(levelUrl(next)),
-          tutorialLabel: `${campaign.some(level => level.count) ? "Continue with" : "Start with"} Level ${next.number} of ${campaign.length}: ${next.goal}`,
+        landing?.ready({
+          games: landingGames,
           creative: document.getElementById("creative").getAttribute("href"),
           levels: () => /** @type {HTMLElement} */ (menu.querySelector("#levels a"))?.focus(),
           random: () => document.getElementById("generate").click(),

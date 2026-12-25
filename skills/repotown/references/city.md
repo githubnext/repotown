@@ -1139,8 +1139,10 @@ A bare load opens the title screen (`public/landing.js`). It loads
 `preview.json` independently of the engine, creates the preview metadata
 and any sign-out form with DOM operations, and starts the room presenter
 only when configured. Static sites ship empty preview settings. The title
-screen shows the engine's loading progress. **Tutorial** resumes at the
-first unfinished unlocked level. **Card games** opens the Workshop Planetarium
+screen shows the engine's loading progress. **Play games** opens the game
+chooser. **Tutorial** resumes at the first unfinished unlocked lesson. Each
+challenge card shows its pitch and your personal best, if saved in this
+browser for the challenge's current seed. **Card games** opens the Workshop Planetarium
 in a simulated town (`?demo&cardGames`). **Creative** opens Creative mode, **All levels** opens the in-game
 menu and **Random town** generates a new town. The speaker button turns sound on or off
 and shares the in-game **M** preference. Deep links, embeds and live rooms

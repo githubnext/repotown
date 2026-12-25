@@ -231,6 +231,12 @@ from `public/challenge-registry.js` and is imported by `public/levels.js`.
 Use `registerChallenge` for attempt-specific instructions and report data;
 ordinary world events and engine rules still determine outcomes.
 
+Every challenge appears automatically under **Play games** on the standalone
+landing page. Use `goal` for the game title, `brief` for a short pitch, and
+`icon` for a built-in Octicon key. Omit `requires` for games players can start
+immediately. The chooser uses the saved best for that level ID and seed;
+changing the seed starts a separate record.
+
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
 5 or more **Capital** (2×2). To override, set `config.game.map.townHall` to `"city"`.
