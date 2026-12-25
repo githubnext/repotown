@@ -1,5 +1,7 @@
 import { points, validate } from "../engine/ui/manifest.js";
 import hud from "../engine/ui/hud.json" with { type: "json" };
+import catalog from "../engine/levels.contributes.json" with { type: "json" };
+import { createLevels, readCampaign } from "../../public/levels.js";
 import { validateDashboards } from "./dashboard-validation.mjs";
 import { study } from "../engine/cards/study.js";
 
@@ -72,6 +74,44 @@ export const contributesSchema = {
       properties: { id: { type: "string" }, point: { type: "string", enum: points } } } },
   },
 };
+
+const campaignGameSchema = {
+  type: "object", required: ["contribution"], additionalProperties: false,
+  properties: { contribution: { type: "object" } },
+};
+
+/** Validate one data-only challenge through the same campaign runtime used in play. */
+export function validateCampaignGameTool(name) {
+  return {
+    name, title: "Validate a RepoTown game",
+    description: "Validate one campaign.levels challenge contribution against the current catalog and runtime schema. This does not create a town, playtest, propose or install the game.",
+    inputSchema: campaignGameSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  };
+}
+
+export function validateCampaignGameResult(args) {
+  try {
+    const contribution = args?.contribution;
+    if (contribution?.level?.kind !== "challenge") {
+      throw new TypeError("Expected one campaign.levels contribution with level.kind set to challenge");
+    }
+    if (contribution.level.challenge?.controller !== undefined) {
+      throw new TypeError("Clover-authored games must use declarative metrics and timing, not a controller");
+    }
+    const contributes = catalog.contributes.some(entry => entry.id === contribution.id)
+      ? catalog.contributes.map(entry => entry.id === contribution.id ? contribution : entry)
+      : [...catalog.contributes, contribution];
+    createLevels(readCampaign({ ...catalog, contributes }), {
+      localStorage: { getItem: () => null, setItem() {} },
+    });
+    const result = { valid: true };
+    return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+  } catch (error) {
+    const result = { valid: false, error: error instanceof Error ? error.message : String(error) };
+    return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+  }
+}
 
 /** MCP tool that checks a Planetarium manifest without proposing or installing it. */
 export function validateExtensionTool(name) {

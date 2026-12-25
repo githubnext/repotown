@@ -44,7 +44,7 @@ export function validateWorkflowSuite(suite) {
     fail("Invalid saved Actions coverage or activity");
   return true;
 }
-function matchesBranches(patterns, branch) {
+export function matchesBranches(patterns, branch) {
   if (!patterns || branch == null) return true;
   return patterns.some(pattern => {
     const expression = pattern.split(/(\*\*|\*|\?)/).map(part => part === "**" ? ".*" :

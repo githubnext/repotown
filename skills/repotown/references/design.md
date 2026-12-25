@@ -221,6 +221,100 @@ Lessons [lock NPC behavior](playbooks.md#lock-npc-behavior) by default.
 Add `npcEditor` and an eligible resident in `config.data.people` to let
 players craft playbooks. `editor` controls workflows separately.
 
+For a score challenge, use `kind: "challenge"`, a fixed `config.game.seed`
+and a `metric` with a finite minimum `target`. Use `challenge.days` for a
+time limit, or name a built-in `challenge.controller` that decides when to
+finish. Optional `challenge.constraints` entries are additional `{name,
+target, label?}` minimums checked at the end. A run can set a personal best
+below the primary target, but only if it reaches every constraint. The
+primary goal and all constraints must pass to clear the level.
+
+Every challenge appears automatically under **Play games** on the standalone
+landing page. Use `goal` for the game title, `brief` for a short pitch, and
+`icon` for a built-in Octicon key. Omit `requires` for games players can start
+immediately. Each card shows the saved best for that level ID and seed as
+`Personal best · <metric.label or metric.name>: <value>`. Changing the seed starts a separate record.
+
+### Author a declarative challenge
+
+Ask Clover `/campaign-game Design a one-week issue intake challenge` for a
+JSON draft, or copy the `factory-tycoon` contribution from the catalog.
+Save one `campaign.levels` contribution object to a file, then validate it:
+
+```sh
+npm run build
+node scripts/validate-challenge.mjs draft.json
+```
+
+The validator checks the draft in catalog order, replacing an existing
+entry with the same ID for a revision, without changing the catalog or
+launching a town. Errors identify the level and the invalid field. Once
+reviewed, add or replace the entry in `src/engine/levels.contributes.json`,
+build again and playtest it on loopback with `?level=<id>`. Set
+`config.data.host` to `false` and use only synthetic setup. Give players
+the features and a reproducible starting town needed to reach the goal.
+
+`challenge.observations` maps local metric names to read-only observations.
+Use `{ "event": "issue:filed", "where": { "by": "You" } }` to count human
+filings. `where` compares literal event fields for exact equality; omit it
+to count all matching events. Supported events and filter fields:
+
+| Event | Filter fields | Numeric sum field |
+| --- | --- | --- |
+| `pull:merged` | `by` | — |
+| `issue:filed` | `by`, `assignee` | — |
+| `actions:completed` | `conclusion`, `failed` | — |
+| `economy:value` | `adopted`, `output`, `outcome` | `value` |
+
+Set `field` to the numeric field to sum instead of count. An economy
+observation can also read `{ "economy": "spent" }`; supported ledger
+fields are `spent`, `value`, `runs`, `failures`, `stalledDays` and
+`exhaustedDay`. Set `config.game.features.economy: true` and leave the
+economy on to use these measures. `stalledDays` and `exhaustedDay` refer to
+the current budget month; `exhaustedDay` is zero until funds run out.
+
+Combine metrics with `{ "weighted": { "issuesClosed": 20, "tilesUsed": -2 } }`.
+Each term must name a registered metric or a non-weighted observation; positive
+and negative weights reward and penalize measurable outcomes.
+
+Use `challenge.results` to add rows such as
+`{ "label": "Value per credit", "metric": "valueEarned", "per": "creditsSpent", "decimals": 2 }`.
+`per` is an optional divisor metric, `decimals` formats with 0–6 digits,
+`prefix` prepends text, and `zero` supplies alternate text for a zero
+value or divisor (the default for a zero divisor is “Not applicable”).
+All challenges share the same Victory/Defeat dialog. The primary metric and
+its target sit beside the seed-specific personal best; `constraints` appear
+under Required goals, and `challenge.results` populate the Scorecard. Provide
+short, meaningful labels: the dialog shows which constraints were missed in
+text, and needs no per-game styling or markup.
+`challenge.action` sets `label` and optional `hint`; an optional
+`when: {metric, atLeast, hint}` replaces the hint once a threshold is met.
+`changes` supplies the directions.
+
+Definitions never emit events or perform GitHub actions. For mechanics
+that don't exist yet, keep reusable code in a built-in capability:
+`registerMetric` supplies numeric readers, and `registerChallenge` supplies
+attempt-specific behavior or rich reports. A controller's `action()` may
+return `progress` to replace the live “metric: score” text, for example
+when the score stays hidden until the round ends. Its optional `challenge.config`
+holds controller-specific data, validated by the registered controller;
+keep game-specific settings out of the level's top-level fields. Import the
+trusted capability from `public/levels.js`; JSON may only select registered
+names.
+
+**Crew Chief** (`?level=crew-chief`) uses the `crew` controller. Its `arrivals`
+array lists the number of seeded backlog issues entering on each day, starting
+on day one. Use `config.game.playerActions: false` to lock the player's direct
+repository and roster controls while leaving the NPC crafting grid available.
+The real-time city clock pauses in the resident or playbook crafting table.
+Residents use the ordinary work, check, review and merge rules. The score
+counts closed backlog issues and green merges, and charges for red PRs left
+open, distinct tiles enabled during the round, repeated completed actions on
+the same work/head, and resident shifts without work while the backlog waits.
+The chooser shows the browser's local personal best for this level and seed.
+
+### Town Hall sizing
+
 Omit the hall size to scale it with the number of distinct features:
 up to 2 gives **Village Hall** (1×1 lot), 3–4 **City Hall** (2×1), and
 5 or more **Capital** (2×2). To override, set `config.game.map.townHall` to `"city"`.

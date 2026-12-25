@@ -81,7 +81,7 @@
     { "id": "lot.playbook", "point": "lots", "lot": { "district": "playbook", "pattern": "plain", "scenes": ["lawn", "garden"] } },
     { "id": "build.issue", "point": "lots.actions", "view": { "kind": "issue", "order": 10, "label": "Issue", "aboutLabel": "Issue about {label}", "icon": "issue-opened", "hint": "Stake out a zoned plot and file an issue", "liveHint": "File an issue on GitHub" } },
     { "id": "build.agent", "point": "lots.actions", "view": { "kind": "agent", "order": 20, "label": "Agentic workflow", "icon": "workflow-ai", "hint": "Build an agent factory and open its crafting table", "liveHint": "Craft a new gh-aw workflow and propose it in a pull request" } },
-    { "id": "build.run", "point": "lots.actions", "view": { "kind": "run", "order": 25, "label": "Actions workflow", "icon": "play", "hint": "Craft a new GitHub Actions workflow and propose it in a pull request" } },
+    { "id": "build.run", "point": "lots.actions", "view": { "kind": "run", "order": 25, "label": "Actions workflow", "icon": "play", "hint": "Commit a CI workflow to the default branch and open its crafting table", "liveHint": "Craft a new GitHub Actions workflow and propose it in a pull request" } },
     { "id": "build.task", "point": "lots.actions", "view": { "kind": "task", "order": 30, "label": "Agent session", "icon": "copilot", "hint": "Start a simulated Copilot session", "cloudHint": "Start a Copilot cloud session without opening a PR" } },
     { "id": "nav.hall", "point": "navigation.groups", "view": { "kind": "hall", "order": 10 } },
     { "id": "nav.feature", "point": "navigation.groups", "view": { "kind": "feature", "heading": "Features", "order": 20 } },

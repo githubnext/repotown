@@ -1,7 +1,10 @@
 import { createInterface } from "node:readline";
 import { defineSessionPrompt, SESSION_PROMPT_LIMIT } from "../engine/workflow.js";
 import { DASHBOARD_LANGUAGE, DASHBOARD_API_VERSION, DASHBOARD_VISUALIZATIONS } from "../engine/ui/dashboard.js";
-import { contributesSchema, validateExtensionResult, validateExtensionTool, validateProposal } from "./clover-proposal.mjs";
+import {
+  contributesSchema, validateCampaignGameResult, validateCampaignGameTool,
+  validateExtensionResult, validateExtensionTool, validateProposal,
+} from "./clover-proposal.mjs";
 
 // Private stdio MCP server. Only the player can accept a proposal.
 const plan = {
@@ -30,6 +33,7 @@ const extension = {
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
 const check = validateExtensionTool("validate_extension");
+const checkGame = validateCampaignGameTool("validate_game");
 
 async function respond({ method, params, id }) {
   if (id == null) return;
@@ -38,7 +42,7 @@ async function respond({ method, params, id }) {
     protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "repotown", version: "1.0.0" },
   } };
   if (method === "ping") return { ...reply, result: {} };
-  if (method === "tools/list") return { ...reply, result: { tools: [plan, ui, extension, check] } };
+  if (method === "tools/list") return { ...reply, result: { tools: [plan, ui, extension, check, checkGame] } };
   if (method !== "tools/call") return { ...reply, error: { code: -32601, message: "Unknown method" } };
   const text = value => ({ ...reply, result: { content: [{ type: "text", text: value }] } });
   // The SDK post-tool hook supplies the result from the current chat's viewer.
@@ -51,6 +55,7 @@ async function respond({ method, params, id }) {
     return text("UI unavailable.");
   }
   if (params?.name === check.name) return { ...reply, result: await validateExtensionResult(params.arguments) };
+  if (params?.name === checkGame.name) return { ...reply, result: validateCampaignGameResult(params.arguments) };
   try {
     if (params?.name === extension.name) {
       const { warnings } = await validateProposal(params.arguments?.contributes);

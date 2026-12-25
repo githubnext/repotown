@@ -8,7 +8,7 @@ import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
-import { createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
+import { challengeStorageKey, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 import { checkRecipeSize } from "./engine/modules/random-recipe.js";
@@ -27,6 +27,8 @@ window.citySim = citySim;
   const trace = document.getElementById("trace");
   const captureButton = trace.querySelector("button"), output = trace.querySelector("pre");
   const menu = /** @type {HTMLDialogElement} */ (document.querySelector("#menu"));
+  const results = /** @type {HTMLDialogElement} */ (document.querySelector("#challenge-results"));
+  results.querySelector("button[data-replay]").addEventListener("click", () => location.reload());
   const mona = monaGuide(document.getElementById("mona"), {
     guide,
     inset() {
@@ -268,7 +270,8 @@ window.citySim = citySim;
     if (practice) {
       const start = levels.findIndex(level => level.id === requestedLevel());
       for (const level of levels.slice(0, Math.max(0, start))) {
-        practiceProgress.set(`repotown-level:${level.id}`, String(level.metric.target));
+        if (level.kind === "challenge") practiceProgress.set(challengeStorageKey(level), JSON.stringify({ cleared: true }));
+        else practiceProgress.set(`repotown-level:${level.id}`, String(level.metric.target));
       }
     }
     const campaignHost = practice ? { localStorage: {
@@ -312,6 +315,7 @@ window.citySim = citySim;
           return {
             ...level.config,
             realTime: true,
+            simulationRate: level.challenge?.rate,
             inset: () => {
               const head = levelViewer?.el.querySelector(".ccity-head")?.getBoundingClientRect();
               return { top: head?.width > innerWidth / 2 ? head.bottom : 48, bottom: 42 };
@@ -389,6 +393,34 @@ window.citySim = citySim;
       if (practice) query.set("practice", "");
       return `${location.pathname}${query.size ? `?${query}` : ""}${hash}`;
     }
+    function landingGames() {
+      const lessons = campaign.filter(level => level.kind !== "challenge");
+      const next = lessons.find(level => !level.blockedBy && !level.complete) ?? lessons.findLast(level => !level.blockedBy);
+      // Load a separate document so Back returns to the title screen, not the in-game level picker.
+      const launch = level => {
+        const query = new URLSearchParams(display);
+        query.set("theme", theme);
+        query.set("level", level.id);
+        return `?${query}`;
+      };
+      const challenges = campaign.filter(level => level.kind === "challenge").map(level => ({
+        title: level.goal,
+        pitch: level.brief,
+        icon: octiconSvg(document, OCTICONS[level.icon], "currentColor"),
+        href: level.blockedBy ? null : launch(level),
+        status: [
+          level.best === null ? "" : `Personal best · ${level.metric.label ?? level.metric.name}: ${level.best}`,
+          level.blockedBy ? `Locked: Finish ${level.blockedBy.goal}` : "",
+        ].filter(Boolean).join(" · "),
+      }));
+      return next ? [{
+        title: "Tutorial",
+        pitch: "Learn to work with Copilot, one level at a time.",
+        icon: octiconSvg(document, OCTICONS.book, "currentColor"),
+        href: launch(next),
+        status: `${lessons.some(level => level.count) ? "Continue with" : "Start with"} Level ${lessons.indexOf(next) + 1} of ${lessons.length}: ${next.goal}`,
+      }, ...challenges] : challenges;
+    }
     function celebrate() {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const modal = document.querySelector("dialog:modal");
@@ -412,7 +444,7 @@ window.citySim = citySim;
         ], { duration: 1300 + i % 4 * 120, easing: "ease-out" }).onfinish = () => piece.remove();
       }
     }
-    function showChallenge(action) {
+    function showTutorial(action) {
       const { index } = mission;
       const step = active.events[index];
       const stepLabels = {
@@ -427,7 +459,7 @@ window.citySim = citySim;
         !step ? `Level ${active.number} · Complete` :
           `Level ${active.number} · Step ${index + 1} of ${active.events.length} · ${stepLabels[step]}`;
       if (!action) {
-        const next = campaign.slice(active.number).find(level => !level.blockedBy);
+        const next = campaign.slice(active.number).find(level => level.kind !== "challenge" && !level.blockedBy);
         mona.show({
           key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`, say: `We did it! ${active.changes}`,
           link: {
@@ -448,6 +480,46 @@ window.citySim = citySim;
         }),
       });
     }
+    function showResults() {
+      const { result } = mission;
+      const [score, ...goals] = result.goals;
+      results.dataset.outcome = result.met ? "win" : "loss";
+      results.querySelector(".result-emblem").replaceChildren(octiconSvg(document, result.met ? OCTICONS.trophy : OCTICONS["x-circle"], "currentColor"));
+      results.querySelector("#challenge-results-game").textContent = `${active.goal} results`;
+      results.querySelector("#challenge-results-title").textContent = result.met ? "Victory" : "Defeat";
+      results.querySelector("#challenge-results-summary").textContent = result.met ? "Goal reached." : "Challenge ended without reaching every goal.";
+      results.querySelector("[data-score-label]").textContent = score.label ?? score.name;
+      results.querySelector(".result-score").textContent = String(score.value);
+      results.querySelector("[data-target]").textContent = `Target: ${score.target}`;
+      results.querySelector("[data-best]").textContent = String(result.best ?? "None yet");
+      results.querySelector(".result-record").toggleAttribute("hidden", !result.record);
+      const row = (label, value, note = "") => {
+        const group = document.createElement("div"), term = document.createElement("dt"), detail = document.createElement("dd");
+        term.textContent = label;
+        detail.textContent = String(value);
+        if (note) {
+          const status = document.createElement("span");
+          status.className = "result-note";
+          status.textContent = note;
+          detail.append(status);
+        }
+        group.append(term, detail);
+        return group;
+      };
+      results.querySelector("[data-goals]").replaceChildren(...goals.map(goal => row(goal.label ?? goal.name,
+        `${goal.value} / ${goal.target}`, goal.value < goal.target ? "Constraint not met" : "")));
+      results.querySelector("[data-stats]").replaceChildren(...(result.stats ?? []).map(({ label, value }) => row(label, value)));
+      results.querySelector("ul").replaceChildren(...(result.explanations ?? []).map(text => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      }));
+      if (menu.open) menu.close();
+      if (!results.open) {
+        results.showModal();
+        results.querySelector(".result-content").scrollTop = 0;
+      }
+    }
     function showLevels() {
       document.getElementById("creative").setAttribute("href", `?creative${practice ? "&practice" : ""}${theme !== "night" ? `&theme=${encodeURIComponent(theme)}` : ""}${display.size ? `&${display}` : ""}`);
       const list = document.getElementById("levels");
@@ -457,11 +529,12 @@ window.citySim = citySim;
         if (current) row.setAttribute("aria-current", "step");
         else if (blockedBy) row.setAttribute("aria-disabled", "true");
         else row.setAttribute("href", levelUrl(level));
-        const progress = `${level.count}/${level.metric.target}`;
+        const challenge = level.kind === "challenge";
+        const progress = challenge ? level.best === null ? "Not played" : `Best: ${level.best}` : `${level.count}/${level.metric.target}`;
         const status = document.createElement("small");
         if (blockedBy) status.textContent = `Locked · Finish Level ${blockedBy.number}`;
         else if (complete) status.textContent = `Complete · ${progress}`;
-        else status.textContent = admission ? `Progress ${progress}` : progress;
+        else status.textContent = admission && !challenge ? `Progress ${progress}` : progress;
         row.classList.toggle("complete", complete);
         row.append(octiconSvg(document, OCTICONS[level.icon], "currentColor"));
         if (admission) {
@@ -476,17 +549,37 @@ window.citySim = citySim;
         } else row.append(`${level.number}. ${level.goal}`, status);
         if (current) {
           const action = mission.action();
-          showChallenge(action);
+          const goals = mission.goals;
+          const score = action && "progress" in action && action.progress ? action.progress
+            : goals?.length > 1
+            ? goals.map(goal => `${goal.label ?? goal.name}: ${goal.value} / ${goal.target}`).join(" · ")
+            : `${level.metric.label ?? level.metric.name}: ${mission.score}`;
+          if (challenge) {
+            if (action) {
+              const duration = level.challenge.days ? ` of ${level.challenge.days}` : "";
+              mona.show({
+                key: action.label, progress: `Day ${mission.day}${duration} · ${score}`,
+                heading: action.title ?? level.goal, say: action.hint ?? action.label,
+                details: { title: action.title, text: action.text ?? level.brief, directions: action.directions ?? level.changes },
+              });
+            } else if (!celebrated) {
+              celebrated = true;
+              mona.stop();
+              showResults();
+            }
+          } else showTutorial(action);
           levelViewer.setCommand("level", {
             icon: level.icon, disabled: mission.busy, run: () => openMission(),
-            label: action ? `Level ${level.number} · ${action.label}` : `Level ${level.number} complete · ${progress}`,
+            label: challenge ? action ? `Day ${mission.day} · ${score}` : "Challenge results"
+              : action ? `Level ${level.number} · ${action.label}` : `Level ${level.number} complete · ${progress}`,
           });
         }
         return row;
       }));
     }
     function openMission() {
-      if (!mission.action()) menu.showModal();
+      if (mission.result) showResults();
+      else if (!mission.action()) menu.showModal();
       else mona.expand();
     }
     function connectTutorial() {
@@ -527,10 +620,8 @@ window.citySim = citySim;
         menu.querySelector("h2").textContent = "Choose a level";
         showLevels();
         menu.show();
-        const next = campaign.find(level => !level.blockedBy && !level.complete) ?? campaign.findLast(level => !level.blockedBy);
-        landing?.ready(next && {
-          tutorial: () => location.assign(levelUrl(next)),
-          tutorialLabel: `${campaign.some(level => level.count) ? "Continue with" : "Start with"} Level ${next.number} of ${campaign.length}: ${next.goal}`,
+        landing?.ready({
+          games: landingGames,
           creative: document.getElementById("creative").getAttribute("href"),
           levels: () => /** @type {HTMLElement} */ (menu.querySelector("#levels a"))?.focus(),
           random: () => document.getElementById("generate").click(),
@@ -549,7 +640,9 @@ window.citySim = citySim;
         }).catch(error => window.alert(`Cannot open study dashboard: ${error.message}`));
       }
       if (active) {
-        document.querySelector("main").classList.add("campaign");
+        const classes = document.querySelector("main").classList;
+        classes.add("campaign");
+        classes.toggle("campaign-economy", active.config.game.features.economy === true);
         menu.querySelector("p").textContent = active.brief;
         mona.start(viewer.world);
         mission = playLevel(active, viewer.world, showLevels, { keyboardHints: () => keyboardHints });
@@ -702,6 +795,7 @@ window.citySim = citySim;
           citySim.skin(theme);
           themes.querySelectorAll("input").forEach(input => { input.checked = input.value === theme; });
           if (menu.open) menu.close();
+          if (results.open) results.close();
           mona.stop();
           window.town?.destroy();
           unfollow = null;
@@ -712,7 +806,7 @@ window.citySim = citySim;
           celebrated = false;
           const main = document.querySelector("main");
           main.inert = false;
-          main.classList.remove("campaign", "failed");
+          main.classList.remove("campaign", "campaign-economy", "failed");
           menu.classList.remove("admission");
           document.getElementById("startup-error").hidden = true;
           document.title = title;

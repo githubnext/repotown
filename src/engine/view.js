@@ -262,10 +262,11 @@ function view(container, input, options = {}, surface = {}) {
   // Propose opens a pull request with them. A read-only live city opens both read only: its workflows change on GitHub,
   // so the tables show the city's view of each workflow and link to the real one.
   const writing = live?.mode === "write" && !inRoom();
-  const localActions = () => !readOnly && !observed && !world.replicated && !inRoom() && !options.playlist;
+  const playerActions = world.game.playerActions;
+  const localActions = () => playerActions && !readOnly && !observed && !world.replicated && !inRoom() && !options.playlist;
   const drafts = live && writing && options.editor !== false && typeof live.source === "function" ? createDrafts() : null;
-  const editing = !world.replay && options.editor !== false && typeof world.setWorkflow === "function";
-  const simulateTasks = options.sessions !== false && !observed && !readOnly && typeof world.startSession === "function";
+  const editing = playerActions && !world.replay && options.editor !== false && typeof world.setWorkflow === "function";
+  const simulateTasks = playerActions && options.sessions !== false && !observed && !readOnly && typeof world.startSession === "function";
   const liveTasks = options.sessions !== false && live?.tasks;
   const lotAction = localActions() && features.issues !== false && typeof world.fileIssue === "function" ? options.lotAction : null;
   const specOf = e => (drafts ? drafts.spec(e.id) : e.workflow);
@@ -302,7 +303,7 @@ function view(container, input, options = {}, surface = {}) {
   const table = profile => createEditor(tableEnv, drafts ? liveProfile(profile, drafts, { run: e => runLive(e), save: e => proposeLive(e) }) : profile);
   const agentTable = editing && features.agents !== false ? table(AGENT) : null;
   const actionsTable = editing && features.runs !== false && (drafts || typeof world.setActions === "function") ? table(ACTIONS) : null;
-  const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: readOnly || observed || typeof world.dispatchWork !== "function" }) : null;
+  const queueTable = options.editor !== false && features.queues !== false ? createQueueTable({ ...tableEnv, readOnly: !playerActions || readOnly || observed || typeof world.dispatchWork !== "function" }) : null;
   const catalog = board && npcEditor ? createPlaybookTiles(world, options.playbookLibrary, () => sync()) : null;
   if (catalog) ({ model, plan } = catalog.project(null));
   // The board's meeting room is a local lot like the playbook tables; its state follows the current briefing.
@@ -389,7 +390,7 @@ function view(container, input, options = {}, surface = {}) {
   // Hovering a free lot highlights it and clicking it opens the build menu. An issue opens the permit (I opens it
   // about the selection), filled in and a plot is zoned on that lot.
   // Clicking an issue's plot reopens the permit to edit it.
-  const filing = !world.replay && !readOnly && options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
+  const filing = playerActions && !world.replay && !readOnly && options.issues !== false && (live ? writing : typeof world.fileIssue === "function");
   const editingIssues = (filing || !!lotAction) && (writing || typeof world.editIssue === "function");
   let hoverLot = null, menuLot = null, menuReturn = null, pickKey = null, pickAnchor = null;
   let issueTemplates, navigationGroups, lotActions;
@@ -659,7 +660,7 @@ function view(container, input, options = {}, surface = {}) {
   if (options.motion === false || options.staticScene) host.classList.add("ccity-no-motion");
   const reduceCameraMotion = () => options.motion === false || systemReduced?.matches;
   const reducedMotion = () => options.staticScene || reduceCameraMotion();
-  const gameRate = options.realTime === true ? 1 : GAME_SECONDS_PER_SECOND;
+  const gameRate = options.simulationRate ?? (options.realTime === true ? 1 : GAME_SECONDS_PER_SECOND);
   const params = new URLSearchParams(win.location?.search);
   let manual = params.has("cityTime")
     && !inRoom() && !params.has("room") && !/(?:^#|&)room=/.test(win.location?.hash)
@@ -1751,8 +1752,10 @@ function view(container, input, options = {}, surface = {}) {
     if (!manual && active) {
       if (islands?.budget.sample(lastTick && !doc.hidden ? now - lastTick : 0, inView.length)) staticDirty = true;
       const dt = Math.min(0.1, now - (lastTick || now)) * gameRate;
-      simTime += dt;
-      advanceTowns(dt);
+      if (playerActions || !(playbookTable?.id || residentTable?.id)) {
+        simTime += dt;
+        advanceTowns(dt);
+      }
     }
     lastTick = now;
     refreshPipeline();
@@ -2466,7 +2469,7 @@ function view(container, input, options = {}, surface = {}) {
     const label = count === 1 ? "Star" : "Stars";
     const total = `${count.toLocaleString()} ${label.toLowerCase()}`;
     const action = starred ? "Unstar" : "Star";
-    starButton.disabled = live ? live.mode !== "write" || inRoom() || typeof starred !== "boolean" : !!(options.playlist || observed || readOnly);
+    starButton.disabled = !playerActions || (live ? live.mode !== "write" || inRoom() || typeof starred !== "boolean" : !!(options.playlist || observed || readOnly));
     starButton.setAttribute("aria-pressed", String(!!starred));
     starButton.setAttribute("aria-disabled", String(starButton.disabled || starring));
     starButton.title = starButton.disabled ? `${total} (read only)` : `${action} ${model.name}${live ? " on GitHub" : " in this simulation"}: ${total}`;
@@ -2587,7 +2590,7 @@ function view(container, input, options = {}, surface = {}) {
       facts.itemVisits = e.visits.map(v => model.byId.get(v)?.label || v).join(", ") || "Central plaza";
     } else if (e.kind === "hall") {
       facts.itemBranch = e.label;
-      facts.itemCI = stateText(e);
+      facts.itemCI = Array.isArray(e.files) && !e.files.length && !e.townbyte ? "no commits yet" : stateText(e);
     } else if (["run", "deployment", "agent"].includes(e.kind)) facts.itemStatus = e.sessionPrompt ? sessionStatus(e) : stateText(e);
     else facts.itemCondition = stateText(e);
     if (e.debtDelta != null) {
@@ -2881,6 +2884,41 @@ function view(container, input, options = {}, surface = {}) {
     const target = relatedItem(model.byId.get(inspectedPull?.id), relation);
     if (target) showDetails(target, { ...inspectedPull, relation, button });
   });
+  // The next two days of seeded weather, merging consecutive periods: "Clear 5 h → Storm 6 h → Rain 12 h".
+  function forecastText(periods = 8) {
+    const now = world.time, spans = [];
+    for (const { start, end, weather } of world.forecast?.(periods) ?? []) {
+      const hours = (end - Math.max(start, now)) * 24 / DAY;
+      if (hours <= 0) continue;
+      if (spans.at(-1)?.weather === weather) spans.at(-1).hours += hours;
+      else spans.push({ weather, hours });
+    }
+    return spans.map(({ weather, hours }) => message("airport.forecastSpan")
+      .replace("{weather}", message(`weather.${weather}`)).replace("{hours}", numbers.format(Math.round(hours)))).join(" → ") || "—";
+  }
+  // The tech lead's production decisions: hold ordinary deploys at the airport, or page a developer onto on-call.
+  function productionButtons(item) {
+    const p = world.production;
+    if (!p || !localActions() || typeof world.freezeDeploys !== "function") return [];
+    if (item.kind === "deployment" && item.id === airportId()) {
+      return [h("button", { type: "button", "data-control": "airport.hold", class: "ccity-context-action", onclick() {
+        const now = world.production;
+        if (!now || !localActions()) return;
+        world.freezeDeploys(!now.held);
+        sync();
+        refreshDetails?.();
+      } }, octicon(p.held ? "rocket" : "lock", "currentColor"), message(p.held ? "airport.release" : "airport.hold"))];
+    }
+    if (item.kind === "person" && p.owner !== item.id && p.engineers.some(e => e.id === item.id)) {
+      return [h("button", { type: "button", "data-control": "airport.page", class: "ccity-context-action", onclick() {
+        if (!world.production || !localActions()) return;
+        world.setOnCall(item.id);
+        sync();
+        refreshDetails?.();
+      } }, octicon("bell", "currentColor"), message("airport.page"))];
+    }
+    return [];
+  }
   function productionDetails(item) {
     const p = world.production;
     if (!p || item.kind !== "person" && item.id !== airportId()) return [];
@@ -2898,6 +2936,7 @@ function view(container, input, options = {}, surface = {}) {
       add("incident", p.incident ? `#${p.incident.id} · ${p.incident.severity} · ${p.incident.stage}` : "—");
       add("freeze", p.freeze ? p.freeze.reasons.join(", ") : "—");
       add("pending", `${p.pending.ordinary} · ${p.pending.emergency} ${message("airport.emergency")}`);
+      add("forecast", forecastText());
     }
     const owner = world.model.byId.get(p.owner)?.label;
     add("owner", `${owner && owner !== p.owner ? `${owner} (${p.owner})` : p.owner} · ${hours(p.remainingHours)}`);
@@ -2963,7 +3002,14 @@ function view(container, input, options = {}, surface = {}) {
     const pull = model.byId.get(id), issue = relatedItem(pull, "closes");
     if (ok) announceText(`Merged ${pull.ref || pull.label}${issue?.state === "closed" ? ` and closed ${issue.ref || issue.label}` : ""}.`);
     return ok;
-  } : null, world.queueStatus) : null;
+  } : null, world.queueStatus, options.merge !== false && typeof world.closePull === "function" ? id => {
+    if (!localActions() || inspected !== id || world.model.byId.get(id)?.kind !== "pull") return false;
+    const ok = world.closePull(id, "You");
+    sync();
+    const pull = model.byId.get(id);
+    if (ok) announceText(`Closed ${pull?.ref || pull?.label || id}.`);
+    return ok;
+  } : null) : null;
   function advisoryButtons(item, status) {
     if (item.kind !== "advisory" || !canAdvise()) return [];
     return ADVISORY_STEPS.filter(([, , , when]) => when(item)).map(([action, label, icon]) => {
@@ -3145,7 +3191,7 @@ function view(container, input, options = {}, surface = {}) {
       refreshWork?.();
       const controls = [];
       if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
-      inspectorActions.replaceChildren(...controls, ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
+      inspectorActions.replaceChildren(...controls, ...productionButtons(item), ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
       if (focused === retry) (focused.isConnected ? focused : dismiss()).focus({ preventScroll: true });
       if (focused?.dataset.advisory) {
         const next = [...inspectorActions.children].find(b => b.dataset.advisory);
@@ -3164,7 +3210,7 @@ function view(container, input, options = {}, surface = {}) {
       content.append(summary.meta, title.metrics, summary.card);
     } else details.replaceChildren(bar, title.heading, title.metrics);
     content.append(detailFields, ...(work ? [related] : []), ...(promptByte ? [promptByte.panel] : []), ...(latestRun ? [latestRun.panel] : []), sections);
-    if (!observed && !readOnly && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
+    if (playerActions && !observed && !readOnly && (simulator || options.editor !== false && (promptByte || e.kind === "hall"))) {
       const draftFor = original => {
         const saved = gameDrafts.get(e.id);
         return saved?.repo === model.name && saved.original === original ? saved.text : null;
@@ -3206,6 +3252,7 @@ function view(container, input, options = {}, surface = {}) {
     if (e.kind === "bank") details.append(bankTabs(e));
     if (activity) content.append(activity);
     if (e.kind === "hall") content.append(starButton);
+    if (e.kind === "hall" && !live && localActions() && features.releases !== false && typeof world.release === "function") content.append(releaseForm());
     if (extension) {
       const games = !readOnly && !observed && cardGames.api.list().filter(game => game.id.startsWith(`${e.id}:`)).map(game => {
         const error = h("span", { role: "alert" });
@@ -3781,7 +3828,8 @@ function view(container, input, options = {}, surface = {}) {
   // lots, so the poll places what GitHub creates. The presenter of a cloud room starts tasks instead.
   const liveKinds = lot => [...(lot.kinds.includes("issue") ? ["issue"] : []), ...(agentTable ? ["agent"] : []), ...(actionsTable ? ["run"] : [])];
   const kindsHere = lot => readOnly ? [] : chat ? ["task"] : live ? (liveBuild ? liveKinds(lot) : []) : [
-    ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(simChat ? ["task"] : []),
+    ...lot.kinds.filter(k => (k === "issue" ? filing : !!agentTable)), ...(actionsTable && typeof world.addActions === "function" ? ["run"] : []),
+    ...(simChat ? ["task"] : []),
   ];
   const buildable = lot => lot && (lotAction?.(lot) || kindsHere(lot).length);
   /** The free lot under the screen point that something can be built on, or null. */
@@ -3811,6 +3859,20 @@ function view(container, input, options = {}, surface = {}) {
       if (d < distance && buildable(lot)) { best = lot; distance = d; }
     }
     return best;
+  }
+  /** Tags the default branch and publishes a release, which docks at the Shipyard. */
+  function releaseForm() {
+    const count = model.entities.filter(x => x.kind === "release").length;
+    const tag = h("input", { type: "text", name: "tag", value: `v${count + 1}.0`, "aria-label": "Release tag", spellcheck: "false", maxlength: 64 });
+    const error = h("span", { role: "alert" });
+    const publish = h("button", { type: "button", class: "ccity-release", "data-control": "release.create", onclick() {
+      try {
+        const id = world.release({ tag: tag.value }, "You");
+        sync(); select(id, true); sound?.ui("build", { id });
+        details.close();
+      } catch (err) { error.textContent = String(err.message).replace(/^RepoTown: (release: )?/, ""); }
+    } }, octicon("rocket", "currentColor"), "Create release");
+    return h("div", { class: "ccity-memory-files" }, h("label", {}, "Tag ", tag), publish, error);
   }
   function editWithAgent(e, status = info, intent = null) {
     const lot = nearestLot(plan.lots.get(e.id));
@@ -3876,6 +3938,12 @@ function view(container, input, options = {}, surface = {}) {
     if (kind === "task") return (chat || simChat)?.open(lot) ?? false;
     if (kind === "issue") { if (!permit) return false; editor?.close(); return permit.open(about && about.kind !== "hall" ? about : null, lot); }
     if (live) { if (!liveBuild) return false; permit?.close(false); return craftNew(kind); }
+    if (kind === "run" && actionsTable) {
+      let id;
+      try { id = world.addActions(null, { lot, by: "You" }); } catch (err) { announceText(String(err.message).replace(/^RepoTown: (addActions: )?/, "")); canvas.focus({ preventScroll: true }); return false; }
+      sync(); select(id, true); editor.open(id); sound?.ui("build", { id });
+      return true;
+    }
     if (kind !== "agent" || !agentTable) return false;
     let id;
     try { id = world.addWorkflow({}, { lot }); } catch (err) { announceText(String(err.message).replace(/^RepoTown: (addWorkflow: )?/, "")); canvas.focus({ preventScroll: true }); return false; }

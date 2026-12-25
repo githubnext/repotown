@@ -242,6 +242,18 @@ test("automatic halls scale with enabled world features and explicit map sizes r
   assert.throws(() => C.defineMap({ townHall: "castle" }), /map.townHall/);
 });
 
+test("opt-in Town Hall growth follows commits and releases", () => {
+  const map = C.mapInput(C.defineMap({ growTownHall: true }));
+  assert.equal(map.growTownHall, true);
+  const world = C.createWorld({ branch: { files: [] } }, { map });
+  assert.equal(world.plan.lots.get(C.HALL).hall.name, "Village Hall");
+  world.update({ branch: { files: [{ path: "main.tb", content: "game" }] } });
+  assert.equal(world.plan.lots.get(C.HALL).hall.name, "City Hall");
+  world.release({ tag: "v1.0" });
+  assert.equal(world.plan.lots.get(C.HALL).hall.name, "Capital");
+  assert.throws(() => C.defineMap({ townHall: "village", growTownHall: true }), /growTownHall/);
+});
+
 test("towns keep a tile on every side of Town Hall and only enabled waterfronts get a river", () => {
   for (const map of [{ grid: "H", ring: 0 }, { grid: "Hii", ring: 0 }]) {
     const world = C.createWorld({}, { map, features: { dependencies: false, releases: false } });
@@ -296,7 +308,7 @@ test("games and people validate script names", () => {
   assert.throws(() => C.defineGame({ cast: { m: "nope" } }), /game.cast.m script "nope" is not defined/);
   const cast = C.createWorld(state(), { defaultScript: "idle", cast: { m: "wander" } });
   assert.deepEqual(cast.npcs.map(n => [n.id, n.script]), [["m", "wander"], ["d", "idle"]]);
-  assert.deepEqual(C.scripts, ["patrol", "wander", "idle", "reviewer", "greeter", "developer", "coder", "agent", "guide"]);
+  assert.deepEqual(C.scripts, ["patrol", "wander", "idle", "reviewer", "greeter", "developer", "coder", "agent", "guide", "stargazer"]);
 });
 
 test("games are picked by id; game options never carry game code", () => {
@@ -624,6 +636,20 @@ test("workflows cover the gh-aw frontmatter: engine, reaction, stop-after, permi
   assert.match(md, /^---\non:\n {2}slash_command:\n {4}name: plan-it\n {2}reaction: "eyes"\n {2}stop-after: "\+30d"\npermissions:\n {2}issues: read\n {2}contents: read\nengine: claude\ntimeout-minutes: 15\n/);
   assert.match(md, /network:\n {2}allowed:\n {4}- defaults\n {4}- python\nimports:\n {2}- shared\/mcp\/tavily\.md\n {2}- githubnext\/agentics\/shared\/a\.md@v1\ntools:\n {2}playwright:\nsafe-outputs:\n {2}create-discussion:\n {2}noop:\n---/);
   assert.deepEqual(C.normalize(C.toState(model)).byId.get("plan").workflow, wf);
+});
+
+test("closing a pull request leaves its linked issue open and cannot close a merged one", () => {
+  const world = C.createWorld(state({ issues: [{ id: "i1" }], pulls: [{ id: "p1", state: "open", closes: "i1" }, { id: "p2", state: "merged" }] }));
+  const events = [];
+  world.on("pull:closed", event => events.push(event));
+  assert.ok(world.closePull("p1", "You"));
+  assert.equal(world.closePull("p1", "You"), false);
+  assert.equal(world.closePull("p2", "You"), false);
+  world.step();
+  assert.deepEqual(events, [{ type: "pull:closed", id: "p1", by: "You" }]);
+  assert.equal(world.model.byId.get("p1").state, "closed");
+  assert.equal(world.model.byId.get("i1").state, "open");
+  assert.match(world.model.byId.get("p1").timeline.at(-1).text, /You closed this pull request/);
 });
 
 test("merging completes only open issues with closing links in the same update", () => {
@@ -1099,6 +1125,7 @@ test("agent factories stall at max-daily-ai-credits and resume the next game day
   run(world, 15);
   const e = world.economy();
   assert.deepEqual([e.day, e.factories.t.runs, e.factories.t.stalled], [2, 3, false]);
+  assert.equal(e.stalledDays, 1);
   assert.ok(e.value >= 2 && e.wallet < e.budget, "runs cost AIC and adopted labels earn Value");
 });
 
@@ -1118,10 +1145,12 @@ test("max-ai-credits fails a run, and an empty budget breaks every factory until
   world.dispatch("x");
   run(world, 6);
   assert.equal(world.economy().broken, true);
+  assert.partialDeepStrictEqual(world.economy(), { stalledDays: 1, exhaustedDay: 1 });
   assert.equal(world.dispatch("x"), false, "a broken city cannot run its factories");
   assert.equal(world.model.byId.get("x").state, "failure");
   run(world, C.economy.dayLength * C.economy.days);
   assert.deepEqual([world.economy().broken, world.economy().month, world.model.byId.get("x").state], [false, 2, "idle"], "the next month refills the budget");
+  assert.partialDeepStrictEqual(world.economy(), { stalledDays: 0, exhaustedDay: 0 });
   assert.partialDeepStrictEqual(world.economy().factories.x, { spent: 0, lastAic: 0.01 }, "the actual charge survives a refill");
   assert.deepEqual(seen, ["economy:broken", "economy:month"]);
 });
@@ -1253,6 +1282,12 @@ test("adopted agent outputs earn Value, building factories costs AIC and economy
   assert.equal(world.economy().wallet, before - C.economy.defaults.build);
   const poor = C.createWorld(state(), { economy: { budget: 5 } });
   assert.throws(() => poor.addWorkflow({}, {}), /costs 10 AIC; only 5 AIC left/);
+  const exact = C.createWorld(state({ agents: [{ id: "existing", engine: "copilot" }] }), { economy: { budget: 10 } });
+  const last = exact.addWorkflow({}, {});
+  assert.equal(exact.economy().broken, true);
+  assert.equal(exact.model.byId.get("existing").state, "failure");
+  assert.equal(exact.model.byId.get(last).state, "failure");
+  assert.equal(exact.dispatch(last), false);
   assert.equal(C.createWorld(state(), { economy: false }).economy(), null);
   assert.throws(() => C.createWorld(state(), { economy: { coins: 1 } }), /not an economy option/);
   assert.throws(() => C.defineWorkflow({ maxDailyAic: -1 }), /positive number of AI Credits/);

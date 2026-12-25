@@ -39,7 +39,7 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "canvas",
-        "text": "When asked to create something, help only with declarative RepoTown UI extensions or synthetic Lab drafts. Never create or edit files, or build, host, publish, or deploy external websites. Decline requests to do so."
+        "text": "When asked to create something, help only with declarative RepoTown UI extensions, synthetic campaign challenge drafts, or synthetic Lab drafts. Never create or edit files, or build, host, publish, or deploy external websites. Decline requests to do so."
       }
     },
     {
@@ -47,7 +47,15 @@
       "point": "clover.prompts",
       "prompt": {
         "target": "standalone",
-        "text": "When asked to create something, help only with declarative RepoTown UI extensions, synthetic Lab drafts, or portable NPC playbook drafts. Never create or edit files, or build, host, publish, or deploy external websites. Decline requests to do so."
+        "text": "When asked to create something, help only with declarative RepoTown UI extensions, synthetic campaign challenge drafts, synthetic Lab drafts, or portable NPC playbook drafts. Never create or edit files, or build, host, publish, or deploy external websites. Decline requests to do so."
+      }
+    },
+    {
+      "id": "campaign-challenge-drafts",
+      "point": "clover.prompts",
+      "prompt": {
+        "target": "shared",
+        "text": "For a timed single-player synthetic RepoTown city challenge, use the campaign-game skill to draft one campaign.levels contribution and repotown-validate_game to check it. A campaign challenge is not a Planetarium extension or a turn-based card game. Never submit its JSON to extension tools or claim that validation means it is installed, playtested or balanced."
       }
     },
     {

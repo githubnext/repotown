@@ -23,6 +23,22 @@ function artifact({ id, debt, quality, size }) {
   return Object.freeze({ id, debt, quality, size });
 }
 
+const ambientOf = (u, c) => u < c.stormChance ? "storm" : u < c.stormChance + c.rainChance ? "rain" : "clear";
+
+/** The ambient weather production will draw: its seeded stream replayed from the start, so the forecast matches the
+ * sky every later step sees. Returns periods of production hours [{ start, end, weather }] overlapping [from, to). */
+export function forecastProduction(seed, config, from, to) {
+  const c = defineProduction(config), hours = c.weatherSteps * dt, draw = random(`${seed}:production:weather`);
+  const periods = [];
+  // Draw k happens on step 1 + k·weatherSteps and holds until the next one; before the first draw the sky is clear.
+  if (from < dt) periods.push({ start: 0, end: dt, weather: "clear" });
+  for (let start = dt; start < to; start += hours) {
+    const weather = ambientOf(draw(), c);
+    if (start + hours > from) periods.push({ start, end: start + hours, weather });
+  }
+  return periods;
+}
+
 export function intensities(v, stress, at, c) {
   const recent = v.risk * Math.exp(-(at - v.at) / c.decayHours);
   return c.baseline * Math.exp(c.betaDebt * v.debt + c.betaQuality * (1 - v.quality) +
@@ -54,9 +70,23 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   let version = Object.freeze({ ...artifact(initial), at, risk: 0, previous: null }), previous = null;
   let health = "healthy", fault = null, telemetry = { requests: 0, success: 0, failed: 0, throughput: 0, backlog: 0 };
   let observation = null, flight = 0, incident = null, freeze = null, stable = 0, serial = 0;
-  let ordinary = null, emergency = null, lifted = null, relief = 0;
+  let ordinary = null, emergency = null, lifted = null, relief = 0, held = false;
   function setWeather(value) {
     override = value === null ? null : oneOf(value, weatherTypes, "weather");
+  }
+  // A person on the team holds ordinary deployments until they lift the hold; emergency fixes and rollbacks still ship.
+  function hold(on) {
+    if (typeof on !== "boolean") fail("Expected a deploy freeze switch");
+    held = on;
+    append(decisions, { at, decision: on ? "hold" : "release" });
+  }
+  // Override the on-call schedule until its next weekly handoff, like paging a named responder.
+  function assign(id) {
+    if (!engineers.some(e => e.id === id)) fail(`${id} is not an eligible on-call developer`);
+    if (id === owner) return;
+    owner = id;
+    append(rotations, { at, owner, incident: incident?.id ?? null, override: true });
+    if (incident) incident.owner = owner;
   }
   function request(input, success = true) {
     const candidate = artifact(input);
@@ -70,7 +100,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     ordinary = { kind: "normal", candidate, success, requested: ordinary?.requested ?? at,
       count: (ordinary?.count ?? 0) + 1, size };
     metrics.maxPending = Math.max(metrics.maxPending, ordinary.count);
-    append(decisions, { at, id: candidate.id, decision: freeze ? "held" : "queued" });
+    append(decisions, { at, id: candidate.id, decision: freeze || held ? "held" : "queued" });
     return true;
   }
   function deploy() {
@@ -78,8 +108,8 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       append(decisions, { at, decision: "expired", incident: emergency.incident });
       emergency = null;
     }
-    const urgent = emergency && (freeze || c.emergencyFirst || !ordinary || emergency.requested <= ordinary.requested);
-    const job = urgent ? emergency : !freeze && ordinary;
+    const urgent = emergency && (freeze || held || c.emergencyFirst || !ordinary || emergency.requested <= ordinary.requested);
+    const job = urgent ? emergency : !freeze && !held && ordinary;
     if (!job) return;
     if (urgent) emergency = null;
     else ordinary = null;
@@ -116,7 +146,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   function runtime() {
     if ((at / dt - 1) % c.weatherSteps === 0) {
       const u = weatherDraw();
-      ambient = u < c.stormChance ? "storm" : u < c.stormChance + c.rainChance ? "rain" : "clear";
+      ambient = ambientOf(u, c);
     }
     weather = override ?? ambient;
     stress = weather === "storm" ? 1 : weather === "rain" ? .4 : 0;
@@ -185,15 +215,18 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     const reasons = [];
     if (c.criticalFreeze && incident?.severity === "critical" && o.symptoms.length) reasons.push("critical");
     if (c.budgetFreeze && o.budget >= 1) reasons.push("budget");
+    if (held) reasons.push("manual");
     if (reasons.length && !freeze) {
-      freeze = append(freezes, { at, triggeredBy: reasons, reasons, lifted: null });
+      freeze = append(freezes, { at, triggeredBy: [...reasons], reasons, lifted: null });
       metrics.freezes++;
     }
     if (!freeze) return;
+    for (const reason of reasons) if (!freeze.triggeredBy.includes(reason)) freeze.triggeredBy.push(reason);
     freeze.duration = at - freeze.at;
     if (incident) incident.freeze = freeze.at;
     stable = reasons.length || o.rate === null || o.symptoms.length ? 0 : stable + 1;
-    if (stable >= c.stableSteps) {
+    // A freeze only a person started ends when they lift it; automatic freezes still verify recovery first.
+    if (stable >= c.stableSteps || !reasons.length && freeze.triggeredBy.every(r => r === "manual")) {
       freeze.lifted = lifted = at;
       freeze = null;
     } else {
@@ -246,7 +279,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       }
   }
   function snapshot(copy = true) {
-    const state = { seed, config: c, at, startHours, owner, remainingHours: week - at % week, rotations, engineers,
+    const state = { seed, config: c, at, startHours, owner, held, remainingHours: week - at % week, rotations, engineers,
       health, healthHistory, version, history, weather, stress, telemetry, observation, flight, incident,
       incidents, alerts, budget: observation?.budget ?? null, freeze, freezes, decisions, metrics,
       delivery: { ...delivery, frequencyPerDay: at ? delivery.ordinary * 24 / at : null,
@@ -257,5 +290,5 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
         age: ordinary ? at - ordinary.requested : 0, latest: ordinary?.candidate.id ?? null } };
     return copy ? structuredClone(state) : state;
   }
-  return { step, request, snapshot, setWeather, truth: () => structuredClone({ faults, fault }) };
+  return { step, request, snapshot, setWeather, hold, assign, truth: () => structuredClone({ faults, fault }) };
 }

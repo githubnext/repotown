@@ -101,6 +101,18 @@ ${recipes["city.decks"]}
 ${recipes["city.cardGames"]}
 Reuse matching faces. Use separate, unique lowercase IDs starting with a letter, with digits, dots or hyphens allowed. When asked to add to a deck, update its list as well as defining any new faces. For a new playable card without a specified deck, offer a one-card deck unless the player only wants a definition.
 Explain the requested changes and copy counts. After approval, the player opens the Planetarium, chooses Draw from the deck, then Show Hand. A standalone face is available to the host but is not dealt automatically. Never promise repository changes or automatic effects.`);
+  guides.set("campaign-game", `---
+name: campaign-game
+description: Draft a timed single-player RepoTown city challenge as a campaign contribution.
+---
+
+Return one complete JSON object in a Markdown json fence: {"id":"review-sprint","point":"campaign.levels","level":{"kind":"challenge","goal":"Review sprint","brief":"Merge three pull requests in a week.","changes":"Open a pull request to review it, then merge when ready.","icon":"git-pull-request","features":["merge"],"playerMerge":true,"metric":{"name":"pullsMerged","target":3,"label":"Your merges"},"challenge":{"days":7},"config":{"data":{"name":"octo/review-sprint","host":false},"game":{"seed":"review-sprint-1","maxRepos":1,"map":{"grid":"aHi","ring":0},"economy":false},"links":false,"islands":false}}}. The example shows shape, not a complete scenario: seed suitable synthetic work or enable issue filing and people so the player can create work and reach the goal.
+
+Use a fresh lowercase slug, a supported Octicon (git-pull-request, issue-opened, workflow, rocket, zap), an explicit fixed seed and a positive deadline. Optional rate is greater than 0 and at most 8. Campaign features: task, merge, issues, sessions, editor, npcEditor, minimap, clover. Set game.features for additional engine features; include access to every action the objective requires. Goal is the chooser title, brief its pitch, changes the in-game directions. The primary metric sets the score. Optional challenge.constraints entries share its {name,target,label?} shape; all are minimums and a missed constraint disqualifies the score from personal bests.
+
+For a read-only local metric, add challenge.observations mapping names to {event,where?,field?}. With no field, count exact matches. Allowed events and filter fields: pull:merged (by), issue:filed (by, assignee), actions:completed (conclusion, failed), economy:value (adopted, output, outcome). Only economy:value supports summing field "value". An economy observation may also be {economy:"spent"|"value"|"runs"|"failures"|"stalledDays"|"exhaustedDay"} and requires game.features.economy true and game.economy not false. Factory Tycoon is a catalog example. Optional challenge.results lists {label,metric,per?,decimals?,zero?,prefix?}; per divides by another metric, decimals is 0–6, zero is display text for zero and for division by zero. Optional challenge.action has {label,hint?,when?:{metric,atLeast,hint}}.
+
+Do not invent event names or controller hooks, include code, emit events, grant outcomes or touch a real repository. Explain any unavailable mechanic separately. Send the one contribution to repotown-validate_game and repair any errors. This checks runtime schema and catalog references, not game balance or pacing. Then use repotown-create_agent_session to propose adding the validated contribution to src/engine/levels.contributes.json and running its tests; only a merged catalog entry appears in Play games. The player must approve the session. Do not use Planetarium extension tools or claim the game was installed.`);
   return guides;
 }
 

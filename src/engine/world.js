@@ -22,6 +22,7 @@ import { domainOf, headOf, HOUR, protectedPull, settings, sizeOf } from "./playb
 import { concentrationRate, levelAt } from "./playbooks/flow.js";
 import { defineProduction } from "./playbooks/on-call.js";
 import { productionHost } from "./production-host.js";
+import { forecastProduction } from "./production.js";
 import { defineWeather, weatherAt, weatherTypes } from "./weather.js";
 
 // Convert wall time at playback boundaries, not inside deterministic simulation steps.
@@ -29,7 +30,7 @@ export const GAME_SECONDS_PER_SECOND = 0.5;
 const COURIER_SECONDS = 1.6, WALK_SECONDS = COURIER_SECONDS / 0.8;
 const MAX_FRAME = 0.25, MAX_STEPS = 8, MAX_ERRORS = 50, MAX_SPEED = 20;
 const games = new WeakSet();
-const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "economy", "quality", "debt", "features", "simulation", "production", "weather"];
+const OPTIONS = ["game", "seed", "step", "speed", "cast", "defaultScript", "map", "maxRepos", "maxTaskAgents", "closedIssueRetentionDays", "playerActions", "economy", "quality", "debt", "features", "simulation", "production", "weather"];
 function defineScript(name, value) {
   const hooks = typeof value === "function" ? { run: value } : value;
   const on = Object.freeze(Object.assign(Object.create(null), "on" in hooks ? hooks.on : {}));
@@ -59,6 +60,8 @@ function defineGame(def = {}) {
   if (maxRepos !== undefined && (!Number.isSafeInteger(maxRepos) || maxRepos < 1)) fail("game.maxRepos must be a positive safe integer");
   const { maxTaskAgents = 2 } = def;
   if (!Number.isSafeInteger(maxTaskAgents) || maxTaskAgents < 1) fail("game.maxTaskAgents must be a positive safe integer");
+  const { playerActions = true } = def;
+  if (typeof playerActions !== "boolean") fail("game.playerActions must be a boolean");
   const { closedIssueRetentionDays = 1 } = def;
   if (!Number.isSafeInteger(closedIssueRetentionDays) || closedIssueRetentionDays < 0) fail("game.closedIssueRetentionDays must be a non-negative safe integer");
   const defaultScript = def.defaultScript ?? GAMES[id];
@@ -79,7 +82,7 @@ function defineGame(def = {}) {
   const game = Object.freeze({
     production: def.production === undefined ? false : defineProduction(def.production),
     weather: defineWeather(def.weather),
-    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
+    id, seed, step, speed, defaultScript, map, maxRepos, maxTaskAgents, closedIssueRetentionDays, playerActions, economy, quality, debt: defineDebt(def.debt), features, simulation: settings(def.simulation),
     scripts: Object.freeze({ get: name => scripts.get(name), has: name => scripts.has(name), names: () => [...scripts.keys()] }),
     cast: Object.freeze({ get: id => cast.get(id), has: id => cast.has(id) }),
   });
@@ -300,6 +303,7 @@ function createWorld(state, gameInput, options = {}) {
       repair: ref => focused(ref, "repair") && workflows.repair(idOf(ref), n.person.avatar, n.person.label),
       revise: ref => focused(ref, "repair") && workflows.revise(idOf(ref), n.person.avatar, n.person.label),
       merge: ref => workflows.merge(idOf(ref), n.person.label),
+      star: () => workflows.star(n.id, n.person.label),
       upgrade: ref => workflows.upgrade(idOf(ref), n.person.label),
       markReady: (ref, body) => workflows.markReady(idOf(ref), n.person.label, body),
       build: ref => workflows.build(idOf(ref), n.person.avatar, n.person.label),
@@ -492,13 +496,16 @@ function createWorld(state, gameInput, options = {}) {
   }
   trackClosures(model);
   let queuedSteps = 0;
+  let clockStopped = false;
+  function dispatchQueued() {
+    const events = queue; queue = [];
+    for (const event of events) dispatch(event);
+  }
   function step() {
+    if (clockStopped) return world;
     if (production?.waiting) { queuedSteps++; return world; }
     if (npcs.size) for (const n of npcs.values()) { n.px = n.x; n.pz = n.z; }
-    if (queue.length) {
-      const events = queue; queue = [];
-      for (const event of events) dispatch(event);
-    }
+    if (queue.length) dispatchQueued();
     try { workflows.tick(time, model); } catch (err) { record({ system: "workflows", message: messageOf(err) }); }
     playbooks?.tick();
     if (runtime.size) {
@@ -531,7 +538,7 @@ function createWorld(state, gameInput, options = {}) {
     return world;
   }
   function advance(seconds) {
-    if (typeof seconds !== "number" || !(seconds > 0)) return alpha;
+    if (clockStopped || typeof seconds !== "number" || !(seconds > 0)) return alpha;
     acc += Math.min(seconds, MAX_FRAME);
     let steps = 0;
     while (acc >= game.step - 1e-12 && steps < MAX_STEPS) { step(); acc -= game.step; steps++; }
@@ -688,7 +695,7 @@ function createWorld(state, gameInput, options = {}) {
     },
     isAway: id => away.has(id),
     get canManageTeam() {
-      return !!playbooks && game.features.npcEditor && !options.replicated && !options.history && (!portal || teamHome);
+      return !!playbooks && game.playerActions && game.features.npcEditor && !options.replicated && !options.history && (!portal || teamHome);
     },
     updateTeam(removals, avatars) {
       if (!world.canManageTeam) fail("Team editing is unavailable in this town");
@@ -769,6 +776,38 @@ function createWorld(state, gameInput, options = {}) {
       weatherOverride = weather;
       return true;
     },
+    /** The seeded sky for the next periods weather changes: [{ start, end, weather }] in world time, starting with the
+     * current period. It follows production's own weather while the airport runs and ignores any test override. */
+    forecast(periods = 8) {
+      if (!Number.isSafeInteger(periods) || periods < 1 || periods > 240) fail("forecast needs 1 to 240 periods");
+      const hours = time * 24 / DAY, toTime = h => h * DAY / 24;
+      const p = production?.state;
+      if (p) {
+        const from = hours - p.startHours, span = p.config.weatherSteps * .25;
+        return forecastProduction(p.seed, p.config, from, from + span * (periods + 1)).slice(0, periods)
+          .map(({ start, end, weather }) => ({ start: toTime(p.startHours + start), end: toTime(p.startHours + end), weather }));
+      }
+      if (!ambientWeather) return [];
+      const span = game.weather.hours, first = Math.floor(hours / span + 1e-9);
+      return Array.from({ length: periods }, (_, i) => {
+        const start = toTime((first + i) * span);
+        return { start, end: toTime((first + i + 1) * span), weather: weatherAt(sources.seed, game.weather, start) };
+      });
+    },
+    /** Holds (true) or releases (false) ordinary production deployments; emergency fixes and rollbacks still ship. */
+    freezeDeploys(on, by = "You") {
+      if (!production?.state) fail("No production deployment to freeze");
+      production.hold(on);
+      emit("production:hold", { on, by });
+      return true;
+    },
+    /** Hands the on-call pager to an eligible developer until the next scheduled weekly handoff. */
+    setOnCall(id, by = "You") {
+      if (!production?.state) fail("No production on-call rotation");
+      production.assign(String(id));
+      emit("production:oncall", { id: String(id), by });
+      return true;
+    },
     disposeProduction: () => production?.dispose(),
     get rateLimits() { return options?.rateLimits ?? null; },
     get npcs() { return [...npcs.values()]; },
@@ -777,6 +816,12 @@ function createWorld(state, gameInput, options = {}) {
     resolve,
     random: rng,
     step,
+    stopClock() {
+      if (clockStopped) return;
+      clockStopped = true;
+      // A timed attempt ends after the last tick's events, before another tick can refill the bank.
+      dispatchQueued();
+    },
     advance, update, on, emit, createPlayer, deliverSession, setPlanetarium,
     dispatch: (id, target) => workflows.dispatch(id, target),
     dispatchWork: (id, item, agent) => workflows.dispatchWork(id, item, agent),
@@ -787,6 +832,8 @@ function createWorld(state, gameInput, options = {}) {
     get episodes() { return options.history ? undefined : workflows.episodes; },
     setActions: (id, spec) => workflows.setActions(id, spec),
     dispatchRun: id => workflows.dispatchRun(id),
+    addActions: (spec, options) => workflows.addActions(spec, options),
+    release: (input, by = "You") => workflows.release(input, by),
     runStatus: id => workflows.runStatus(id),
     get workflowRuns() { return workflowRuns; },
     economy: () => workflows.economy(),
@@ -794,6 +841,7 @@ function createWorld(state, gameInput, options = {}) {
     requestChanges: (id, by, body) => workflows.review(id, "changes", by, body),
     repair: (id, producer = "mona", by) => workflows.repair(id, producer, by),
     merge: (id, by, expected = null) => workflows.merge(id, by, expected),
+    closePull: (id, by) => workflows.closePull(id, by),
     queueStatus: id => queued && protectedPull(model, model.byId.get(id)) ? playbooks.queueStatus(id) : null,
     addToMergeQueue: (id, head, by = "You") => queued && playbooks.enqueue(id, head, by, true),
     removeFromMergeQueue: (id, head, by = "You") => queued && playbooks.remove(id, head, by),

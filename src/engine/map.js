@@ -24,7 +24,7 @@ function rowsOf(grid) {
 }
 
 /**
- * Validates a map definition and returns a frozen map for layout(): { zoned, terrain, pinned, extent, zones, districts, ring, townHall }.
+ * Validates a map definition and returns a frozen map for layout(): { zoned, terrain, pinned, extent, zones, districts, ring, townHall, growTownHall, river }.
  * zoned and terrain map "bx,bz" block keys to a district kind or a terrain type, pinned maps them to up to four
  * references (entity ids or GitHub references, resolved by layout), and extent is the grid's block bounds.
  */
@@ -98,7 +98,11 @@ function defineMap(input = {}) {
   if (!Number.isInteger(ring) || ring < 0 || ring > 4) fail("map.ring must be an integer from 0 to 4");
   const { townHall } = input;
   if (townHall !== undefined && (typeof townHall !== "string" || !Object.hasOwn(HALLS, townHall))) fail("map.townHall must be village, city or capital");
-  const map = Object.freeze({ zoned, terrain, pinned, extent, zones: Object.freeze(zones), districts: Object.freeze(districts), ring, townHall });
+  const growTownHall = input.growTownHall ?? false;
+  if (typeof growTownHall !== "boolean" || growTownHall && townHall !== undefined) fail("map.growTownHall must be boolean and cannot be combined with map.townHall");
+  const river = input.river ?? "always";
+  if (!["always", "launched"].includes(river)) fail("map.river must be always or launched");
+  const map = Object.freeze({ zoned, terrain, pinned, extent, zones: Object.freeze(zones), districts: Object.freeze(districts), ring, townHall, growTownHall, river });
   maps.add(map);
   return map;
 }
@@ -110,6 +114,8 @@ function mapInput(map) {
   map = defineMap(map);
   const out = { zones: { ...map.zones }, districts: { ...map.districts }, ring: map.ring };
   if (map.townHall) out.townHall = map.townHall;
+  if (map.growTownHall) out.growTownHall = true;
+  if (map.river !== "always") out.river = map.river;
   if (!map.extent) return out;
   const char = Object.fromEntries(Object.entries(LEGEND).map(([ch, tile]) => [tile, ch]));
   const pins = {}, grid = [];

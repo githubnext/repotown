@@ -26,6 +26,7 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   [chat command reference](references/chat-command.md) for local commands and permissions.
 - **Design a level or campaign:** follow the [level design recipe](references/design.md#design-a-campaign-level).
   Author `campaign.levels` in `src/engine/levels.contributes.json`, not JavaScript.
+  For a timed, single-player city game, [draft and validate a declarative challenge](references/design.md#author-a-declarative-challenge).
   Use [TownByte](references/townbyte-spec.md) to let players try an agent's
   proposed change before they decide whether to merge.
 - **Design NPC behavior:** use the [playbook designer guide](references/playbooks.md)

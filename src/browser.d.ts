@@ -12,8 +12,7 @@ declare global {
     RepoTownLanding?: {
       boot(): void;
       ready(choices: null | {
-        tutorial(): void;
-        tutorialLabel?: string;
+        games(): { title: string; pitch: string; icon: SVGElement; href: string | null; status: string }[];
         creative: string;
         levels(): void;
         random(): void;

@@ -457,8 +457,8 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-light .ccity-tb-function{color:color-mix(in srgb,var(--city-done,#8250df) 65%,var(--_cc-fg))}
 .ccity-light .ccity-tb-constant{color:color-mix(in srgb,var(--city-info,#0969da) 65%,var(--_cc-fg))}
 .ccity-memory-files pre:has([class^=ccity-tb-]){background:var(--_cc-bg)}
-.ccity-details button.ccity-session{display:inline-flex;align-items:center;gap:7px;margin-top:20px;padding:8px 14px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg));font-size:14px}
-.ccity-details button.ccity-session:hover{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
+.ccity-details button.ccity-session,.ccity-details button.ccity-release{display:inline-flex;align-items:center;gap:7px;margin-top:20px;padding:8px 14px;color:inherit;border:1px solid var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 16%,var(--_cc-bg));font-size:14px}
+.ccity-details button.ccity-session:hover,.ccity-details button.ccity-release:hover{background:color-mix(in srgb,var(--_cc-accent) 24%,var(--_cc-bg))}
 .ccity-inspector{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.ccity-inspector:empty{display:none}
 .ccity-inspector section{width:100%}.ccity-inspector :is(h3,p){margin:0}.ccity-inspector h3{margin-bottom:6px}
 .ccity-inspector :is(.ccity-chip,.ccity-pill){max-width:100%;white-space:normal;flex-wrap:wrap;text-transform:none;letter-spacing:normal}
@@ -650,6 +650,7 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-merge:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin-top:12px;padding:10px 12px;border:1px solid var(--_cc-line);border-radius:6px;font-size:13px}
 .ccity-merge small{color:var(--_cc-muted);font-size:13px}.ccity-merge[data-state=ready]{border-color:var(--_cc-ok)}.ccity-merge[data-state=ready] small{color:var(--_cc-ok)}
 .ccity-merge button{padding:5px 14px;border-radius:6px;border:1px solid transparent;background:color-mix(in srgb,var(--_cc-ok) 80%,var(--_cc-fg));color:var(--_cc-bg);font:600 13px/1.5 var(--sans,system-ui,sans-serif);cursor:pointer}
+.ccity-merge-buttons{display:flex;gap:8px;flex-wrap:wrap}.ccity-merge button.ccity-merge-close{background:transparent;color:var(--_cc-fg);border-color:var(--_cc-line)}
 .ccity-merge button:disabled{background:var(--_work-subtle);color:var(--_cc-muted);border-color:var(--_cc-line);cursor:not-allowed}
 .ccity-merge button:focus-visible{outline:2px solid var(--_cc-accent);outline-offset:2px}
 @media(max-height:700px){.ccity-work:has(>.ccity-byte:not([hidden])) .ccity-review{margin-top:0;padding-top:6px}}

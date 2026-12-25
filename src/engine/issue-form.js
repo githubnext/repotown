@@ -4,12 +4,15 @@
 // issue as a prefilled GitHub "new issue" link. Clicking an issue's plot opens the issue crafting table to edit its
 // details or comment on its timeline.
 import { AVATAR_NAMES, ENGINE_NAMES } from "./catalog.js";
-import { dialogFields, dialogForm, dialogLayout, phoneLayout, touchScreen, workState } from "./ui/dialog.js";
+import { dialogChip, dialogFields, dialogForm, dialogLayout, phoneLayout, touchScreen, workState } from "./ui/dialog.js";
 import { createLabels } from "./ui/labels.js";
 import { createTimeline } from "./ui/timeline.js";
 import { createUserPicker } from "./ui/users.js";
 import { CLOSE_REASONS, LABELS, MAX_BODY, MAX_TIMELINE, MAX_TITLE, aboutOf, suggestIssue, newIssueUrl } from "./issues.js";
 
+// Simulated technical debt strategies (see debt.js): the trade-off the assignee makes on this issue's work.
+const STRATEGY_CHOICES = [["", "Town default", "Use the town's debt strategy"], ["standard", "Standard", "Normal pace, normal debt"],
+  ["rapid", "Rapid", "Faster now, adds technical debt"], ["refactor", "Refactor", "Slower now, pays technical debt down"]];
 const ASSIGNEES = [["copilot", "Copilot"], ...Object.entries(AVATAR_NAMES).filter(([id]) => id !== "tusk")];
 let forms = 0;
 
@@ -40,6 +43,20 @@ function createIssueForm(env) {
   const labels = createLabels(h, selected => { draft.labels = selected; render(); });
   // Pressing the selected assignee again unassigns the issue.
   const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = draft.assignee === id ? "" : id; render(); }, env.avatar);
+  // Only simulated towns with technical debt offer the strategy; GitHub issues have no such field.
+  const debtStrategy = () => !!world.model.debt && !env.submit;
+  const strategyGroup = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Debt strategy" });
+  const strategyHelp = h("small", { class: "ccity-is-help" });
+  const strategyNodes = [h("h3", {}, "Debt strategy"), strategyGroup, strategyHelp];
+  function renderStrategy() {
+    const shown = debtStrategy();
+    for (const node of strategyNodes) node.hidden = !shown;
+    if (!shown) return;
+    const town = world.model.debt.config.strategy;
+    strategyGroup.replaceChildren(...STRATEGY_CHOICES.map(([id, name]) => dialogChip(h, id ? name : `${name} (${town})`,
+      (draft.strategy ?? "") === id, "", () => { draft.strategy = id; render(); })));
+    strategyHelp.textContent = STRATEGY_CHOICES.find(([id]) => id === (draft.strategy ?? ""))[2];
+  }
   const github = h("a", { class: "ccity-is-gh", target: "_blank", rel: "noopener noreferrer", hidden: true },
     octicon("globe", "currentColor"), "Open on GitHub \u2197");
   const changeState = h("button", { type: "button", "data-control": "issue.state", class: "ccity-is-state" });
@@ -49,7 +66,7 @@ function createIssueForm(env) {
   const toggle = h("button", { type: "button", class: "ccity-is-toggle", "aria-label": "Choose a close reason", "aria-haspopup": "menu",
     "aria-controls": menu.id, "aria-expanded": "false" });
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
-  const dialog = dialogLayout(shell, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: assignee.nodes },
+  const dialog = dialogLayout(shell, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: [...assignee.nodes, ...strategyNodes] },
     { github, cancel, state: split, submit }, captions);
 
   let closeReason = CLOSE_REASONS[0];
@@ -146,6 +163,7 @@ function createIssueForm(env) {
     renderState(issue);
     labels.render(offered(), draft.labels);
     assignee.render(choices, draft.assignee, ENGINE_NAMES[draft.assignee] || draft.assignee);
+    renderStrategy();
     status.textContent = busy ? "Saving on GitHub\u2026" : error || (loading ? "Loading issue from GitHub\u2026" : loadError);
     status.classList.toggle("ccity-is-pending", busy || loading);
     submit.disabled = busy || loading || posting;
@@ -181,7 +199,9 @@ function createIssueForm(env) {
       feedback.textContent = "Post or clear your comment before saving.";
       comment.focus(); return;
     }
+    /** @type {{title: string, labels: string[], assignee: string, about: string, strategy?: string, body?: string}} */
     const issue = { title: title.value, labels: draft.labels, assignee: draft.assignee, about: draft.about };
+    if (debtStrategy()) issue.strategy = draft.strategy ?? "";
     const changes = Object.fromEntries(Object.entries(issue)
       .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(initial[key])));
     if (!editing) issue.body = body.value;
@@ -239,7 +259,8 @@ function createIssueForm(env) {
       const issue = world.model.byId.get(String(id));
       if (issue?.kind !== "issue" || (typeof world.editIssue !== "function" && !env.submit)) return false;
       editing = issue.id;
-      show({ title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(world.model, issue.id) }, null, issue);
+      show({ title: issue.label, labels: issue.labels, assignee: issue.assignee || "", about: aboutOf(world.model, issue.id),
+        strategy: issue.work?.strategy ?? "" }, null, issue);
       return true;
     },
     close(restore = true) {

@@ -4,6 +4,7 @@ import { fail, text, isObject } from "./util.js";
 import { AVATARS, ENGINES } from "./catalog.js";
 import hud from "./ui/hud.json" with { type: "json" };
 import { resolveRef } from "./refs.js";
+import { STRATEGIES } from "./playbooks/manifest.js";
 
 // GitHub's default repository labels and colours: the permit's label stickers.
 const LABELS = {
@@ -43,8 +44,9 @@ function issueTimeline(value, where) {
 }
 
 /**
- * Validates a new or edited issue: { title, body, labels, assignee, about }. about is an id or GitHub reference of
- * the building it is about (resolved against model). where prefixes errors.
+ * Validates a new or edited issue: { title, body, labels, assignee, about, strategy }. about is an id or GitHub reference of
+ * the building it is about (resolved against model). strategy is the simulated technical debt strategy for the work
+ * ("" inherits the town's). where prefixes errors.
  */
 function defineIssue(input, model, where = "fileIssue") {
   if (!isObject(input)) fail(`${where}: the issue must be an object`);
@@ -61,7 +63,9 @@ function defineIssue(input, model, where = "fileIssue") {
     if (!e || e.kind === "person") fail(`${where}: about references unknown building ${input.about}`);
     about = e.id;
   }
-  return { title, body: issueBody(input.body, `${where}: body`), labels, assignee, about };
+  const strategy = input.strategy == null || input.strategy === "" ? "" : String(input.strategy);
+  if (strategy && !STRATEGIES.includes(strategy)) fail(`${where}: strategy is ${JSON.stringify(strategy)}; expected one of ${STRATEGIES.join(", ")}`);
+  return { title, body: issueBody(input.body, `${where}: body`), labels, assignee, about, strategy };
 }
 
 /** The id of the building an issue is about (its first "about" flow), or "". */

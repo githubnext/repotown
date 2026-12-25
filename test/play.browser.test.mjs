@@ -13,8 +13,26 @@ import { OCTICONS } from "../src/engine/octicons.js";
 import { LABELS } from "../src/engine/issues.js";
 import { safeSlug } from "../src/engine/safe-names.js";
 import { cityTest, onNewDocument, pageEvaluator } from "./city-browser.mjs";
+import campaignCatalog from "../src/engine/levels.contributes.json" with { type: "json" };
 
 const chrome = findChrome();
+
+cityTest("Greenfield exposes a unique Apply team changes button after placing a resident", async ({ evaluate, navigate, send }) => {
+  await navigate("?level=greenfield&cityTime");
+  await evaluate(({ town, document }) => {
+    town.viewer.inspect("branch");
+    const button = name => [...document.querySelectorAll("button")].find(el =>
+      el.checkVisibility() && (el.getAttribute("aria-label") || el.textContent.trim()) === name);
+    button("New NPC · Mona").click();
+    button("Empty team slot 5: place New NPC · Mona").click();
+  });
+  const { nodes } = await send("Accessibility.getFullAXTree");
+  assert.equal(nodes.filter(node => !node.ignored && node.role?.value === "button" &&
+    node.name?.value === "Apply team changes").length, 1);
+  await evaluate(({ document }) => document.querySelector('button.ccity-wf-save[aria-label="Apply team changes"]').click());
+  assert.ok(await evaluate(({ town }) => town.viewer.world.model.people.some(person => person.id === "mona-1")));
+});
+
 cityTest("Demo refreshes keep closed issues for one game day without bringing them back", async ({ evaluate }) => {
   assert.deepEqual(await evaluate(({ town, citySim }) => {
     const v = town.viewer, w = v.world;
@@ -181,6 +199,58 @@ cityTest("The landing page lets players select built-in and locally saved studie
     while (!document.querySelector("main h1") && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
     return [document.querySelector("main h1")?.textContent, document.querySelector("main small")?.textContent];
   }), ["Pull request approvals", "my-review"]);
+});
+
+cityTest("Play games lists catalog challenges, shows the seeded best and launches the selected level", async ({
+  navigate, evaluate, send, waitForNavigation,
+}) => {
+  const challenges = campaignCatalog.contributes.filter(({ level }) => level.kind === "challenge");
+  const factory = challenges.find(({ id }) => id === "factory-tycoon");
+  await evaluate(({ localStorage }, seed) => {
+    localStorage.setItem(`repotown-challenge:${JSON.stringify(["factory-tycoon", "old-seed"])}`, JSON.stringify({ best: 100 }));
+    localStorage.setItem(`repotown-challenge:${JSON.stringify(["factory-tycoon", seed])}`, JSON.stringify({ best: 0 }));
+    localStorage.setItem("repotown-level:poem-generator", "1");
+  }, factory.level.config.game.seed);
+  await navigate("?theme=daylight");
+  const cards = await evaluate(async ({ document }) => {
+    const opener = document.querySelector('[data-choice="games"]');
+    const dialog = document.querySelector("#game-chooser");
+    opener.focus();
+    opener.click();
+    for (let i = 0; i < 100 && !dialog.open; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    if (!dialog.matches(":modal") || document.activeElement !== dialog.querySelector("a")) {
+      throw new Error("Game chooser did not open and focus the first game");
+    }
+    return [...dialog.querySelectorAll(".game-chooser-card")].map(card => ({
+      title: card.querySelector("strong").textContent,
+      pitch: card.querySelector("small").textContent,
+      icon: [...card.querySelectorAll("svg path")].map(path => path.getAttribute("d")),
+      status: card.querySelector(".game-chooser-status")?.textContent ?? null,
+      target: card instanceof HTMLAnchorElement ? new URL(card.href).searchParams.get("level") : null,
+    }));
+  });
+  const lessonCount = campaignCatalog.contributes.length - challenges.length;
+  assert.deepEqual(cards[0], { title: "Tutorial", pitch: "Learn to work with Copilot, one level at a time.",
+    icon: OCTICONS.book, status: `Continue with Level 2 of ${lessonCount}: Add an Action for Pages`, target: "pages-action" });
+  assert.deepEqual(cards.slice(1).map(({ title, pitch, icon }) => ({ title, pitch, icon })),
+    challenges.map(({ level }) => ({ title: level.goal, pitch: level.brief, icon: OCTICONS[level.icon] })));
+  assert.equal(cards.find(card => card.target === factory.id).status, "Personal best · Value: 0");
+  assert.ok(cards.filter(card => card.target !== factory.id).every(card => !card.status?.includes("Personal best")));
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.ok(await evaluate(({ document }) => !document.querySelector("#game-chooser").open &&
+    document.activeElement === document.querySelector('[data-choice="games"]')));
+  const loaded = waitForNavigation();
+  await evaluate(({ document }) => {
+    document.querySelector('[data-choice="games"]').click();
+    document.querySelector('#game-chooser a[href*="level=factory-tycoon"]').click();
+  });
+  await loaded;
+  assert.deepEqual(await evaluate(async ({ document, location }) => {
+    for (let i = 0; i < 100 && !document.querySelector("main.campaign"); i++) await new Promise(resolve => setTimeout(resolve, 50));
+    return [location.hash, new URLSearchParams(location.search).get("theme"),
+      !!document.querySelector("main.campaign"), !!document.querySelector("#game-chooser:modal")];
+  }), ["#level=factory-tycoon", "daylight", true, false]);
 });
 
 cityTest("The title tour runs without a pause control and stops when the player enters the menu", async ({ navigate, evaluate, send }) => {
@@ -2756,6 +2826,171 @@ cityTest("the level picker enters a lesson and returns to the picker without rel
   }), [true, "", true, true]);
 });
 
+cityTest("Storm Season shows both goals and updates uptime during the round", async ({ evaluate, navigate }) => {
+  await navigate("?cityTime&level=storm-season");
+  const progress = await evaluate(async ({ town, RepoTown, document }) => {
+    const read = () => document.querySelector(".mona-progress").textContent;
+    const initial = read();
+    await town.viewer.ui.ready;
+    for (let i = 0; i < 12 && read() === initial; i++) {
+      RepoTown.advanceTime("town", { game: 12 });
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return { initial, current: read() };
+  });
+  assert.match(progress.initial, /Features shipped: 0 \/ 32 · Uptime %: 100 \/ 97\.5/);
+  assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: 75 \/ 97\.5/);
+});
+
+cityTest("Challenge results highlight victory and records, and keep defeat goals and actions accessible", async ({
+  evaluate, navigate, send, waitForNavigation,
+}) => {
+  const finish = win => evaluate(async ({ town, RepoTown, document }, win) => {
+    await town.viewer.ui.ready;
+    if (win) town.viewer.world.emit("economy:value", { id: "fixture", value: 128 });
+    RepoTown.advanceTime("town", { game: 601 });
+    const dialog = document.querySelector("#challenge-results");
+    const read = selector => dialog.querySelector(selector).textContent;
+    return {
+      outcome: dialog.dataset.outcome, open: dialog.matches(":modal"),
+      name: dialog.getAttribute("aria-labelledby").split(" ").map(id => document.getElementById(id).textContent).join(" "),
+      score: read(".result-score"), target: read("[data-target]"), best: read("[data-best]"),
+      record: !dialog.querySelector(".result-record").hidden,
+      goalsVisible: dialog.querySelector("[data-goals]").checkVisibility(),
+      missed: [...dialog.querySelectorAll("[data-goals] .result-note")].map(note => note.textContent),
+      stats: [...dialog.querySelectorAll("[data-stats] dt")].map(term => term.textContent),
+      focus: document.activeElement.textContent, animation: getComputedStyle(dialog.querySelector(".result-emblem")).animationName,
+      fits: dialog.clientWidth === dialog.scrollWidth && dialog.getBoundingClientRect().width < innerWidth,
+      replayVisible: dialog.querySelector("[data-replay]").getBoundingClientRect().bottom < innerHeight,
+    };
+  }, win);
+
+  await navigate("?cityTime&level=factory-tycoon");
+  const victory = await finish(true);
+  assert.deepEqual(victory, {
+    outcome: "win", open: true, name: "Factory Tycoon results Victory",
+    score: "128", target: "Target: 100", best: "128", record: true, goalsVisible: false, missed: [],
+    stats: ["AI Credits spent", "Value per credit", "Failed runs", "Stalled days", "Budget exhausted"],
+    focus: "Close", animation: "none", fits: true, replayVisible: true,
+  });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  assert.equal(await evaluate(({ document }) => document.querySelector("#challenge-results").open), false);
+
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
+  await navigate("?cityTime&level=greenfield&theme=daylight");
+  const defeat = await finish(false);
+  assert.deepEqual(defeat, {
+    outcome: "loss", open: true, name: "Build and ship a TownByte game results Defeat",
+    score: "0", target: "Target: 3", best: "None yet", record: false, goalsVisible: true,
+    missed: Array(5).fill("Constraint not met"),
+    stats: ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Stars"],
+    focus: "Close", animation: "none", fits: true, replayVisible: true,
+  });
+  const { nodes } = await send("Accessibility.getFullAXTree");
+  const modal = nodes.find(node => !node.ignored && node.role?.value === "dialog" &&
+    /Build and ship a TownByte game results Defeat/i.test(node.name?.value));
+  assert.equal(modal?.description?.value, "Challenge ended without reaching every goal.");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 });
+  assert.equal(await evaluate(({ document }) => document.activeElement.className), "result-content");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35 });
+  assert.ok(await evaluate(async ({ document }) => {
+    const content = document.querySelector(".result-content");
+    for (let i = 0; i < 30 && content.scrollTop === 0; i++) await new Promise(requestAnimationFrame);
+    return content.scrollTop > 0;
+  }), "the scorecard scrolls by keyboard");
+  const reloaded = waitForNavigation();
+  await evaluate(({ document }) => document.querySelector("#challenge-results [data-replay]").click());
+  await reloaded;
+  assert.equal(await evaluate(({ document }) => document.querySelector("#challenge-results").open), false);
+});
+
+cityTest("Factory Tycoon builds and scores a workflow through its month-end results", async ({ evaluate, navigate }) => {
+  await navigate("?cityTime&level=factory-tycoon&theme=daylight");
+  const attempt = await evaluate(async ({ town, RepoTown, document }) => {
+    const v = town.viewer, w = v.world;
+    await v.ui.ready;
+    if (!v.buildMenu({ x: -2.5, z: -0.5 })) throw new Error("No build menu on the factory lot");
+    v.el.querySelector('.ccity-build [data-kind="agent"]').click();
+    const factory = w.model.entities.find(e => e.kind === "agent");
+    const table = v.el.querySelector('[data-table="agent"]');
+    const choose = block => table.querySelector(`[data-inv="${block}"]`)
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true, detail: 1 }));
+    choose("on:issues");
+    table.querySelector('[data-tab="engine"]').click();
+    choose("engine:copilot");
+    table.querySelector('[data-tab="settings"]').click();
+    for (const [name, credit] of [["max-ai-credits", 20], ["max-daily-ai-credits", 12]]) {
+      const field = table.querySelector(`input[aria-label^="${name}:"]`);
+      field.value = String(credit);
+      field.dispatchEvent(new Event("change"));
+    }
+    const { engine, workflow } = w.model.byId.get(factory.id);
+    v.closeEditor();
+    await v.ui.ready;
+    const credits = v.el.querySelector('.ccity-stats [data-counter-icon="aic"]');
+    const afterBuild = credits?.checkVisibility() ? credits.getAttribute("aria-label") : null;
+    v.newIssue();
+    const title = v.el.querySelector(".ccity-is-name");
+    title.value = "Share workshop feedback";
+    title.dispatchEvent(new Event("input"));
+    v.el.querySelector(".ccity-is-file").click();
+    RepoTown.advanceTime("town", { game: 601 });
+    await v.ui.ready;
+    const dialog = document.querySelector("#challenge-results");
+    const first = { engine, trigger: workflow.on, maxAic: workflow.maxAic, maxDailyAic: workflow.maxDailyAic,
+      month: w.economy().month, score: w.economy().value, open: dialog.open, text: dialog.innerText,
+      afterBuild, afterRun: credits?.getAttribute("aria-label"), wallet: w.economy().wallet };
+    dialog.querySelector('form button').click();
+    document.querySelector(".level").click();
+    return { ...first, reopened: dialog.open };
+  });
+  assert.deepEqual([attempt.engine, attempt.trigger, attempt.maxAic, attempt.maxDailyAic], ["copilot", "issues", 20, 12]);
+  assert.equal(attempt.month, 1);
+  assert.ok(attempt.score > 0);
+  assert.match(attempt.afterBuild, /1990\/2000/);
+  assert.ok(attempt.wallet < 1990);
+  assert.match(attempt.afterRun, new RegExp(`${Math.floor(attempt.wallet)}/2000`));
+  assert.equal(attempt.open, true);
+  assert.equal(attempt.reopened, true);
+  assert.match(attempt.text, /Factory Tycoon results[\s\S]*Personal best[\s\S]*Value per credit[\s\S]*Failed runs[\s\S]*Stalled days/i);
+});
+
+cityTest("Crew Chief allows crafting but not direct repository actions, and replays the seeded challenge", async ({ evaluate, navigate }) => {
+  const url = "?cityTime&level=crew-chief";
+  await navigate(url);
+  const win = await evaluate(async ({ town, RepoTown, document }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    if (v.newIssue() || v.createSession || v.editActions("ci") || v.world.canManageTeam) {
+      throw new Error("Direct actions are available in Crew Chief");
+    }
+    for (const [person, rule] of [["pip", "code"], ["patch", "code"], ["beacon", "repair"], ["howl", "review"]]) {
+      if (!v.editPlaybooks(person)) throw new Error(`Cannot open ${person}'s crafting table`);
+      const table = v.el.querySelector('[data-table="person"]');
+      table.querySelector(`[data-inv="playbook:town.${rule}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+      table.querySelector('[data-control="playbooks.apply"]').click();
+      v.closeEditor();
+    }
+    RepoTown.advanceTime("town", { game: 201 });
+    const pull = v.world.model.entities.find(item => item.kind === "pull" && item.state === "open");
+    const dialog = document.querySelector("#challenge-results");
+    return { text: dialog.innerText, open: dialog.open,
+      review: !!v.el.querySelector('[data-control="pull.reviewChanges"]'), hasOpenPull: !!pull };
+  });
+  assert.equal(win.open, true);
+  assert.equal(win.hasOpenPull, true);
+  assert.equal(win.review, false);
+  assert.match(win.text, /Crew Chief results[\s\S]*Goal reached[\s\S]*Personal best[\s\S]*new record/i);
+  await navigate(url);
+  const loss = await evaluate(async ({ town, RepoTown, document }) => {
+    await town.viewer.ui.ready;
+    RepoTown.advanceTime("town", { game: 201 });
+    return document.querySelector("#challenge-results").innerText;
+  });
+  assert.match(loss, /Crew Chief results[\s\S]*without reaching every goal[\s\S]*Personal best/i);
+  assert.doesNotMatch(loss, /new record/);
+});
+
 cityTest("the campaign teaches review and Professor Tusk merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
   await navigate("?level=pages-action&theme=daylight");
   assert.deepEqual(await evaluate(({ document }) => {
@@ -2763,7 +2998,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
     return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
       menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  }), [true, true, 8, 7, null, false, true]);
+  }), [true, true, campaignCatalog.contributes.length, 7, null, false, true]);
   for (let n = 1; n <= 3; n++) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: n === 2 ? "reduce" : "no-preference" }] });
     await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);
@@ -2932,7 +3167,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
     if (!factoryLot || !v.buildMenu(factoryLot)) throw new Error("Creative has no build menu on a free factory row");
     return [!!document.querySelector(".level, #mona:popover-open"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
-  }), [false, true, true, ["issue", "agent", "task"]]);
+  }), [false, true, true, ["issue", "agent", "run", "task"]]);
 });
 
 cityTest("agent lessons present their briefs and require player review", async ({ evaluate, navigate }) => {

@@ -226,7 +226,43 @@ if (preview.room) await import("./engine/room.js");
 
   if (preview.meta["repotown-hosted"]) root.querySelector('[data-choice="cardGames"]').remove();
   const buttons = /** @type {HTMLButtonElement[]} */ ([...root.querySelectorAll("button[data-choice]")]);
-  let info = null, pending = null, stopTour = null;
+  const chooser = /** @type {HTMLDialogElement} */ (root.querySelector("#game-chooser"));
+  /** @type {Parameters<NonNullable<Window["RepoTownLanding"]>["ready"]>[0]} */
+  let info = null;
+  let pending = null, stopTour = null;
+  function showGames() {
+    chooser.querySelector("ul").replaceChildren(...info.games().map(({ title, pitch, icon, href, status }) => {
+      const item = document.createElement("li");
+      const card = document.createElement(href ? "a" : "div");
+      card.className = "game-chooser-card";
+      if (href) {
+        card.setAttribute("href", href);
+        const arrow = document.createElement("span");
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.textContent = "→";
+        card.append(arrow);
+      } else card.setAttribute("aria-disabled", "true");
+      const name = document.createElement("strong"), description = document.createElement("small");
+      name.textContent = title;
+      description.textContent = pitch;
+      card.prepend(icon, name);
+      card.append(description);
+      if (status) {
+        const detail = document.createElement("small");
+        detail.className = "game-chooser-status";
+        detail.textContent = status;
+        card.append(detail);
+      }
+      item.append(card);
+      return item;
+    }));
+    chooser.showModal();
+    chooser.querySelector("a")?.focus();
+  }
+  chooser.addEventListener("click", event => {
+    if (event.target instanceof Element && event.target.closest("a") &&
+        event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) chooser.close();
+  });
   function choose(choice, button) {
     if (done) return;
     if (choice === "creative" || choice === "cardGames") {
@@ -241,6 +277,12 @@ if (preview.room) await import("./engine/room.js");
       pending = choice;
       for (const other of buttons) other.removeAttribute("aria-busy");
       button.setAttribute("aria-busy", "true");
+      return;
+    }
+    if (choice === "games") {
+      pending = null;
+      button.removeAttribute("aria-busy");
+      showGames();
       return;
     }
     const run = info[choice];
@@ -308,6 +350,7 @@ if (preview.room) await import("./engine/room.js");
     observer?.disconnect();
     removeEventListener("hashchange", dismiss);
     const focused = root.contains(document.activeElement);
+    if (chooser.open) chooser.close();
     root.classList.add("landing-leaving");
     root.inert = true;
     delete html.dataset.landing;
@@ -339,7 +382,6 @@ if (preview.room) await import("./engine/room.js");
         if (soundOn !== choices.soundOn) soundOn = choices.sound(soundOn);
         showSound();
       } else soundButton.hidden = true;
-      if (choices.tutorialLabel) root.querySelector('[data-choice="tutorial"] small').textContent = choices.tutorialLabel;
       const focused = document.activeElement?.closest(".landing-menu");
       if (pending) choose(pending, buttons.find(button => button.dataset.choice === pending));
       else if (!focused) buttons[0].focus({ preventScroll: true });

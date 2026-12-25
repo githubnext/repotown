@@ -86,7 +86,8 @@ export function teamProfile({ h, world, who, editPlaybooks, editable, pickIcon }
       s.dirty ? "Apply changes before editing playbooks." :
       "Pick up a teammate and select the book to edit playbooks.",
     result(_e, s) {
-      return { oct: s.dirty ? "check-circle" : "book", tint: "ok", title: s.title, aria: s.title, disabled: s.disabled };
+      return { oct: s.dirty ? "check-circle" : "book", tint: "ok", title: s.title,
+        aria: s.dirty || s.edit ? `Team result slot: ${s.title}` : s.title, disabled: s.disabled };
     },
     dispatch(_world, _e, held) {
       if (held) {

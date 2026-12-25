@@ -19,6 +19,51 @@
       "    flip()",
       ""
     ],
+    "catch": [
+      "# Catch: move with Left and Right to catch the drops.",
+      "# background color",
+      "bg = 15",
+      "# paddle width",
+      "pw = 12",
+      "# paddle color",
+      "pc = 7",
+      "# paddle speed",
+      "ps = 2",
+      "# drop speed",
+      "ds = 1",
+      "# drop color",
+      "dc = 5",
+      "# catches to win",
+      "goal = 3",
+      "# game",
+      "x = 76",
+      "dx = 78",
+      "y = 0",
+      "streak = 0",
+      "while 1:",
+      "    if held(LEFT) and x >= ps:",
+      "        x = x - ps",
+      "    if held(RIGHT) and x <= 160 - pw - ps:",
+      "        x = x + ps",
+      "    y = y + ds",
+      "    if y >= 104:",
+      "        if dx < x + pw and dx + 4 > x:",
+      "            streak = streak + 1",
+      "        else:",
+      "            streak = 0",
+      "        y = 0",
+      "        dx = dx + 52",
+      "        if dx > 150:",
+      "            dx = dx - 140",
+      "    clear(bg)",
+      "    rect(x, 108, pw, 4, pc)",
+      "    rect(dx, y, 4, 4, dc)",
+      "    number(streak, 2, 2, 1)",
+      "    if streak >= goal:",
+      "        number(goal, 76, 54, 5)",
+      "    flip()",
+      ""
+    ],
     "movement": [
       "x = 76",
       "dx = 78",
@@ -327,6 +372,302 @@
         "config": {
           "data": {"name":"octo/three-in-a-row","host":false},
           "game": {"seed":"poetry","maxRepos":1,"economy":false,"map":{"grid":"aHi","ring":0}},
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "factory-tycoon",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "icon": "workflow",
+        "goal": "Factory Tycoon",
+        "features": ["issues", "merge", "editor"],
+        "playerMerge": true,
+        "brief": "Earn as much Value as you can in 30 simulated days with a city budget of 2,000 AI Credits. Building a factory costs 10 credits. Only adopted outputs earn Value.",
+        "changes": "Choose an empty lot and build an agentic workflow. In the crafting table, pick a trigger such as a schedule, and an output such as Create pull request. Choose an engine in Engine and set the per-run and daily AI Credits caps in Settings. Review and merge useful pull requests before the month ends. To earn Value from issue comments, set an Issues trigger, then file an issue to start a run.",
+        "metric": {"name":"valueEarned","label":"Value","target":100},
+        "challenge": {
+          "days": 30,
+          "rate": 4,
+          "observations": {
+            "valueEarned": {"event":"economy:value","field":"value"},
+            "creditsSpent": {"economy":"spent"},
+            "failedRuns": {"economy":"failures"},
+            "stalledDays": {"economy":"stalledDays"},
+            "exhaustedDay": {"economy":"exhaustedDay"}
+          },
+          "action": {
+            "label": "Manage agentic workflows",
+            "hint": "Choose an empty lot and build an agentic workflow.",
+            "when": {"metric":"exhaustedDay","atLeast":1,"hint":"The AI Credits budget ran out. Factories stay broken through the end of the month."}
+          },
+          "results": [
+            {"label":"AI Credits spent","metric":"creditsSpent"},
+            {"label":"Value per credit","metric":"valueEarned","per":"creditsSpent","decimals":2},
+            {"label":"Failed runs","metric":"failedRuns"},
+            {"label":"Stalled days","metric":"stalledDays"},
+            {"label":"Budget exhausted","metric":"exhaustedDay","prefix":"Day ","zero":"No"}
+          ]
+        },
+        "config": {
+          "data": {
+            "name": "octo/factory-tycoon",
+            "host": false,
+            "issues": [{"id":"workshop-feedback","title":"Collect feedback on the workshop","state":"open"}]
+          },
+          "game": {
+            "seed": "factory-tycoon-month-1",
+            "maxRepos": 1,
+            "economy": {"budget":2000,"maxAic":100,"maxDailyAic":60,"build":10},
+            "features": {"economy":true,"agents":true,"runs":true},
+            "map": {"grid":"aaa\naHi\napp","ring":0}
+          },
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "crew-chief",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "icon": "book",
+        "goal": "Crew Chief",
+        "features": ["issues", "npcEditor", "minimap"],
+        "brief": "Direct Pip, Patch, Beacon and Howl through 10 simulated days of seeded backlog. Only their playbooks can do the work. Close issues and land green pull requests with as few playbook tiles as possible.",
+        "changes": "Open Buildings, then People to open a resident's crafting grid. Assign Code an open issue to Pip and Patch, Repair findings to Beacon, and Review open PRs to Howl to start. Explore New playbook to combine rules and save tiles. The city clock pauses in the crafting grid. Each backlog issue closed earns 20 points and each green merge earns 5. Each distinct playbook tile used or repeated completed action on the same work costs 2. Each idle resident-shift with a backlog costs 1, and each PR left red costs 3.",
+        "metric": {"name":"crewScore","label":"Score","target":80},
+        "challenge": {
+          "days": 10,
+          "rate": 1,
+          "controller": "crew",
+          "config": {"arrivals":[2,1,2,1,1,0,0,2,1,1]},
+          "observations": {
+            "crewScore": {"weighted":{"crewClosed":20,"crewGreen":5,"crewTiles":-2,"crewLoops":-2,"crewStalls":-1,"crewRed":-3}}
+          },
+          "constraints": [{"name":"crewClosed","label":"Backlog issues closed","target":4}],
+          "action": {
+            "label": "Direct the crew",
+            "hint": "Open Buildings → People to assign playbooks."
+          },
+          "results": [
+            {"label":"Green merges","metric":"crewGreen"},
+            {"label":"Pull requests left red","metric":"crewRed"},
+            {"label":"Playbook tiles used","metric":"crewTiles"},
+            {"label":"Repeated actions","metric":"crewLoops"},
+            {"label":"Idle resident-shifts","metric":"crewStalls"}
+          ]
+        },
+        "config": {
+          "data": {
+            "name": "octo/crew-chief",
+            "host": false,
+            "branch": {"status":"success"},
+            "people": [
+              {"id":"pip","avatar":"pip","script":"idle"},
+              {"id":"patch","avatar":"patch","script":"idle"},
+              {"id":"beacon","avatar":"beacon","script":"idle"},
+              {"id":"howl","avatar":"howl","script":"idle"}
+            ],
+            "runs": [
+              {"id":"ci","name":"CI","status":"success","workflow":{"on":["pull_request"],"jobs":[{"id":"build","steps":["build","test"]}]}}
+            ]
+          },
+          "game": {
+            "seed": "crew-chief-1",
+            "maxRepos": 1,
+            "playerActions": false,
+            "simulation": {"meetings":[],"flakePercent":10},
+            "features": {"people":true,"issues":true,"pulls":true,"runs":true,"npcEditor":true,"clover":false},
+            "map": {"grid":"pHp\niir\nipp","ring":1}
+          },
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "greenfield",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "playerMerge": true,
+        "icon": "rocket",
+        "goal": "Build and ship a TownByte game",
+        "features": ["task","merge","issues","editor","npcEditor","minimap"],
+        "brief": "Start from an empty repository, then use real GitHub actions to test, publish and star a TownByte game.",
+        "changes": "Each milestone comes from a real repository action: a merge, a passing check on main, a Pages deployment, a team and a release. Visitors star a version that runs without errors.",
+        "challenge": {
+          "days": 30,
+          "controller": "greenfield",
+          "config": {"roadmap":["paddle","drop","movement","score"]},
+          "constraints": [
+            {"name":"firstMerge","target":1,"label":"Initial commit"},
+            {"name":"ciGreen","target":1,"label":"CI green on main"},
+            {"name":"deployed","target":1,"label":"Deployed to Pages"},
+            {"name":"team","target":1,"label":"Team"},
+            {"name":"released","target":1,"label":"Released"}
+          ],
+          "results": [
+            {"label":"Uptime","metric":"uptime","decimals":2},
+            {"label":"Stars","metric":"stars"}
+          ]
+        },
+        "metric": {"name":"stars","target":3,"label":"Stars"},
+        "config": {
+          "data": {
+            "name": "octo/greenfield",
+            "host": false,
+            "stars": 0,
+            "branch": {"files": []},
+            "people": [
+              {"id":"visitor-pip","avatar":"pip","label":"Visitor Pip","script":"stargazer"},
+              {"id":"visitor-patch","avatar":"patch","label":"Visitor Patch","script":"stargazer"},
+              {"id":"visitor-beacon","avatar":"beacon","label":"Visitor Beacon","script":"stargazer"},
+              {"id":"visitor-howl","avatar":"howl","label":"Visitor Howl","script":"stargazer"}
+            ]
+          },
+          "game": {
+            "seed": "greenfield",
+            "maxRepos": 1,
+            "economy": {"budget":600},
+            "map": {"grid":"Hi","ring":1,"river":"launched","growTownHall":true},
+            "features": {"issues":true,"pulls":true,"runs":true,"deployments":true,"releases":true,"agents":true,"people":true,"editor":true,"npcEditor":true,"economy":true,"minimap":true},
+            "production": {"stormChance":0.2}
+          },
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "storm-season",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "zap",
+        "kind": "challenge",
+        "goal": "Survive storm season",
+        "features": ["issues","minimap"],
+        "brief": "You lead a team with a production airport, technical debt and an on-call rotation. Ship features for 30 days while production stays up. Storms stress fragile, debt-heavy releases.",
+        "changes": "Residents pick up issues, open pull requests, review and merge them; every merge flies to production.",
+        "playerMerge": true,
+        "metric": {"name":"featuresShipped","target":32,"label":"Features shipped"},
+        "challenge": {
+          "days": 30,
+          "controller": "stormSeason",
+          "rate": 4,
+          "constraints": [{"name":"uptime","target":97.5,"label":"Uptime %"}],
+          "results": [
+            {"label":"Deployments","metric":"productionDeployments"},
+            {"label":"Incidents","metric":"productionIncidents"},
+            {"label":"Rollbacks","metric":"productionRollbacks"},
+            {"label":"Hours frozen","metric":"productionFrozenHours","decimals":2},
+            {"label":"Technical debt (minutes)","metric":"technicalDebtMinutes"}
+          ]
+        },
+        "config": {
+          "data": {
+            "name": "octo/storm-season",
+            "host": false,
+            "people": [
+              {"id":"mona","label":"Mona · api","avatar":"mona","script":"idle"},
+              {"id":"ducky","label":"Ducky · ui","avatar":"ducky","script":"idle"},
+              {"id":"pip","label":"Pip · db","avatar":"pip","script":"idle"},
+              {"id":"patch","label":"Patch · ops","avatar":"patch","script":"idle"},
+              {"id":"beacon","label":"Beacon · test","avatar":"beacon","script":"idle"},
+              {"id":"howl","label":"Howl · ci","avatar":"howl","script":"idle"},
+              {"id":"waypoint","label":"Waypoint · product","avatar":"waypoint","script":"idle"}
+            ],
+            "issues": [
+              {"id":"issue-1","number":1,"title":"Ship saved searches","work":{"domain":"ui","regions":["search"],"priority":"ux","unplaced":true}},
+              {"id":"issue-2","number":2,"title":"Add billing exports","work":{"domain":"api","regions":["billing"],"priority":"ux","unplaced":true}},
+              {"id":"issue-3","number":3,"title":"Speed up report queries","work":{"domain":"db","regions":["reports"],"priority":"maintenance","unplaced":true}},
+              {"id":"issue-4","number":4,"title":"Harden profile monitoring","work":{"domain":"ops","regions":["profiles"],"priority":"security","unplaced":true}},
+              {"id":"issue-5","number":5,"title":"Add notification digests","work":{"domain":"api","regions":["notifications"],"priority":"ux","unplaced":true}},
+              {"id":"issue-6","number":6,"title":"Cover billing with tests","work":{"domain":"test","regions":["billing"],"priority":"maintenance","unplaced":true}},
+              {"id":"issue-7","number":7,"title":"Improve search accessibility","work":{"domain":"a11y","regions":["search"],"priority":"ux","unplaced":true}},
+              {"id":"issue-8","number":8,"title":"Cache profile pages","work":{"domain":"ui","regions":["profiles"],"priority":"ux","unplaced":true}},
+              {"id":"issue-9","number":9,"title":"Retry failed CI builds","work":{"domain":"ci","regions":["notifications"],"priority":"maintenance","unplaced":true}},
+              {"id":"issue-10","number":10,"title":"Paginate reports","work":{"domain":"ui","regions":["reports"],"priority":"ux","unplaced":true}},
+              {"id":"issue-11","number":11,"title":"Audit billing access","work":{"domain":"db","regions":["billing"],"priority":"security","unplaced":true}},
+              {"id":"issue-12","number":12,"title":"Add search suggestions","work":{"domain":"api","regions":["search"],"priority":"ux","unplaced":true}}
+            ],
+            "pulls": [
+              {"id":"legacy-1","number":100,"title":"Rush checkout launch","state":"merged","author":"mona","size":120,"health":60,"work":{"domain":"api","regions":["billing"],"strategy":"rapid"}},
+              {"id":"legacy-2","number":101,"title":"Hotfix search ranking","state":"merged","author":"ducky","size":120,"health":60,"work":{"domain":"api","regions":["search"],"strategy":"rapid"}},
+              {"id":"legacy-3","number":102,"title":"Ship report builder","state":"merged","author":"pip","size":120,"health":60,"work":{"domain":"ui","regions":["reports"],"strategy":"rapid"}},
+              {"id":"legacy-4","number":103,"title":"Quick profile redesign","state":"merged","author":"patch","size":120,"health":60,"work":{"domain":"ui","regions":["profiles"],"strategy":"rapid"}},
+              {"id":"legacy-5","number":104,"title":"Skip flaky notification tests","state":"merged","author":"beacon","size":120,"health":60,"work":{"domain":"test","regions":["notifications"],"strategy":"rapid"}},
+              {"id":"legacy-6","number":105,"title":"Hand-roll billing migrations","state":"merged","author":"howl","size":120,"health":60,"work":{"domain":"db","regions":["billing"],"strategy":"rapid"}},
+              {"id":"legacy-7","number":106,"title":"Patch search index","state":"merged","author":"mona","size":120,"health":60,"work":{"domain":"db","regions":["search"],"strategy":"rapid"}},
+              {"id":"legacy-8","number":107,"title":"Silence noisy alerts","state":"merged","author":"ducky","size":120,"health":60,"work":{"domain":"ops","regions":["profiles"],"strategy":"rapid"}},
+              {"id":"legacy-9","number":108,"title":"Inline report styles","state":"merged","author":"pip","size":120,"health":60,"work":{"domain":"ui","regions":["reports"],"strategy":"rapid"}},
+              {"id":"legacy-10","number":109,"title":"Copy-paste notification sender","state":"merged","author":"patch","size":120,"health":60,"work":{"domain":"api","regions":["notifications"],"strategy":"rapid"}}
+            ],
+            "deployments": [{"id":"production","environment":"production","status":"success"}]
+          },
+          "game": {
+            "seed": "storm-season",
+            "maxRepos": 1,
+            "economy": false,
+            "map": {"grid":"aHi","ring":0},
+            "features": {"issues":true,"pulls":true,"deployments":true,"people":true,"minimap":true,"npcEditor":true},
+            "debt": {"strategy":"standard"},
+            "production": {"order":["mona","ducky","pip","patch","beacon","howl"],"stormChance":0.2},
+            "simulation": {
+              "weeklyCoins": 300,
+              "developers": {
+                "mona": {"team":"Core","sessionLimit":2,"proficiency":"experienced","affinity":{"api":5}},
+                "ducky": {"team":"Core","sessionLimit":2,"proficiency":"experienced","affinity":{"ui":5}},
+                "pip": {"team":"Core","sessionLimit":0,"proficiency":"experienced","affinity":{"db":5}},
+                "patch": {"team":"Core","sessionLimit":0,"proficiency":"learning","affinity":{"ops":5}},
+                "beacon": {"team":"Core","sessionLimit":0,"proficiency":"learning","affinity":{"test":5}},
+                "howl": {"team":"Core","sessionLimit":2,"proficiency":"learning","affinity":{"ci":5}},
+                "waypoint": {"role":"pm","sessionLimit":0,"team":"Core"}
+              }
+            }
+          },
+          "links": false,
+          "islands": false
+        }
+      }
+    },
+    {
+      "id": "review-gauntlet",
+      "point": "campaign.levels",
+      "level": {
+        "icon": "git-pull-request",
+        "kind": "challenge",
+        "playerMerge": true,
+        "goal": "Run the Review Gauntlet",
+        "features": ["merge"],
+        "brief": "Six pull requests to the TownByte game Catch arrive one after another, and some quietly break the game. Nobody will tell you which: merge the sound ones and turn back the rest before time runs out. Your score is revealed when the round ends.",
+        "changes": "Open each PR building, play it in Simulator and read main.tb under Files. Approve and merge sound changes. Request changes or close broken ones. Your score, streaks and the PR behind every later problem are revealed when the round ends.",
+        "metric": {"name": "reviewScore", "target": 400, "label": "Score"},
+        "townbyte": {"base": "catch", "head": "catch"},
+        "challenge": {
+          "days": 10,
+          "controller": "review-gauntlet",
+          "config": {"count":6,"start":10,"spacing":25,"rework":20,"notice":20},
+          "results": [
+            {"label": "Well-judged reviews", "metric": "correctReviews"},
+            {"label": "Defects that escaped", "metric": "defectsEscaped"},
+            {"label": "Needless rejections", "metric": "needlessRejections"}
+          ]
+        },
+        "config": {
+          "data": {
+            "name": "octo/catch", "host": false,
+            "people": [{"id":"pip","avatar":"pip"},{"id":"patch","avatar":"patch"},{"id":"beacon","avatar":"beacon"}]
+          },
+          "game": {
+            "seed": "gauntlet", "maxRepos": 1, "economy": false, "map": {"grid": "Hi", "ring": 0},
+            "features": {"pulls": true, "issues": true, "people": true, "clover": false}
+          },
           "links": false,
           "islands": false
         }

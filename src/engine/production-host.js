@@ -18,6 +18,8 @@ export function productionHost(host, game, browser) {
   let worker, runtime, state = null, truth = null, waiting = false, elapsed = 0, size = 0, serial = 0;
   let commands = [], airport = null, failed = false;
   let submitted = 0;
+  // Merged pull requests waiting for a build, and the pull requests each build first contains.
+  let unbuilt = [], builds = [];
   const credit = new Map();
   function receive(data) {
     const before = state;
@@ -30,6 +32,13 @@ export function productionHost(host, game, browser) {
       host.emit("production:changed", { health: state.health, owner: state.owner, incident: state.incident?.id ?? null });
     const resolved = state.incidents.at(-1);
     if (resolved?.resolved && resolved.resolved > (before?.at ?? 0)) host.followUp(resolved);
+    // Builds are cumulative, so deploying build N ships every pull request merged into builds 1 to N.
+    const live = /^build-(\d+)$/.exec(state.version.id)?.[1];
+    if (live) {
+      const pulls = builds.filter(b => b.serial <= Number(live)).flatMap(b => b.pulls);
+      builds = builds.filter(b => b.serial > Number(live));
+      if (pulls.length) host.emit("production:shipped", { pulls, version: state.version.id });
+    }
   }
   function dispose() {
     worker?.terminate();
@@ -37,6 +46,7 @@ export function productionHost(host, game, browser) {
     worker = runtime = state = truth = airport = null;
     waiting = failed = false;
     elapsed = size = serial = submitted = 0;
+    unbuilt = []; builds = [];
     commands = [];
     credit.clear();
   }
@@ -75,11 +85,14 @@ export function productionHost(host, game, browser) {
     const changes = merged(model).filter(p => before.byId.get(p.id)?.state !== "merged");
     if (changes.length) {
       for (const p of changes) size += Math.round(p.size);
+      unbuilt.push(...changes.map(p => p.id));
       const pages = model.entities.some(e => e.kind === "run" && e.workflow?.jobs.some(j => j.steps.includes("deploy-pages")));
       if (!pages) submit(model, true);
     }
   }
   function build(model) {
+    if (unbuilt.length) builds.push({ serial: serial + 1, pulls: unbuilt });
+    unbuilt = [];
     return capture(model, `build-${++serial}`, size, host.reliability);
   }
   function submit(model, success, candidate = build(model)) {
@@ -117,6 +130,26 @@ export function productionHost(host, game, browser) {
     get waiting() { return waiting; },
     get state() { return state; },
     truth: () => structuredClone(truth),
+    hold(on) {
+      if (!airport || failed) fail("No active production simulation");
+      if (typeof on !== "boolean") fail("Expected a deploy freeze switch");
+      if (worker) commands.push({ hold: on });
+      else {
+        runtime.hold(on);
+        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+      }
+      return true;
+    },
+    assign(id) {
+      if (!airport || failed) fail("No active production simulation");
+      if (!state?.engineers.some(e => e.id === id)) fail(`${id} is not an eligible on-call developer`);
+      if (worker) commands.push({ owner: id });
+      else {
+        runtime.assign(id);
+        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+      }
+      return true;
+    },
     setWeather(weather) {
       if (!airport || failed) fail("No active production simulation");
       if (weather !== null) oneOf(weather, weatherTypes, "weather");

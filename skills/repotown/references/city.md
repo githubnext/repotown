@@ -1028,6 +1028,9 @@ modes or tasks.
   campaign data from this tab. Ask it to draft a new lesson or propose a
   revision as an agent session. It cannot install campaign data as a HUD
   extension or start the session for you.
+- `/campaign-game Design a one-week issue intake challenge` drafts a
+  [declarative city challenge](design.md#author-a-declarative-challenge).
+  Clover returns JSON; it doesn't register or run the draft in your town.
 - `/aw Design a workflow to triage new issues` helps design or troubleshoot
   GitHub Agentic Workflows.
 
@@ -1139,8 +1142,10 @@ A bare load opens the title screen (`public/landing.js`). It loads
 `preview.json` independently of the engine, creates the preview metadata
 and any sign-out form with DOM operations, and starts the room presenter
 only when configured. Static sites ship empty preview settings. The title
-screen shows the engine's loading progress. **Tutorial** resumes at the
-first unfinished unlocked level. **Card games** opens the Workshop Planetarium
+screen shows the engine's loading progress. **Play games** opens the game
+chooser. **Tutorial** resumes at the first unfinished unlocked lesson. Each
+challenge card shows its pitch and your personal best, if saved in this
+browser for the challenge's current seed. **Card games** opens the Workshop Planetarium
 in a simulated town (`?demo&cardGames`). **Creative** opens Creative mode, **All levels** opens the in-game
 menu and **Random town** generates a new town. The speaker button turns sound on or off
 and shares the in-game **M** preference. Deep links, embeds and live rooms
@@ -1209,6 +1214,39 @@ Nothing is sent to GitHub.
    a manually triggered workflow limited to suggesting next steps.
 8. **Propose a scheduled audit agent** (`?level=agent-scheduled-audit`).
    Review a scheduled workflow that proposes an issue.
+9. **Run the Review Gauntlet** (`?level=review-gauntlet`), a timed
+   challenge. Six pull requests to the TownByte game Catch arrive one at a
+   time. You approve, merge, request changes or close each one yourself.
+   See [Review Gauntlet](#review-gauntlet).
+
+#### Review Gauntlet
+
+`src/engine/review-gauntlet.js` generates a seeded batch from the level's
+`gauntlet` options (`count`, `start`, `spacing`, `rework`,
+`notice`, optional `authors` and scoring `rules`) and
+`config.game.seed`. Each pull request changes one knob line of the Catch
+source (`sources.catch`). Its author draws a hidden health from
+`quality.js`; below `shoddy` (default 50) it carries a
+defect whose category comes from the knob's domain mix in
+`playbooks/defects.json`. The town never sees health or defects: play
+the PR in **Simulator** or read `main.tb` under **Files**.
+
+Requesting changes sends the PR back to its author for about `rework`
+seconds. A defect is fixed as often as its category's `repair` rate, and
+the PR returns for another review. Merging a defect is not flagged. It
+lands on main, and with its category's `notice` chance a resident files
+an issue about the symptom later. A sound PR that you close or send back is
+a needless rejection, and the round's clock keeps running.
+
+The score stays hidden until the round ends after `challenge.days` or
+a day after the last decision. Each well-judged review (merging a sound
+PR, or rejecting a defective one) earns 100 points times a streak
+multiplier that grows by 0.5 every two consecutive good calls, up to 3×.
+An escaped defect costs 150 and a needless rejection 50; both reset the
+streak. The results list each pull request's consequence, including the
+issue each merged defect caused. The best score is saved per level and seed.
+Metrics `reviewScore`, `correctReviews`, `defectsEscaped` and
+`needlessRejections` read 0 until the round ends.
 
 Each lesson is an independent synthetic town, seeded with the previous
 lesson's game revision and installed workflows rather than the player's
@@ -1286,8 +1324,44 @@ replaying a completed level starts a fresh sequence.
 
 The `metric` has a `name` and positive integer `target`. Set `requires`
 to earlier level IDs; all must be complete before the level can start.
-The browser stores only the count per level in local storage, not the
+The browser stores the lesson count per level in local storage, not the
 town. Clearing site data resets progress.
+
+For a free-play score challenge, set `kind: "challenge"`. A challenge
+doesn't need tutorial `events`, a TownByte source, or a guide merge.
+`playerMerge: true` exposes the player's merge controls; repository rules
+still apply. Explicit `config.game.features` switches override the level
+defaults, so enabling `economy` there keeps the city budget and ledger.
+`challenge.days` sets the deadline in 20-second simulation days,
+`challenge.rate` optionally sets simulation seconds per real second,
+and `challenge.constraints` adds minimum goals to the primary `metric`.
+The results show the final score, which constraints were missed, and any
+challenge-specific statistics. A run that misses a constraint cannot set a
+personal best. Best scores and goal completion are saved by level ID and seed.
+
+**Factory Tycoon** starts with an empty factory district and 2,000 AI
+Credits for 30 days. Build agentic workflows from empty lots and set the
+trigger, engine, safe outputs and credit caps in the crafting table. The
+**AIC** counter shows the citywide balance after construction and as factories
+run. Adopted outputs earn Value; failed runs and unadopted outputs don't. When the wallet
+runs out, the factories break and don't refill during the attempt. The report
+shows credits spent, Value per credit, failed runs and stalled days. A
+stalled day is a day when any factory hits its daily cap or the city is
+out of credits.
+
+The **Greenfield** challenge (`greenfield`, controller in
+`public/greenfield.js`) starts from `data.branch.files: []`. Town Hall
+shows CI as "no commits yet" in gray. There are no workflows or residents, and
+no river until the first release (`map.river: "launched"`). `playerMerge` lets
+the player approve and merge. `map.growTownHall` grows the hall from village
+to city when main has files, then to a capital when a release is published.
+Its `challenge.config.roadmap` names unique `sources` in order. A Copilot task receives the stage after
+the current `main.tb` on main. The milestone
+metrics `firstMerge`, `ciGreen`, `deployed`, `team` and `released` record what
+the repository reaches: a player merge that adds `main.tb`, a passing push
+check on main, a live Pages deployment, an agentic workflow or hired resident,
+and a release made while main is green and deployed. The score is `stars`
+from `stargazer` visitors.
 
 ### Push-to-talk dictation
 
@@ -2464,10 +2538,11 @@ The world adds:
   (optional review text up to 4,000 characters),
   `repair(id, producer, by)` (redraws the floor's health from the producer's
   distribution and keeps the better value), `merge(id, by)` (only a ready
-  floor), `markReady(id, by)` (draft to open) and `build(feature, producer,
-  by)` (a new draft floor, at most 12 per feature; returns its id). Each
-  emits `pull:reviewed`, `pull:repaired`, `pull:merged`, `pull:ready` or
-  `pull:built`. Scripts call the same actions on their NPC API, as that
+  floor), `closePull(id, by)` (an open or draft PR, without merging it or
+  closing its linked issue), `markReady(id, by)` (draft to open) and
+  `build(feature, producer, by)` (a new draft floor, at most 12 per feature;
+  returns its id). Each emits `pull:reviewed`, `pull:repaired`,
+  `pull:merged`, `pull:closed`, `pull:ready` or `pull:built`. Scripts call the same actions on their NPC API, as that
   person. On a draft, `api.edit(id, files)` replaces the proposed files;
   `api.edit(id)` adds simulated changed lines to a branch without source.
   Both emit `pull:edited` on success.
@@ -2478,7 +2553,8 @@ The world adds:
   alone. Drafts accept only comments. **Approve** records a verdict, not a
   merge. In player-review lessons it asks Professor Tusk to merge the assigned PR.
   **Request changes** blocks that merge until approval. The PR timeline
-  retains the last 12 entries, including review text.
+  retains the last 12 entries, including review text. When the town allows merging, the
+  Details merge box also offers **Close pull request**.
 - `upgrade(id, by)`: updates a [dependency](#dependency-boats) to
   its `latest` version and clears its Dependabot alert. It throws on an
   unknown id, returns `false` when the dependency is already healthy and emits
@@ -2752,7 +2828,19 @@ job's state while it runs and the job that failed after. A job containing
 `deploy-pages` creates or updates the GitHub Pages airport as it runs. A
 skipped job leaves the airport unchanged. This simulation never publishes a site.
 
-The world adds `setActions(id, spec)` (validates and sets a run's workflow; it
+Merging into the default branch is a push: it dispatches every run whose
+workflow has the `push` trigger for that branch. Unless playbooks own main's
+status, Town Hall's CI follows those runs, and a failed check stays red until
+a later run of the same workflow passes. In a simulated town, an empty lot's
+**Actions workflow** commits a new workflow to main and opens its crafting table.
+
+The world adds `addActions(spec, { lot, name, by })` (commits a new workflow
+file to main. A `null` spec uses the default build-and-test workflow, and the
+commit starts its push-triggered run), `release({ tag, name, notes }, by)`
+(publishes a release of main, docks it at the Shipyard, dispatches runs with
+the `release` trigger and emits `release:published`. It throws on a duplicate
+tag or a branch with no commits. Town Hall's **Create release** calls it),
+`setActions(id, spec)` (validates and sets a run's workflow; it
 survives later `update(data)` calls), `dispatchRun(id)` (`false` without
 `workflow_dispatch` or while the run is queued or running) and
 `runStatus(id)` (`{ state, running, queued, dispatchable, reason, until,
@@ -4437,7 +4525,12 @@ hall's block is `H`. The other blocks hold buildings of a zoned kind, terrain,
 or open space that any land building may fill. The river runs the full
 width of the town outside the grid and its parkland ring, even without
 releases, unless both `game.features.dependencies` and `game.features.releases`
-are `false`. Shipyard docks and dependency boats follow the river as the town
+are `false`. Set `game.map.river` to `"launched"` to keep dry land until
+the first release or dependency exists; the default is `"always"`.
+Set `game.map.growTownHall` to `true` to grow from a village hall with no
+default-branch files, to a city hall once files exist, and to a capital after
+the first release. It cannot be combined with the fixed `game.map.townHall`.
+Shipyard docks and dependency boats follow the river as the town
 grows and can't be pinned to the grid. The `~` tile still adds water inside the grid.
 Every town includes at least one block on each side of Town Hall (a minimum
 3 by 3 footprint), even with `ring: 0` or an asymmetric grid.
@@ -4512,6 +4605,7 @@ is either an id or an object of data options:
 | `map` | A [map](#maps) |
 | `maxRepos` | Maximum number of [repository islands](#repository-islands), including the starting town (`1` disables the map) |
 | `maxTaskAgents` | Maximum concurrent simulated task agents per repository, including travel (positive integer, default `2`) |
+| `playerActions` | `false` locks direct repository and team changes in the city controls without disabling NPC work or the playbook crafting grid. The real-time city clock pauses while crafting in this mode. Defaults to `true`. |
 | `closedIssueRetentionDays` | Days to keep a closed issue in a simulated town (whole number, default `1`; `0` keeps it indefinitely). One day is 20 seconds of world time from closure or initial load. Reopening cancels expiry. Live repositories and history playback are unaffected. |
 | `quality` | Floor health distributions, producer to `{ mean, spread }` (mean 0 to 100, spread 0 to 50), merged over `RepoTown.quality` |
 | `debt` | [Simulated remediation minutes](playbooks.md#manage-technical-debt): `false` or `{ strategy, savingPercent, interestPercent }`. Never applied to live GitHub data. |
@@ -4571,6 +4665,10 @@ The built-in scripts, available in every game, are:
   build and edit new draft floors on features. Developers leave another
   NPC's draft alone through editing, building and testing.
 - `greeter`: patrol, and say hi to whoever emits a `wave` event.
+- `stargazer`: a visitor who arrives within the first ten days. It walks to a
+  successful GitHub Pages deployment with a new `main.tb` revision, plays it
+  headlessly and stars the repository once if the game runs without a runtime
+  error (`repo:starred`). After a broken or unchanged site, it waits for the next deployment.
 - `guide`: leave Town Hall on `level:start`, say the hint (or the goal if no hint is supplied) and emit
   `level:briefed`. Walk to, approve and merge the matching open Copilot
   pull request on `level:review` (`id` and `issue`).

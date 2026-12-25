@@ -11,7 +11,7 @@ cityTest("the merge button follows assignment, queue admission, missing checks a
     await v.ui.ready;
     v.inspect("pr");
     const button = v.el.querySelector('.ccity-details [data-control="pull.merge"]');
-    const read = () => [button.textContent, button.disabled, button.parentElement.dataset.state, v.world.resolve("pr").state];
+    const read = () => [button.textContent, button.disabled, button.closest(".ccity-merge").dataset.state, v.world.resolve("pr").state];
     const result = [read()];
     v.world.playbooks.enable(RepoTown.playbooks[0], ["ducky"]);
     RepoTown.advanceTime(v.debugId, { game: 1 / 72 });
