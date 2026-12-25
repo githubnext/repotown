@@ -134,14 +134,20 @@ export function productionHost(host, game, browser) {
       if (!airport || failed) fail("No active production simulation");
       if (typeof on !== "boolean") fail("Expected a deploy freeze switch");
       if (worker) commands.push({ hold: on });
-      else runtime.hold(on);
+      else {
+        runtime.hold(on);
+        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+      }
       return true;
     },
     assign(id) {
       if (!airport || failed) fail("No active production simulation");
       if (!state?.engineers.some(e => e.id === id)) fail(`${id} is not an eligible on-call developer`);
       if (worker) commands.push({ owner: id });
-      else runtime.assign(id);
+      else {
+        runtime.assign(id);
+        receive({ state: runtime.snapshot(), truth: runtime.truth() });
+      }
       return true;
     },
     setWeather(weather) {

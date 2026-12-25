@@ -692,3 +692,44 @@ test("misconfigured levels cannot silently share progress or lock themselves", (
   assert.throws(() => createLevels([{ ...first, features: ["task"] }], host), /requires task and merge/);
   assert.throws(() => createLevels([{ ...first, events: ["task", "tile", "guide-merge"] }], host), /Invalid event sequence/);
 });
+
+test("Storm Season scores shipped features and uptime from production, with the player's freeze and on-call choices", () => {
+  const definition = levels.find(level => level.id === "storm-season");
+  const short = { ...definition, challenge: { ...definition.challenge, days: 4 } };
+  const [level] = createLevels([short], { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const mission = playLevel(level, world, () => {});
+  assert.ok(world.playbooks.roster().length >= 6);
+  assert.match(mission.action().hint, /Storm|No storm/);
+  world.freezeDeploys(true);
+  world.setOnCall("howl");
+  assert.equal(mission.snapshot().owner, "howl");
+  for (let i = 0; i < 600 && !mission.result; i++) world.step();
+  assert.ok(world.production.history.every(release => release.kind !== "normal"));
+  assert.equal(mission.score, 0);
+  world.freezeDeploys(false);
+  while (!mission.result) world.step();
+  const [features, uptime] = mission.result.goals;
+  assert.ok(features.value > 0 && features.value === mission.result.score);
+  assert.ok(uptime.value > 90 && uptime.value <= 100);
+  assert.ok(mission.result.stats.some(row => row.label === "Hours frozen" && row.value > 0));
+  assert.ok(mission.result.explanations.some(text => text.includes("froze deploys")));
+  assert.deepEqual(world.errors, []);
+});
+
+test("refactoring Storm Season work can meet the feature and uptime goals by day 30", () => {
+  const [level] = createLevels([levels.find(level => level.id === "storm-season")],
+    { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const mission = playLevel(level, world, () => {});
+  for (const issue of world.model.entities.filter(entity => entity.kind === "issue")) {
+    world.editIssue(issue.id, { strategy: "refactor" }, "You");
+  }
+  for (let i = 0; i < 18000 && !mission.result; i++) world.step();
+  assert.equal(mission.day, 30);
+  assert.equal(mission.result.met, true);
+  assert.equal(mission.result.goals[0].value, 32);
+  assert.ok(mission.result.goals[1].value >= 97.5);
+  assert.equal(level.best, mission.result.score);
+  assert.deepEqual(world.errors, []);
+});

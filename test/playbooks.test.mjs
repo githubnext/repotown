@@ -992,6 +992,18 @@ test("PM planning respects backlog and issue feature limits without partial epic
   assert.equal(ordinary.playbooks.preview(createIssue, ["ducky"]).choices[0].reason, "Requires a program manager");
 });
 
+test("a filed or edited issue carries the player's debt strategy into its work", () => {
+  const w = C.createWorld(data({ issues: [] }), game());
+  const id = w.fileIssue({ title: "Ship search", strategy: "rapid" }, "You");
+  assert.equal(w.model.byId.get(id).work.strategy, "rapid");
+  assert.deepEqual(w.editIssue(id, { strategy: "refactor" }, "You"), ["strategy"]);
+  assert.equal(w.model.byId.get(id).work.strategy, "refactor");
+  assert.match(w.model.byId.get(id).timeline.at(-1).text, /debt strategy/);
+  w.editIssue(id, { strategy: "" }, "You");
+  assert.equal(w.model.byId.get(id).work.strategy, undefined);
+  assert.throws(() => w.fileIssue({ title: "Bad", strategy: "yolo" }, "You"), /strategy/);
+});
+
 test("debt settles once on merge, stays local and caps concurrent repayments at the remaining balance", () => {
   const pull = (id, strategy, region = "form", domain = "ui") => ({
     ...green(id), state: "open", feature: "", review: "approved", work: { domain, regions: [region], strategy },

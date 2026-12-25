@@ -2,7 +2,7 @@
 // Every outcome comes from the simulation: residents' playbooks do the work, production draws its seeded weather and
 // failures, and the player only changes what a tech lead could: each issue's debt strategy, deploy freezes and on-call.
 import { DAY } from "./engine/modules/economy.js";
-import { registerChallenge, registerMetric } from "./levels.js";
+import { registerChallenge, registerMetric } from "./challenge-registry.js";
 import { enableStarters } from "./random-world.js";
 
 /** Merged pull requests that reached production since the attempt started (see production:shipped). */

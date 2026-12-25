@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import C from "../public/engine/city.js";
-import { createProduction, flightAt, intensities } from "../src/engine/production.js";
+import { createProduction, flightAt, forecastProduction, intensities } from "../src/engine/production.js";
 import { defineProduction, decideResponse } from "../src/engine/playbooks/on-call.js";
 import { observeTraffic } from "../src/engine/telemetry.js";
 
@@ -236,4 +236,51 @@ test("an operational interruption suspends a real coding claim without dropping 
   for (let i = 0; i < 60; i++) world.step();
   assert.deepEqual(board.save().jobs[0], job);
   assert.equal(world.production.engineers.find(e => e.id === "mona").efficiency, 0);
+});
+
+test("a person's deploy freeze holds ordinary releases until lifted and a paged responder takes over", () => {
+  const sim = create({ baseline: 0, delay: 0 });
+  sim.hold(true);
+  sim.request({ ...initial, id: "held", size: 50 });
+  let s = advance(sim, 8);
+  assert.equal(s.version.id, "initial");
+  assert.deepEqual(s.freeze.triggeredBy, ["manual"]);
+  sim.hold(false);
+  s = advance(sim, 4);
+  assert.equal(s.freeze, null);
+  assert.equal(s.version.id, "held");
+  sim.assign("b");
+  s = sim.snapshot();
+  assert.equal(s.owner, "b");
+  assert.equal(s.rotations.at(-1).override, true);
+  assert.throws(() => sim.assign("nobody"), /eligible/);
+});
+
+test("the production forecast replays the same seeded sky production steps through", () => {
+  const sim = create({ baseline: 0, stormChance: .3, rainChance: .3 }, 11);
+  const forecast = forecastProduction(11, { stormChance: .3, rainChance: .3 }, 0, 72);
+  for (let i = 0; i < 288; i++) {
+    const { at, weather } = advance(sim);
+    assert.equal(forecast.find(p => p.start <= at && at < p.end).weather, weather);
+  }
+  assert.ok(new Set(forecast.map(p => p.weather)).size > 1);
+});
+
+test("a town forecasts the airport's weather and reports merged pull requests once they reach production", () => {
+  const input = { ...C.emptyCity("sample/ship"), deployments: [{ id: "site", environment: "production", status: "success" }],
+    pulls: [{ id: "p", state: "open", size: 40 }] };
+  const world = C.createWorld(input, { seed: 4, production: { order: ["mona"], baseline: 0, delay: 0 } });
+  const shipped = [];
+  world.on("production:shipped", event => shipped.push(event));
+  const [now] = world.forecast(1);
+  assert.equal(now.weather, world.weather);
+  world.freezeDeploys(true);
+  world.update({ ...input, pulls: [{ ...input.pulls[0], state: "merged" }] });
+  for (let i = 0; i < 30; i++) world.step();
+  assert.deepEqual(shipped, []);
+  world.freezeDeploys(false);
+  for (let i = 0; i < 30; i++) world.step();
+  assert.deepEqual(shipped.map(e => e.pulls), [["p"]]);
+  world.setOnCall("mona");
+  assert.throws(() => world.setOnCall("nobody"), /eligible/);
 });

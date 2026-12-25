@@ -7,6 +7,7 @@ import { DAY } from "./engine/modules/economy.js";
 import { normalize } from "./engine/modules/model.js";
 import { controllers, registerMetric } from "./challenge-registry.js";
 import { observeChallenge, validateChallenge } from "./challenge-definition.js";
+import "./storm-season.js";
 import catalog from "./engine/modules/levels.contributes.json" with { type: "json" };
 
 /**
@@ -17,7 +18,7 @@ import catalog from "./engine/modules/levels.contributes.json" with { type: "jso
  *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
  *   game: {seed: string | number, maxRepos: number, economy?: boolean | {budget?: number, maxAic?: number, maxDailyAic?: number, build?: number}, map: {grid: string, ring: number,
  *     townHall?: "village" | "city" | "capital"}, features?: Partial<Record<keyof typeof RepoTown.features, boolean>>,
- *     simulation?: {meetings?: object[]}},
+ *     simulation?: {meetings?: object[], [option: string]: unknown}, debt?: boolean | object, production?: object, weather?: boolean | object},
  *   links: boolean, islands: boolean,
  *   playbookState?: ReturnType<ReturnType<typeof RepoTown.createWorld>["playbooks"]["save"]>
  * }} LevelConfig

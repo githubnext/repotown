@@ -2286,6 +2286,34 @@ cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) =
   }), [false, true]);
 });
 
+cityTest("Storm Season lets the player choose a debt strategy when filing an issue", async ({ evaluate, navigate }) => {
+  await navigate("?level=storm-season&cityTime");
+  const issue = await evaluate(async ({ town }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    if (!v.newIssue()) throw new Error("Storm Season did not enable issue filing");
+    const form = v.el.querySelector(".ccity-is-form");
+    const group = form.querySelector('[aria-label="Debt strategy"]');
+    const choices = [...group.querySelectorAll("button")];
+    const rapid = choices.find(button => button.textContent.trim() === "Rapid");
+    if (!rapid) throw new Error("Missing Rapid debt strategy");
+    rapid.click();
+    const selected = [...group.querySelectorAll("button")].find(button => button.textContent.trim() === "Rapid")
+      .getAttribute("aria-pressed");
+    const help = form.querySelector(".ccity-is-help").textContent;
+    const title = form.querySelector(".ccity-is-name");
+    title.value = "Add storm safeguards";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    form.querySelector('[data-control="issue.submit"]').click();
+    const filed = v.world.model.entities.find(entity => entity.kind === "issue" && entity.label === title.value);
+    return { options: choices.map(button => button.textContent.trim()), selected, help, strategy: filed?.work.strategy };
+  });
+  assert.deepEqual(issue.options, ["Town default (standard)", "Standard", "Rapid", "Refactor"]);
+  assert.equal(issue.selected, "true");
+  assert.match(issue.help, /adds technical debt/);
+  assert.equal(issue.strategy, "rapid");
+});
+
 cityTest("a player can take a Copilot issue through feedback to merge in one town", async ({ evaluate, send }) => {
   await send("Emulation.setDeviceMetricsOverride", { width: 640, height: 400, deviceScaleFactor: 1, mobile: false });
   const result = await evaluate(({ town, RepoTown }) => {
