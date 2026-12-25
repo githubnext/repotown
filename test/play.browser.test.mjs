@@ -3069,7 +3069,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
     if (!factoryLot || !v.buildMenu(factoryLot)) throw new Error("Creative has no build menu on a free factory row");
     return [!!document.querySelector(".level, #mona:popover-open"), !!v.createSession, !!v.el.querySelector(".ccity-island-nav"),
       [...v.el.querySelectorAll(".ccity-build-item")].map(b => b.dataset.kind)];
-  }), [false, true, true, ["issue", "agent", "task"]]);
+  }), [false, true, true, ["issue", "agent", "run", "task"]]);
 });
 
 cityTest("agent lessons present their briefs and require player review", async ({ evaluate, navigate }) => {
