@@ -2955,6 +2955,63 @@ cityTest("Factory Tycoon builds and scores a workflow through its month-end resu
   assert.match(attempt.text, /Factory Tycoon results[\s\S]*Personal best[\s\S]*Value per credit[\s\S]*Failed runs[\s\S]*Stalled days/i);
 });
 
+cityTest("From Contributor to Orchestrator runs from issue triage to autonomous delivery through player controls", async ({ evaluate, navigate }) => {
+  await navigate("?cityTime&level=orchestrator&theme=daylight");
+  const result = await evaluate(async ({ town, document, RepoTown }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const click = selector => {
+      const button = document.querySelector(selector);
+      if (!button?.checkVisibility() || button.disabled) throw new Error(`Unavailable: ${selector}`);
+      button.click();
+    };
+    const choose = (kind, key) => v.el.querySelector(`[data-table="${kind}"] [data-inv="${key}"]`)
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true, detail: 1 }));
+    const advance = game => RepoTown.advanceTime("town", { game });
+    v.editIssue("welcome");
+    [...document.querySelectorAll(".ccity-is button")].find(b => b.textContent === "documentation").click();
+    click('[data-control="issue.submit"]');
+    v.inspect("guide-fix");
+    for (const id of ["reviewChanges", "approve", "submit", "merge"]) click(`[data-control="pull.${id}"]`);
+    v.closeInspector();
+    advance(1);
+    for (const [person, rule] of [["pip", "review"], ["patch", "review"], ["beacon", "repair"], ["howl", "repair"]]) {
+      v.editPlaybooks(person);
+      choose("person", `playbook:town.${rule}`);
+      click('[data-control="playbooks.apply"]');
+      v.closeEditor();
+    }
+    for (const kind of ["agent", "run"]) {
+      v.buildMenu();
+      click(`.ccity-build [data-kind="${kind}"]`);
+      if (kind === "agent") {
+        choose(kind, "on:issues");
+        choose(kind, "out:add-labels");
+        choose(kind, "out:add-comment");
+      }
+      v.closeEditor();
+    }
+    advance(100);
+    click(".clover-toggle");
+    const input = document.querySelector(".clover-line input");
+    input.value = "/mastery";
+    input.form.requestSubmit();
+    const mentor = document.querySelector(".clover-log").innerText;
+    click(".clover-toggle");
+    v.editWorkflow(v.world.model.entities.find(e => e.kind === "agent").id);
+    choose("agent", "out:add-comment");
+    v.closeEditor();
+    advance(180);
+    const dialog = document.querySelector("#challenge-results");
+    return { mentor, open: dialog.open, text: dialog.innerText, errors: v.world.errors };
+  });
+  assert.deepEqual(result.errors, []);
+  assert.match(result.mentor, /Earned · Reviewer/);
+  assert.match(result.mentor, /New request: reply to contributors/);
+  assert.ok(result.open);
+  assert.match(result.text, /Victory[\s\S]*Hands-off deliveries[\s\S]*AI Credits spent/i);
+});
+
 cityTest("Crew Chief allows crafting but not direct repository actions, and replays the seeded challenge", async ({ evaluate, navigate }) => {
   const url = "?cityTime&level=crew-chief";
   await navigate(url);

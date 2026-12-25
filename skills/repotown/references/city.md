@@ -4496,7 +4496,10 @@ follows common sim-game patterns:
   - `npc:error`
   - `playbook:enabled`, `playbook:disabled`, `playbook:claimed`,
     `playbook:completed`, `playbook:cancelled`, `playbook:checks`,
-    `playbook:merged` and `playbook:blocked` for [NPC playbooks](#npc-playbooks)
+    `playbook:merged` and `playbook:blocked` for [NPC playbooks](#npc-playbooks).
+    A `playbook:checks` success with `testPassed: true` records a passing
+    executed test suite on `target` at `head`, not just a configured test.
+    Match the head to the merge before counting a verified delivery.
 - **Data-driven content.** Maps are ASCII grids. The [tile registry](contributes.md#design-a-tile)
   in `src/engine/ui/tiles.json` selects indexed meshes, procedural structures
   and optional per-frame effects through `city.tiles`.

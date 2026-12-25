@@ -316,6 +316,127 @@ test("challenge draft errors identify invalid observations, results and world op
     /review-gauntlet.*challenge\.config.*supported timing fields/);
 });
 
+function orchestrator(saved = new Map(), change = null) {
+  const draft = structuredClone(levels.find(l => l.id === "orchestrator"));
+  change?.(draft.challenge.config);
+  const [level] = createLevels([draft], { localStorage: {
+    getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value),
+  } });
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const attempt = playLevel(level, world, () => {});
+  const until = frame => {
+    for (let i = world.frame; i < frame; i++) world.step();
+    assert.deepEqual(world.errors, []);
+  };
+  const handoff = () => {
+    world.editIssue("welcome", { labels: ["documentation"] }, "You");
+    assert.ok(world.approve("guide-fix", "You"));
+    assert.ok(world.merge("guide-fix", "You"));
+    world.step();
+  };
+  const assign = (id, people) => world.playbooks.enable(RepoTown.playbooks.find(b => b.id === `town.${id}`), people);
+  return { world, attempt, until, handoff, assign };
+}
+
+test("orchestrator rejects impossible intake and cycles; optional help is not independent mastery", () => {
+  assert.throws(() => orchestrator(undefined, config => config.arrivals.fill(0)), /arrivals/);
+  assert.throws(() => orchestrator(undefined, config => config.responsibilities[0].requires.push("review")), /prerequisite/);
+  const { world, attempt, handoff, until } = orchestrator();
+  assert.match(attempt.mentor("install"), /Win this challenge/);
+  assert.match(attempt.mentor("hint"), /Label/);
+  world.editIssue("welcome", { labels: ["bug"] }, "You");
+  world.step();
+  handoff();
+  world.editIssue("welcome", { labels: ["documentation", "bug"] }, "You");
+  world.step();
+  const { evidence, estimates, unlocked } = attempt.snapshot();
+  assert.deepEqual(unlocked, ["intake", "review"]);
+  assert.deepEqual(evidence.map(e => [e.mode, e.success]), [["assisted", false], ["assisted", true], ["independent", true]]);
+  assert.equal(estimates["community-management"].observations, 2);
+  assert.equal(estimates.programming.estimate, null);
+  assert.equal(estimates["code-review"].independent, 1);
+  until(8400);
+  assert.equal(attempt.result.met, false);
+  assert.deepEqual(attempt.snapshot().decisions, []);
+});
+
+test("a green build cannot earn verification by editing in a test after dispatch", () => {
+  const { world, attempt, handoff, until, assign } = orchestrator();
+  handoff();
+  assign("review", ["pip", "patch"]);
+  const ci = world.addActions({ on: ["pull_request"], jobs: [{ id: "build", steps: ["checkout", "build"] }] });
+  world.on("playbook:checks", e => {
+    if (e.target === "change-1" && e.checks === "pending")
+      world.setActions(ci, { on: ["pull_request"], jobs: [{ id: "test", steps: ["checkout", "test"] }] });
+  });
+  until(1199);
+  assert.equal(world.model.byId.get("change-1").checks, "success");
+  assert.equal(attempt.snapshot().metrics.merged, 2);
+  assert.equal(attempt.snapshot().metrics.verified, 0);
+  until(3000);
+  assert.ok(attempt.snapshot().metrics.verified > 0);
+});
+
+test("lean, split and reactive teams can win; only a cleared replay can buy the intake recipe", () => {
+  const saved = new Map();
+  for (const plan of ["lean", "split", "reactive"]) {
+    const { world, attempt, until, handoff, assign } = orchestrator(saved);
+    handoff();
+    assign("review", plan === "lean" ? ["pip"] : ["pip", "patch"]);
+    assign("repair", plan === "lean" ? ["howl"] : ["beacon", "howl"]);
+    world.addActions(null, { by: "You" });
+    const outputs = ["add-labels", "add-comment"];
+    const id = world.addWorkflow({ on: "issues", outputs: plan === "lean" ? outputs : ["add-labels"] });
+    if (plan === "split") world.addWorkflow({ on: "issues", outputs: ["add-comment"] });
+    if (plan === "reactive") {
+      until(3200);
+      assert.equal(attempt.snapshot().metrics.autonomous, 0);
+      world.setWorkflow(id, { on: "issues", outputs });
+    }
+    until(8400);
+    assert.ok(attempt.result.met, plan);
+    const snapshot = attempt.snapshot();
+    assert.ok(snapshot.unlocked.includes("govern"));
+    assert.equal(snapshot.maturity.organization, "autonomous");
+    assert.ok(snapshot.estimates.automation.transfer > 0);
+    if (plan === "reactive") assert.ok(snapshot.metrics.recovered > 0);
+  }
+  const { attempt, world, handoff } = orchestrator(saved);
+  assert.match(attempt.mentor("install"), /manual handoff/);
+  handoff();
+  const wallet = world.economy().wallet;
+  assert.match(attempt.mentor("install"), /Installed/);
+  assert.ok(world.economy().wallet < wallet);
+  assert.match(attempt.mentor("install"), /already exists/);
+  assert.equal(attempt.snapshot().metrics.triaged, 0);
+});
+
+test("shadow advice is reproducible and cannot intervene, change demand or force recovery", () => {
+  const play = mode => {
+    const { attempt, until, world } = orchestrator();
+    attempt.mentor(mode);
+    until(4200);
+    const snapshot = attempt.snapshot();
+    assert.equal(snapshot.metrics.merged, 0);
+    assert.equal(snapshot.metrics.interventions, 0);
+    assert.equal(snapshot.metrics.failures, 0);
+    assert.ok(!attempt.mentor("").includes("Compare the PR queue"));
+    return { decisions: snapshot.decisions, state: world.model.entities.map(e => [e.id, e.label, e.state]) };
+  };
+  const shadow = play("shadow");
+  assert.deepEqual(play("shadow"), shadow);
+  assert.deepEqual(play("off"), { decisions: [], state: shadow.state });
+  assert.equal(shadow.decisions.at(-1).phase, "recovery");
+  const { attempt, until } = orchestrator();
+  attempt.mentor("lighter");
+  until(601);
+  assert.match(attempt.action().text, /Choose documentation/);
+  attempt.mentor("off");
+  until(1800);
+  assert.equal(attempt.snapshot().decisions.length, 1);
+  assert.doesNotMatch(attempt.action().text, /Choose documentation/);
+});
+
 test("Crew Chief replays its intake and scores real playbook work at the day-ten deadline", () => {
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };

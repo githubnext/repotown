@@ -14,6 +14,7 @@ import {
   reviewGauntletChallenge, reviewGauntletMetrics, validateReviewGauntletConfig,
 } from "./engine/modules/review-gauntlet.js";
 import "./greenfield.js";
+import "./orchestrator.js";
 
 export { registerChallenge, registerMetric };
 
@@ -41,7 +42,7 @@ export { registerChallenge, registerMetric };
  *   metric: Goal, config: LevelConfig}} Level
  * @typedef {ReturnType<typeof RepoTown.createWorld>} World
  * @typedef {ReturnType<typeof createLevels>[number]} PlayableLevel
- * @typedef {{action?: () => ChallengeAction, snapshot?: () => object, end?: () => void, report?: () => Report}} ChallengeController
+ * @typedef {{action?: () => ChallengeAction, snapshot?: () => object, end?: () => void, report?: () => Report, mentor?: (input: string) => string}} ChallengeController
  */
 export const guide = catalog.guide;
 
@@ -147,7 +148,7 @@ function playChallenge(level, world, refresh) {
   const action = () => result ? null : observations.action?.() ?? custom?.action?.() ??
     { label: "Challenge in progress", directions: level.changes };
   return {
-    action, index: 0, busy: false, canBuild: () => false, choose: () => false, played() {},
+    action, mentor: custom?.mentor, index: 0, busy: false, canBuild: () => false, choose: () => false, played() {},
     get result() { return result; },
     get day() { return day(); },
     get score() { return result?.score ?? lastGoals[0].value; },

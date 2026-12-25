@@ -96,7 +96,7 @@ export function parseCloverMessage(text, format = true) {
 }
 
 // Without a Copilot connection, Clover still offers local commands and saved searches.
-export async function cloverConsole(viewer, key, footer, lab) {
+export async function cloverConsole(viewer, key, footer, lab, mentor = null) {
   const headers = { Authorization: `Bearer ${key}` };
   let catalog = { repo: viewer.model.repo || viewer.model.name, skills: [], commands: [], chatOnly: false };
   if (key) {
@@ -123,6 +123,7 @@ export async function cloverConsole(viewer, key, footer, lab) {
     ["/skills", [
       `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
+      mentor && "Challenge mentor: /mastery · /mastery hint · /mastery shadow · /mastery off",
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
       "Local Lab: /lab opens the control center · /lab draft JSON reviews a swarm or scenario",
       "Keyboard cursor: /cursor · /cursor tile · /cursor move <direction> [steps]",
@@ -136,6 +137,7 @@ export async function cloverConsole(viewer, key, footer, lab) {
   const weatherUsage = `/weather <${weatherTypes.join("|")}|auto>`;
   /** @type {Map<string, {level: number, run: (args: string) => string}>} */
   const localCommands = new Map([...builtins].map(([name, text]) => [name, { level: PLAYER, run: () => text }]));
+  if (mentor) localCommands.set("/mastery", { level: LOCAL_OP, run: mentor });
   localCommands.set("/list", { level: PLAYER, run: () => {
     const names = viewer.model.people.filter(p => AVATARS.includes(p.avatar)).map(residentName);
     return `Residents (${names.length}): ${names.join(", ") || "none"}`;
@@ -187,6 +189,7 @@ export async function cloverConsole(viewer, key, footer, lab) {
     [GUIDE]: GUIDE_DESCRIPTION,
     "/levels": "List campaign lessons, optionally matching a search.",
     "/level": "Show a lesson’s brief and review criteria.",
+    "/mastery": "Inspect progress, ask for a hint or observe pacing in shadow mode.",
     "/studies": "List, create, run and share studies or open a dashboard.",
     "/lab": "Open the Lab or review a synthetic swarm or scenario draft.",
   };
