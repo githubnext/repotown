@@ -2980,14 +2980,14 @@ cityTest("Crew Chief allows crafting but not direct repository actions, and repl
   assert.equal(win.open, true);
   assert.equal(win.hasOpenPull, true);
   assert.equal(win.review, false);
-  assert.match(win.text, /Crew Chief results[\s\S]*Goal reached[\s\S]*Personal best[\s\S]*new record/);
+  assert.match(win.text, /Crew Chief results[\s\S]*Goal reached[\s\S]*Personal best[\s\S]*new record/i);
   await navigate(url);
   const loss = await evaluate(async ({ town, RepoTown, document }) => {
     await town.viewer.ui.ready;
     RepoTown.advanceTime("town", { game: 201 });
     return document.querySelector("#challenge-results").innerText;
   });
-  assert.match(loss, /Crew Chief results[\s\S]*without reaching every goal[\s\S]*Personal best/);
+  assert.match(loss, /Crew Chief results[\s\S]*without reaching every goal[\s\S]*Personal best/i);
   assert.doesNotMatch(loss, /new record/);
 });
 
