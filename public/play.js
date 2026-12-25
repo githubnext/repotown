@@ -482,26 +482,43 @@ window.citySim = citySim;
     }
     function showResults() {
       const { result } = mission;
-      results.querySelector("h2").textContent = `${active.goal} results`;
-      results.querySelector("p").textContent = result.met ? "Goal reached." : "Challenge ended without reaching every goal.";
-      const lines = [
-        ...result.goals.map((goal, index) => ({ label: goal.label ?? goal.name,
-          value: `${goal.value} / ${goal.target}${index && goal.value < goal.target ? " (constraint not met)" : ""}` })),
-        { label: "Personal best", value: result.record ? `${result.best} (new record)` : result.best ?? "None yet" },
-        ...(result.stats ?? []),
-      ];
-      results.querySelector("dl").replaceChildren(...lines.flatMap(({ label, value }) => {
-        const term = document.createElement("dt"), detail = document.createElement("dd");
-        term.textContent = label; detail.textContent = String(value);
-        return [term, detail];
-      }));
+      const [score, ...goals] = result.goals;
+      results.dataset.outcome = result.met ? "win" : "loss";
+      results.querySelector(".result-emblem").replaceChildren(octiconSvg(document, result.met ? OCTICONS.trophy : OCTICONS["x-circle"], "currentColor"));
+      results.querySelector("#challenge-results-game").textContent = `${active.goal} results`;
+      results.querySelector("#challenge-results-title").textContent = result.met ? "Victory" : "Defeat";
+      results.querySelector("#challenge-results-summary").textContent = result.met ? "Goal reached." : "Challenge ended without reaching every goal.";
+      results.querySelector("[data-score-label]").textContent = score.label ?? score.name;
+      results.querySelector(".result-score").textContent = String(score.value);
+      results.querySelector("[data-target]").textContent = `Target: ${score.target}`;
+      results.querySelector("[data-best]").textContent = String(result.best ?? "None yet");
+      results.querySelector(".result-record").toggleAttribute("hidden", !result.record);
+      const row = (label, value, note = "") => {
+        const group = document.createElement("div"), term = document.createElement("dt"), detail = document.createElement("dd");
+        term.textContent = label;
+        detail.textContent = String(value);
+        if (note) {
+          const status = document.createElement("span");
+          status.className = "result-note";
+          status.textContent = note;
+          detail.append(status);
+        }
+        group.append(term, detail);
+        return group;
+      };
+      results.querySelector("[data-goals]").replaceChildren(...goals.map(goal => row(goal.label ?? goal.name,
+        `${goal.value} / ${goal.target}`, goal.value < goal.target ? "Constraint not met" : "")));
+      results.querySelector("[data-stats]").replaceChildren(...(result.stats ?? []).map(({ label, value }) => row(label, value)));
       results.querySelector("ul").replaceChildren(...(result.explanations ?? []).map(text => {
         const item = document.createElement("li");
         item.textContent = text;
         return item;
       }));
       if (menu.open) menu.close();
-      if (!results.open) results.showModal();
+      if (!results.open) {
+        results.showModal();
+        results.querySelector(".result-content").scrollTop = 0;
+      }
     }
     function showLevels() {
       document.getElementById("creative").setAttribute("href", `?creative${practice ? "&practice" : ""}${theme !== "night" ? `&theme=${encodeURIComponent(theme)}` : ""}${display.size ? `&${display}` : ""}`);

@@ -258,11 +258,64 @@
   dialog { color:inherit; background:var(--ui-bg,#0d1117); border:1px solid var(--ui-line,#3d444d); border-radius:16px; padding:20px; width:min(360px,80vw) }
   dialog::backdrop { background:#01040999 }
   #menu header { display:flex; align-items:center; justify-content:space-between }
-  #challenge-results { max-height:80dvh; overflow:auto }
-  #challenge-results dl { display:grid; grid-template-columns:1fr auto; gap:8px 16px }
-  #challenge-results dd { margin:0; text-align:right; font-family:var(--mono,monospace) }
-  #challenge-results ul:empty { display:none }
-  #challenge-results footer { display:flex; flex-wrap:wrap; gap:8px }
+  #challenge-results {
+    --result-tone:var(--city-fail,light-dark(#d1242f,#f85149));
+    --result-panel:color-mix(in srgb,var(--ui-hi) 4%,var(--ui-bg));
+    box-sizing:border-box; width:min(540px,calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 24px);
+    grid-template-rows:minmax(0,1fr) auto; padding:0; overflow:hidden; border-top:4px solid var(--result-tone);
+    color:var(--ui-hi); font:14px/1.5 var(--sans,system-ui,sans-serif); font-variant-ligatures:none;
+    box-shadow:0 16px 48px #01040955;
+  }
+  #challenge-results[open] { display:grid }
+  #challenge-results[data-outcome=win] { --result-tone:var(--city-ok,light-dark(#1a7f37,#3fb950)) }
+  #challenge-results .result-content { overflow:auto; overscroll-behavior:contain }
+  #challenge-results header {
+    display:grid; justify-items:center; gap:6px; padding:clamp(16px,4vw,28px) 16px 20px; text-align:center;
+    background:linear-gradient(color-mix(in srgb,var(--result-tone) 9%,var(--ui-bg)),var(--ui-bg));
+    overflow-wrap:anywhere;
+  }
+  #challenge-results .result-emblem {
+    display:grid; place-items:center; width:48px; height:48px; border:1px solid currentColor; border-radius:14px;
+    color:var(--result-tone); background:var(--ui-bg);
+  }
+  #challenge-results .result-emblem svg { width:24px; height:24px }
+  #challenge-results .result-title { margin:2px 0 0; color:var(--ui-hi); font:700 clamp(30px,7vw,44px)/1 var(--display,system-ui,sans-serif) }
+  #challenge-results .result-kicker { color:var(--ui-fg); font:600 11px/1.5 var(--mono,monospace); text-transform:uppercase; letter-spacing:.08em }
+  #challenge-results header p { margin:0 }
+  #challenge-results dt, #challenge-results dd { overflow-wrap:anywhere }
+  #challenge-results dl, #challenge-results dd { margin:0 }
+  #challenge-results .result-body { display:grid; gap:16px; padding:0 clamp(12px,4vw,24px) 20px }
+  #challenge-results .result-hero {
+    display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); border:1px solid var(--ui-line);
+    border-radius:12px; background:var(--result-panel);
+  }
+  #challenge-results .result-hero > div { padding:12px; text-align:center }
+  #challenge-results .result-hero > div + div { border-inline-start:1px solid var(--ui-line) }
+  #challenge-results .result-hero dd { font-family:var(--mono,monospace) }
+  #challenge-results .result-score { display:block; font:700 clamp(30px,8vw,52px)/1.15 var(--mono,monospace) }
+  #challenge-results [data-best] { display:block; margin:4px 0 2px; font:700 clamp(16px,4.5vw,26px)/1.25 var(--mono,monospace) }
+  #challenge-results .result-record { display:inline-block; padding:2px 8px; border:1px solid var(--result-tone); border-radius:20px }
+  #challenge-results .result-record[hidden], #challenge-results .result-card:has(dl:empty), #challenge-results ul:empty { display:none }
+  #challenge-results h3 { margin:0 0 6px }
+  #challenge-results .result-card dl { border:1px solid var(--ui-line); border-radius:10px; background:var(--result-panel) }
+  #challenge-results .result-card dl > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); gap:8px; padding:6px 10px }
+  #challenge-results .result-card dl > div + div { border-top:1px solid var(--ui-line) }
+  #challenge-results .result-card dd { max-width:19ch; text-align:end; font-family:var(--mono,monospace) }
+  #challenge-results .result-note { display:block; font-size:12px; color:var(--ui-fg) }
+  #challenge-results ul { margin:0; padding-inline-start:20px }
+  #challenge-results footer {
+    display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; padding:10px clamp(12px,4vw,24px);
+    border-top:1px solid var(--ui-line); background:var(--ui-bg);
+  }
+  #challenge-results footer button { min-height:40px }
+  #challenge-results button[data-replay] { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 13%,var(--ui-bg)) }
+  #challenge-results footer button:hover { background:color-mix(in srgb,var(--ui-accent) 20%,var(--ui-bg)) }
+  #challenge-results :is(button,.result-content):focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px }
+  #challenge-results .result-content:focus-visible { outline-offset:-2px }
+  @media (prefers-reduced-motion:no-preference) {
+    #challenge-results[data-outcome=win][open] .result-emblem { animation:result-reveal .32s ease-out }
+    @keyframes result-reveal { from { transform:scale(.74) } 70% { transform:scale(1.08) } }
+  }
   h1 { margin:0; font-size:22px; letter-spacing:-1px }
   #menu p { line-height:1.6 }
   #menu nav:not([hidden]) { display:grid; gap:6px; margin:16px 0 }
@@ -570,13 +623,32 @@
     <a id="source" aria-label="Source" title="Open RepoTown on GitHub"><span>Source</span></a>
   </div>
 </dialog>
-<dialog id="challenge-results" aria-labelledby="challenge-results-title">
-  <h2 id="challenge-results-title">Challenge results</h2>
-  <p></p>
-  <dl></dl>
-  <ul></ul>
+<dialog id="challenge-results" aria-labelledby="challenge-results-game challenge-results-title" aria-describedby="challenge-results-summary">
+  <div class="result-content" tabindex="0">
+    <header>
+      <div class="result-emblem" aria-hidden="true"></div>
+      <p class="result-kicker" id="challenge-results-game">Challenge results</p>
+      <h2 class="result-title" id="challenge-results-title"></h2>
+      <p id="challenge-results-summary"></p>
+    </header>
+    <div class="result-body">
+      <dl class="result-hero">
+        <div><dt class="result-kicker" data-score-label></dt><dd><strong class="result-score"></strong><span data-target></span></dd></div>
+        <div><dt class="result-kicker">Personal best</dt><dd><strong data-best></strong><span class="result-record result-kicker" hidden>New record</span></dd></div>
+      </dl>
+      <div class="result-card">
+        <h3 class="result-kicker">Required goals</h3>
+        <dl data-goals></dl>
+      </div>
+      <div class="result-card">
+        <h3 class="result-kicker">Scorecard</h3>
+        <dl data-stats></dl>
+      </div>
+      <ul></ul>
+    </div>
+  </div>
   <footer>
-    <form method="dialog"><button>Close</button></form>
+    <form method="dialog"><button autofocus>Close</button></form>
     <button type="button" data-replay>Play again</button>
   </footer>
 </dialog>

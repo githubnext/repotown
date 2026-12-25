@@ -278,6 +278,11 @@ Use `challenge.results` to add rows such as
 `per` is an optional divisor metric, `decimals` formats with 0–6 digits,
 `prefix` prepends text, and `zero` supplies alternate text for a zero
 value or divisor (the default for a zero divisor is “Not applicable”).
+All challenges share the same Victory/Defeat dialog. The primary metric and
+its target sit beside the seed-specific personal best; `constraints` appear
+under Required goals, and `challenge.results` populate the Scorecard. Provide
+short, meaningful labels: the dialog shows which constraints were missed in
+text, and needs no per-game styling or markup.
 `challenge.action` sets `label` and optional `hint`; an optional
 `when: {metric, atLeast, hint}` replaces the hint once a threshold is met.
 `changes` supplies the directions.
