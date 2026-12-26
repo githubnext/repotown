@@ -15,7 +15,8 @@ export function startPopulationPolicy(world, config) {
   if (!player || typeof learning !== "boolean" || !["fixed", "adaptive"].includes(director))
     throw new Error("Invalid population treatment");
   const model = learner(player, learning), mastery = createMastery();
-  const round = startDirectorRound(world, director, mastery);
+  const experiment = config.experiment ? JSON.parse(config.experiment) : undefined;
+  const round = startDirectorRound(world, director, mastery, experiment);
   const behavior = [], trajectory = [], strategies = [], hints = new Set();
   const draw = name => globalThis.CracktroSim.statistics.stream(playerSeed, `${profile}:${name}:${world.frame}`)();
   let consumed = 0, missed = false, deliveries = 0, failures = 0, audited = 0;

@@ -64,7 +64,12 @@ carry the current `stalled` signal.
 
 `challenge.config.pacing` may override `low` (0.32), `high` (0.55), `peak`
 (0.72), `dwell` (one day), `recoveryDays` (two), `cooldown` (two), `rate`
-(0.12 target units per day), `budget` (four publications) or `weights`.
+(0.12 target units per day), `budget` (four publications), ranking `weights`
+or `pressureWeights`. Pressure coefficients (`backlog`, `reviews`,
+`infrastructure`, `scarcity`, `debt`, `unavailable`) are individually in
+0–1 and not all zero. Overrides merge with the defaults above. Clamp the
+weighted sum, without renormalizing, for both offers and publication
+rechecks. See the [matched search](optimization.md).
 Discovery → preparation → construction leads to increasing pressure or a
 quiet reflection. Peak is optional. A credit stall, two reds, high pressure
 or a missed contract calls for recovery. A current stall means an exhausted

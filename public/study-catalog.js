@@ -74,10 +74,15 @@ function results(study, rows, summary = dashboard(study, rows)) {
 
 async function render() {
   const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash === "optimize") {
+    const { optimizationDashboard } = await import("./optimization-dashboard.js");
+    return optimizationDashboard(main, status, download);
+  }
   const saved = savedStudies();
   if (!hash) {
     main.append(h("h1", {}, "RepoTown studies"), h("p", {}, "Compare policies on the same seeds. Runs stay in your browser and never change your town."),
-      h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")));
+      h("p", {}, "Create a study in Clover chat: ", h("code", {}, "/studies create my-review review-gates 7,19")),
+      h("p", {}, h("a", { href: "#optimize" }, "Optimize gameplay policies"), " · Adaptive director and progressive deployments"));
     const grid = h("div", { class: "grid catalog" });
     main.append(grid);
     for (const spec of [...Array.from(catalog.keys(), id => ({ id })), ...saved]) {

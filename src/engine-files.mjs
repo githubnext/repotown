@@ -13,6 +13,8 @@ export const PUBLIC_FILES = Object.freeze([
   "engine/recipes.json",
   "stickers.html", "repotown-characters.png", "repotown-logos.png",
   "studies.html", "studies.js", "studies.json", "study-catalog.js", "study-town.js", "cracktro/sim.js", "cracktro/studies/study.js",
+  "optimization.js", "optimization-search.js", "optimization-benchmarks.js", "optimization-dashboard.js",
+  "cracktro/studies/optimize-director.json", "cracktro/studies/optimize-rollout.json", "cracktro/studies/rollout.js",
   ...new Set([...catalog.values()].flatMap(({ id, assets }) =>
     [`${id}.js`, `${id}.json`, ...assets].map(file => `cracktro/studies/${file}`))),
   ...engineFiles.map(file => `engine/modules/${file}`),

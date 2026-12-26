@@ -182,7 +182,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     const risk = kind === "rollback" ? 0 : riskOf(size);
     if (!urgent && r && success && !promoting) {
       releases.add(candidate.id);
-      if (r.stages.length && (r.adaptiveRisk === null || riskOf(candidate.size) >= r.adaptiveRisk)) {
+      if (r.stages.length && (r.adaptiveRisk === null || risk >= r.adaptiveRisk)) {
         stage = startStage(job, 0, at, r);
         recordStage("start", "canary");
         return;

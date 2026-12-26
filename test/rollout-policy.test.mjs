@@ -47,6 +47,19 @@ test("progressive stages partition traffic, preserve attribution, and ship exact
   assert.throws(() => defineProduction({ rollout: { stages: [.1], gate: "human", adaptiveRisk: .5 } }));
 });
 
+test("adaptive gating uses the same accumulated change as activation, including at the threshold", () => {
+  for (const size of [149, 150]) {
+    const p = create({ stages: [.1], adaptiveRisk: .5, window: 1, maxError: 1 });
+    p.request({ ...release, id: "latest", size });
+    const s = run(p, 1);
+    assert.equal(Boolean(s.stage), size === 150);
+    const activated = run(p, 1);
+    assert.equal(activated.version.id, "latest");
+    assert.equal(activated.version.risk, (release.size + size) / 500);
+    assert.equal(activated.history[0].risk, activated.version.risk);
+  }
+});
+
 test("manual decisions bind the eligible owner, release and stage and consume available attention", () => {
   const p = create({ stages: [.1, .5], gate: "manual", window: 1, approvalSteps: 2 });
   run(p, 1);

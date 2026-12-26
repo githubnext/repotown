@@ -23,7 +23,7 @@ function nodeWorker(model) {
   });
 }
 
-async function run({ model, arm, seed, config, steps }) {
+export async function run({ model, arm, seed, config, steps }) {
   if (!model.startsWith("file:")) throw new Error("Study models must be local files");
   const worker = nodeWorker(model);
   const sim = globalThis.CracktroSim.create({ worker: () => worker, config, seed });
@@ -84,6 +84,10 @@ async function lookup(id) {
 }
 
 async function main() {
+  if (process.argv[2] === "optimize") {
+    const { optimizeCLI } = await import("./optimize.mjs");
+    return optimizeCLI(process.argv.slice(3), run);
+  }
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
     jobs: { type: "string" }, preview: { type: "boolean" },
   } });
@@ -123,7 +127,7 @@ async function main() {
     const { entry, spec, design } = await lookup(id);
     console.log(command === "share" ? shareLink(spec) : JSON.stringify({ ...entry, ...spec, ...design }, null, 2));
   } else {
-    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | recipe.json [--jobs N] | --preview [ID]");
+    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | optimize director|rollout|spec.json [--jobs N] [--checkpoint FILE] [--resume] | recipe.json [--jobs N] | --preview [ID]");
   }
 }
 

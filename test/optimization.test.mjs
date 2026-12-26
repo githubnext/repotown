@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { optimize, design } from "../public/optimization.js";
+import { benchmarkGrader, benchmarks } from "../public/optimization-benchmarks.js";
+import { directorConfig } from "../public/gameplay-director.js";
+import { defineRollout } from "../src/engine/playbooks/rollout.js";
+import { runRollout } from "../scripts/rollout-policy.mjs";
+import { run } from "../scripts/study.mjs";
+import rollout from "../spec/empirical/rollout-policy.json" with { type: "json" };
+
+const source = "fixture-v1";
+const fixture = {
+  version: 1, grader: "fixture",
+  seeds: { population: 10, environment: 11, analysis: 12, search: 13 },
+  panels: {
+    development: { populations: ["a", "b"], scenarios: ["quiet"], replications: 3 },
+    validation: { populations: ["c"], scenarios: ["busy"], replications: 3 },
+    heldOut: { populations: ["d"], scenarios: ["rare"], replications: 3 },
+  },
+  parameters: {
+    load: { distribution: "uniform", min: 0, max: 1, initial: 0 },
+    cost: { distribution: "choice", values: [0, 1], weights: [1, 2], initial: 0 },
+  },
+  constraints: [{ left: "cost", op: "<=", right: { parameter: "load" } }],
+  objectives: [{ metric: "gain", direction: "max", weight: 1 }, { metric: "cost", direction: "min", weight: .1 }],
+  maxTrials: 100, draws: 200, search: { algorithm: "grid", evaluations: 5, restarts: 1 },
+};
+const grade = ({ load, cost }, cell) => ({ gain: load * (cell.split === "development" ? 1 : -1) + cost, cost });
+
+test("a constrained grid freezes a development trade-off, reports paired losses and never selects on test", async () => {
+  const result = await optimize(fixture, grade, { source, jobs: 2 });
+  const { proposal, history, trials, sensitivity } = result;
+  assert.deepEqual(history.map(r => r.parameters), [
+    { load: 0, cost: 0 }, { load: .5, cost: 0 }, { load: 1, cost: 0 }, { load: 1, cost: 1 },
+  ]);
+  assert.deepEqual(result.pareto, [2, 3]);
+  assert.deepEqual(sensitivity.map(r => r.delta), [.5, 1]);
+  assert.equal(proposal.id, 3);
+  assert.ok(proposal.comparisons.heldOut.metrics.score.ci95.every(n => Math.abs(n + .1) < 1e-12));
+  assert.deepEqual(proposal.comparisons.heldOut.cohorts[0].regressions, ["cost"]);
+  assert.ok(proposal.warnings.includes("heldOut: possible overfitting"));
+  const held = trials.filter(r => r.split === "heldOut");
+  assert.deepEqual(held.map(r => r.id), [0, 0, 0, 3, 3, 3]);
+  assert.equal(proposal.comparisons.heldOut.failures[0].populationSeed, held[0].populationSeed);
+  const seeds = rows => rows.map(r => [r.populationSeed, r.environmentSeed]);
+  assert.deepEqual(seeds(held.slice(0, 3)), seeds(held.slice(3)));
+  assert.equal(new Set(seeds(trials).flat()).size, 18);
+  const alternate = await optimize(fixture, (p, cell) => cell.split === "development" ? grade(p, cell) :
+    { gain: 10 * p.load, cost: p.cost }, { source });
+  assert.equal(alternate.proposal.id, proposal.id);
+  assert.deepEqual(alternate.history, history);
+});
+
+test("bootstrap resamples matched replicate blocks, not individual crossed cohorts", async () => {
+  const result = await optimize(fixture, ({ load, cost }, { population, replicate }) => ({
+    gain: load * (population === "a" ? replicate + 2 : -replicate), cost,
+  }), { source });
+  const comparison = result.proposal.comparisons.development;
+  assert.deepEqual(comparison.metrics.score.ci95, [1, 1]);
+  assert.equal(comparison.unstable, true);
+  assert.deepEqual(comparison.cohorts[1].regressions, ["gain"]);
+});
+
+test("parallel cancellation checkpoints resume without re-simulating cells or changing order", async () => {
+  const controller = new AbortController();
+  const spec = { ...fixture, search: { algorithm: "pareto", evaluations: 7, restarts: 2 } };
+  let resume, calls = 0;
+  const grader = async (p, cell) => {
+    calls++;
+    if (cell.replicate === 0) await new Promise(resolve => setImmediate(resolve));
+    return grade(p, cell);
+  };
+  await assert.rejects(optimize(spec, grader, { source, jobs: 3, signal: controller.signal,
+    checkpoint(state) {
+      resume = JSON.parse(JSON.stringify(state));
+      if (state.cache.length >= 9) controller.abort();
+    } }), { name: "AbortError" });
+  const result = await optimize(spec, grader, { source, jobs: 2, resume });
+  assert.equal(calls, result.trials.length);
+  assert.deepEqual(result, await optimize(spec, grade, { source }));
+  await assert.rejects(optimize(spec, grade, { source: "new grader", resume }), /Incompatible/);
+  await assert.rejects(optimize(fixture, grade, { source, resume }), /Incompatible/);
+});
+
+test("coordinate, adaptive hill, random restarts and one-factor sensitivity are bounded and deterministic", async () => {
+  const parameters = { load: fixture.parameters.load };
+  const objective = ({ load }) => ({ gain: 1 - (load - .63) ** 2, cost: 0 });
+  for (const algorithm of ["coordinate", "hill", "random", "sensitivity"]) {
+    const restarts = algorithm === "random" ? 2 : 1;
+    const spec = { ...fixture, parameters, constraints: [], maxTrials: 200,
+      search: { algorithm, restarts, evaluations: 20 } };
+    const result = await optimize(spec, objective, { source });
+    assert.deepEqual(await optimize(spec, objective, { source, jobs: 4 }), result);
+    assert.ok(result.history.length <= 21 && result.history.length > 1);
+    assert.ok(result.proposal.comparisons.development.metrics.gain.delta > 0);
+    if (algorithm === "random") {
+      assert.deepEqual(result.paths.map(path => path.length), [10, 10]);
+      assert.notDeepEqual(result.history[1].parameters, result.history[11].parameters);
+    }
+    if (algorithm === "hill") assert.ok(new Set(result.history.slice(1).map(h => h.step)).size > 1);
+    if (algorithm === "coordinate") assert.equal(result.history[result.proposal.id].parameters.load, .75);
+    if (algorithm === "sensitivity") assert.deepEqual(result.sensitivity.map(row => row.after), [.5, 1]);
+  }
+  const stopped = await optimize({ ...fixture, search: { ...fixture.search, target: .4 } }, grade, { source });
+  assert.deepEqual(stopped.stops, ["target"]);
+  assert.equal(stopped.history.length, 2);
+});
+
+test("reject leakage, excess budgets, invalid constraints and missing grades", async () => {
+  const { panels } = fixture;
+  for (const panel of [{ populations: ["a"] }, { scenarios: ["busy"] }, { replications: 1 }]) {
+    assert.throws(() => design({ ...fixture, panels: { ...panels, heldOut: { ...panels.heldOut, ...panel } } }));
+  }
+  assert.throws(() => design({ ...fixture, maxTrials: 47 }), /maxTrials/);
+  assert.throws(() => design({ ...fixture, constraints: [{ left: "missing", op: "=", right: 1 }] }), /parameter/);
+  await assert.rejects(optimize(fixture, () => ({ gain: 1, cost: null }), { source }), /nonfinite grade/);
+});
+
+test("benchmark baselines match gameplay defaults and the rollout worker reproduces experiment metrics", async () => {
+  const director = benchmarks.get("director"), deployment = benchmarks.get("rollout");
+  const defaults = directorConfig();
+  for (const [name, value] of Object.entries(design(director).space.baseline))
+    assert.equal(name.split(".").reduce((v, key) => v[key], defaults), value);
+  const { space, cells } = design(deployment);
+  assert.deepEqual(defineRollout(space.baseline), defineRollout(rollout.design.arms.immediate));
+  assert.ok("base" in deployment.inputs);
+  assert.deepEqual(deployment.inputs.base, rollout.design.inputs);
+  assert.deepEqual(deployment.inputs.scenarios, rollout.design.services);
+  const cell = cells.development[0];
+  const expected = runRollout(cell.environmentSeed, { inputs: rollout.design.inputs, policy: {} }, cell.populationSeed);
+  const { latencyHours, ...observed } = await benchmarkGrader(run)(space.baseline, cell, deployment);
+  assert.deepEqual(observed, expected);
+  assert.ok(latencyHours > 0);
+  const player = design(director);
+  const result = await benchmarkGrader(run)(player.space.baseline, player.cells.development[0], director);
+  const original = await run({ model: new URL("../public/cracktro/studies/adaptive-players.js", import.meta.url).href,
+    arm: "original", steps: 14, seed: player.cells.development[0].environmentSeed,
+    config: { playerSeed: player.cells.development[0].populationSeed, profile: "Explorer", director: "adaptive", learning: true } });
+  assert.equal(result.workload, original.state.workload);
+  assert.equal(result.trajectory, original.state.trajectory);
+  assert.equal(result.suitability, original.state.suitability);
+});

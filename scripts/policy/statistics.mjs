@@ -1,22 +1,12 @@
 import { random } from "../../src/engine/util.js";
+import { bootstrap, group, mean, percentile, ratio, sum } from "../../src/engine/experiment-statistics.js";
 
-export const sum = xs => xs.reduce((s, x) => s + x, 0);
-export const mean = xs => xs.length ? sum(xs) / xs.length : null;
+export { bootstrap, group, mean, ratio, sum };
 export function coefficientOfVariation(xs) {
   const average = mean(xs);
   return xs.length > 1 && average ? Math.sqrt(mean(xs.map(x => (x - average) ** 2))) / average : null;
 }
-export const ratio = (a, b) => b ? a / b : null;
 export const counts = xs => group(xs, String, rows => rows.length);
-export function group(rows, key, fn) {
-  const groups = new Map();
-  rows.forEach((row, i) => {
-    const k = key(row, i);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(row);
-  });
-  return Object.fromEntries([...groups].map(([k, v]) => [k, fn(v)]));
-}
 
 export function shuffled(values, seed) {
   const rng = random(seed), copy = Array.from(values);
@@ -37,12 +27,6 @@ function sorted(values) {
   return Float64Array.from(clean).sort();
 }
 
-function percentile(xs, p) {
-  if (!(p >= 0 && p <= 1)) throw new RangeError("Invalid percentile");
-  if (!xs.length) return null;
-  const k = (xs.length - 1) * p, i = Math.floor(k);
-  return xs[i] + (xs[Math.ceil(k)] - xs[i]) * (k - i);
-}
 export const quantile = (values, p) => percentile(sorted(values), p);
 // Archived studies use order statistics rather than interpolation.
 export function nearestRank(xs, p) {
@@ -153,18 +137,6 @@ export function distance(reference, current, categorical = false, smoothing = .5
   }
   return { ...scores, ks, wasserstein, meanShift: mean(y) - mean(x),
     quantileShifts: [.1, .5, .9].map(p => percentile(y, p) - percentile(x, p)) };
-}
-
-export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = mean, endpoint = percentile) {
-  if (values.length < 2) return null;
-  const rng = random(seed), samples = new Float64Array(draws);
-  for (let i = 0; i < draws; i++) {
-    const x = statistic(Array.from(values, () => values[Math.floor(rng() * values.length)]));
-    if (!Number.isFinite(x)) return null;
-    samples[i] = x;
-  }
-  samples.sort();
-  return [endpoint(samples, alpha / 2), endpoint(samples, 1 - alpha / 2)];
 }
 
 export function permutation(differences, seed, draws = 4096) {

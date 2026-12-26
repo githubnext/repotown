@@ -17,6 +17,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   Use the deck's runtime, not the downloader below.
 - **Run or share a simulation study:** open the [catalog](https://githubnext.github.io/repotown/studies.html)
   or use [Clover studies](references/chat-command.md#studies) to create a matched comparison and inspect its dashboard.
+- **Optimize gameplay parameters:** [compare proposals](https://githubnext.github.io/repotown/studies.html#optimize)
+  or [author a matched search](references/design.md#optimize-gameplay-policies).
+  Keep held-out evidence separate from selection. Never install the result automatically.
 - **Author a new simulation model:** in a source checkout, follow
   `spec/empirical/studies.md`. Produce an ODD document, a shared JavaScript
   simulation script and recipe, and a [Cracktro study slide](references/cracktro.md#host-a-study)
