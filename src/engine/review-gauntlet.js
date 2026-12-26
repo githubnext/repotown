@@ -200,7 +200,9 @@ export function createGauntlet(world, options) {
     get open() { return [...pulls.values()].filter(p => p.state === "open" || p.state === "rework" || p.state === "queued").length; },
     get done() { return [...pulls.values()].every(p => p.state === "merged" || p.state === "closed"); },
     state() {
+      const ready = [...pulls.values()].filter(p => p.state === "open");
       return { arrived: [...pulls.values()].filter(p => p.state !== "queued").length, total: pulls.size,
+        ready: ready.length, nextTitle: ready[0]?.title,
         decisions: decisions.length, open: this.open, problems: problems.length, ended: !!ended };
     },
     /** Freezes the round. Defects merged but not yet reported still count as escaped. */
@@ -258,7 +260,7 @@ export function reviewGauntletChallenge({ world, level, refresh, finish, mastery
   world.onStep(() => {
     if (round.result()) return;
     const current = round.state();
-    if (["arrived", "decisions", "open"].some(key => current[key] !== previous[key])) {
+    if (["arrived", "decisions", "open", "ready"].some(key => current[key] !== previous[key])) {
       previous = current;
       refresh();
     }
@@ -281,15 +283,18 @@ export function reviewGauntletChallenge({ world, level, refresh, finish, mastery
       return result;
     },
     action() {
-      const { arrived, total, decisions, open } = round.state();
+      const { arrived, total, decisions, open, ready, nextTitle } = round.state();
       return {
-        label: `${decisions} decisions · ${open} PRs waiting`,
+        label: `${decisions} decisions · ${ready} ready for review`,
         // The metric reads 0 until the round ends, so show decided pull requests instead of a misleading score.
         progress: `${total - open} of ${total} PRs decided · score hidden`,
         title: level.goal,
         text: level.brief,
-        hint: arrived < total ? `${arrived} of ${total} pull requests have arrived. Open a PR building to review it.` :
-          open ? "Every pull request has arrived. Keep reviewing." : "All pull requests are decided. Watch the town for problems…",
+        hint: ready ? `${ready} ready for review. Open “${nextTitle}” and try it in Simulator.` :
+          !open ? "All pull requests are decided. Watch the town for problems…" :
+          open > total - arrived ? "Waiting for revisions. Check the changes again when they return." :
+          arrived ? "Caught up! Waiting for the next pull request." :
+          "Waiting for the first pull request. Try Catch at Village Hall while you wait.",
         directions: level.changes,
       };
     },

@@ -1231,7 +1231,9 @@ source (`sources.catch`). Its author draws a hidden health from
 `quality.js`; below `shoddy` (default 50) it carries a
 defect whose category comes from the knob's domain mix in
 `playbooks/defects.json`. The town never sees health or defects: play
-the PR in **Simulator** or read `main.tb` under **Files**.
+the PR in **Simulator** or read `main.tb` under **Files**. Mona names the
+first PR ready for review and counts only work you can review now, excluding
+future arrivals and PRs sent back for changes.
 
 Requesting changes sends the PR back to its author for about `rework`
 seconds. A defect is fixed as often as its category's `repair` rate, and

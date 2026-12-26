@@ -1339,6 +1339,26 @@ test("Review Gauntlet batches are seeded, keep quality hidden and author playabl
   assert.equal(level.config.merge, true);
 });
 
+test("Review Gauntlet guidance follows available reviews, including returning revisions", () => {
+  const [level] = createLevels([levels.find(l => l.id === "review-gauntlet")],
+    { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  let hint = "";
+  const mission = playLevel(level, world, () => { hint = mission.action().hint; });
+  assert.match(mission.action().hint, /Waiting for the first pull request/);
+  while (world.time < 11) world.step();
+  const first = world.model.byId.get("gauntlet-1");
+  assert.ok(hint.includes(first.label));
+  assert.ok(world.requestChanges(first.id, "You", "Check the win condition."));
+  world.step();
+  assert.match(hint, /Waiting for revisions/);
+  while (world.model.byId.get(first.id).review === "changes" && world.time < 35) world.step();
+  assert.ok(hint.includes(first.label));
+  assert.ok(world.closePull(first.id, "You"));
+  world.step();
+  assert.match(hint, /Caught up/);
+});
+
 test("the Review Gauntlet withholds its score, explains every problem and rewards well-judged reviews", () => {
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
