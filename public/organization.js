@@ -12,6 +12,7 @@ const automatic = r => qualified(r) && r.merge === "team" && r.label === "workfl
 
 /** One obligation per contribution and responsibility, even after retries or duplicate deliveries.
  * @param {{assisted?: (role: string, row: {issue: string, pull: string}) => boolean,
+ *   replyDay?: number, consumeReplyHint?: () => boolean,
  *   mastery?: ReturnType<typeof import("./mastery.js").createMastery>}} [options] */
 export function observeOrganization(world, tape, options = {}) {
   const { assisted = () => false, mastery } = options;
@@ -19,8 +20,11 @@ export function observeOrganization(world, tape, options = {}) {
   const byId = new Map(rows.flatMap(r => [[r.issue, r], [r.pull, r]]));
   const dayFrames = Math.round(DAY / world.game.step);
   const changed = new Map(), daily = [], audits = new Map();
-  const running = new Map(), intervals = new Map(), edited = new Set(), reviewers = new Set();
+  const running = new Map(), intervals = new Map(), reviewers = new Set();
   const agents = () => world.model.entities.filter(e => e.kind === "agent" && e.workflow.on === "issues");
+  const policies = new Map(agents().map(e => [e.id, {
+    reply: e.workflow.outputs.includes("add-comment"), configured: false, adapted: false, hinted: false,
+  }]));
   const costs = Object.fromEntries(roles.map(role => [role, { setup: 0, maintenance: 0, credits: 0 }]));
   const affected = e => e?.kind === "run" ? ["test"] : (e?.workflow?.outputs ?? []).map(id => outputs[id]).filter(Boolean);
   for (const e of world.model.entities) if (e.kind === "agent" || e.kind === "run") changed.set(e.id, affected(e));
@@ -46,8 +50,15 @@ export function observeOrganization(world, tape, options = {}) {
       "pull:repaired", "pull:closed"].includes(e.type) ||
         e.type === "workflow:triggered" && e.trigger === "workflow_dispatch") interventions++;
     if (e.type === "workflow:changed") {
-      configure(e.id, affected(world.model.byId.get(e.id)));
-      edited.add(e.id);
+      const entity = world.model.byId.get(e.id), assigned = affected(entity);
+      const previous = policies.get(e.id);
+      if (entity?.workflow.on === "issues") {
+        const reply = assigned.includes("reply");
+        const adapted = options.replyDay !== undefined && day >= options.replyDay && previous?.reply === false && reply;
+        policies.set(e.id, { reply, configured: assigned.includes("label") && !changed.get(e.id)?.includes("label"),
+          adapted, hinted: adapted && !!options.consumeReplyHint?.() });
+      } else policies.delete(e.id);
+      configure(e.id, assigned);
     }
     if (e.type === "playbook:enabled" || e.type === "playbook:disabled") {
       // Initial assignments are queued before the attempt's first simulation tick.
@@ -65,10 +76,11 @@ export function observeOrganization(world, tape, options = {}) {
     const row = byId.get(e.target || e.id);
     if (!row || row.day > day) return;
     const human = role => assisted(role, row) ? "assisted" : "manual";
-    function evidence(activity, target, consequence, success = true, policy = false) {
+    function evidence(activity, target, consequence, success = true, policy = false, hinted = false) {
       mastery?.record({ activity, target, tick: world.frame, attempt: 0, success, consequence,
-        domain: policy ? "policy" : row.domain, difficulty: policy ? 2 : row.reply ? 3 : row.size >= 25 ? 2 : 1,
-        assistance: assisted(activity, row) ? "hint" : null });
+        domain: policy ? "policy" : row.domain,
+        difficulty: policy ? (activity === "adapt-policy" ? 3 : 2) : row.reply ? 3 : row.size >= 25 ? 2 : 1,
+        assistance: hinted || assisted(activity, row) ? "hint" : null });
     }
     if (player || e.trigger === "workflow_dispatch") row.touched = true;
     function correct(role) {
@@ -128,11 +140,11 @@ export function observeOrganization(world, tape, options = {}) {
         evidence("team", row.pull, "team-merge");
         if (row.assignedHead && row.assignedHead === e.H?.[1])
           evidence("assign-review", "town.review", "assigned-reviewer-landed-head", true, true);
-      } else if (row.review === "manual" || row.review === "assisted") evidence("review", row.pull, "approved-and-merged");
+      } else if (row.label && (row.review === "manual" || row.review === "assisted")) evidence("review", row.pull, "approved-and-merged");
     }
     if (e.type === "workflow:triggered") {
       const key = `${e.id}:${row.issue}`;
-      if (e.trigger === "issues") running.set(key, edited.has(e.id));
+      if (e.trigger === "issues") running.set(key, policies.get(e.id));
       else running.delete(key);
     }
     if (e.type === "workflow:completed" && e.target === row.issue) {
@@ -153,19 +165,21 @@ export function observeOrganization(world, tape, options = {}) {
     }
     if (e.type === "workflow:cancelled" && outputs[e.output]) row.failures.add(outputs[e.output]);
     if (e.type === "workflow:delivered" && running.has(key)) {
+      const policy = running.get(key);
       if (e.output === "add-labels" && row.issue !== "welcome") {
         row.label = "workflow";
         evidence("triage", row.issue, "label-delivered");
+        if (policy?.configured) evidence("configure-intake", e.agent, "configured-label-delivered", true, true);
       }
       if (e.output === "add-comment") {
         row.comment = "workflow";
-        if (running.get(key)) row.adapted = e.agent;
+        if (policy?.adapted) row.adapted = { id: e.agent, hinted: policy.hinted };
       }
     }
     if (mastery && row.reply && automatic(row) && !row.governed) {
       row.governed = true;
       evidence("govern", row.issue, "tested-merge-with-label-and-reply");
-      if (row.adapted) evidence("adapt-policy", row.adapted, "revised-reply-policy-delivered", true, true);
+      if (row.adapted) evidence("adapt-policy", row.adapted.id, "revised-reply-policy-delivered", true, true, row.adapted.hinted);
     }
   });
 

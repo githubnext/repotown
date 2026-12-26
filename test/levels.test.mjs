@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
 import { createLevels, levels, playLevel, readCampaign, registerChallenge, registerMetric, updateTutorialCopy } from "../public/levels.js";
+import { openProfile } from "../public/mastery-profile.js";
 import catalog from "../src/engine/levels.contributes.json" with { type: "json" };
 import { enableStarters, randomWorld } from "../public/random-world.js";
 import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
@@ -316,14 +317,14 @@ test("challenge draft errors identify invalid observations, results and world op
     /review-gauntlet.*challenge\.config.*supported timing fields/);
 });
 
-function orchestrator(saved = new Map(), change = null) {
+function orchestrator(saved = new Map(), change = null, onEvidence = undefined) {
   const draft = structuredClone(levels.find(l => l.id === "orchestrator"));
   change?.(draft.challenge.config);
   const [level] = createLevels([draft], { localStorage: {
     getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value),
   } });
   const world = RepoTown.createWorld(level.config.data, level.config.game);
-  const attempt = playLevel(level, world, () => {});
+  const attempt = playLevel(level, world, () => {}, { onEvidence });
   const until = frame => {
     for (let i = world.frame; i < frame; i++) world.step();
     assert.deepEqual(world.errors, []);
@@ -364,11 +365,12 @@ test("orchestrator rejects impossible intake and cycles; optional help is not in
   assert.deepEqual(attempt.snapshot().decisions, []);
 });
 
-function dividend({ hire = false, expand = false, shadow = false, recover = true, budget = 240 } = {}) {
+function dividend({ hire = false, expand = false, shadow = false, recover = true, budget = 240,
+  onEvidence = undefined, adapt = false } = {}) {
   const [level] = createLevels(levels.filter(l => l.id === "automation-dividend"),
     { localStorage: { getItem: () => null, setItem() {} } });
   const world = RepoTown.createWorld(level.config.data, { ...level.config.game, economy: { budget } });
-  const attempt = playLevel(level, world, () => {});
+  const attempt = playLevel(level, world, () => {}, { onEvidence });
   const before = attempt.snapshot().organization;
   assert.ok(before.roles.label.installed && before.roles.review.installed);
   assert.equal(before.roles.label.stage, "unobserved");
@@ -376,7 +378,8 @@ function dividend({ hire = false, expand = false, shadow = false, recover = true
   if (shadow) attempt.mentor("shadow");
   if (expand) attempt.mentor("runner");
   world.addActions(null, { by: "You" });
-  world.setWorkflow("intake", { on: "issues", outputs: ["add-labels", "add-comment"] });
+  const addReplies = () => world.setWorkflow("intake", { on: "issues", outputs: ["add-labels", "add-comment"] });
+  if (!adapt) addReplies();
   const assign = (id, people) => world.playbooks.enable(RepoTown.playbooks.find(b => b.id === `town.${id}`), people);
   assign("repair", ["beacon", "howl"]);
   assign("review", ["pip", "patch", ...hire ? world.updateTeam([], ["mona"]) : []]);
@@ -384,6 +387,10 @@ function dividend({ hire = false, expand = false, shadow = false, recover = true
   world.on("workflow:completed", e => { if (e.failed) failures.push(e.target); });
   for (let i = 0; i < 8400; i++) {
     world.step();
+    if (adapt && world.frame === 3001) {
+      attempt.mentor("hint");
+      addReplies();
+    }
     if (recover && failures.length) {
       const issue = failures.shift();
       world.editIssue(issue, { labels: ["enhancement"] }, "You");
@@ -394,6 +401,22 @@ function dividend({ hire = false, expand = false, shadow = false, recover = true
   assert.equal(attempt.mentor("runner"), "The attempt is over.");
   return attempt.snapshot();
 }
+
+test("Dividend adds only demonstrated policy changes to the existing Orchestrator mastery profile", () => {
+  const saved = new Map();
+  const storage = { getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) };
+  orchestrator(saved, null, openProfile(storage).beginAttempt()).handoff();
+  const { estimates } = dividend({ onEvidence: openProfile(storage).beginAttempt(), adapt: true });
+  assert.equal(estimates["code-review"].observations, 0);
+  const profile = openProfile(storage).snapshot();
+  assert.equal(profile.estimates["code-review"].independentSuccesses, 1);
+  assert.ok(profile.estimates.automation.system.successes);
+  assert.equal(profile.estimates.automation.dimensions.automation.observations, 0);
+  const changes = profile.evidence.filter(e => e.activity === "adapt-policy");
+  assert.equal(changes.length, 1);
+  assert.partialDeepStrictEqual(changes[0], { attempt: 2, mode: "assisted", target: "intake",
+    domain: "policy", difficulty: 3, transfer: false });
+});
 
 test("Dividend audits require subsequent service and lose governed status on a missed output", () => {
   const [level] = createLevels(levels.filter(l => l.id === "automation-dividend"),
@@ -425,6 +448,8 @@ test("Dividend separates proven handoffs from personal skill; shadow advice neve
   assert.equal(estimates["code-review"].observations, 0);
   assert.ok(estimates.delegation.dimensions.delegation.independentSuccesses);
   assert.ok(estimates["ci-cd"].system.observations);
+  assert.equal(estimates["agent-governance"].dimensions.supervision.observations, 0);
+  assert.ok(estimates["agent-governance"].system.successes);
   assert.equal(decisions.length, 14);
   assert.ok(decisions.some(d => d.kind === "recovery" && d.signals.independent.includes("delegation")));
   assert.deepEqual(dividend().organization, organization);

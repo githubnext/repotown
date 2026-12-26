@@ -29,7 +29,11 @@ function dividend({ world, level, mastery }) {
   const frames = Math.round(DAY / world.game.step);
   world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.review"), [config.reviewer]);
   let hinted = false;
-  const org = observeOrganization(world, tape, { mastery, assisted: activity => hinted && activity === "adapt-policy" });
+  const org = observeOrganization(world, tape, { mastery, replyDay: config.replyDay, consumeReplyHint() {
+    const used = hinted;
+    hinted = false;
+    return used;
+  } });
   const decisions = [];
   let day = 1, shadow = false, ended = false;
   const closeDay = () => {
