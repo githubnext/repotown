@@ -20,6 +20,13 @@ import { agentJob, coding, copilotPullBody, fork, inCoding, mergeFiles, pathsOf,
 import { assignFindings, consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
+import { outsideQuestion, outsideWake, stepOutsideReplies, validateOutsideReplies } from "./outside-replies.js";
+import { advanceOrganization, availableActor, changeRole, initializeOrganization, organizationSnapshot, participate, syncResidents } from "./organization.js";
+import { accepted, expertReviewer, invest, investing, register, settleProjects, steward, trackPaths } from "./organization.js";
+import { evidence } from "./reputation.js";
+import { landKnowledge, practice, remember } from "./knowledge.js";
+import { reviewPaths } from "./decision.js";
+import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
@@ -121,6 +128,7 @@ function fresh(host, step, restoring = false) {
     ctx.objective = startObjective(config.objective, now);
   }
   initializeAI(ctx);
+  if (!restoring) initializeOrganization(ctx);
   return ctx;
 }
 
@@ -266,6 +274,8 @@ function approved(p, pull) {
 }
 function unavailable(ctx, person, ready) {
   const id = person.id;
+  if (!availableActor(ctx, id)) return "Not participating";
+  if (investing(ctx, id)) return "Investing in community";
   if (!ready(id)) return "Waiting for a safe stop";
   if (!onDuty(ctx.now)) return "Off shift";
   if (ctx.minds.get(id)?.until > ctx.now) return "Handling an interruption";
@@ -282,7 +292,8 @@ function clockWake(ctx) {
   if (ctx.mainCI?.due != null) ctx.wake = Math.min(ctx.wake, ctx.mainCI.due);
   for (const run of ctx.branchRuns.values()) if (run.due != null) ctx.wake = Math.min(ctx.wake, run.due);
   if (ctx.integration) queueWake(ctx);
-  ctx.wake = Math.min(ctx.wake, communityWake(ctx));
+  ctx.wake = Math.min(ctx.wake, communityWake(ctx), outsideWake(ctx));
+  if (ctx.org) ctx.wake = Math.min(ctx.wake, (ctx.org.day + 1) * DAY);
   for (const [key, due] of ctx.cooldowns) {
     if (due <= ctx.now) ctx.cooldowns.delete(key);
     else ctx.wake = Math.min(ctx.wake, due);
@@ -422,6 +433,9 @@ function restore(host, step, input) {
   ctx.merges = saved.merges;
   ctx.fraction = whole(saved.fraction, 0, SCALE - 1, "saved clock fraction");
   ctx.community = restoreCommunity(saved.community, ctx.now);
+  if (!!saved.organization !== !!(ctx.config.organization && !ctx.history)) fail("Missing or unexpected organization save");
+  initializeOrganization(ctx, saved.organization);
+  const outsideRevision = validateOutsideReplies(ctx);
   for (const entry of saved.books) {
     if (ctx.books.has(entry.manifest.id) || typeof entry.enabled !== "boolean") fail("Invalid saved playbook");
     ctx.books = bind(ctx, compile(host, ctx.model, entry.manifest, entry.developers, entry.enabled));
@@ -507,11 +521,11 @@ function restore(host, step, input) {
         new Set(p.votes).size !== p.votes.length || p.votes.some(id => !p.reviewers.includes(id) || p.contributors.includes(id)) ||
         p.readyCI && (p.kind !== "pull" || typeof p.readyCI.build !== "boolean" || typeof p.readyCI.test !== "boolean" || p.tested) ||
         p.readyRun && (p.kind !== "pull" || p.tested || !validBuild(p.readyRun) || p.readyRun.trigger !== "ready_for_review") ||
-        p.ci && (!p.managed && !p.specification && p.ci.trigger !== "ready_for_review" || p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
+        p.ci && (!p.managed && !p.specification && !outsideRevision(p, e) && p.ci.trigger !== "ready_for_review" || p.tested || e.checks !== "pending" || p.ci.target != null || !validBuild(p.ci)) ||
         p.agentCI && (!p.managed || p.tested || p.agentCI.target != null || !validBuild(p.agentCI, true)) ||
         p.failedReadyRun && p.failedReadyRun.trigger !== "ready_for_review" ||
         [p.failedRun, p.failedReadyRun].some(run => run &&
-          (!p.managed && !p.specification && run.trigger !== "ready_for_review" || p.tested ||
+          (!p.managed && !p.specification && !outsideRevision(p, e) && run.trigger !== "ready_for_review" || p.tested ||
           e.checks !== "failure" && !(e.checks === "pending" && (p.ci || p.readyRun)) || !run.test || run.target != null ||
           !validBuild(run, true)))) fail("Stale saved playbook item");
     if (p.kind === "pull") {
@@ -756,6 +770,9 @@ export function createPlaybooks(host, saved) {
     else payroll.expired += pay;
     if (job.cooldown) ctx.cooldowns.set(cooldownKey(rule, target), now + job.cooldown * 60);
     const p = ctx.items.get(target);
+    if (valid) participate(ctx, owner, action);
+    if (valid && ["review", "repair", "investigate", "writeTests", "explore"].includes(action))
+      practice(ctx, owner, p, action === "review" ? .65 : 1);
     if (ctx.ai && valid) {
       if (action === "review" && p?.identity?.engine) ctx.ai.verificationPayroll += pay;
       if (action === "repair") ctx.ai.reworkPayroll += pay;
@@ -806,6 +823,10 @@ export function createPlaybooks(host, saved) {
     ctx.ci = ci;
     const ids = new Set([...(landing ?? []), ...[...before.entities, ...model.entities].filter(e => isWork(e) || e.kind === "hall").map(e => e.id)]);
     const people = new Set(host.roster());
+    if (before.name !== model.name && ctx.org) {
+      ctx.community = communityState();
+      initializeOrganization(ctx, undefined, []);
+    } else if (before.people !== model.people) syncResidents(ctx);
     syncAI(ctx);
     for (const id of ctx.morale.keys()) if (!people.has(id)) ctx.morale.delete(id);
     for (const id of ctx.minds.keys()) if (!people.has(id)) {
@@ -858,6 +879,14 @@ export function createPlaybooks(host, saved) {
           record("closed", { target: id, ...(p && { H: H(p) }), reason: e.work?.closeReason ?? "unknown" });
         }
         if (p && e?.state === "merged") {
+          if (ctx.org && p.kind === "pull") {
+            const author = p.author ?? p.sponsor;
+            participate(ctx, author, "merged");
+            landKnowledge(ctx, p);
+            accepted(ctx, p);
+            if (availableActor(ctx, author)) for (const reviewer of p.votes)
+              connect(ctx, author, reviewer, p.domain, "accepted");
+          }
           if (ctx.objective && p.kind === "pull") landChild(ctx, p, e);
           if (p.kind === "pull" && (!s || protectedPull(model, e))) {
             if (s && !landing) {
@@ -912,6 +941,11 @@ export function createPlaybooks(host, saved) {
         ctx.outcomes.delete(id);
         ctx.specificationOutcomes.delete(id);
         p = item(ctx, e);
+        trackPaths(ctx, p);
+        if (p.identity?.engine) register(ctx, p.identity.engine, "agent");
+        else if (p.kind === "pull" && p.author) register(ctx, p.author);
+        if (!old && e.kind === "pull") participate(ctx, p.author ?? p.sponsor, "pull");
+        if (!old && e.kind === "pull") practice(ctx, p.author ?? p.sponsor, p, 1);
         if (old?.state === "closed" && e.kind === "pull") p.openingActivity = "reopened";
         if (alert) p.alert = alert;
         ctx.items.set(id, p);
@@ -1001,6 +1035,57 @@ export function createPlaybooks(host, saved) {
     if (ready && p.humanGoal > 0) {
       if (pull.review !== "approved") publish(p, { review: "approved" });
     }
+  }
+
+  function syncIntent(branch, current) {
+    if (current.intentRevision === branch.intentRevision) return;
+    branch.reference = structuredClone(current.reference);
+    branch.intentRevision = current.intentRevision;
+    for (const b of branch.behaviors) if (current.behaviors.find(row => row.id === b.id).question) b.question = true;
+  }
+
+  function publishRepair(p, job) {
+    const { owner, target } = job;
+    cancelRun(ctx, p.readyRun);
+    for (const key of ["readyRun", "readyCI", "readyResult", "openingResult", "failedRun", "failedReadyRun"]) delete p[key];
+    forget(ctx, p);
+    host.revoke(p.id);
+    revise(ctx, p, developer(ctx.config, owner), job);
+    if (ctx.objective) refreshChild(ctx, p);
+    if (ctx.ai && job.assisted) p.agentRevision = p.revision;
+    if (job.pushedHead) p.head = job.pushedHead;
+    if (job.specification) {
+      syncIntent(job.specification, p.specification);
+      p.specification = job.specification;
+      p.specification.head = p.head;
+    }
+    delete p.H;
+    delete p.route;
+    delete p.humanGoal;
+    delete p.botState;
+    delete p.offerAt;
+    delete p.botDue;
+    delete p.firstHumanAt;
+    delete p.firstBotAt;
+    delete p.enrolledAt;
+    p.files = job.files;
+    const pull = ctx.model.byId.get(p.id), ci = workflowCI(ctx.model, "pull_request", pull.base || ctx.model.branch.label);
+    p.ci = (!job.assisted || !job.ci || job.pushedHead) && ci ? startBuild(ctx, owner, { ...ci, activity: "synchronize" }, "pr", H(p)) : null;
+    if (p.ci && ctx.config.recovery) Object.assign(ctx.pool.recovery.episodes[p.ci.episodeId],
+      { session: job.key, workflow: job.workflowEpisode, localDebug: !!job.retry, repairs: p.recoveryId });
+    if (ctx.note && p.ci) p.ci.cause = ctx.note("ci", "queued", { target, ref: ["run", p.ci.serial], cause: job.cause });
+    if (!job.pushedHead) {
+      if (job.ciFailure === "flake") p.failedRun = job.ci;
+      else if (job.assisted && job.ci) p.agentCI = job.ci;
+    }
+    p.failedCheck = null;
+    p.tested = false;
+    ctx.stats.repairs++;
+    if (job.seat) release(job, "Submitted repair", true);
+    publish(p, { size: pull.size + job.changedLines, checks: p.ci ? "pending" : job.ci ? (job.ciFailure ? "failure" : "success") : null, review: "pending",
+      work: { ...pull.work, regions: p.regions, files: p.files, head: p.head } },
+      { type: "pull:repaired", by: owner, assisted: job.assisted, revision: p.revision });
+    record("rerequested", { target, head: p.head, by: owner, findings: job.findings });
   }
 
   function finish(job) {
@@ -1118,6 +1203,13 @@ export function createPlaybooks(host, saved) {
       const child = childOf(ctx, target);
       if (child) Object.assign(child, { submitted: ctx.now, pull: id });
       const pull = ctx.items.get(id);
+      if (ctx.org && job.requestExpert) {
+        const reviewer = expertReviewer(ctx, pull);
+        if (reviewer) {
+          const avatar = ctx.model.byId.get(reviewer).avatar;
+          publish(pull, { reviewers: [avatar] }, { type: "pull:review-requested", by: owner, reviewer });
+        }
+      }
       if (ctx.ai) recordSubmission(ctx, pull, job);
       pull.openingActivity = "opened";
       if (job.specification) {
@@ -1143,56 +1235,7 @@ export function createPlaybooks(host, saved) {
     }
     p.extra = job.lateConflict ?? 0;
     p.conflicts = Number(!!p.extra);
-    if (action === "repair") {
-      cancelRun(ctx, p.readyRun);
-      for (const key of ["readyRun", "readyCI", "readyResult", "openingResult", "failedRun", "failedReadyRun"]) delete p[key];
-      forget(ctx, p);
-      host.revoke(p.id);
-      revise(ctx, p, d, job);
-      if (ctx.objective) refreshChild(ctx, p);
-      if (ctx.ai && job.assisted) p.agentRevision = p.revision;
-      if (job.pushedHead) p.head = job.pushedHead;
-      if (job.specification) {
-        syncIntent(job.specification, p.specification);
-        p.specification = job.specification;
-        p.specification.head = p.head;
-      }
-      delete p.H;
-      delete p.route;
-      delete p.humanGoal;
-      delete p.botState;
-      delete p.offerAt;
-      delete p.botDue;
-      delete p.firstHumanAt;
-      delete p.firstBotAt;
-      delete p.enrolledAt;
-      p.files = job.files;
-      const pull = ctx.model.byId.get(p.id), ci = workflowCI(ctx.model, "pull_request", pull.base || ctx.model.branch.label);
-      p.ci = (!job.assisted || !job.ci || job.pushedHead) && ci ? startBuild(ctx, owner, { ...ci, activity: "synchronize" }, "pr", H(p)) : null;
-      if (p.ci && ctx.config.recovery) Object.assign(ctx.pool.recovery.episodes[p.ci.episodeId],
-        { session: job.key, workflow: job.workflowEpisode, localDebug: !!job.retry, repairs: p.recoveryId });
-      if (ctx.note && p.ci) p.ci.cause = ctx.note("ci", "queued", { target, ref: ["run", p.ci.serial], cause: job.cause });
-      if (!job.pushedHead) {
-        if (job.ciFailure === "flake") p.failedRun = job.ci;
-        else if (job.assisted && job.ci) p.agentCI = job.ci;
-      }
-      p.failedCheck = null;
-      p.tested = false;
-      ctx.stats.repairs++;
-      release(job, "Submitted repair", true);
-      publish(p, { size: pull.size + job.changedLines, checks: p.ci ? "pending" : job.ci ? (job.ciFailure ? "failure" : "success") : null, review: "pending",
-        work: { ...pull.work, regions: p.regions, files: p.files, head: p.head } },
-        { type: "pull:repaired", by: owner, assisted: job.assisted, revision: p.revision });
-      record("rerequested", { target, head: p.head, by: owner, findings: job.findings });
-      return;
-    }
-
-    function syncIntent(branch, current) {
-      if (current.intentRevision === branch.intentRevision) return;
-      branch.reference = structuredClone(current.reference);
-      branch.intentRevision = current.intentRevision;
-      for (const b of branch.behaviors) if (current.behaviors.find(row => row.id === b.id).question) b.question = true;
-    }
+    if (action === "repair") return publishRepair(p, job);
 
     function commitSpecification(p, owner, head) {
       forget(ctx, p);
@@ -1221,6 +1264,8 @@ export function createPlaybooks(host, saved) {
     recordVerdict(ctx, p, owner);
     if (p.repair) p.repair.reviews++;
     const changes = findDefects(ctx, p, d, job.productiveSeconds);
+    connect(ctx, owner, p.identity?.engine ?? p.author, p.domain, changes ? "review" : "accepted");
+    connect(ctx, p.author ?? p.sponsor, owner, p.domain, changes ? "assist" : "review");
     observeHead(ctx, p, owner, changes);
     if (!changes) p.votes.push(owner);
     else ctx.stats.changes++;
@@ -1277,10 +1322,18 @@ export function createPlaybooks(host, saved) {
     }
   }
   function stepBoard() {
+    if (ctx.org && ctx.now >= (ctx.org.day + 1) * DAY) {
+      advanceOrganization(ctx);
+      for (const job of ctx.jobs.values()) if (!availableActor(ctx, job.owner)) release(job, "Not participating", false);
+    }
+    if (ctx.org?.projects.length) settleProjects(ctx, record);
     if (ctx.ai) deliverAI(ctx);
     settleBranchRuns(ctx);
     if (ctx.wake <= ctx.now) ctx.dirty = true;
-    if (ctx.dirty && !host.history) for (const [type, detail] of stepCommunity(ctx, host)) record(type, detail);
+    if (ctx.dirty && !host.history) {
+      for (const [type, detail] of stepCommunity(ctx, host)) record(type, detail);
+      stepOutsideReplies(ctx, host, publishRepair, record);
+    }
     const run = ctx.mainCI;
     if (run?.due != null && run.due <= ctx.now) {
       ctx.mainCI = null;
@@ -1349,7 +1402,7 @@ export function createPlaybooks(host, saved) {
     if (!ctx.dirty) return;
     if (onDuty(ctx.now)) for (const id of ctx.held) {
       const m = ctx.minds.get(id);
-      if (m?.pending.length && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
+      if (m?.pending.length && availableActor(ctx, id) && !meeting(ctx, id) && host.capacity(id)) service(ctx, id, assigned(ctx, id));
     }
     clockWake(ctx);
     ctx.dirty = false;
@@ -1367,6 +1420,7 @@ export function createPlaybooks(host, saved) {
     const ids = [...staff].filter(id => ctx.held.has(id));
     ctx.waiting.clear();
     for (const { id, pick, reasons, todo, reason, deferred, rejectedCount, comparison } of decide(ctx, ids, person => unavailable(ctx, person, ready), { claimsOnly: true, study: host.study })) {
+      if (ctx.org && pick && (investing(ctx, id) || !assigned(ctx, id) && steward(ctx, pick, record))) continue;
       if (ctx.ai) recordChoice(ctx, id, pick, comparison, describe);
       const m = ctx.minds.get(id);
       if (m) {
@@ -1474,7 +1528,11 @@ export function createPlaybooks(host, saved) {
       m.incident = incident;
     }
     const ticks = ctx.fraction + step, end = ctx.now + Math.floor(ticks / SCALE);
-    ctx.capacitySeconds += (scheduledSeconds(end) - scheduledSeconds(ctx.now)) * developerCount;
+    const scheduled = scheduledSeconds(end) - scheduledSeconds(ctx.now);
+    if (scheduled) {
+      const available = ctx.org ? [...staff].filter(id => availableActor(ctx, id) && ctx.config.developers[id]?.role !== "pm").length : developerCount;
+      ctx.capacitySeconds += scheduled * available;
+    }
     ctx.fraction = ticks % SCALE;
     if (!ctx.dirty && ctx.now < idleUntil) idle(ctx, Math.min(end, idleUntil));
     while (ctx.now < end) {
@@ -1745,6 +1803,7 @@ export function createPlaybooks(host, saved) {
     const integration = ctx.integration && { ...ctx.integration,
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
     return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
+      ...(ctx.org && { organization: organizationSnapshot(ctx) }),
       ...(ctx.objective && { objective: objectiveSnapshot(ctx) }),
       ...(ctx.config.recovery && { recovery: recoverySnapshot(ctx, runs(ctx)) }),
       overlaps: ctx.overlaps, receipts: ctx.receipts, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
@@ -1760,6 +1819,7 @@ export function createPlaybooks(host, saved) {
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: 7, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
+      ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
       ...(ctx.objective && { objective: ctx.objective }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
@@ -1785,9 +1845,13 @@ export function createPlaybooks(host, saved) {
     return notify(ctx, id, input);
   }
   function comment({ target, agent, by, text, bot = false, delivered = false }) {
+    const discussion = ctx?.org && ctx.items.get(target);
+    if (discussion && !bot && !delivered && text && by)
+      for (const path of reviewPaths(ctx, discussion)) remember(ctx, path, "discussion", by, .4);
     if (!ctx || delivered || host.history || !agent && !text?.includes("?")) return;
     const item = ctx.items.get(target);
     if (!item) return;
+    if (!agent && !bot) outsideQuestion(ctx, target, by);
     const recipient = item.kind === "issue" ? ctx.model.byId.get(target).work?.assigneeId ?? ctx.jobs.get(seat("code", target))?.owner :
       bot ? item.sponsor ?? item.author : item.author ?? item.sponsor;
     if (!recipient || !ctx.held.has(recipient) || by === recipient || developer(ctx.config, recipient).role !== "developer") {
@@ -1806,7 +1870,15 @@ export function createPlaybooks(host, saved) {
     ctx.dirty = true;
     record("capacity", { runnerSlots }, { by: "You" });
   }
+  function intervene(action, id, options = {}) {
+    requireEditor();
+    if (!ctx?.org || host.history || host.model.host || !(changeRole(ctx, id, action) || invest(ctx, action, id, options)))
+      fail("Unavailable contributor action");
+    if (!availableActor(ctx, id)) for (const job of ctx.jobs.values()) if (job.owner === id) release(job, "Not participating", false);
+    record("organization", { action, target: id, by: "You" });
+  }
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
+    organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     request, repairs, specifications, git, changeRequirement: changeSpecificationRequirement,
     flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null,
@@ -1828,6 +1900,16 @@ export function createPlaybooks(host, saved) {
       version++;
     },
     production(state) {
+      const incident = state?.incidents.at(-1);
+      if (ctx?.org && !state) delete ctx.org.resolution;
+      if (ctx?.org && incident?.resolved && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
+        ctx.org.resolution = incident.id;
+        const p = { repo: ctx.model.name, domain: "ops", regions: [incident.suspect] };
+        participate(ctx, incident.owner, "response", Math.round(incident.engineeringHours * HOUR));
+        practice(ctx, incident.owner, p, 1);
+        evidence(ctx, incident.owner, "response", "ops", true);
+        for (const id of ctx.roster()) if (availableActor(ctx, id)) connect(ctx, id, incident.owner, "ops", "recovery");
+      }
       if (!ctx?.explanation) return;
       observeProduction(ctx, state);
       samplePipeline(ctx);
@@ -1839,9 +1921,11 @@ export function createPlaybooks(host, saved) {
       if (ctx.mainCI) return "pending";
     },
     removeResident(id) {
+      const a = ctx?.org?.actors.get(id);
+      if (a) { a.employed = false; changeRole(ctx, id, "depart"); }
       if (ctx) apply(ctx, withAssignments(ctx, id, [], true), "Team");
     },
-    busy: id => ctx && (ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id)),
+    busy: id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id)),
     manages: id => !!ctx?.items.get(id)?.managed,
     permits(id, action) {
       const p = ctx?.items.get(id);

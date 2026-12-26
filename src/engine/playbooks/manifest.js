@@ -217,7 +217,7 @@ function graph(rows, replay = false) {
       if (!Array.isArray(pair) || pair.length !== 2) fail(`${id}.ratioOfCounts needs two queries`);
       if (ref(pair[0], "query", id) !== ref(pair[1], "query", id)) fail(`${id} needs two queries of the same kind`);
     } else {
-      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte", "fit"], id);
+      fields(rule, ["when", "action", "priority", "cooldownMinutes", "model", "repair", "townbyte", "fit", "stewardship"], id);
       fields(rule.action, ["id", "targets", "strategy", "reviewRoute", "draft", "meeting", "template", "policy", "focus", "assignment", "development", "artifact"], `${id}.action`);
       const action = oneOf(rule.action.id, Object.keys(replay ? transitions : ACTIONS), `${id}.action.id`);
       if ("draft" in rule.action && (!["code", "delegate"].includes(action) || typeof rule.action.draft !== "boolean"))
@@ -226,7 +226,18 @@ function graph(rows, replay = false) {
         if (!FOCUS_WORK.includes(action)) fail(`${id}: focus requires developer work`);
         validateFocus(rule.action.focus, `${id}.action.focus`);
       }
-      if ("assignment" in rule.action) oneOf(rule.action.assignment, action === "assign" ? ["available", "load"] : [], `${id}.action.assignment`);
+      if ("assignment" in rule.action) oneOf(rule.action.assignment, action === "assign" ? ["available", "load", "apprentice", "reputation"] : [], `${id}.action.assignment`);
+      if ("stewardship" in rule) {
+        fields(rule.stewardship, ["action", "everyDays", "prefer"], `${id}.stewardship`);
+        const { action: intervention, everyDays = 7, prefer } = rule.stewardship;
+        if (!intervention && !prefer) fail(`${id}.stewardship needs an action or preference`);
+        if (intervention === "request-expert" && !["code", "delegate"].includes(action))
+          fail(`${id}.stewardship.request-expert requires code or delegate`);
+        if (intervention !== undefined) oneOf(intervention, ["mentor", "read", "ai-onboard", "document", "investigate", "request-expert",
+          "invite", "reengage", "promote", "succession", "transfer"], `${id}.stewardship.action`);
+        if (prefer !== undefined) oneOf(prefer, ["unanswered", "expert", "apprentice", "reputation"], `${id}.stewardship.prefer`);
+        whole(everyDays, 1, 365, `${id}.stewardship.everyDays`);
+      }
       if ("policy" in rule.action) oneOf(rule.action.policy, action === "repair" ? REPAIR_POLICIES : [], `${id}.action.policy`);
       if ("development" in rule.action) oneOf(rule.action.development, ["code", "delegate"].includes(action) ? DEVELOPMENT : [], `${id}.action.development`);
       if ("artifact" in rule.action) oneOf(rule.action.artifact, action === "repair" ? ARTIFACTS : [], `${id}.action.artifact`);

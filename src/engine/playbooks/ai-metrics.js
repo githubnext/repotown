@@ -5,6 +5,7 @@ import { ENGINES, MAX_PEOPLE } from "../catalog.js";
 import { DOMAINS, draw, whole } from "./manifest.js";
 import { DAY, HOUR, competency, developer } from "./settings.js";
 import { belief, createTrust, learn } from "./ai-trust.js";
+import { connect, rapport } from "./relationships.js";
 
 const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
 const rate = (n, total) => total ? n / total : null;
@@ -110,7 +111,7 @@ function witness(ctx, event, observers) {
     for (const [id, person] of people) {
       if (direct.has(id)) continue;
       const peer = developer(ctx.config, id);
-      const buddy = peer.buddies.includes(observer);
+      const buddy = peer.buddies.includes(observer) || rapport(ctx, id, observer, e.task, 0) >= 2;
       if (!buddy && (!source.team || source.team !== peer.team)) continue;
       const chance = config.sharing * source.communicationPercent;
       if (draw(10000, ctx.seed, "ai-contact-v1", observer, id, e.work, e.revision, e.finding ?? e.outcome) >= 100 * chance) continue;
@@ -134,6 +135,8 @@ export function deliverAI(ctx) {
     if (ctx.observingSince + hour * HOUR > ctx.now) break;
     ctx.ai.cursor++;
     witness(ctx, event, observers);
+    if (ctx.org) for (const id of observers)
+      connect(ctx, id, event.agent, event.task, event.outcome === "remediation" ? "recovery" : event.outcome);
     ctx.dirty = true;
   }
 }

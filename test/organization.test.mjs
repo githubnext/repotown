@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import C from "../public/engine/city.js";
+import { saveOf } from "../src/engine/picker.js";
+import { advanceOrganization, changeRole, expertReviewer, initializeOrganization, participate, register } from "../src/engine/playbooks/organization.js";
+import { expertise, knowledge, landKnowledge, practice, remember, retrieve } from "../src/engine/playbooks/knowledge.js";
+import { DAY, settings } from "../src/engine/playbooks/settings.js";
+import { connect, rapport } from "../src/engine/playbooks/relationships.js";
+import { evidence, standingScore } from "../src/engine/playbooks/reputation.js";
+import { reviewerScores } from "../src/engine/playbooks/decision.js";
+
+const item = { repo: "sample/career", domain: "ui", regions: ["menu"], author: "ada" };
+function context(options = {}) {
+  const ctx = { config: settings({ organization: options }), roster: () => ["ada", "bo"],
+    now: 0, seed: 42, model: { name: item.repo } };
+  initializeOrganization(ctx);
+  return ctx;
+}
+
+test("practice improves effectiveness only on shared paths; decay and change erode that advantage", () => {
+  const ctx = context({ halfLifeDays: 7, obsoletePercent: 50 });
+  const bo = { id: "bo", skills: { ui: 45 } };
+  practice(ctx, "bo", item, 1);
+  const first = knowledge(ctx, "bo", item);
+  assert.ok(expertise(ctx, bo, item) > 45);
+  assert.equal(expertise(ctx, bo, { ...item, regions: ["bar"] }), 45);
+  practice(ctx, "bo", item, 1);
+  const second = knowledge(ctx, "bo", item);
+  assert.ok(second > first && second < 2 * first);
+  ctx.now += 7 * DAY;
+  landKnowledge(ctx, item);
+  assert.equal(knowledge(ctx, "bo", item), second / 4);
+});
+
+const run = (w, days) => {
+  for (let i = 0; i < Math.round(days * C.economy.dayLength / w.game.step); i++) w.step();
+  assert.deepEqual(w.errors, []);
+};
+function town(organization, community = {}, rows = {}) {
+  const data = { ...C.emptyCity("sample/career"), people: [{ id: "ada", avatar: "mona" }], pulls: [], issues: [], ...rows };
+  const w = C.createWorld(data, { seed: 42, step: 1 / 30, simulation: { community, meetings: [], flakePercent: 0,
+    ...(organization && { organization }) } });
+  w.playbooks.enable(C.playbooks[1], ["ada"]);
+  return w;
+}
+const actor = (w, id) => w.playbooks.organization().actors.find(a => a.id === id);
+test("review arbitration uses confirmed findings, not popularity; aged evidence loses influence", () => {
+  const ctx = { ...context({ evidenceDays: 1 }), jobs: new Map(), items: new Map([["pr", item]]) };
+  const score = reviewerScores(ctx, "reputation");
+  evidence(ctx, "ada", "delivery", "ui", true);
+  assert.equal(score({ id: "ada" }, "pr").score, 0);
+  evidence(ctx, "bo", "review", "ui", true);
+  assert.ok(score({ id: "bo" }, "pr").score > 0);
+  assert.ok(standingScore(ctx, "bo", "ui", "review", 1) < standingScore(ctx, "bo", "ui", "review", 0));
+  ctx.now += 10 * DAY;
+  assert.equal(score({ id: "bo" }, "pr").score, 0);
+});
+test("broken commitments reduce directed review preference; assistance repairs it and fades", () => {
+  const ctx = context({ relationshipDays: 1 });
+  const weight = () => rapport(ctx, "ada", "bo", "ui", 2);
+  connect(ctx, "ada", "bo", "ui", "broken");
+  assert.ok(weight() < 2);
+  assert.equal(rapport(ctx, "bo", "ada", "ui", 2), 2);
+  for (let i = 0; i < 4; i++) connect(ctx, "ada", "bo", "ui", "assist");
+  assert.ok(weight() > 2);
+  ctx.now += 10 * DAY;
+  assert.equal(weight(), 2);
+});
+test("documentation takes capacity, survives its writer and teaches a second resident", () => {
+  const w = town({}, {}, { people: [{ id: "ada", avatar: "mona" }, { id: "bo", avatar: "ducky" }],
+    issues: [{ id: "i", work: { domain: "ui", regions: ["menu"] } }] });
+  const path = w.playbooks.organization().components[0].path;
+  w.playbooks.intervene("document", "ada", { path });
+  run(w, .04);
+  assert.equal(w.playbooks.organization().components[0].sources.length, 0);
+  assert.equal(w.playbooks.status("ada").reason, "Investing in community");
+  run(w, .04);
+  w.playbooks.intervene("depart", "ada");
+  w.playbooks.intervene("read", "bo", { path });
+  run(w, .05);
+  assert.equal(w.playbooks.organization().invested, 150 * 60);
+  assert.ok(actor(w, "bo").skills[0].value > 0);
+});
+test("reading uses access and source type, not expertise or public standing", () => {
+  const ctx = context({ humanRetrieval: 100, aiRetrieval: 100, knowledge: false });
+  const visitor = register(ctx, "visitor");
+  const path = JSON.stringify([item.repo, item.domain, item.regions[0]]);
+  remember(ctx, path, "decision", "ada", 1);
+  evidence(ctx, visitor.id, "delivery", "ui", true);
+  assert.equal(retrieve(ctx, visitor.id, item), 0);
+  assert.equal(retrieve(ctx, "bo", item), .9);
+  remember(ctx, path, "discussion", "ada", 1);
+  assert.ok(retrieve(ctx, visitor.id, item) > 0);
+  assert.equal(retrieve(ctx, "copilot", item), 0);
+  remember(ctx, path, "documentation", "ada", 1);
+  assert.equal(retrieve(ctx, "copilot", item), .9);
+  assert.equal(knowledge(ctx, "bo", item), 0);
+});
+test("an assigned stewardship rule delays the winning code claim and survives a mid-project save", () => {
+  const w = town({}, {}, { issues: [{ id: "menu", work: { domain: "ui", regions: ["menu"] } }] });
+  const book = structuredClone(C.playbooks.find(b => b.id === "town.code"));
+  book.contributes.find(row => row.rule).rule.stewardship = { action: "document", everyDays: 7 };
+  w.playbooks.enable(book, ["ada"]);
+  run(w, .03);
+  const save = JSON.parse(JSON.stringify(saveOf(w)));
+  assert.equal(save.playbooks.jobs.length, 0);
+  assert.ok(save.playbooks.organization.projects[0].left > 0);
+  const copy = C.createWorld(save.data, w.game, { lots: save.lots, playbookState: save.playbooks });
+  for (const world of [w, copy]) run(world, .15);
+  assert.deepEqual(w.playbooks.organization(), copy.playbooks.organization());
+  assert.equal(w.playbooks.organization().components[0].sources[0].kind, "documentation");
+  assert.ok(w.playbooks.snapshot().trace.some(r => r.type === "claimed" && r.time >= 10.5 * 3600));
+});
+test("inactive residents stop bidding; a return preserves identity without changing permissions", () => {
+  const w = town({ dormantDays: 1, exitPerTenThousand: 0, returnPercent: 0, maintainers: ["ada"] });
+  run(w, 2);
+  assert.equal(actor(w, "ada").stage, "dormant");
+  assert.equal(w.playbooks.status("ada").reason, "Not participating");
+  w.playbooks.intervene("reengage", "ada");
+  assert.equal(actor(w, "ada").stage, "maintainer");
+  w.playbooks.intervene("resign", "ada");
+  assert.equal(actor(w, "ada").access, "write");
+  w.playbooks.intervene("depart", "ada");
+  assert.throws(() => w.playbooks.intervene("reengage", "ada"), /Unavailable/);
+  assert.equal(w.playbooks.status("ada").reason, "Not participating");
+});
+
+test("matched demand, onboarding friction and save-resume with recurring outside authors", () => {
+  const demand = { pullsPerWeek: 21, newcomerPercent: 0, mergedReturnPercent: 100 };
+  const base = town(null, demand), blocked = town({ onboardingPercent: 0 }, demand);
+  const w = town({ onboardingPercent: 100, exitPerTenThousand: 0 }, demand);
+  for (const world of [base, blocked, w]) run(world, 3);
+  assert.equal(base.playbooks.organization(), null);
+  assert.deepEqual(blocked.playbooks.community().arrivals, base.playbooks.community().arrivals);
+  assert.equal(blocked.playbooks.community().contributors, 0);
+  assert.ok(w.playbooks.organization().actors.some(a => a.pulls > 1 && a.firstMerge !== null));
+  const save = JSON.parse(JSON.stringify(saveOf(w)));
+  const copy = C.createWorld(save.data, w.game, { lots: save.lots, playbookState: save.playbooks });
+  run(copy, 3);
+  run(w, 3);
+  assert.deepEqual(copy.playbooks.organization(), w.playbooks.organization());
+});
+
+test("all mechanisms disabled preserve community draws, work and public outcomes", () => {
+  const arrivals = { issuesPerWeek: 9, pullsPerWeek: 14, patienceHours: 30 };
+  const base = town(null, arrivals);
+  const off = town({ lifecycle: false, knowledge: false, memory: false, social: false, reputation: false }, arrivals);
+  for (const w of [base, off]) run(w, 9);
+  const { organization, ...snapshot } = off.playbooks.snapshot();
+  assert.deepEqual(snapshot, base.playbooks.snapshot());
+  assert.deepEqual(C.toState(off.model), C.toState(base.model));
+  assert.ok(organization.actors.every(a => !a.edges.length && !a.skills.length && !a.evidence.length));
+});
+
+test("invitations require repeat accepted participation and do not grant employment or write access", () => {
+  const ctx = context();
+  const outside = register(ctx, "visitor");
+  participate(ctx, outside.id, "issue");
+  participate(ctx, outside.id, "pull");
+  assert.equal(outside.stage, "first-time");
+  participate(ctx, outside.id, "merged");
+  assert.equal(changeRole(ctx, outside.id, "invite"), false);
+  participate(ctx, outside.id, "pull");
+  assert.equal(outside.stage, "recurring");
+  assert.ok(changeRole(ctx, outside.id, "invite"));
+  assert.ok(changeRole(ctx, outside.id, "promote"));
+  assert.equal(outside.stage, "maintainer");
+  assert.equal(outside.access, "read");
+  assert.equal(outside.employed, false);
+  assert.ok(changeRole(ctx, outside.id, "resign"));
+  assert.equal(outside.stage, "recurring");
+});
+
+test("a late merge updates an absent author's public history without teaching or reactivating them", () => {
+  const ctx = context();
+  participate(ctx, "ada", "pull");
+  changeRole(ctx, "ada", "depart");
+  ctx.now = DAY;
+  participate(ctx, "ada", "merged");
+  landKnowledge(ctx, item);
+  const a = ctx.org.actors.get("ada");
+  assert.equal(a.firstMerge, DAY);
+  assert.equal(a.last, 0);
+  assert.equal(a.stage, "departed");
+  assert.deepEqual(a.skills, []);
+});
+
+test("bounded component churn preserves an active writing project and limits expertise and ties", () => {
+  const ctx = context();
+  practice(ctx, "ada", item, 1);
+  const path = ctx.org.actors.get("ada").skills[0].path;
+  ctx.org.projects.push({ path, owner: "ada", action: "document", left: 60 });
+  for (let i = 0; i < 1024; i++) {
+    ctx.now++;
+    const outsider = register(ctx, `outside-${i}`);
+    connect(ctx, "bo", outsider.id, "ui", "assist");
+    practice(ctx, "bo", { ...item, regions: [`menu-${i}`] }, 1);
+  }
+  assert.equal(ctx.org.components.size, 512);
+  assert.ok(knowledge(ctx, "ada", item) > 0);
+  assert.equal(ctx.org.actors.get("bo").skills.length, 64);
+  assert.equal(ctx.org.actors.get("bo").edges.length, 32);
+});
+
+test("expert requests use public review receipts, not latent expertise or the author's own work", () => {
+  const ctx = context(), pull = { ...item, contributors: ["ada"] };
+  practice(ctx, "bo", item, 20);
+  ctx.receipts = [];
+  assert.equal(expertReviewer(ctx, pull), null);
+  const paths = [JSON.stringify([item.repo, item.domain, item.regions[0]])];
+  ctx.receipts.push({ owner: "ada", paths }, { owner: "bo", paths });
+  assert.equal(expertReviewer(ctx, pull), "bo");
+  changeRole(ctx, "bo", "depart");
+  assert.equal(expertReviewer(ctx, pull), null);
+});
+
+test("paired one-day survival draws respond to workload, not roster order", () => {
+  function cohort(hours, reverse) {
+    const ctx = context({ exitPerTenThousand: 1000 });
+    const ids = Array.from({ length: 1000 }, (_, i) => `outsider-${i}`);
+    for (const id of reverse ? ids.toReversed() : ids) {
+      register(ctx, id);
+      participate(ctx, id, "repair", hours * 3600);
+    }
+    ctx.now = DAY;
+    advanceOrganization(ctx);
+    return ids.filter(id => ctx.org.actors.get(id).stage === "departed");
+  }
+  const rested = cohort(1, false), pressured = cohort(8, true);
+  assert.deepEqual(cohort(1, true), rested);
+  assert.ok(pressured.length > rested.length + 15);
+  assert.ok(rested.every(id => pressured.includes(id)));
+});
+
+test("only resolved production incidents teach the responder and create response evidence", () => {
+  const w = C.createWorld({ ...C.emptyCity("sample/airport"),
+    deployments: [{ id: "site", environment: "github-pages", status: "success" }] },
+  { seed: 3, production: { order: ["mona"], baseline: 1, weather: "storm", delay: 0 }, simulation: { organization: {} } });
+  w.playbooks.enable(C.playbooks[0], ["mona"]);
+  run(w, 1);
+  const responder = actor(w, "mona"), resolved = w.production.incidents.filter(i => i.resolved);
+  assert.ok(resolved.length > 0);
+  assert.ok(responder.skills.some(s => JSON.parse(s.path)[1] === "ops"));
+  const count = responder.evidence.find(r => r.kind === "response" && r.domain === "ops").good;
+  assert.equal(Math.ceil(count), resolved.length);
+  assert.ok(actor(w, "ducky").edges.some(e => e.to === "mona" && e.reliability > 0));
+});

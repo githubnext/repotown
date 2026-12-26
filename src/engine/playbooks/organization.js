@@ -1,0 +1,362 @@
+import { fail } from "../util.js";
+import { draw } from "./manifest.js";
+import { DAY, HOUR, competency, developer } from "./settings.js";
+import { accessible, component, knowledge, remember, restoreKnowledge, retained, sources, studyPath } from "./knowledge.js";
+import { reviewPaths } from "./decision.js";
+import { connect, relationship, validateRelationships } from "./relationships.js";
+import { estimate, evidence, standingScore, validateEvidence } from "./reputation.js";
+import { organizationMetrics } from "./organization-metrics.js";
+
+const stages = ["observer", "user", "reporter", "first-time", "recurring", "core", "maintainer", "dormant", "departed"];
+const limit = 4352;
+const unit = x => Math.max(0, Math.min(1, x));
+const chance = (ctx, a, event, probability) =>
+  draw(1000000, ctx.seed, ctx.model.name, "organization", a.id, event, ctx.now) < unit(probability) * 1000000;
+
+export function initializeOrganization(ctx, saved = undefined, items = ctx.items?.values() ?? []) {
+  if (!ctx.config.organization || ctx.history) return;
+  if (saved !== undefined) {
+    const time = n => Number.isSafeInteger(n) && n >= 0 && n <= ctx.now;
+    if (!Array.isArray(saved?.actors) || saved.actors.length > limit || !Number.isSafeInteger(saved.day) || !time(saved.day * DAY) ||
+        saved.actors.some(a => typeof a?.id !== "string" || !a.id || !stages.includes(a.stage) ||
+          !["resident", "outside", "agent"].includes(a.origin) || !time(a.joined) || !time(a.last) ||
+          ![a.employed, a.maintainer, a.invited].every(x => typeof x === "boolean") || !["read", "write"].includes(a.access) ||
+          (a.left != null) !== (a.stage === "departed") || a.joined > a.last ||
+          a.nextInvestment != null && (!Number.isSafeInteger(a.nextInvestment) || a.nextInvestment > ctx.now + 365 * DAY) ||
+          ![a.first, a.firstMerge, a.left].every(t => t === null || time(t)) ||
+          ![a.motivation, a.commitments, a.burnout, a.learning].every(x => Number.isFinite(x) && unit(x) === x) ||
+          ![a.pulls, a.merges, a.reports, a.promotions, a.returns, a.seconds].every(x => Number.isSafeInteger(x) && x >= 0) ||
+          !Array.isArray(a.career) || a.career.length > 24 || a.career.some(r => !time(r.at) || typeof r.event !== "string")))
+      fail("Invalid organization save");
+    const actors = new Map(saved.actors.map(a => [a.id, a]));
+    if (actors.size !== saved.actors.length || ctx.roster().some(id => !actors.get(id)?.employed) ||
+        saved.actors.some(a => a.mentor && (!actors.has(a.mentor.id) || typeof a.mentor.path !== "string")))
+      fail("Invalid contributor identity");
+    ctx.org = { ...saved, actors };
+    restoreKnowledge(ctx.org, ctx.now);
+    validateRelationships(ctx.org, ctx.now);
+    validateEvidence(ctx.org, ctx.now);
+    if (!Array.isArray(saved.history) || saved.history.length > 260 || saved.history.some(r => !time(r.at)) ||
+        !Number.isSafeInteger(saved.invested) || saved.invested < 0 ||
+        !Array.isArray(saved.projects) || saved.projects.length > 64 ||
+        saved.projects.some(j => !actors.has(j.owner) || !activities.includes(j.action) ||
+          !ctx.org.components.has(j.path) || !Number.isSafeInteger(j.left) || j.left < 0 || j.left > 28800 ||
+          (j.action === "mentor" ? !actors.has(j.recipient) || j.recipient === j.owner : j.recipient !== null)))
+      fail("Invalid community work");
+    return;
+  }
+  ctx.org = { actors: new Map(), components: new Map(), day: Math.floor(ctx.now / DAY), projects: [], invested: 0, history: [] };
+  syncResidents(ctx);
+  register(ctx, "copilot", "agent");
+  for (const p of items) {
+    trackPaths(ctx, p);
+    if (p.identity?.engine) register(ctx, p.identity.engine, "agent");
+    else if (p.kind === "pull" && p.author) register(ctx, p.author);
+  }
+}
+
+export function trackPaths(ctx, p) {
+  if (ctx.org && p.kind !== "hall") for (const path of reviewPaths(ctx, p)) component(ctx, path);
+}
+
+export function syncResidents(ctx) {
+  if (!ctx.org) return;
+  for (const id of ctx.roster()) {
+    const a = register(ctx, id, "resident");
+    if (!a) fail("Contributor limit reached");
+    a.employed = true;
+  }
+}
+
+export function register(ctx, id, origin = "outside") {
+  if (!ctx.org || !id) return;
+  const { actors } = ctx.org;
+  if (actors.has(id)) return actors.get(id);
+  if (actors.size >= limit) return;
+  const trait = key => draw(1001, ctx.seed, ctx.model.name, id, key) / 1000;
+  const employed = origin === "resident", maintainer = employed && ctx.config.organization.maintainers.includes(id);
+  const stage = maintainer ? "maintainer" : employed || origin === "agent" ? "user" : "observer";
+  const a = { id, origin, employed, maintainer, invited: false, access: employed ? "write" : "read", skills: [],
+    stage, edges: [], evidence: [], joined: ctx.now, last: ctx.now, first: null, firstMerge: null, left: null,
+    reports: 0, pulls: 0, merges: 0, promotions: 0, returns: 0, seconds: 0,
+    motivation: .4 + .6 * trait("motivation"), commitments: trait("commitments"), burnout: 0,
+    learning: .5 + .5 * trait("learning"), career: [{ at: ctx.now, event: stage }] };
+  actors.set(id, a);
+  return a;
+}
+
+export function availableActor(ctx, id) {
+  const a = ctx.org?.actors.get(id);
+  return !a || a.stage !== "departed" && a.stage !== "dormant";
+}
+
+function transition(ctx, a, stage, event = stage) {
+  if (a.stage === stage && event === stage) return;
+  a.stage = stage;
+  a.career.push({ at: ctx.now, event });
+  if (a.career.length > 24) a.career.shift();
+  ctx.dirty = true;
+}
+
+function standing(ctx, a) {
+  return a.maintainer ? "maintainer" : a.merges >= ctx.config.organization.coreMerges ? "core" :
+    a.pulls > 1 ? "recurring" : a.pulls ? "first-time" : a.reports ? "reporter" : "user";
+}
+
+export function changeRole(ctx, id, action) {
+  const a = ctx.org?.actors.get(id);
+  if (!a || !ctx.config.organization.lifecycle || a.origin === "agent" || a.stage === "departed") return false;
+  if (action === "depart") {
+    a.left ??= ctx.now;
+    a.maintainer = a.invited = false;
+    a.access = "read";
+    transition(ctx, a, "departed");
+    return true;
+  }
+  if (action === "reengage" && a.stage === "dormant") {
+    a.returns++;
+    a.last = ctx.now;
+  } else if (action === "invite" && !a.invited && !a.maintainer && a.pulls >= 2 && a.merges && availableActor(ctx, id)) {
+    a.invited = true;
+  } else if (action === "promote" && a.invited && availableActor(ctx, id)) {
+    a.invited = false;
+    a.maintainer = true;
+    a.promotions++;
+  } else if (action === "resign" && a.maintainer) {
+    a.maintainer = false;
+    if (a.stage === "dormant") {
+      transition(ctx, a, "dormant", action);
+      return true;
+    }
+  } else return false;
+  transition(ctx, a, standing(ctx, a), action);
+  return true;
+}
+
+export function admit(ctx, id, n) {
+  if (!ctx.org) return true;
+  const a = register(ctx, id);
+  if (!a) return false;
+  if (!ctx.config.organization.lifecycle) return true;
+  if (a.stage === "observer") transition(ctx, a, "user");
+  const guides = [...ctx.org.components.values()];
+  const guide = guides[draw(guides.length || 1, ctx.seed, id, n, "orientation")];
+  return availableActor(ctx, id) && (a.first !== null || chance(ctx, a, `onboard:${n}`,
+    ctx.config.organization.onboardingPercent / 100 * (.65 + .5 * a.motivation) - .1 * a.commitments + .4 * accessible(ctx, id, guide)));
+}
+
+export function participate(ctx, id, event, seconds = 0) {
+  const a = ctx.org?.actors.get(id);
+  if (!a) return;
+  // A maintainer can merge an old PR after its author has stopped participating.
+  if (event === "merged") {
+    a.merges++;
+    a.firstMerge ??= ctx.now;
+  }
+  if (!availableActor(ctx, id)) return;
+  a.last = ctx.now;
+  a.seconds += seconds;
+  if (event === "issue") a.reports++;
+  if (event === "pull") a.pulls++;
+  a.first ??= ctx.now;
+  if (ctx.config.organization.lifecycle) transition(ctx, a, standing(ctx, a));
+}
+
+export function outcome(ctx, t, success, baseline) {
+  const a = ctx.org?.actors.get(t.author);
+  if (!a || !ctx.config.organization.lifecycle || !availableActor(ctx, a.id)) return;
+  const delay = Math.min(1, ((t.responded ?? ctx.now) - t.opened) / (7 * DAY));
+  const support = a.edges.reduce((n, e) => n + relationship(ctx, a, e).affinity, 0);
+  a.motivation = unit(a.motivation + (success ? .12 : -.1) - delay * .15 + .1 * unit(support));
+  if (!chance(ctx, a, `stay:${t.id}`, baseline / 100 + .3 * (a.motivation - .5) - .15 * delay -
+      .1 * a.commitments + (a.invited || a.maintainer ? .2 : 0))) transition(ctx, a, "dormant");
+}
+
+export function advanceOrganization(ctx) {
+  const org = ctx.org, day = Math.floor(ctx.now / DAY);
+  if (!org || day <= org.day) return;
+  org.day = day;
+  if (day % 7 === 0) {
+    const { coverage, redundancy, active, retention, reputation, density, documentation } = organizationSnapshot(ctx).metrics;
+    const row = { at: ctx.now, coverage, redundancy, active, retention, reputation, density, documentation, invested: org.invested };
+    org.history.push(row);
+    if (org.history.length > 260) org.history.shift();
+    ctx.emit("playbook:community-health", { ...row });
+  }
+  const c = ctx.config.organization;
+  if (!c.lifecycle) return;
+  for (const a of org.actors.values()) {
+    if (a.stage === "departed" || a.origin === "agent") continue;
+    a.burnout = unit(.85 * a.burnout + (a.seconds / (8 * HOUR) - .55) * .3);
+    a.seconds = 0;
+    const idle = (ctx.now - a.last) / DAY;
+    const hazard = c.exitPerTenThousand / 10000 * (.5 + a.commitments + 3 * a.burnout +
+      (1 - a.motivation) + Math.min(4, idle / c.dormantDays)) / (a.maintainer ? 1.5 : 1);
+    if (chance(ctx, a, "exit", hazard)) changeRole(ctx, a.id, "depart");
+    else if (a.stage === "dormant") {
+      if (chance(ctx, a, "return", c.returnPercent / 100 * a.motivation)) changeRole(ctx, a.id, "reengage");
+    } else if (idle >= c.dormantDays) transition(ctx, a, "dormant");
+  }
+}
+
+const activities = ["document", "example", "decision", "mentor", "read", "ai-onboard", "investigate"];
+export const investing = (ctx, id) => ctx.org?.projects.some(j => j.owner === id || j.recipient === id);
+
+export function preferenceFor(ctx, d, p, prefer) {
+  if (!ctx.org || !prefer || p.kind === "hall") return 0;
+  if (prefer === "unanswered") return ctx.org.actors.get(p.author)?.origin === "outside" &&
+    !p.reviewers.length && !p.revision ? 20 : 0;
+  if (prefer === "reputation") return standingScore(ctx, p.author ?? p.identity?.engine, p.domain, "delivery", d.riskAversion / 5);
+  return Math.round(15 * (prefer === "expert" ? 1 : -1) * knowledge(ctx, d.id, p));
+}
+
+// A requester can see past reviews and confirmed findings, not another person's latent skill.
+export function expertReviewer(ctx, p) {
+  const paths = new Set(reviewPaths(ctx, p)), experience = new Map();
+  for (const r of ctx.receipts) if (r.paths.some(k => paths.has(k)))
+    experience.set(r.owner, 1 + (experience.get(r.owner) ?? 0));
+  let best = 0, reviewer = null;
+  for (const id of ctx.roster()) {
+    if (!availableActor(ctx, id) || p.contributors.includes(id) || competency(developer(ctx.config, id), p.domain) == null) continue;
+    const score = (experience.get(id) ?? 0) + standingScore(ctx, id, p.domain, "review", .25);
+    if (score > best) {
+      best = score;
+      reviewer = id;
+    }
+  }
+  return reviewer;
+}
+
+// The assigned rule can spend its owner's next seat on stewardship instead of delivery.
+export function steward(ctx, pick, record) {
+  const plan = pick.stewardship, a = ctx.org?.actors.get(pick.owner);
+  if (!a || !plan?.action || plan.action === "request-expert" || ctx.now < a.nextInvestment || investing(ctx, a.id)) return false;
+  const p = ctx.items.get(pick.target);
+  if (!p || p.kind === "hall") return false;
+  const paths = reviewPaths(ctx, p);
+  const path = paths.find(k => !ctx.org.components.get(k)?.sources.some(s => s.kind === "documentation" &&
+    retained(ctx, s) >= .3)) ?? paths[0];
+  const action = plan.action;
+  let recipient = null;
+  if (["invite", "reengage", "promote"].includes(action)) {
+    if (!a.maintainer) return false;
+    const candidate = [...ctx.org.actors.values()].find(b => b.id !== a.id && (action === "reengage" ?
+      b.stage === "dormant" : availableActor(ctx, b.id) && (action === "invite" ?
+        !b.maintainer && !b.invited && b.pulls >= 2 && b.merges : b.invited)));
+    if (!candidate || !changeRole(ctx, candidate.id, action)) return false;
+    recipient = candidate.id;
+  } else {
+    if (action === "document" && paths.every(k => ctx.org.components.get(k)?.sources.some(s =>
+      s.kind === "documentation" && retained(ctx, s) >= .3))) return false;
+    if (action === "mentor") {
+      const author = ctx.org.actors.get(p.author);
+      if (!author || author.origin !== "outside" || author.pulls > 1 || author.mentor) return false;
+      recipient = author.id;
+    } else if (action === "succession" || action === "transfer") {
+      if (!knowledge(ctx, a.id, p)) return false;
+      const owners = new Set(ctx.receipts.filter(r => r.paths.includes(path)).map(r => r.owner));
+      recipient = ctx.roster().find(id => id !== a.id && !owners.has(id) && availableActor(ctx, id) && !investing(ctx, id));
+      if (!recipient) return false;
+    }
+    if (!invest(ctx, recipient ? "mentor" : action, a.id, { path, recipient })) return false;
+  }
+  a.nextInvestment = ctx.now + (plan.everyDays ?? 7) * DAY;
+  record("stewardship", { owner: a.id, rule: pick.rule, target: p.id, action, recipient, path });
+  return investing(ctx, a.id);
+}
+
+export function invest(ctx, action, owner, { path = null, recipient = null }) {
+  const org = ctx.org, c = ctx.config.organization;
+  if (!org || !activities.includes(action) || !org.components.has(path) || !org.actors.get(owner)?.employed ||
+      !availableActor(ctx, owner) || investing(ctx, owner) || org.projects.length >= 64) return false;
+  if (action === "mentor") {
+    if (!c.knowledge || recipient === owner || !org.actors.has(recipient) || investing(ctx, recipient) ||
+        !availableActor(ctx, recipient) || org.actors.get(recipient).origin === "agent") return false;
+  } else if (recipient !== null) return false;
+  const writing = ["document", "example", "decision"].includes(action);
+  if (writing ? !c.memory : !c.knowledge || !c.memory && ["read", "ai-onboard"].includes(action)) return false;
+  const minutes = writing ? c.documentMinutes : action === "ai-onboard" ? Math.ceil(c.mentorMinutes / 2) : c.mentorMinutes;
+  org.projects.push({ owner, recipient, path, action, left: minutes * 60 });
+  ctx.dirty = true;
+  return true;
+}
+
+export function settleProjects(ctx, record) {
+  const org = ctx.org;
+  org.projects = org.projects.filter(j => {
+    const { owner, recipient, action, path } = j;
+    const a = org.actors.get(owner), c = org.components.get(path);
+    if (!c || !a.employed || !availableActor(ctx, owner) || recipient && !availableActor(ctx, recipient)) {
+      record("investment-cancelled", { owner, action, recipient, path });
+      return false;
+    }
+    if (j.left) return true;
+    const skill = a.skills.find(s => s.path === path);
+    const level = skill ? retained(ctx, skill) : 0;
+    if (action === "mentor") {
+      const learner = org.actors.get(recipient);
+      studyPath(ctx, learner, path, .25 + 2 * level);
+      learner.motivation = unit(learner.motivation + .1);
+      const domain = JSON.parse(path)[1];
+      connect(ctx, owner, recipient, domain, "mentor");
+      connect(ctx, recipient, owner, domain, "assist");
+      learner.mentor = { id: owner, path };
+      participate(ctx, recipient, "mentored");
+    } else if (action === "investigate") studyPath(ctx, a, path, .6);
+    else if (action === "ai-onboard" || action === "read")
+      studyPath(ctx, a, path, 2 * accessible(ctx, action === "read" ? owner : "copilot", c));
+    else remember(ctx, path, action === "document" ? sources[0] : action, owner, .35 + .6 * level);
+    participate(ctx, owner, action);
+    record("investment", { owner, action, recipient, path });
+    return false;
+  });
+}
+
+function recovery(history, key) {
+  let peak = null, since = null, last = null;
+  for (const row of history) {
+    if (row[key] == null) continue;
+    if (peak === null || row[key] >= peak) {
+      if (since != null) last = (row.at - since) / DAY;
+      peak = row[key];
+      since = null;
+    } else since ??= row.at;
+  }
+  const current = history.at(-1)[key];
+  return { loss: current == null ? null : peak - current, recoveryDays: last, belowPeakSince: since };
+}
+
+export function organizationSnapshot(ctx) {
+  if (!ctx?.org) return null;
+  const { projects, invested, components, history } = ctx.org;
+  const snapshot = structuredClone({ now: ctx.now, projects, invested, history,
+    components: [...components.values()].map(c => ({ ...c, sources: c.sources.map(s => ({ ...s, freshness: retained(ctx, s) })) })),
+    actors: [...ctx.org.actors.values()].map(a => ({ ...a,
+    edges: a.edges.map(e => relationship(ctx, a, e)),
+    evidence: a.evidence.map(r => estimate(ctx, r)),
+    skills: a.skills.map(s => ({ path: s.path, value: retained(ctx, s) })),
+    roles: [a.stage, ...(a.reports ? ["reporter"] : []), ...(a.maintainer ? ["maintainer"] : [])]
+      .filter((role, i, all) => all.indexOf(role) === i) })) });
+  const metrics = organizationMetrics(snapshot);
+  const points = [...history, { at: ctx.now, ...metrics }];
+  return { ...snapshot, metrics: { ...metrics, expertiseRecovery: recovery(points, "coverage"),
+    evidenceRecovery: recovery(points, "reputation") } };
+}
+
+export function accepted(ctx, p) {
+  if (!ctx.org) return;
+  const id = p.identity?.engine ?? p.author;
+  const a = ctx.org.actors.get(id);
+  evidence(ctx, id, "delivery", p.domain, true);
+  evidence(ctx, id, "reliability", p.domain, true);
+  if (p.bugs.some(b => b.found)) evidence(ctx, id, "quality", p.domain, false);
+  if (a?.mentor && reviewPaths(ctx, p).includes(a.mentor.path)) {
+    evidence(ctx, a.mentor.id, "mentoring", p.domain, true);
+    delete a.mentor;
+  }
+  if (p.resolved?.length) {
+    evidence(ctx, p.contributors.at(-1), "maintenance", p.domain, true);
+    for (const reviewer of new Set(p.resolved.filter(b => b.found === "review").map(b => b.detectedBy)))
+      evidence(ctx, reviewer, "review", p.domain, true);
+  }
+}

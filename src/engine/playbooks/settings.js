@@ -143,17 +143,18 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
   oneOf(agentReviewRoute, routes, `${at}.agentReviewRoute`);
-  oneOf(reviewerPolicy, ["board", "expert", "load", "balanced"], `${at}.reviewerPolicy`);
+  oneOf(reviewerPolicy, ["board", "expert", "load", "balanced", "distribute", "reputation", "random"], `${at}.reviewerPolicy`);
   if (typeof explain !== "boolean") fail(`${at}.explain must be a boolean`);
   if (typeof cafeteria !== "boolean") fail(`${at}.cafeteria must be a boolean`);
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
+    ...("organization" in input && { organization: organizationSettings(input.organization) }),
     ...("objective" in input && { objective: objectiveSettings(input.objective) }),
     ...("agentUpgrade" in input && { agentUpgrade: agentUpgrade(input.agentUpgrade) }),
     ...("aiTrust" in input && { aiTrust: trustSettings(input.aiTrust) }),
@@ -166,6 +167,28 @@ export function settings(input = {}) {
   for (const [category, entry] of Object.entries(coverage)) {
     fields(entry, ["reach", "assertion"], `${at}.coverage.${category}`);
     for (const [name, percent] of Object.entries(entry)) whole(percent, 0, 100, `${at}.coverage.${category}.${name}`);
+  }
+
+  function organizationSettings(input) {
+    const at = "game.simulation.organization";
+    const switches = ["lifecycle", "knowledge", "memory", "social", "reputation"];
+    const ranges = {
+      dormantDays: [30, 1, 3650], exitPerTenThousand: [3, 0, 10000], returnPercent: [3, 0, 100],
+      onboardingPercent: [80, 0, 100], replyPercent: [75, 0, 100], coreMerges: [4, 1, 1000],
+      learningPercent: [40, 0, 100], halfLifeDays: [90, 1, 3650], obsoletePercent: [12, 0, 100],
+      documentMinutes: [90, 1, 480], mentorMinutes: [60, 1, 480], humanRetrieval: [65, 0, 100], aiRetrieval: [85, 0, 100],
+      relationshipDays: [60, 1, 3650],
+      priorSuccess: [2, 1, 100], priorFailure: [2, 1, 100], evidenceDays: [120, 1, 3650],
+    };
+    fields(input, [...switches, ...Object.keys(ranges), "maintainers"], at);
+    const { maintainers = [] } = input;
+    if (!Array.isArray(maintainers) || maintainers.length > MAX_PEOPLE ||
+        maintainers.some(id => typeof id !== "string" || !id)) fail(`${at}.maintainers needs resident IDs`);
+    const flags = Object.fromEntries(switches.map(k => {
+      if (k in input && typeof input[k] !== "boolean") fail(`${at}.${k} must be a boolean`);
+      return [k, input[k] ?? true];
+    }));
+    return { ...flags, ...limits(input, ranges, at), maintainers: [...maintainers] };
   }
   if (!isObject(developers) || Object.keys(developers).length > MAX_PEOPLE) fail(`${at}.developers must map resident IDs to profiles`);
   for (const [key, person] of Object.entries(developers)) {

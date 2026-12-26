@@ -3,7 +3,8 @@ import { clamp, fail, random } from "../util.js";
 import { ENGINES } from "../catalog.js";
 import { sampleHealth } from "../quality.js";
 import { draw, sample } from "./manifest.js";
-import { DAY, HOUR, WEEK, competency, developer } from "./settings.js";
+import { DAY, HOUR, WEEK, developer } from "./settings.js";
+import { expertise } from "./knowledge.js";
 import defects from "./defects.json" with { type: "json" };
 
 export const known = p => p.bugs.filter(b => b.found);
@@ -123,7 +124,7 @@ function initialize(p, pull, quality) {
 export function produce(ctx, p, pull) {
   const key = [ctx.seed, p.key];
   const owner = p.sponsor || p.author;
-  const skill = owner ? competency(developer(ctx.config, owner), p.domain) : null;
+  const skill = owner ? expertise(ctx, developer(ctx.config, owner), p) : null;
   const ability = skill ?? 60 + draw(36, ...key, "external");
   const engine = ENGINES.includes(pull.author);
   const upgrade = ctx.config.agentUpgrade;
@@ -143,7 +144,7 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
   const c = ctx.config.repair;
   const size = p.lastSize ?? p.repair.initialSize;
   const effort = 1 - Math.exp(-seconds / (60 * (12 + size / 15)));
-  const ability = reviewer && competency(reviewer, p.domain) * (.75 + reviewer.familiarity / 200);
+  const ability = reviewer && expertise(ctx, reviewer, p) * (.75 + reviewer.familiarity / 200);
   let found = false;
   for (const b of p.bugs) {
     if (b.found) continue;
@@ -167,7 +168,7 @@ export function findDefects(ctx, p, reviewer = null, seconds = 0) {
 
 export function revise(ctx, p, fixer, job) {
   const c = ctx.config.repair;
-  const ability = job.assisted ? c.agentQuality : c.repairQuality ?? competency(fixer, p.domain);
+  const ability = job.assisted ? c.agentQuality : c.repairQuality ?? expertise(ctx, fixer, p);
   const key = [ctx.seed, p.key, ++p.revision];
   p.lastSize = job.changedLines;
   p.bugs = p.bugs.filter(b => {
