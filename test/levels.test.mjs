@@ -1267,7 +1267,7 @@ test("Storm Season scores shipped features and uptime from production, with the 
   const world = RepoTown.createWorld(level.config.data, level.config.game);
   const mission = playLevel(level, world, () => {});
   assert.ok(world.playbooks.roster().length >= 6);
-  assert.match(mission.action().hint, /Storm|No storm/);
+  assert.match(mission.action().title, /Storm|No storm/);
   world.freezeDeploys(true);
   world.setOnCall("howl");
   assert.equal(mission.snapshot().owner, "howl");

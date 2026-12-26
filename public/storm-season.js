@@ -86,7 +86,7 @@ registerChallenge("stormSeason", ({ world, level, refresh }) => {
       p.held ? "You froze ordinary deploys." : p.freeze ? `Deploys are frozen (${p.freeze.reasons.join(", ")}).` : `${owner} is on call.`;
     return {
       label: storm && storm.inHours < 1 ? "Storm over production" : p.held ? "Deploys frozen" : "Ship features",
-      title: forecast, hint: `${forecast} ${state}`, text: level.brief,
+      title: forecast, hint: state, text: level.brief,
       directions: `${level.changes} Open the airport to freeze or release deploys and read the forecast. ` +
         "Select a resident and choose Put on call to hand them the pager. Choose a debt strategy when you file or edit an issue.",
     };

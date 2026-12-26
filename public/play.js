@@ -579,7 +579,7 @@ window.citySim = citySim;
               mona.show({
                 key: action.label, progress: `Day ${mission.day}${duration} · ${score}`,
                 heading: action.title ?? level.goal, say: action.hint ?? action.label,
-                details: { title: action.title, text: action.text ?? level.brief, directions: action.directions ?? level.changes },
+                details: { text: action.text ?? level.brief, directions: action.directions ?? level.changes },
               });
             } else if (!celebrated) {
               celebrated = true;

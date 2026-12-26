@@ -2840,6 +2840,21 @@ cityTest("Storm Season shows both goals and updates uptime during the round", as
   });
   assert.match(progress.initial, /Features shipped: 0 \/ 32 · Uptime %: 100 \/ 97\.5/);
   assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: 75 \/ 97\.5/);
+  const guide = await evaluate(async ({ document, RepoTown }) => {
+    const mona = document.querySelector("#mona");
+    mona.querySelector(".mona-more").click();
+    const heading = () => mona.querySelector(".mona-heading").textContent;
+    const start = heading();
+    for (let i = 0; i < 12 && heading() === start; i++) {
+      RepoTown.advanceTime("town", { game: 12 });
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    mona.querySelector(".mona-log").click();
+    return { start, current: heading(), lines: [...mona.querySelectorAll(".mona-sr")].map(line => line.textContent) };
+  });
+  assert.notEqual(guide.current, guide.start);
+  assert.equal(guide.lines.filter(line => line.includes("Open the airport")).length, 1);
+  assert.ok(!guide.lines.some(line => line.includes(guide.start)));
 });
 
 cityTest("Challenge results highlight victory and records, and keep defeat goals and actions accessible", async ({

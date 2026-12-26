@@ -13,7 +13,7 @@ const GAP = 10;
  * @typedef {{
  *   key: string, progress: string, heading: string, say: string, complete?: boolean,
  *   at?: "top-left" | "top-right" | "bottom-left" | "bottom-right",
- *   more?: string, details?: {title: string, text: string, directions: string, criteria?: string[]},
+ *   more?: string, details?: {title?: string, text: string, directions: string, criteria?: string[]},
  *   link?: {href: string, label: string},
  *   chooseTile?: () => void,
  * }} MonaStep

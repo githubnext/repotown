@@ -1885,6 +1885,10 @@ to supervise actual playbook-driven builds instead.
 
 ##### Bad weather and deployments
 
+In **Storm Season**, the guide updates the forecast in the heading.
+The conversation tracks incidents, deployment freezes and on-call changes
+without repeating the countdown each hour.
+
 Weather is the simulation's stand-in for outside pressure on the live
 service, such as traffic surges, slow dependencies or provider trouble.
 It is not a GitHub state. Rain and storms act only on the simulated
