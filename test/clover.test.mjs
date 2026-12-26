@@ -105,11 +105,13 @@ test("Clover validates declarative game payloads through the campaign runtime", 
 test("Clover's private tools playtest drafts on paired seeds and identify runtime-only policy failures", () => {
   const draft = structuredClone(workshop.contributes.slice(0, 4));
   draft[3].view.strategies.builder.utility = "gain / (turn - 1)";
-  const candidates = [draft, workshop.contributes, workshop.contributes];
+  const originalIds = ["duel", "pairs", "intervention"];
+  const original = workshop.contributes.filter(c => c.point !== "city.cardGames" || originalIds.includes(c.id));
+  const candidates = [draft, original, original, workshop.contributes];
   const requests = [{ name: "ui", arguments: { what: "cardGames" } },
     ...candidates.map(contributes => ({ name: "validate_extension", arguments: { contributes } }))];
   const input = requests.map((params, id) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params }) + "\n").join("");
-  const [ui, failed, first, second] = execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input, encoding: "utf8" })
+  const [ui, failed, first, second, full] = execFileSync(process.execPath, ["src/server/clover-plan.mjs"], { input, encoding: "utf8" })
     .trim().split("\n").map(line => JSON.parse(line).result);
   assert.ok(ui.content);
   assert.equal(failed.structuredContent.valid, false);
@@ -118,13 +120,19 @@ test("Clover's private tools playtest drafts on paired seeds and identify runtim
   const { cardGames, valid, warnings } = first.structuredContent;
   assert.equal(valid, true);
   assert.deepEqual(warnings, []);
-  assert.deepEqual(cardGames.map(game => game.id), ["duel", "pairs", "intervention"]);
+  assert.deepEqual(cardGames.map(game => game.id), originalIds);
   for (const { matches, usage } of cardGames) {
     assert.deepEqual(matches.map(row => row.seed), [1, 1, 2, 2]);
     assert.deepEqual(matches[0].players, [...matches[1].players].reverse());
     assert.ok(matches.every(row => row.outcome.reason === "victory" && !row.history && !row.decisions));
     assert.ok(Object.keys(usage).length);
   }
+
+  const catalog = full.structuredContent;
+  assert.equal(catalog.valid, true);
+  assert.deepEqual(catalog.warnings, ["Only the first four card games were playtested. Validate the others separately."]);
+  assert.deepEqual(catalog.cardGames.map(game => game.id), [...originalIds, "merge-queue"]);
+  assert.deepEqual(catalog.cardGames.slice(0, originalIds.length), cardGames);
 });
 
 test("Clover lab replays one unresolved task and draws two distinct fresh requests", () => {
