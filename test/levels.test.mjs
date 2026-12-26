@@ -145,13 +145,14 @@ test("lessons include Clover unless explicitly disabled", () => {
   assert.equal(RepoTown.defineGame(disabled.config.game).features.clover, false);
 });
 
-test("campaign lessons seed the previous game and installed workflows without meeting rooms", () => {
+test("campaign lessons seed the previous game and installed workflows without meeting spaces", () => {
   const campaign = createLevels(levels.filter(level => level.kind !== "challenge"),
     { localStorage: { getItem: () => null, setItem() {} } });
   for (const [index, level] of campaign.entries()) {
     const world = RepoTown.createWorld(level.config.data, level.config.game);
     assert.equal(world.model.name, campaign[0].config.data.name);
     assert.ok(!world.plan.lots.has(RepoTown.MEETING_ROOM));
+    assert.ok(!world.plan.lots.has(RepoTown.CAFETERIA));
     assert.deepEqual(world.game.simulation.meetings, []);
     if (!index) continue;
     const previous = campaign[index - 1];

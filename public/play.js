@@ -7,6 +7,7 @@ import { createLab } from "./lab.js";
 import { createSettings } from "./engine/modules/ui/settings.js";
 import creativeDashboard from "./engine/modules/ui/creative-dashboard.json" with { type: "json" };
 import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
+import { PITCH, lotAt } from "./engine/modules/layout.js";
 import citySim from "./examples/index.js";
 import { challengeStorageKey, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
@@ -452,6 +453,25 @@ window.citySim = citySim;
         ], { duration: 1300 + i % 4 * 120, easing: "ease-out" }).onfinish = () => piece.remove();
       }
     }
+    function nearestTutorialTile() {
+      const plan = levelViewer.world.plan;
+      const { minBx, maxBx, minBz, maxBz } = plan.bounds;
+      const center = plan.lots.get(RepoTown.HALL) ?? { x: 0, z: 0 };
+      let candidate, nearest = Infinity;
+      for (let bz = minBz; bz <= maxBz; bz++) for (let bx = minBx; bx <= maxBx; bx++) {
+        for (let slot = 0; slot < 4; slot++) {
+          const lot = lotAt(plan, PITCH * bx + (slot % 2) - 0.5, PITCH * bz + (slot >> 1) - 0.5);
+          if (!mission.canBuild(lot)) continue;
+          const distance = Math.hypot(lot.x - center.x, lot.z - center.z);
+          if (distance < nearest) { candidate = lot; nearest = distance; }
+        }
+      }
+      return candidate;
+    }
+    function chooseNearestTutorialTile() {
+      const candidate = nearestTutorialTile();
+      if (!candidate || !levelViewer.buildMenu(candidate)) throw new Error("No outlined tutorial work site is available.");
+    }
     function showTutorial(action) {
       const { index } = mission;
       const step = active.events[index];
@@ -481,12 +501,23 @@ window.citySim = citySim;
         return;
       }
       const { say, at } = action.mona ?? {};
+      const chosenLot = mission.chosenLot;
+      const previewLot = step === "tile" || step === "task" ? chosenLot ?? nearestTutorialTile() : null;
       mona.show({
         key: `${index}:${action.label}`, progress, heading: active.goal, at, say: say ?? action.hint ?? action.label,
-        chooseTile: action.canDraft ? () => levelViewer.buildMenu() : undefined,
+        chooseTile: action.canDraft ? chooseNearestTutorialTile : undefined,
         ...(!mission.busy && {
           more: action.criteria?.length ? "Show review criteria" : "Show instructions",
-          details: { title: action.title, text: action.text, directions: action.directions, criteria: action.criteria },
+          details: {
+            title: action.title, text: action.text, directions: action.directions, criteria: action.criteria,
+            ...(previewLot && { tilePreview: {
+              slot: previewLot.slot,
+              caption: chosenLot ? "Selected issue work site" : "Nearest eligible work site",
+              label: chosenLot
+                ? "Selected issue work site highlighted in a four-tile block diagram."
+                : "Nearest eligible issue work site highlighted in a four-tile block diagram.",
+            } }),
+          },
         }),
       });
     }

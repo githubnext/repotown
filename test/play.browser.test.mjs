@@ -3304,12 +3304,14 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
   }), [true, true, campaignCatalog.contributes.length, 7, [["mastery", true, false]], false, true]);
   for (let n = 1; n <= 3; n++) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: n === 2 ? "reduce" : "no-preference" }] });
-    await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);
+    await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=${n === 1 ? "night" : "daylight"}&cityTime`);
     assert.deepEqual(await evaluate(({ town, document }) => {
       const v = town.viewer, { minBx, maxBx, minBz, maxBz } = v.layout.bounds;
       return [document.documentElement.dataset.scheme, (maxBx-minBx+1)*(maxBz-minBz+1),
         v.world.model.entities.map(e => e.kind), v.newIssue(), v.createSession, v.minimap(true), !!v.el.querySelector(".ccity-island-nav")];
-    }), ["light", n === 1 ? 9 : 12, n === 3 ? ["hall", "run", "deployment"] : ["hall"], false, null, false, false]);
+    }), [n === 1 ? "dark" : "light", n === 1 ? 9 : 12, n === 3 ? ["hall", "run", "deployment"] : ["hall"], false, null, false, false]);
+    if (n === 1) assert.equal(await evaluate(({ town, RepoTown }) =>
+      town.viewer.world.plan.lots.has(RepoTown.CAFETERIA)), false);
     assert.deepEqual(await evaluate(({ town, RepoTown, document }) => {
       const v = town.viewer, mona = document.getElementById("mona");
       const said = () => {
@@ -3320,6 +3322,11 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       RepoTown.advanceTime("town", { wall: 2.1 });
       document.querySelector(".level").click();
       if (mona.dataset.state !== "expanded" || !said().includes("outlined tile") || !said().includes("Under Assignee, choose Copilot")) throw Error("Missing directions");
+      const tilePreview = mona.querySelector(".mona-tile-preview");
+      if (!tilePreview?.checkVisibility() || tilePreview.getAttribute("role") !== "img" ||
+          !tilePreview.getAttribute("aria-label")?.toLowerCase().includes("nearest eligible issue work site") ||
+          tilePreview.querySelectorAll(".mona-tile-cell").length !== 4 ||
+          tilePreview.querySelectorAll(".mona-tile-site").length !== 1) throw Error("Missing accessible work-site illustration");
       const buttons = [...mona.querySelectorAll(".mona-actions button")].map(b => b.textContent);
       mona.querySelector(".mona-more").click();
       const action = mona.querySelector(".mona-more");
@@ -3327,16 +3334,6 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         action.checkVisibility(), action.innerText, buttons, mona.dataset.state];
     }), [true, "Hi, I'm Professor Tusk! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
       `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less", "Choose nearest tile"], "open"]);
-    if (n === 1) {
-      const point = await evaluate(({ town }) => {
-        const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
-        for (let y = 0; y < r.height; y += 10) for (let x = 0; x < r.width; x += 10) {
-          if (v.lotAt(x, y)?.district === "issue" && !v.pick(x, y)) return { x: r.x + x, y: r.y + y };
-        }
-      });
-      assert.ok(point, "Professor Tusk's issue tiles are in view");
-      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-    }
     await evaluate(installLessonControls);
     const result = await evaluate(async (window, n) => {
       const { town, document, RepoTown, lessonControls } = window;
@@ -3369,7 +3366,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         click('[data-control="inspector.close"]', inspector);
         await closed;
       }
-      if (n === 2) click(".mona-tile", mona);
+      if (n < 3) click(".mona-tile", mona);
       if (n === 3) key("b");
       if (mona.querySelector(".mona-tile")?.checkVisibility()) throw Error("Offered a second draft inside the first");
       if (!permit.checkVisibility() || expanded()) throw Error("Missing issue draft");
@@ -3453,7 +3450,8 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         v.editWorkflow("poet"), v.editActions("pages"), v.buildMenu(), v.world.errors, window.errors];
     }, n);
     const next = ["#level=pages-action", "#level=poem-workflow", "#level=agent-scope"][n - 1];
-    assert.deepEqual(result, [`Level ${n} complete · 1/1`, true, n !== 2, `${next}&theme=daylight`, 1, n >= 2, n === 3, false, false, false, [], []]);
+    assert.deepEqual(result, [`Level ${n} complete · 1/1`, true, n !== 2,
+      `${next}&theme=${n === 1 ? "night" : "daylight"}`, 1, n >= 2, n === 3, false, false, false, [], []]);
   }
   await navigate();
   assert.equal(await evaluate(({ document }) => document.querySelectorAll("#levels .complete").length), 3);

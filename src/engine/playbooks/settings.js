@@ -143,12 +143,14 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
+  const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
   oneOf(agentReviewRoute, routes, `${at}.agentReviewRoute`);
   oneOf(reviewerPolicy, ["board", "expert", "load", "balanced"], `${at}.reviewerPolicy`);
   if (typeof explain !== "boolean") fail(`${at}.explain must be a boolean`);
+  if (typeof cafeteria !== "boolean") fail(`${at}.cafeteria must be a boolean`);
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
@@ -199,7 +201,7 @@ export function settings(input = {}) {
     end = meeting.start + whole(meeting.minutes, 1, 1020 - meeting.start, "meeting minutes");
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
-  return freeze(structuredClone({ ...values, coverage, developers, meetings, repair: repairSettings(input.repair),
+  return freeze(structuredClone({ ...values, cafeteria, coverage, developers, meetings, repair: repairSettings(input.repair),
     community: communitySettings(input.community), specifications: specificationSettings(input.specifications), ...extensions }));
 }
 
