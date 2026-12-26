@@ -2013,6 +2013,54 @@ Compare abandonment with response time: impatient authors censor slow
 responses. See `spec/community-model.md` in the source checkout for the
 literature, gaps and a paired study.
 
+### Model software adoption
+
+Start with [the synthetic Atlas town](../../../public/examples/adoption.json)
+in a source checkout. Load its JSON as the town configuration, or add
+this to `game.simulation` in a town with assigned playbooks:
+
+```json
+{
+  "adoption": {
+    "population": 10000, "initialActive": 500,
+    "mode": "hybrid", "mechanism": "network",
+    "changes": [{ "target": "export-issue", "capability": "export", "effect": "feature" }]
+  },
+  "community": { "issuesPerWeek": 3 }
+}
+```
+
+Use a real issue, PR or feature ID from your town for `target`. A merge
+changes the next build, not the experience of current users. Watch the
+release or airport rollout, then wait for the next board midnight.
+`adoption: {}` uses only experience-driven reports; `hybrid` adds scheduled
+arrivals and `exogenous` keeps only those arrivals. Choose `bass` for
+imitation by cumulative reach, `network` for influence by active peers
+and reputation or `independent` to remove imitation. Omit `adoption` to
+disable the model. Enabling it also supplies the organization and outside
+contributor models if not configured separately.
+
+Open **Product adoption** (`?dashboard=repotown.adoption:overview`).
+Compare **Users** with **Demand**: if churn rises without reports, check
+unmet needs, satisfaction and failures before assuming the team caught up.
+Choose an open report or PR and **Inspect in town**, or select the **User
+demand** minimap layer. In **Decisions**, choose a resident to improve
+`documentation`, `onboarding`, `support` or `infrastructure`. Each takes
+two hours of resident time before it helps. Compare the queue and review
+time with a town where that resident kept coding. `features` favors
+requested capabilities by unmet demand, `reliability` favors fixes and
+compatibility, and `balanced` removes the bonus. `rapid` and `conservative`
+set daily and weekly package releases. Airport deployments still obey
+their own workflows and gates.
+
+The equivalent editor call is `world.playbooks.product("support", "pip")`.
+Delegate through a rule with `"stewardship": { "action": "support",
+"everyDays": 7 }`. Read `world.playbooks.adoption()` for a detached
+snapshot, not the [factory ledger](city.md#ai-credits-economy). Run
+`/studies run price-of-success` for matched scenarios. See the source
+checkout's [model specification](../../../spec/empirical/adoption.md)
+for units, caps, assumptions and replay limits.
+
 ### Invest in community health
 
 Omit `organization` for the existing arrival model. For a synthetic town

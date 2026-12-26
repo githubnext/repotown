@@ -83,6 +83,15 @@
     "assets": ["resilience-town.js"]
   },
   {
+    "id": "price-of-success",
+    "title": "The Price of Success",
+    "question": "What happens to users and unfinished work when adoption grows faster than the team?",
+    "odd": "price-of-success.md",
+    "interpretation": "Synthetic users, not GitHub accounts. Compare active users with cumulative acquisition and churn. Open counts issues and pull requests, debt is in minutes, investment in person-seconds. Only Clear and the storms run the production service.",
+    "metrics": ["active", "acquired", "activated", "churned", "silentChurn", "reactivated", "retention", "satisfaction", "saturation", "dau", "wau", "mau", "stars", "reports", "duplicates", "contributions", "incomingIssues", "incomingPulls", "open", "merges", "releases", "deliveredValue", "realizedValue", "debt", "pressure", "unmet", "workload", "failures", "incidents", "reviewHours", "invested", "spent", "calls", "tokenCost", "cost"],
+    "assets": ["success-town.js"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

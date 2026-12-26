@@ -464,6 +464,27 @@ test("pipeline Watch coalesces by sent sample, without spending credit on unchan
   } finally { server.close(); }
 });
 
+test("only the authoritative town generates user demand and replicates its real lots", async () => {
+  const adoption = { population: 20000, initialActive: 10000, reporting: 100, contribution: 100, quality: 20,
+    cohorts: [{ id: "developer", need: "api", ability: 100, contribute: 100, report: 100 }] };
+  const server = C.createServer(state({ host: false }), { seed: 17, step: .25, simulation: { adoption } }, { playbooks: true });
+  const { port1, port2 } = new MessageChannel();
+  server.serve(port2);
+  const client = C.connect(port1, { id: "a" });
+  try {
+    await client.ready;
+    server.world.playbooks.enable(C.playbooks[0], ["m"]);
+    for (let i = 0; i < 80; i++) server.step();
+    server.flush();
+    const rows = server.world.playbooks.adoption().reports;
+    assert.ok(rows.length > 0 && rows.some(r => r.pull));
+    await until(() => rows.every(r => ids(client).includes(r.id)), "replicated reports");
+    assert.deepEqual(ids(client), C.toState(server.world.model).issues.map(i => i.id));
+    assert.deepEqual(client.data().pulls.map(p => p.id), C.toState(server.world.model).pulls.map(p => p.id));
+    assert.equal("playbooks" in client, false);
+  } finally { client.close(); port2.close(); server.close(); }
+});
+
 test("Watch exposes only the assigned board's public pipeline, not its private save", async () => {
   const server = C.createServer(state({ host: false }), { simulation: { explain: true, organization: {} } }, { playbooks: true });
   const { port1, port2 } = new MessageChannel();

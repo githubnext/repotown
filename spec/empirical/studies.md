@@ -1,6 +1,7 @@
 # One study, two worker hosts
 
-For full examples with the RepoTown engine, see the [community resilience study](community-resilience.md),
+For full examples with the RepoTown engine, see [The Price of Success](price-of-success.md)
+on [software adoption and demand](adoption.md), the [community resilience study](community-resilience.md),
 the [PR approval study](review-gates.md),
 [AI trust and delegation study](ai-trust-odd.md), [player mastery study](player-mastery-study.md) and
 [gameplay balance study](gameplay-balance.md). For adaptive gameplay see

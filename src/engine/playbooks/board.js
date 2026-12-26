@@ -4,6 +4,7 @@ import { knowledge } from "./knowledge.js";
 import { rapport } from "./relationships.js";
 import { preferenceFor } from "./organization.js";
 import { DAY, HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
+import { productScore } from "./product.js";
 import { aiTerms } from "./ai-trust.js";
 import { threshold } from "./townbyte.js";
 import { known } from "./quality.js";
@@ -213,7 +214,9 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   const owns = action === "repair" && (d.id === p.author || d.id === p.sponsor);
   const experience = ctx.org && (review || coding(action)) ? Math.round(6 * knowledge(ctx, d.id, p)) : 0;
   const stewardship = preferenceFor(ctx, d, p, rule.stewardship?.prefer);
+  const product = productScore(ctx, e);
   const parts = {
+    ...(product && { product }),
     ...(stewardship && { stewardship }),
     ...(experience && { experience }),
     base: binding.priority ?? rule.targets.get(p.id),

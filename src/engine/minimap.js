@@ -17,7 +17,8 @@ import { signOf } from "./render/atlas.js";
 const KIND_TABLES = { halls: "hall", features: "feature", issues: "issue", pulls: "pull", runs: "run", agents: "agent", dependencies: "dependency", scans: "scan", advisories: "advisory", queues: "queue", deployments: "deployment", releases: "release", memories: "memory", banks: "bank", playbooks: "playbook" };
 export const PIPELINE_TABLES = ["pipeline", "pipelineItems", "decisions"];
 export const AI_TABLES = ["aiResidents", "aiTimeline", "aiEconomy"];
-export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", ...PIPELINE_TABLES, ...AI_TABLES, ...Object.keys(KIND_TABLES)];
+export const ADOPTION_TABLES = ["adoption", "adoptionHistory", "adoptionCohorts", "adoptionCapabilities", "adoptionReports"];
+export const TABLES = ["entities", "people", "repairs", "production", "engineers", "telemetry", "incidents", "alerts", ...PIPELINE_TABLES, ...AI_TABLES, ...ADOPTION_TABLES, ...Object.keys(KIND_TABLES)];
 // Common statuses (GitHub's, in any case) and the tone that draws them; a layer's tones override these.
 const STATUS_TONES = {
   success: "ok", passing: "ok", healthy: "ok", shipped: "done", merged: "done", completed: "done", closed: "done",
@@ -183,6 +184,34 @@ export function aiTrustRows(sample) {
   return { aiResidents, aiTimeline, aiEconomy };
 }
 
+export function openReports(sample, model) {
+  const adoptionReports = [];
+  for (const report of sample.reports) {
+    for (const id of [report.id, report.pull]) {
+      const item = model.byId.get(id);
+      if (item?.state !== "open") continue;
+      adoptionReports.push({ id, title: item.label, kind: item.kind, ref: item.ref ?? null,
+        owner: report.owner, capability: report.capability, effect: report.effect, duplicate: report.duplicate });
+    }
+  }
+  return adoptionReports;
+}
+
+// Population aggregates belong to town hall. Only open work has its own city lot.
+export function adoptionRows(sample, model) {
+  if (!sample) return { adoption: [], adoptionHistory: [], adoptionCohorts: [], adoptionCapabilities: [], adoptionReports: [] };
+  return {
+    adoption: [{ id: HALL, ...fields(sample.metrics, Object.keys(sample.metrics)), ...fields(sample, ["priority", "cadenceDays"]) }],
+    adoptionHistory: sample.history.map(row => ({ id: HALL,
+      ...fields(row, ["day", "active", "satisfaction", "reports", "retention", "churn", "pressure", "releases"]) })),
+    adoptionCohorts: sample.cohorts.map(row => ({ id: HALL, cohort: row.id,
+      ...fields(row, ["active", "trial", "potential", "dormant", "former", "satisfaction", "retention", "need"]) })),
+    adoptionCapabilities: sample.capabilities.map(row => ({ id: HALL, capability: row.id,
+      ...fields(row, ["availability", "unmet", "usage"]) })),
+    adoptionReports: openReports(sample, model),
+  };
+}
+
 // Bars use the same city tables even when the minimap is disabled.
 export function createCityDatabase(host) {
   return function database(attentionRules, reasons = null) {
@@ -225,6 +254,8 @@ export function createCityDatabase(host) {
     for (const name of PIPELINE_TABLES) root[name] = args => table((delivery ??= pipelineRows(sample))[name], args);
     let trust;
     for (const name of AI_TABLES) root[name] = args => table((trust ??= aiTrustRows(host.aiTrust?.()))[name], args);
+    let adoption;
+    for (const name of ADOPTION_TABLES) root[name] = args => table((adoption ??= adoptionRows(host.adoption?.(), host.model()))[name], args);
     return root;
   };
 }

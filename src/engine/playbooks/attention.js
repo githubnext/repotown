@@ -473,6 +473,11 @@ export function interval(ctx, end, host) {
       job.reviewSeconds = (job.reviewSeconds ?? 0) + dt;
     }
     const p = ctx.items.get(job.target), repair = job.action === "repair" && p.repair;
+    if (ctx.adoption && !travel && !suspended(job)) {
+      const issue = ctx.model.byId.get(job.target)?.closes || job.target;
+      if (ctx.adoption.reports.some(r => r.id === issue && r.effect !== "feature"))
+        ctx.adoption.metrics.maintenanceSeconds += dt;
+    }
     if (!travel && p?.recoveryId && ["investigate", "repair", "review"].includes(job.action))
       recordWork(ctx, p.recoveryId, job.owner, job.assisted && suspended(job) ? "agent" : job.action, dt);
     if (travel) {

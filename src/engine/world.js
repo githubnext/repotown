@@ -900,7 +900,10 @@ function createWorld(state, gameInput, options = {}) {
   };
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
-    sample: state => playbooks?.production(state),
+    sample: (state, usage) => playbooks?.production(state, usage),
+    get product() { return playbooks?.product; },
+    get workload() { return playbooks?.workload; },
+    get capacity() { return playbooks?.capacity; },
     shipped: pulls => playbooks?.shipped(pulls),
     get seed() { return sources.seed; },
     reliability: id => playbooks?.reliability(id) ?? options.playbookState?.outcomes?.find(row => row.id === id)?.reliability,
@@ -911,8 +914,10 @@ function createWorld(state, gameInput, options = {}) {
     followUp(incident) {
       if (!game.features.issues || options.replicated) return;
       if (model.entities.length >= MAX_ENTITIES) return record({ system: "production", message: "No room for reliability follow-up" });
+      const reports = playbooks?.incidentReports(incident);
       workflows.file({ title: `Improve reliability after incident ${incident.id}`,
-        body: `${incident.version}: ${incident.failed} failed requests. Investigate ${incident.suspect}.` }, incident.owner);
+        body: `${incident.version}: ${incident.failed} failed requests. Investigate ${incident.suspect}.` +
+          (reports ? ` ${reports} user reports linked to this incident.` : "") }, incident.owner);
     },
   }, game, typeof document !== "undefined");
   production?.sync(null, model);

@@ -6,6 +6,7 @@ import { reviewPaths } from "./decision.js";
 import { connect, relationship, validateRelationships } from "./relationships.js";
 import { estimate, evidence, standingScore, validateEvidence } from "./reputation.js";
 import { organizationMetrics } from "./organization-metrics.js";
+import { investments, priorities, productActions } from "./adoption-settings.js";
 
 const stages = ["observer", "user", "reporter", "first-time", "recurring", "core", "maintainer", "dormant", "departed"];
 const limit = 4352;
@@ -39,8 +40,10 @@ export function initializeOrganization(ctx, saved = undefined, items = ctx.items
     if (!Array.isArray(saved.history) || saved.history.length > 260 || saved.history.some(r => !time(r.at)) ||
         !Number.isSafeInteger(saved.invested) || saved.invested < 0 ||
         !Array.isArray(saved.projects) || saved.projects.length > 64 ||
-        saved.projects.some(j => !actors.has(j.owner) || !activities.includes(j.action) ||
-          !ctx.org.components.has(j.path) || !Number.isSafeInteger(j.left) || j.left < 0 || j.left > 28800 ||
+        saved.projects.some(j => !actors.has(j.owner) ||
+          !(activities.includes(j.action) && ctx.org.components.has(j.path) ||
+            ctx.adoption && investments.includes(j.action) && j.path === null) ||
+          !Number.isSafeInteger(j.left) || j.left < 0 || j.left > 28800 ||
           (j.action === "mentor" ? !actors.has(j.recipient) || j.recipient === j.owner : j.recipient !== null)))
       fail("Invalid community work");
     return;
@@ -242,7 +245,9 @@ export function steward(ctx, pick, record) {
     retained(ctx, s) >= .3)) ?? paths[0];
   const action = plan.action;
   let recipient = null;
-  if (["invite", "reengage", "promote"].includes(action)) {
+  if (productActions.includes(action)) {
+    if (!manageProduct(ctx, action, a.id)) return false;
+  } else if (["invite", "reengage", "promote"].includes(action)) {
     if (!a.maintainer) return false;
     const candidate = [...ctx.org.actors.values()].find(b => b.id !== a.id && (action === "reengage" ?
       b.stage === "dormant" : availableActor(ctx, b.id) && (action === "invite" ?
@@ -276,6 +281,20 @@ function canInvest(ctx, owner, recipient, roster = new Set(ctx.roster())) {
   return availableActor(ctx, recipient) && (learner?.origin === "outside" || roster.has(recipient));
 }
 
+export function manageProduct(ctx, action, owner) {
+  const a = ctx.adoption;
+  if (!a || !canInvest(ctx, owner, null) || !productActions.includes(action)) return false;
+  if (priorities.includes(action)) a.priority = action;
+  else if (action === "rapid" || action === "conservative") a.cadenceDays = action === "rapid" ? 1 : 7;
+  else {
+    if (investing(ctx, owner) || ctx.org.projects.length >= 64 ||
+        (action === "infrastructure" ? a.capacity >= 1e9 : a[action] >= 100)) return false;
+    ctx.org.projects.push({ owner, recipient: null, path: null, action, left: 2 * HOUR });
+  }
+  ctx.dirty = true;
+  return true;
+}
+
 export function invest(ctx, action, owner, { path = null, recipient = null }) {
   const org = ctx.org, c = ctx.config.organization;
   if (!org || !activities.includes(action) || !org.components.has(path) || !org.actors.get(owner)?.employed ||
@@ -297,11 +316,20 @@ export function settleProjects(ctx, record) {
   org.projects = org.projects.filter(j => {
     const { owner, recipient, action, path } = j;
     const a = org.actors.get(owner), c = org.components.get(path);
-    if (!c || !a.employed || !canInvest(ctx, owner, recipient, roster)) {
+    const product = investments.includes(action);
+    if (!c && !product || !a.employed || !canInvest(ctx, owner, recipient, roster)) {
       record("investment-cancelled", { owner, action, recipient, path });
       return false;
     }
     if (j.left) return true;
+    if (product) {
+      const state = ctx.adoption;
+      if (action === "infrastructure") state.capacity = Math.min(1e9, Math.ceil(state.capacity * 1.5));
+      else state[action] = Math.min(100, state[action] + 15);
+      state.invested += 2 * HOUR;
+      record("investment", { owner, action });
+      return false;
+    }
     const skill = a.skills.find(s => s.path === path);
     const level = skill ? retained(ctx, skill) : 0;
     if (action === "mentor") {

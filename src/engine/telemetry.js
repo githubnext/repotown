@@ -6,16 +6,17 @@ export function rolloutTraffic(seed, c) {
   const r = c.rollout;
   const draw = key => random(`${seed}:production:traffic:${key}`);
   const regresses = id => draw(`artifact:${id}`)() < r.regressionChance;
-  function route(at, version, stage, health) {
+  function route(at, version, stage, health, workload = null) {
     const tick = at * 4 - 1;
     const chance = tick >= r.degradation?.tick ? r.degradation.chance : r.sharedChance;
     const shared = draw(`dependency:${Math.floor(tick / r.sharedSteps)}`)() < chance;
     const observed = draw(`loss:${tick}`)() >= r.loss;
-    const batch = Math.floor(c.traffic * r.batchShare + draw(`mix:${tick}`)());
+    const volume = workload ?? c.traffic;
+    const batch = Math.floor(volume * r.batchShare + draw(`mix:${tick}`)());
     const rows = [], candidate = stage?.job.candidate.id ?? null;
     const base = health === "healthy" ? 0 : health === "degraded" ? .3 : 1;
     for (const cohort of ["standard", "batch"]) {
-      const n = cohort === "batch" ? batch : c.traffic - batch;
+      const n = cohort === "batch" ? batch : volume - batch;
       const fraction = stage && (r.cohort === "all" || r.cohort === cohort) ? stage.fraction : 0;
       const count = Math.floor(n * fraction + draw(`route:${cohort}:${tick}`)());
       const matched = Math.min(n - count, count);
@@ -28,14 +29,17 @@ export function rolloutTraffic(seed, c) {
         const latency = health === "degraded" ? 800 : cohort === "batch" ? 250 : 100;
         let failed = 0, reported = 0, matchedFailed = 0, affected = 0;
         const common = shared ? Math.max(base, r.sharedSeverity) : base;
-        if (common || regression || r.noise) for (let i = 0; i < requests; i++) {
+        // With aggregate users, sample bounded matched and unmatched prefixes.
+        const stride = workload == null ? 1 : Math.max(1, Math.ceil(requests / 512));
+        if (common || regression || r.noise) for (let i = 0; i < requests; i += stride) {
+          const weight = Math.min(stride, requests - i);
           const external = shock() < common, broken = fault() < r.severity && regression;
-          if (broken && !external) affected++;
+          if (broken && !external) affected += weight;
           const error = external || broken;
-          if (error) failed++;
+          if (error) failed += weight;
           if (error !== (noise() < r.noise)) {
-            reported++;
-            if (i < matched) matchedFailed++;
+            reported += weight;
+            if (i < matched) matchedFailed += Math.min(weight, matched - i);
           }
         }
         rows.push({ version: id, cohort, requests, failed, latency, affected, reported, matched, matchedFailed });
@@ -51,8 +55,7 @@ export function rolloutTraffic(seed, c) {
 export function observeTraffic(c, sample) {
   const delay = [], window = [], aggregate = [];
   let requests = 0, failed = 0, backlog = 0;
-  function measure(at, version, health, split = null) {
-    const n = c.traffic;
+  function measure(at, version, health, split = null, n = c.traffic) {
     const errors = split ? split.rows.reduce((s, row) => s + row.failed, 0) :
       health === "healthy" ? 0 : health === "degraded" ? Math.ceil(.3 * n) : n;
     const success = n - errors, latency = health === "healthy" ? 100 : success ? 800 : 3000;
@@ -110,7 +113,8 @@ export function observeTraffic(c, sample) {
     if (aggregate.length > c.aggregate) aggregate.shift();
     const budget = requests ? failed / requests / (1 - c.slo) : null;
     const symptoms = [], notices = [];
-    const rate = seen.requests ? aggregate.reduce((sum, t) => sum + t.failed, 0) / (aggregate.length * seen.requests) : null;
+    const volume = aggregate.reduce((sum, t) => sum + t.requests, 0);
+    const rate = volume ? aggregate.reduce((sum, t) => sum + t.failed, 0) / volume : null;
     if (rate !== null) {
       if (rate === 1) symptoms.push("unavailable");
       if (rate >= c.errors) symptoms.push("errors");

@@ -26,6 +26,7 @@ import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
 import aiTrustManifest from "./ui/ai-trust.json" with { type: "json" };
 import communityManifest from "./ui/community.json" with { type: "json" };
+import adoptionManifest from "./ui/adoption.json" with { type: "json" };
 import { careerDetails, communityView } from "./ui/community.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
@@ -51,7 +52,7 @@ import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows } from "./minimap.js";
+import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows, adoptionRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -575,6 +576,7 @@ function view(container, input, options = {}, surface = {}) {
     production: () => world.production,
     pipeline: () => world.pipeline,
     aiTrust: board && world.game?.simulation?.aiTrust ? () => board.aiTrust?.() : null,
+    adoption: community && world.game.simulation.adoption ? () => board.adoption() : null,
     network: community?.network,
     repairs: () => board?.repairs() ?? [],
     flow: id => {
@@ -4596,9 +4598,11 @@ function view(container, input, options = {}, surface = {}) {
     const reset = previousTime >= 0 && time < previousTime;
     const workflowRuns = world.workflowRuns;
     const trust = cityData.aiTrust?.();
+    const adoption = cityData.adoption?.();
     const state = { op: "worldState", simulation: debugId, revision: ++analyticsRevision, time,
       frame: world.frame, worldVersion: version, pipeline: pipelineRows(pipeline),
       ...(trust && { aiTrust: aiTrustRows(trust) }),
+      ...(adoption && { adoption: adoptionRows(adoption, world.model) }),
       entities: world.model.entities.map(e => e.kind === "hall" ? { ...e, ...cityData.delivery() } : e),
       people: world.model.people.map(p => ({ ...p, ...cityData.flow(p.id) })), npcs: world.npcs,
       repairs: cityData.repairs(), attentionRules: hud.attentionRules, sample: !force,
@@ -4662,6 +4666,15 @@ function view(container, input, options = {}, surface = {}) {
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
     community,
+    adoption: cityData.adoption && {
+      sample: cityData.adoption, model: () => world.model, community, production: !!world.game.production,
+      inspect: id => showDetails(select(id, true)),
+      product(action, id) {
+        if (!community.canEdit()) throw new Error("Product decisions are read only.");
+        board.product(action, id);
+        sync();
+      },
+    },
     aiTrustSample: cityData.aiTrust && (() => trustSample),
     deliveryHost: { world, model: () => model, message: key => message(key), selected: () => selected,
       focus: id => select(id, true), history: () => deliveryHistory },
@@ -5213,6 +5226,7 @@ function view(container, input, options = {}, surface = {}) {
     }
     if (cityData.aiTrust) hud.ui.install(aiTrustManifest);
     if (community) hud.ui.install(communityManifest);
+    if (cityData.adoption) hud.ui.install(adoptionManifest);
     planetariums.sync();
     if (cue) playCutScene(cue.cutScene, cue.args);
     if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);

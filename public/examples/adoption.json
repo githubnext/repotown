@@ -1,0 +1,25 @@
+{
+  "data": {
+    "name": "sample/atlas",
+    "host": false,
+    "people": [
+      { "id": "pip", "avatar": "pip" },
+      { "id": "patch", "avatar": "patch" },
+      { "id": "howl", "avatar": "howl" }
+    ],
+    "issues": [],
+    "pulls": []
+  },
+  "game": {
+    "game": "town", "seed": 42,
+    "simulation": {
+      "meetings": [],
+      "adoption": { "population": 10000, "initialActive": 500 }
+    }
+  },
+  "playbooks": [
+    { "manifest": "town.triage", "developers": ["pip"] },
+    { "manifest": "town.code", "developers": ["patch"] },
+    { "manifest": "town.review", "developers": ["howl"] }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "model": "./price-of-success.js",
+  "steps": 28,
+  "batchSteps": 1,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "arms": {
+    "Growth": {},
+    "Viral": { "imitation": 8000 },
+    "External": { "external": true },
+    "Features": { "priority": "features" },
+    "Reliability": { "priority": "reliability" },
+    "Docs": { "priority": "features", "docs": true },
+    "Rapid": { "cadence": 1 },
+    "Conservative": { "cadence": 14 },
+    "Leaky": { "imitation": 8000, "quality": 35 },
+    "Clear": { "production": true },
+    "Early storm": { "production": true, "stormDay": 3 },
+    "Late storm": { "production": true, "stormDay": 17 },
+    "Copilot": { "imitation": 8000, "delegate": true },
+    "Community": { "imitation": 8000, "contribution": 90 },
+    "Decline": { "mature": true },
+    "Recovery": { "mature": true, "recover": true }
+  },
+  "comparisons": [
+    ["Viral", "Growth"],
+    ["Growth", "External"],
+    ["Reliability", "Features"],
+    ["Docs", "Features"],
+    ["Rapid", "Conservative"],
+    ["Leaky", "Viral"],
+    ["Early storm", "Clear"],
+    ["Late storm", "Clear"],
+    ["Late storm", "Early storm"],
+    ["Copilot", "Viral"],
+    ["Community", "Viral"],
+    ["Recovery", "Decline"]
+  ]
+}

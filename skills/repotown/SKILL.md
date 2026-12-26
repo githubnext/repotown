@@ -53,6 +53,9 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   and compare early delivery, cumulative interest and outstanding remediation minutes.
   To add outside contributors who arrive at any hour, wait, abandon and return,
   [model an outside community](references/playbooks.md#model-an-outside-community).
+  To connect releases and reliability to retention and incoming work,
+  [model software adoption](references/playbooks.md#model-software-adoption)
+  or run `/studies run price-of-success`.
   To develop a second expert, teach newcomers and plan for departures,
   [invest in community health](references/playbooks.md#invest-in-community-health)
   or compare policies with `/studies run community-resilience`.
