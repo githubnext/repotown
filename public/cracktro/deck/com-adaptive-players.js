@@ -19,6 +19,11 @@ window.CracktroDeck.slide({
     .rt-side { gap: 10px; padding: 6px; font-size: 23px; background: var(--rt-panel); }
     .rt-side .rt-note { font-size: 21px; }
     .rt-tags { gap: 14px; }
+    .rt-stage > * { grid-area: 1 / 1; }
+    .rt-stage > [inert] { visibility: hidden; }
+    .dashboard { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(0, 1fr);
+      align-items: center; gap: 10px; min-height: 0; font-size: 21px; }
+    .dashboard iframe { grid-column: 1 / -1; }
     [role=status] { font-weight: 700; }
     .rt-side button:disabled { color: var(--rt-muted); border-color: var(--rt-line); cursor: default; }
     .rt-table tr > * { padding: 8px 5px; }
@@ -50,7 +55,28 @@ window.CracktroDeck.slide({
     const reset = button("Reset study", "reset", {
       onclick: () => window.CracktroDeck.deck().go("com-adaptive-players", { restart: true }),
     });
-    let day = 0, active;
+    const dashboard = h("div", { class: "dashboard", id: "explorer-optimization", inert: true },
+      "Tune the director or a rollout. Shift+Esc returns to the slide.");
+    const optimize = button("Optimization dashboard", null, {
+      "aria-controls": dashboard.id, "aria-expanded": "false", onclick: () => showDashboard(dashboard.inert),
+    });
+    let day = 0, active, frame;
+
+    function showDashboard(open) {
+      // Keep the town mounted at its current size while the benchmark covers it.
+      t.el.inert = open;
+      dashboard.inert = !open;
+      optimize.setAttribute("aria-expanded", String(open));
+      optimize.textContent = open ? "Back to town" : "Optimization dashboard";
+      if (!open) return frame?.leave();
+      frame ??= window.CracktroDeck.interactiveFrame(dashboard, {
+        src: "../studies.html#optimize", title: "RepoTown optimization benchmarks", label: "Focus dashboard",
+      });
+      frame.enter();
+      const focus = dashboard.querySelector(".cr-interactive-frame-activate");
+      focus.classList.add("rt-btn");
+      focus.click();
+    }
 
     function plot(paths) {
       const scale = Math.max(1, ...paths.flat().map(point => point.qualified));
@@ -105,8 +131,9 @@ window.CracktroDeck.slide({
       title: "Does learning lead to more hands-off work?",
       lede: "Predict: will the Explorer who automates more also verify more by day 14?",
       towns: [t],
+      stage: h("div", { class: "rt-stage" }, t.el, dashboard),
       side: [
-        h("div", { class: "rt-tags" }, next, finish, reset), status,
+        h("div", { class: "rt-tags" }, next, finish, reset, optimize), status,
         h("p", {}, "Same requests. ", h("b", {}, "Static "), "keeps its starting skills and strategy. ",
           h("b", {}, "Learning "), "can adapt from experience."),
         results, history,
@@ -114,13 +141,13 @@ window.CracktroDeck.slide({
           h("b", {}, "Automated "), "is the hands-off subset. Spent counts AI Credits."),
         h("p", { class: "rt-note" }, "Skill gain and trust are synthetic, not measures of enjoyment."),
       ],
-      notes: "What: Compare two synthetic Explorers on a fixed workload. Only one can learn.\nWhy: The daily bars use one scale. Automated work is part of verified work, not extra deliveries.\nWhen: Predict first, step one day and inspect the learning town. Finish to find when the totals diverge, if at all. One seed cannot establish a general effect.",
+      notes: "What: Compare two synthetic Explorers on a fixed workload. Only one can learn.\nWhy: The daily bars use one scale. Automated work is part of verified work, not extra deliveries.\nWhen: Predict first, step one day and inspect the learning town. Finish to find when the totals diverge, if at all. One seed cannot establish a general effect. Try either optimization benchmark and check the result on unseen scenarios.",
       enter() {
         day = 0;
         clear();
         status.textContent = "Starting two Explorers…";
       },
-      leave() { active = null; },
+      leave() { active = null; showDashboard(false); },
     });
     return CracktroSim.attach(out, {
       autostart: false,

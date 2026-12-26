@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "grader": "adaptive-director",
+  "inputs": {
+    "scenarios": {
+      "standard": {},
+      "frontloaded": {"arrivals":[0,3,2,2,1,0,0,1,1,0,1,0,0,0]},
+      "earlyReplies": {"replyDay":4},
+      "lateSurge": {"arrivals":[0,1,0,1,1,0,0,1,2,2,3,1,0,0]}
+    }
+  },
+  "parameters": {
+    "pressureWeights.backlog": {"distribution":"uniform","min":0.16,"max":0.56,"initial":0.36},
+    "weights.learning": {"distribution":"choice","values":[0,2,5],"initial":2},
+    "rate": {"distribution":"logUniform","min":0.04,"max":0.36,"initial":0.12},
+    "weights.alignment": {"distribution":"choice","values":[1,3,6],"initial":3},
+    "pressureWeights.infrastructure": {"distribution":"uniform","min":0.1,"max":0.4,"initial":0.2},
+    "low": {"distribution":"uniform","min":0.18,"max":0.45,"initial":0.32},
+    "high": {"distribution":"uniform","min":0.4,"max":0.68,"initial":0.55},
+    "recoveryDays": {"distribution":"choice","values":[1,2,3],"initial":2},
+    "cooldown": {"distribution":"choice","values":[1,2,4],"initial":2},
+    "budget": {"distribution":"choice","values":[2,4,6],"initial":4}
+  },
+  "constraints": [{"left":"low","op":"<","right":{"parameter":"high"}}],
+  "objectives": [
+    {"metric":"learning","direction":"max","weight":10},
+    {"metric":"suitableOffers","direction":"max","weight":0.1},
+    {"metric":"qualified","direction":"max","weight":0.2},
+    {"metric":"automated","direction":"max","weight":0.2},
+    {"metric":"sustainable","direction":"max","weight":1},
+    {"metric":"remaining","direction":"min","weight":0.1}
+  ],
+  "panels": {
+    "development":{"populations":["Explorer"],"scenarios":["standard","frontloaded"],"replications":3},
+    "validation":{"populations":["Specialist"],"scenarios":["earlyReplies"],"replications":4},
+    "heldOut":{"populations":["Manager"],"scenarios":["lateSurge"],"replications":6}
+  },
+  "seeds":{"search":601,"population":602,"environment":603,"analysis":604},
+  "draws":2000,
+  "maxTrials":100,
+  "search":{"algorithm":"pareto","evaluations":9,"probes":3,"restarts":1,"patience":9}
+}

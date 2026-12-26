@@ -64,6 +64,15 @@
   th { position:sticky; top:0; font-size:14px }
   :is(th,td):first-child { text-align:left; font-family:var(--sans); font-weight:600 }
   .explore { display:inline-block; color:var(--ui-accent); padding:.25rem .6rem }
+  .plot { display:block; width:100%; color:var(--ui-muted); font:13px var(--mono) }
+  .plot .point { fill:var(--ui-bg); stroke:currentColor; stroke-width:2 }
+  .plot .highlight { fill:var(--ui-accent); stroke:var(--ui-bg); stroke-width:1 }
+  .plot .best { stroke:var(--ui-accent); stroke-width:3; fill:none }
+  .plot .axis { stroke:currentColor; fill:none }
+  .grid > article { min-width:0 }
+  .actions input { max-width:100% }
+  [role=status] { font-weight:600 }
+  @media (forced-colors:active) { .plot .highlight { fill:CanvasText } .plot .best { stroke:CanvasText } }
   @media (forced-colors:active) { .track span { forced-color-adjust:none; background:CanvasText !important } }
   }
   .town { max-width:none; height:100dvh; padding:0; display:flex; flex-direction:column; overflow-wrap:normal }

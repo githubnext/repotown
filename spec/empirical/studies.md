@@ -6,6 +6,10 @@ For full examples with the RepoTown engine, see the [PR approval study](review-g
 [the director specification](gameplay-director.md) and
 [The Growing Organization experiment](adaptive-director.md). For crossed
 player and environment samples see [adaptive players](adaptive-players.md).
+To tune policies with the same workers, see the [optimization API, matched
+benchmarks and ODD](optimization.md). The [dashboard](https://githubnext.github.io/repotown/studies.html#optimize)
+and [adaptive players slide](https://githubnext.github.io/repotown/cracktro/#com-adaptive-players)
+run the same search locally.
 
 ## Register, run and share
 

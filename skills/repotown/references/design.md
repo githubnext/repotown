@@ -102,6 +102,36 @@ In a source checkout:
    frozen inputs checks decisions, not what a different world would do.
    Use `spec/empirical/adaptive-director.md` for matched study comparisons.
 
+### Optimize gameplay policies
+
+Choose **Studies → Optimize gameplay policies**, or open **Optimization
+dashboard** in the adaptive players Cracktro slide. Select **Adaptive
+director** or **Progressive deployment**. Run, cancel or resume on the
+same build. **Download proposal** preserves the actual observations.
+Use **Search specification and local proposals** to reopen a CLI result.
+
+```sh
+node scripts/study.mjs optimize director --jobs 2 > director.json
+node scripts/study.mjs optimize rollout --checkpoint run.json > rollout.json
+# After interruption, use the same specification and checkpoint:
+node scripts/study.mjs optimize rollout --checkpoint run.json --resume > resumed.json
+node scripts/study.mjs optimize --replay director.json --jobs 1 > replay.json
+```
+
+Copy `public/cracktro/studies/optimize-director.json` or `optimize-rollout.json`
+to a new file and pass its path instead of the benchmark name. Start with
+the real defaults. Declare objectives, guardrails, budgets and disjoint
+scenarios and populations before running. Keep measured inputs, player
+traits, fault tickets and worker seeds out of the parameter space. Use a new
+holdout after inspecting results. Report each objective, negative results,
+uncertainty and failure seeds; simulated engagement is not human enjoyment.
+The engine makes **no** change to your town or policy registry.
+
+In a source checkout see `spec/empirical/optimization.md` for the ODD,
+grader interface and stopping rules. Add domain logic to a trusted adapter
+and reusable worker, not the optimizer. Check the same synthetic trial in
+both hosts, including cancellation and job-count invariance.
+
 ### Author synthetic players
 
 In a source checkout, read `spec/empirical/adaptive-players.md`. Add an

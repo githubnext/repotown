@@ -78,15 +78,20 @@ export async function registerStudy(spec) {
   return study;
 }
 
+let loading;
 async function simulator() {
   if (!globalThis.CracktroSim) {
-    await new Promise((resolve, reject) => {
+    loading ??= new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = new URL("./cracktro/sim.js", import.meta.url).href;
       script.onload = resolve;
-      script.onerror = () => reject(new Error("Cannot load the study simulator."));
+      script.onerror = () => {
+        loading = undefined;
+        reject(new Error("Cannot load the study simulator."));
+      };
       document.head.append(script);
     });
+    await loading;
   }
   return globalThis.CracktroSim;
 }

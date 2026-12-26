@@ -6,11 +6,11 @@ illustrative
 
 #### Summary
 
-Give two simulated Explorers the same pull requests and let only one learn. Compare how much work each verifies and how much of it runs hands-off over time.
+Give two simulated Explorers the same pull requests and let only one learn. Compare verified and hands-off work, then try an optimization benchmark to see how a strategy fares in new scenarios.
 
 #### Keywords
 
-adaptive players, Explorer, learning, automation, verified pull requests, skill gain, trust, AI Credits
+adaptive players, Explorer, learning, automation, verified pull requests, skill gain, trust, AI Credits, optimization, adaptive director, progressive rollout
 
 #### Captions
 
@@ -27,7 +27,8 @@ adaptive players, Explorer, learning, automation, verified pull requests, skill 
   {"type":"text","text":"Predict which Explorer will automate more pull requests by day 14 and whether it will verify more overall. Both players get the same work from a fixed director. Static keeps its starting strategy. Learning can adapt from experience."},
   {"type":"text","text":"Step 1 day advances both workers and the separate live Explorer learning town. Select Play to inspect a pull request and press Shift+Esc to return. Finish runs the remaining days. Reset study starts over on seed 101."},
   {"type":"text","text":"Read the daily totals from left to right on a shared scale. Verified requests are complete with passing tests on the merged revision. Automated requests are a subset: workflows handled intake, developers reviewed and merged, and the player did not touch the request."},
-  {"type":"text","text":"Compare unfinished requests and AI Credits spent alongside mean skill gain and trust. These scores describe simulated players. A single paired run cannot predict how real people will learn."}
+  {"type":"text","text":"Compare unfinished requests and AI Credits spent alongside mean skill gain and trust. These scores describe simulated players. A single paired run cannot predict how real people will learn."},
+  {"type":"text","text":"Open Optimization dashboard to try a separate experiment. Tune the adaptive director or a progressive rollout. Does the strategy hold up in scenarios the search never saw? Press Shift+Esc to return focus to the slide, then select Back to town to close the dashboard and resume the replay."}
 ]
 
 #### Visualization
@@ -46,3 +47,4 @@ continuity: Hold the director fixed and change whether the player can learn. Fol
 code: public/cracktro/studies/adaptive-players.json
 code: public/cracktro/studies/adaptive-players.js
 code: public/cracktro/studies/population-town.js
+code: public/studies.html

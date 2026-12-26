@@ -8,14 +8,19 @@ const clamp = n => Math.max(0, Math.min(1, n));
 const stalled = q => "stalled" in q ? q.stalled : q.stalledDays;
 const preferences = { relaxed: 0.15, balanced: 0.4, challenging: 0.65, expert: 0.9 };
 const weights = { alignment: 3, learning: 2, readiness: 2, preference: 2, novelty: 2, pacing: 3, impact: 3, recovery: 1 };
+const pressureWeights = { backlog: .36, reviews: .18, infrastructure: .2, scarcity: .1, debt: .08, unavailable: .08 };
 const defaults = { low: 0.32, high: 0.55, peak: 0.72, dwell: 1, recoveryDays: 2, cooldown: 2,
-  rate: 0.12, budget: 4, paced: true, linear: false, weights };
+  rate: 0.12, budget: 4, paced: true, linear: false, weights, pressureWeights };
 
 export function directorConfig(options = {}) {
   fields(options, Object.keys(defaults), "director");
   const config = { ...defaults, ...options };
   fields(config.weights, Object.keys(weights), "weights");
   config.weights = { ...weights, ...config.weights };
+  fields(config.pressureWeights, Object.keys(pressureWeights), "pressureWeights");
+  config.pressureWeights = { ...pressureWeights, ...config.pressureWeights };
+  if (!Object.values(config.pressureWeights).every(n => Number.isFinite(n) && n >= 0 && n <= 1) ||
+      !Object.values(config.pressureWeights).some(Boolean)) throw new Error("Invalid pressure weights");
   for (const key of ["dwell", "recoveryDays", "cooldown", "budget"]) whole(config[key], 1, 30, key);
   if (![config.low, config.high, config.peak, config.rate].every(n => Number.isFinite(n) && n === clamp(n)) ||
       !(config.low < config.high && config.high < config.peak && config.rate > 0) ||
@@ -55,15 +60,14 @@ export function observeDirector(world, org, estimates) {
     capabilities: Object.keys(world.game.features).filter(k => world.game.features[k]) };
 }
 
-export function estimate(input) {
+export function estimate(input, coefficients = pressureWeights) {
   const { skills, roles, bottlenecks: q, roster, available, qualified, arrived, wallet, budget } = input;
   const signals = {
     backlog: clamp(input.obligations / 8), reviews: clamp(q.reviews / Math.max(2, roster)),
     infrastructure: clamp((q.runners + q.red) / 3), scarcity: budget ? clamp(1 - wallet / budget) : 1,
     debt: clamp(input.debt / 180), unavailable: 1 - available / Math.max(1, roster),
   };
-  const pressure = clamp(0.36 * signals.backlog + 0.18 * signals.reviews + 0.2 * signals.infrastructure +
-    0.1 * signals.scarcity + 0.08 * signals.debt + 0.08 * signals.unavailable);
+  const pressure = clamp(Object.entries(signals).reduce((sum, [key, value]) => sum + coefficients[key] * value, 0));
   const evidence = Object.values(skills);
   const competence = clamp(evidence.reduce((n, s) => n + s.strength, 0) / 2);
   const services = Object.values(roles).filter(r => r.independent >= 2).length;
@@ -116,7 +120,7 @@ function nextResponsibility(input) {
   return input.completed ? "review" : "maintainer";
 }
 
-export function unsafe(input, c, config, estimates = estimate(input)) {
+export function unsafe(input, c, config, estimates = estimate(input, config.pressureWeights)) {
   const { roles, bottlenecks, wallet, roster, obligations } = input;
   const v = c.vector;
   if (c.requires.some(k => !input.capabilities.includes(k))) return "Missing capability";
@@ -138,7 +142,7 @@ export function unsafe(input, c, config, estimates = estimate(input)) {
  */
 export function decide(input, config = directorConfig(), catalog = challenges, score = weightedScore) {
   const { day, seed, history, contracts, preference, mode } = input;
-  const estimates = estimate(input);
+  const estimates = estimate(input, config.pressureWeights);
   const pace = input.retry ? input.pace : advancePace(input, estimates, config);
   const stream = JSON.stringify(["gameplay-director", 1, seed, day, history.length]);
   const rng = random(stream);

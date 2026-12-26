@@ -5,7 +5,8 @@
 **Purpose and patterns.** Compare time, delivered value, failed requests and
 operator load, not just deployment success. This is a synthetic sensitivity
 experiment, not a forecast. [Manifest](rollout-policy.json) ·
-[driver](../../scripts/rollout-policy.mjs) · [airport](../../src/engine/production.js).
+[driver](../../scripts/rollout-policy.mjs) · [shared trial](../../src/engine/rollout-trial.js) ·
+[airport](../../src/engine/production.js) · [optimization](optimization.md).
 
 **Entities and scale.** One airport per service, one incumbent, one candidate,
 one rollback slot, one coalescing queue and the existing responder rotation.
@@ -28,7 +29,11 @@ committed reversal completes even if the alert subsequently clears.
 
 **Knowledge and authority.** [Gate logic](../../src/engine/playbooks/rollout.js)
 gets delivered counters, policy, stage and immutable job identity only. The
-adaptive rule reads proposed diff size, never the fault ticket. The existing
+adaptive rule reads the accumulated diff size of all queued builds, never
+the fault ticket. The original archive used only the newest delta for this
+gate; replay historical measurements at the recorded revision. Of the
+archived adaptive trials, the correction changes Rush `flight-00`, `07`,
+`12`, `14` and `15`. The existing
 on-call playbook gets symptoms, age, weather and remedy eligibility. It cannot
 roll back the incumbent for a partial version's incident. A human gate assigns
 review to the current eligible on-call developer; `manual` additionally
