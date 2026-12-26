@@ -1239,6 +1239,12 @@ The new PR uses the actual published branch and head, not an unrelated
 generated branch. Failed local checks can still be published after the
 existing bounded debug attempt; commit & push does not make them pass.
 
+The board journals committed changes rather than replacing earlier revisions
+when a branch advances. [Git snapshots](city.md#git-snapshots) let you
+compare pushes, follow a merge back to its parents or clone a Git bundle.
+The simulation uses its own stable head IDs; Git object creation runs
+outside the clock and never dispatches workflows.
+
 The repository, not the
 developer's `localChecks` preference, determines what happens next.
 For example, `runs: [{ id: "ci", status: "success" }]` supplies the default
@@ -1464,6 +1470,7 @@ Actions provenance without exposing undiscovered intent. Read-only diagnostics:
 ```js
 RepoTown.query("town", { what: "specifications", ref: "paddle" })
 RepoTown.query("town", { what: "git", match: "work/" })
+await RepoTown.query("town", { what: "gitLog", kind: "simulation", ref: "work/paddle" })
 town.viewer.world.playbooks.specifications()
 town.viewer.world.playbooks.git()
 ```

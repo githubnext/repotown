@@ -1974,7 +1974,34 @@ test("manual use can diagnose a repair without mutating the published head until
   assert.deepEqual(board.snapshot().main, []);
 });
 
-test("concurrent branches overwrite shared files in merge order, preserve unrelated files and seed later edits", () => {
+test("active boards require the current save format and a Git journal even before the first push", () => {
+  const options = game();
+  const w = C.createWorld(data({}), options);
+  w.playbooks.enable(triage, ["mona"]);
+  const saved = json(saveOf(w));
+  delete saved.playbooks.gitHistory;
+  assert.throws(() => restore(saved, options), /Invalid saved Git history/);
+  for (const version of [4, 5, 6, 7, 9]) {
+    saved.playbooks.version = version;
+    assert.throws(() => restore(saved, options), /Incompatible playbook save/);
+  }
+});
+
+test("a town rename preserves published merge history across save and restore", async () => {
+  const options = game();
+  const w = C.createWorld(data({ pulls: [readyPull("first"), readyPull("second")] }), options);
+  w.playbooks.enable(triage, ["mona"]);
+  assert.ok(w.merge("first"));
+  const first = await w.gitRepository();
+  w.update({ ...C.toState(w.model), name: "sample/renamed" });
+  const copy = restore(json(saveOf(w)), options);
+  assert.equal((await copy.gitRepository()).head, first.head);
+  assert.ok(copy.merge("second"));
+  const repo = await restore(json(saveOf(copy)), options).gitRepository();
+  assert.deepEqual((await repo.log())[0].parents, [first.head]);
+});
+
+test("concurrent branches overwrite shared files in merge order, preserve unrelated files and seed later edits", async () => {
   const file = (name, build, test) => ({ path: `ui:${name}`, build, test, use: true });
   const a = file("a", false, true), b = file("b", true, false), fixed = file("b", true, true);
   const pull = (id, regions, files) => ({ ...green(id), review: "approved", work: { regions, files } });
@@ -1988,6 +2015,12 @@ test("concurrent branches overwrite shared files in merge order, preserve unrela
   const copy = restore(json(saveOf(w)), game());
   assert.ok(copy.merge("second"));
   assert.deepEqual(copy.playbooks.snapshot().main, [a, fixed]);
+  const repo = await copy.gitRepository();
+  const [second, first] = await repo.log();
+  assert.deepEqual(second.parents, [first.oid]);
+  assert.deepEqual(JSON.parse(await repo.read("files/ui%3Ab.json", first.oid)), b);
+  assert.deepEqual(JSON.parse(await repo.read("files/ui%3Ab.json")), fixed);
+  assert.deepEqual((await repo.diff(first.oid)).map(row => row.path), ["files/ui%3Ab.json"]);
   copy.playbooks.enable(short(code), ["ducky"]);
   copy.step();
   assert.deepEqual(copy.playbooks.inspect("later").files, [a]);
@@ -2615,10 +2648,6 @@ test("custom implementation and review rules cannot spend effort below their own
     const save = json(saveOf(w));
     save.playbooks.minds[0][1].level = 1.01;
     assert.throws(() => restore(save, options), /saved cognition/);
-    for (const version of [3, 8]) {
-      save.playbooks.version = version;
-      assert.throws(() => restore(save, options), /Incompatible playbook save/);
-    }
     ticks(w, 55);
     assert.equal(b.flow("ducky").cognitiveState, "inFlow");
     assert.ok(job().units < job().effort * 100);
@@ -2995,30 +3024,21 @@ test("assisted repairs replay through CI and verification; failed attempts consu
   assert.deepEqual(copy.playbooks.repairs(true), w.playbooks.repairs(true));
 });
 
-for (const version of [4, 5]) test(`v${version} claims retain their known findings and acquire bounded work, never hidden targets`, () => {
+test("saved repair claims retain known findings and reject hidden assignments", () => {
   const options = game({ coverage: coverage(100), repair: repairConfig() }, "replay");
   const w = C.createWorld(data({ runs, pulls: [reworkPull] }), options);
   w.playbooks.enable(repair, ["ducky"]);
-  ticks(w, 70);
-  const saved = json(saveOf(w)), state = saved.playbooks;
-  state.version = version;
-  delete state.config.repair;
-  const p = state.items.find(([id]) => id === "p")[1];
-  delete p.repair;
-  delete p.resolved;
-  p.bugs = p.bugs.map(({ type, found }, i) => ({ id: `region:${i}`, type, found }));
-  const migrated = restore(saved, options);
-  assert.deepEqual(migrated.playbooks.inspect("p").findings.map(b => b.id), p.bugs.map(b => b.id));
-  assert.ok(migrated.playbooks.repairs()[0].assignedMinutes > 0);
-  const upgraded = json(saveOf(migrated));
-  assert.equal(upgraded.playbooks.version, 7);
-  const copy = restore(upgraded, options);
-  ticks(copy, 10);
+  for (let i = 0; i < 70 && !w.playbooks.repairs()[0]?.assignedMinutes; i++) w.step();
+  const saved = json(saveOf(w));
+  const copy = restore(saved, options);
+  assert.deepEqual(copy.playbooks.inspect("p").findings, w.playbooks.inspect("p").findings);
+  assert.ok(copy.playbooks.repairs()[0].assignedMinutes > 0);
+  ticks(copy, 80);
   assert.ok(copy.playbooks.repairs()[0].activeMinutes > 0);
-  const hidden = upgraded.playbooks.items.find(([id]) => id === "p")[1].bugs[0];
+  const hidden = saved.playbooks.items.find(([id]) => id === "p")[1].bugs[0];
   hidden.found = null;
   hidden.assigned = false;
-  assert.throws(() => restore(upgraded, options), /repair assignment/);
+  assert.throws(() => restore(saved, options), /repair assignment/);
 });
 
 test("blind review lets latent defects escape, charging maintenance once or reducing production reliability", () => {

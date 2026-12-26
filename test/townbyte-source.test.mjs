@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import C from "../src/engine/index.js";
 import { catchIssues, catchStarter } from "../src/engine/townbyte/catch.js";
@@ -134,7 +137,7 @@ test("source snapshots count removed files, replacements and additions once, and
   assert.equal(w.resolve("p").size, 0);
 });
 
-test("conflicts survive save, reject stale reviews and preserve both parents on resolution and merge", () => {
+test("conflicts survive save, reject stale reviews and preserve both parents on resolution and merge", async () => {
   const start = { branch: { files: [...files("x = 1\n"), { path: "notes", content: "keep" }] },
     pulls: [pull("a", "x = 2\n"), pull("b", "x = 3\n")] };
   let w = C.createWorld(start);
@@ -157,6 +160,61 @@ test("conflicts survive save, reject stale reviews and preserve both parents on 
   assert.deepEqual(w.model.branch.townbyte.revisions.at(-1).parents, [current.main, current.head]);
   assert.equal(w.model.branch.files.find(f => f.path === "notes").content, "keep");
   assert.equal(w.model.branch.files.find(f => f.path === "main.tb").content, "x = 3\n");
+  const repo = await w.gitRepository("source");
+  const [merge] = await repo.log(w.model.branch.sourceRevision);
+  assert.deepEqual(merge.parents, [repo.revisions[current.main], repo.revisions[current.head]]);
+  assert.deepEqual((await repo.log("pull/b"))[0].parents, [repo.revisions[review.main], repo.revisions[review.head]]);
+  assert.equal(await repo.read("notes"), "keep");
+  assert.equal(await repo.read("main.tb", review.main), "x = 2\n");
+});
+
+test("native Git can clone an isolated source bundle with nested paths, deletion and memory refs", async t => {
+  const w = C.createWorld({ branch: { name: "trunk", files: [...files("flip()"), { path: "docs/intro.md", content: "hello" }] },
+    pulls: [{ id: "p", branch: "work/delete", files: [] }],
+    memories: [{ id: "memory/docs", files: [{ path: "log.txt", content: "entry" }] }] });
+  const repo = await w.gitRepository();
+  assert.deepEqual(await repo.files("work/delete"), []);
+  const diff = await repo.diff("trunk", "work/delete");
+  assert.deepEqual(diff.map(row => row.path), ["docs/intro.md", "main.tb"]);
+  assert.ok(diff.every(row => row.before && !row.after));
+  await assert.rejects(repo.read("main.tb", "unknown"), /Unknown Git revision/);
+  const cwd = mkdtempSync(join(tmpdir(), "repotown-bundle-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(join(cwd, "town.bundle"), await repo.bundle());
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  git("clone", "--quiet", "--bare", "town.bundle", "town");
+  git("--git-dir=town", "fsck", "--strict");
+  assert.equal(git("--git-dir=town", "rev-parse", "HEAD"), repo.head);
+  assert.equal(git("--git-dir=town", "show", "trunk:docs/intro.md"), "hello");
+  assert.equal(git("--git-dir=town", "show", "memory/docs:log.txt"), "entry");
+  assert.equal(git("--git-dir=town", "ls-tree", "work/delete"), "");
+});
+
+test("ambiguous branch and revision names require an explicit commit OID", async () => {
+  const w = C.createWorld({ branch: { files: files("initial") },
+    pulls: [{ id: "p", branch: "tb000001", files: files("proposal") }] });
+  const repo = await w.gitRepository();
+  await assert.rejects(repo.read("main.tb", "tb000001"), /Ambiguous Git revision/);
+  assert.equal(await repo.read("main.tb", repo.revisions.tb000001), "initial");
+  assert.equal(await repo.read("main.tb", repo.branches.tb000001), "proposal");
+});
+
+test("branchless pulls get distinct Git-safe refs even for reserved characters and suffixes", async () => {
+  const ids = ["p*1", "p%2A1", ".hidden", "p..1", "p.", "p.lock"];
+  const w = C.createWorld({ branch: { files: files("initial") }, pulls: ids.map(id => ({ id, files: files(id) })) });
+  const repo = await w.gitRepository();
+  assert.equal(await repo.read("main.tb"), "initial");
+  const refs = Object.keys(repo.branches).filter(name => name.startsWith("pull/"));
+  assert.deepEqual((await Promise.all(refs.map(ref => repo.read("main.tb", ref)))).sort(), ids.sort());
+});
+
+test("Git rejects invalid refs and ambiguous tree paths without touching the town", async () => {
+  for (const path of ["../bad", ".git/config", "bad\\path", "a//b"]) {
+    const w = C.createWorld({ branch: { files: [{ path, content: "text" }] } });
+    await assert.rejects(w.gitRepository(), /Invalid Git path/);
+    assert.equal(w.model.branch.files[0].path, path);
+  }
+  await assert.rejects(C.createWorld({ branch: { name: "bad..branch" } }).gitRepository(), /ref/i);
 });
 
 test("exported files are independent and stale snapshots cannot reuse revision IDs", () => {

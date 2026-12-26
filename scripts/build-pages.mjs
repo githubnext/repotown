@@ -13,13 +13,13 @@ export async function buildPages(check) {
   }
   if (!check) mkdirSync(outdir, { recursive: true });
   const notices = {};
-  for (const name of ["workshop", "checks"]) {
+  for (const name of ["workshop", "checks", "git"]) {
     const result = await build({
-      absWorkingDir: root, entryPoints: [`scripts/pages/${name}.js`], outdir,
+      absWorkingDir: root, entryPoints: [name === "git" ? "scripts/git.js" : `scripts/pages/${name}.js`], outdir,
       bundle: true, format: "esm", minify: true, write: false, metafile: true,
       external: ["./public/engine/*"],
       // isomorphic-git expects the Node Buffer API, scoped to this bundle.
-      ...(name === "workshop" && { inject: ["scripts/pages/buffer.js"] }),
+      ...(name !== "checks" && { inject: ["scripts/pages/buffer.js"] }),
     });
     for (const file of result.outputFiles) emit(file.path, file.text);
     for (const input of Object.keys(result.metafile.inputs).sort()) {

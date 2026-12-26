@@ -4121,6 +4121,48 @@ checks running), `attention` (a [semantic tone](contributes.md#prioritize-attent
 or `null`; by default `"fail"`, `"warn"` or `null`, as the Attention
 layer draws) and `health` (0–100 or `null`).
 
+### Git snapshots
+
+`await world.gitRepository(kind)` captures the current town as a detached,
+in-memory Git repository. The prebuilt runtime includes `isomorphic-git`;
+from source, run `npm ci` and `npm run build` first. The module loads only
+on request. No Git executable, network, GitHub credentials or checkout is
+needed. Take another snapshot to see later changes.
+
+- `simulation` (default with an active playbook board): replay the initial
+  tree, [published write sets](playbooks.md#repository-checks-and-merge-rules)
+  and default-branch merges. Each `git:N` maps to a commit OID. A recorded
+  PR tip is the second parent of its merge; a merge without a recorded push
+  has only the preceding default-branch parent. Files under `files/` and
+  `specifications/` are JSON named by URL-encoded region path or issue ID.
+  They omit local edits, private intent and subsequent Actions evidence.
+- `source` (default otherwise): replay TownByte's `main.tb` revisions,
+  including deletions, conflict resolutions and merge parents. Other files
+  only have current snapshots, not historical versions. A file-backed PR
+  without a branch name uses `pull/<encoded-id>`. Generated `pull/` and
+  `work/` refs URL-encode IDs and also escape `*` and `.`. Repo-memory branches
+  have independent snapshots. This projects the town's data, not the
+  original GitHub repository or the Pages workshop's IndexedDB history.
+
+```js
+const repo = await town.viewer.world.gitRepository()
+console.log(repo.branch, repo.head, repo.branches, repo.revisions)
+const [latest] = await repo.log()
+console.log(await repo.files(latest.oid))
+if (latest.parents.length) console.table(await repo.diff(latest.parents[0], latest.oid))
+```
+
+`log(ref)`, `files(ref)` and `read(path, ref)` accept a branch, engine
+revision ID or full commit OID, defaulting to `HEAD`. If a branch and an
+engine revision share a name but identify different commits, pass the OID
+from `repo.branches[name]` or `repo.revisions[name]`. `diff(from, to)`
+returns changed paths with `before` and `after` blob OIDs (`null` for a
+missing file). Commit times are simulation seconds or source revision order,
+not wall-clock dates. Invalid refs and ambiguous paths reject the snapshot.
+`await repo.bundle()` returns a `Uint8Array` containing a standalone Git
+bundle. In Node, write it with `writeFileSync("town.bundle", await repo.bundle())`
+from `node:fs`, then run `git clone town.bundle town` to inspect it locally.
+
 ### Debugging
 
 Every mounted viewer registers its world for read-only inspection. Both calls
@@ -4163,6 +4205,7 @@ code.
   | `recovery` | [Recovery ledger](playbooks.md#recovery-policies). Page complete attempt chains with `offset` and `limit`; use `ref` for episode or correlation ID, `state` for decision and `match` for failure class. Metrics and remaining budget are repository-wide, or null when absent. |
   | `specifications` | [Specs, tests and code](playbooks.md#model-specifications-tests-and-code), local/remote artifacts, test stability and unique behavior coverage, findings and Actions evidence including flaky failures. Filter by `ref`, `state` or `match`. Only explicit `hidden: true` returns aggregate experimental intent metrics. |
   | `git` | Published simulation branches, commit parents, heads, dirty working trees, push checks and public artifact snapshots. Filter by `ref` (target or branch), or `match`. |
+  | `gitLog` | Await the [Git snapshot](#git-snapshots) log for `kind: "simulation"` or `"source"` on a local world. `ref` selects a branch, engine revision or OID. Returns the selected head and paged commit IDs, OIDs, trees, parents, authors, times and messages. |
   | `production` | `{ city, production }` with a copy of the full bounded public snapshot (service health, weather, deployed version, telemetry, alerts, incidents, release decisions, on-call rotation and engineer workload), or `production: null` when off. |
 
   `match` is a case-insensitive substring, and `limit` caps items (default 50,
@@ -4910,14 +4953,14 @@ On `world.playbooks`:
   tracks changes to declarations and bindings, not the running clock.
 - `save()` returns `null` on an untouched board. Before first activation
   it saves pinned designs as `unassigned`, while `snapshot()` stays `null`.
-  After activation it saves the running board (version 7), including
+  After activation it saves the running board (version 8), including
+  committed Git history,
   [review, runner and queue state](playbooks.md#runner-capacity-and-merge-queues)
   and remaining closed-issue lifetimes. Resume with the corresponding
   data, game and `{ lots, playbookState }` in `createWorld`'s third argument.
   For production, replay the initial input and commands in order instead:
   the board does not checkpoint the airport worker.
-  Version 6 loads v4 and v5 boards, retaining existing findings and assigning
-  them work without inferring past effort. It also restores cognition from v5.
+  Only the current active board format loads. Start a new simulation for older saves.
   See [Repo picker](#repo-picker) for browser persistence.
 
 ## Server and clients

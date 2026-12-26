@@ -290,7 +290,7 @@ function until(w, predicate, limit = 3000) {
 }
 const ci = [{ id: "ci", workflow: { on: ["pull_request"], jobs: ["build", "test"] } }];
 
-test("an entire test-first town preserves artifacts through delegation, CI, repair and merge", () => {
+test("an entire test-first town preserves artifacts through delegation, CI, repair and merge", async () => {
   const options = scenario([behavior({ question: true }), behavior({ id: "cancel", expected: "unchanged" })]);
   const w = C.createWorld(data([], ci), options);
   enable(w, "delegate", "issue", { development: "test-first" }, "mona", 50);
@@ -309,6 +309,43 @@ test("an entire test-first town preserves artifacts through delegation, CI, repa
   assert.ok(result.evidence.some(e => e.source === "ci" && e.results.every(r => r.pass)));
   assert.equal("reference" in result, false);
   assert.equal(w.playbooks.snapshot().error, null);
+  const repository = await w.gitRepository();
+  const [merge] = await repository.log();
+  assert.deepEqual(merge.parents, [repository.revisions.base, repository.branches["work/feature"]]);
+  const snapshot = JSON.parse(await repository.read("specifications/feature.json"));
+  assert.deepEqual(snapshot.behaviors, result.behaviors.map(b => ({ ...b,
+    tests: b.tests.map(({ behaviorCoverage, stabilityDebt, ...test }) => test) })));
+  assert.equal("reference" in snapshot || "evidence" in snapshot, false);
+  const restored = C.createWorld(C.toState(w.model), options, { playbookState: copy(w.playbooks.save()) });
+  assert.deepEqual((await restored.gitRepository()).revisions, repository.revisions);
+});
+
+test("Git keeps successive publications distinct, excluding local work and unpublished intent", async () => {
+  const options = scenario([behavior({ expected: "private-study-intent", assumed: "inside", specified: "inside" })]);
+  const w = C.createWorld(data(), options);
+  enable(w, "writeTests");
+  until(w, () => w.playbooks.inspect("feature").specification.dirty);
+  const before = w.gitRepository();
+  enable(w, "commitPush");
+  until(w, () => w.playbooks.git().length === 1);
+  const first = w.playbooks.git()[0];
+  const pushed = w.gitRepository();
+  enable(w, "code");
+  until(w, () => w.playbooks.git()[0].head !== first.head);
+  const latest = await w.gitRepository();
+  assert.deepEqual(await (await before).files(), []);
+  assert.equal((await pushed).branches[first.branch], latest.revisions[first.head]);
+  const [second, previous] = await latest.log(first.branch);
+  assert.deepEqual(second.parents, [previous.oid]);
+  assert.equal(previous.oid, latest.revisions[first.head]);
+  const path = "specifications/feature.json";
+  const old = await latest.read(path, previous.oid);
+  assert.doesNotMatch(old, /private-study-intent/);
+  assert.equal(JSON.parse(old).behaviors[0].implementation, null);
+  assert.equal(JSON.parse(await latest.read(path, second.id)).behaviors[0].implementation, "inside");
+  const saved = copy(w.playbooks.save());
+  saved.gitHistory.at(-1).parents = [second.id];
+  assert.throws(() => C.createWorld(C.toState(w.model), options, { playbookState: saved }), /Invalid saved Git push/);
 });
 
 test("misleading green CI requires explicit exploration and separate spec/test/code repairs", () => {

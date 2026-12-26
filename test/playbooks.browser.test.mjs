@@ -117,8 +117,11 @@ for (const theme of ["night", "daylight"]) cityTest(`specification inspector dis
     await paint();
     const ready = v.el.querySelector(".ccity-details[open]").innerText;
     const git = RepoTown.query("town", { what: "git", ref: "work/boundary" });
-    const observable = JSON.stringify([localQuery, git, board.inspect("p"), local, pushed, ready]);
-    return { local, remoteCount, localQuery, before, pushed, ready, git, leaked: observable.includes("private-study-intent") };
+    const history = await RepoTown.query("town", { what: "gitLog", ref: "work/boundary", limit: 1 });
+    const repo = await v.world.gitRepository("simulation");
+    const artifacts = await repo.read("specifications/feature.json", history.items[0].oid);
+    const observable = JSON.stringify([localQuery, git, board.inspect("p"), local, pushed, ready, history, artifacts]);
+    return { local, remoteCount, localQuery, before, pushed, ready, git, history, leaked: observable.includes("private-study-intent") };
   });
   assert.match(result.local, /Local edits.*commit & push/);
   assert.equal(result.remoteCount, 0);
@@ -128,6 +131,8 @@ for (const theme of ["night", "daylight"]) cityTest(`specification inspector dis
   assert.match(result.ready, /pull_request \(ready_for_review\)/);
   assert.equal(result.git.items[0].checks, "success");
   assert.equal(result.git.items[0].dirty, false);
+  assert.equal(result.history.items[0].id, result.git.items[0].head);
+  assert.equal(result.history.more, 1);
   assert.equal(result.leaked, false);
 });
 

@@ -1,12 +1,12 @@
 // Debugging: a registry of the live city viewers on the page, with a recent-event log each, and read-only queries
 // over their game state (world, NPCs, buildings, events, errors, economy). RepoTown.diagnostics() and
-// RepoTown.query() return plain JSON data. Queries are
+// RepoTown.query() return plain JSON data (await asynchronous queries such as gitLog). Queries are
 // data only: they read state, never change it, and never run code from their input.
 import { summarize } from "./model.js";
 import campaign from "./levels.contributes.json" with { type: "json" };
 
 const MAX_EVENTS = 200, MAX_LIMIT = 500, DEFAULT_LIMIT = 50, MAX_DEPTH = 4, MAX_TEXT = 200;
-const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "recovery", "specifications", "git", "ui", "navigation", "actions", "chat", "screenshot", "tile",
+const QUERIES = Object.freeze(["state", "npcs", "npc", "entities", "entity", "events", "errors", "economy", "production", "repairs", "recovery", "specifications", "git", "gitLog", "ui", "navigation", "actions", "chat", "screenshot", "tile",
   "levels", "level", "dashboards", "dashboard", "dashboardPanel", "dashboardSnapshot", "dashboardMetrics", "dashboardHistory", "dashboardPerformance", "policyReport", "mosaic", "cardGames"]);
 const NPC_STATES = Object.freeze({ walking: n => n.walking, seated: n => !!n.seated, idle: n => !n.walking && !n.error, error: n => !!n.error });
 const cities = new Map();
@@ -181,7 +181,7 @@ function read(entry, q) {
   if (what !== "tile" && q.tile !== undefined) bad("tile requires a tile query");
   if (q.compare !== undefined && (what !== "tile" || typeof q.compare !== "boolean")) bad("compare requires a tile query and a boolean");
   if (q.action !== undefined && (what !== "ui" || typeof q.action !== "string" || !q.action)) bad("action requires ui and an extension:action ID");
-  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "recovery", "specifications", "git", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
+  if (q.offset !== undefined && !["ui", "actions", "chat", "navigation", "levels", "entities", "npcs", "repairs", "recovery", "specifications", "git", "gitLog", "events", "errors", "dashboardSnapshot", "mosaic"].includes(what)) bad("offset requires a list query");
   if (typeof customOnly !== "boolean") bad("customOnly must be a boolean");
   if (!Number.isSafeInteger(offset) || offset < 0) bad("offset must be a non-negative safe integer");
   if (q.after !== undefined && (what !== "navigation" || !Number.isSafeInteger(q.after) || q.after < 0)) bad("after requires navigation and a non-negative safe integer");
@@ -329,6 +329,13 @@ function read(entry, q) {
       return { city: entry.id, ...page((world.playbooks?.git() ?? []).filter(row =>
         (id == null || row.target === id || row.branch === id) && matches(q.match, row.branch, row.head, row.target))) };
     }
+    case "gitLog":
+      if (!world.gitRepository) bad("gitLog requires a local world, not a client replica");
+      return world.gitRepository(q.kind).then(async repo => {
+        const rows = await repo.log(q.ref ?? "HEAD");
+        return { city: entry.id, ref: q.ref ?? repo.branch, head: rows[0].oid,
+          ...page(rows.filter(row => matches(q.match, row.id, row.oid, row.by, row.message))) };
+      });
     case "repairs":
     case "specifications": {
       const hidden = q.hidden === true;
@@ -430,7 +437,7 @@ export function diagnosticTools(viewers = cities) {
         ref: { type: "string", description: "Required for npc (person id) and entity (id or GitHub reference such as #12). For level, use a level ID or omit for the active lesson. For ui, resolve session prompts and tooltip fields for this item instead of the selection." },
         action: { type: "string", description: "UI only: extension:action ID from resolution.actions.items. Omit for the generic draft. resolution.winner is null for the built-in prompt. No draft is opened." },
         panel: { type: "string", description: "Panel ID for dashboardPanel." },
-        kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue." },
+        kind: { type: "string", description: "Entity kind, e.g. issue, pull, agent, run, feature or queue. For gitLog: simulation or source; ref selects a branch, revision or commit OID." },
         state: { type: "string", description: "Entity state such as open or merged; for npcs: walking, seated, idle or error." },
         script: { type: "string", description: "NPC script name for npcs." },
         type: { type: "string", description: "Navigation step type or event type such as npc:arrived. Events also accept a prefix ending in a colon, e.g. npc:." },

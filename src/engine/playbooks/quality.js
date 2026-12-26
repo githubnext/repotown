@@ -204,14 +204,6 @@ export function revise(ctx, p, fixer, job) {
   p.opened = ctx.now;
 }
 
-export function migrateDefects(ctx, p, pull) {
-  initialize(p, pull, p.quality);
-  p.bugs = p.bugs.map(b => ({ ...defect(ctx, p, pull, pull.size, b.id, b.type),
-    origin: b.id.startsWith("edit:") ? Number(b.id.slice(5)) : 0,
-    blocking: true, found: b.found, detectedBy: b.found }));
-  updateQuality(p);
-}
-
 export function validateDefects(p) {
   if (p.quality == null && !p.bugs.length && !p.repair) return;
   if (!p.repair || !Array.isArray(p.resolved) || p.bugs.length + p.resolved.length > MAX_DEFECTS ||

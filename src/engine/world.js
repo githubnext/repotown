@@ -10,6 +10,7 @@ import { layout, withPlaybookLots, routeBetween, doorOf, pathAt, lengthOf, roadA
 import { GAMES, SCRIPTS } from "./games.js";
 import { replay } from "./scripts.js";
 import { resolveRef } from "./refs.js";
+import { gitRepository } from "./git.js";
 import { createRunner } from "./workflow.js";
 import { becameReady } from "./actions.js";
 import { DAY, defineEconomy, createEconomy } from "./economy.js";
@@ -766,6 +767,7 @@ function createWorld(state, gameInput, options = {}) {
     get live() { return !!options?.live; },
     get replay() { return !!options.replay; },
     get playbooks() { return playbooks?.api ?? null; },
+    gitRepository: (kind = undefined) => gitRepository(model, playbooks, kind),
     get pipeline() { return playbooks?.pipeline ?? null; },
     get production() { return production?.state ?? null; },
     productionTruth: () => production?.truth() ?? null,
