@@ -254,7 +254,7 @@ test("diagnose session records stepped time and live input as a seekable WebM", 
   assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
   assert.equal((await request("record-stop")).status, 400);
 
-  const video = await decodeMovie(t, webm, 200);
+  const video = await decodeMovie(t, webm);
   assert.partialDeepStrictEqual(video, { width: 320, height: 200, seekable: 1 });
   assert.ok(video.duration >= 1, JSON.stringify(video));
 });
@@ -332,6 +332,7 @@ test("playtest broadcasts caption the 5x movie without becoming gameplay inputs"
   assert.doesNotMatch(await player("type", "private search"), /private search/);
   const { ms: next } = await call("broadcast", { text: "Check focus" });
   const { inputs, movie } = await call("trace-stop");
+  assert.equal(movie.rate, 5);
   assert.deepEqual(movie.broadcasts, [{ ms, text: "Inspect" }, { ms: next, text: "Check focus" }]);
   assert.ok(next - ms >= 10000);
   assert.ok(movie.offsetMs + movie.elapsedMs - next >= 10000);
@@ -349,26 +350,47 @@ test("playtest broadcasts caption the 5x movie without becoming gameplay inputs"
   const sound = extractOpus(webm);
   assert.ok(sound.packets.length > 0, "the playtest movie contains recorded RepoTown audio");
   assert.ok(new Set(sound.packets.map(packet => packet.data.toString("hex"))).size > 1, "the audio track contains changing sound");
-  const video = await decodeMovie(t, webm, 400);
-  assert.ok(video.caption);
-  assert.ok(Math.abs(video.duration - movie.elapsedMs / 5000) < 0.1, JSON.stringify(video));
+  const captionStart = (next - movie.offsetMs) / 5000;
+  const expectedDuration = movie.elapsedMs / 5000;
+  const video = await decodeMovie(t, webm, { viewportHeight: 400, captionStart, captionEnd: expectedDuration });
+  assert.partialDeepStrictEqual(video, { width: 640, height: 488, seekable: 1, caption: true });
+  assert.ok(video.mediaTime >= captionStart && video.mediaTime < expectedDuration, JSON.stringify(video));
+  assert.ok(Math.abs(video.duration - expectedDuration) < 0.1, JSON.stringify(video));
 });
 
-async function decodeMovie(t, webm, viewportHeight) {
+async function decodeMovie(t, webm, broadcast = null) {
   const { js } = await page(t);
-  return js(async ({ document, URL, Blob, atob }, data, viewport) => {
+  return js(async ({ document, URL, Blob, atob }, data, broadcast) => {
     const el = document.createElement("video");
+    const wait = event => new Promise(resolve => el.addEventListener(event, resolve, { once: true }));
+    const failed = new Promise((_, reject) => {
+      el.addEventListener("error", () => reject(new Error(el.error?.message)), { once: true });
+    });
+    const loaded = wait("loadedmetadata");
     el.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: "video/webm" }));
-    await new Promise((resolve, reject) => { el.onloadedmetadata = resolve; el.onerror = () => reject(new Error(el.error?.message)); });
-    el.currentTime = el.duration - 0.05;
-    await new Promise(resolve => { el.onseeked = resolve; });
+    await Promise.race([loaded, failed]);
+    const seeked = wait("seeked");
+    const captionFrame = broadcast && new Promise(resolve => {
+      // A completed seek can precede the compositor publishing the new frame.
+      document.body.append(el);
+      function presented(_, { mediaTime }) {
+        if (mediaTime < broadcast.captionStart) el.requestVideoFrameCallback(presented);
+        else resolve(mediaTime);
+      }
+      el.requestVideoFrameCallback(presented);
+    });
+    el.currentTime = broadcast ? (broadcast.captionStart + broadcast.captionEnd) / 2 : el.duration - 0.05;
+    const [, mediaTime] = await Promise.race([Promise.all([seeked, captionFrame]), failed]);
+    const info = { width: el.videoWidth, height: el.videoHeight, duration: el.duration, seekable: el.seekable.length };
+    if (!broadcast) return info;
     const canvas = document.createElement("canvas");
     canvas.width = el.videoWidth;
+    canvas.height = el.videoHeight - broadcast.viewportHeight;
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(el, 0, -viewport);
+    ctx.drawImage(el, 0, -broadcast.viewportHeight);
     const caption = ctx.getImageData(0, 0, canvas.width, canvas.height).data.some((v, i) => i % 4 === 0 && v > 200);
-    return { width: el.videoWidth, height: el.videoHeight, duration: el.duration, seekable: el.seekable.length, caption };
-  }, webm.toString("base64"), viewportHeight);
+    return { ...info, caption, mediaTime };
+  }, webm.toString("base64"), broadcast);
 }
 
 async function page(t, flags = []) {
