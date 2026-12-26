@@ -65,6 +65,113 @@
       ],
       "win":"score >= 6",
       "strategies":{"watcher":{"kind":"greedy","utility":"gain + signal"},"patient":{"kind":"weighted","utility":"1 + signal"}}
+    } },
+    { "id": "merge-fix", "point": "city.cards", "view": {
+      "title":"Fix PR","icon":"git-pull-request","body":"A small fix. Low risk, low cost.","fields":[{"label":"Cost","value":1},{"label":"Points","value":3}]
+    } },
+    { "id": "merge-feature", "point": "city.cards", "view": {
+      "title":"Feature PR","icon":"rocket","body":"A useful feature. It needs more runner capacity.","fields":[{"label":"Cost","value":2},{"label":"Points","value":5}]
+    } },
+    { "id": "merge-hotfix", "point": "city.cards", "view": {
+      "title":"Hotfix PR","icon":"zap","body":"Fast value, but risky enough to require review.","fields":[{"label":"Cost","value":1},{"label":"Points","value":4}]
+    } },
+    { "id": "merge-queue-deck", "point": "city.decks", "view": {
+      "title":"Merge queue","cards":["merge-fix","merge-feature","merge-hotfix","merge-fix","merge-feature","merge-hotfix","merge-fix","merge-hotfix"]
+    } },
+    { "id": "merge-queue", "point": "city.cardGames", "view": {
+      "title":"Merge Queue","schema":{"cost":"integer","value":"integer","risk":"integer"},
+      "cards":{
+        "merge-fix":{"type":"pull","tags":["safe"],"props":{"cost":1,"value":3,"risk":0}},
+        "merge-feature":{"type":"pull","tags":["feature"],"props":{"cost":2,"value":5,"risk":1}},
+        "merge-hotfix":{"type":"pull","tags":["urgent"],"props":{"cost":1,"value":4,"risk":2}}
+      },
+      "seats":[{"deck":"merge-queue-deck","hand":3,"resource":3,"controller":"human"},{"deck":"merge-queue-deck","hand":3,"resource":3,"controller":"scheduler"}],
+      "zones":{"deck":"hidden","hand":"owner","mat":"public","discard":"public"},
+      "phases":["queue"], "turns":12,
+      "actions":[
+        {"id":"merge","label":"Merge","phase":"queue","from":"hand","cost":"card_cost",
+          "effects":{"move":"mat","score":"card_value - card_risk","draw":1},"next":"turn"},
+        {"id":"hold","label":"Hold for review","phase":"queue","effects":{"resource":1},"next":"turn"}
+      ],
+      "win":"score >= 12",
+      "strategies":{
+        "scheduler":{"kind":"greedy","utility":"gain"},
+        "steady":{"kind":"heuristic","parameters":{"runnerCost":1.4},"criteria":[{"weight":1,"value":"gain"},{"weight":-1,"value":"cost * param_runnerCost"}]},
+        "random":{"kind":"random"}
+      }
+    } },
+    { "id": "conflict-config-our", "point": "city.cards", "view": {"title":"Our config","icon":"code","body":"Configuration change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"Config"}]} },
+    { "id": "conflict-config-their", "point": "city.cards", "view": {"title":"Incoming config","icon":"code","body":"Configuration change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"Config"}]} },
+    { "id": "conflict-api-our", "point": "city.cards", "view": {"title":"Our API","icon":"code","body":"API change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"API"}]} },
+    { "id": "conflict-api-their", "point": "city.cards", "view": {"title":"Incoming API","icon":"code","body":"API change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"API"}]} },
+    { "id": "conflict-ui-our", "point": "city.cards", "view": {"title":"Our UI","icon":"browser","body":"UI change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"UI"}]} },
+    { "id": "conflict-ui-their", "point": "city.cards", "view": {"title":"Incoming UI","icon":"browser","body":"UI change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"UI"}]} },
+    { "id": "conflict-test-our", "point": "city.cards", "view": {"title":"Our test","icon":"check-circle","body":"Test change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"Test"}]} },
+    { "id": "conflict-test-their", "point": "city.cards", "view": {"title":"Incoming test","icon":"check-circle","body":"Test change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"Test"}]} },
+    { "id": "conflict-deck", "point": "city.decks", "view": {
+      "title":"Three-way conflicts","cards":["conflict-config-our","conflict-config-their","conflict-api-our","conflict-api-their","conflict-ui-our","conflict-ui-their","conflict-test-our","conflict-test-their"]
+    } },
+    { "id": "conflict-garden", "point": "city.cardGames", "view": {
+      "title":"Conflict Garden","schema":{"region":"integer","ours":"boolean"},
+      "cards":{
+        "conflict-config-our":{"type":"branch","tags":["ours"],"props":{"region":1,"ours":true}},
+        "conflict-config-their":{"type":"branch","tags":["incoming"],"props":{"region":1,"ours":false}},
+        "conflict-api-our":{"type":"branch","tags":["ours"],"props":{"region":2,"ours":true}},
+        "conflict-api-their":{"type":"branch","tags":["incoming"],"props":{"region":2,"ours":false}},
+        "conflict-ui-our":{"type":"branch","tags":["ours"],"props":{"region":3,"ours":true}},
+        "conflict-ui-their":{"type":"branch","tags":["incoming"],"props":{"region":3,"ours":false}},
+        "conflict-test-our":{"type":"branch","tags":["ours"],"props":{"region":4,"ours":true}},
+        "conflict-test-their":{"type":"branch","tags":["incoming"],"props":{"region":4,"ours":false}}
+      },
+      "seats":[{"deck":"conflict-deck","hand":4,"resource":0,"controller":"human"},{"deck":"conflict-deck","hand":4,"resource":0,"controller":"gardener"}],
+      "zones":{"deck":"hidden","hand":"owner","mat":"public","discard":"public"},
+      "phases":["resolve"], "turns":12,
+      "actions":[
+        {"id":"reconcile","label":"Reconcile","phase":"resolve","from":"hand","target":"hand",
+          "when":"card_region == target_region and card_ours != target_ours",
+          "effects":{"move":"mat","moveTarget":"mat","score":3,"draw":{"if":"my_deck >= 2","then":2,"else":0}},"next":"turn"},
+        {"id":"defer","label":"Defer conflict","phase":"resolve","from":"hand","effects":{"move":"discard","draw":"my_deck > 0"},"next":"turn"},
+        {"id":"pass","label":"Pass","phase":"resolve","when":"my_hand == 0","next":"turn"}
+      ],
+      "win":"score >= 10", "end":"my_hand + their_hand == 0",
+      "strategies":{
+        "gardener":{"kind":"priority","priority":["reconcile","defer","pass"]},
+        "cautious":{"kind":"weighted","utility":"1 + gain * 5"}
+      }
+    } },
+    { "id": "rollback", "point": "city.cards", "view": {
+      "title":"Rollback","icon":"sync","body":"Fast recovery with limited feature loss.","fields":[{"label":"Cost","value":1},{"label":"Points","value":5},{"label":"Impact","value":1}]
+    } },
+    { "id": "hotfix", "point": "city.cards", "view": {
+      "title":"Hotfix","icon":"zap","body":"Restore service quickly, but raise review risk.","fields":[{"label":"Cost","value":2},{"label":"Points","value":6},{"label":"Impact","value":2}]
+    } },
+    { "id": "mitigate", "point": "city.cards", "view": {
+      "title":"Mitigate","icon":"shield","body":"Apply a low-risk workaround.","fields":[{"label":"Cost","value":1},{"label":"Points","value":3},{"label":"Impact","value":0}]
+    } },
+    { "id": "incident-deck", "point": "city.decks", "view": {
+      "title":"Incident runbook","cards":["rollback","hotfix","mitigate","rollback","mitigate","hotfix","mitigate","rollback"]
+    } },
+    { "id": "incident-runbook", "point": "city.cardGames", "view": {
+      "title":"Incident Runbook","schema":{"cost":"integer","value":"integer","impact":"integer"},
+      "cards":{
+        "rollback":{"type":"response","tags":["recovery"],"props":{"cost":1,"value":5,"impact":1}},
+        "hotfix":{"type":"response","tags":["urgent"],"props":{"cost":2,"value":6,"impact":2}},
+        "mitigate":{"type":"response","tags":["safe"],"props":{"cost":1,"value":3,"impact":0}}
+      },
+      "seats":[{"deck":"incident-deck","hand":3,"resource":3,"controller":"human"},{"deck":"incident-deck","hand":3,"resource":3,"controller":"responder"}],
+      "zones":{"deck":"hidden","hand":"owner","mat":"public","discard":"public"},
+      "phases":["respond"], "turns":12,
+      "actions":[
+        {"id":"respond","label":"Apply response","phase":"respond","from":"hand","cost":"card_cost",
+          "effects":{"move":"mat","score":"card_value - card_impact","draw":1},"next":"turn"},
+        {"id":"stabilize","label":"Stabilize service","phase":"respond","effects":{"resource":1,"score":1},"next":"turn"}
+      ],
+      "win":"score >= 10",
+      "strategies":{
+        "responder":{"kind":"greedy","utility":"gain"},
+        "careful":{"kind":"heuristic","parameters":{"responseCost":1.2},"criteria":[{"weight":1,"value":"gain"},{"weight":-1,"value":"cost * param_responseCost"}]},
+        "random":{"kind":"random"}
+      }
     } }
   ]
 }

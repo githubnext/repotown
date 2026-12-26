@@ -320,11 +320,12 @@ payload. Combine entries only when the player needs both behaviors.
 ### Turn-based card games
 
 Choose **Card games** on the local preview's title screen (or open
-`/?demo&cardGames`) and select **Play Resource
-duel**, **Play Card combinations** or **Play Town intervention**. Select
-a card and then an action (including the second card for a pair). The
-town keeps running. **Leave game** closes the match. This is separate
-from drawing loose copies with **Draw from**.
+`/?demo&cardGames`) and select **Play Resource duel**, **Play Card
+combinations**, **Play Town intervention**, **Play Merge Queue**, **Play
+Conflict Garden** or **Play Incident Runbook**. Select a card and then an
+action (including the second card for a pair). The town keeps running.
+**Leave game** closes the match. This is separate from drawing loose copies
+with **Draw from**.
 
 Start from the [complete Workshop manifest](../../../src/engine/cards/games.json).
 Ask Clover `/cards Add a two-seat game using my existing deck. Give the NPC
