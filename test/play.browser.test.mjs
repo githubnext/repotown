@@ -2855,7 +2855,9 @@ cityTest("Challenge results highlight victory and records, and keep defeat goals
       outcome: dialog.dataset.outcome, open: dialog.matches(":modal"),
       name: dialog.getAttribute("aria-labelledby").split(" ").map(id => document.getElementById(id).textContent).join(" "),
       score: read(".result-score"), target: read("[data-target]"), best: read("[data-best]"),
-      record: !dialog.querySelector(".result-record").hidden,
+      record: dialog.querySelector(".result-record").checkVisibility() ? read(".result-record") : null,
+      statsVisible: dialog.querySelector("[data-stats]").checkVisibility(),
+      notesVisible: dialog.querySelector("[data-notes] summary").checkVisibility(),
       goalsVisible: dialog.querySelector("[data-goals]").checkVisibility(),
       missed: [...dialog.querySelectorAll("[data-goals] .result-note")].map(note => note.textContent),
       stats: [...dialog.querySelectorAll("[data-stats] dt")].map(term => term.textContent),
@@ -2869,19 +2871,32 @@ cityTest("Challenge results highlight victory and records, and keep defeat goals
   const victory = await finish(true);
   assert.deepEqual(victory, {
     outcome: "win", open: true, name: "Factory Tycoon results Victory",
-    score: "128", target: "Target: 100", best: "128", record: true, goalsVisible: false, missed: [],
+    score: "128", target: "Target: 100", best: "128", record: "New personal best",
+    goalsVisible: false, statsVisible: false, notesVisible: false, missed: [],
     stats: ["AI Credits spent", "Value per credit", "Failed runs", "Stalled days", "Budget exhausted"],
     focus: "Close", animation: "none", fits: true, replayVisible: true,
   });
+  const previous = () => send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 });
+  await previous();
+  assert.equal(await evaluate(({ document }) => document.activeElement.textContent), "Scorecard");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  assert.ok(await evaluate(({ document }) => document.querySelector("#challenge-results [data-stats]").checkVisibility()));
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   assert.equal(await evaluate(({ document }) => document.querySelector("#challenge-results").open), false);
+  assert.ok(await evaluate(({ document }) => {
+    document.querySelector(".level").click();
+    const dialog = document.querySelector("#challenge-results");
+    return dialog.open && !dialog.querySelector("details").open && dialog.querySelector(".result-content").scrollTop === 0;
+  }));
 
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: false });
   await navigate("?cityTime&level=greenfield&theme=daylight");
   const defeat = await finish(false);
   assert.deepEqual(defeat, {
     outcome: "loss", open: true, name: "Build and ship a TownByte game results Defeat",
-    score: "0", target: "Target: 3", best: "None yet", record: false, goalsVisible: true,
+    score: "0", target: "Target: 3", best: "None yet", record: null,
+    goalsVisible: true, statsVisible: true, notesVisible: false,
     missed: Array(5).fill("Constraint not met"),
     stats: ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Stars"],
     focus: "Close", animation: "none", fits: true, replayVisible: true,
@@ -2890,7 +2905,8 @@ cityTest("Challenge results highlight victory and records, and keep defeat goals
   const modal = nodes.find(node => !node.ignored && node.role?.value === "dialog" &&
     /Build and ship a TownByte game results Defeat/i.test(node.name?.value));
   assert.equal(modal?.description?.value, "Challenge ended without reaching every goal.");
-  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 });
+  await previous();
+  await previous();
   assert.equal(await evaluate(({ document }) => document.activeElement.className), "result-content");
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35 });
   assert.ok(await evaluate(async ({ document }) => {
@@ -3041,6 +3057,7 @@ cityTest("From Contributor to Orchestrator runs from issue triage to autonomous 
     v.closeEditor();
     advance(180);
     const dialog = document.querySelector("#challenge-results");
+    dialog.querySelector("[data-scorecard] summary").click();
     return { mentor, open: dialog.open, text: dialog.innerText, errors: v.world.errors };
   });
   assert.deepEqual(result.errors, []);
@@ -3088,12 +3105,21 @@ cityTest("The Automation Dividend exposes the missed delivery and its history be
     click('[data-control="issue.submit"]');
     v.closeInspector();
     RepoTown.advanceTime("town", { game: 193 });
-    return { mentor, history, result: document.querySelector("#challenge-results").innerText, errors: v.world.errors };
+    const dialog = document.querySelector("#challenge-results");
+    const summary = dialog.innerText;
+    click("#challenge-results [data-scorecard] summary");
+    const scorecard = dialog.innerText;
+    click("#challenge-results [data-notes] summary");
+    return { mentor, history, summary, scorecard, result: dialog.innerText, errors: v.world.errors };
   });
   assert.deepEqual(result.errors, []);
   assert.match(result.mentor, /request-4: needs a label/);
   assert.match(result.history, /End of day 4[\s\S]*Now/);
-  assert.match(result.result, /Victory[\s\S]*14 \/ 14[\s\S]*AI Credits in reserve/);
+  assert.match(result.summary, /Victory[\s\S]*All 3 goals met[\s\S]*New personal best[\s\S]*Scorecard[\s\S]*Run notes/);
+  assert.doesNotMatch(result.summary, /AI Credits in reserve|Maintenance edits|Bottleneck:/);
+  assert.match(result.scorecard, /14 \/ 14[\s\S]*AI Credits in reserve[\s\S]*Maintenance edits/);
+  assert.doesNotMatch(result.scorecard, /Bottleneck:/);
+  assert.match(result.result, /Bottleneck:/);
 });
 
 cityTest("Crew Chief allows crafting but not direct repository actions, and replays the seeded challenge", async ({ evaluate, navigate }) => {
@@ -3121,7 +3147,7 @@ cityTest("Crew Chief allows crafting but not direct repository actions, and repl
   assert.equal(win.open, true);
   assert.equal(win.hasOpenPull, true);
   assert.equal(win.review, false);
-  assert.match(win.text, /Crew Chief results[\s\S]*Goal reached[\s\S]*Personal best[\s\S]*new record/i);
+  assert.match(win.text, /Crew Chief results[\s\S]*All 2 goals met[\s\S]*New personal best/i);
   await navigate(url);
   const loss = await evaluate(async ({ town, RepoTown, document }) => {
     await town.viewer.ui.ready;
@@ -3129,7 +3155,7 @@ cityTest("Crew Chief allows crafting but not direct repository actions, and repl
     return document.querySelector("#challenge-results").innerText;
   });
   assert.match(loss, /Crew Chief results[\s\S]*without reaching every goal[\s\S]*Personal best/i);
-  assert.doesNotMatch(loss, /new record/);
+  assert.doesNotMatch(loss, /new record|new personal best/i);
 });
 
 cityTest("the campaign teaches review and Professor Tusk merges before unlocking creative mode", async ({ evaluate, navigate, send }) => {
