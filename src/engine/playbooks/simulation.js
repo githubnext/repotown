@@ -1,5 +1,5 @@
 import { fail } from "../util.js";
-import { childGate, childOf, landChild, objectiveSnapshot, refreshChild, restoreObjective, selectChild, startObjective } from "./objective.js";
+import { childGate, childOf, landChild, objectiveSnapshot, refreshChild, restoreObjective, selectChild, shipObjective, startObjective } from "./objective.js";
 import { becameReady, checksAllowMerge, failedStep, validateWorkflowSuite, workflowCI } from "../actions.js";
 import { pullStatus, updatePullStatus } from "../model.js";
 import { defineQuality } from "../quality.js";
@@ -1290,7 +1290,7 @@ export function createPlaybooks(host, saved) {
       for (const row of run.specifications ?? []) ctx.specificationMain.set(row.specification.issue, row);
       const flake = failure === "flake";
       const status = failure ? "failure" : "success";
-      if (!failure && ctx.objective?.joined != null && ctx.objective.delivered == null)
+      if (!failure && ctx.objective?.joined != null && ctx.objective.delivered == null && ctx.config.objective.boundary === "green-main")
         ctx.objective.delivered = ctx.now;
       host.publish(new Map([[HALL, { status }]]));
       ctx.note?.("ci", "checked", { target: run.target, ref: ["run", run.serial], cause: run.cause });
@@ -1822,6 +1822,11 @@ export function createPlaybooks(host, saved) {
     consequences: id => consequences(ctx?.items.get(id)),
     reliability: id => ctx?.outcomes.get(id)?.reliability,
     get pipeline() { return ctx?.pipeline ?? null; },
+    shipped(pulls) {
+      if (ctx?.config.objective?.boundary !== "production") return;
+      shipObjective(ctx, pulls);
+      version++;
+    },
     production(state) {
       if (!ctx?.explanation) return;
       observeProduction(ctx, state);

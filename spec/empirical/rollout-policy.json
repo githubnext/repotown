@@ -1,0 +1,41 @@
+{
+  "id": "2026-12-26-rollout-policy",
+  "experiment": "rollout-policy",
+  "question": "How much exposure does progressive delivery avoid per hour of delay and operator work?",
+  "reference": "checkout-immediate",
+  "seeds": [
+    "flight-00", "flight-01", "flight-02", "flight-03", "flight-04", "flight-05", "flight-06", "flight-07",
+    "flight-08", "flight-09", "flight-10", "flight-11", "flight-12", "flight-13", "flight-14", "flight-15",
+    "flight-16", "flight-17", "flight-18", "flight-19", "flight-20", "flight-21", "flight-22", "flight-23",
+    "flight-24", "flight-25", "flight-26", "flight-27", "flight-28", "flight-29", "flight-30", "flight-31"
+  ],
+  "design": {
+    "inputs": {
+      "steps": 192, "every": 16, "roster": ["mona", "pip"], "traffic": 600, "delay": 1,
+      "batchShare": 0.15, "regressionChance": 0.3, "severity": 0.5, "faultCohort": "batch",
+      "sharedChance": 0.03, "sharedSeverity": 0.6, "sharedSteps": 4, "noise": 0.002, "loss": 0.04,
+      "approvalSteps": 1, "rollbackSteps": 1, "compatible": true,
+      "maxSize": 500, "maxValue": 10, "debtPerLine": 0.1, "laborCost": 50, "requestCost": 0.01, "repairCost": 25
+    },
+    "services": {
+      "checkout": {},
+      "quiet": {"traffic": 12},
+      "dependency": {"sharedChance": 0.25, "regressionChance": 0},
+      "rush": {"every": 5, "delay": 3, "approvalSteps": 4, "rollbackSteps": 4, "severity": 0.8},
+      "archive": {"traffic": 90, "batchShare": 0.4, "compatible": false, "regressionChance": 0.15, "severity": 0.2}
+    },
+    "arms": {
+      "immediate": {},
+      "fixed": {"stages": [0.1], "window": 2},
+      "narrow": {"stages": [0.02], "window": 2},
+      "long": {"stages": [0.1], "window": 10},
+      "biased": {"stages": [0.1], "window": 2, "cohort": "standard"},
+      "staged": {"stages": [0.05, 0.25, 0.5], "window": 4},
+      "evidence": {"stages": [0.1], "gate": "evidence", "window": 4, "minRequests": 20},
+      "human": {"stages": [0.1], "gate": "human", "window": 4, "minRequests": 20},
+      "adaptive": {"stages": [0.1], "window": 2, "adaptiveRisk": 0.5},
+      "automatic": {"rollbackRate": 0.05},
+      "sequential": {"stages": [0.1], "gate": "sequential", "window": 10, "alpha": 0.05}
+    }
+  }
+}

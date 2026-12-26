@@ -1864,6 +1864,18 @@ means ordinary deployments are frozen. Zoom in for the on-call developer’s
 avatar above the tower. With reduced motion, planes stay parked and
 rain stands still.
 
+##### The Canary
+
+Open `/?demo&production` or `/?level=storm-season`, inspect the production
+airport and choose **The Canary**. This local exercise runs the airport
+engine with its own clock and copies the town's eligible roster; it never
+ships training builds to the town. Compare standard-only and batch traffic
+on Search. Try an absolute rollback threshold on Checkout and check whether
+both versions fail. Choose stages, observation time and promotion criteria
+again on Inventory. The debrief scores the first transfer attempt separately
+from replays in this session. [Configure the town's own rollout](contributes.md#on-call-coverage)
+to supervise actual playbook-driven builds instead.
+
 ##### Bad weather and deployments
 
 Weather is the simulation's stand-in for outside pressure on the live

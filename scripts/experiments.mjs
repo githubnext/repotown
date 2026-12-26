@@ -7,6 +7,7 @@ import { runFlow } from "./flow-study.mjs";
 import { enterpriseComparisons, enterprisePairs } from "./enterprise-aw-study.mjs";
 import { deliveryScreen, extensions, extensionSeeds, horizon, sameInputs } from "./extension-design.mjs";
 import { bootstrap, counts, describe, mean } from "./policy/statistics.mjs";
+import { pareto, rolloutRecipe, runRollout, selector as rollout } from "./rollout-policy.mjs";
 
 const directory = new URL("../spec/experiments/", import.meta.url);
 const read = path => JSON.parse(readFileSync(path, "utf8"));
@@ -25,6 +26,16 @@ function validateRecipe({ id, question, seeds, policies, reference, references }
     new Set(seeds).size === seeds.length, "Expected distinct seed names");
   assert(object(policies) && Object.keys(policies).length >= 2 && Object.values(policies).every(object) &&
     typeof reference === "string" && Object.hasOwn(policies, reference), "Expected policies and a reference policy");
+  if (Object.values(policies).some(p => p.experiment === rollout)) {
+    for (const [arm, p] of Object.entries(policies)) {
+      const base = policies[references?.[arm] ?? arm];
+      assert(p.experiment === rollout && base?.service === p.service && object(p.inputs) && object(p.policy) &&
+        object(base.policy) && !Object.keys(base.policy).length && object(references),
+        `Invalid rollout pairing for ${arm}`);
+      assert.deepEqual(p.inputs, base.inputs, `Unmatched rollout inputs for ${arm}`);
+    }
+    return;
+  }
   const selector = Object.values(policies).find(p => extensions.includes(p.experiment))?.experiment;
   if (!selector) return;
   assert(Object.values(policies).every(p => p.experiment === selector), "Incompatible experiment selectors");
@@ -43,7 +54,8 @@ export function unpack(record) {
   assert.match(node, /^v\d+\.\d+\.\d+/);
   assert.deepEqual(Object.keys(measurements).sort(), Object.keys(policies).sort(), "Missing or unexpected policy");
   const metrics = Object.keys(measurements[record.reference]).sort();
-  assert(metrics.includes("merges") && metrics.includes("escaped"), "Missing exposure or defect counts");
+  const counts = policies[record.reference].experiment === rollout ? ["exposed", "affected"] : ["merges", "escaped"];
+  assert(counts.every(key => metrics.includes(key)), "Missing exposure or defect counts");
   if (experiment) {
     assert(metrics.includes("managedMerges"), "Missing managedMerges exposure");
     assert.deepEqual(record.horizon, horizon, "Mismatched study horizon");
@@ -56,7 +68,8 @@ export function unpack(record) {
     }
     return seeds.map((seed, i) => {
       const metrics = map(columns, column => column[i]);
-      for (const key of ["merges", "escaped"]) assert(Number.isSafeInteger(metrics[key]) && metrics[key] >= 0, `Invalid ${arm}.${key}`);
+      for (const key of counts) assert(Number.isSafeInteger(metrics[key]) && metrics[key] >= 0, `Invalid ${arm}.${key}`);
+      if (policies[arm].experiment === rollout) return { seed, metrics, experiment: rollout };
       if (experiment) {
         assert(Number.isSafeInteger(metrics.managedMerges) && metrics.managedMerges >= 0 &&
           metrics.managedMerges <= metrics.merges, `Invalid ${arm}.managedMerges`);
@@ -95,6 +108,7 @@ export function simulate({ policies, seeds }) {
   const controls = new Map();
   return map(policies, options => seeds.map(seed => {
     const { experiment } = options;
+    if (experiment === rollout) return { seed, metrics: runRollout(seed, options), experiment };
     const trace = experiment === "explanation" ? [] : null;
     const { metrics } = experiment === "flow" ? runFlow(seed, options) : run(seed, options, trace);
     if (extensions.includes(experiment)) {
@@ -218,6 +232,17 @@ export function decompositionReport(rows) {
 
 export function show(record) {
   const rows = unpack(record), { measurements: _measurements, ...metadata } = record;
+  if (record.policies[record.reference].experiment === rollout) {
+    const means = map(rows, scorecard);
+    const comparisons = map(record.references, (base, arm) => contrast(rows[base], rows[arm]));
+    const fixed = {};
+    for (const [arm, { service }] of Object.entries(record.policies)) {
+      const baseline = `${service}-fixed`;
+      if (rows[baseline] && arm !== baseline && arm !== `${service}-immediate`)
+        fixed[arm] = contrast(rows[baseline], rows[arm]);
+    }
+    return { ...metadata, means, comparisons, fixed, pareto: pareto(means, record.policies) };
+  }
   if (record.policies[record.reference].experiment === "enterprise-aw")
     return { ...metadata, means: map(rows, scorecard), comparisons: enterpriseComparisons(rows, record.design) };
   const comparisons = map(rows, (runs, arm) => {
@@ -242,7 +267,8 @@ if (import.meta.main) {
     }
   } else if (command === "record") {
     assert(arg, "record requires a recipe file");
-    const record = measure(read(arg));
+    const recipe = read(arg);
+    const record = measure(recipe.experiment === rollout ? rolloutRecipe(recipe) : recipe);
     saveExperiment(record);
     console.log(`Recorded ${record.id}`);
   } else if (command === "show" || command === "replay") {

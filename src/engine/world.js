@@ -805,6 +805,9 @@ function createWorld(state, gameInput, options = {}) {
       emit("production:hold", { on, by });
       return true;
     },
+    decideRollout(action, id, index, by) {
+      return production?.decide(action, id, index, by) ?? false;
+    },
     /** Hands the on-call pager to an eligible developer until the next scheduled weekly handoff. */
     setOnCall(id, by = "You") {
       if (!production?.state) fail("No production on-call rotation");
@@ -896,6 +899,7 @@ function createWorld(state, gameInput, options = {}) {
   const roster = () => model.people.map(p => p.id).filter(resident).sort();
   production = !simulateChanges || !game.production ? null : productionHost({
     sample: state => playbooks?.production(state),
+    shipped: pulls => playbooks?.shipped(pulls),
     get seed() { return sources.seed; },
     reliability: id => playbooks?.reliability(id) ?? options.playbookState?.outcomes?.find(row => row.id === id)?.reliability,
     roster, emit, get time() { return time; }, report: message => record({ system: "production", message }),

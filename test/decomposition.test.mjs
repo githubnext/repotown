@@ -46,6 +46,10 @@ function fixture(speculate, boundary = "merge", join = "required", unavailable =
   plan.join = join;
   const { input, game } = decompositionStudy("links", studyWorkload, { ...arms["deadline-tiny"], factors: { size: 3 } }, book);
   input.issues = plan.children.map(c => ({ id: c.id, work: { domain: "ui", regions: c.regions } }));
+  if (boundary === "production") {
+    input.deployments = [{ id: "site", environment: "production", status: "success" }];
+    game.production = { baseline: 0, rollout: { stages: [.1], window: 4 } };
+  }
   Object.assign(game.simulation, { objective: plan, flakePercent: 0, runnerSlots: 4, recovery: { policy: "adaptive" } });
   const world = RepoTown.createWorld(input, game);
   const board = world.playbooks;
@@ -54,6 +58,27 @@ function fixture(speculate, boundary = "merge", join = "required", unavailable =
   board.enable(book("repair"), ["ada", "bea", "cam"]);
   return { world, game };
 }
+
+test("production objectives wait for the joined build's full exposure, not a green check or canary", () => {
+  const { world } = fixture(false, "production");
+  world.freezeDeploys(true);
+  for (let i = 0; i < 480; i++) world.step();
+  const read = () => world.playbooks.snapshot().objective;
+  assert.ok(read().joined);
+  assert.equal(read().value, 0);
+  world.freezeDeploys(false);
+  let partial = false;
+  for (let i = 0; i < 100; i++) {
+    world.step();
+    if (world.production.stage) {
+      partial = true;
+      assert.equal(read().value, 0);
+    }
+  }
+  assert.ok(partial);
+  assert.equal(read().value, 30);
+  assert.equal(world.production.delivery.ordinary, 1);
+});
 
 test("an unavailable optional child holds only the all join", () => {
   for (const join of ["required", "all"]) {

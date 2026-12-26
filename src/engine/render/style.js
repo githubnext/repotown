@@ -716,6 +716,11 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-counter-tip>*{display:block}.ccity-counter-tip strong{font-size:13px}.ccity-counter-tip strong+span:not([hidden]),.ccity-counter-hint{margin-top:4px}.ccity-counter-hint{color:var(--_cc-muted)}
 .ccity-pick{width:min(340px,calc(100% - 20px));overflow:hidden}.ccity-pick-items{display:flex;flex-direction:column;gap:4px;min-height:0;overflow:auto}
 .ccity-context-actions:not(:empty){display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.ccity-canary .ccity-details-bar,.ccity-canary-plan label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ccity-canary-plan{display:grid;gap:10px;margin-bottom:18px}
+.ccity-canary-plan select{width:min(240px,100%);padding:6px;border:1px solid var(--_cc-line);border-radius:6px;font:inherit;background:var(--_cc-bg);color:var(--_cc-fg)}
+.ccity-canary .ccity-context-actions{margin:16px 0;gap:8px}
+.ccity-canary .ccity-context-actions button:first-child{border-color:var(--_cc-accent)}
 .ccity-pick-row-actions .ccity-context-actions{margin:4px 0 6px 12px}
 .ccity .ccity-context-action,.ccity .ccity-catalog-results button{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--_cc-line);color:inherit;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .ccity .ccity-context-action:disabled,.ccity .ccity-catalog-results button:disabled{color:var(--_cc-muted);cursor:default;background:var(--_cc-bg);box-shadow:none}

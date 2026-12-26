@@ -34,6 +34,10 @@ available or invalidate speculative work. The parent joins required outputs
 and earns value once at activation. Neither a child merge nor the number
 of open branches is a delivery measure for this intervention.
 
+The [rollout ODD+D](rollout-policy.md) separates applied builds, concurrent
+versions, observed cohort evidence, authorization and full activation. It
+uses its own synthetic release panel, not the demand-fitting cohort.
+
 ## Design concepts
 
 Queues emerge from competition for attention, eligibility and repository

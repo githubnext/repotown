@@ -54,6 +54,29 @@ const world = RepoTown.createWorld({
 ```
 
 `RepoTown.defineProduction(production)` validates without starting work.
+To opt into progressive delivery, add a `rollout` object inside `policy`:
+
+```json
+{
+  "stages": [0.05, 0.25, 0.5], "cohort": "all", "window": 4,
+  "gate": "evidence", "minRequests": 20, "maxError": 0.05,
+  "rollbackRate": 0.1, "rollbackSteps": 2, "compatible": true,
+  "batchShare": 0.1, "regressionChance": 0.2, "severity": 0.5,
+  "faultCohort": "batch", "sharedChance": 0.01, "sharedSteps": 4,
+  "sharedSeverity": 0.6, "loss": 0.05, "noise": 0.001
+}
+```
+
+Stages are increasing fractions of the selected workload (`standard`,
+`batch` or `all`); 100% is implicit. Omit stages for immediate activation.
+`window`, `approvalSteps`, `sharedSteps`, `rollbackSteps` and production
+`delay` count quarter hours. Choose `fixed` (absolute errors), `evidence`
+(matched excess), `sequential` (sign bets, `alpha` defaults to .05),
+`human` (matched check plus on-call review), or `manual` (also needs the
+player's explicit approval). `adaptiveRisk` skips staging below that
+fraction of 500 changed lines. Omit `rollbackRate` for incident response
+only. See the [model and experiment](https://github.com/githubnext/repotown/blob/main/spec/empirical/rollout-policy.md).
+
 `weather` pins the sky; see
 [what bad weather means for deployments](city.md#bad-weather-and-deployments).
 The returned policy can also be passed directly. `order` is both an

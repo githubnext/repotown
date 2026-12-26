@@ -33,11 +33,17 @@ export function productionHost(host, game, browser) {
     const resolved = state.incidents.at(-1);
     if (resolved?.resolved && resolved.resolved > (before?.at ?? 0)) host.followUp(resolved);
     // Builds are cumulative, so deploying build N ships every pull request merged into builds 1 to N.
-    const live = /^build-(\d+)$/.exec(state.version.id)?.[1];
-    if (live) {
+    const activated = state.config.rollout ? state.history.filter(entry => entry.kind === "normal" &&
+      entry.status === "success" && entry.at > (before?.at ?? 0)).map(entry => entry.version) : [state.version.id];
+    for (const version of activated) {
+      const live = /^build-(\d+)$/.exec(version)?.[1];
+      if (!live) continue;
       const pulls = builds.filter(b => b.serial <= Number(live)).flatMap(b => b.pulls);
       builds = builds.filter(b => b.serial > Number(live));
-      if (pulls.length) host.emit("production:shipped", { pulls, version: state.version.id });
+      if (pulls.length) {
+        host.shipped(pulls);
+        host.emit("production:shipped", { pulls, version });
+      }
     }
   }
   function dispose() {
@@ -130,6 +136,17 @@ export function productionHost(host, game, browser) {
     get waiting() { return waiting; },
     get state() { return state; },
     truth: () => structuredClone(truth),
+    decide(action, id, index, by) {
+      if (!state?.config.rollout || failed || by !== state.owner) return false;
+      oneOf(action, ["hold", "abort", "advance", "rollback"], "rollout decision");
+      if (worker) {
+        commands.push({ decision: [action, id, index, by] });
+        return true;
+      }
+      const accepted = runtime.decide(action, id, index, by);
+      receive({ state: runtime.snapshot(), truth: runtime.truth() });
+      return accepted;
+    },
     hold(on) {
       if (!airport || failed) fail("No active production simulation");
       if (typeof on !== "boolean") fail("Expected a deploy freeze switch");

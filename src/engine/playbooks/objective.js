@@ -68,7 +68,7 @@ export function objectiveSettings(input) {
   const o = structuredClone(input);
   oneOf(o.policy, policies, "objective.policy");
   oneOf(o.join, ["required", "all"], "objective.join");
-  oneOf(o.boundary, ["merge", "green-main"], "objective.boundary");
+  oneOf(o.boundary, ["merge", "green-main", "production"], "objective.boundary");
   for (const k of ["version", "value", "deadline", "budget", "wip"])
     whole(o[k], 1, Number.MAX_SAFE_INTEGER, `objective.${k}`);
   whole(o.risk, 0, 100, "objective.risk");
@@ -144,10 +144,11 @@ const spec = (ctx, id) => ctx.config.objective.children.find(c => c.id === id);
 const active = (ctx, c) => !c.variant || ctx.objective.variant === c.variant;
 const incoming = (ctx, id) => ctx.config.objective.edges.filter(e => e.to === id && active(ctx, spec(ctx, e.from)));
 const root = (ctx, id) => childOf(ctx, spec(ctx, id).alternative ?? id);
-const evidence = (ctx, id) => {
+const winningChild = (ctx, id) => {
   const row = root(ctx, id);
-  return childOf(ctx, row.winner ?? row.id).evidence;
+  return childOf(ctx, row.winner ?? row.id);
 };
+const evidence = (ctx, id) => winningChild(ctx, id).evidence;
 const required = ctx => ctx.config.objective.children.filter(c => active(ctx, c) && !c.alternative &&
   (c.required || ctx.config.objective.join === "all"));
 
@@ -262,6 +263,16 @@ export function landChild(ctx, p, pull) {
   }
 }
 
+export function shipObjective(ctx, pulls) {
+  const s = ctx?.objective;
+  if (!s || s.delivered != null || ctx.config.objective.boundary !== "production") return;
+  for (const child of s.children) {
+    if (child.evidence && pulls.includes(child.evidence.pull)) child.shipped = ctx.now;
+  }
+  if (s.joined != null && required(ctx).every(c => winningChild(ctx, c.id).shipped != null))
+    s.delivered = ctx.now;
+}
+
 export function restoreObjective(ctx, saved) {
   const o = ctx.config.objective;
   if (!o && !saved) return;
@@ -283,6 +294,10 @@ export function restoreObjective(ctx, saved) {
     if (row.submitted != null) whole(row.submitted, row.started, ctx.now, "submission");
     if (!Array.isArray(row.consumed) || row.consumed.length > o.edges.length ||
         row.started != null && !active(ctx, o.children[i])) fail("Invalid saved child inputs");
+    if (row.shipped != null) {
+      if (!row.evidence || o.boundary !== "production") fail("Invalid saved production evidence");
+      whole(row.shipped, row.evidence.at, ctx.now, "child activation");
+    }
     if (!row.evidence) continue;
     whole(row.evidence.at, row.submitted, ctx.now, "child completion");
     const pull = ctx.model.byId.get(row.evidence.pull);
@@ -296,6 +311,11 @@ export function restoreObjective(ctx, saved) {
   if (sum(saved.children.map((r, i) => (r.claims ?? 0) * compute(o.children[i]))) !== saved.compute)
     fail("Invalid saved objective compute settlement");
   const times = required(ctx).map(c => evidence(ctx, c.id)?.at);
+  if (o.boundary === "production") {
+    const shipped = required(ctx).map(c => winningChild(ctx, c.id).shipped);
+    if (saved.delivered !== (shipped.every(Number.isFinite) ? Math.max(...shipped) : null))
+      fail("Invalid saved production delivery");
+  }
   if (saved.joined !== (times.every(Number.isFinite) ? Math.max(...times) : null) ||
       o.boundary === "merge" && saved.joined !== saved.delivered ||
       saved.delivered != null && (saved.joined == null || saved.delivered < saved.joined || saved.delivered > ctx.now))

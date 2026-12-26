@@ -53,6 +53,13 @@ attempt leaves the previous live artifact and rollback slot unchanged.
 Rollback restores that exact slot (including age), consumes it and records
 a new operation timestamp. It does not reverse requests or weather.
 
+### Optional progressive delivery
+
+With `production.rollout`, a successful job may become an independently
+routed candidate. The [rollout ODD+D](empirical/rollout-policy.md) specifies
+stage timing, paired traffic, delayed decisions, approvals, safety rollback
+and measurement. An omitted rollout keeps this document's original kernel.
+
 ## Stochastic kernel
 
 At the start of every `weatherSteps` block (24 by default = 6 h), a uniform
