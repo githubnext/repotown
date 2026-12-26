@@ -17,6 +17,14 @@ function elements(doc) {
   };
 }
 
+export function svgElements(doc) {
+  return (tag, attributes = {}) => {
+    const node = doc.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+    return node;
+  };
+}
+
 function appleKeyboard(win) {
   return /mac|iphone|ipad|ipod/i.test(win.navigator?.userAgentData?.platform || win.navigator?.platform || "");
 }

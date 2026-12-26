@@ -873,7 +873,7 @@ panels. For example, add this entry to `contributes`:
 ```
 
 Give each panel a stable string `id`, a `title`, a `type` (`stat`,
-`timeseries`, `line`, `logline`, `scatter`, `bar`, `histogram`, `activity`
+`timeseries`, `line`, `logline`, `scatter`, `bar`, `histogram`, `boxplot`, `activity`
 or `table`) and one or more `targets`. Each `refId` must be
 unique within its panel. Put formatting and field bindings in `options`.
 Use `options.columns` to select and order display columns in a table.
@@ -882,21 +882,29 @@ Each column names a SQL output field and its display label, for example
 the table can also show the `id` returned by a row query.
 
 The [chart example](../../../public/examples/charts-dashboard.json) shows
-five ways to plot the same pull requests. Use SQL aliases or bind columns
+six ways to plot the same pull requests. Use SQL aliases or bind columns
 with `options.xField` and `options.valueField`.
 
 | Panel type | Default SQL columns | Display |
 | --- | --- | --- |
 | `line` | `x`, `value` | Connect numeric points in ascending x order. Null values break the line. |
-| `logline` | `x`, `value` | Use a base-10 logarithmic vertical scale. Nonpositive values leave gaps but remain in **View data**. |
+| `logline` | `x`, `value` | Use a base-10 logarithmic vertical scale. Nonpositive values leave gaps but remain in the raw readings under **View distribution**. |
 | `scatter` | `x`, `value` | Show individual points without connecting them, including repeated x coordinates. |
 | `bar` | `label`, `value` | Draw one horizontal bar per row in SQL order. Positive and negative values share a zero baseline. `xField` selects the label. |
 | `histogram` | `value` | Count numeric samples in equal-width bins, separately for each target. Nulls are ignored. |
+| `boxplot` | `value` | Compare sample distributions across targets or `seriesField` groups on one shared scale. |
 
 `line`, `logline` and `scatter` share axes across targets. Use `seriesField`
 to split rows by a label and `xUnit` to label x values. These x coordinates
 are not simulation times: use `timeseries` for a sliding window, or filter
 explicitly in SQL using `:range_start` and `:range_end`.
+
+Open **View distribution** on a time series, line, log line or scatter
+plot to compare the plotted y values per series. The summaries use the
+current range and any rate transform, skip gaps and exclude nonpositive
+log readings. Each plotted point counts once, regardless of its duration.
+The distributions use a linear scale in the original units and do not
+assume observations are independent.
 
 For a histogram, select **one row per sample**, not precomputed counts.
 Set `options.bins` to 1–64 or omit it for the square root of the sample
@@ -910,11 +918,38 @@ goes in the bin to its right, except that the last bin includes the maximum.
   "targets": [{ "refId": "PRs", "rawSql": "SELECT size AS value FROM pulls" }] }
 ```
 
+To compare means, set `meanInterval: true` on a `bar` panel and return
+one row per observation. Each target groups rows by label (`xField`, up
+to 64 groups total). Bars end at the mean, and thin whiskers show its
+95% bootstrap confidence interval. **View data** gives sample counts and
+interval limits when available.
+
+```json
+{ "id": "means", "title": "Mean merges by arm", "type": "bar",
+  "options": { "xField": "arm", "meanInterval": true },
+  "targets": [{ "refId": "Seeds", "rawSql": "SELECT arm, value FROM study WHERE kind = 'trial' AND metric = 'merged'" }] }
+```
+
+For a `boxplot`, also select one row per observation, not an average. Each
+target can split samples by `seriesField` (64 groups total). Nulls do not
+count toward `n`. The box spans the 25th to 75th percentiles, with a tick
+at the median. Quartiles interpolate linearly between sorted observations.
+Whiskers extend to the observed minimum and maximum, including outliers.
+This range describes the sample, not a tolerance guarantee for future runs.
+**View data** lists the five values for groups with observed spread.
+Set `meanInterval: true` to add a dot and line below each box for the
+mean and its confidence interval.
+
+Only set `meanInterval` for independent observations within each group,
+such as different seeds, not successive ticks of a running counter. The
+interval uses the 2.5th and 97.5th percentiles of 1,000 reproducible
+bootstrap means. It does not estimate the difference between matched
+arms. Small samples can give unreliable intervals. A single observation
+or constant group gets no interval; an empty group shows **No data**.
+
 For a `stat` target returning multiple rows, set `options.seriesField` to
 the column containing each value's label (up to 64 series per panel).
-For example, the study comparison uses `arm` to label each mean and
-`progress.maxField` to compare it with the highest mean. Without
-`seriesField`, each stat target must return at most one row.
+Without `seriesField`, each stat target must return at most one row.
 
 Add `labels` to a column to render its cells as GitHub labels. It maps
 displayed text to a semantic tone (`open`, `ok`, `warn`, `fail`, `info`,
@@ -1085,7 +1120,10 @@ table holds the most recently opened results. Select `arm`, `metric` and
 `value` with `kind = 'mean'` for matched means or `kind = 'trial'` for
 individual rows with `seed`. For example, `SELECT arm, seed, value FROM study
 WHERE kind = 'trial' AND metric = 'merged'` shows the approval study's
-terminal merge counts. These results stay fixed as the town advances.
+terminal merge counts. The dashboard plots the selected metric by arm;
+the study catalog shows all metrics. Unavailable measurements are null
+in the dashboard and retain their original codes in downloaded trials.
+These results stay fixed as the town advances.
 
 With an exported [policy study](policy.md#inspect-a-study), call
 `await viewer.ui.loadPolicyReport(report)` explicitly. This installs three

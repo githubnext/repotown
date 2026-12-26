@@ -19,9 +19,9 @@ Grafana macros. Each target's `rawSql` runs in the RepoTown worker, and
 its `refId` identifies the query in results.
 
 Use `stat`, `timeseries`, `line`, `logline`, `scatter`, `bar`, `histogram`,
-`activity` or `table`. Optional panel `options` support
+`boxplot`, `activity` or `table`. Optional panel `options` support
 `unit`, `decimals`, `valueField`, `timeField`, `xField`, `seriesField`, `xUnit`, histogram `bins`,
-activity `bucket`, `rows`, `aggregate` and `tone`, and labeled table
+bar and box plot `meanInterval`, activity `bucket`, `rows`, `aggregate` and `tone`, and labeled table
 `columns` where appropriate. A `variables` entry binds a
 named SQL parameter with `{ "name": "state", "value": "open" }`; set
 `constant: true` to prevent overrides. `range_start` and `range_end` are
@@ -30,7 +30,7 @@ integer seconds, minutes, hours or days (such as `5m`, default `1h`),
 interpreted against simulation time rather than wall time.
 
 Every SELECT in a panel must return the configured fields: `value` for
-stats and histograms, `time` and `value` for time series, `x` and `value`
+stats, histograms and box plots, `time` and `value` for time series, `x` and `value`
 for lines and scatter plots, `label` and `value` for bars (or their configured aliases), the
 optional series field, and any explicitly listed table columns. A binding
 error identifies the query and missing column before activation.
@@ -38,7 +38,11 @@ error identifies the query and missing column before activation.
 The [chart example](../public/examples/charts-dashboard.json) uses numeric
 axes independent of simulation time. `logline` scales positive values in
 base 10 without changing the readings. Bars use a shared zero baseline.
-Each histogram target bins non-null samples over its own range; see the
+With `meanInterval`, bars group independent samples by label and show
+the mean with 95% bootstrap whiskers on the same scale.
+Each histogram target bins non-null samples over its own range. Box plots
+use a common scale across targets and groups, with min/max whiskers and
+optional bootstrap intervals for the mean. See the
 [authoring guide](../skills/repotown/references/contributes.md#dashboards-and-metrics)
 for defaults and boundary rules.
 
@@ -120,11 +124,14 @@ column types, units, missing/empty indicators, errors and evaluation freshness.
 version; `revision` is the worker's strictly increasing transfer sequence and
 may advance on repeated inspection of the same state.
 The same snapshot includes worker-prepared panel data: formatted stat values,
-labeled table cells, bar endpoints, histogram counts and x-sorted points with a shared normalized
+labeled table cells, bar endpoints, histogram counts, box plot summaries and x-sorted points with a shared normalized
 domain. A time-series panel clips points to its simulation-time range and
 represents missing values as gaps. The overlay renders those datasets.
-Line, log-line, scatter and histogram panels have a **View data** disclosure
-for formatted readings or bin counts. Bars label each value directly.
+Line, log-line, scatter and time-series panels have a **View distribution**
+disclosure for the plotted y samples, with raw readings for fixed XY plots.
+Box plots and histograms have **View data** for summaries or bin counts.
+Bars label each value directly. Mean bars with whiskers put sample counts
+and interval limits under **View data**.
 For raw time-series observations, add a `table` panel.
 Dashboards open only as a compact, non-modal column docked beside the town,
 below the HUD and above the minimap, legend or ticker, so the map stays

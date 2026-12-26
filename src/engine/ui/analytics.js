@@ -377,7 +377,7 @@ export function createAnalytics() {
             !Array.isArray(report.metrics) || !report.metrics.length || report.metrics.some(name => typeof name !== "string" || !name) ||
             !Array.isArray(report.rows) || !report.rows.length || report.rows.length > MAX_ROWS ||
             report.rows.some(row => !row || typeof row.arm !== "string" || !report.metrics.includes(row.metric) ||
-              !Number.isFinite(row.value) || (row.kind === "mean" ? !Number.isFinite(row.peak) :
+              (row.value !== null && !Number.isFinite(row.value)) || (row.kind === "mean" ? !Number.isFinite(row.peak) :
                 row.kind !== "trial" || !Number.isInteger(row.seed))))
           throw new TypeError("Invalid study results");
         study = structuredClone(report);

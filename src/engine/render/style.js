@@ -121,6 +121,26 @@ const CSS = `
 .ccity-dashboard-labels{display:inline-flex;flex-wrap:wrap;gap:4px}.ccity-dashboard-label{--_cc-tone:var(--_cc-idle);display:inline-block;padding:0 7px;border:1px solid color-mix(in srgb,var(--_cc-tone) 40%,transparent);border-radius:2em;background:color-mix(in srgb,var(--_cc-tone) 15%,var(--_cc-bg));color:var(--_cc-tone);font:600 10px/18px var(--sans,system-ui,sans-serif)}
 .ccity-dashboard-label[data-tone=open],.ccity-dashboard-progress[data-tone=open]{--_cc-tone:var(--_cc-open)}.ccity-dashboard-label[data-tone=ok],.ccity-dashboard-progress[data-tone=ok]{--_cc-tone:var(--_cc-ok)}.ccity-dashboard-label[data-tone=warn],.ccity-dashboard-progress[data-tone=warn]{--_cc-tone:var(--_cc-warn)}.ccity-dashboard-label[data-tone=fail],.ccity-dashboard-progress[data-tone=fail]{--_cc-tone:var(--_cc-fail)}.ccity-dashboard-label[data-tone=info],.ccity-dashboard-progress[data-tone=info]{--_cc-tone:var(--_cc-info)}.ccity-dashboard-label[data-tone=accent],.ccity-dashboard-progress[data-tone=accent]{--_cc-tone:var(--_cc-accent)}.ccity-dashboard-label[data-tone=done],.ccity-dashboard-progress[data-tone=done]{--_cc-tone:var(--_cc-done)}.ccity-dashboard-label[data-tone=agent],.ccity-dashboard-progress[data-tone=agent]{--_cc-tone:var(--_cc-agent)}.ccity-dashboard-label[data-tone=run],.ccity-dashboard-progress[data-tone=run]{--_cc-tone:var(--_cc-run)}.ccity-dashboard-progress[data-tone=idle]{--_cc-tone:var(--_cc-idle)}
 .ccity-dashboard-chart{--_cc-chart:var(--_cc-info,var(--_cc-accent));margin-top:4px}
+.ccity-dashboard-card[data-kind=boxplot],.ccity-dashboard-card:has(.ccity-mean-bars){background:var(--_cc-bg)}
+.ccity-mean-bars .measure{display:flex;justify-content:space-between;gap:6px;overflow-wrap:anywhere;margin-top:6px}
+.ccity-mean-bars b{font:600 12px var(--mono,monospace)}
+.ccity-mean-bars .track{position:relative;height:7px;margin:5px 0 8px;background:var(--_cc-line);border-radius:3px}
+.ccity-mean-bars .track span{display:block;height:100%;background:var(--_cc-ok);border-radius:inherit}
+.ccity-mean-zero{position:absolute;inset-block:-2px;border-left:1px solid var(--_cc-muted)}
+.ccity-mean-ci{position:absolute;inset-block:-2px;border-inline:1px solid currentColor}
+.ccity-mean-ci::before{content:"";position:absolute;inset:5px 0;border-top:1px solid currentColor;outline:1px solid var(--_cc-bg)}
+.ccity-mean-key{float:right;color:var(--_cc-muted);font-size:11px}
+.ccity-mean-details>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;overflow-wrap:anywhere;font:11px/1.6 var(--sans,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+.ccity-mean-details{clear:both;padding-top:4px}
+@media(forced-colors:active){.ccity-mean-bars .track span{forced-color-adjust:none;background:Highlight}}
+.ccity-dashboard-readings .ccity-dashboard-distribution{background:var(--_cc-bg);padding:4px;margin-top:4px;border-radius:4px;font-family:var(--sans,system-ui,sans-serif)}
+.ccity-boxplot{display:grid;gap:8px;margin:6px 4px;overflow-wrap:anywhere;font:11px/1.45 var(--sans,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+.ccity-boxplot-label{display:flex;justify-content:space-between;gap:6px}
+.ccity-boxplot-axis{border-top:1px solid var(--_cc-line);padding-top:2px}
+.ccity-boxplot-axis,.ccity-boxplot-key{font-size:11px;color:var(--_cc-muted)}
+.ccity-boxplot svg{display:block;color:var(--_cc-info,var(--_cc-accent))}
+.ccity-boxplot-ci{color:var(--_cc-fg)}
+@media(forced-colors:active){.ccity-boxplot svg,.ccity-boxplot-ci{color:CanvasText}}
 .ccity-dashboard-readings{margin-top:4px;font:11px var(--mono,monospace)}
 .ccity-dashboard-readings summary{width:fit-content;color:var(--_cc-fg);cursor:pointer}
 .ccity-dashboard-readings pre{max-height:168px;overflow:auto;margin:4px 0 0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}

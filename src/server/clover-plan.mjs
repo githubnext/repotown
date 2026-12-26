@@ -28,7 +28,7 @@ const ui = {
 };
 const extension = {
   name: "propose_extension", title: "Propose a RepoTown extension",
-  description: `Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {"id":"triage","point":"picker.views","view":{"heading":"Triage","filter":{"kind":"issue","state":"open"}}}. For ${DASHBOARD_LANGUAGE} (point: dashboards), view needs apiVersion "${DASHBOARD_API_VERSION}", title and ordered panels with id, title, type (${DASHBOARD_VISUALIZATIONS.join(", ")}), optional options and targets [{refId, rawSql}]. Select x and value for line, logline (positive values) or scatter; label and value for bar; numeric value samples for histogram. Use RepoTown SQL, not Grafana macros or grid positions.`,
+  description: `Propose the complete contributes array for the selected Planetarium. Preserve unaffected entries on reload. Each entry needs id, point and its payload, e.g. {"id":"triage","point":"picker.views","view":{"heading":"Triage","filter":{"kind":"issue","state":"open"}}}. For ${DASHBOARD_LANGUAGE} (point: dashboards), view needs apiVersion "${DASHBOARD_API_VERSION}", title and ordered panels with id, title, type (${DASHBOARD_VISUALIZATIONS.join(", ")}), optional options and targets [{refId, rawSql}]. Select x and value for line, logline (positive values) or scatter; label and value for bar; numeric value samples for histogram or boxplot (optional seriesField to group boxes, meanInterval only for independent samples). Use RepoTown SQL, not Grafana macros or grid positions.`,
   inputSchema: contributesSchema,
   annotations: { readOnlyHint: true, openWorldHint: false },
 };

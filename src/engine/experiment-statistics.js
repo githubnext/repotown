@@ -18,7 +18,9 @@ export function percentile(xs, p) {
   if (!(p >= 0 && p <= 1)) throw new RangeError("Invalid percentile");
   if (!xs.length) return null;
   const k = (xs.length - 1) * p, i = Math.floor(k);
-  return xs[i] + (xs[Math.ceil(k)] - xs[i]) * (k - i);
+  const low = xs[i], high = xs[Math.ceil(k)], weight = k - i;
+  // Opposite finite extremes can overflow the difference.
+  return Number.isFinite(high - low) ? low + (high - low) * weight : low * (1 - weight) + high * weight;
 }
 
 export function bootstrap(values, seed, draws = 1000, alpha = .05, statistic = mean, endpoint = percentile) {

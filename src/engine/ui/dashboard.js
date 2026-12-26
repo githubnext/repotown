@@ -76,8 +76,9 @@ export function compileDashboard(input, overrides = {}, range = { start: 0, end:
     if (panelIds.has(id)) throw new TypeError(`${panelPath}.id: duplicate panel ${id}`);
     panelIds.add(id);
     const xy = ["line", "logline", "scatter"].includes(type);
-    if (options.seriesField && !xy && type !== "timeseries" && type !== "stat")
-      throw new TypeError(`${panelPath}.options.seriesField: requires timeseries, line, logline, scatter or stat`);
+    if (options.seriesField && !xy && type !== "timeseries" && type !== "stat" && type !== "boxplot")
+      throw new TypeError(`${panelPath}.options.seriesField: requires timeseries, line, logline, scatter, stat or boxplot`);
+    if ("meanInterval" in options && type !== "boxplot" && type !== "bar") throw new TypeError(`${panelPath}.options.meanInterval: requires boxplot or bar`);
     if (options.xField && !xy && type !== "bar")
       throw new TypeError(`${panelPath}.options.xField: requires line, logline, scatter or bar`);
     if (options.xUnit && !xy && type !== "timeseries")

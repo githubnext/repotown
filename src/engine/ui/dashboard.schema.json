@@ -59,7 +59,7 @@
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
         "title": { "$ref": "#/definitions/title" },
         "description": { "type": "string", "maxLength": 512 },
-        "type": { "enum": ["stat", "timeseries", "table", "activity", "line", "logline", "bar", "scatter", "histogram"] },
+        "type": { "enum": ["stat", "timeseries", "table", "activity", "line", "logline", "bar", "scatter", "histogram", "boxplot"] },
         "targets": {
           "type": "array", "minItems": 1, "maxItems": 8,
           "items": { "$ref": "#/definitions/target" }
@@ -74,6 +74,10 @@
             "xField": { "$ref": "#/definitions/field", "description": "Numeric x column for line, logline and scatter (default x), or category for bar (default label)." },
             "xUnit": { "type": "string", "minLength": 1, "maxLength": 24 },
             "seriesField": { "$ref": "#/definitions/field" },
+            "meanInterval": {
+              "description": "For independent samples, show a 95% bootstrap confidence interval for each mean. On bar charts, group samples by label.",
+              "type": "boolean"
+            },
             "transform": { "enum": ["rate"] },
             "bins": {
               "description": "Equal-width histogram bins per target. Defaults to the square root of the sample count, rounded up.",

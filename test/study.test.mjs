@@ -25,6 +25,14 @@ test("registered study IDs list and run the same ordered trials as local recipes
   assert.deepEqual(cli("run", "dummy", "--jobs", "2").trim().split("\n").map(line => JSON.parse(line)), await study(recipe, 1));
 });
 
+test("study distributions omit unavailable measurements only for templates using the sentinel", () => {
+  const design = { arms: { A: {} }, seeds: [1, 2], steps: 1 };
+  const rows = [-1, 3].map((value, i) => ({ arm: "A", seed: i + 1, position: { step: 1 }, state: { value } }));
+  const samples = id => dashboard({ design, entry: { id, metrics: ["value"] } }, rows)[0];
+  assert.deepEqual(samples("community-resilience").observations, [[3]]);
+  assert.deepEqual(samples("dummy").observations, [[-1, 3]]);
+});
+
 test("gameplay grading pairs the same demand, keeps missed deliveries and rejects broken panels", async () => {
   const { design, url } = await resolveStudy({ id: "handoff", template: "gameplay-balance", seeds: [101, 116] });
   const rows = await runTrials(design, url, 3);

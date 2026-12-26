@@ -38,6 +38,10 @@ export async function resolveStudy(input) {
   return { entry, spec, design, runs, url };
 }
 
+function studyValue(entry, value) {
+  return value === -1 && ["adaptive-director", "adaptive-players", "community-resilience"].includes(entry.id) ? null : value;
+}
+
 export function dashboard({ entry, design }, rows) {
   return Object.keys(design.arms).map(arm => {
     const samples = rows.filter(row => row.arm === arm);
@@ -45,13 +49,13 @@ export function dashboard({ entry, design }, rows) {
       row.seed !== design.seeds[i] || row.position.step !== design.steps)) throw new Error(`Incomplete trials for ${arm}`);
     if (entry.measurementVersion && samples.some(row => row.state.measurementVersion !== entry.measurementVersion))
       throw new Error(`Wrong measurement version for ${arm}`);
-    const means = entry.metrics.map(metric => {
+    const observations = entry.metrics.map(metric => {
       const values = samples.map(row => row.state[metric]);
       if (!values.every(Number.isFinite)) throw new Error(`Missing numeric observation: ${metric}`);
-      const observed = ["adaptive-director", "adaptive-players", "community-resilience"].includes(entry.id) ? values.filter(n => n !== -1) : values;
-      return observed.length ? observed.reduce((sum, value) => sum + value, 0) / observed.length : -1;
+      return values.filter(n => studyValue(entry, n) !== null);
     });
-    return { arm, means };
+    const means = observations.map(values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : -1);
+    return { arm, means, observations };
   });
 }
 
@@ -134,10 +138,10 @@ export async function showStudy(viewer, study) {
   const { spec, entry: { metrics }, design } = study;
   const summary = dashboard(study, trials);
   const rows = metrics.flatMap((metric, i) => {
-    const peak = Math.max(...summary.map(item => item.means[i]));
+    const peak = Math.max(0, ...summary.filter(item => item.observations[i].length).map(item => item.means[i]));
     return [
-      ...summary.map(({ arm, means }) => ({ kind: "mean", arm, metric, value: means[i], peak })),
-      ...trials.map(({ arm, seed, state }) => ({ kind: "trial", arm, seed, metric, value: state[metric] })),
+      ...summary.map(({ arm, means, observations }) => ({ kind: "mean", arm, metric, value: observations[i].length ? means[i] : null, peak })),
+      ...trials.map(({ arm, seed, state }) => ({ kind: "trial", arm, seed, metric, value: studyValue(study.entry, state[metric]) })),
     ];
   });
   await viewer.ui.showStudy({ id: spec.id, metrics, steps: design.steps,

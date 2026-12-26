@@ -4,6 +4,8 @@ import { AI_TRUST, aiTrustPanel } from "./ai-trust.js";
 import { COMMUNITY, communityPanel } from "./community.js";
 import { ADOPTION, adoptionPanel } from "./adoption.js";
 import { activityGrid, activityLegend } from "./activity.js";
+import { svgElements } from "../dom.js";
+import { boxPlot, boxPlotKey, meanBars } from "./boxplot.js";
 
 const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"], [2592000, "Last month"]];
 
@@ -11,6 +13,7 @@ const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 
 // from the worker; project cards track the viewer's editable model.
 export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null, deliveryHost = null, aiTrustSample = null, community = null, adoption = null }) {
   const win = doc.defaultView;
+  const element = svgElements(doc);
   const buttons = new Map();
   let projects = new Map(), board = null, delivery = null, panel = null;
   let dashboards = [], item = null;
@@ -111,11 +114,6 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     }
     win.history.replaceState(win.history.state, "", current);
   }
-  function element(tag, attributes = {}) {
-    const node = doc.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
-    return node;
-  }
   function chartMarker(index, x, y, size) {
     const shape = index % 8;
     if (shape === 1) return element("rect", { x: x - size, y: y - size, width: size * 2, height: size * 2, class: "ccity-dashboard-point" });
@@ -163,9 +161,17 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
         h("div", {}, h("span", {}, domain.start), h("span", {}, domain.end))));
     return { svg, plot };
   }
-  function withReadings(graph, readings) {
+  function distributionChart(data) {
+    const key = boxPlotKey(data.boxes);
+    return h("div", { class: "ccity-dashboard-distribution" }, boxPlot(h, doc, data),
+      key ? h("div", { class: "ccity-boxplot-key" }, key) : null);
+  }
+  function withReadings(graph, readings, distribution = null) {
     return h("div", {}, graph,
-      h("details", { class: "ccity-dashboard-readings" }, h("summary", {}, "View data"), h("pre", {}, readings)));
+      h("details", { class: "ccity-dashboard-readings" },
+        h("summary", {}, distribution ? "View distribution" : "View data"),
+        distribution ? distributionChart(distribution) : null,
+        h("pre", {}, readings)));
   }
   function histograms({ histograms }) {
     const graphs = histograms.map(({ query, total, domain, bins }) => {
@@ -223,10 +229,13 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
         "stroke-dasharray": strokeDasharray }));
     }
     const graph = h("div", { class: "ccity-dashboard-chart", "data-series": String(seriesNames.length) }, plot, legend);
-    if (timed) return graph;
-    const readings = data.series.map(series => [series.label, ...series.points.map(point => point.text)].join("\n")).join("\n\n");
-    const empty = data.series.every(series => series.points.every(point => point.y === null));
-    return withReadings(empty ? h("p", {}, log ? "No positive values to plot." : "No values to plot.") : graph, readings);
+    const readings = timed ? [data.distribution.readings] : [];
+    if (!timed) for (const series of data.series) {
+      readings.push([series.label, ...series.points.map(point => point.text)].join("\n"));
+    }
+    const empty = !timed && !data.distribution.domain;
+    return withReadings(empty ? h("p", {}, log ? "No positive values to plot." : "No values to plot.") : graph,
+      readings.join("\n\n"), data.distribution);
   }
   // Label columns map displayed text to a semantic tone, like GitHub issue labels.
   function cellNode({ labels }, cell) {
@@ -247,8 +256,9 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     if (data.kind === "stat") return h("div", { class: "ccity-dashboard-stats" },
       data.values.map(value => h("div", {}, h("strong", {}, value.text), h("small", {}, value.query),
         ...(value.progress ? [progressBar(value)] : []))));
-    if (data.kind === "bar") return bars(data);
+    if (data.kind === "bar") return data.meanInterval ? meanBars(h, data) : bars(data);
     if (data.kind === "histogram") return histograms(data);
+    if (data.kind === "boxplot") return data.readings ? withReadings(distributionChart(data), data.readings) : distributionChart(data);
     if (data.series) return chart(data);
     if (data.kind === "activity") return h("div", { class: "ccity-dashboard-activity" }, data.grids.map(grid =>
       h("figure", {},
@@ -270,7 +280,10 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
         const current = card.lastElementChild;
         if (current.querySelector(".ccity-dashboard-readings") && next.querySelector(".ccity-dashboard-readings")) {
           current.firstElementChild.replaceWith(next.firstElementChild);
-          current.querySelector("pre").textContent = next.querySelector("pre").textContent;
+          const detail = "details :is(.ccity-dashboard-distribution,.ccity-mean-details)";
+          current.querySelector(detail)?.replaceWith(next.querySelector(detail));
+          const readings = current.querySelector("pre");
+          if (readings) readings.textContent = next.querySelector("pre").textContent;
         } else if (current.querySelector("table") && next.querySelector("table")) {
           const existing = current.querySelectorAll("table"), tables = next.querySelectorAll("table");
           if (existing.length === tables.length) existing.forEach((table, index) => table.replaceWith(tables[index]));
