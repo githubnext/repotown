@@ -78,6 +78,9 @@ test("work queues transfer selected crates to agent factories only on accepted d
       { id: "later", items: [{ id: "a" }] }] };
   const world = C.createWorld(data, { map: { grid: "qH" } });
   const pool = () => world.model.byId.get("inbox");
+  const dispatches = [];
+  for (const event of ["workflow:triggered", "queue:dispatched", "workflow:started"])
+    world.on(event, e => dispatches.push(e.runId));
   const lot = world.plan.lots.get("inbox");
   assert.equal(lot.bx, -1);
   assert.deepEqual(C.defineMap({ grid: "qH", pins: { q: "i1" } }).pinned.get("-1,0"), ["i1"]);
@@ -85,6 +88,9 @@ test("work queues transfer selected crates to agent factories only on accepted d
   assert.equal(world.dispatchWork("inbox", "b"), false);
   world.step();
   assert.equal(world.workflowStatus("triage").target, "i2");
+  world.step();
+  assert.ok(Number.isSafeInteger(dispatches[0]));
+  assert.deepEqual(dispatches, Array(3).fill(dispatches[0]));
   for (let i = 0; i < 3; i++) assert.ok(world.dispatch("triage"));
   assert.equal(world.dispatchWork("inbox", "a"), false);
   assert.deepEqual(pool().items.map(i => i.id), ["a"]);
@@ -760,6 +766,36 @@ test("review and CI completion trigger workflows, and pull request outputs act o
   assert.deepEqual(fired.sort(), ["doc:workflow_run", "rev:pull_request_review"]);
   assert.equal(world.model.byId.get("p1").state, "closed", "close-pull-request closed the reviewed pull request");
   assert.deepEqual(C.toState(world.model).issues[0], next.issues[0]);
+});
+
+test("queued and overlapping agent executions keep trigger-time outputs through delivery and cancellation", () => {
+  function replay() {
+    const world = C.createWorld(state({ agents: [{ id: "a", engine: "copilot",
+      workflow: { on: "issues", outputs: ["add-labels"] } }] }), { economy: false });
+    const events = [];
+    world.on("*", e => { if (e.type.startsWith("workflow:") && e.type !== "workflow:changed") events.push(e); });
+    world.fileIssue({ title: "New request" }, "You");
+    world.step();
+    const target = C.toState(world.model).issues.at(-1).id;
+    world.setWorkflow("a", { outputs: ["add-comment"] });
+    world.dispatch("a", target);
+    world.setWorkflow("a", { outputs: ["add-labels"] });
+    world.dispatch("a", target);
+    run(world, 10);
+    assert.deepEqual(world.errors, []);
+    const ids = events.filter(e => e.type === "workflow:triggered").map(e => e.runId);
+    assert.equal(new Set(ids).size, 3);
+    for (const [i, id] of ids.entries()) {
+      assert.ok(Number.isSafeInteger(id));
+      const trace = events.filter(e => e.runId === id);
+      assert.deepEqual(trace.map(e => e.type), ["workflow:triggered", "workflow:started", "workflow:output",
+        "workflow:completed", i === 2 ? "workflow:cancelled" : "workflow:delivered"]);
+      assert.ok(trace.every(e => e.trigger === (i ? "workflow_dispatch" : "issues") && e.target === target));
+      assert.equal(trace.at(-1).output, i === 1 ? "add-comment" : "add-labels");
+    }
+    return events;
+  }
+  assert.deepEqual(replay(), replay());
 });
 
 test("safe outputs travel as separate NPC cargo before becoming buildings or waiting work", () => {

@@ -14,6 +14,8 @@ CracktroSim.simulator({
       recovered: [10, "uint32"], handsOff: [11, "uint32"], manual: [12, "uint32"],
       responsibilities: [13, "uint32"], reviewSeconds: [14, "uint32"], workload: [15, "string"],
       runs: [16, "uint32"], runFailures: [17, "uint32"], remaining: [18, "uint32"],
+      measurementVersion: [19, "uint32"], qualified: [20, "uint32"], unresolved: [21, "uint32"],
+      verifiedRepairs: [22, "uint32"], incompleteIntake: [23, "uint32"],
     },
   },
   config: "Config",

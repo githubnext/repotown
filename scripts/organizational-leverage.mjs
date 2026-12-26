@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { isMain } from "../src/is-main.mjs";
 import { bootstrap, mean, ratio } from "./policy/statistics.mjs";
 import { runTrials } from "./study.mjs";
+import { assertMeasurement } from "./measurement.mjs";
 import recipe from "../public/cracktro/studies/organizational-leverage.json" with { type: "json" };
 
 const url = new URL("../public/cracktro/studies/organizational-leverage.json", import.meta.url);
@@ -48,11 +49,12 @@ export function gradeOrganization(s, manual) {
     creditsPerCompletion: ratio(s.spent, s.completed), effortPerCompletion: ratio(s.residentSeconds, s.completed),
     delegatedRate: ratio(s.delegated, s.arrived), automatedRate: ratio(s.automated, s.arrived),
     savings, breakEven, leverage,
-    effectiveness: s.runs && paid ? ratio(s.automated, s.arrived) : null,
+    effectiveness: s.runs && paid ? ratio(s.workflowCompleted, s.arrived) : null,
+    technicalRecovery: ratio(s.verifiedRepairs, s.failures),
     sustainability: healthy, recoverability: ratio(s.recovered, s.failures),
     backlogStable: active && s.remaining <= days[0].remaining && !runaway,
     autonomy: healthy && s.autonomousDays >= 2, governance: healthy && s.automated > 0 && s.qualified / s.completed >= 0.8 &&
-      s.failures === s.recovered && !s.red && !s.missingLabels && !s.missingReplies,
+      !s.unresolved && s.failures === s.recovered && !s.red && !s.incompleteIntake,
     runaway, spiral,
   };
 }
@@ -82,23 +84,24 @@ export function analyzeOrganizations(rows, design) {
     assert(!trials.has(key), `Duplicate trial ${key}`);
     assert.deepEqual(config, design.arms[arm], `Wrong configuration ${key}`);
     assert.equal(position.step, design.steps, `Wrong cutoff ${key}`);
-    for (const k of ["completed", "arrived", "remaining", "qualified", "interventions", "setup", "maintenance",
-      "runs", "runFailures", "residentSeconds", "automated", "manual", "delegated", "failures", "recovered",
+    assertMeasurement(s, key);
+    for (const k of ["setup", "maintenance", "workflowCompleted",
+      "runs", "runFailures", "residentSeconds", "automated", "manual", "delegated",
       "autonomousDays", "stalledDays", "obligations", "missingLabels", "missingReplies", "open", "red", "repairSeconds",
       "reviewWaitTicks", "runnerWait", "corrections", "recoveryOps"])
       assert(Number.isSafeInteger(s[k]) && s[k] >= 0, `Invalid ${k} at ${key}`);
     for (const k of ["spent", "capital", "wallet", "recoveryCredits"])
       assert(Number.isFinite(s[k]) && s[k] >= 0, `Invalid ${k} at ${key}`);
-    assert(s.arrived && s.completed + s.remaining === s.arrived && s.completed === s.manual + s.delegated &&
-      s.qualified <= s.completed && s.automated <= Math.min(s.qualified, s.delegated) && s.runFailures <= s.runs &&
-      s.recovered <= Math.min(s.failures, s.qualified) && s.setup + s.maintenance <= s.interventions &&
-      s.obligations === s.open + s.missingLabels + s.missingReplies && s.autonomousDays <= s.automated &&
+    assert(s.arrived && s.operations && s.roles && s.runFailures <= s.runs && s.setup + s.maintenance <= s.interventions &&
+      s.obligations === s.open + s.missingLabels + s.missingReplies &&
       s.capital + s.recoveryCredits <= s.spent + 0.001 && Math.abs(s.wallet + s.spent - (config.budget ?? 180)) < 0.001,
     `Inconsistent outcomes ${key}`);
     const history = JSON.parse(s.history);
+    for (const d of history) assertMeasurement(d, `${key} day ${d.day}`);
     assert(history.length === design.steps && history.every((d, i) => d.day === i + 1 &&
-      d.arrived === d.completed + d.remaining && d.completed >= (history[i - 1]?.completed ?? 0)) &&
-      ["arrived", "completed", "qualified", "interventions", "spent", "remaining"].every(k => s[k] === history.at(-1)[k]),
+      d.interventions >= (history[i - 1]?.interventions ?? 0) && d.failures >= (history[i - 1]?.failures ?? 0)) &&
+      ["arrived", "completed", "qualified", "interventions", "spent", "remaining", "automated", "workflowCompleted",
+        "unresolved", "verifiedRepairs", "recovered", "incompleteIntake"].every(k => s[k] === history.at(-1)[k]),
     `Incomplete history ${key}`);
     trials.set(key, { ...s, history });
   }
@@ -112,6 +115,7 @@ export function analyzeOrganizations(rows, design) {
   const metrics = ["delivery", "completed", "qualified", "remaining", "obligations", "interventions", "setup", "maintenance",
     "residentSeconds", "repairSeconds", "reviewWaitTicks", "runnerWait", "spent", "recoveryOps", "recoveryCredits", "operationsPerCompletion",
     "creditsPerCompletion", "effortPerCompletion", "automatedRate", "delegatedRate", "autonomousDays", "effectiveness",
+    "workflowCompleted", "failures", "unresolved", "verifiedRepairs", "incompleteIntake", "recovered", "technicalRecovery",
     "recoverability", "sustainability", "leverage", "backlogStable", "governance", "autonomy", "runaway", "spiral",
     "backlogGrowth", "capital", "corrections", "runFailures"];
   const arms = Object.fromEntries(Object.entries(matched).map(([arm, samples]) => {
@@ -123,7 +127,8 @@ export function analyzeOrganizations(rows, design) {
     const paired = Object.fromEntries(["completed", "qualified", "interventions", "spent"].map(k =>
       [k, interval(samples.map((r, i) => r[k] - matched.Manual[i][k]))]));
     return [arm, { ...means, missing, paired, savings: interval(samples.map(s => s.savings)), breakEven: interval(samples.map(s => s.breakEven)),
-      failures: { inactive: seeds(s => !s.completed), unfinished: seeds(s => s.remaining), unpriced: seeds(s => s.runs && s.spent <= s.capital),
+      failureSeeds: { inactive: seeds(s => !s.completed), unfinished: seeds(s => s.remaining), unpriced: seeds(s => s.runs && s.spent <= s.capital),
+        unresolved: seeds(s => s.unresolved), incompleteIntake: seeds(s => s.incompleteIntake),
         unrecovered: seeds(s => s.failures > s.recovered), noPayback: seeds(s => s.runs && s.breakEven === null),
         runaway: seeds(s => s.runaway), spiral: seeds(s => s.spiral) } }];
   }));

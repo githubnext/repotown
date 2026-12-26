@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { isMain } from "../src/is-main.mjs";
 import { runTrials } from "./study.mjs";
+import { assertMeasurement } from "./measurement.mjs";
 import { bootstrap, describe, ratio } from "./policy/statistics.mjs";
 import recipe from "../public/cracktro/studies/gameplay-balance.json" with { type: "json" };
 import catalog from "../src/engine/levels.contributes.json" with { type: "json" };
@@ -19,6 +20,7 @@ export function grade(state) {
     progression: responsibilities / challenge.config.responsibilities.length,
     automationReliability: runs ? 1 - runFailures / runs : null,
     recoverability: ratio(recovered, failures),
+    technicalRecovery: ratio(state.verifiedRepairs, failures),
   };
 }
 
@@ -34,9 +36,10 @@ export function balanceWarnings(baseline, candidate) {
   return warnings;
 }
 
-const counts = ["completed", "remaining", "merged", "interventions", "manual", "responsibilities", "verified",
-  "autonomous", "handsOff", "runs", "runFailures", "recovered", "failures", "arrived", "triaged", "reviewSeconds"];
-const endpoints = [...counts, "spent", "operationsPerDelivery", "delivery", "progression", "automationReliability", "recoverability"];
+const counts = ["merged", "manual", "responsibilities", "verified", "autonomous", "handsOff", "runs", "runFailures", "triaged", "reviewSeconds"];
+const endpoints = [...counts, "completed", "remaining", "interventions", "qualified", "recovered", "failures", "arrived",
+  "unresolved", "verifiedRepairs", "incompleteIntake", "spent", "operationsPerDelivery", "delivery", "progression",
+  "automationReliability", "recoverability", "technicalRecovery"];
 
 export function analyze(rows, design = recipe) {
   const seen = new Map();
@@ -45,10 +48,12 @@ export function analyze(rows, design = recipe) {
     assert(!seen.has(key), `Duplicate trial ${key}`);
     assert.equal(position.step, design.steps, `Wrong cutoff ${key}`);
     assert.deepEqual(config, design.arms[arm], `Wrong configuration ${key}`);
+    assertMeasurement(state, key);
     for (const k of counts) assert(Number.isSafeInteger(state[k]) && state[k] >= 0, `Invalid ${k} at ${key}`);
     assert(Number.isFinite(state.spent) && state.spent >= 0, `Invalid spending at ${key}`);
     assert(state.runFailures <= state.runs && state.recovered <= state.failures && state.verified <= state.merged &&
-      state.handsOff <= state.autonomous && state.autonomous <= state.verified, `Inconsistent outcomes ${key}`);
+      state.handsOff <= state.autonomous && state.autonomous <= Math.min(state.verified, state.qualified, state.triaged),
+    `Inconsistent outcomes ${key}`);
     assert.equal(state.arrived, state.completed + state.remaining, `Unaccounted work ${key}`);
     assert(state.workload && state.completed <= state.merged && state.merged <= state.arrived, `Invalid delivery ${key}`);
     seen.set(key, { ...state, ...grade(state) });

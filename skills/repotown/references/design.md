@@ -49,6 +49,18 @@ check that labels and replies actually arrived and that the merged revision
 passed tests. A missed request may still need a manual correction. Compare
 days with `/mastery dashboard`; `/mastery shadow` only logs suggestions.
 
+Both challenges use the same measurement ledger. A manual dispatch costs
+one delegation and its delivered outputs can complete intake, but cannot
+prove hands-off delivery. Check the team review, tested head and automatic
+outputs together. Removing a required label reopens the obligation without
+revoking prior mastery. Count each player command once, including repairs,
+policy changes and explicit supervision, not the downstream events.
+Dividend awards three points per qualified pair, minus one per operation
+and one per failed PR still awaiting a passing test, floored at zero.
+A verified fix missing a reply earns no delivery points but no longer
+incurs a technical penalty. Compare only studies with the same
+`measurementVersion` (currently 2 for these campaign studies).
+
 For a variant, keep `dividend`'s named `reviewer`, inherited labeling
 workflow and runner pool. Use 4–30 days with 0–4 arrivals per day, none on
 day one and some from `replyDay` onward. Keep minimum tested output and

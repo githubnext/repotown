@@ -43,6 +43,8 @@ export function dashboard({ entry, design }, rows) {
     const samples = rows.filter(row => row.arm === arm);
     if (samples.length !== design.seeds.length || samples.some((row, i) =>
       row.seed !== design.seeds[i] || row.position.step !== design.steps)) throw new Error(`Incomplete trials for ${arm}`);
+    if (entry.measurementVersion && samples.some(row => row.state.measurementVersion !== entry.measurementVersion))
+      throw new Error(`Wrong measurement version for ${arm}`);
     const means = entry.metrics.map(metric => {
       const values = samples.map(row => row.state[metric]);
       if (!values.every(Number.isFinite)) throw new Error(`Missing numeric observation: ${metric}`);
@@ -111,8 +113,9 @@ export async function runStudy(study, progress = (_done, _total) => {}) {
   return { summary, rows };
 }
 
-function resultKey({ spec, design }) {
-  return `repotown.study.results.${spec.id}.${JSON.stringify(design)}`;
+function resultKey({ spec, design, entry }) {
+  const version = entry.measurementVersion ? `.v${entry.measurementVersion}` : "";
+  return `repotown.study.results.${spec.id}${version}.${JSON.stringify(design)}`;
 }
 
 export function lastRun(study) {

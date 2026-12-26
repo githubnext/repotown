@@ -2416,6 +2416,18 @@ or an external update takes a new building's id, `workflow:cancelled`
 reports the dropped delivery. All three events include the cargo fields
 and `carrier` (the NPC id).
 
+For agentic workflows, join events by `runId`, not by agent and target.
+`workflow:triggered` means the queue accepted an execution. It assigns a
+deterministic ID within the world. `queue:dispatched` for a work crate,
+`workflow:started`, `workflow:output`, `workflow:completed`, delivery,
+memory and cancellation events carry that ID, the actual `trigger` and
+`configured` output list. The job uses its trigger-time workflow, even
+after an edit. A retry is a new execution. A cancellation without `output`
+drops a queued or running job; with `output` it drops only that parcel.
+Completion reports cost and attempted outputs, not successful delivery.
+Use `by: "You"` on a manual trigger to count the dispatch once, not again
+when the job starts or its courier arrives.
+
 A workflow with cache or repo memory gets a memory addon between the
 greenhouse and the X-ray machine. `cache-memory` is a storage tank piped into
 the greenhouse, filled with
@@ -2568,7 +2580,7 @@ The world adds:
   `create-pull-request` output joins the feature of its target (or of the
   agent's `for`) as a new floor, with health drawn from the agent's engine.
 - `version`, which increments on every data change.
-- The events `workflow:triggered`, `workflow:output`, `workflow:completed`
+- The events `workflow:triggered`, `workflow:started`, `workflow:output`, `workflow:completed`
   (with the run's `aic` and `failed`), `workflow:memory-dispatched`,
   `workflow:memory`, `workflow:changed`, `issue:filed`
   (`{ id, about, assignee, labels, by }`), `issue:edited` (`{ id, changed,
@@ -2845,7 +2857,7 @@ survives later `update(data)` calls), `dispatchRun(id)` (`false` without
 `workflow_dispatch` or while the run is queued or running) and
 `runStatus(id)` (`{ state, running, queued, dispatchable, reason, until,
 failed, jobs: [{ id, state }] }`, where `reason` is `"trigger"`, `"busy"` or
-`""`). It emits `actions:dispatched` (`{ id, jobs }`), `actions:started`
+`""`). It emits `actions:dispatched` (`{ id, jobs, trigger, target?, by? }`), `actions:started`
 (`{ id }`), `actions:completed` (`{ id, conclusion, failed }`) and
 `workflow:changed`. `RepoTown.defineActions(spec)` validates a spec (a job
 is a job id or `{ id, needs, steps }`), `toYaml(run, branch)` exports the
@@ -4487,7 +4499,8 @@ follows common sim-game patterns:
   function) and scripts on the next step. `world.update(data)` diffs the
   repository and emits these events:
   - `entity:added` and `entity:removed`, with `{ id, kind }`
-  - `entity:changed`, with `{ id, kind, changed, previous }`
+  - `entity:changed`, with `{ id, kind, changed, previous }`, including
+    `labels` for issue label changes and `work` for a changed PR head
 
   The world also emits:
   - `npc:spawned` and `npc:despawned`
@@ -4500,6 +4513,9 @@ follows common sim-game patterns:
     A `playbook:checks` success with `testPassed: true` records a passing
     executed test suite on `target` at `head`, not just a configured test.
     Match the head to the merge before counting a verified delivery.
+    Assignment events include `by`; when one command changes multiple
+    playbooks only the first event is primary (`secondary: false`).
+    A roster removal's derived assignment changes are attributed to `Team`.
 - **Data-driven content.** Maps are ASCII grids. The [tile registry](contributes.md#design-a-tile)
   in `src/engine/ui/tiles.json` selects indexed meshes, procedural structures
   and optional per-frame effects through `city.tiles`.

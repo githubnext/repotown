@@ -75,31 +75,50 @@ node scripts/gameplay-balance.mjs --delay 240 --run > scarce.jsonl
 node scripts/gameplay-balance.mjs --delay 240 scarce.jsonl
 ```
 
-## Baseline (Node 26.15.1, 16 paired seeds per panel)
+## Measurement v2 (Node 26.15.1, 16 paired seeds per panel)
 
 Means per town, **not** human observations. Each town received 14 pairs.
 Operations include setup and changes to playbooks and workflows. One API
 assignment can cover several developers; these are not clicks or minutes.
+Both challenges use the [same ledger and execution rules](organizational-leverage.md#evidence-and-handoffs).
+Compare only rows with the same `measurementVersion`. The unversioned
+[v1 baseline](https://github.com/githubnext/repotown/blob/64e5c88d10722471de4c054f8454249d450b351e/spec/empirical/gameplay-balance.md)
+was rerun at that revision with the same Node version, recipes and delays.
 
 | Delay (ticks) | Approach | Merged | Completed | Operations | Operations / completed | AI Credits spent |
 |---:|---|---:|---:|---:|---:|---:|
 | 90 | Manual | 14 | 14 | 50 | 3.57 | 0 |
 | 90 | Delegated | 13.56 | 13.56 | 26 | 1.92 | 0 |
-| 90 | Automated | 13.44 | 11.13 | 8 | 0.73 | 43.21 |
+| 90 | Automated | 13.44 | 10.13 | 8 | 0.80 | 44.28 |
 | 240 | Manual | 9 | 9 | 31.75 | 3.53 | 0 |
 | 240 | Delegated | 13.69 | 12.88 | 25.19 | 1.96 | 0 |
-| 240 | Automated | 13.38 | 8.50 | 8 | 0.96 | 37.01 |
+| 240 | Automated | 13.38 | 8.19 | 8 | 0.99 | 37.38 |
 
-At 90 ticks Automated saved **2.84 operations per completed pair** vs
-Manual (paired 95% interval 2.78–2.89) but completed **2.88 fewer pairs**
-(2.25–3.63). It finished 8–13, spent 32.94–57.32 credits, averaged 1.69
-failed agent runs and recovered 2 of 2.31 red PRs per town on average.
+At 90 ticks Automated saved **2.77 operations per completed pair** vs
+Manual (paired 95% interval 2.71–2.82) but completed **3.88 fewer pairs**
+(3.25–4.56). It finished 8–12, spent 33.83–58.04 credits, averaged 2
+failed agent runs and fully recovered 1.56 of 2.31 failed PRs per town.
+On average 2.19 fixes were verified, 0.13 failures remained unresolved,
+3.38 pairs lacked intake and 9.13 were qualified.
 Resident review effort averaged 162,934 simulated seconds vs 172,499 for
 Delegated; Manual has no instrumented resident effort. Inspect Automated
-seed 116: five agent failures, eight completions and a red PR without
-observed recovery. At 240 ticks, delegation gained 3.88 completions over
+seed 116: five agent failures and eight completions. Its one failed PR
+passed after repair but did not complete intake. At 240 ticks, delegation gained 3.88 completions over
 Manual (3.50–4.25); Automated gained 4.38 merges (4.06–4.63) but **not**
 more complete intake. Neither panel had a zero-delivery trial.
+
+**Matched changes.** All 96 workload tapes matched between revisions.
+Only Automated changed on shared endpoints. At 90 ticks completions fell
+from 11.125 to 10.125 on average (seeds 101, 102, 104, 105, 109, 110,
+113, 115); 103, 106 and 108 also changed on recovery, costs or workflow
+outcomes. At 240 ticks completions fell from 8.5 to 8.1875 (101, 103,
+113, 115); additional affected seeds were 104, 105, 107, 108, 109 and
+112. The first reply-demanding job can already be queued when the policy
+is edited. It no longer gains a reply retroactively. This also changes
+which outputs consume adoption draws and thus later run costs and failures.
+Merges and review seconds did not change. Full recoveries fell from 2 to
+1.5625 and 1.625 to 0.9375: a tested team merge alone no longer suffices.
+Delivery and operations-per-completion rankings and all wins were unchanged.
 
 Only Automated attempts the autonomous objective (16/16 wins in each panel).
 The controls cannot win it by construction. This is **not** an unbiased
@@ -123,7 +142,8 @@ These are design diagnostics, not estimates of human learning or enjoyment.
 | Player leverage | Successful operations / completed, nonnegative, lower at comparable delivery | 8/13 vs 50/14. Zero deliveries flags a stall, not infinite savings. |
 | Progression | Earned / defined roles, 0–1, higher | Six vs two roles. Not a validated ability scale. |
 | Automation reliability | 1 − failed agent runs / runs, 0–1, higher | All runs succeed vs all fail. A successful run can still miss a delivery. |
-| Recoverability | Distinct red PRs subsequently verified and team-merged / distinct red PRs, 0–1, higher | 2/2 vs 0/1. Censored at day 14; no credit for simply closing a PR. |
+| Technical recovery | Failed PRs with a verified repair / distinct failed PRs, 0–1, higher | A repaired, tested PR awaiting a reply counts here. A passing rerun alone is not a repair. |
+| Recoverability | Previously failed PRs now qualified / distinct failed PRs, 0–1, higher | Requires current intake and a tested merge. Censored at day 14. |
 | Autonomy | Best uninterrupted qualifying delivery count, nonnegative | Two or more vs one. A long idle period alone never scores. |
 
 `balanceWarnings` reports seeds with no delivery, free runs, no leverage,
@@ -131,7 +151,7 @@ less delivery or no observed recovery. A warning asks for investigation;
 it is not an instruction to force equal outcomes. The two delay panels
 provide a check against extrapolating dominance from one workload.
 
-**Runtime check.** macOS arm64, Node 26.15.1, single process, `balanceTown(101)`
+**Historical v1 runtime check.** macOS arm64, Node 26.15.1, single process, `balanceTown(101)`
 and Automated at delay 90. Time just 8,400 `world.step()` calls using
 `performance.now()`, alternating off/shadow order for 24 pairs; discard
 four warm-up pairs. Median 38.12/37.25 ms, p95 41.41/39.93 ms; paired median

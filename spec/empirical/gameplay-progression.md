@@ -46,11 +46,14 @@ alongside CI or triage; governance joins all three paths.
 | `team` | A resident team merges through the playbook board | Inspect capacity, findings and repair assignments. |
 | `tests` | An executed test suite passed on a PR head | A build-only green is not a test. A new revision invalidates the prior proof for merge; a repaired head can earn it again. |
 | `triage` | An Issues workflow delivers a label to the request | Check run status, credits, safe outputs and actual delivery. |
-| `govern` | A post-policy request gets both automated outputs and a tested team merge | From day 6 a reply is required. Amend the workflow or anticipate the policy. Missing replies still count against completion. |
+| `govern` | A post-policy request gets both Issues-triggered outputs and a tested, team-reviewed team merge without direct player work on that pair | A dispatch can fill a missing obligation but cannot demonstrate autonomy. |
 
 A qualifying hands-off stretch lasts at least two game days without a
 counted intervention and contains at least two such deliveries from new
-requests after the manual handoff. The best stretch survives later edits.
+requests after the manual handoff. Later unrelated edits end the interval
+without erasing it. Only deliveries still backed by the required evidence
+count toward the score. A removed label or superseded revision can reduce
+current output, never a legitimately earned unlock or saved best.
 Opening panels, reading, asking for help and accessibility settings do not
 reset it. The challenge stores its cleared flag and best via the existing
 level/seed key. On replay `/mastery install` checks the handoff and absence
@@ -67,8 +70,9 @@ assign anyone, grant credits, approve a PR or retry a failed run.
 * **Maturity** reports demonstrated handoffs separately from skill scores.
   A delivered label supersedes direct intake, a team merge demonstrates
   delegation, and a tested team merge demonstrates supervised verification.
-  Sustained operation needs the qualifying stretch. These are highest observed
-  modes in this attempt, not proof of human vigilance or future reliability.
+  Sustained operation needs the qualifying stretch. These combine historical
+  proofs with current [v2 service evidence](organizational-leverage.md#evidence-and-handoffs),
+  not proof of human vigilance or future reliability.
 * **Difficulty** is authored, not inferred. V1 knobs are `arrivals` (0–3
   pairs/day), horizon (4–30 game days), `replyDay` (2 through horizon − 2),
   the existing positive AI Credit budget (180 here), and staffing through

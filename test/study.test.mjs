@@ -36,6 +36,14 @@ test("gameplay grading pairs the same demand, keeps missed deliveries and reject
   assert.ok(Automated.metrics.spent.distribution.min > 0);
   assert.ok(Automated.metrics.remaining.distribution.max > 0);
   assert.equal(Automated.wins, 2);
+  assert.ok(rows.every(({ state: s }) => s.measurementVersion === 2 && s.qualified <= s.completed));
+  const corrupt = structuredClone(rows);
+  corrupt[0].state.measurementVersion = 1;
+  assert.throws(() => dashboard({ design, entry: catalog.get("gameplay-balance") }, corrupt), /version/);
+  corrupt[0].state.measurementVersion = 2;
+  corrupt.at(-1).state.completed = 0;
+  corrupt.at(-1).state.remaining = corrupt.at(-1).state.arrived;
+  assert.throws(() => analyze(corrupt, design), /Inconsistent/);
   assert.equal(Manual.metrics.automationReliability.distribution.count, 0);
   assert.throws(() => analyze(rows.slice(1), design), /Missing trial/);
   assert.throws(() => analyze([...rows, rows[0]], design), /Duplicate trial/);
@@ -60,10 +68,23 @@ test("organization trials replay serially, retain idle and insolvent arms, and r
   const rows = await runTrials(design, url, 3);
   assert.deepEqual(await runTrials(design, url, 1), rows);
   const { arms, frontier } = analyzeOrganizations(rows, design);
+  const corrupt = structuredClone(rows);
+  corrupt[0].state.unresolved++;
+  assert.throws(() => analyzeOrganizations(corrupt, design), /Inconsistent/);
+  const handsOff = corrupt.find(r => r.state.automated);
+  corrupt[0].state = rows[0].state;
+  const roles = JSON.parse(handsOff.state.roles);
+  roles.label.dispatched += roles.label.workflow;
+  roles.label.workflow = 0;
+  handsOff.state.roles = JSON.stringify(roles);
+  assert.throws(() => analyzeOrganizations(corrupt, design), /evidence/);
+  corrupt[0].state = { ...rows[0].state, measurementVersion: 1 };
+  assert.throws(() => analyzeOrganizations(corrupt, design), /version/);
   assert.equal(gradeOrganization(rows[2].state, rows[0].state).operationsPerCompletion, null);
   assert.equal(arms["No action"].savings.n, 0);
   assert.equal(arms["No action"].missing.operationsPerCompletion, 1);
-  assert.deepEqual(arms.Automated.failures.spiral, [101]);
+  assert.equal(arms.Automated.failures, rows[1].state.failures);
+  assert.deepEqual(arms.Automated.failureSeeds.spiral, [101]);
   assert.equal(arms.Automated.breakEven.n, 0);
   assert.ok(!frontier.includes("No action") && !frontier.includes("Automated"));
   assert.throws(() => analyzeOrganizations(rows.slice(1), design), /Missing trial/);
@@ -76,11 +97,17 @@ test("payback requires sustained savings, priced runs, and delivery parity; tied
   const history = [1, 2, 3, 4].map(completed => ({ completed, automated: completed, remaining: 0,
     interventions: [3, 7, 8, 9][completed - 1], wallet: 20, stalledDays: 0 }));
   const trial = { arrived: 4, completed: 4, qualified: 4, interventions: 9, history, automated: 4, delegated: 4,
-    runs: 4, spent: 8, capital: 2, wallet: 20, remaining: 0, failures: 1, recovered: 1, autonomousDays: 2, residentSeconds: 100 };
+    runs: 4, spent: 8, capital: 2, wallet: 20, remaining: 0, failures: 1, recovered: 1, unresolved: 0, verifiedRepairs: 1, workflowCompleted: 4,
+    incompleteIntake: 0, autonomousDays: 2, residentSeconds: 100 };
   const grade = gradeOrganization(trial, manual);
   assert.equal(grade.breakEven, 3);
   assert.equal(grade.savings, 3);
+  assert.equal(gradeOrganization({ ...trial, automated: 0 }, manual).effectiveness, 1);
   assert.ok(grade.governance && grade.leverage && grade.backlogStable && grade.autonomy);
+  const missing = gradeOrganization({ ...trial, recovered: 0, incompleteIntake: 1, missingReplies: 1 }, manual);
+  assert.equal(missing.technicalRecovery, 1);
+  assert.equal(missing.recoverability, 0);
+  assert.equal(missing.governance, false);
   for (const changes of [{ spent: 2 }, { wallet: 0 }, { completed: 1 }, { stalledDays: 2 }]) {
     const failed = gradeOrganization({ ...trial, ...changes }, manual);
     assert.equal(failed.breakEven, null);

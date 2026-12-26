@@ -723,11 +723,11 @@ export function createPlaybooks(host, saved) {
     return view;
   }
   const ready = id => host.capacity(id) > 0 && (ctx?.held.has(id) || host.ready(id));
-  function record(type, detail) {
+  function record(type, detail, attribution = {}) {
     const event = { time: ctx.now, ...detail };
     ctx.trace.push({ type, ...event });
     if (ctx.trace.length > TRACE) ctx.trace.shift();
-    host.emit(`playbook:${type}`, structuredClone(event));
+    host.emit(`playbook:${type}`, { ...structuredClone(event), ...attribution });
     version++;
   }
   // A detour replaces the actor's route, not their personal claim or remaining work.
@@ -1552,7 +1552,7 @@ export function createPlaybooks(host, saved) {
     const view = current();
     return project(view, withAssignments(view, id, assignments)).find(choice => choice.id === id) ?? null;
   }
-  function apply(view, books) {
+  function apply(view, books, by = "You") {
     const error = overflow({ books });
     if (error) fail(error);
     const meetings = scheduledMeetings({ ...view, books }, false);
@@ -1571,8 +1571,9 @@ export function createPlaybooks(host, saved) {
     ctx.dirty = true;
     for (const book of changed) {
       const id = book.manifest.id;
-      if (book.enabled) record("enabled", { id, developers: book.developers.map(d => d.id) });
-      else record("disabled", { id });
+      const attribution = { by, secondary: book !== changed[0] };
+      if (book.enabled) record("enabled", { id, developers: book.developers.map(d => d.id) }, attribution);
+      else record("disabled", { id }, attribution);
     }
   }
   function requireEditor() {
@@ -1591,11 +1592,12 @@ export function createPlaybooks(host, saved) {
     }
     version++;
     catalogVersion++;
+    host.emit("playbook:pinned", { id: manifest.id, by: "You" });
   }
-  function enable(input, people) {
+  function enable(input, people, by = "You") {
     requireEditor();
     const view = current();
-    apply(view, bind(view, entry(input, people)));
+    apply(view, bind(view, entry(input, people)), by);
   }
   function setAssignments(id, assignments) {
     requireEditor();
@@ -1610,7 +1612,7 @@ export function createPlaybooks(host, saved) {
     book.enabled = false;
     ctx.dirty = true;
     catalogVersion++;
-    record("disabled", { id });
+    record("disabled", { id }, { by: "You" });
   }
   const activity = job => {
     const m = ctx.minds.get(job.owner);
@@ -1699,7 +1701,7 @@ export function createPlaybooks(host, saved) {
     if (p.workingSpecification) changeRequirement(p.workingSpecification, behavior, expected);
     ctx.dirty = true;
     version++;
-    record("requirement-changed", { target: id, behavior });
+    record("requirement-changed", { target: id, behavior }, { by: "You" });
     return true;
   }
   function waiting(p) {
@@ -1802,7 +1804,7 @@ export function createPlaybooks(host, saved) {
     const runnerSlots = whole(ctx.config.runnerSlots + 1, 1, 100, "runnerSlots");
     ctx.config = { ...ctx.config, runnerSlots };
     ctx.dirty = true;
-    record("capacity", { runnerSlots });
+    record("capacity", { runnerSlots }, { by: "You" });
   }
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
@@ -1832,7 +1834,7 @@ export function createPlaybooks(host, saved) {
       if (ctx.mainCI) return "pending";
     },
     removeResident(id) {
-      if (ctx) apply(ctx, withAssignments(ctx, id, [], true));
+      if (ctx) apply(ctx, withAssignments(ctx, id, [], true), "Team");
     },
     busy: id => ctx && (ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id)),
     manages: id => !!ctx?.items.get(id)?.managed,

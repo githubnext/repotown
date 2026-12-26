@@ -76,7 +76,8 @@ node scripts/study.mjs --preview player-mastery
 
 ## Recorded comparison
 
-All 48 trials reached day 14. Workload tapes matched within seed; one and
+All 48 trials reached day 14 under [measurement v2](gameplay-balance.md).
+Workload tapes matched within seed; one and
 four jobs produced byte-identical ordered JSONL. Means of worker observations
 are rounded to two decimals. No observation is not a zero estimate.
 
@@ -86,8 +87,8 @@ are rounded to two decimals. No observation is not a zero estimate.
 | Improving | 52 → 98.88 | 78.88 | 10.13 / 0 | 6.25 | 0 | 0 | 0 |
 | Experienced | 60 → 99 | 77.25 | 10.13 / 0 | 6.25 | 0 | 0 | 0 |
 | Hint-dependent | 55 → 91.63 | 77.25 | 0 / 10.13 | 0 | 0 | 0 | 0 |
-| Automation-dependent | Unobserved | 0 | 0 / 0 | 0 | 33.25 | 3.25 | 44.89 |
-| Expert orchestrator | 60 → 60 | 25 | 1 / 0 | 0 | 31.63 | 2.75 | 43.74 |
+| Automation-dependent | Unobserved | 0 | 0 / 0 | 0 | 32.38 | 4.38 | 45.83 |
+| Expert orchestrator | 60 → 60 | 25 | 1 / 0 | 0 | 31.25 | 3.63 | 45.56 |
 
 Repeated errors yielded exactly one novice observation on every seed.
 Improving recovered once per seed; the experienced minus improving gap
@@ -98,9 +99,11 @@ Relative to all-easy rescoring, experienced estimates gained 4.39 points
 (3.70–5.47), hinted 9.02 (8.76–9.75). Saturation is rapid on this easy task.
 
 Both automated arms earned a policy adaptation on each seed; neither earned
-manual transfer. Expert minus dependent unfinished work was −0.50 (−1 to 1)
-at −1.15 credits (−15.20 to 3.70). These ranges do not establish dominance.
+manual transfer. Expert minus dependent unfinished work was −0.75 (−1 to 0)
+at −0.27 credits (−11.29 to 6.84). These ranges do not establish dominance.
 On seed 101 the expert town finished with one manual classification, 28
-system observations, one unfinished contribution and 42.32 credits spent.
+system observations, two unfinished contributions and 51.83 credits spent.
+Freezing the workflow at trigger changed the two automated arms' system
+outcomes, not the manual intake estimates or profile format.
 The browser test checks all six displayed worker rows against Node and the
 live town's clock and spend, then resets without touching a sentinel profile.
