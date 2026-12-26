@@ -1559,6 +1559,40 @@ cityTest("Clover previews alternate tiles at their target dimensions without app
   }, async close() {},
 }) }));
 
+cityTest("Clover previews proposed card faces with deck copies before install", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document, frames2, RepoTown }) => {
+    document.querySelector(".clover-toggle").click();
+    document.querySelector(".clover-line input").value = "/cards Night sky deck";
+    document.querySelector(".clover-console form").requestSubmit();
+    const card = document.querySelector(".clover-plan");
+    for (let i = 0; i < 90 && card.hidden; i++) await frames2();
+    const slots = [...card.querySelectorAll(".clover-cards .card-slot")];
+    return {
+      titles: slots.map(slot => slot.querySelector("strong").textContent),
+      tone: slots[0].dataset.tone, gem: slots[0].querySelector(".card-cost")?.textContent,
+      art: !!slots[1].querySelector("img.card-art"), height: slots[0].getBoundingClientRect().height,
+      captions: [...card.querySelectorAll(".clover-cards figcaption")].map(c => c.textContent),
+      installed: RepoTown.query("town", { what: "ui", customOnly: true }).contributions.total,
+    };
+  });
+  assert.deepEqual(result.titles, ["Comet", "Dock"]);
+  assert.equal(result.tone, "info");
+  assert.equal(result.gem, "Cost: 2");
+  assert.equal(result.art, true);
+  assert.ok(result.height > 200);
+  assert.deepEqual(result.captions, ["comet · 2 in Night sky", "dock · 1 in Night sky"]);
+  assert.equal(result.installed, 0);
+}, async () => ({ env: { REPO: "octo/demo" }, copilotSdk: async () => ({
+  async send() {
+    return { summary: "A Night sky deck.", contributes: [
+      { id: "comet", point: "city.cards", view: { title: "Comet", icon: "rocket", tone: "info", pattern: "dots",
+        fields: [{ label: "Cost", value: 2 }, { label: "Speed", value: 3 }] } },
+      { id: "dock", point: "city.cards", view: { title: "Dock", tile: "pull" } },
+      { id: "sky", point: "city.decks", view: { title: "Night sky", cards: ["comet", "comet", "dock"] } },
+    ] };
+  }, async close() {},
+}) }));
+
 let extensionRoot;
 cityTest("Clover reads live UI and installs or reloads contributions only after approval", async ({ evaluate, navigate }) => {
   const propose = text => evaluate(async ({ document, frames2 }, text) => {

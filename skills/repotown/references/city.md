@@ -304,7 +304,10 @@ and deck inventories with `extension:id` keys, including the built-in
 NPC and tile decks such as `repotown.npcs:residents` and `repotown.tilecards:buildings`. `viewer.cards.draw("studio:sky")`
 draws into the hand and returns an empty receipt when exhausted.
 `viewer.cards.award("studio:comet", "event-1", "Discovery")` delivers once
-per face and event ID, independently of deck stock. The demo manifest
+per face and event ID, independently of deck stock.
+`viewer.cards.preview([{ id, title, ... }])` returns a static, validated
+row of faces, resolving `tile` art, without dealing them. Clover uses it to
+preview proposed cards; an optional `caption` labels each card. The demo manifest
 and its timing and reward logic live in `src/engine/cards/demo.json` and
 `demo.js`. For a custom host, see `host.js` and these prototype modules:
 

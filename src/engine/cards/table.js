@@ -51,6 +51,46 @@ function validate({ zones, status = "", hint = "" }) {
   }
 }
 
+// Keep "Label: value" in the text so screen readers and copy read each field naturally.
+const field = (h, icon, { label, value, icon: name = statIcons[label.toLowerCase()] }, className) => h("span", { class: className },
+  name ? icon(name) : null,
+  h("span", { class: "card-field-label" }, label, h("span", { class: "card-colon" }, ": ")), h("b", {}, value));
+function renderFace(h, icon, card) {
+  if (card.face === "down") return [h("span", { class: "card-pattern" }, icon("stack")), h("strong", {}, "Face down")];
+  const gem = (card.gem ?? "cost").toLowerCase(), fields = card.fields ?? [];
+  const cost = gem && fields.find(item => item.label.toLowerCase() === gem);
+  const stats = fields.filter(item => item !== cost && Number.isFinite(item.value));
+  const notes = fields.filter(item => item !== cost && !Number.isFinite(item.value));
+  return [
+    h("span", { class: "card-head" }, cost ? field(h, icon, cost, "card-field card-cost") : null, h("strong", {}, card.title)),
+    h("span", { class: "card-window" }, card.image ? h("img", { class: "card-art", src: card.image, alt: "" }) : icon(card.icon ?? "stack")),
+    card.subtitle && h("span", { class: "card-subtitle" }, card.subtitle),
+    (card.body || notes.length) && h("span", { class: "card-text" },
+      card.body ? h("span", { class: "card-body" }, card.body) : null,
+      ...notes.map(item => field(h, icon, item, "card-field card-note"))),
+    stats.length && h("span", { class: "card-stats" }, ...stats.map(item => field(h, icon, item, "card-field card-stat"))),
+  ].filter(Boolean);
+}
+
+function styleSlot(slot, card) {
+  for (const key of ["tone", "pattern"]) {
+    if (card[key]) slot.dataset[key] = card[key];
+    else delete slot.dataset[key];
+  }
+}
+
+/** Static, non-interactive faces for previews such as Clover proposals. Each card may carry a `caption`. */
+export function cardPreview(doc, cards) {
+  validate({ zones: [{ id: "preview", label: "Preview", placement: "bottom", cards }] });
+  const h = elements(doc), icon = name => octiconSvg(doc, OCTICONS[name], "currentColor");
+  return h("div", { class: "ccity-cards card-preview" }, h("style", { textContent: CSS }),
+    h("div", { class: "card-preview-row", role: "list" }, cards.map(card => {
+      const slot = h("div", { class: "card-slot" }, h("div", { class: card.face === "down" ? "card-face card-back" : "card-face" }, renderFace(h, icon, card)));
+      styleSlot(slot, card);
+      return h("figure", { role: "listitem" }, slot, card.caption ? h("figcaption", {}, card.caption) : null);
+    })));
+}
+
 // Only move nodes whose order changed. Appending a draw must not blur the focused card or action.
 function reconcile(parent, items, create, update) {
   const old = new Map(Array.from(parent.children, node => [node.dataset.key, node]));
@@ -80,26 +120,6 @@ export function createCardTable(map, onIntent) {
   const ground = { left: [], right: [] };
   const canAnimate = () => !doc.hidden && !root.closest(".ccity-no-motion") && !doc.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Keep "Label: value" in the text so screen readers and copy read each field naturally.
-  const field = ({ label, value, icon: name = statIcons[label.toLowerCase()] }, className) => h("span", { class: className },
-    name ? icon(name) : null,
-    h("span", { class: "card-field-label" }, label, h("span", { class: "card-colon" }, ": ")), h("b", {}, value));
-  function face(card) {
-    if (card.face === "down") return [h("span", { class: "card-pattern" }, icon("stack")), h("strong", {}, "Face down")];
-    const gem = (card.gem ?? "cost").toLowerCase(), fields = card.fields ?? [];
-    const cost = gem && fields.find(item => item.label.toLowerCase() === gem);
-    const stats = fields.filter(item => item !== cost && Number.isFinite(item.value));
-    const notes = fields.filter(item => item !== cost && !Number.isFinite(item.value));
-    return [
-      h("span", { class: "card-head" }, cost ? field(cost, "card-field card-cost") : null, h("strong", {}, card.title)),
-      h("span", { class: "card-window" }, card.image ? h("img", { class: "card-art", src: card.image, alt: "" }) : icon(card.icon ?? "stack")),
-      card.subtitle && h("span", { class: "card-subtitle" }, card.subtitle),
-      (card.body || notes.length) && h("span", { class: "card-text" },
-        card.body ? h("span", { class: "card-body" }, card.body) : null,
-        ...notes.map(item => field(item, "card-field card-note"))),
-      stats.length && h("span", { class: "card-stats" }, ...stats.map(item => field(item, "card-field card-stat"))),
-    ].filter(Boolean);
-  }
   function slide(node, direction, remove) {
     const animation = node.animate([
       { translate: "0 0", clipPath: "inset(0)", opacity: 1 },
@@ -263,13 +283,10 @@ export function createCardTable(map, onIntent) {
         else swipes.delete(control);
         control.classList.toggle("card-swipe", !!gestures.size);
       }
-      control.replaceChildren(...face(card));
+      control.replaceChildren(...renderFace(h, icon, card));
       control.setAttribute("aria-pressed", String(control === selected));
       control.classList.toggle("card-back", card.face === "down");
-      for (const key of ["tone", "pattern"]) {
-        if (card[key]) slot.dataset[key] = card[key];
-        else delete slot.dataset[key];
-      }
+      styleSlot(slot, card);
       control.onclick = () => select(control, card);
       if (control === selected) showActions(card);
     });

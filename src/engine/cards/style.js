@@ -42,7 +42,7 @@ ${TONES.map(tone => `.ccity-cards .card-slot[data-tone=${tone}] {--_k-accent:var
 .card-controls button {white-space:nowrap;border-radius:8px;padding:6px 12px}
 .ccity-cards button {background:var(--paper);border-color:var(--edge);pointer-events:auto;min-height:44px;font-size:14px}
 .ccity-cards button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:var(--_k-accent,var(--_k-root-accent))}
-.card-bottom .card-slot,.card-exit .card-slot,.card-slot.card-selected {
+.card-bottom .card-slot,.card-exit .card-slot,.card-preview .card-slot,.card-slot.card-selected {
   display:flex;flex-direction:column;position:relative;flex:none;overflow:clip;
   width:var(--card-width);height:var(--card-height);color:var(--_k-ink);
   background:var(--paper) linear-gradient(var(--_k-tint),var(--paper) 45%);
@@ -68,6 +68,11 @@ ${TONES.map(tone => `.ccity-cards .card-slot[data-tone=${tone}] {--_k-accent:var
 .ccity-cards .ccity-oct {color:var(--_k-accent,var(--_k-root-accent));width:20px;height:20px;flex:none}
 .card-face > * {width:100%}
 .card-face > .card-pattern {width:64px}
+.ccity-cards.card-preview {position:static;overflow:visible;pointer-events:auto;white-space:normal}
+.card-preview-row {display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:4px 2px 6px}
+.card-preview figure {display:flex;flex:none;flex-direction:column;align-items:center;gap:4px;margin:0}
+.card-preview figcaption {max-width:var(--card-width);color:var(--_cc-muted);font:11px/1.3 var(--mono,monospace);text-align:center;overflow-wrap:anywhere}
+.ccity-cards.card-preview .card-face:hover {background:none}
 .card-head {
   display:flex;align-items:center;gap:7px;min-height:32px;padding:3px 10px 3px 3px;border-radius:16px;
   background:var(--_k-surface);border:1px solid var(--_k-frame);

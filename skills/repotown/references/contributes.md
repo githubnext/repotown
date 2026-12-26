@@ -504,7 +504,8 @@ the operator must install the same Planetarium on the authority.
 ### Cards and decks
 
 Ask Clover `/cards Create a Night sky deck with two Comets and one Moon`.
-Review the proposal before installing. Open its Planetarium, choose
+The proposal previews each face as it will look in the hand, captioned with its
+ID and copies per deck. Review it before installing. Open its Planetarium, choose
 **Draw from Night sky**, then **Show Hand**. Installation alone does not
 deal cards. **Play** moves a copy to the active area beside town. **Toss**
 removes a copy from the hand or active area without returning it to stock.
