@@ -323,6 +323,7 @@ function playTutorial(level, world, refresh, options, mastery) {
         action: action()?.label ?? null, issue: issue ?? null, pull: pull ?? null };
     },
     get index() { return index; },
+    get chosenLot() { return lot; },
     get busy() {
       const current = action();
       return !!current && !current.directions;
@@ -435,7 +436,7 @@ export function createLevels(definitions, host = window) {
         merge: challenge && definition.playerMerge === true,
         game: {
           ...definition.config.game,
-          ...(!challenge && { simulation: { ...definition.config.game.simulation, meetings: [] } }),
+          ...(!challenge && { simulation: { ...definition.config.game.simulation, meetings: [], cafeteria: false } }),
           map: { ...map, ...(!map?.growTownHall && { townHall }) },
           features: {
             ...Object.fromEntries(Object.keys(RepoTown.features).map(key => [key, false])),

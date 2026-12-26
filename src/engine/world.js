@@ -136,7 +136,8 @@ function createWorld(state, gameInput, options = {}) {
   const away = new Set();
   function furnish(next, entities, previous) {
     const tiles = [];
-    if (simulated && !options.history && !entities.byId.has(CAFETERIA)) tiles.push({ id: CAFETERIA, kind: "meeting" });
+    if (simulated && simulation.cafeteria !== false && !options.history && !entities.byId.has(CAFETERIA))
+      tiles.push({ id: CAFETERIA, kind: "meeting" });
     if (meets && !entities.byId.has(MEETING_ROOM)) tiles.push({ id: MEETING_ROOM, kind: "meeting" });
     if (portal) {
       while (entities.byId.has(portal.id) || next.lots.has(portal.id)) portal = { ...portal, id: portal.id + ":" };

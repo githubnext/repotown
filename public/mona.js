@@ -7,13 +7,15 @@ const IDLE = 10, READING = 40; // seconds before the open or expanded bubble col
 const PER_CHAR = 0.04; // extra reading time per character
 const CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"];
 const GAP = 10;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
- * @typedef {{p?: string, strong?: string, item?: string, small?: string}} Block
+ * @typedef {{slot: number, label: string, caption: string}} TilePreview
+ * @typedef {{p: string} | {strong: string} | {item: string} | {small: string} | {tile: TilePreview}} Block
  * @typedef {{
  *   key: string, progress: string, heading: string, say: string, complete?: boolean,
  *   at?: "top-left" | "top-right" | "bottom-left" | "bottom-right",
- *   more?: string, details?: {title?: string, text: string, directions: string, criteria?: string[]},
+ *   more?: string, details?: {title?: string, text: string, directions: string, criteria?: string[], tilePreview?: TilePreview},
  *   link?: {href: string, label: string},
  *   chooseTile?: () => void,
  * }} MonaStep
@@ -53,6 +55,26 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
     node.append(...children);
     return node;
   };
+  const svg = (tag, attrs) => {
+    const node = doc.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+  };
+  function tileImage(preview) {
+    const slot = Number.isInteger(preview.slot) && preview.slot >= 0 && preview.slot < 4 ? preview.slot : 0;
+    const cells = [
+      "M36 4 52 14 36 24 20 14Z",
+      "M52 14 68 24 52 34 36 24Z",
+      "M20 14 36 24 20 34 4 24Z",
+      "M36 24 52 34 36 44 20 34Z",
+    ];
+    const image = svg("svg", { viewBox: "0 0 72 48", "aria-hidden": "true", focusable: "false" });
+    for (let i = 0; i < cells.length; i++) {
+      image.append(svg("path", { d: cells[i], class: `mona-tile-cell${i === slot ? " mona-tile-site" : ""}` }));
+    }
+    return h("figure", { class: "mona-tile-preview", role: "img", "aria-label": preview.label, "data-slot": slot },
+      image, h("figcaption", { class: "mona-tile-caption" }, preview.caption));
+  }
   const now = () => world?.time ?? win.performance.now() / 1000;
 
   function setState(next) {
@@ -82,6 +104,12 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
     const parts = [];
     let list = null;
     for (const block of blocks) {
+      if ("tile" in block) {
+        list = null;
+        shown.append(tileImage(block.tile));
+        parts.push({ node: h("span"), text: block.tile.label });
+        continue;
+      }
       const [tag, text] = Object.entries(block)[0];
       const node = h(tag === "item" ? "li" : tag);
       if (tag === "item") {
@@ -146,6 +174,7 @@ export function monaGuide(el, { guide, inset = () => ({ top: GAP, bottom: GAP })
     if (told === key) return;
     told = key;
     say(details.title && details.title !== step.heading ? [{ strong: details.title }, { p: details.text }] : [{ p: details.text }]);
+    if (details.tilePreview) say([{ tile: details.tilePreview }], "mona-tile-msg");
     say([{ p: details.directions }]);
     if (details.criteria?.length) say([{ strong: "Before you approve" }, ...details.criteria.map(item => ({ item }))], "mona-criteria");
     say([{ small: "Simulation only. Nothing is sent to GitHub." }], "mona-note");
