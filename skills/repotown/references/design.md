@@ -149,6 +149,35 @@ inspected confirmation panel as retired, including when a result disappoints.
 See `spec/empirical/robust-optimization.md` for limits, formulas and the
 versioned archive.
 
+For **Online · adaptive director** and **Online · deployment and rollback**,
+predict whether continuing to fit beats freezing. Open a loss in **Decision
+timeline** and choose **Replay pair** to verify the entire trace and both
+terminal grades. The adjacent town on the Cracktro slide is illustrative.
+
+```sh
+node scripts/study.mjs optimize online-director --jobs 2 > director.json
+node scripts/study.mjs optimize online-rollout --checkpoint state.json > rollout.json
+node scripts/study.mjs optimize --replay rollout.json --case 204
+```
+
+Copy the downloaded v1 specification. Keep the archived comparator grid
+order (`learning.reference` and `global` are vector indices), choose
+`algorithm` (`epsilon`, `ucb`, `thompson` or `linear`), feedback `window`,
+per-trial exploration `budget` and first post-shift decision `shift`.
+Change all stream roots for fresh evidence. Never select an algorithm on
+inspected holdouts. See `spec/empirical/online-adaptation.md` for the ODD,
+reward definitions and negative results.
+
+In a new trusted adapter, instantiate `createPolicy` per worker trial.
+Pass only bounded observable features, eligible action names and a legal
+fallback to `decide(time, context, eligible, fallback)`. A singleton means
+abstain. Apply the returned `action` through existing rules. Call
+`feedback(id, laterTime, reward)` once on receipt, with a reward in [0,1];
+leave censored outcomes pending. `save()` includes the window and pending
+decisions; pass the JSON snapshot as the second argument to `createPolicy`
+to continue that trial, or `reset()` to return to its starting prior.
+Never copy a checkpoint into a different evaluation cell.
+
 In a source checkout see `spec/empirical/optimization.md` for the ODD,
 grader interface and stopping rules. Add domain logic to a trusted adapter
 and reusable worker, not the optimizer. Check the same synthetic trial in

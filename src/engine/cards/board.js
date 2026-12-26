@@ -42,7 +42,8 @@ export function gameBoard(map, world, changed, art, disabled) {
           placement: hand ? "bottom" : i === own ? "right" : "left",
           cards: cards.map((card, index) => {
             const face = catalog[card.definitionId], image = face.tile && art(face.tile);
-            return { ...face, title: handLabels.get(card.id) ?? face.title, id: card.id,
+            const subtitle = face.subtitle || [face.type, ...(face.tags ?? [])].filter(Boolean).join(" · ");
+            return { ...face, title: handLabels.get(card.id) ?? face.title, id: card.id, subtitle,
               accessibleLabel: `${face.title}, ${hand ? "Hand" : `Seat ${i + 1} ${id}`} card ${index + 1}`,
               ...(image && { image }), actions: actions.filter(a => a.card === card.id) };
           }) });

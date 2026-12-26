@@ -3,6 +3,7 @@ import { fields, freeze, whole } from "./engine/modules/playbooks/manifest.js";
 import { fail, hash, oneOf } from "./engine/modules/util.js";
 import { pareto, searchCandidates, searchSpace } from "./optimization-search.js";
 import { generalize, validateRobust } from "./optimization-robust.js";
+import { learn, validateLearning } from "./optimization-online.js";
 
 const splits = ["development", "validation", "heldOut"];
 const named = value => typeof value === "string" && value.trim().length > 0;
@@ -12,7 +13,7 @@ const map = (keys, fn) => Object.fromEntries(keys.map(key => [key, fn(key)]));
 
 export function design(spec) {
   fields(spec, ["version", "grader", "inputs", "parameters", "constraints", "objectives", "search",
-    "panels", "seeds", "draws", "maxTrials", "robust"], "optimization");
+    "panels", "seeds", "draws", "maxTrials", "robust", "learning"], "optimization");
   if (spec.version !== 1 || !named(spec.grader)) fail("Expected a v1 optimization with a grader");
   const space = searchSpace(spec);
   const { panels, seeds, objectives } = spec;
@@ -42,10 +43,13 @@ export function design(spec) {
       }
     }
     const arms = spec.search.evaluations + 1;
-    trials += panel.replications * panel.populations.length * panel.scenarios.length *
-      (split === "development" ? arms : spec.robust ? Math.min(arms, 6) : 2);
+    const count = spec.learning ? split === "development" ? 2 :
+      4 + Number(spec.learning.reference !== spec.learning.global) :
+      split === "development" ? arms : spec.robust ? Math.min(arms, 6) : 2;
+    trials += panel.replications * panel.populations.length * panel.scenarios.length * count;
   }
   if (spec.robust !== undefined) validateRobust(spec);
+  if (spec.learning !== undefined) validateLearning(spec);
   if (trials > spec.maxTrials) fail(`Design requires up to ${trials} trials, exceeding maxTrials`);
   const streams = new Set();
   const cells = map(splits, split => {
@@ -109,12 +113,14 @@ export async function optimize(input, grade, options) {
     if (!keys.every(key => Number.isFinite(metrics?.[key]))) fail("Missing or nonfinite grade");
     const score = sum(spec.objectives.map(o => direction(o) * o.weight * metrics[o.metric]));
     if (!Number.isFinite(score)) fail("Nonfinite objective score");
-    return { ...map(keys, key => metrics[key]), score };
+    if (spec.learning && (!Array.isArray(metrics.policyTrace) || metrics.policyTrace.length !==
+        (spec.grader === "adaptive-director" ? 13 : 12))) fail("Incomplete policy trace");
+    return { ...map(keys, key => metrics[key]), score, ...(spec.learning && { policyTrace: metrics.policyTrace }) };
   }
   const trials = [];
   async function measure(split, parameters, id, indices = undefined) {
     const panel = indices ? indices.map(i => cells[split][i]) : cells[split], rows = [];
-    const key = i => json([split, parameters, indices ? indices[i] : i]);
+    const key = i => json([split, spec.learning ? id : parameters, indices ? indices[i] : i]);
     for (let start = 0; start < panel.length; start += jobs) {
       signal?.throwIfAborted();
       const block = panel.slice(start, start + jobs);
@@ -141,6 +147,7 @@ export async function optimize(input, grade, options) {
     }
     return rows;
   }
+  if (spec.learning) return learn(identity, space, cells, measure, trials, compare);
   if (spec.robust) return generalize(identity, space, cells, measure, trials, compare);
   const development = [];
   async function evaluate(parameters, metadata) {

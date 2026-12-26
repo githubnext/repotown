@@ -480,6 +480,27 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     render();
     return preview;
   }
+  // Preview proposed faces as the hand renders them, with copy counts from proposed decks.
+  function cardComparison(contributes) {
+    const faces = contributes.filter(entry => entry.point === "city.cards");
+    if (!faces.length || !viewer.cards?.preview) return null;
+    const copies = new Map();
+    for (const { view } of contributes.filter(entry => entry.point === "city.decks"))
+      for (const id of view.cards) {
+        const decks = copies.get(id) ?? new Map();
+        copies.set(id, decks.set(view.title, (decks.get(view.title) ?? 0) + 1));
+      }
+    const rules = Object.assign({}, ...contributes.filter(entry => entry.point === "city.cardGames").map(entry => entry.view.cards ?? {}));
+    try {
+      return h("section", { class: "clover-cards", "aria-label": "Proposed cards" }, viewer.cards.preview(faces.map(({ id, view }) => {
+        const rule = rules[id], decks = Array.from(copies.get(id) ?? [], ([title, count]) => `${count} in ${title}`);
+        const subtitle = view.subtitle || (rule ? [rule.type, ...(rule.tags ?? [])].filter(Boolean).join(" · ") : "");
+        return { ...view, id, subtitle, caption: [id, ...decks].join(" · ") };
+      })));
+    } catch (error) {
+      return h("div", { role: "alert" }, `Cannot preview cards: ${error.message.replace(/^RepoTown: /, "")}`);
+    }
+  }
   function showProposal({ plan, contributes, summary, proposal: proposalId }) {
     const approval = { chat: chatId, proposal: proposalId };
     const manifest = contributes && { version: 1, id: tileId, contributes };
@@ -529,6 +550,8 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
       steps.append(h("div", { class: "clover-summary" }, summary));
       const tiles = contributes.filter(entry => entry.point === "city.tiles");
       if (tiles.length) steps.append(tileComparison(tiles));
+      const cards = cardComparison(contributes);
+      if (cards) steps.append(cards);
       steps.append(h("details", {}, h("summary", {}, "Review JSON"), h("code", {}, JSON.stringify(manifest, null, 2))));
     } else steps.textContent = plan;
     proposal.replaceChildren(h("strong", {}, title), steps,

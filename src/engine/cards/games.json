@@ -32,8 +32,8 @@
         "random":{"kind":"random"}
       }
     } },
-    { "id": "moon", "point": "city.cards", "view": {"title":"Moon","body":"Pair two moons.","icon":"moon"} },
-    { "id": "sun", "point": "city.cards", "view": {"title":"Sun","body":"Pair two suns.","icon":"sun"} },
+    { "id": "moon", "point": "city.cards", "view": {"tone":"done","pattern":"dots","title":"Moon","body":"Pair two moons.","icon":"moon"} },
+    { "id": "sun", "point": "city.cards", "view": {"tone":"run","pattern":"dots","title":"Sun","body":"Pair two suns.","icon":"sun"} },
     { "id": "sky", "point": "city.decks", "view": {"title":"Sky","cards":["moon","sun","sun","moon","moon","sun","sun","moon"]} },
     { "id": "pairs", "point": "city.cardGames", "view": {
       "title": "Card combinations", "schema":{"night":"boolean"},
@@ -72,7 +72,7 @@
     { "id": "merge-feature", "point": "city.cards", "view": {
       "title":"Feature PR","icon":"rocket","body":"A useful feature. It needs more runner capacity.","fields":[{"label":"Cost","value":2},{"label":"Points","value":5}]
     } },
-    { "id": "merge-hotfix", "point": "city.cards", "view": {
+    { "id": "merge-hotfix", "point": "city.cards", "view": { "tone":"warn", "pattern":"stripes",
       "title":"Hotfix PR","icon":"zap","body":"Fast value, but risky enough to require review.","fields":[{"label":"Cost","value":1},{"label":"Points","value":4}]
     } },
     { "id": "merge-queue-deck", "point": "city.decks", "view": {
@@ -100,14 +100,14 @@
         "random":{"kind":"random"}
       }
     } },
-    { "id": "conflict-config-our", "point": "city.cards", "view": {"title":"Our config","icon":"code","body":"Configuration change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"Config"}]} },
-    { "id": "conflict-config-their", "point": "city.cards", "view": {"title":"Incoming config","icon":"code","body":"Configuration change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"Config"}]} },
-    { "id": "conflict-api-our", "point": "city.cards", "view": {"title":"Our API","icon":"code","body":"API change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"API"}]} },
-    { "id": "conflict-api-their", "point": "city.cards", "view": {"title":"Incoming API","icon":"code","body":"API change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"API"}]} },
-    { "id": "conflict-ui-our", "point": "city.cards", "view": {"title":"Our UI","icon":"browser","body":"UI change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"UI"}]} },
-    { "id": "conflict-ui-their", "point": "city.cards", "view": {"title":"Incoming UI","icon":"browser","body":"UI change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"UI"}]} },
-    { "id": "conflict-test-our", "point": "city.cards", "view": {"title":"Our test","icon":"check-circle","body":"Test change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"Test"}]} },
-    { "id": "conflict-test-their", "point": "city.cards", "view": {"title":"Incoming test","icon":"check-circle","body":"Test change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"Test"}]} },
+    { "id": "conflict-config-our", "point": "city.cards", "view": {"tone":"info","title":"Our config","icon":"code","body":"Configuration change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"Config"}]} },
+    { "id": "conflict-config-their", "point": "city.cards", "view": {"tone":"warn","title":"Incoming config","icon":"code","body":"Configuration change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"Config"}]} },
+    { "id": "conflict-api-our", "point": "city.cards", "view": {"tone":"info","title":"Our API","icon":"code","body":"API change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"API"}]} },
+    { "id": "conflict-api-their", "point": "city.cards", "view": {"tone":"warn","title":"Incoming API","icon":"code","body":"API change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"API"}]} },
+    { "id": "conflict-ui-our", "point": "city.cards", "view": {"tone":"info","title":"Our UI","icon":"browser","body":"UI change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"UI"}]} },
+    { "id": "conflict-ui-their", "point": "city.cards", "view": {"tone":"warn","title":"Incoming UI","icon":"browser","body":"UI change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"UI"}]} },
+    { "id": "conflict-test-our", "point": "city.cards", "view": {"tone":"info","title":"Our test","icon":"check-circle","body":"Test change from your branch.","fields":[{"label":"Side","value":"Our"},{"label":"Region","value":"Test"}]} },
+    { "id": "conflict-test-their", "point": "city.cards", "view": {"tone":"warn","title":"Incoming test","icon":"check-circle","body":"Test change from the incoming branch.","fields":[{"label":"Side","value":"Incoming"},{"label":"Region","value":"Test"}]} },
     { "id": "conflict-deck", "point": "city.decks", "view": {
       "title":"Three-way conflicts","cards":["conflict-config-our","conflict-config-their","conflict-api-our","conflict-api-their","conflict-ui-our","conflict-ui-their","conflict-test-our","conflict-test-their"]
     } },
@@ -142,7 +142,7 @@
     { "id": "rollback", "point": "city.cards", "view": {
       "title":"Rollback","icon":"sync","body":"Fast recovery with limited feature loss.","fields":[{"label":"Cost","value":1},{"label":"Points","value":5},{"label":"Impact","value":1}]
     } },
-    { "id": "hotfix", "point": "city.cards", "view": {
+    { "id": "hotfix", "point": "city.cards", "view": { "tone":"warn", "pattern":"stripes",
       "title":"Hotfix","icon":"zap","body":"Restore service quickly, but raise review risk.","fields":[{"label":"Cost","value":2},{"label":"Points","value":6},{"label":"Impact","value":2}]
     } },
     { "id": "mitigate", "point": "city.cards", "view": {

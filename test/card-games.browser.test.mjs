@@ -91,7 +91,7 @@ cityTest("duplicate game cards have distinct accessible names across hands and p
   }
   assert.ok(result.first.some(name => name.endsWith("Hand card 1")));
   assert.ok(result.next.some(name => name.includes("Seat 1 mat card 1")));
-  assert.ok(result.descriptions.every(description => /Cost: \d+Points: \d+/.test(description)));
+  assert.ok(result.descriptions.every(description => /Cost: \d+/.test(description) && /Points: \d+/.test(description)));
 });
 
 cityTest("score and energy changes are announced as accessible match status", async ({ navigate, evaluate, send }) => {

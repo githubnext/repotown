@@ -33,7 +33,7 @@ export function drawSide({ ctx, bounds, project, theme, schedule }, side, zones)
   ctx.transform(...matrix);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const paper = hex(mix(theme.bg, theme.fg, paperTint / 100)), ink = hex(theme.fg), edge = hex(theme.ok);
+  const paper = hex(mix(theme.bg, theme.fg, paperTint / 100)), ink = hex(theme.fg);
   for (const [i, cards] of zones.entries()) {
     if (!cards.length) continue;
     const center = span * (i + 0.5);
@@ -47,6 +47,7 @@ export function drawSide({ ctx, bounds, project, theme, schedule }, side, zones)
         button.parentElement.style.setProperty("--card-x", `${point.x}px`);
         button.parentElement.style.setProperty("--card-y", `${point.y}px`);
       }
+      const edge = hex(theme[card.tone] ?? theme.ok);
       ctx.save();
       ctx.translate(left, top);
       ctx.beginPath();

@@ -1,0 +1,22 @@
+{
+  "director": {
+    "seeds": {"search":801,"population":802,"environment":803,"analysis":804},
+    "panels": {
+      "development":{"populations":["Explorer"],"scenarios":["standard","frontloaded","parallel","shortWeek"],"replications":3},
+      "validation":{"populations":["Specialist"],"scenarios":["earlyReplies"],"replications":4},
+      "heldOut":{"populations":["Manager"],"scenarios":["lateSurge","scarce"],"replications":8}
+    },
+    "scenarios":{"scarce":{"runnerSlots":1,"replyDay":3,"arrivals":[0,1,1,0,0,1,0,3,3,2,2,2,1,0]}},
+    "learning":{"algorithm":"linear","window":64,"budget":4,"shift":8}
+  },
+  "rollout": {
+    "seeds": {"search":811,"population":812,"environment":813,"analysis":814},
+    "panels": {
+      "development":{"populations":["standard","small"],"scenarios":["checkout","quiet","solo","onCall"],"replications":3},
+      "validation":{"populations":["mixed"],"scenarios":["dependency"],"replications":4},
+      "heldOut":{"populations":["large"],"scenarios":["rush","archive","degraded"],"replications":12}
+    },
+    "scenarios":{"degraded":{"roster":["mona"],"every":8,"delay":3,"degradation":{"tick":96,"chance":0.35}}},
+    "learning":{"algorithm":"linear","window":64,"budget":4,"shift":7}
+  }
+}

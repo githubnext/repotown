@@ -8,7 +8,8 @@ export function rolloutTraffic(seed, c) {
   const regresses = id => draw(`artifact:${id}`)() < r.regressionChance;
   function route(at, version, stage, health) {
     const tick = at * 4 - 1;
-    const shared = draw(`dependency:${Math.floor(tick / r.sharedSteps)}`)() < r.sharedChance;
+    const chance = tick >= r.degradation?.tick ? r.degradation.chance : r.sharedChance;
+    const shared = draw(`dependency:${Math.floor(tick / r.sharedSteps)}`)() < chance;
     const observed = draw(`loss:${tick}`)() >= r.loss;
     const batch = Math.floor(c.traffic * r.batchShare + draw(`mix:${tick}`)());
     const rows = [], candidate = stage?.job.candidate.id ?? null;

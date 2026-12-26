@@ -8,7 +8,8 @@ CracktroSim.simulator({
     Config: { profile: [1, "string"], playerSeed: [2, "uint32"], learning: [3, "bool"], director: [4, "string"],
       experiment: [5, "string", "optional"] },
     State: { ...Object.fromEntries(metrics.map((key,i) => [key, [i+1, "double"]])),
-      workload: [18, "string"], trajectory: [19, "string"], traceGzip: [20, "string"], measurementVersion: [21, "uint32"] },
+      workload: [18, "string"], trajectory: [19, "string"], traceGzip: [20, "string"], measurementVersion: [21, "uint32"],
+      policyTrace: [22, "string", "optional"] },
   },
   config: "Config", state: "State",
   async init(config, { seed }) {

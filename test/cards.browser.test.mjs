@@ -447,3 +447,25 @@ cityTest("custom views send opaque intents; rejected and invalid updates leave c
   assert.equal(result.same, true);
   assert.equal(result.hidden, "Face down");
 });
+
+cityTest("card skins: tone, pattern and gem reach the face; unknown styles are rejected", async ({ evaluate }) => {
+  const result = await evaluate(async ({ document }) => {
+    const { createCardTable } = await import(new URL("/engine/modules/cards/table.js", location.href).href);
+    const map = document.querySelector(".ccity-map"), table = createCardTable(map, () => {});
+    const card = { id: "fix", title: "Hotfix", tone: "warn", pattern: "stripes", gem: "Risk",
+      fields: [{ label: "Cost", value: 1 }, { label: "Risk", value: 3, icon: "shield" }, { label: "Constructor", value: 2 }] };
+    table.update({ zones: [{ id: "hand", label: "Hand", placement: "bottom", cards: [card] }] });
+    const slot = map.querySelector(".card-slot"), gem = slot.querySelector(".card-cost").textContent;
+    const errors = [];
+    for (const bad of [{ tone: "neon" }, { pattern: "plaid" }, { fields: [{ label: "Risk", value: 1, icon: "nope" }] }]) {
+      try { table.update({ zones: [{ id: "hand", label: "Hand", placement: "bottom", cards: [{ ...card, ...bad }] }] }); }
+      catch (e) { errors.push(e.message); }
+    }
+    table.destroy();
+    return { tone: slot.dataset.tone, pattern: slot.dataset.pattern, gem, errors };
+  });
+  assert.equal(result.tone, "warn");
+  assert.equal(result.pattern, "stripes");
+  assert.equal(result.gem, "Risk: 3");
+  assert.equal(result.errors.length, 3);
+});
