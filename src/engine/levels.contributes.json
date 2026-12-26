@@ -539,6 +539,44 @@
       }
     },
     {
+      "id": "growing-organization",
+      "point": "campaign.levels",
+      "level": {
+        "kind":"challenge","icon":"person","playerMerge":true,
+        "goal":"The Growing Organization",
+        "features":["issues","merge","editor","npcEditor","minimap","clover"],
+        "brief":"Start with a guide fix. Grow a team that ships tested changes and choose extra work with /contracts.",
+        "changes":"Label the guide documentation, approve and merge. Assign review and repair, add PR tests and automate intake. From day 6 contributors need replies too. Earn 1 point per tested delivery plus contract bonuses. Deliver 6 tested changes, 2 hands-off, and audit the team with /mastery audit. For the fixed workload choose /director fixed before accepting.",
+        "metric":{"name":"growth-points","label":"Delivery points","target":8},
+        "challenge":{
+          "controller":"growing","days":14,
+          "config":{"mode":"adaptive","arrivals":[0,1,2,1,1,0,0,1,2,1,1,1,0,0],"replyDay":6},
+          "constraints":[
+            {"name":"growth-qualified","label":"Tested deliveries","target":6},
+            {"name":"growth-automated","label":"Hands-off deliveries","target":2},
+            {"name":"growth-audited","label":"Audit independent service","target":1}
+          ],
+          "results":[{"label":"Contracts won","metric":"growth-won"},{"label":"Unfinished","metric":"growth-remaining"}]
+        },
+        "config":{
+          "data":{
+            "name":"octo/orchestrator","host":false,
+            "issues":[{"id":"welcome","title":"Correct the installation guide","body":"The setup example still names the old start command. Please label this documentation."}],
+            "pulls":[{"id":"guide-fix","title":"Use npm start in the installation guide","body":"Replace the old startup command with npm start.","author":"ducky","closes":"welcome","size":8}],
+            "people":[{"id":"pip","avatar":"pip","script":"idle"},{"id":"patch","avatar":"patch","script":"idle"},
+              {"id":"beacon","avatar":"beacon","script":"idle"},{"id":"howl","avatar":"howl","script":"idle"}]
+          },
+          "game":{
+            "seed":101,"maxRepos":1,"economy":{"budget":240},
+            "simulation":{"meetings":[],"flakePercent":10,"runnerSlots":1,"buildMinutes":60},
+            "features":{"issues":true,"pulls":true,"people":true,"runs":true,"agents":true,"npcEditor":true,"editor":true,"economy":true},
+            "map":{"grid":"pHp\niir\napp","ring":1,"growTownHall":true}
+          },
+          "links":false,"islands":false
+        }
+      }
+    },
+    {
       "id": "crew-chief",
       "point": "campaign.levels",
       "level": {

@@ -25,15 +25,17 @@
   },
   {
     "id": "gameplay-balance",
+    "measurementVersion": 2,
     "title": "From Contributor to Orchestrator",
     "question": "Does handing off review and triage save player operations without leaving more contributions unfinished?",
-    "interpretation": "Completed means merged with a label and, from day 6, a reply. Interventions count direct player operations including setup, not minutes. Verified counts tested team merges; autonomous also needs both delivered outputs on a day 6+ request. Hands off is the best count across uninterrupted stretches of at least two days. Compare remaining work, resident review seconds and AI Credits spent before claiming leverage. Failures count distinct PRs with red checks, not hidden defects.",
+    "interpretation": "Completed means merged with a label and, from day 6, a reply. Qualified adds a passing test on the merged revision. Verified counts tested team merges. Autonomous needs team review, both automatic outputs on a day 6+ request and no player work on that pair. Manual dispatch can complete intake but is not autonomous. Hands off counts these deliveries in the best uninterrupted stretch of at least two days. Compare operations, unfinished work and costs. Verified fixes need not have complete intake.",
     "odd": "gameplay-balance.md",
-    "metrics": ["completed", "interventions", "remaining", "merged", "verified", "autonomous", "spent", "reviewSeconds", "failures", "recovered", "handsOff"],
+    "metrics": ["completed", "interventions", "remaining", "merged", "verified", "qualified", "autonomous", "spent", "reviewSeconds", "failures", "unresolved", "verifiedRepairs", "incompleteIntake", "recovered", "handsOff"],
     "assets": ["balance-town.js"]
   },
   {
     "id": "player-mastery",
+    "measurementVersion": 2,
     "title": "Player mastery",
     "question": "Can we distinguish independent classification, help and automation on the same incoming work?",
     "interpretation": "Intake estimates and confidence are percentages, not calibrated probabilities. Estimate −1 means unobserved, never failure. Independent and assisted count successful classifications. System counts retained NPC and workflow outcomes, not manual practice. Difficulty delta compares the same retained evidence scored at minimum difficulty, in percentage points.",
@@ -43,12 +45,23 @@
   },
   {
     "id": "organizational-leverage",
+    "measurementVersion": 2,
     "title": "The Automation Dividend",
     "question": "Who keeps delivering tested contributions when the workload grows and player attention is scarce?",
-    "interpretation": "Completed requires the merge, label and any required reply. Qualified also requires a passing test on the merged revision. Automated is the hands-off subset of delegated work. Compare remaining work and qualified output before celebrating fewer actions. Resident seconds cover review and human repair. See the ODD for paired savings, uncertainty and sensitivity panels.",
+    "interpretation": "Completed requires the merge, label and any required reply. Qualified also requires a passing test on the merged revision. Workflow completed includes dispatched intake; automated requires hands-off delivery. A verified fix clears the technical penalty; recovery also needs complete intake and a tested merge. Resident seconds cover review and human repair.",
     "odd": "organizational-leverage.md",
-    "metrics": ["completed","qualified","remaining","manual","delegated","automated","interventions","setup","maintenance","corrections","autonomousDays","obligations","spent","residentSeconds","recovered","failures","runFailures"],
+    "metrics": ["completed","qualified","remaining","manual","delegated","workflowCompleted","automated","interventions","setup","maintenance","corrections","autonomousDays","obligations","spent","residentSeconds","failures","unresolved","verifiedRepairs","incompleteIntake","recovered","runFailures"],
     "assets": ["organization-town.js","balance-town.js"]
+  },
+  {
+    "id":"adaptive-director",
+    "measurementVersion": 2,
+    "title":"The Growing Organization",
+    "question":"Can a team accept new responsibilities without accumulating unfinished work?",
+    "interpretation":"Matched synthetic players, not enjoyment. Compare extra arrivals and tested delivery with remaining work and spend. Fit and novelty are undefined (−1) without offers, leverage without operations. Recovery days include unfinished spells. See the ODD for paired contrasts.",
+    "odd":"adaptive-director.md",
+    "metrics":["arrived","qualified","remaining","spent","operations","offers","applied","won","competence","fit","progression","learning","stability","recoveryDays","oscillation","frequency","novelty","diversity","leverage","sustainable","irrecoverable"],
+    "assets":["director-town.js","organization-town.js","balance-town.js","organizational-leverage.json"]
   },
   {
     "id": "dummy",

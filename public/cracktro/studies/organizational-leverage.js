@@ -18,7 +18,9 @@ CracktroSim.simulator({
       ...Object.fromEntries(counters.map((name, i) => [name, [i + 1, "uint32"]])),
       spent: [31, "double"], capital: [32, "double"], recoveryCredits: [33, "double"], wallet: [34, "double"],
       workload: [35, "string"], history: [36, "string"], roles: [37, "string"], bottleneck: [38, "string"],
-      backlogGrowth: [39, "int32"],
+      backlogGrowth: [39, "int32"], measurementVersion: [40, "uint32"], unresolved: [41, "uint32"],
+      verifiedRepairs: [42, "uint32"], incompleteIntake: [43, "uint32"], workflowCompleted: [44, "uint32"],
+      operations: [45, "string"],
     },
   },
   config: "Config", state: "State",
@@ -41,6 +43,8 @@ CracktroSim.simulator({
     const state = { ...s,
       unverified: s.completed - s.qualified, corrections: Object.values(s.roles).reduce((n, r) => n + r.corrections, 0) };
     return { ...Object.fromEntries(counters.map(k => [k, state[k]])), spent: s.spent, wallet: s.wallet,
+      measurementVersion: s.measurementVersion, unresolved: s.unresolved, verifiedRepairs: s.verifiedRepairs,
+      incompleteIntake: s.incompleteIntake, workflowCompleted: s.workflowCompleted, operations: JSON.stringify(s.operations),
       capital: s.capital, recoveryCredits: s.recoveryCredits, backlogGrowth: s.backlogGrowth,
       workload: round.workload, history: JSON.stringify(s.history), roles: JSON.stringify(s.roles), bottleneck: s.bottleneck };
   },

@@ -423,14 +423,14 @@ function createWorld(state, gameInput, options = {}) {
     n.lot = null; n.walking = true; n.target = target;
     n.carrying = Object.freeze({ agent: agent.id, output, target, ...(item && { item: Object.freeze(item) }) });
     const memory = MEMORY_TOOLS.includes(output);
-    r.delivery = { deliver, kind: to.kind, building: memory ? null : reserved.get(target), memory, to };
+    r.delivery = { deliver, kind: to.kind, building: memory ? null : reserved.get(target), memory, to, execution: result.execution };
     r.speed = length / COURIER_SECONDS;
     r.walk = { path, length, d: 0, target, job: {}, start: time + index * 0.25 };
-    emit(memory ? "workflow:memory-dispatched" : "workflow:output", { ...n.carrying, carrier: id });
+    emit(memory ? "workflow:memory-dispatched" : "workflow:output", { ...n.carrying, ...result.execution, carrier: id });
   }
   function finishDelivery(n, r, cancelled = false) {
     const { target } = n.carrying;
-    const { deliver, building, memory } = r.delivery;
+    const { deliver, building, memory, execution } = r.delivery;
     if (building) reserved.delete(target);
     r.delivery = null;
     const done = !cancelled && deliver(building);
@@ -441,7 +441,7 @@ function createWorld(state, gameInput, options = {}) {
       }
     }
     const event = !done ? "workflow:cancelled" : memory ? "workflow:memory" : "workflow:delivered";
-    emit(event, { ...n.carrying, carrier: n.id, ...(n.carrying.output === "repo-memory" && { branch: target }) });
+    emit(event, { ...n.carrying, ...execution, carrier: n.id, ...(n.carrying.output === "repo-memory" && { branch: target }) });
     despawn(n.id);
     if (n.carrying.output === "session") version++;
   }
@@ -609,6 +609,9 @@ function createWorld(state, gameInput, options = {}) {
       const old = before.byId.get(e.id);
       if (!old || old.kind !== e.kind) { if (old && old.kind !== "person") emit("entity:removed", { id: e.id, kind: old.kind }); emit("entity:added", { id: e.id, kind: e.kind }); continue; }
       const changed = fieldsOf(e).filter(k => e[k] !== old[k]);
+      if (e.kind === "issue" && (e.labels.length !== old.labels.length || e.labels.some((label, i) => label !== old.labels[i])))
+        changed.push("labels");
+      if (e.kind === "pull" && headOf(e) !== headOf(old)) changed.push("work");
       if (changed.length) emit("entity:changed", { id: e.id, kind: e.kind, changed,
         ...(landing?.includes(e.id) && e.id !== landing.at(-1) && { suppressPush: true }),
         previous: Object.fromEntries(changed.map(k => [k, old[k]])) });
@@ -721,7 +724,7 @@ function createWorld(state, gameInput, options = {}) {
         return id;
       });
       update({ ...model, byId, people, flows: model.flows.filter(f => !leaving.has(f.from) && !leaving.has(f.to)) });
-      if (added.length || leaving.size) emit("team:changed", { added, removed: [...leaving] });
+      if (added.length || leaving.size) emit("team:changed", { added, removed: [...leaving], by: "You" });
       return added;
     },
     travelers: () => roster().filter(id => !playbooks?.busy(id) && (!production || production.available(id))),

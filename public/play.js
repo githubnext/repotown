@@ -687,10 +687,18 @@ window.citySim = citySim;
         });
         mentor = input => {
           const [command, skill] = input.split(" ");
-          if (input === "dashboard") {
-            const { organization, day } = mission.snapshot();
-            if (!organization) return "Organization history is available in Orchestrator and The Automation Dividend.";
-            const report = organizationReport(organization, viewer.world.game.seed, day);
+          if (input === "director export" && active.challenge?.controller === "growing") {
+            const a = document.createElement("a");
+            a.download = "repotown-director.json";
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(mission.snapshot().director)], { type: "application/json" }));
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            return "Exported the director trace for this attempt.";
+          }
+          if (input === "dashboard" || input === "director dashboard") {
+            const { organization, day, director } = mission.snapshot();
+            if (!organization) return "Organization history is available in Orchestrator, The Automation Dividend and The Growing Organization.";
+            const report = organizationReport(organization, viewer.world.game.seed, day, director);
             viewer.ui.showStudy(report).catch(error => window.alert(`Cannot open organization dashboard: ${error.message}`));
             return "Comparing cumulative results for this attempt with previous days.";
           }
@@ -732,7 +740,8 @@ window.citySim = citySim;
         labs.add(lab);
         // Clover's local commands work without the Copilot SDK; the clover key adds connected chat.
         if (viewer.world.plan.features?.clover !== false)
-          cloverConsole(viewer, clover || null, footer, lab, mentor).catch(error => console.error("Clover:", error));
+          cloverConsole(viewer, clover || null, footer, lab, mentor, active?.challenge?.controller === "growing")
+            .catch(error => console.error("Clover:", error));
       }
       const version = document.createElement("button");
       version.className = "version";

@@ -342,7 +342,7 @@ function createActions(host) {
     overrides.set(run.id, workflow);
     if (runs.get(run.id)?.done) runs.delete(run.id);
     host.edit(() => {});
-    host.emit("workflow:changed", { id: run.id });
+    host.emit("workflow:changed", { id: run.id, by: "You" });
     return workflow;
   }
   function status(id) {
@@ -378,7 +378,8 @@ function createActions(host) {
       }
       state.events.push({ time: "", text: `${run.label}: dispatched (${trigger})`.slice(0, 140) });
     });
-    host.emit("actions:dispatched", { id: run.id, jobs: plan.map(j => j.id), ...(target && { trigger, target }) });
+    host.emit("actions:dispatched", { id: run.id, jobs: plan.map(j => j.id), trigger, ...(target && { target }),
+      ...(trigger === "workflow_dispatch" && { by: "You" }) });
     return true;
   }
   function tick() {

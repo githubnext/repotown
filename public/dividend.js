@@ -27,7 +27,7 @@ function dividend({ world, level, mastery }) {
   const { config, days } = level.challenge;
   const tape = contributions(world.game.seed, config).slice(1);
   const frames = Math.round(DAY / world.game.step);
-  world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.review"), [config.reviewer]);
+  world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.review"), [config.reviewer], "Scenario");
   let hinted = false;
   const org = observeOrganization(world, tape, { mastery, replyDay: config.replyDay, consumeReplyHint() {
     const used = hinted;
@@ -50,7 +50,7 @@ function dividend({ world, level, mastery }) {
   });
   function score() {
     const c = org.counts();
-    return { ...c, dividend: Math.max(0, 3 * c.qualified - c.interventions - (c.failures - c.recovered)) };
+    return { ...c, dividend: Math.max(0, 3 * c.qualified - c.interventions - c.unresolved) };
   }
   attempts.set(world, score);
   const directions = `Assign Repair findings and add PR tests before day 2. Edit Intake to reply by day ${config.replyDay}. Hire in Town Hall or expand CI with /mastery runner.`;
@@ -80,14 +80,15 @@ function dividend({ world, level, mastery }) {
       const c = score();
       return { label: "The Automation Dividend", progress: `${c.qualified} tested · ${c.remaining} waiting`,
         hint: "Ask Clover /mastery for the bottleneck and costs.", directions,
-        text: "Earn 3 points per tested completion. Each player operation and unresolved red PR costs 1." };
+        text: "Earn 3 points per tested completion. Each operation and each failed PR still awaiting a passing test costs 1." };
     },
     snapshot: () => ({ organization: org.snapshot(), ...mastery.snapshot(), decisions: structuredClone(decisions) }),
     end() { ended = true; closeDay(); tick(); org.end(); },
     report() {
       const s = org.snapshot();
       return { stats: [{ label: "Best hands-off streak (days)", value: s.autonomousDays },
-        { label: "Recovered with tests", value: s.recovered }, { label: "Maintenance edits", value: s.maintenance }],
+        { label: "Verified fixes", value: s.verifiedRepairs }, { label: "Unresolved failures", value: s.unresolved },
+        { label: "Fully recovered contributions", value: s.recovered }, { label: "Maintenance edits", value: s.maintenance }],
         explanations: organizationText(s).split("\n") };
     },
   };

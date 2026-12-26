@@ -68,11 +68,33 @@ time and credits is inferred.
 
 Each arrived issue/PR pair owes a label, a merge and, from day six, a
 reply. The opening issue specifically needs `documentation`. **Completed**
-means all obligations were met; **qualified** also requires a successful
+means all obligations are currently met; **qualified** also requires a successful
 test on the exact merged head. Count completed pairs by merger (player or
-developer). **Automated** is a subset of developer completions: qualified,
-all required intake delivered by an Issues workflow, no direct player touch
-on that pair. Adding these three counts double-counts work.
+developer). **Workflow completed** counts completed pairs whose required
+intake came from workflows, including manual dispatch. **Automated** is a
+subset of both developer and workflow completions: qualified, team-reviewed,
+all required intake delivered by Issues triggers, no player intervention
+on that pair. Do not add overlapping counts. Orchestrator's `autonomous`
+restricts this subset to requests requiring replies; `verified` measures
+tested team merges even when intake is missing.
+
+Measurement v2 joins execution events by `runId`, not factory and issue.
+The accepted job retains its trigger, workflow, policy evidence and costs
+even if edited before the courier arrives. Only delivery of an expected
+output satisfies the obligation; cancellations, departures, repeated events
+and failed attempts do not. A retry gets a new ID, not a new obligation.
+Label removal invalidates classification when no valid label remains.
+Revisions invalidate approvals and tests; a replacement cannot inherit
+merge credit. Historical mastery and recorded day ends do not change.
+
+Count one successful player command, not each consequence. The operation
+breakdown is direct work, configuration, maintenance, recovery, delegation
+and supervision. For example, assigning multiple reviewers is one delegation;
+changing that assignment is maintenance. A manual dispatch is delegation,
+not another operation at start or delivery. A correction after failure is
+recovery. `setup` counts first installations across categories, not extra
+operations. Scenario setup, residents, reading, accessibility and hints are
+free. Explicit audits cost one supervision operation.
 
 Track labeling, replies, review, testing and repair separately. Eligibility
 is all arrivals except replies (only when requested) and repairs (only after
@@ -96,6 +118,7 @@ ladder or [personal skill estimates](player-mastery.md):
 | Unobserved | No service yet, even if installed. |
 | Assisted / manual | Player service with a recorded hint / without one. Independent player evidence takes priority. |
 | Delegated / automated | Developer / workflow service, respectively. Retain the actor counts even when the displayed label changes. |
+| Dispatched / other | Manually triggered or other non-Issues intake. Counts as service, not independent automation. |
 | Supervised | An explicit audit after independent service. Reading a report is not an audit. |
 | Autonomous | At least two independent services, two consecutive intervention-free days with new independent service and no unresolved observed exception for this role. |
 | Governed | Autonomous, complete coverage, and new independent service after an audit. A new gap can remove this label. |
@@ -121,7 +144,8 @@ cheap strategy. Cutoffs are design choices, not calibrated thresholds.
 | Economic sustainability | Positive completions, at least 80% delivered, positive ending wallet, no stalled days and, if any agent ran, spending above setup. A 12/14 town with reserve can pass; free runs or an empty wallet fail. |
 | Organizational leverage | Manual operations per completion on the matched seed times actual completions, minus all player operations. Report this workload-normalized saving only for sustainable runs with a defined control. Pass only for positive savings **and** at least Manual's total and qualified output. Saving 10 operations but dropping a request fails parity. |
 | Break-even workload | For a leveraged run with hands-off output, take cumulative completions at the first day after the last deficit (no automated completion yet, or cumulative operations above the matched unit cost times cumulative completions). At 3 operations per manual delivery, costs 3, 7, 8, 9 at deliveries 1–4 pay back at 3, not 1. This is operation payback, not financial return. |
-| Automation effectiveness | Automated / arrived when runs are priced. Ten verified hands-off pairs of 14 count as 10/14; successful runs missing a required reply do not count. Also report developer completions / arrived, and operations, credits and resident seconds per completion separately. |
+| Automation effectiveness | Workflow completed / arrived when at least one run executed and runs are priced. A dispatched reply can count here, never toward hands-off delivery (`automatedRate`). A successful run missing a required reply cannot. |
+| Technical recovery | Verified repairs / distinct failed-check pairs. A repair or revision followed by a passing test counts before merge or reply. A passing rerun can clear an unresolved failure without demonstrating a repair. |
 | Recoverability | Distinct failed-check pairs subsequently qualified / failed-check pairs. One recovered out of two is 0.5, not full recovery; none exposed is unknown. |
 | Backlog stability | Positive delivery, no runaway and final unfinished count no greater than at day-one close. Growth is that difference. Count open merges, missing labels and missing replies separately: one request can owe all three. |
 | Autonomy duration | Longest consecutive run of days with new hands-off completions and no operations. Require sustainability and at least two days. An idle day breaks the streak. |
@@ -143,29 +167,80 @@ node scripts/organizational-leverage.mjs --all --jobs 6
 ```
 
 Use `--condition lean` instead of `--all` to repeat one panel. The reducer
-rejects incomplete, duplicate, misconfigured or unmatched trials. On the
-original 16 seeds, the 48 baseline records match [#426](https://github.com/githubnext/repotown/pull/426)
-byte for byte (SHA-256 `11e5672d79711f8ae763bfbc6c0c82713d5bc8a81bad0386001ff2cd12aade64`).
-Mean completed / operations were Manual 14 / 50, Delegated 13.5625 / 26,
-Automated 11.125 / 8. The smaller panel below is not a change in calibration.
+rejects incomplete, duplicate, misconfigured, unmatched or pre-v2 trials.
+For comparison run the same commands with the code and grader at
+[64e5c88d (unversioned v1)](https://github.com/githubnext/repotown/blob/64e5c88d10722471de4c054f8454249d450b351e/spec/empirical/organizational-leverage.md).
+Compare by condition, policy and seed, checking workload equality first.
+The browser separates cached results by measurement version; profile and
+campaign keys are unchanged. The [16-seed comparison](gameplay-balance.md)
+uses a larger panel, not different calibration.
 
 ## Results and failure seeds
 
-832 trials: 8 conditions × 13 policies × 8 matched seeds. The first four
+832 trials per revision: 8 conditions × 13 policies × 8 matched seeds.
+All workload tapes matched. The first four
 result columns are mean completions. Remaining columns describe Expert,
 except diversity, which counts distinct viable frontier vectors across all
 policies. Payback is a count of seeds out of eight, not a mean time.
 
 | Condition | Manual | Delegated | Automated | Expert | Tested | Operations | AI Credits | Best streak (days) | Payback | Diversity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| reference | 14 | 13.5 | 11.25 | 13.375 | 12.375 | 9.375 | 46.72 | 3.25 | 4 | 5 |
-| busy: double arrivals | 22.75 | 17.875 | 13.875 | 18.5 | 17.5 | 13.375 | 77.68 | 4 | 0 | 2 |
-| scarce: double attention interval | 11.875 | 13.5 | 9.5 | 13.5 | 12.5 | 10.5 | 42.22 | 3.25 | 8 | 7 |
-| lean: busy, 2 residents | 22.75 | 9.5 | 7.75 | 9.75 | 8.75 | 13.375 | 77.68 | 2.875 | 0 | 1 |
-| large: busy, 8 residents | 22.75 | 25.125 | 19.875 | 25.375 | 24.375 | 13.375 | 77.68 | 4.375 | 8 | 7 |
-| unattended: no late intake fallback | 14 | 13.5 | 11.25 | 11.875 | 10.875 | 7 | 46.72 | 3.5 | 0 | 5 |
-| constrained: 30 credits | 14 | 13.5 | 6.625 | 13.375 | 12.375 | 21.125 | 30 | 2 | 0 | 3 |
-| sustained: 28 days | 27 | 26.375 | 22.25 | 25.875 | 24.875 | 12.625 | 77.90 | 4.125 | 2 | 8 |
+| reference | 14 | 13.5 | 10.375 | 13.375 | 12.375 | 9.375 | 46.72 | 3.25 | 4 | 5 |
+| busy: double arrivals | 22.75 | 17.875 | 12.75 | 18.5 | 17.5 | 13.375 | 77.68 | 4 | 0 | 2 |
+| scarce: double attention interval | 11.875 | 13.5 | 9.125 | 13.5 | 12.5 | 10.5 | 42.22 | 3.25 | 8 | 7 |
+| lean: busy, 2 residents | 22.75 | 9.5 | 7.375 | 9.75 | 8.75 | 13.375 | 77.68 | 2.875 | 0 | 1 |
+| large: busy, 8 residents | 22.75 | 25.125 | 18.375 | 25.375 | 24.375 | 13.375 | 77.68 | 4.375 | 8 | 7 |
+| unattended: no late intake fallback | 14 | 13.5 | 10.375 | 11.875 | 10.875 | 7 | 46.72 | 3.5 | 0 | 5 |
+| constrained: 30 credits | 14 | 13.5 | 5.75 | 13.375 | 12.375 | 21.125 | 30 | 2 | 0 | 3 |
+| sustained: 28 days | 27 | 26.375 | 20.875 | 25.875 | 24.875 | 12.625 | 77.90 | 4.125 | 2 | 7 |
+
+### Matched v1 → v2 changes
+
+107 trials changed at least one shared terminal metric or grade (excluding
+the nested role and daily records). Seeds below are offsets from 100.
+The last column counts paybacks across all policies, not only Expert.
+
+| Condition | Automated mean completed | Automated seeds | Random seeds | Reliability specialist seeds | Expert seeds | Paybacks |
+|---|---:|---|---|---|---|---:|
+| reference | 11.25 → 10.375 | 1,2,4,5,6,8 | 5,8 | 1,2,3,5,6,8 | — | 12 → 12 |
+| busy | 13.875 → 12.75 | 1–6,8 | 7 | 1–3,5–8 | — | 1 → 1 |
+| scarce | 9.5 → 9.125 | 6,8 | 2,6,8 | 2,8 | — | 23 → 23 |
+| lean | 7.75 → 7.375 | 1–6,8 | 7 | 1–3,5–8 | — | 0 → 0 |
+| large | 19.875 → 18.375 | 1–6,8 | — | 1–3,5–8 | — | 25 → 23 |
+| unattended | 11.25 → 10.375 | 1,2,4,5,6,8 | 5,8 | 1,2,3,5,6,8 | — | 4 → 4 |
+| constrained | 6.625 → 5.75 | 1,4,5,6,8 | 1,8 | 1,2,3,5,6,8 | 4 | 0 → 0 |
+| sustained | 22.25 → 20.875 | 1,2,4,5,6,8 | 5,8 | 1,2,3,5,6,8 | — | 6 → 6 |
+
+**Mechanism.** The late reply edit no longer changes jobs already in flight.
+Fewer parcels can shift the seeded economy's subsequent adoption, cost and
+failure draws (spend changed on 90 trials, run failures on 82). This is
+execution behavior, not a side effect of observation. Missing replies changed
+on 47 trials, labels on 41, completed and qualified counts on 38 each, full
+recovery on 13 and hands-off delivery on 74. Automated does not backfill;
+Random and Reliability sometimes do, changing operation totals on 40 trials.
+Without fallback, Reliability lost 0.75 completions on average. With a tight
+budget, dropped queued work now records exceptions: Expert 104's corrections
+rose from two to four without changing total operations. The only v2 gaps
+between workflow and hands-off counts were scarce Random 102 (4 vs 3) and
+106 (4 vs 2). These policies do not exercise manual dispatch; the dispatch
+and mixed-mode regressions do.
+
+**Rankings and pass criteria.** No mean delivery leader or governance verdict
+changed. Automation enthusiast passed Automated on completions and qualified
+output in every panel except scarce (previously tied in reference and
+unattended). In constrained, Expert now uses fewer operations than Reliability
+(21.125 vs 22.125, previously 21). Only the sustained frontier changed:
+Automated dropped below both viability thresholds (77.3% delivered, 2/8
+sustainable, previously 82.4% and 4/8). No new dominant policy emerged.
+
+Large Automated 102 and 108 fell from 24 completions to 19 and 21 of 27,
+losing sustainability, leverage and payback at two deliveries. Scarce Random
+108 still completed 14 but took 20 rather than 17 operations, moving payback
+from 6 to 11. No other break-even value changed. Autonomous passes also fell
+for Automated 104 in reference and unattended, 101 and 104 in sustained,
+and scarce Reliability 108; large Reliability 101 and sustained Random 108
+gained passes. New runaway warnings: busy Automated 102/106, large 101/102
+and constrained 108 (also a new spiral).
 
 **Attention and scale.** Delegated minus Manual completions shift from
 −0.5 [−1, −0.125] to +1.625 [1, 2.25] with scarce attention. Under double
@@ -180,14 +255,15 @@ operation equivalents, but completes 0.625 fewer requests on average and
 adds 12.375 [11.875, 12.875] tested contributions. Among the four runs
 reaching parity and paying back, mean break-even is 3 [2, 4.25] completed
 requests. Seeds 103, 104, 107 and 108 miss parity; 103 and 107 leave
-failed checks unrecovered. Removing fallback saves 2.375 operations but
+failed contributions unfinished; only 107 still lacks a passing test.
+Removing fallback saves 2.375 operations but
 loses 1.5 tested completions and drops the governance pass rate from 6/8
 to 1/8. A longer streak alone is misleading: even over 28 days Expert
 averages 1.125 requests unfinished. These small-sample intervals are
 descriptive, not simultaneous bounds or evidence about human players.
 
 **Failure controls.** No action leaves 14 requests unfinished on every
-reference seed. Random averages 13.375 completions but 15.875 operations;
+reference seed. Random averages 13.375 completions but 16.625 operations;
 a policy name is not an ability ranking. In `constrained`, Automated on
 101 exhausts its budget and shows both runaway backlog and a spiral.
 The tests also inject unpriced execution, zero reserve, low delivery and
@@ -199,7 +275,13 @@ The challenge starts with Pip reviewing, Intake labeling, one CI slot and
 240 credits. Demand rises from one to three requests a day, then allows
 two days to clear the queue. Win at 34 points with at least 14 qualified
 contributions and 10 credits left. Points = max(0, 3 × qualified − operations
-− failed-check pairs not yet qualified). Hiring, playbook edits, CI capacity
+− unresolved technical failures). Count each PR with a failed check once
+in `failures`; `unresolved` counts those without a current passing test.
+`verifiedRepairs` requires an observed repair or revision and passing test.
+`incompleteIntake` counts pairs missing a label or required reply once.
+`recovered` counts previously failed pairs now qualified. Missing intake
+withholds the three points but incurs no technical penalty of its own.
+Hiring, playbook edits, CI capacity
 and workflow changes consume operations. No choice is made by the observer.
 On seed 101 the browser playtest added review and repair coverage, installed
 tests, enabled replies and corrected a missed label on `request-4`: 14

@@ -56,32 +56,34 @@ export function contributions(seed, { arrivals, replyDay }) {
 
 export function publish(world, rows) {
   const next = toState(world.model);
-  for (const { issue, pull, title, domain, size, reply } of rows) {
+  for (const { issue, pull, title, domain, size, reply, refactor } of rows) {
     next.issues.push({ id: issue, title, body: reply ? "Please label this request and reply to the contributor." : "Please label this request." });
     next.pulls.push({ id: pull, title, author: "ducky", closes: issue, size,
-      work: { domain, regions: [issue], head: pull } });
+      work: { domain, regions: refactor ?? [issue], head: pull, ...(refactor && { strategy: "refactor" }) } });
   }
   world.update(next);
 }
 
 export function startRound(world, config, refresh = () => {}, earnedRecipe = false, mastery = createMastery()) {
   const tape = contributions(world.game.seed, config);
-  const rows = tape.map(input => ({ ...input, approved: false, manual: false, hand: false, label: false, comment: false,
-    autoLabel: false, autoReply: false, adapted: "", merged: false, verified: false, autonomous: false, failed: false }));
-  const issues = new Map(rows.map(row => [row.issue, row])), pulls = new Map(rows.map(row => [row.pull, row]));
   const unlocked = new Set(), demonstrated = new Map(), hints = new Set();
-  const count = predicate => rows.filter(predicate).length;
   const dayFrames = Math.round(DAY / world.game.step);
-  let day = 1, interventions = 0, lastInput = 0, streak = 0, handsOff = 0, recovered = 0;
+  let day = 1;
   let help = "", depth = 0, mode = "off", phase = "discovery", since = 1, ended = false;
   let preference = "balanced";
-  const decisions = [], passed = new Map(), triaging = new Map();
-  const assigned = new Set(), reviews = new Map(), factories = new Map();
+  const decisions = [];
   let recipeId;
-  const manual = () => rows.some(r => r.manual);
-  const organization = observeOrganization(world, tape, { assisted: (role, row) =>
-    hints.has(role === "label" ? `intake:${row.issue}` : `${role}:${row.pull}`) });
-  function record(activity, row, target, consequence, success = true, assistance = null) {
+  const organization = observeOrganization(world, tape, {
+    replyDay: config.replyDay, onEvidence: record,
+    assisted: (role, row) => hints.has(role === "label" ? `intake:${row.issue}` : `${role}:${row.pull}`),
+    onPolicy(id, configured, adapted) {
+      if (configured && hints.delete("triage")) hints.add(`configure-intake:${id}`);
+      if (adapted && hints.delete("govern")) hints.add(`adapt-policy:${id}`);
+    },
+  });
+  const { manual } = organization;
+  function record(activity, row, target, consequence, success) {
+    let assistance = activity === "configure-intake" && target === recipeId ? "recipe" : null;
     if (hints.has(`${activity}:${target}`)) assistance = "hint";
     if (success && proofs.includes(activity)) {
       demonstrated.set(activity, assistance ? "assisted" : "independent");
@@ -95,106 +97,13 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       difficulty, assistance, success, consequence });
   }
   function hintIntake(issue) {
-    const row = issues.get(issue);
-    if (!row || row.day > day || row.hand || row.merged) throw new Error("No open classification opportunity");
+    if (!organization.open().some(r => r.issue === issue && !r.hand)) throw new Error("No open classification opportunity");
     hints.add(`intake:${issue}`);
     return issue === "welcome" ? "Choose documentation." : "Apply a label to classify the request.";
   }
-  function observe(e) {
-    const player = e.by === "You";
-    if (player && ["issue:edited", "issue:filed", "comment:added", "pull:reviewed", "pull:merged", "pull:closed"].includes(e.type) ||
-        ["playbook:enabled", "playbook:disabled", "workflow:changed"].includes(e.type) ||
-        e.type === "workflow:triggered" && e.trigger === "workflow_dispatch") {
-      interventions++;
-      lastInput = world.frame;
-      streak = 0;
-    }
-    if (e.type === "playbook:enabled" && e.id === "town.review") {
-      assigned.clear();
-      for (const id of e.developers) assigned.add(id);
-    }
-    if (e.type === "playbook:disabled" && e.id === "town.review") assigned.clear();
-    if (e.type === "workflow:changed") {
-      const spec = world.model.byId.get(e.id)?.workflow;
-      const previous = factories.get(e.id);
-      if (spec?.on === "issues") {
-        const adapted = day >= config.replyDay && previous?.reply === false && spec.outputs.includes("add-comment");
-        if (spec.outputs.includes("add-labels") && hints.delete("triage")) hints.add(`configure-intake:${e.id}`);
-        if (adapted && hints.delete("govern")) hints.add(`adapt-policy:${e.id}`);
-        factories.set(e.id, { recipe: recipeId === e.id, reply: spec.outputs.includes("add-comment"), adapted });
-      } else factories.delete(e.id);
-    }
-    const row = issues.get(e.target ?? e.id) ?? pulls.get(e.target ?? e.id);
-    if (!row || row.day > day) return;
-    if (player && e.type === "issue:edited" && e.changed.includes("labels")) {
-      row.hand = row.issue !== "welcome" ? !!e.labels.length : e.labels.includes("documentation");
-      row.label = row.hand;
-      if (e.labels.length) record("intake", row, row.issue, row.hand ? "classified" : "incorrect-label", row.hand);
-    }
-    if (player && e.type === "comment:added" && e.target === row.issue) row.comment = true;
-    if (e.type === "pull:reviewed") row.approved = player && row.hand && e.verdict === "approved";
-    if (e.type === "playbook:completed" && e.rule === "town.review/review" && assigned.has(e.owner) &&
-        e.result === "Approved") reviews.set(row.pull, e.head);
-    if (e.type === "playbook:rerequested" || e.type === "playbook:replaced") {
-      row.approved = false;
-      passed.delete(row.pull);
-      reviews.delete(row.pull);
-    }
-    if (e.type === "playbook:checks") {
-      if (e.checks === "failure") {
-        row.failed = true;
-        record("tests", row, row.pull, "failed-check", false);
-      }
-      if (e.testPassed && e.checks === "success") {
-        passed.set(row.pull, e.head);
-        record("tests", row, row.pull, "tested-head");
-      } else passed.delete(row.pull);
-    }
-    if (e.type === "pull:merged") {
-      row.merged = true;
-      row.manual = player && row.approved && row.hand;
-      if (row.manual) record("review", row, row.pull, "approved-and-merged");
-      if (e.by === "Developers") {
-        record("team", row, row.pull, "team-merge");
-        if (reviews.has(row.pull) && reviews.get(row.pull) === e.H?.[1])
-          record("assign-review", row, "town.review", "assigned-reviewer-landed-head");
-        row.verified = passed.has(row.pull) && passed.get(row.pull) === e.H?.[1] &&
-          world.model.byId.get(row.pull)?.checks === "success";
-        if (row.failed && row.verified) recovered++;
-      }
-    }
-    if (e.type === "workflow:triggered" && e.target === row.issue) {
-      const key = `${e.id}:${row.issue}`;
-      if (e.trigger === "issues") triaging.set(key, factories.get(e.id));
-      else triaging.delete(key);
-    }
-    if (e.type === "workflow:delivered" && triaging.has(`${e.agent}:${row.issue}`)) {
-      const factory = triaging.get(`${e.agent}:${row.issue}`);
-      if (e.output === "add-labels") {
-        row.label = row.autoLabel = true;
-        record("triage", row, row.issue, "label-delivered");
-        if (factory) record("configure-intake", row, e.agent, "configured-label-delivered", true, factory.recipe ? "recipe" : null);
-      }
-      if (e.output === "add-comment") {
-        row.comment = row.autoReply = true;
-        if (factory?.adapted) row.adapted = e.agent;
-      }
-    }
-    if (!row.autonomous && row.verified && row.autoLabel && row.autoReply && row.reply) {
-      row.autonomous = true;
-      record("govern", row, row.issue, "tested-merge-with-label-and-reply");
-      if (row.adapted) record("adapt-policy", row, row.adapted, "revised-reply-policy-delivered");
-      if (manual() && lastInput < (row.day - 1) * dayFrames) streak++;
-    }
-  }
-  const metrics = () => ({
-    arrived: count(r => r.day <= day), merged: count(r => r.merged), interventions, handsOff, recovered,
-    manual: Number(manual()), verified: count(r => r.verified), autonomous: count(r => r.autonomous),
-    completed: count(r => r.merged && r.label && (!r.reply || r.comment)),
-    triaged: count(r => r.autoLabel), failures: count(r => r.failed), responsibilities: unlocked.size,
-  });
+  const metrics = () => ({ ...organization.roundMetrics(), responsibilities: unlocked.size });
   function maturity() {
-    const { verified, triaged, autonomous } = metrics();
+    const { verified, triaged, autonomous, handsOff } = metrics();
     return {
       intake: triaged ? "automated" : demonstrated.get("intake") ?? "unobserved",
       review: demonstrated.has("team") ? "delegated" : demonstrated.get("review") ?? "unobserved",
@@ -234,13 +143,8 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
     decisions.push({ day, mode, preference, phase, signals, unlocked: [...unlocked], candidates: choices.map(n => n.id),
       ...(shadow && { shadow }), suggestion: shadow?.suggestion ?? suggestion });
   }
-  const off = world.on("*", observe);
-  const settle = () => {
-    if (world.frame - lastInput >= 2 * dayFrames) handsOff = Math.max(handsOff, streak);
-  };
   let lastLabel;
   const tick = world.onStep(() => {
-    settle();
     if (world.frame % 30 === 0) {
       const label = focus()[1];
       if (label !== lastLabel) { lastLabel = label; refresh(); }
@@ -254,7 +158,7 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
     if (arrivals.length) publish(world, arrivals);
   });
   function focus() {
-    if (!manual() && !rows.some(r => r.hand && !r.merged)) return ["intake", "Label an incoming issue", "Edit Correct the installation guide. Choose documentation and save. If it is gone, label the next open issue."];
+    if (!manual() && !organization.open().some(r => r.hand)) return ["intake", "Label an incoming issue", "Edit Correct the installation guide. Choose documentation and save. If it is gone, label the next open issue."];
     if (!manual()) return ["review", "Review the linked change", "Open the PR linked to your labeled issue. Review changes → Approve, then Merge pull request."];
     const books = world.playbooks.entries().filter(b => b.enabled);
     const assigned = action => books.some(b => b.manifest.contributes.some(c => c.rule?.action.id === action));
@@ -268,13 +172,13 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       "Choose a lot with room for a factory → Agentic workflow. Set Issues as the trigger and Add labels as a safe output."];
     if (day >= config.replyDay && !output("add-comment"))
       return ["govern", "New request: reply to contributors", "Edit the Issues workflow. Keep Add labels and add Add comment. Check delivery on the next issue."];
-    return ["govern", handsOff >= 2 ? "Your team is running" : "Supervise the handoff",
+    return ["govern", metrics().handsOff >= 2 ? "Your team is running" : "Supervise the handoff",
       `From day ${config.replyDay}, verify labels and replies on new issues. Let the team land two tested changes without edits for two days. Watch red checks and AI Credits.`];
   }
   function action() {
     const [, label, directions] = focus();
     const last = decisions.at(-1);
-    return { label, title: label, progress: `${handsOff}/2 hands-off · ${unlocked.size}/${proofs.length} roles`,
+    return { label, title: label, progress: `${metrics().handsOff}/2 hands-off · ${unlocked.size}/${proofs.length} roles`,
       hint: `${label}. Ask Clover /mastery for evidence.`, directions,
       text: mode === "on" && last?.mode === "on" ? `${last.phase}: ${last.suggestion}` : `Day ${config.replyDay}: contributors will also need a reply. Each agent run spends AI Credits.` };
   }
@@ -301,7 +205,7 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
     const [id, label, directions] = focus();
     const node = config.responsibilities.find(n => n.id === id);
     if (input === "hint") {
-      const row = rows.find(r => r.day <= day && !r.merged && (id === "review" ? r.hand : !r.hand));
+      const row = organization.open().find(r => id === "review" ? r.hand : !r.hand);
       const key = `${id}:${id === "review" ? row?.pull : row?.issue}`;
       depth = help === key ? Math.min(2, depth + 1) : 0;
       help = key;
@@ -341,14 +245,12 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       unlocked: [...unlocked], pressure: pressure(), mode, preference, decisions }),
     end() {
       ended = true;
-      settle();
       organization.closeDay();
       organization.end();
-      off();
       tick();
     },
     report: () => ({
-      stats: [{ label: "Red PRs recovered and merged", value: recovered }],
+      stats: [{ label: "Fully recovered contributions", value: metrics().recovered }],
       explanations: [
         ...config.responsibilities.filter(n => unlocked.has(n.id)).map(n => `${n.role}: ${n.objective}. ${n.handoff}.`),
         "A victory unlocks the reusable intake recipe in Clover /mastery on replay.",

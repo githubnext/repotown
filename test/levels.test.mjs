@@ -3,6 +3,8 @@ import { test } from "node:test";
 import RepoTown from "../public/engine/city.js";
 import { createLevels, levels, playLevel, readCampaign, registerChallenge, registerMetric, updateTutorialCopy } from "../public/levels.js";
 import { openProfile } from "../public/mastery-profile.js";
+import { observeOrganization } from "../public/organization.js";
+import { startRound } from "../public/orchestrator.js";
 import catalog from "../src/engine/levels.contributes.json" with { type: "json" };
 import { enableStarters, randomWorld } from "../public/random-world.js";
 import { issueName, pullName, safeSlug } from "../src/engine/safe-names.js";
@@ -339,6 +341,266 @@ function orchestrator(saved = new Map(), change = null, onEvidence = undefined) 
   return { world, attempt, until, handoff, assign };
 }
 
+function assertMeasurement({ metrics: m, organization: s }) {
+  assert.equal(m.interventions, s.interventions);
+  assert.equal(m.completed, s.completed);
+  assert.equal(m.recovered, s.recovered);
+  assert.ok(m.handsOff <= m.autonomous && m.autonomous <= s.automated);
+  assert.ok(s.automated <= s.qualified && s.qualified <= s.completed);
+  assert.ok(s.completed <= s.arrived - Math.max(s.missingLabels, s.missingReplies, s.open));
+  assert.ok(s.verifiedRepairs <= s.failures - s.unresolved);
+  assert.ok(s.recovered <= Math.min(s.failures - s.unresolved, s.qualified));
+  assert.equal(Object.values(s.operations).reduce((a, b) => a + b, 0), s.interventions);
+}
+
+test("dispatch and retry can complete intake but never qualify as hands-off", () => {
+  const { world, attempt, handoff, until } = orchestrator();
+  handoff();
+  until(605);
+  const id = world.addWorkflow({ outputs: ["add-labels", "add-comment"] });
+  const deliveries = [];
+  world.on("workflow:delivered", e => deliveries.push(e));
+  world.dispatch(id, "request-1");
+  world.dispatch(id, "request-1");
+  world.approve("change-1", "You");
+  world.merge("change-1", "You");
+  until(1000);
+  const s = attempt.snapshot();
+  assert.equal(s.metrics.completed, 2);
+  assert.equal(s.organization.roles.label.dispatched, 1);
+  assert.equal(s.organization.workflowCompleted, 1);
+  assert.equal(s.metrics.triaged, 0);
+  assert.equal(s.metrics.interventions, 8);
+  assertMeasurement(s);
+  for (const e of deliveries) world.emit(e.type, e);
+  world.step();
+  assert.deepEqual(attempt.snapshot().metrics, s.metrics);
+});
+
+test("observing generated dispatch histories changes neither execution nor outcomes", () => {
+  function replay(seed, observe) {
+    const { config } = levels.find(l => l.id === "orchestrator");
+    const world = RepoTown.createWorld(config.data, { ...config.game, seed });
+    const tape = [{ day: 1, issue: "welcome", pull: "guide-fix", reply: true }];
+    const org = observe && observeOrganization(world, tape);
+    const trace = [];
+    world.on("*", e => trace.push(e));
+    const id = world.addWorkflow({ outputs: ["add-comment"] });
+    world.editIssue("welcome", { labels: ["documentation"] }, "You");
+    world.approve("guide-fix", "You");
+    world.merge("guide-fix", "You");
+    for (let i = 0; i < 1 + seed % 3; i++) {
+      world.dispatch(id, "welcome");
+      world.setWorkflow(id, { outputs: [i % 2 ? "add-comment" : "add-labels"] });
+    }
+    for (let i = 0; i < 500; i++) world.step();
+    assert.deepEqual(world.errors, []);
+    if (org) {
+      const s = org.snapshot();
+      assert.equal(s.completed, Number(trace.some(e => e.type === "workflow:delivered" && e.output === "add-comment")));
+      assert.equal(s.automated, 0);
+      assert.equal(s.roles.reply.dispatched, s.completed);
+      org.end();
+    }
+    return [structuredClone(trace), RepoTown.toState(world.model), world.economy()];
+  }
+  for (let seed = 1; seed <= 12; seed++) assert.deepEqual(replay(seed, true), replay(seed, false));
+});
+
+test("overlapping automatic labels and dispatched replies keep their own credit and cost", () => {
+  const { world, attempt, handoff, assign, until } = orchestrator(undefined, c => { c.replyDay = 2; });
+  handoff();
+  assign("review", ["pip", "patch"]);
+  world.addActions(null, { by: "You" });
+  const agent = world.addWorkflow({ on: "issues", outputs: ["add-labels"] });
+  until(605);
+  world.setWorkflow(agent, { on: "issues", outputs: ["add-comment"] });
+  world.dispatch(agent, "request-1");
+  world.setWorkflow(agent, { outputs: ["remove-labels"] });
+  until(950);
+  const s = attempt.snapshot(), org = s.organization;
+  assertMeasurement(s);
+  assert.equal(org.qualified, 1);
+  assert.equal(org.workflowCompleted, 1);
+  assert.equal(org.automated, 0);
+  assert.equal(org.roles.label.workflow, 1);
+  assert.equal(org.roles.reply.dispatched, 1);
+  assert.equal(org.roles.reply.independent, 0);
+  assert.equal(org.roles.reply.credits + org.roles.label.credits, org.spent - org.capital);
+  assert.ok(!s.unlocked.includes("govern"));
+  assert.ok(!s.evidence.some(e => e.activity === "adapt-policy"));
+});
+
+test("external label removal invalidates completion without erasing earned review evidence", () => {
+  const { world, attempt, handoff } = orchestrator();
+  handoff();
+  const state = RepoTown.toState(world.model);
+  state.issues[0].labels = ["bug"];
+  world.update(state);
+  world.step();
+  const s = attempt.snapshot();
+  assert.equal(s.organization.completed, 0);
+  assert.equal(s.metrics.manual, 1);
+  assert.equal(s.metrics.interventions, 3);
+  assert.deepEqual(s.unlocked, ["intake", "review"]);
+});
+
+test("a replacement under the same PR id cannot inherit a merge or accept a late check for the old head", () => {
+  const { world, attempt, handoff } = orchestrator();
+  handoff();
+  const state = RepoTown.toState(world.model);
+  const pull = state.pulls[0];
+  Object.assign(pull, { state: "open", review: "pending", checks: "pending", work: { head: "replacement" } });
+  world.update(state);
+  world.step();
+  const s = attempt.snapshot();
+  assert.partialDeepStrictEqual(s.metrics, { manual: 1, merged: 0, completed: 0 });
+  assert.ok(s.unlocked.includes("review"));
+  world.emit("playbook:checks", { target: pull.id, checks: "failure", head: "replacement" });
+  world.emit("playbook:checks", { target: pull.id, checks: "success", testPassed: true, head: "obsolete" });
+  world.step();
+  assert.equal(attempt.snapshot().organization.unresolved, 1);
+  assert.ok(!attempt.snapshot().unlocked.includes("tests"));
+});
+
+test("mutation roots count once across observers; reading and automatic consequences are free", () => {
+  const { world, attempt, assign } = orchestrator();
+  for (const mode of ["hint", "organization", "shadow", "history"]) attempt.mentor(mode);
+  world.emit("workflow:changed", { by: "Bot", id: "bot" });
+  world.emit("pull:repaired", { by: "Bot", id: "guide-fix" });
+  world.step();
+  assert.equal(attempt.snapshot().metrics.interventions, 0);
+  world.fileIssue({ title: "Follow up" }, "You");
+  world.comment("welcome", "Noted", "You");
+  world.repair("guide-fix", "mona", "You");
+  world.emit("pull:revised", { id: "guide-fix", by: "You" });
+  const ci = world.addActions({ on: ["workflow_dispatch"], jobs: [{ id: "test", steps: ["checkout", "test"] }] });
+  assert.ok(world.dispatchRun(ci));
+  assign("review", ["pip"]);
+  world.updateTeam(["pip"], ["mona"]);
+  world.step();
+  assert.deepEqual(world.errors, []);
+  const s = attempt.snapshot();
+  assert.equal(s.metrics.interventions, 8);
+  assertMeasurement(s);
+  assert.deepEqual(s.organization.operations, { direct: 2, configuration: 2, maintenance: 0,
+    recovery: 2, delegation: 2, supervision: 0 });
+});
+
+test("starting and steering a session cost one operation apiece, not one per worker event", () => {
+  const { world, attempt, until } = orchestrator();
+  const id = world.startSession("Review the guide", { x: -3.5, z: -3.5 });
+  world.replySession(id, "Include examples");
+  until(150);
+  const s = attempt.snapshot();
+  assertMeasurement(s);
+  assert.equal(s.organization.interventions, 2);
+  assert.equal(s.organization.operations.delegation, 1);
+  assert.equal(s.organization.operations.supervision, 1);
+});
+
+test("a revoked approval or missing label cannot prove manual mastery at merge", () => {
+  for (const mutation of ["pull:revised", "playbook:replaced", "pull:repaired", "remove"]) {
+    const { attempt, world } = orchestrator();
+    world.editIssue("welcome", { labels: ["documentation"] }, "You");
+    world.approve("guide-fix", "You");
+    if (mutation === "remove") world.editIssue("welcome", { labels: [] }, "You");
+    else world.emit(mutation, { id: "guide-fix", by: "Bot" });
+    world.merge("guide-fix", "You");
+    world.step();
+    assert.equal(attempt.snapshot().metrics.manual, 0, mutation);
+    if (mutation === "remove") assert.equal(attempt.snapshot().organization.completed, 0);
+    else assert.equal(attempt.snapshot().organization.roles.review.served, 0, mutation);
+    assert.ok(attempt.snapshot().unlocked.includes("intake"));
+  }
+});
+
+test("a replacement approval in a repository refresh is not the player's approval", () => {
+  const { attempt, world } = orchestrator();
+  world.editIssue("welcome", { labels: ["documentation"] }, "You");
+  world.approve("guide-fix", "You");
+  world.step();
+  const state = RepoTown.toState(world.model);
+  state.pulls[0].review = "pending";
+  world.update(state);
+  world.step();
+  state.pulls[0].review = "approved";
+  world.update(state);
+  assert.ok(world.merge("guide-fix", "You"));
+  world.step();
+  assert.equal(attempt.snapshot().metrics.manual, 0);
+});
+
+test("seeded delivery histories retain mastery, not revoked obligations; observation is passive", () => {
+  function play(seed, monitor) {
+    const level = levels.find(l => l.id === "orchestrator");
+    const world = RepoTown.createWorld(level.config.data, { ...level.config.game, seed, closedIssueRetentionDays: 7 });
+    const config = { ...level.challenge.config, replyDay: 2 };
+    const round = startRound(world, config);
+    world.editIssue("welcome", { labels: ["documentation"] }, "You");
+    world.approve("guide-fix", "You");
+    world.merge("guide-fix", "You");
+    world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.review"), ["pip", "patch"]);
+    world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.repair"), ["howl", "beacon"]);
+    world.addActions(null, { by: "You" });
+    const agent = world.addWorkflow({ on: "issues", outputs: ["add-labels", "add-comment"] });
+    const until = n => {
+      while (world.frame < n) {
+        world.step();
+        if (monitor && world.frame % 59 === 0) assertMeasurement(round.snapshot());
+      }
+      assert.deepEqual(world.errors, []);
+    };
+    const landed = () => world.model.entities.find(e => e.id.startsWith("request-") && e.labels.length &&
+      world.model.byId.get(e.id.replace("request-", "change-")).state === "merged");
+    until(4100);
+    const before = round.snapshot();
+    assert.ok(before.metrics.autonomous >= 2);
+    const issue = landed();
+    world.editIssue(issue.id, { labels: [] }, "You");
+    world.setWorkflow(agent, { outputs: ["add-comment"] });
+    world.dispatch(agent, issue.id);
+    until(world.frame + 1);
+    const after = round.snapshot();
+    assert.ok(after.organization.missingLabels > before.organization.missingLabels);
+    assert.ok(after.metrics.autonomous < before.metrics.autonomous);
+    assert.ok(after.unlocked.includes("govern"));
+    assertMeasurement(after);
+    round.end();
+    return [RepoTown.toState(world.model), world.economy(), after.metrics];
+  }
+  for (let seed = 101; seed <= 105; seed++) assert.deepEqual(play(seed, false), play(seed, true));
+});
+
+test("technical recovery needs a fresh test, not a contributor reply", () => {
+  const { world } = orchestrator();
+  const state = RepoTown.toState(world.model);
+  state.pulls[0].work = { head: "first" };
+  world.update(state);
+  const org = observeOrganization(world, [{ issue: "welcome", pull: "guide-fix", reply: true, day: 1 }]);
+  const check = (checks, head) => world.emit("playbook:checks", { target: "guide-fix", checks, head, testPassed: checks === "success" });
+  world.editIssue("welcome", { labels: ["documentation"] }, "You");
+  check("failure", "first");
+  check("success", "first");
+  world.step();
+  assert.partialDeepStrictEqual(org.counts(), { failures: 1, unresolved: 0, verifiedRepairs: 0 });
+  check("failure", "first");
+  world.step();
+  const revision = RepoTown.toState(world.model);
+  revision.pulls[0].work = { head: "next" };
+  world.update(revision);
+  world.emit("pull:repaired", { id: "guide-fix", by: "pip" });
+  world.step();
+  assert.equal(org.counts().unresolved, 1);
+  check("success", "next");
+  world.step();
+  assert.partialDeepStrictEqual(org.counts(), { failures: 1, unresolved: 0, verifiedRepairs: 1, incompleteIntake: 1, recovered: 0 });
+  world.emit("playbook:replaced", { target: "guide-fix" });
+  world.step();
+  assert.equal(org.counts().unresolved, 1);
+  org.end();
+});
+
 test("orchestrator rejects impossible intake and cycles; optional help is not independent mastery", () => {
   assert.throws(() => orchestrator(undefined, config => config.arrivals.fill(0)), /arrivals/);
   assert.throws(() => orchestrator(undefined, config => config.responsibilities[0].requires.push("review")), /prerequisite/);
@@ -365,7 +627,7 @@ test("orchestrator rejects impossible intake and cycles; optional help is not in
   assert.deepEqual(attempt.snapshot().decisions, []);
 });
 
-function dividend({ hire = false, expand = false, shadow = false, recover = true, budget = 240,
+function dividend({ hire = false, expand = false, shadow = false, recover = true, budget = 240, replies = true,
   onEvidence = undefined, adapt = false } = {}) {
   const [level] = createLevels(levels.filter(l => l.id === "automation-dividend"),
     { localStorage: { getItem: () => null, setItem() {} } });
@@ -379,7 +641,7 @@ function dividend({ hire = false, expand = false, shadow = false, recover = true
   if (expand) attempt.mentor("runner");
   world.addActions(null, { by: "You" });
   const addReplies = () => world.setWorkflow("intake", { on: "issues", outputs: ["add-labels", "add-comment"] });
-  if (!adapt) addReplies();
+  if (!adapt && replies) addReplies();
   const assign = (id, people) => world.playbooks.enable(RepoTown.playbooks.find(b => b.id === `town.${id}`), people);
   assign("repair", ["beacon", "howl"]);
   assign("review", ["pip", "patch", ...hire ? world.updateTeam([], ["mona"]) : []]);
@@ -456,6 +718,12 @@ test("Dividend separates proven handoffs from personal skill; shadow advice neve
   const hired = dividend({ hire: true }), expanded = dividend({ expand: true });
   assert.ok(hired.result.met && hired.organization.qualified > organization.qualified);
   assert.ok(expanded.result.met && expanded.organization.runnerWait < organization.runnerWait);
+});
+
+test("Dividend does not charge a verified fix again for missing intake", () => {
+  const { organization: s, score } = dividend({ replies: false, recover: false });
+  assert.ok(s.verifiedRepairs > s.recovered && s.incompleteIntake);
+  assert.equal(score, Math.max(0, 3 * s.qualified - s.interventions - s.unresolved));
 });
 
 test("Dividend rejects a high score without tested throughput or a reserve", () => {

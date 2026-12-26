@@ -1,0 +1,17 @@
+{
+  "model":"./adaptive-director.js",
+  "steps":14,
+  "seeds":[101,102,103,104,105,106,107,108],
+  "arms":{
+    "Fixed":{"policy":"fixed"},
+    "Adaptive":{"policy":"adaptive"},
+    "Assigned":{"policy":"assigned"},
+    "Constant":{"policy":"constant"},
+    "Linear":{"policy":"linear"},
+    "Static help":{"policy":"static"},
+    "No learning":{"policy":"control"},
+    "Fast adjustment":{"policy":"fast"},
+    "Short recovery":{"policy":"recovery"},
+    "Long cooldown":{"policy":"cooldown"}
+  }
+}

@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Gameplay measurement v2.** Rerun gameplay balance, organizational
+leverage and player mastery studies before comparing results. Unversioned
+rows use the old rules. The leverage grader now reports mean failed PRs
+in `failures` and seed lists in `failureSeeds`. Join agentic workflow
+events by `runId`; queued jobs retain the workflow they were triggered
+with. Manually dispatched outputs can complete intake but never prove
+autonomy. Campaign progress and mastery profiles need no conversion.
+
 **Player mastery.** Campaign attempts now contribute to a browser-local
 mastery profile, separate from level completion. Open **Player mastery** in
 the campaign menu to inspect, export, import or reset. Version 1 profile
