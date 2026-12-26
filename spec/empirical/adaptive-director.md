@@ -97,6 +97,9 @@ travel with the trace and must pass `assertMeasurement` before analysis.
 
 ## Reference results · measurement v2
 
+These historical results precede the current-stall and skill-specific
+readiness changes and have not been rerun with the current director.
+
 The 80 trials produced identical ordered JSONL with one and four jobs.
 Replaying 1,008 decisions across the nine director arms reproduced 185
 offers covering all eight topics. Of 133 published batches, 74 met their

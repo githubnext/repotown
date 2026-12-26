@@ -12,7 +12,7 @@ async function scenario(id, trial) {
   switch (id) {
     case "player-mastery": case "gameplay-balance": return balanceTown(seed);
     case "organizational-leverage": return organizationTown(seed, config);
-    case "adaptive-director": return directorTown(seed);
+    case "adaptive-players": case "adaptive-director": return directorTown(seed);
     case "review-gates": return reviewTown(seed, config.requiredReviewers);
     case "green-storm": return greenStormTown(seed, config);
     case "ai-trust": return aiTrustTown(seed, config);
@@ -41,10 +41,15 @@ export async function explore(container, id, trial) {
   }
   await viewer.ui.ready;
   if (id === "dummy") return;
-  if (["gameplay-balance", "player-mastery", "organizational-leverage", "adaptive-director"].includes(id)) {
+  if (["gameplay-balance", "player-mastery", "organizational-leverage", "adaptive-director", "adaptive-players"].includes(id)) {
     if (id === "player-mastery") startLearner(world, config);
     else if (id === "organizational-leverage") startOrganizationPolicy(world, config);
     else if (id === "adaptive-director") startDirectorPolicy(world, config);
+    else if (id === "adaptive-players") {
+      if (!globalThis.CracktroSim) await import("./cracktro/sim.js");
+      const { startPopulationPolicy } = await import("./cracktro/studies/population-town.js");
+      startPopulationPolicy(world, config);
+    }
     else startPolicy(world, config);
     RepoTown.advanceTime("town", { game: steps * 20 });
     if (world.frame !== steps * 600 || world.errors.length) throw new Error(world.errors[0]?.message ?? "Missed gameplay cutoff.");

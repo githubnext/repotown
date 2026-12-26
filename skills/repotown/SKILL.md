@@ -33,6 +33,8 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   Author `campaign.levels` in `src/engine/levels.contributes.json`, not JavaScript.
   For mastery-driven pacing and optional future work, [author a director contract](references/design.md#author-a-director-contract).
   Play **The Growing Organization** with `/director` or compare the fixed and adaptive policies with `/studies run adaptive-director`.
+  To [author synthetic players](references/design.md#author-synthetic-players)
+  or compare learning and frozen strategies on matched towns, use `/studies run adaptive-players`.
   For a timed, single-player city game, [draft and validate a declarative challenge](references/design.md#author-a-declarative-challenge).
   Use [TownByte](references/townbyte-spec.md) to let players try an agent's
   proposed change before they decide whether to merge.

@@ -61,7 +61,17 @@
     "interpretation":"Matched synthetic players, not enjoyment. Compare extra arrivals and tested delivery with remaining work and spend. Fit and novelty are undefined (−1) without offers, leverage without operations. Recovery days include unfinished spells. See the ODD for paired contrasts.",
     "odd":"adaptive-director.md",
     "metrics":["arrived","qualified","remaining","spent","operations","offers","applied","won","competence","fit","progression","learning","stability","recoveryDays","oscillation","frequency","novelty","diversity","leverage","sustainable","irrecoverable"],
-    "assets":["director-town.js","organization-town.js","balance-town.js","organizational-leverage.json"]
+    "assets":["director-town.js","organization-town.js","balance-town.js","organizational-leverage.json","director-worker.js"]
+  },
+  {
+    "id":"adaptive-players",
+    "measurementVersion":2,
+    "title":"Learning to hand off work",
+    "question":"When do synthetic players learn to delegate, automate and recover under fixed or adaptive workloads?",
+    "interpretation":"Compare each profile across the same environments. Learning is simulated gain, not human enjoyment. Lower calibration error is better. Missing evidence, completed work or offers makes calibration error, dependence or suitability undefined (−1).",
+    "odd":"adaptive-players.md",
+    "metrics":["arrived","qualified","remaining","spent","operations","automated","learning","calibrationError","observed","switches","trust","adopted","recoveries","dependence","offers","suitability","sustainable"],
+    "assets":["population.js","population-town.js","player-profiles.json","director-town.js","organization-town.js","balance-town.js","organizational-leverage.json","director-worker.js"]
   },
   {
     "id": "dummy",

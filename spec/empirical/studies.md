@@ -4,7 +4,8 @@ For full examples with the RepoTown engine, see the [PR approval study](review-g
 [AI trust and delegation study](ai-trust-odd.md), [player mastery study](player-mastery-study.md) and
 [gameplay balance study](gameplay-balance.md). For adaptive gameplay see
 [the director specification](gameplay-director.md) and
-[The Growing Organization experiment](adaptive-director.md).
+[The Growing Organization experiment](adaptive-director.md). For crossed
+player and environment samples see [adaptive players](adaptive-players.md).
 
 ## Register, run and share
 
