@@ -36,6 +36,31 @@ cityTest("Card games on the title screen opens the Workshop and starts a playabl
   assert.deepEqual(result.params, { demo: "", cardGames: "", theme: "daylight", counters: "issues", navigationButtons: "0" });
 });
 
+cityTest("pair choices identify the matching cards in the current hand after a redraw", async ({ navigate, evaluate }) => {
+  await navigate("?demo&cardGames&cityTime");
+  const result = await evaluate(async ({ town, document }) => {
+    const board = town.viewer.cardGames;
+    await town.viewer.planetariums.ready;
+    await board.start("workshop:pairs", { seed: 1 });
+    async function choices(turn) {
+      for (let i = 0; i < 250 && board.inspect().match?.turn !== turn; i++) await new Promise(r => setTimeout(r, 20));
+      const hand = [...document.querySelectorAll(".card-bottom .card-face")];
+      hand[1].click();
+      return { titles: hand.map(card => card.querySelector("strong").textContent),
+        actions: [...document.querySelectorAll(".card-selected .card-action")].map(b => b.textContent) };
+    }
+    const first = await choices(1);
+    document.querySelectorAll(".card-selected .card-action")[1].click();
+    const next = await choices(3);
+    return { first, next, score: board.inspect().match.players[0].score };
+  });
+  assert.deepEqual(result.first, { titles: ["Moon", "Sun #2", "Sun #3", "Sun #4"],
+    actions: ["Pair with Sun #3", "Pair with Sun #4", "Discard"] });
+  assert.equal(result.score, 2);
+  assert.deepEqual(result.next, { titles: ["Moon #1", "Sun #2", "Moon #3", "Sun #4"],
+    actions: ["Pair with Sun #4", "Discard"] });
+});
+
 cityTest("Play again deals a fresh local match only after the result", async ({ navigate, evaluate }) => {
   await navigate("?demo&cardGames&cityTime");
   const result = await evaluate(async ({ town, document }) => {

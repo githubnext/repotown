@@ -19,11 +19,19 @@ export function gameBoard(map, world, changed, art, disabled) {
     const { legal, players, active, phase, turn, outcome, seat } = state;
     const own = seat < 0 ? 0 : seat, catalog = session.catalog;
     const visible = players.flatMap(player => Object.values(player.zones).filter(Array.isArray).flat());
+    const handCards = players[own].zones.hand;
+    const targets = new Set(legal.filter(move => !move.auto).map(move => move.target));
+    const handLabels = new Map();
+    if (Array.isArray(handCards)) {
+      handCards.forEach((card, index) => {
+        if (targets.has(card.id)) handLabels.set(card.id, `${catalog[card.definitionId].title} #${index + 1}`);
+      });
+    }
     const actions = legal.flatMap((move, index) => {
       if (move.auto) return [];
       const target = visible.find(c => c.id === move.target);
-      const suffix = target ? ` ${catalog[target.definitionId].title} (${target.id.split(":").at(-1)})` : "";
-      return [{ id: String(index), card: move.card, label: move.label + suffix }];
+      const label = target && (handLabels.get(target.id) ?? `${catalog[target.definitionId].title} (${target.id.split(":").at(-1)})`);
+      return [{ id: String(index), card: move.card, label: label ? `${move.label} ${label}` : move.label }];
     });
     const zones = [];
     for (const [i, player] of players.entries()) {
@@ -34,7 +42,8 @@ export function gameBoard(map, world, changed, art, disabled) {
           placement: hand ? "bottom" : i === own ? "right" : "left",
           cards: cards.map(card => {
             const face = catalog[card.definitionId], image = face.tile && art(face.tile);
-            return { ...face, id: card.id, ...(image && { image }), actions: actions.filter(a => a.card === card.id) };
+            return { ...face, title: handLabels.get(card.id) ?? face.title, id: card.id,
+              ...(image && { image }), actions: actions.filter(a => a.card === card.id) };
           }) });
       }
     }

@@ -346,7 +346,10 @@ Choose **Card games** on the local preview's title screen (or open
 `/?demo&cardGames`) and select **Play Resource duel**, **Play Card
 combinations**, **Play Town intervention**, **Play Merge Queue**, **Play
 Conflict Garden** or **Play Incident Runbook**. Select a card and then an
-action (including the second card for a pair). The town keeps running.
+action (including the second card for a pair). A number on a card in your
+hand marks its current position as a legal target. For example, **Pair with
+Sun #4** uses the fourth card. Press Escape to cancel a selection without
+spending a turn. The town keeps running.
 **Leave game** closes the match. After a local result, choose **Play again**
 to retry the same deal with reset scores in the current town, or **Close game**
 to return to town. This is separate from drawing loose copies
