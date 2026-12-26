@@ -2987,9 +2987,10 @@ cityTest("campaign mastery persists locally while practice, replay and synthetic
     const panel = document.querySelector("#mastery");
     panel.open = true;
     await new Promise(resolve => panel.addEventListener("toggle", resolve, { once: true }));
-    return [panel.querySelector("pre").textContent, document.querySelector(".clover-log").innerText];
+    return { hidden: panel.hidden, profile: panel.querySelector("pre").textContent, chat: document.querySelector(".clover-log").innerText };
   });
-  for (const text of view) assert.match(text, /execution: Independent/);
+  assert.equal(view.hidden, false);
+  for (const text of [view.profile, view.chat]) assert.match(text, /execution: Independent/);
 });
 
 cityTest("From Contributor to Orchestrator runs from issue triage to autonomous delivery through player controls", async ({ evaluate, navigate }) => {
@@ -3090,9 +3091,10 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
   assert.deepEqual(await evaluate(({ document }) => {
     const menu = document.querySelector("#menu");
     return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
-      menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
+      menu.querySelectorAll("#levels [aria-disabled]").length,
+      [...menu.querySelectorAll("details")].map(panel => [panel.id, panel.hidden, panel.checkVisibility()]),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  }), [true, true, campaignCatalog.contributes.length, 7, null, false, true]);
+  }), [true, true, campaignCatalog.contributes.length, 7, [["mastery", true, false]], false, true]);
   for (let n = 1; n <= 3; n++) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: n === 2 ? "reduce" : "no-preference" }] });
     await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);
