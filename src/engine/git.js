@@ -1,5 +1,8 @@
 import { fail } from "./util.js";
 
+// Git forbids '*', '..', leading/trailing dots and the '.lock' suffix in refs.
+export const gitRefPart = id => encodeURIComponent(id).replaceAll("*", "%2A").replaceAll(".", "%2E");
+
 // TownByte versions main.tb. Other source and repo-memory files are snapshots:
 // put them on the tips, never retroactively into historical revisions.
 function sourceGraph(model) {
@@ -22,7 +25,7 @@ function sourceGraph(model) {
   const pulls = new Map(townbyte?.pulls.map(p => [p.id, p.head]));
   for (const e of model.entities) {
     if (e.kind === "pull" && e.files) {
-      const name = e.branch || `pull/${encodeURIComponent(e.id)}`;
+      const name = e.branch || `pull/${gitRefPart(e.id)}`;
       snapshot(name, `pull:${e.id}`, pulls.get(e.id), e.files, e.author || "RepoTown");
     }
     if (e.kind === "memory") snapshot(e.branch, `memory:${e.id}`, null, e.files);

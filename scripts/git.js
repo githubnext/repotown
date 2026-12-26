@@ -100,8 +100,12 @@ export async function createRepository({ branch, refs, commits }) {
   const head = branches.get(branch);
   const ids = new Map([...revisions].map(([id, oid]) => [oid, id]));
   function resolve(ref = "HEAD") {
-    const oid = ref === "HEAD" ? head : branches.get(ref) ?? revisions.get(ref) ?? ref;
-    if (!ids.has(oid)) throw new Error(`Unknown Git revision: ${ref}`);
+    if (ref === "HEAD") return head;
+    const tip = branches.get(ref);
+    const revision = revisions.get(ref) ?? (ids.has(ref) ? ref : undefined);
+    if (tip && revision && tip !== revision) throw new Error(`Ambiguous Git revision: ${ref}. Use a commit OID.`);
+    const oid = tip ?? revision;
+    if (!oid) throw new Error(`Unknown Git revision: ${ref}`);
     return oid;
   }
   return {

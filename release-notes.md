@@ -11,9 +11,8 @@ The Release workflow files these entries under the new version.
 **Git history.** `world.gitRepository()` and the asynchronous `gitLog`
 query expose [Git snapshots](skills/repotown/references/city.md#git-snapshots)
 of published simulation changes and TownByte revisions. Active playbook
-saves now use version 8. Restart older simulations that have already
-pushed work: those saves kept only the latest branch tips. Unassigned
-playbooks and TownByte saves are unchanged.
+saves require version 8. Start a new simulation for older active boards.
+Unassigned playbooks and TownByte saves are unchanged.
 
 **Gameplay measurement v2.** Rerun gameplay balance, organizational
 leverage and player mastery studies before comparing results. Unversioned

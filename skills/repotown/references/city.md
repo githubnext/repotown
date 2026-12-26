@@ -4139,7 +4139,8 @@ needed. Take another snapshot to see later changes.
 - `source` (default otherwise): replay TownByte's `main.tb` revisions,
   including deletions, conflict resolutions and merge parents. Other files
   only have current snapshots, not historical versions. A file-backed PR
-  without a branch name uses `pull/<encoded-id>`. Repo-memory branches
+  without a branch name uses `pull/<encoded-id>`. Generated `pull/` and
+  `work/` refs URL-encode IDs and also escape `*` and `.`. Repo-memory branches
   have independent snapshots. This projects the town's data, not the
   original GitHub repository or the Pages workshop's IndexedDB history.
 
@@ -4152,7 +4153,9 @@ if (latest.parents.length) console.table(await repo.diff(latest.parents[0], late
 ```
 
 `log(ref)`, `files(ref)` and `read(path, ref)` accept a branch, engine
-revision ID or full commit OID, defaulting to `HEAD`. `diff(from, to)`
+revision ID or full commit OID, defaulting to `HEAD`. If a branch and an
+engine revision share a name but identify different commits, pass the OID
+from `repo.branches[name]` or `repo.revisions[name]`. `diff(from, to)`
 returns changed paths with `before` and `after` blob OIDs (`null` for a
 missing file). Commit times are simulation seconds or source revision order,
 not wall-clock dates. Invalid refs and ambiguous paths reject the snapshot.
@@ -4957,8 +4960,7 @@ On `world.playbooks`:
   data, game and `{ lots, playbookState }` in `createWorld`'s third argument.
   For production, replay the initial input and commands in order instead:
   the board does not checkpoint the airport worker.
-  Version 6 loads v4 and v5 boards, retaining existing findings and assigning
-  them work without inferring past effort. It also restores cognition from v5.
+  Only the current active board format loads. Start a new simulation for older saves.
   See [Repo picker](#repo-picker) for browser persistence.
 
 ## Server and clients

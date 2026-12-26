@@ -15,9 +15,9 @@ import { recordFailure, recoveryDecision, recoverySnapshot, validateRecovery } f
 import { enqueue, entryFor, forget, granted, integrate, integration, invalidate, queueWake, recheck, remove, settleGroups, validateQueue } from "./integration.js";
 import { attachPipeline, observeProduction, samplePipeline, validatePipeline } from "./pipeline.js";
 import { assignment, buildBand, calendar, ciSeconds, DINNER_WALK, finishAttempt, humanPhase, idle, interval, meeting, morale, onDuty, rework, scheduledMeetings, startBuild, testFlakePercent, transition, travelLeft, validTaskPhase } from "./attention.js";
-import { changeHistory, defectLedger, findDefects, known, migrateDefects, produce, retire, revise, suites, validateDefects } from "./quality.js";
-import { agentJob, coding, copilotPullBody, fork, inCoding, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
-import { assignFindings, consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
+import { changeHistory, defectLedger, findDefects, known, produce, retire, revise, suites, validateDefects } from "./quality.js";
+import { agentJob, coding, copilotPullBody, fork, mergeFiles, pathsOf, validateCoding, validateFiles } from "./coding.js";
+import { consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
 import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
@@ -36,7 +36,7 @@ import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validat
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 
-const SCALE = 1000000, TRACE = 100;
+const SCALE = 1000000, TRACE = 100, SAVE_VERSION = 8;
 const isWork = e => e?.kind === "pull" || e?.kind === "issue";
 const isTarget = e => e?.kind === "hall" || isWork(e) && (e.state === "open" || e.state === "draft");
 const byOwner = (a, b) => compare(a.owner, b.owner) || compare(a.seat, b.seat);
@@ -372,56 +372,42 @@ function validRoom(room, end) {
 
 function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step, true);
-  const legacy = saved.version < 6;
-  const legacyPipeline = saved.version === 6 && !Object.hasOwn(saved, "pool");
-  if (![4, 5, 6, 7, 8].includes(saved.version) || saved.repo !== ctx.model.name || saved.step !== step ||
+  if (saved.version !== SAVE_VERSION || saved.repo !== ctx.model.name || saved.step !== step ||
       !Array.isArray(saved.books) || !saved.books.length || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
-  ctx.branches = new Map(saved.branches ?? []);
-  ctx.branchRuns = new Map(saved.branchRuns ?? []);
-  ctx.nextCommit = saved.nextCommit ?? 1;
-  if (saved.version < 8 && !saved.gitHistory) {
-    if (ctx.nextCommit !== 1) fail("This playbook save predates Git history. Start a new simulation.");
-    ctx.gitHistory[0].files = saved.main;
-    ctx.gitHistory[0].at = saved.now;
-  } else ctx.gitHistory = saved.gitHistory;
-  if (saved.specificationMain !== undefined) {
-    if (!Array.isArray(saved.specificationMain) || saved.specificationMain.length > 128) fail("Invalid saved default branch specifications");
-    for (const [issue, row] of saved.specificationMain) {
-      if (typeof issue !== "string" || typeof row.id !== "string" || ctx.specificationMain.has(issue)) fail("Invalid saved default branch specification");
-      validateSpecification(row.specification);
-      if (row.specification.issue !== issue) fail("Invalid saved specification identity");
-      ctx.specificationMain.set(issue, row);
-    }
+  ctx.nextCommit = saved.nextCommit;
+  ctx.gitHistory = saved.gitHistory;
+  if (!Array.isArray(saved.specificationMain) || saved.specificationMain.length > 128) fail("Invalid saved default branch specifications");
+  for (const [issue, row] of saved.specificationMain) {
+    if (typeof issue !== "string" || typeof row.id !== "string" || ctx.specificationMain.has(issue)) fail("Invalid saved default branch specification");
+    validateSpecification(row.specification);
+    if (row.specification.issue !== issue) fail("Invalid saved specification identity");
+    ctx.specificationMain.set(issue, row);
   }
-  if (saved.specificationOutcomes !== undefined) {
-    if (!Array.isArray(saved.specificationOutcomes) || saved.specificationOutcomes.length > MAX_ENTITIES)
-      fail("Invalid saved specification outcomes");
-    for (const [id, row] of saved.specificationOutcomes) {
-      if (typeof id !== "string" || ctx.specificationOutcomes.has(id) || !["merged", "closed"].includes(row.state))
-        fail("Invalid saved specification outcome");
-      validateSpecification(row.specification);
-      ctx.specificationOutcomes.set(id, row);
-    }
+  if (!Array.isArray(saved.specificationOutcomes) || saved.specificationOutcomes.length > MAX_ENTITIES)
+    fail("Invalid saved specification outcomes");
+  for (const [id, row] of saved.specificationOutcomes) {
+    if (typeof id !== "string" || ctx.specificationOutcomes.has(id) || !["merged", "closed"].includes(row.state))
+      fail("Invalid saved specification outcome");
+    validateSpecification(row.specification);
+    ctx.specificationOutcomes.set(id, row);
   }
   if (host.history && (ctx.config.mergeQueue || ctx.config.runnerSlots || ctx.config.explain)) fail("Synthetic board cannot resume in history");
   if (host.game.simulation.mergeQueue && !same(ctx.config.mergeQueue, host.game.simulation.mergeQueue)) fail("Incompatible saved merge queue");
-  ctx.pool = saved.pool ?? runnerPool();
-  ctx.integration = saved.integration ?? (ctx.config.mergeQueue ? integration() : null);
-  ctx.receipts = saved.receipts ?? [];
-  ctx.overlaps = saved.overlaps ?? {};
+  ctx.pool = saved.pool;
+  ctx.integration = saved.integration;
+  ctx.receipts = saved.receipts;
+  ctx.overlaps = saved.overlaps;
   ctx.quality = defineQuality(saved.quality);
   ctx.suites = suites(ctx.config);
   ctx.seed = saved.seed;
-  if (saved.version >= 6 && saved.outcomes) {
-    ctx.capacitySeconds = whole(saved.capacitySeconds, 0, Number.MAX_SAFE_INTEGER, "saved capacity");
-    if (!Array.isArray(saved.outcomes) || saved.outcomes.length > MAX_ENTITIES ||
-        saved.outcomes.some(r => typeof r?.id !== "string" || !["closed", "merged"].includes(r.state) ||
-          Object.values(r).some(v => v != null && !["boolean", "number", "string"].includes(typeof v))))
-      fail("Invalid saved repair outcomes");
-    ctx.outcomes = new Map(saved.outcomes.map(row => [row.id, row]));
-  }
+  ctx.capacitySeconds = whole(saved.capacitySeconds, 0, Number.MAX_SAFE_INTEGER, "saved capacity");
+  if (!Array.isArray(saved.outcomes) || saved.outcomes.length > MAX_ENTITIES ||
+      saved.outcomes.some(r => typeof r?.id !== "string" || !["closed", "merged"].includes(r.state) ||
+        Object.values(r).some(v => v != null && !["boolean", "number", "string"].includes(typeof v))))
+    fail("Invalid saved repair outcomes");
+  ctx.outcomes = new Map(saved.outcomes.map(row => [row.id, row]));
   validateFiles(saved.main, null, "saved main");
   ctx.main.clear();
   mergeFiles(ctx.main, saved.main);
@@ -452,13 +438,12 @@ function restore(host, step, input) {
     ctx.books = bind(ctx, compile(host, ctx.model, entry.manifest, entry.developers, entry.enabled));
   }
   const open = ctx.items.size;
-  for (const field of ["items", "epochs", "cooldowns", "last", "jobs"]) {
+  for (const field of ["items", "epochs", "cooldowns", "last", "jobs", "branches", "branchRuns"]) {
     if (!Array.isArray(saved[field])) fail(`Invalid saved ${field}`);
     ctx[field] = new Map(saved[field]);
     if (ctx[field].size !== saved[field].length) fail(`Duplicate saved ${field}`);
   }
   const counts = (row, template) => Object.keys(template).every(key => Number.isSafeInteger(row?.[key]) && row[key] >= 0);
-  saved.stats = { ...ctx.stats, ...saved.stats };
   if (!counts(saved.stats, ctx.stats) || !counts(saved.payroll, ctx.payroll)) fail("Invalid saved playbook counters");
   if (!ctx.overlaps || typeof ctx.overlaps !== "object" || Array.isArray(ctx.overlaps)) fail("Invalid saved overlaps");
   const exposures = Object.values(ctx.overlaps);
@@ -520,11 +505,6 @@ function restore(host, step, input) {
       validateSpecification(p.workingSpecification);
       if (p.kind !== "pull" || p.workingSpecification.issue !== p.specification?.issue) fail("Invalid working specification");
     }
-    if (legacyPipeline && p.kind === "pull") {
-      p.repo ??= e.repo || ctx.model.name;
-      p.history ??= changeHistory(ctx, p.repo, p.domain, p.regions);
-      if (p.managed && !p.H) enroll(ctx, p, e);
-    }
     if (!isTarget(e) || p.id !== id || p.kind !== e.kind || p.head !== headOf(e) ||
         p.domain !== domainOf(e) || p.required !== (e.work?.requiredReviewers ?? ctx.config.requiredReviewers) ||
         !Array.isArray(p.bugs) || p.bugs.some(b => !Object.hasOwn(ctx.ledger, b.type)) || !Array.isArray(p.regions) ||
@@ -545,7 +525,6 @@ function restore(host, step, input) {
           !same(JSON.parse(p.key).slice(0, 3), [p.repo, id, p.episode]) || !same(p.regions, regionsOf(ctx.seed, e, ctx.model.name)) ||
           !p.revision && p.key !== JSON.stringify([p.repo, id, p.episode, p.head])) fail("Invalid saved pull identity");
       validateRoute(ctx, p, e);
-      if ((!p.repair || saved.version < 6) && p.quality != null) migrateDefects(ctx, p, e);
       validateDefects(p);
       validateFiles(p.files, pathsOf(p.domain, regionsOf(ctx.seed, e, ctx.model.name)), "saved pull");
       if (!Array.isArray(p.history) || p.history.length && p.history.length !== p.regions.length ||
@@ -555,7 +534,8 @@ function restore(host, step, input) {
     }
   }
   const people = new Set(host.roster()), busy = new Set(), actors = new Map(saved.actors);
-  for (const [id, value] of saved.morale ?? []) {
+  if (!Array.isArray(saved.morale)) fail("Invalid saved morale");
+  for (const [id, value] of saved.morale) {
     if (!people.has(id)) fail("Invalid saved dinner resident");
     ctx.morale.set(id, whole(value, 0, 100, "saved morale"));
   }
@@ -580,22 +560,6 @@ function restore(host, step, input) {
     if (job.debtPlan) readQuote(job.debtPlan);
     if (job.action === "chat") validateChat(job.template);
     const p = ctx.items.get(job.target);
-    if (saved.version < 6 && p) {
-      job.productiveSeconds = 0;
-      if (job.action === "repair") {
-        job.policy = "batched";
-        job.speed = 100;
-        waitFor(p, ctx.now, "repair");
-        waitFor(p, ctx.now, null);
-        assignFindings(job, p);
-        if (job.findings.length && inCoding(job)) {
-          job.phase = "edit";
-          job.left = 0;
-          job.retry = false;
-          job.fault = null;
-        }
-      }
-    }
     if (!people.has(job.owner) || !actors.has(job.owner) || !p || p.head !== job.head || key !== job.seat ||
         !Object.hasOwn(ACTIONS, job.action) || key !== seat(job.action, job.target) || !validTaskPhase(job) ||
         job.draft !== undefined && (job.draft !== true || !["code", "delegate"].includes(job.action)) ||
@@ -648,7 +612,6 @@ function restore(host, step, input) {
       if (busy.has(job.owner) || coding(job.action) && awaitingCI(ctx, job.owner) && !job.resumed) fail("Duplicate saved assignment");
       busy.add(job.owner);
     }
-    if (legacy) for (const key of ["recovery", "streak", "flow", "opportunity", "entry"]) delete job[key];
     for (const name of ["units", "left", "ready", "effort", "after", "productiveSeconds"]) whole(job[name], 0, Number.MAX_SAFE_INTEGER, `saved ${name}`);
     held += whole(job.pay, 0, 200, "reserved coins");
   }
@@ -910,7 +873,7 @@ export function createPlaybooks(host, saved) {
             }
             ctx.merges = ctx.merges.filter(m => m.time >= ctx.now - WEEK);
             ctx.merges.push({ time: ctx.now, repo: old.repo || before.name, domain: p.domain, regions: p.regions });
-            const head = `push:${ctx.model.name}:${ctx.stats.merges + 1}`;
+            const head = `push:${ctx.stats.merges + 1}`;
             mergeGit(ctx, p, e.work?.files ?? p.files, head);
             if (p.specification) ctx.specificationMain.set(p.specification.issue, { id, specification: structuredClone(p.specification) });
             for (const row of ctx.specificationMain.values()) row.specification.head = head;
@@ -1858,7 +1821,7 @@ export function createPlaybooks(host, saved) {
   function save() {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
-    return structuredClone({ version: 8, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
+    return structuredClone({ version: SAVE_VERSION, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
       ...(ctx.adoption && { adoption: ctx.adoption }),
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),

@@ -190,6 +190,24 @@ test("native Git can clone an isolated source bundle with nested paths, deletion
   assert.equal(git("--git-dir=town", "ls-tree", "work/delete"), "");
 });
 
+test("ambiguous branch and revision names require an explicit commit OID", async () => {
+  const w = C.createWorld({ branch: { files: files("initial") },
+    pulls: [{ id: "p", branch: "tb000001", files: files("proposal") }] });
+  const repo = await w.gitRepository();
+  await assert.rejects(repo.read("main.tb", "tb000001"), /Ambiguous Git revision/);
+  assert.equal(await repo.read("main.tb", repo.revisions.tb000001), "initial");
+  assert.equal(await repo.read("main.tb", repo.branches.tb000001), "proposal");
+});
+
+test("branchless pulls get distinct Git-safe refs even for reserved characters and suffixes", async () => {
+  const ids = ["p*1", "p%2A1", ".hidden", "p..1", "p.", "p.lock"];
+  const w = C.createWorld({ branch: { files: files("initial") }, pulls: ids.map(id => ({ id, files: files(id) })) });
+  const repo = await w.gitRepository();
+  assert.equal(await repo.read("main.tb"), "initial");
+  const refs = Object.keys(repo.branches).filter(name => name.startsWith("pull/"));
+  assert.deepEqual((await Promise.all(refs.map(ref => repo.read("main.tb", ref)))).sort(), ids.sort());
+});
+
 test("Git rejects invalid refs and ambiguous tree paths without touching the town", async () => {
   for (const path of ["../bad", ".git/config", "bad\\path", "a//b"]) {
     const w = C.createWorld({ branch: { files: [{ path, content: "text" }] } });

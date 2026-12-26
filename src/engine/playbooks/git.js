@@ -1,5 +1,6 @@
 import { workflowCI } from "../actions.js";
 import { MAX_ENTITIES } from "../catalog.js";
+import { gitRefPart } from "../git.js";
 import { fail } from "../util.js";
 import { finishAttempt, startBuild } from "./attention.js";
 import { publicSpecification, receiveSpecificationEvidence, runSpecificationActions, validateArtifacts, validateSpecification } from "./specification.js";
@@ -9,7 +10,7 @@ import { same } from "./runners.js";
 
 const branchOf = (ctx, target) => {
   const e = ctx.model.byId.get(target);
-  return e?.branch || `work/${encodeURIComponent(e?.closes || target).replaceAll("*", "%2A")}`;
+  return e?.branch || `work/${gitRefPart(e?.closes || target)}`;
 };
 
 // Keep only the committed write set. Check results, review findings and the
@@ -147,9 +148,9 @@ function restoreHistory(ctx) {
       continue;
     } else {
       // Non-default-branch landings can advance the merge counter without writing main.
-      const serial = Number(id.split(":").at(-1));
+      const serial = Number(id.slice(5));
       if (!Number.isSafeInteger(serial) || serial <= lastMerge || serial > ctx.stats.merges ||
-          id !== `push:${ctx.model.name}:${serial}` || parents[0] !== ctx.gitMain || parents.length > 2 ||
+          id !== `push:${serial}` || parents[0] !== ctx.gitMain || parents.length > 2 ||
           parents.length === 2 && !heads.has(parents[1]))
         fail("Invalid saved Git merge");
       lastMerge = serial;
