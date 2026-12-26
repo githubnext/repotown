@@ -10,6 +10,7 @@ import { tcpAddress } from "./address.mjs";
 import { modelInventory } from "../src/server/models.mjs";
 import { discoverPlaybooks, PLAYBOOKS_PATH } from "../src/server/playbooks.mjs";
 import { STARTERS } from "../src/engine/playbooks/manifest.js";
+import { PAGES_PREVIEW_CSP, PAGES_PREVIEW_FEATURES } from "../src/pages-preview.js";
 
 test("the private launch catalog snapshots only bounded, valid playbooks from the launching checkout", async t => {
   const root = await mkdtemp(join(tmpdir(), "repotown-playbooks-"));
@@ -91,6 +92,24 @@ test("model discovery requires the local model key and a direct same-origin requ
   const response = await fetch(new URL("/.repotown/models", url), { headers: { authorization } });
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /use a router block/);
+});
+
+test("the Pages preview document is sandboxed, permissionless and matches its static policy", async t => {
+  const { url } = await preview(t, {});
+  const response = await get(url, "/pages-preview.html");
+  assert.equal(response.status, 200);
+  const csp = response.headers["content-security-policy"];
+  assert.equal(csp, PAGES_PREVIEW_CSP);
+  assert.match(csp, /^sandbox allow-scripts;/);
+  assert.doesNotMatch(csp, /allow-same-origin|allow-popups|allow-top-navigation|allow-forms|unsafe-eval/);
+  // Static hosts only get the meta tag, so it must carry the same fetch restrictions.
+  const meta = response.body.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.equal(`sandbox allow-scripts; ${meta}`, PAGES_PREVIEW_CSP);
+  assert.equal(response.headers["permissions-policy"], PAGES_PREVIEW_FEATURES.map(feature => `${feature}=()`).join(", "));
+  assert.partialDeepStrictEqual(response.headers, {
+    "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin",
+  });
+  assert.equal((await get(url, "/pages.html")).headers["content-security-policy"], undefined);
 });
 
 test("--city serves a standalone simulation from any working directory", async t => {

@@ -13,7 +13,7 @@ const read = file => JSON.parse(readFileSync(file, "utf8"));
 
 function revision() {
   const hash = createHash("sha256");
-  const files = [...PUBLIC_FILES.filter(f => /\.(js|json)$/.test(f)).map(f => `../public/${f}`),
+  const files = [...PUBLIC_FILES.filter(f => !f.startsWith("engine/pages/") && /\.(js|json)$/.test(f)).map(f => `../public/${f}`),
     "study-worker.mjs", "study.mjs", "optimize.mjs"];
   for (const file of files.sort()) hash.update(file).update("\0").update(readFileSync(new URL(file, import.meta.url))).update("\0");
   return `RepoTown ${town.commit} · ${process.version} · sha256:${hash.digest("hex")}`;

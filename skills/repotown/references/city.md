@@ -1140,6 +1140,80 @@ instructions are loaded (up to 64 skills, 64 KiB each), not symlinks,
 scripts, personal skills or other project configuration. Skills do not
 grant additional tools or permissions.
 
+### Pages workshop
+
+Choose **Pages workshop** on the title screen, use `/pages` in Clover, or
+open `pages.html` on GitHub Pages or a standalone preview. From source, run `npm ci` before
+`npm start`. The prebuilt runtime includes the workshop. It uses a
+synthetic town, not a live GitHub repository or a shared room.
+
+1. In the right-hand editor, change the `<h1>` in `index.html`. Choose
+   **Run draft**. In `style.css`, add `border-radius: 12px;` to `button`
+   and run again. Which change affected the text, and which changed its shape?
+2. In `main.js`, change `+ 1` to `+ 2` inside `next`. Choose **Run draft**
+   and sign twice: the count should be four. To try a type error, replace
+   `Number(count.value)` in the click handler with `"two"`. Choose **Go to**
+   to select the argument, then type `Number(count.value)` to restore it.
+   Try an unused variable to see a separate ESLint diagnostic.
+3. Enter a message and **Commit to main**. **Run Pages workflow** queues
+   the factory with that commit. Make another edit during the run. After
+   success, compare **View site** at the airport (or **View Pages**)
+   with **Run draft**. A failed run leaves the last successful site in
+   place. Inspect the factory and rerun it yourself.
+
+Choose **Chat with Clover** for local hints. Try `/pages` for the selected
+file, `/pages checks` to understand a problem, or `/pages publish` for the
+next step. Clover doesn't read your draft or perform these steps for you.
+
+Each file has its own native text area. `main.js` is an ES module, not TypeScript:
+JSDoc annotations are optional. A browser worker runs TypeScript `checkJs`
+with ES2022 and DOM types and ESLint's recommended rules. These local checks
+gate commits, not the simulated workflow outcome. The preview loads the
+linked `style.css` and module `main.js` in a sandboxed frame with an opaque
+origin. Use the three local files only (4,000 characters each); external
+imports and network resources aren't supported.
+
+Draft and published previews get the same isolation (`src/pages-preview.js`):
+
+- `sandbox="allow-scripts"` only: no same-origin access to the workshop,
+  its IndexedDB or cookies, and no popups, forms, top navigation, downloads
+  or modals. The local server also sends `sandbox allow-scripts`, so opening
+  `pages-preview.html` directly still gives an opaque origin.
+- The frame's `allow` attribute and the server's `Permissions-Policy` deny
+  camera, microphone, geolocation, clipboard, fullscreen, payment, device
+  and sensor features.
+- The CSP blocks `fetch()`, workers, nested frames, fonts and media.
+  Images are limited to `data:` URLs. Inline handler attributes, `eval` and
+  `<base>` are blocked. The preview removes `<script>`, `<meta>`, `<link>`,
+  `<base>` and embedded frames from `index.html` before rendering.
+- Before rendering, the frame restricts script execution to the SHA-256
+  hash of the selected `main.js`. Computing the hash requires HTTPS or
+  a local preview on localhost or loopback.
+- The frame accepts one project over a dedicated `MessageChannel` from
+  the parent and returns feedback on that channel. The workshop accepts bounded
+  status strings and three event names, not messages posted to its window.
+- Link clicks are cancelled with a runtime message. If `main.js` navigates
+  or reloads the frame, the workshop closes the preview and reports it.
+
+Limits: `main.js` can use the CPU and memory of its process, and an infinite
+loop can stall the tab. Script navigation can send network requests before
+the workshop closes the frame. Navigation diagnostics omit the URL. Static hosts such as
+GitHub Pages send only the meta CSP, not the header sandbox or
+`Permissions-Policy`; the iframe attributes still apply. Browsers without
+Permissions Policy support still enforce the sandbox and CSP.
+
+The `navigation` query includes the workshop's active file and editor or
+preview focus. Its bounded history records check results, diagnostic
+locations and preview interactions, not source text or field values.
+
+The workshop stores local Git commits, the last completed workflow result
+and the last published revision in IndexedDB for this browser and origin.
+Reloading discards uncommitted edits and
+in-progress runs. Saved projects run only on request. There is no remote
+push or public URL. An embed can supply `onViewPages` to `RepoTown.mount`
+to handle **View site** on successful Pages deployments; the engine never
+executes repository files.
+
 ### Levels
 
 A bare load opens the title screen (`public/landing.js`). It loads

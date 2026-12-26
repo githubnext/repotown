@@ -225,6 +225,9 @@ if (preview.room) await import("./engine/room.js");
   }, true);
 
   if (preview.meta["repotown-hosted"]) root.querySelector('[data-choice="cardGames"]').remove();
+  const pages = root.querySelector(".landing-pages");
+  if (preview.meta["repotown-hosted"] || preview.meta["repotown-no-workshop"]) pages.remove();
+  else if (theme) pages.setAttribute("href", `pages.html?theme=${encodeURIComponent(theme)}`);
   const buttons = /** @type {HTMLButtonElement[]} */ ([...root.querySelectorAll("button[data-choice]")]);
   const chooser = /** @type {HTMLDialogElement} */ (root.querySelector("#game-chooser"));
   /** @type {Parameters<NonNullable<Window["RepoTownLanding"]>["ready"]>[0]} */

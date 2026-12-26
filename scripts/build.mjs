@@ -62,6 +62,12 @@ export default RepoTown;
 }
 
 if (isMain(import.meta.url)) {
-  build({ check: process.argv.includes("--check") });
+  const check = process.argv.includes("--check");
+  build({ check });
+  // A source checkout can still run the town and the canvas without npm ci.
+  if (existsSync(join(ROOT, "node_modules/esbuild"))) {
+    const { buildPages } = await import("./build-pages.mjs");
+    await buildPages(check);
+  } else console.warn("Pages workshop not built. Run npm ci and npm run build to include it.");
   console.log("repotown: public/engine is up to date");
 }

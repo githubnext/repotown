@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { parseCLI, startPreview } from "../src/runtime/serve.mjs";
 import { AUTH_PREFIX, createHostedAuth } from "../src/hosted.mjs";
 import { tcpAddress } from "./address.mjs";
+import { PAGES_PREVIEW_CSP } from "../src/pages-preview.js";
 
 const env = { GITHUB_CLIENT_ID: "test-client", GITHUB_CLIENT_SECRET: "test-secret", REPOTOWN_ALLOWED_USER_IDS: "42, 43" };
 const origin = "https://town.example";
@@ -412,6 +413,12 @@ test("GitHub App OAuth uses browser-bound one-time state and PKCE, rotates sessi
   assert.deepEqual(settings, { meta: { "repotown-hosted": "true" }, login: "octocat", room: false });
   assert.doesNotMatch(html, /test-token|test-secret|test-code/);
   assert.equal((await get("/engine/city.js", { headers })).status, 200);
+  // The Pages workshop frames its sandboxed preview, which runs an inline bootstrap.
+  const frame = await get("/pages-preview.html", { headers });
+  assert.equal(frame.status, 200);
+  assert.equal(frame.headers.get("x-frame-options"), null);
+  assert.equal(frame.headers.get("content-security-policy"), `${PAGES_PREVIEW_CSP}; frame-ancestors 'self'`);
+  assert.equal((await get("/pages.html", { headers })).headers.get("x-frame-options"), "DENY");
   assert.deepEqual(await (await get(`${AUTH_PREFIX}session`, { headers })).json(), { user });
   for (const path of ["/.repotown/city/api/state", "/.repotown/room/api/state", "/.git/config", "/src/hosted.mjs"])
     assert.equal((await get(path, { headers })).status, 404);

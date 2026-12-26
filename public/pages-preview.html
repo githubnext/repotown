@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="referrer" content="no-referrer">
+<title>Workshop preview</title>
+</head>
+<body>
+<script>
+// Only a sandboxed, opaque-origin frame can receive one learner project, and only from its parent.
+const names = ["index.html", "style.css", "main.js"];
+if (window.parent !== window && window.origin === "null") {
+  window.addEventListener("message", function receive(event) {
+    if (event.source !== parent || event.origin !== location.origin || event.ports.length !== 1 ||
+      typeof event.data !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(event.data)) return;
+    window.removeEventListener("message", receive);
+    const port = event.ports[0];
+    // Tighten the bootstrap policy before reading any markup or code from the private port.
+    const policy = document.createElement("meta");
+    policy.httpEquiv = "Content-Security-Policy";
+    policy.content = `script-src 'sha256-${event.data}'`;
+    document.head.append(policy);
+    port.addEventListener("message", ({ data }) => render(data, port), { once: true });
+    port.start();
+  });
+  function render(files, port) {
+    if (!files || typeof files !== "object" || !names.every(name => typeof files[name] === "string")) return;
+    const report = message => port.postMessage(String(message).slice(0, 500));
+    addEventListener("error", error => report(error.message));
+    addEventListener("unhandledrejection", error => report(error.reason));
+    // Read the local references before sanitizing away scripts and resource links.
+    const refs = new DOMParser().parseFromString(files["index.html"], "text/html");
+    const css = refs.querySelector('link[rel="stylesheet"]:is([href="style.css"],[href="./style.css"])');
+    const js = refs.querySelector('script[type="module"]:is([src="main.js"],[src="./main.js"])');
+    const removeElements = ["base", "meta", "link", "script", "iframe", "frame", "frameset", "object", "embed", "portal", "fencedframe"];
+    const page = Document.parseHTML?.(files["index.html"], { sanitizer: { removeElements } }) ?? refs;
+    // Older browsers still enforce the module-only CSP. Strip active elements before adopting any nodes.
+    if (page === refs) {
+      for (const el of page.querySelectorAll(removeElements.join(","))) el.remove();
+      for (const el of page.querySelectorAll("*")) {
+        for (const name of el.getAttributeNames()) if (name.startsWith("on")) el.removeAttribute(name);
+      }
+    }
+    document.documentElement.lang = page.documentElement.lang;
+    document.head.append(...page.head.childNodes);
+    document.body.replaceWith(page.body);
+    // The outer page's accessibility snapshot stops at the sandbox boundary.
+    const output = document.querySelector("output");
+    function describeFocus(event) {
+      const button = document.activeElement?.closest("button");
+      if (!button) return;
+      const count = output?.value.trim();
+      const result = /^\d{1,12}$/.test(count) ? ` · Visitors: ${count}` : "";
+      port.postMessage({ event, status: `${button.textContent.trim().slice(0, 80)} focused${result}` });
+    }
+    document.addEventListener("focusin", () => describeFocus("button"));
+    document.addEventListener("focusout", () => port.postMessage({ status: "" }));
+    document.addEventListener("click", event => {
+      // Links would replace this page, so the workshop closes the preview. Explain instead of following them.
+      if (event.target.closest?.("a[href], area[href]")) {
+        event.preventDefault();
+        report("Links don't open in the preview. Only index.html, style.css and main.js run here.");
+      }
+      if (event.isTrusted && event.target.closest?.("button")) port.postMessage({ event: "activate" });
+    }, true);
+    if (output) new MutationObserver(() => describeFocus("output")).observe(output, { childList: true, subtree: true, characterData: true });
+    if (css) {
+      const style = document.createElement("style");
+      style.textContent = files["style.css"];
+      document.head.append(style);
+    } else report('Link style.css with <link rel="stylesheet" href="./style.css">.');
+    if (js) {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.textContent = files["main.js"];
+      document.body.append(script);
+    } else report('Load main.js with <script type="module" src="./main.js">.');
+    port.postMessage({ status: "Preview ready" });
+  }
+}
+</script>
+</body>
+</html>

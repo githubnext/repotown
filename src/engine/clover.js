@@ -16,6 +16,7 @@ const PLAYER = 0, WORLD_COMMAND = 2, LOCAL_OP = 4;
 const guideRequest = text => text === GUIDE ? "" : text.startsWith(`${GUIDE} `) ? text.slice(GUIDE.length).trim() : null;
 let menus = 0;
 const levelCommand = /^\/(levels|level)(?:\s+(.+))?$/;
+const pagesRequest = /^(?:open |show me |start |learn |where is |how do i open )?(?:the )?(?:pages workshop|web dev(?:elopment)?(?: workshop| experience)?)[.!?]?$/i;
 const blockerQuestion = /^(?:why is (?:this(?: pr)?|it|(?:pr )?(#\d+)) blocked|what(?: is|['’]s) blocking (?:this(?: pr)?|it|(?:pr )?(#\d+)))\??$/i;
 
 function mergeEvidence(model, pull) {
@@ -96,7 +97,8 @@ export function parseCloverMessage(text, format = true) {
 }
 
 // Without a Copilot connection, Clover still offers local commands and saved searches.
-export async function cloverConsole(viewer, key, footer, lab, mentor = null, director = false) {
+export async function cloverConsole(viewer, key, footer, { lab = null, mentor = null, director = false, pagesUrl = null, workshop = null }) {
+  if (workshop && key) throw new Error("Pages workshop chat is local only.");
   const headers = { Authorization: `Bearer ${key}` };
   let catalog = { repo: viewer.model.repo || viewer.model.name, skills: [], commands: [], chatOnly: false };
   if (key) {
@@ -113,9 +115,11 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
   const skills = catalog.skills.map(name => `/${name}`);
   const sdk = catalog.commands.map(name => `/${name}`);
   const extraSkills = skills.filter(name => !sdk.includes(name));
-  const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.`;
+  const pagesGuide = "/pages for the local Pages workshop: learn HTML, CSS and JavaScript.";
+  const guideHelp = `${GUIDE}: ${GUIDE_DESCRIPTION} Type “${GUIDE} open” and choose a suggestion.\nSelect a PR and ask “Why is this blocked?” for a local explanation.\n/levels [search] lists lessons. /level [id] shows the brief and review criteria.${pagesUrl ? `\n${pagesGuide}` : ""}`;
   const commandHelp = "/cursor for position · /cursor tile to inspect · /cursor move right 3 to move · /lab for studies, swarms and scenarios · /clear clears the chat · /controls for shortcuts · /skills for commands and skills";
-  const builtins = new Map([
+  const workshopHelp = "I can help with this file, JavaScript checks or the Pages workflow. Try /pages, /pages checks or /pages publish. Chat stays in this browser.";
+  const builtins = new Map(workshop ? [["/help", workshopHelp], ["/skills", workshopHelp]] : [
     ["/help", key
       ? `${catalog.chatOnly ? "Ask me about this town. Try “Which PRs need review?” or “Build a UI extension for open issues.”" : `Ask me about this town or ${catalog.repo} on GitHub. Try “Which PRs need review?” or “Build a UI extension for open issues.”`}\n${chatHelp}\n${guideHelp}\n${[...sdk, GUIDE].join(" · ")} · ${commandHelp}`
       : `${guideHelp}\nChat about GitHub needs the local preview with the Copilot SDK.\n${chatHelp}\n${GUIDE} · ${commandHelp}`],
@@ -123,6 +127,7 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     ["/skills", [
       `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
+      pagesUrl && pagesGuide,
       mentor && "Campaign: /mastery · /mastery profile [skill] · /mastery evidence [skill]",
       director && "The Growing Organization: /director · /difficulty · /contracts",
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
@@ -180,7 +185,8 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     (viewer.setWeather ?? viewer.world.setWeather)(value === "auto" ? null : value);
     return value === "auto" ? "Weather: auto. The simulation controls the sky again." : `Weather: ${value}.`;
   } });
-  const commands = [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/lab"])];
+  const commands = workshop ? [...builtins.keys(), "/clear", "/pages"] :
+    [...new Set([...localCommands.keys(), ...sdk, GUIDE, ...extraSkills, "/levels", "/level", "/studies", "/lab", ...(pagesUrl ? ["/pages"] : [])])];
   const commandDescriptions = {
     "/help": "Show chat help and examples.",
     "/controls": "Show keyboard shortcuts.",
@@ -198,15 +204,16 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     "/contracts": "Inspect, accept, decline, postpone or request an offer.",
     "/studies": "List, create, run and share studies or open a dashboard.",
     "/lab": "Open the Lab or review a synthetic swarm or scenario draft.",
+    "/pages": workshop ? "Get a hint for this file, checks or publishing." : "Learn HTML, CSS and JavaScript in the local Pages workshop.",
   };
   const entries = commands.map(word => ({ word, kind: sdk.includes(word) || !skills.includes(word) ? "Command" : "Skill",
     description: commandDescriptions[word] ?? catalog.descriptions?.[word.slice(1)] ?? "" }))
     .sort((a, b) => a.word.localeCompare(b.word));
   const toggle = h("button", { class: "clover-toggle", "aria-label": "Chat with Clover", title: `${shortcutHint("chat", "Chat with Clover")} or ${shortcutHint("commands", "use a skill")}`, "aria-keyshortcuts": `${shortcuts.chat.key} ${shortcuts.commands.key}` },
-    h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), h("kbd", {}, "/"));
+    h("img", { alt: "", src: "engine/assets/avatars/clover.jpg" }), workshop ? "Chat with Clover" : h("kbd", {}, "/"));
   const log = h("div", { class: "clover-log", role: "log", "aria-label": "Clover conversation" });
   const proposal = h("section", { class: "clover-plan", hidden: true, "aria-label": "Create Agent Session", "aria-live": "polite" });
-  const placeholder = key ? "Ask Clover or type / for skills…" : "Find a saved search or type / for commands…";
+  const placeholder = workshop ? "Ask for a hint or type /…" : key ? "Ask Clover or type / for skills…" : "Find a saved search or type / for commands…";
   const menuId = `clover-commands-${++menus}`;
   const menu = h("div", { class: "clover-commands", id: menuId, role: "listbox", "aria-label": "Commands and skills", hidden: true });
   const input = h("input", { type: "text", maxLength: SESSION_PROMPT_LIMIT, autocomplete: "off", "aria-label": "Message Clover", placeholder,
@@ -215,7 +222,7 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
   const send = h("button", { type: "submit", "aria-label": "Send", title: `Send (${enter})` }, icon("arrow-right"));
   const close = h("button", { type: "button", "aria-label": "Close chat", title: "Close chat (Esc)", "aria-keyshortcuts": "Escape" }, icon("x"));
   const suggestions = h("div", { class: "clover-suggestions" });
-  const browse = h("button", { type: "button", "aria-label": "Browse actions and saved searches", title: shortcutHint("browse", "", win), "aria-keyshortcuts": shortcuts.browse.key,
+  const browse = workshop ? null : h("button", { type: "button", "aria-label": "Browse actions and saved searches", title: shortcutHint("browse", "", win), "aria-keyshortcuts": shortcuts.browse.key,
     onclick() { viewer.browseActions(hide); } }, icon("plus"));
   const form = h("form", { hidden: true }, suggestions, menu,
     h("div", { class: "clover-line" }, browse, input, close, send));
@@ -266,6 +273,10 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     return h("span", { class: "clover-who", role: "img", "aria-label": who, title: who }, face);
   }
   function renderText(container, text, format) {
+    if (workshop) {
+      container.append(text);
+      return container;
+    }
     let list;
     for (const [i, line] of parseCloverMessage(text, format).entries()) {
       const { list: tag, start, parts } = line;
@@ -400,7 +411,7 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     const prefix = (explicit ? input.value.slice(GUIDE.length + 1).trimStart() : input.value).toLowerCase();
     if (slash && !/\s/.test(input.value) && !menuDismissed) showMenu(prefix);
     else closeMenu();
-    if (slash || !/\p{L}/u.test(prefix)) {
+    if (workshop || slash || !/\p{L}/u.test(prefix)) {
       matches = [];
       suggestions.replaceChildren();
       return;
@@ -423,7 +434,7 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     cursor = history.length;
     input.value = prefix;
     menuDismissed = false;
-    if (!log.childElementCount) message("Clover", key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot uses credits.`
+    if (!log.childElementCount) message("Clover", workshop ? workshopHelp : key ? `Hi! Ask me about this town, UI extensions or ${catalog.repo} on GitHub. GitHub is read-only · Copilot uses credits.`
       : "Hi!");
     suggest();
     log.scrollTop = log.scrollHeight;
@@ -443,7 +454,7 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
   }
   const { planetariums } = viewer;
   let tileId = "clover.planetarium", gameDraft;
-  try { await planetariums.ready; }
+  try { if (!workshop) await planetariums.ready; }
   catch (error) { message("Clover", `Could not restore the Planetarium: ${error.message}`, false); }
   if (key) planetariums.edit = id => {
     if (busy) { message("Clover", "Wait for Clover to finish."); return; }
@@ -609,7 +620,7 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     // Option can produce a symbol or a dead key rather than the letter K.
     const optionK = event.code === "KeyK" && !event.ctrlKey && !event.metaKey && !event.shiftKey && appleKeyboard(win);
     const picking = !menu.hidden && event.target === input;
-    if (event.altKey && (event.key.toLowerCase() === "k" || optionK)) browse.click();
+    if (browse && event.altKey && (event.key.toLowerCase() === "k" || optionK)) browse.click();
     else if (picking && event.key === "Escape") {
       menuDismissed = true;
       closeMenu();
@@ -646,6 +657,23 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null, dir
     replaceDraft("");
     suggest();
     input.focus({ preventScroll: true });
+    if (workshop) {
+      if (text === "/clear") return clearChat();
+      message("You", text);
+      const question = text.replace(/^\/pages(?:\s+|$)/i, "");
+      message("Clover", local ?? (question.startsWith("/") ? workshopHelp : workshop(question)));
+      return;
+    }
+    if (/^\/pages(?:\s|$)/i.test(text) || (pagesUrl && pagesRequest.test(text))) {
+      message("You", text);
+      if (!pagesUrl) message("Clover", "The Pages workshop is unavailable in this preview.");
+      else {
+        const row = message("Clover", "Build a visitor counter with HTML, CSS and JavaScript. Git and Pages stay local.");
+        row.append("\n", h("a", { href: pagesUrl(), target: "_blank", rel: "noopener noreferrer" }, "Open Pages workshop"));
+        log.scrollTop = log.scrollHeight;
+      }
+      return;
+    }
     if (text.startsWith("/") && runLocal(text, LOCAL_OP)) return;
     if (/^\/lab(?:\s|$)/.test(text)) {
       message("You", text);

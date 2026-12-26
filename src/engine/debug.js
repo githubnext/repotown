@@ -58,6 +58,12 @@ export function trackClover(viewer, snapshot) {
   const entry = cities.get(viewer.debugId);
   if (entry?.el === viewer.el && entry.world === viewer.world) entry.clover = snapshot;
 }
+export function trackWorkshop(viewer, snapshot) {
+  const entry = cities.get(viewer.debugId);
+  if (entry?.el !== viewer.el || entry.world !== viewer.world) bad("Unknown workshop viewer");
+  entry.workshop = snapshot;
+  return entry.navigate;
+}
 function untrack(id) {
   const entry = cities.get(id);
   if (!entry) return;
@@ -239,6 +245,7 @@ function read(entry, q) {
       const steps = entry.history.filter(row => row.seq > (q.after ?? 0) && (!q.type || row.type === q.type) && matches(q.match, row.type, row.id));
       return { city: entry.id, time: r3(world.time), frame: world.frame, selected: entry.selected(), editing: entry.editing(),
         ...entry.navigation(), ...entry.interaction(offset, limit), oldest: entry.history[0]?.seq ?? null,
+        ...(entry.workshop && { workshop: entry.workshop() }),
         ...page(steps.reverse().map(row => ({ ...row }))) };
     }
     case "mosaic": {
