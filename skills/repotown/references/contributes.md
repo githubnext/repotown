@@ -347,7 +347,9 @@ Choose **Card games** on the local preview's title screen (or open
 combinations**, **Play Town intervention**, **Play Merge Queue**, **Play
 Conflict Garden** or **Play Incident Runbook**. Select a card and then an
 action (including the second card for a pair). The town keeps running.
-**Leave game** closes the match. This is separate from drawing loose copies
+**Leave game** closes the match. After a local result, choose **Play again**
+to retry the same deal with reset scores in the current town, or **Close game**
+to return to town. This is separate from drawing loose copies
 with **Draw from**.
 
 Start from the [complete Workshop manifest](../../../src/engine/cards/games.json).

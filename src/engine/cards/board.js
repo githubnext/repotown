@@ -6,7 +6,7 @@ import { commandFor } from "./controllers.js";
 
 export function gameBoard(map, world, changed, art, disabled) {
   const games = new Map();
-  let current, pending = false, disposed = false, report, worker;
+  let current = null, pending = false, disposed = false, report, worker;
   const localHost = () => worker ??= localCards(value => world.emit("cards:signal", { value }));
   function replace(extension, definitions = new Map()) {
     const prefix = `${extension}:`;
@@ -41,8 +41,10 @@ export function gameBoard(map, world, changed, art, disabled) {
     const status = outcome ? outcome.winner === null ? `Draw · ${outcome.reason}` : `Seat ${outcome.winner + 1} wins` :
       `Turn ${turn} · Seat ${active + 1} · ${phase}`;
     const hint = players.map((p, i) => `${seat === i ? "You" : `Seat ${i + 1}`}: ${p.score} points · ${p.resource} energy · ${p.zones.hand.count ?? p.zones.hand.length} cards`).join(" / ");
-    session.table.update({ zones, status: state.error ?? status, hint,
-      controls: [...actions.filter(a => !a.card), { id: "close", label: outcome ? "Close game" : "Leave game" }] });
+    const controls = actions.filter(a => !a.card);
+    if (outcome && session.local) controls.push({ id: "replay", label: "Play again" });
+    controls.push({ id: "close", label: outcome ? "Close game" : "Leave game" });
+    session.table.update({ zones, status: state.error ?? status, hint, controls });
     changed(true);
   }
   async function close(leave = false) {
@@ -60,9 +62,10 @@ export function gameBoard(map, world, changed, art, disabled) {
     session.local?.town(sampleTown(world));
     return session.client.submit(session.access, commandFor(state, move, crypto.randomUUID()));
   }
-  function attach(client, local, access) {
+  function attach(client, local, access, options = {}) {
     const table = createCardTable(map, ({ actionId }) => {
-      const action = actionId === "close" ? close() : submit(Number(actionId));
+      const action = actionId === "close" ? close() : actionId === "replay" ?
+        deal(session.state.game, options, session) : submit(Number(actionId));
       action.catch(error => table.message(error.message));
     });
     const session = current = { local, client, catalog: access.catalog, table, access, state: null, stop: null };
@@ -74,8 +77,8 @@ export function gameBoard(map, world, changed, art, disabled) {
     if (disabled || disposed || pending || current || !world.cardGames) fail("Connected card table unavailable or busy");
     attach(world.cardGames, null, structuredClone(access));
   }
-  async function start(id, options = {}) {
-    if (disabled || disposed || pending || current) fail("Card table unavailable or busy");
+  async function deal(id, options, previous) {
+    if (disabled || disposed || pending || current !== previous) fail("Card table unavailable or busy");
     const definition = games.get(id) ?? fail("Unknown card game");
     const local = world.cardGames ? null : localHost();
     const client = local ?? world.cardGames;
@@ -83,10 +86,16 @@ export function gameBoard(map, world, changed, art, disabled) {
     try {
       local?.town(sampleTown(world));
       const access = await client.start({ game: id, players: options.players, ...(local && { definition, seed: options.seed }) });
-      if (disposed) { await client.close(access); return; }
-      attach(client, local, access);
+      if (disposed || current !== previous) { await client.close(access); return; }
+      // Keep the result available until the replacement match has started.
+      const retiring = previous && close();
+      attach(client, local, access, options);
+      if (retiring) await retiring.catch(error => console.error("Closing card game:", error));
       return local ? { id: access.id } : structuredClone(access);
     } finally { pending = false; }
+  }
+  function start(id, options = {}) {
+    return deal(id, { players: structuredClone(options.players), seed: options.seed }, null);
   }
   async function study(id, options, signal = null) {
     const definition = games.get(id) ?? fail("Unknown card game");

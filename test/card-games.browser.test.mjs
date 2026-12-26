@@ -36,6 +36,38 @@ cityTest("Card games on the title screen opens the Workshop and starts a playabl
   assert.deepEqual(result.params, { demo: "", cardGames: "", theme: "daylight", counters: "issues", navigationButtons: "0" });
 });
 
+cityTest("Play again deals a fresh local match only after the result", async ({ navigate, evaluate }) => {
+  await navigate("?demo&cardGames&cityTime");
+  const result = await evaluate(async ({ town, document }) => {
+    const board = town.viewer.cardGames;
+    await town.viewer.planetariums.ready;
+    await board.start("workshop:intervention");
+    const button = label => [...document.querySelectorAll(".card-command")].find(b => b.textContent === label);
+    async function waitFor(turn) {
+      for (let i = 0; i < 250; i++) {
+        const match = board.inspect().match;
+        if (match?.turn === turn) return match;
+        await new Promise(r => setTimeout(r, 20));
+      }
+      throw new Error(`Timed out waiting for turn ${turn}`);
+    }
+    for (const turn of [1, 3, 5]) {
+      await waitFor(turn);
+      if (button("Play again")) throw new Error("Replay offered during play");
+      button("Stand by").click();
+    }
+    await waitFor(7);
+    if (!button("Play again")) throw new Error("Missing replay at the result");
+    button("Play again").click();
+    const match = await waitFor(1);
+    button("Stand by").click();
+    await waitFor(3);
+    button("Leave game").click();
+    return { game: match.game, scores: match.players.map(p => p.score), outcome: match.outcome, closed: !board.inspect().match };
+  });
+  assert.deepEqual(result, { game: "workshop:intervention", scores: [0, 0], outcome: null, closed: true });
+});
+
 cityTest("connected tables reattach to the existing City authority rather than starting a local game", async ({ evaluate }) => {
   const result = await evaluate(async ({ RepoTown, document }) => {
     const server = RepoTown.spawn({ data: { name: "local/workshop", host: false } });
