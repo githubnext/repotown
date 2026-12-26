@@ -48,7 +48,97 @@ function plot(label, data, trajectory = false) {
   return chart;
 }
 
+const labels = { reference: "Reference", expected: "Mean only", global: "Global", cohort: "Cohort", conditional: "Conditional" };
+
+function robustness(result, download) {
+  const { spec, proposal: { panels, frozen }, pilot, analysis, trials, race, folds, vectors } = result;
+  const names = Object.keys(frozen);
+  const filename = `${spec.grader}-robust.json`;
+  const panel = h("select", { "aria-label": "Comparison panel", onchange: draw },
+    Object.entries(panelNames).map(([value, label]) => h("option", { value, selected: value === "heldOut" }, label)));
+  const choice = h("select", { "aria-label": "Policy", onchange: draw },
+    names.map(value => h("option", { value, selected: value === "conditional" }, labels[value])));
+  const detail = h("div");
+  function heat(delta) {
+    const tone = delta < 0 ? "loss" : delta > 0 ? "gain" : "";
+    return h("span", { class: `heat ${tone}` }, `${delta > 0 ? "+" : ""}${format(delta)}`);
+  }
+  function draw() {
+    const split = panel.value, rows = panels[split], current = rows[choice.value];
+    const { metrics, cohorts, distribution, deltas, ids } = current;
+    const policy = frozen[choice.value], rule = policy.rule;
+    const mass = spec.robust.mass[split];
+    const bins = [0, 0, 0, 0];
+    deltas.forEach((delta, i) => { bins[delta < -spec.robust.tolerance ? 0 : delta < 0 ? 1 : delta === 0 ? 2 : 3] += mass[i % mass.length]; });
+    const total = bins.reduce((a, b) => a + b);
+    const failures = deltas.flatMap((delta, i) => {
+      if (delta >= 0) return [];
+      const { population, scenario } = cohorts[i % mass.length], replicate = Math.floor(i / mass.length);
+      const index = trials.findIndex(t => t.id === ids[i] && t.split === split && t.replicate === replicate &&
+        t.population === population && t.scenario === scenario);
+      const { populationSeed, environmentSeed } = trials[index];
+      return [h("p", {}, `${population} / ${scenario} · ${format(delta)} · Player/build ${populationSeed} · Environment ${environmentSeed}`,
+        h("pre", {}, `node scripts/study.mjs optimize --replay ${filename} --case ${index}`))];
+    });
+    detail.replaceChildren(
+      h("p", {}, rule ? `If ${rule.feature} < ${rule.threshold}, use vector ${policy.below}; otherwise use ${policy.otherwise}.` :
+        `Use vector ${policy.otherwise} for every town.`, " Vector 0 keeps defaults."),
+      h("details", {}, h("summary", {}, "Parameter vectors"), vectors.map(v => h("pre", {}, `${v.id}: ${JSON.stringify(v.parameters)}`))),
+      h("h3", { class: "heading" }, "Cohort heatmap · score change"),
+      table("Score change by cohort", ["Player or build / scenario", ...names.map(n => labels[n])],
+        cohorts.map((c, i) => [`${c.population} / ${c.scenario}`, ...names.map(n => heat(rows[n].cohorts[i].metrics.score.delta))])),
+      h("div", { class: "heading" }, h("h3", {}, `${labels[choice.value]} · downside distribution`)),
+      h("div", { class: "grid" },
+        h("article", {}, [`Below −${spec.robust.tolerance}`, "Other loss", "Unchanged", "Gain"].map((label, i) => [
+          h("div", { class: "measure" }, label, h("b", {}, `${format(100 * bins[i] / total)}%`)),
+          h("div", { class: "track", "aria-hidden": "true" }, h("span", { style: { width: `${100 * bins[i] / total}%` } })),
+        ])),
+        h("article", {}, Object.entries(distribution).map(([key, value]) =>
+          h("div", { class: "measure" }, key, h("b", {}, format(value)))))),
+      h("details", {}, h("summary", {}, `Replay ${failures.length} losing pairs from the download`), failures),
+      h("details", {}, h("summary", {}, "Paired objectives · candidate minus default"),
+        table("Paired objectives", ["Metric", "Default", "Policy", "Change", "95% interval"], Object.entries(metrics)
+          .map(([k, m]) => [k, format(m.baseline), format(m.candidate), format(m.delta), interval(m.ci95)]))));
+  }
+  draw();
+  return h("section", {},
+    h("div", { class: "heading" }, h("h2", {}, "Does the gain hold up?"), download("Download proposal", filename, result)),
+    h("p", {}, `${trials.length} trials · ${race.at(-1).n} development blocks · ${result.stop === "budget" ?
+      "Budget reached, no certified winners" : "Families separated"}. Review only.`),
+    table("Generalization gaps", ["Policy vs. default", "Pilot", "Validation", "Held out", "Held-out 95% interval", "Pilot − held out"],
+      names.map(n => [labels[n], ...Object.values(panels).map(p => heat(p[n].distribution.expected)),
+        interval(panels.heldOut[n].metrics.score.ci95), format(panels.heldOut[n].gap)])),
+    h("p", { class: "hint" }, "Higher paired score changes are better. Positive gaps mean the gain shrank. Intervals resample whole blocks."),
+    h("div", { class: "heading" }, h("h2", {}, "Inspect the risks"), h("div", { class: "actions" }, panel, choice)), detail,
+    h("div", { class: "heading" }, h("h2", {}, "Development · robustness frontier")),
+    h("div", { class: "grid" },
+      h("article", {}, plot("Lower-tail gain by mean gain", pilot.map(({ policy, raw }) =>
+        ({ id: policy.id, x: raw.expected, y: raw.cvar, highlight: analysis.pareto.includes(policy.id) }))),
+      h("small", {}, `Horizontal: mean. Vertical: worst ${format(100 * spec.robust.tail)}% mean (CVaR). Squares are nondominated.`)),
+      h("article", {}, h("h3", {}, "Pilot trade-offs"),
+        table("Pilot frontier", ["Policy ID", "Mean", "CVaR", "Worst cohort"], analysis.pareto.map(id => {
+          const { raw } = pilot[id];
+          return [String(id), format(raw.expected), format(raw.cvar), format(raw.worst)];
+        })))),
+    h("details", {}, h("summary", {}, "Cross-validation and leave-one-cohort-out · test gains"),
+      table("Held folds", ["Repeat or stratum", "Fold", "Global", "Cohort", "Conditional"],
+        folds.map(f => [f.repeat != null ? `Repeat ${f.repeat + 1}` : `Omit stratum ${f.stratum + 1}`, String(f.fold + 1),
+          ...Object.values(f.results).map(p => heat(p.test))]))),
+    h("details", {}, h("summary", {}, "Replication budget and confidence bounds"),
+      h("p", {}, "Bounds cover clipped utility across all declared looks. Only separated policies are eliminated."),
+      table("Race by development look", ["Blocks", "Utility half-width", "Eliminated", "Remaining"],
+        race.map(r => [String(r.n), format(r.halfWidth), String(r.eliminated.length), String(r.remaining)]))),
+    h("details", {}, h("summary", {}, "Parameter interactions, objective winners and distribution shifts"),
+      analysis.interactions.map(p => h("p", {}, `${p.names.join(" × ")}: ${format(p.effect)}`)),
+      h("p", {}, "Best pilot policy ID per clipped objective: ", Object.entries(analysis.tradeoffs).map(([k, v]) => `${k}: ${v}`).join(" · ")),
+      analysis.shifts.map((s, i) => h("p", {}, `Shift ${i + 1} · `, Object.entries(s.winners)
+        .map(([k, v]) => `${labels[k]}: ${analysis.winners[k]} → ${v.policy.id}`).join(" · "))),
+      table("Pilot policies", ["ID", "Family", "Rule", "Utility"], pilot.map(({ policy: p, score }) => [
+        String(p.id), labels[p.family], p.rule ? `${p.rule.feature} < ${p.rule.threshold} ? ${p.below} : ${p.otherwise}` : String(p.otherwise), format(score)]))));
+}
+
 function review(result, download) {
+  if (result.spec.robust) return robustness(result, download);
   const { proposal, history, spec, sensitivity, pareto, trials } = result;
   const metrics = spec.objectives.map(o => o.metric);
   const { comparisons } = proposal;
@@ -111,7 +201,9 @@ export function optimizationDashboard(main, status, download) {
   const output = h("div"), description = h("p"), recipe = h("div");
   const progress = h("progress", { hidden: true, "aria-label": "Completed trials" });
   const select = h("select", { "aria-label": "Benchmark", onchange: setup },
-    h("option", { value: "director" }, "Adaptive director"), h("option", { value: "rollout" }, "Progressive deployment"));
+    h("option", { value: "director" }, "Adaptive director"), h("option", { value: "rollout" }, "Progressive deployment"),
+    h("option", { value: "robust-director" }, "Robust · adaptive director"),
+    h("option", { value: "robust-rollout" }, "Robust · deployment and rollback"));
   let controller;
   const start = h("button", { class: "primary", onclick: () => run(false) }, "Run search");
   const resume = h("button", { onclick: () => run(true) }, "Resume");
@@ -124,7 +216,7 @@ export function optimizationDashboard(main, status, download) {
     try {
       const result = JSON.parse(await load.files[0].text());
       design(result.spec);
-      const benchmark = [...benchmarks].find(([, entry]) => entry.grader === result.spec.grader);
+      const benchmark = [...benchmarks].find(([, entry]) => entry.grader === result.spec.grader && !!entry.robust === !!result.spec.robust);
       if (benchmark) {
         select.value = benchmark[0];
         setup();
@@ -137,7 +229,9 @@ export function optimizationDashboard(main, status, download) {
     output.replaceChildren();
     status.textContent = "";
     const spec = benchmarks.get(select.value);
-    description.textContent = `${spec.search.algorithm} search · up to ${design(spec).trials} matched trials. Only the frozen challenger and defaults see validation and held-out data.`;
+    description.textContent = spec.robust ?
+      `Up to ${design(spec).trials} matched trials. Predict which policy will travel best, then compare frozen decisions on unseen towns.` :
+      `${spec.search.algorithm} search · up to ${design(spec).trials} matched trials. Only the frozen challenger and defaults see validation and held-out data.`;
     recipe.replaceChildren(download("Download specification", `optimize-${select.value}.json`, spec),
       h("pre", {}, JSON.stringify(spec, null, 2)));
     resume.hidden = !localStorage.getItem(key());

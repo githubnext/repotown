@@ -11,6 +11,8 @@ async function snapshot(trial) {
 
 export async function start(seed, config, policy) {
   const { data, game } = directorTown(seed);
+  const slots = config.experiment && JSON.parse(config.experiment).runnerSlots;
+  if (slots) game.simulation = { ...game.simulation, runnerSlots: slots };
   const world = town.createWorld(data, game);
   const trial = policy(world, config);
   return {

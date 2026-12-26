@@ -1,5 +1,9 @@
 # Searching for gameplay policies (ODD)
 
+For weighted scenario distributions, repeated blocked evaluation,
+conditional policies and simultaneous racing bounds, see the
+[Phase 7 extension](robust-optimization.md).
+
 ## Overview
 
 **Purpose and patterns.** Can tuning a director or a rollout improve a
