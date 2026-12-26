@@ -3067,6 +3067,27 @@ cityTest("From Contributor to Orchestrator runs from issue triage to autonomous 
   assert.match(result.text, /Victory[\s\S]*Hands-off deliveries[\s\S]*AI Credits spent/i);
 });
 
+async function campaignDashboardText({ document, performance }, panelId) {
+  const deadline = performance.now() + 4000;
+  const dock = document.querySelector(".ccity-dashboard");
+  const status = dock.querySelector(':scope > [role="status"]');
+  for (;;) {
+    if (dock.open) {
+      const panel = dock.querySelector(`[data-panel="${panelId}"]`);
+      const error = panel?.querySelector('[role="alert"]');
+      if (error) throw new Error(`Study Results ${panelId} failed: ${error.textContent}`);
+      if (panel?.querySelector("tbody")) return panel.innerText;
+      if (status.textContent && status.textContent !== "Loading dashboard…") {
+        throw new Error(`Study Results ${panelId} did not render: ${panel?.innerText || status.textContent}`);
+      }
+    }
+    if (performance.now() >= deadline) {
+      throw new Error(`Timed out waiting for Study Results ${panelId}: ${dock.open ? status.textContent : "dashboard did not open"}`);
+    }
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+
 cityTest("The Growing Organization explains consent, publishes next day and charts pressure in Clover", async ({ evaluate, navigate }) => {
   await navigate("?cityTime&level=growing-organization&theme=daylight");
   const result = await evaluate(async ({ town, document, RepoTown }) => {
@@ -3098,11 +3119,10 @@ cityTest("The Growing Organization explains consent, publishes next day and char
     const trace = await (await fetch(download.href)).json();
     const chat = document.querySelector(".clover-log").innerText;
     send("/director dashboard");
-    const dock = document.querySelector(".ccity-dashboard");
-    for (let i = 0; i < 200 && !dock.open; i++) await new Promise(r => setTimeout(r, 20));
-    return { before, after: v.world.model.byId.has("offer-3-0"), chat, dashboard: dock.innerText, errors: v.world.errors,
+    return { before, after: v.world.model.byId.has("offer-3-0"), chat, errors: v.world.errors,
       name: download.name, receipt: trace.decisions[1].receipt.status, issues: trace.contracts[0].issues };
   });
+  const dashboard = await evaluate(campaignDashboardText, "means");
   assert.deepEqual(result.errors, []);
   assert.equal(result.before, false);
   assert.equal(result.after, true);
@@ -3111,12 +3131,12 @@ cityTest("The Growing Organization explains consent, publishes next day and char
   assert.deepEqual(result.issues, ["offer-3-0"]);
   assert.match(result.chat, /Readiness/);
   assert.match(result.chat, /custom · 40% delegation[\s\S]*pressure[\s\S]*overwhelmed maintainer[\s\S]*offer-3-0/);
-  assert.match(result.dashboard, /pressure/i);
+  assert.match(dashboard, /pressure/i);
 });
 
 cityTest("The Automation Dividend exposes the missed delivery and its history before a player recovery", async ({ evaluate, navigate }) => {
   await navigate("?cityTime&level=automation-dividend&theme=daylight");
-  const result = await evaluate(async ({ town, document, RepoTown }) => {
+  const mentor = await evaluate(async ({ town, document, RepoTown }) => {
     const v = town.viewer;
     await v.ui.ready;
     const click = selector => document.querySelector(selector).click();
@@ -3141,11 +3161,13 @@ cityTest("The Automation Dividend exposes the missed delivery and its history be
       input.value = `/mastery ${command}`;
       input.form.requestSubmit();
     }
-    const mentor = document.querySelector(".clover-log").innerText;
-    const dock = document.querySelector(".ccity-dashboard");
-    for (let i = 0; i < 200 && !dock.open; i++) await new Promise(resolve => setTimeout(resolve, 20));
-    const history = dock.innerText;
-    dock.close();
+    return document.querySelector(".clover-log").innerText;
+  });
+  const history = await evaluate(campaignDashboardText, "trials");
+  const result = await evaluate(({ town, document, RepoTown }) => {
+    const v = town.viewer;
+    const click = selector => document.querySelector(selector).click();
+    document.querySelector(".ccity-dashboard").close();
     click(".clover-toggle");
     v.editIssue("request-4");
     [...document.querySelectorAll(".ccity-is button")].find(b => b.textContent === "enhancement").click();
@@ -3157,11 +3179,11 @@ cityTest("The Automation Dividend exposes the missed delivery and its history be
     click("#challenge-results [data-scorecard] summary");
     const scorecard = dialog.innerText;
     click("#challenge-results [data-notes] summary");
-    return { mentor, history, summary, scorecard, result: dialog.innerText, errors: v.world.errors };
+    return { summary, scorecard, result: dialog.innerText, errors: v.world.errors };
   });
   assert.deepEqual(result.errors, []);
-  assert.match(result.mentor, /request-4: needs a label/);
-  assert.match(result.history, /End of day 4[\s\S]*Now/);
+  assert.match(mentor, /request-4: needs a label/);
+  assert.match(history, /End of day 4[\s\S]*Now/);
   assert.match(result.summary, /Victory[\s\S]*All 3 goals met[\s\S]*New personal best[\s\S]*Scorecard[\s\S]*Run notes/);
   assert.doesNotMatch(result.summary, /AI Credits in reserve|Maintenance edits|Bottleneck:/);
   assert.match(result.scorecard, /14 \/ 14[\s\S]*AI Credits in reserve[\s\S]*Maintenance edits/);
