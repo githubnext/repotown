@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>Workshop preview</title>
+</head>
+<body>
+<script>
+// Only a sandboxed, opaque-origin frame can receive one learner project.
+if (window.parent !== window && window.origin === "null") {
+  window.addEventListener("message", event => {
+    if (event.source !== parent || event.origin !== location.origin || !event.ports[0]) return;
+    const port = event.ports[0];
+    const report = message => port.postMessage(String(message).slice(0, 500));
+    addEventListener("error", error => report(error.message));
+    addEventListener("unhandledrejection", error => report(error.reason));
+    const files = event.data;
+    const page = new DOMParser().parseFromString(files["index.html"], "text/html");
+    const css = page.querySelector('link[rel="stylesheet"]:is([href="style.css"],[href="./style.css"])');
+    const js = page.querySelector('script[type="module"]:is([src="main.js"],[src="./main.js"])');
+    for (const el of page.querySelectorAll("base, meta, link, script, iframe, object, embed")) el.remove();
+    document.documentElement.lang = page.documentElement.lang;
+    document.head.append(...page.head.childNodes);
+    document.body.replaceWith(page.body);
+    if (css) {
+      const style = document.createElement("style");
+      style.textContent = files["style.css"];
+      document.head.append(style);
+    } else report('Link style.css with <link rel="stylesheet" href="./style.css">.');
+    if (js) {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.textContent = files["main.js"];
+      document.body.append(script);
+    } else report('Load main.js with <script type="module" src="./main.js">.');
+  }, { once: true });
+}
+</script>
+</body>
+</html>

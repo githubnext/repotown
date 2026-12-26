@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pages workshop · RepoTown</title>
+<link rel="icon" href="engine/assets/avatars/clover.jpg">
+<style>
+  :root { color-scheme:dark; --ui-bg:#0d1117; --ui-hi:#f0f6fc; --ui-fg:#9198a1; --ui-line:#3d444d; --ui-accent:#3fb950;
+    --panel:color-mix(in srgb,var(--ui-hi) 4%,var(--ui-bg)); --mono:"Monaspace Neon",ui-monospace,monospace; --sans:"Mona Sans",system-ui,sans-serif }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.5 var(--sans); font-variant-ligatures:none; color:var(--ui-hi); background:var(--ui-bg) }
+  header, .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+  header { padding:12px 18px; border-bottom:1px solid var(--ui-line) }
+  h1, h2, p { margin:0 }
+  h1 { font-size:17px }
+  h2 { font-size:15px }
+  a { color:inherit }
+  header > a { display:flex; align-items:center; gap:8px; text-decoration:none; font-weight:700 }
+  header img { border-radius:50% }
+  small, .muted { color:var(--ui-fg); font-size:13px }
+  header small, .row .end { margin-left:auto }
+  code, #revision { font:13px var(--mono) }
+  button, input { padding:7px 12px; border-radius:7px; border:1px solid var(--ui-line); color:inherit; background:var(--panel); font:600 13px/1.4 var(--sans) }
+  input { min-width:120px; flex:1; font-weight:400; background:var(--ui-bg) }
+  input::placeholder { color:var(--ui-fg) }
+  button { cursor:pointer }
+  button:disabled { cursor:default; color:var(--ui-fg) }
+  button:not(:disabled):hover, button[aria-pressed=true], button.primary:enabled { border-color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-bg)) }
+  :focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px }
+  #loading { margin:24px }
+  body:has(main:not([hidden])) { height:100dvh; display:grid; grid-template-rows:auto 1fr }
+  main:not([hidden]) { min-height:0; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(425px,1fr) }
+  #left { display:grid; grid-template-rows:minmax(270px,1.45fr) auto minmax(170px,1fr) auto; min-height:0 }
+  #city { min-height:0 }
+  #preview-tools { border-block:1px solid var(--ui-line); padding:10px 16px }
+  #preview { background:white }
+  iframe { display:block; width:100%; height:100%; border:none }
+  #runtime:not(:empty) { padding:8px 16px; overflow-wrap:anywhere; max-height:90px; overflow:auto }
+  #dock { border-left:1px solid var(--ui-line); display:flex; flex-direction:column; overflow:auto }
+  #dock > :not(#editor) { padding:12px 16px }
+  #dock > * + * { border-top:1px solid var(--ui-line) }
+  #lesson, #publish { background:var(--panel) }
+  #lesson p, #publish p { margin-top:5px }
+  #files { gap:6px }
+  #files button { font:13px var(--mono) }
+  #editor { flex:1 0 215px; min-height:0; overflow:hidden }
+  #editor .cm-editor { height:100%; background:var(--ui-bg); color:var(--ui-hi) }
+  #editor .cm-scroller { font:14px/1.65 var(--mono) }
+  #editor .cm-gutters { background:var(--panel); color:var(--ui-fg); border-right:1px solid var(--ui-line) }
+  #problems:not(:empty) { display:grid; gap:6px; margin-top:10px; max-height:112px; overflow:auto }
+  #problems button { text-align:left; overflow-wrap:anywhere }
+  #publish .row + .row { margin-top:10px }
+  #publish p { overflow-wrap:anywhere }
+  @media (max-width:880px), (max-height:640px) {
+    body:has(main:not([hidden])) { height:auto }
+    main:not([hidden]) { display:flex; flex-direction:column }
+    #left { height:72dvh; min-height:540px }
+    #dock { border:0; height:max(690px,90dvh) }
+    header small { margin:0 }
+  }
+</style>
+<script type="module" src="engine/pages/workshop.js"></script>
+</head>
+<body>
+<header>
+  <a href="./"><img src="engine/assets/avatars/clover.jpg" width="28" height="28" alt="">RepoTown</a>
+  <span class="muted">/</span><h1>Pages workshop</h1>
+  <small>Local Git · Simulated GitHub Pages · <a href="engine/pages/notices.json">Licenses</a></small>
+</header>
+<p id="loading" role="status">Opening the workshop… In a source checkout, run <code>npm ci</code> and <code>npm run build</code> first.</p>
+<main hidden>
+  <section id="left" aria-label="Repository and site">
+    <div id="city"></div>
+    <div id="preview-tools" class="row">
+      <h2>Preview</h2>
+      <button id="run">Run draft</button>
+      <button id="site" disabled>View Pages</button>
+      <span id="showing" class="muted end" role="status">Choose a preview</span>
+    </div>
+    <div id="preview"></div>
+    <p id="runtime" role="alert"></p>
+  </section>
+  <section id="dock" aria-label="Code editor">
+    <div id="lesson">
+      <h2>Build a town visitor counter</h2>
+      <p id="hint"></p>
+    </div>
+    <div class="row" id="files" role="group" aria-label="Project files"></div>
+    <div id="editor"></div>
+    <div>
+      <div class="row"><h2>JavaScript checks</h2><span id="checks" class="muted end" role="status"></span></div>
+      <div id="problems"></div>
+    </div>
+    <div id="publish">
+      <div class="row"><h2 id="revision">main</h2><span class="muted end" id="changes"></span></div>
+      <div class="row">
+        <input id="message" maxlength="100" placeholder="Commit message" aria-label="Commit message">
+        <button id="commit" disabled>Commit to main</button>
+      </div>
+      <div class="row"><button id="deploy" class="primary" disabled>Run Pages workflow</button><span id="status" role="status"></span></div>
+      <p class="muted" id="next"></p>
+      <p id="failure" role="alert"></p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

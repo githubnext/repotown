@@ -1140,6 +1140,42 @@ instructions are loaded (up to 64 skills, 64 KiB each), not symlinks,
 scripts, personal skills or other project configuration. Skills do not
 grant additional tools or permissions.
 
+### Pages workshop
+
+Choose **Pages workshop** on the title screen or open `pages.html` on
+GitHub Pages or a standalone preview. From source, run `npm ci` before
+`npm start`. The prebuilt runtime includes the workshop. It uses a
+synthetic town, not a live GitHub repository or a shared room.
+
+1. In the right-hand editor, change the `<h1>` in `index.html`. Choose
+   **Run draft**. In `style.css`, add `border-radius: 12px;` to `button`
+   and run again. Which change affected the text, and which changed its shape?
+2. In `main.js`, make `next` add two. Try `next("two")` instead of
+   `next(Number(count.value))`. Select the TypeScript diagnostic to jump
+   to the call. Try an unused variable to see an ESLint diagnostic.
+   Fix both and click the preview button twice: the count should be four.
+3. Enter a message and **Commit to main**. **Run Pages workflow** queues
+   the factory with that commit. Make another edit during the run. After
+   success, compare **View site** at the airport (or **View Pages**)
+   with **Run draft**. A failed run leaves the last successful site in
+   place. Inspect the factory and rerun it yourself.
+
+The editor uses CodeMirror. `main.js` is an ES module, not TypeScript:
+JSDoc annotations are optional. A browser worker runs TypeScript `checkJs`
+with ES2022 and DOM types and ESLint's recommended rules. These local checks
+gate commits, not the simulated workflow outcome. The preview loads the
+linked `style.css` and module `main.js` in a sandboxed frame with an opaque
+origin. Use the three local files only (4,000 characters each); external
+imports and network resources aren't supported.
+
+The workshop stores local Git commits, the last completed workflow result
+and the last published revision in IndexedDB for this browser and origin.
+Reloading discards uncommitted edits and
+in-progress runs. Saved projects run only on request. There is no remote
+push or public URL. An embed can supply `onViewPages` to `RepoTown.mount`
+to handle **View site** on successful Pages deployments; the engine never
+executes repository files.
+
 ### Levels
 
 A bare load opens the title screen (`public/landing.js`). It loads

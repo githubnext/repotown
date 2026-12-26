@@ -3133,6 +3133,12 @@ function view(container, input, options = {}, surface = {}) {
     }, octicon("camera", "currentColor")) : null;
     updateCameraButton(attach, e.id);
     const work = e.kind === "pull" || e.kind === "issue";
+    const viewPages = e.kind === "deployment" && isPages(e.environment) && options.onViewPages && h("button", {
+      type: "button", "data-control": "pages.view", class: "ccity-context-action", onclick() {
+        details.close();
+        options.onViewPages();
+      },
+    }, octicon("browser", "currentColor"), "View site");
     const retry = e.kind === "run" && deploysPages(e.workflow) && !actionsTable && localActions() && h("button", {
       type: "button", "data-control": "run.dispatch", class: "ccity-context-action", onclick() {
         if (!localActions() || !world.dispatchRun(e.id)) { title.status.textContent = "The workflow cannot run right now."; return; }
@@ -3249,6 +3255,7 @@ function view(container, input, options = {}, surface = {}) {
       hall?.refresh();
       refreshWork?.();
       const controls = [];
+      if (viewPages && item.state === "success") controls.push(viewPages);
       if (retry && item.state === "failure" && world.runStatus?.(item.id)?.dispatchable) controls.push(retry);
       inspectorActions.replaceChildren(...controls, ...productionButtons(item), ...advisoryButtons(item, title.status), ...actionButtons("inspector", item));
       if (focused === retry) (focused.isConnected ? focused : dismiss()).focus({ preventScroll: true });

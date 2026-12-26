@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import globals from "globals";
 
 export default [
-  { ignores: ["public/engine/city.js", "public/engine/modules/**", "dist/**", "_site/**", "public/cracktro/**", ".agents/skills/cracktro/**"] },
+  { ignores: ["public/engine/city.js", "public/engine/modules/**", "public/engine/pages/**", "dist/**", "_site/**", "public/cracktro/**", ".agents/skills/cracktro/**"] },
   js.configs.recommended,
   {
     rules: {

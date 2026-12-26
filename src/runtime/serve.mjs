@@ -237,6 +237,7 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     if (local && tutorials) meta["repotown-tutorial"] = TUTORIAL_PATH;
     if (local && libraryKey) meta["repotown-playbooks"] = PLAYBOOKS_PATH;
     if (hosted) meta["repotown-hosted"] = "true";
+    if (!hosted && !existsSync(resolve(root, "engine/pages/workshop.js"))) meta["repotown-no-workshop"] = "true";
     if (local && clover) meta["repotown-clover"] = "";
     if (local && models) meta["repotown-models"] = MODELS_PATH;
     if (real) meta["repotown-live"] = "true";
