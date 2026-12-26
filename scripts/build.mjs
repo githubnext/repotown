@@ -45,6 +45,8 @@ export function build({ check = false } = {}) {
   emit("recipes.json", JSON.stringify(recipes) + "\n");
   for (const file of engineFiles) {
     let source = readFileSync(new URL(file, engineRoot), "utf8");
+    if (file === "git.js") source = source.replace("../../public/engine/pages/git.js", "../pages/git.js")
+      .replace("../../scripts/git.js", "../../../scripts/git.js");
     if (file === "dictation/worker.js") {
       const prompt = readFileSync(join(ROOT, "DICTATION.md"), "utf8").trim();
       source = source.replace('"" /* DICTATION.md */', () => JSON.stringify(prompt));
@@ -68,6 +70,6 @@ if (isMain(import.meta.url)) {
   if (existsSync(join(ROOT, "node_modules/esbuild"))) {
     const { buildPages } = await import("./build-pages.mjs");
     await buildPages(check);
-  } else console.warn("Pages workshop not built. Run npm ci and npm run build to include it.");
+  } else console.warn("Pages workshop and Git tools not built. Run npm ci and npm run build to include them.");
   console.log("repotown: public/engine is up to date");
 }

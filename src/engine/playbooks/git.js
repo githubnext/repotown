@@ -2,13 +2,46 @@ import { workflowCI } from "../actions.js";
 import { MAX_ENTITIES } from "../catalog.js";
 import { fail } from "../util.js";
 import { finishAttempt, startBuild } from "./attention.js";
-import { publicSpecification, receiveSpecificationEvidence, runSpecificationActions, validateSpecification } from "./specification.js";
-import { validateFiles } from "./coding.js";
+import { publicSpecification, receiveSpecificationEvidence, runSpecificationActions, validateArtifacts, validateSpecification } from "./specification.js";
+import { mergeFiles, validateFiles } from "./coding.js";
+import { fields } from "./manifest.js";
+import { same } from "./runners.js";
 
 const branchOf = (ctx, target) => {
   const e = ctx.model.byId.get(target);
   return e?.branch || `work/${encodeURIComponent(e?.closes || target).replaceAll("*", "%2A")}`;
 };
+
+// Keep only the committed write set. Check results, review findings and the
+// private reference behavior are not repository content.
+function artifacts(specification) {
+  if (!specification) return null;
+  const { issue, specRevision, testRevision, codeRevision, behaviors } = specification;
+  return { issue, specRevision, testRevision, codeRevision, behaviors: structuredClone(behaviors) };
+}
+
+export function mergeGit(ctx, p, files, head) {
+  const parents = [ctx.gitMain];
+  const tip = ctx.branches.get(branchOf(ctx, p.id));
+  if (tip?.head === p.head) parents.push(p.head);
+  ctx.gitHistory.push({ id: head, parents, target: p.id, by: "RepoTown", at: ctx.now,
+    files: structuredClone(files), artifacts: artifacts(p.specification) });
+  ctx.gitMain = head;
+  mergeFiles(ctx.main, files);
+}
+
+export function gitGraph(ctx) {
+  const branch = ctx.model.branch.label;
+  const refs = [[branch, ctx.gitMain], ...[...ctx.branches].map(([name, row]) => [name, row.head])];
+  const json = (path, data) => ({ path, content: JSON.stringify(data, null, 2) + "\n" });
+  const commits = ctx.gitHistory.map(({ id, parents, by, at, files, artifacts, target, branch }) => {
+    const changes = files.map(file => json(`files/${encodeURIComponent(file.path)}.json`, file));
+    if (artifacts) changes.push(json(`specifications/${encodeURIComponent(artifacts.issue)}.json`, artifacts));
+    const message = id === "base" ? `Initial ${target}` : `${branch ? "Push" : "Merge"} ${target} (${id})`;
+    return { id, parents, by, at, changes, message };
+  });
+  return { branch, refs, commits };
+}
 
 // Commit and push is atomic. Local edits never schedule an Actions run.
 export function commitAndPush(ctx, job) {
@@ -21,6 +54,8 @@ export function commitAndPush(ctx, job) {
   }
   const record = { branch, head, parent: previous?.head ?? job.head, target: job.target, by: job.owner, at: ctx.now,
     checks: null, files: structuredClone(job.files ?? []), specification: structuredClone(job.specification ?? null) };
+  ctx.gitHistory.push({ id: head, parents: [previous?.head ?? job.gitBase ?? ctx.gitMain], branch,
+    target: record.target, by: record.by, at: record.at, files: record.files, artifacts: artifacts(record.specification) });
   job.pushedHead = head;
   job.pushedBranch = branch;
   ctx.branches.set(branch, record);
@@ -84,9 +119,54 @@ export function publicGit(ctx) {
   });
 }
 
+function restoreHistory(ctx) {
+  const tips = new Map(), heads = new Set(), bases = new Set(), main = new Map();
+  let next = 1, time = 0, lastMerge = 0;
+  if (!Array.isArray(ctx.gitHistory) || !ctx.gitHistory.length ||
+      ctx.gitHistory.length > ctx.nextCommit + ctx.stats.merges) fail("Invalid saved Git history");
+  for (const row of ctx.gitHistory) {
+    fields(row, ["id", "parents", "branch", "target", "by", "at", "files", "artifacts"], "Git commit");
+    const { id, parents, branch, target, by, at, files, artifacts } = row;
+    if (typeof id !== "string" || !Array.isArray(parents) || typeof target !== "string" || typeof by !== "string" ||
+        !Number.isSafeInteger(at) || at < time || at > ctx.now) fail("Invalid saved Git commit");
+    time = at;
+    validateFiles(files, null, "Git commit");
+    if (artifacts !== null) {
+      fields(artifacts, ["issue", "specRevision", "testRevision", "codeRevision", "behaviors"], "Git artifacts");
+      validateArtifacts(artifacts);
+    }
+    if (!bases.size) {
+      if (id !== "base" || branch !== undefined || parents.length || artifacts) fail("Invalid saved Git base");
+    } else if (branch !== undefined) {
+      const previous = tips.get(branch);
+      if (!ctx.branches.has(branch) || id !== `git:${next++}` || parents.length !== 1 ||
+          (previous ? previous.id !== parents[0] : !bases.has(parents[0]))) fail("Invalid saved Git push");
+      heads.delete(previous?.id);
+      heads.add(id);
+      tips.set(branch, row);
+      continue;
+    } else {
+      // Non-default-branch landings can advance the merge counter without writing main.
+      const serial = Number(id.split(":").at(-1));
+      if (!Number.isSafeInteger(serial) || serial <= lastMerge || serial > ctx.stats.merges ||
+          id !== `push:${ctx.model.name}:${serial}` || parents[0] !== ctx.gitMain || parents.length > 2 ||
+          parents.length === 2 && !heads.has(parents[1]))
+        fail("Invalid saved Git merge");
+      lastMerge = serial;
+    }
+    bases.add(id);
+    ctx.gitMain = id;
+    mergeFiles(main, files);
+  }
+  if (next !== ctx.nextCommit || !same([...main.values()], [...ctx.main.values()])) fail("Invalid saved Git history");
+  for (const job of ctx.jobs.values()) if (job.gitBase !== undefined && !bases.has(job.gitBase)) fail("Invalid saved Git base");
+  return tips;
+}
+
 export function validateGit(ctx, validBuild) {
   if (!Number.isSafeInteger(ctx.nextCommit) || ctx.nextCommit < 1 || ctx.branches.size > MAX_ENTITIES ||
       ctx.branchRuns.size > MAX_ENTITIES) fail("Invalid saved Git state");
+  const tips = restoreHistory(ctx);
   const check = record => {
     if (typeof record.branch !== "string" || !record.branch || typeof record.target !== "string" ||
         typeof record.head !== "string" || !/^git:\d+$/.test(record.head) ||
@@ -99,7 +179,10 @@ export function validateGit(ctx, validBuild) {
   };
   for (const [branch, record] of ctx.branches) {
     check(record);
-    if (branch !== record.branch || typeof record.parent !== "string" || typeof record.by !== "string" ||
+    const tip = tips.get(branch);
+    if (!tip || tip.id !== record.head || tip.target !== record.target || tip.by !== record.by || tip.at !== record.at ||
+        !same(tip.files, record.files) || !same(tip.artifacts, artifacts(record.specification)) ||
+        branch !== record.branch || typeof record.parent !== "string" || typeof record.by !== "string" ||
         !Number.isSafeInteger(record.at) || record.at > ctx.now ||
         ![null, "pending", "success", "failure"].includes(record.checks) ||
         record.checks === "pending" && !ctx.branchRuns.has(record.run)) fail("Invalid saved Git branch");

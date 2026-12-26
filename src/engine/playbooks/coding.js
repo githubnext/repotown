@@ -65,6 +65,7 @@ export function mergeFiles(main, files) {
 }
 
 export function startCoding(ctx, job, item) {
+  job.gitBase = ctx.gitMain;
   job.files = job.action === "repair" ? structuredClone(item.files) : fork(ctx.main, job.domain, job.regions);
   job.changedLines = 0;
   Object.assign(job, planOf(job).initial);

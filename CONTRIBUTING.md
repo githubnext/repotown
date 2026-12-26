@@ -3,12 +3,13 @@
 Use Node.js 26.15.1+ and a current Chrome or Chromium for browser tests.
 Run commands from the repository root. The core game and build use only browser
 APIs and Node built-ins. npm dependencies support development checks, the
-opt-in [Clover console](skills/repotown/references/city.md#clover-console)
-and the [Pages workshop](skills/repotown/references/city.md#pages-workshop).
-Run `npm ci` before `npm run build` to include the workshop or package a release.
-The workshop bundles its Git and check tools locally; other towns do
-not load them. Edit `scripts/pages/` and `public/pages*.html`, not generated
-`public/engine/pages/` files.
+opt-in [Clover console](skills/repotown/references/city.md#clover-console),
+the [Pages workshop](skills/repotown/references/city.md#pages-workshop)
+and [Git snapshots](skills/repotown/references/city.md#git-snapshots).
+Run `npm ci` before `npm run build` to include these tools or package a release.
+The workshop and on-demand Git tools are bundled locally. Simulation steps
+never load them. Edit `scripts/git.js`, `scripts/pages/` and `public/pages*.html`,
+not generated `public/engine/pages/` files.
 
 ## Play GitHub
 

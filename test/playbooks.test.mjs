@@ -1974,7 +1974,7 @@ test("manual use can diagnose a repair without mutating the published head until
   assert.deepEqual(board.snapshot().main, []);
 });
 
-test("concurrent branches overwrite shared files in merge order, preserve unrelated files and seed later edits", () => {
+test("concurrent branches overwrite shared files in merge order, preserve unrelated files and seed later edits", async () => {
   const file = (name, build, test) => ({ path: `ui:${name}`, build, test, use: true });
   const a = file("a", false, true), b = file("b", true, false), fixed = file("b", true, true);
   const pull = (id, regions, files) => ({ ...green(id), review: "approved", work: { regions, files } });
@@ -1988,6 +1988,12 @@ test("concurrent branches overwrite shared files in merge order, preserve unrela
   const copy = restore(json(saveOf(w)), game());
   assert.ok(copy.merge("second"));
   assert.deepEqual(copy.playbooks.snapshot().main, [a, fixed]);
+  const repo = await copy.gitRepository();
+  const [second, first] = await repo.log();
+  assert.deepEqual(second.parents, [first.oid]);
+  assert.deepEqual(JSON.parse(await repo.read("files/ui%3Ab.json", first.oid)), b);
+  assert.deepEqual(JSON.parse(await repo.read("files/ui%3Ab.json")), fixed);
+  assert.deepEqual((await repo.diff(first.oid)).map(row => row.path), ["files/ui%3Ab.json"]);
   copy.playbooks.enable(short(code), ["ducky"]);
   copy.step();
   assert.deepEqual(copy.playbooks.inspect("later").files, [a]);
@@ -2615,7 +2621,7 @@ test("custom implementation and review rules cannot spend effort below their own
     const save = json(saveOf(w));
     save.playbooks.minds[0][1].level = 1.01;
     assert.throws(() => restore(save, options), /saved cognition/);
-    for (const version of [3, 8]) {
+    for (const version of [3, 9]) {
       save.playbooks.version = version;
       assert.throws(() => restore(save, options), /Incompatible playbook save/);
     }
@@ -3011,7 +3017,7 @@ for (const version of [4, 5]) test(`v${version} claims retain their known findin
   assert.deepEqual(migrated.playbooks.inspect("p").findings.map(b => b.id), p.bugs.map(b => b.id));
   assert.ok(migrated.playbooks.repairs()[0].assignedMinutes > 0);
   const upgraded = json(saveOf(migrated));
-  assert.equal(upgraded.playbooks.version, 7);
+  assert.equal(upgraded.playbooks.version, 8);
   const copy = restore(upgraded, options);
   ticks(copy, 10);
   assert.ok(copy.playbooks.repairs()[0].activeMinutes > 0);

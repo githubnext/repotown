@@ -366,17 +366,13 @@ export function specificationMetrics(s, state, id) {
     seconds: Object.values(s.seconds).reduce((a, b) => a + b, 0), ...s.seconds };
 }
 
-export function validateSpecification(s) {
-  keys(s, ["issue", "head", "dirty", "specRevision", "testRevision", "codeRevision", "intentRevision", "reference", "behaviors",
-    "specAuthor", "reviews", "explorations", "evidence", "findings", "findingSerial", "seconds"], "saved specification");
+export function validateArtifacts(s) {
   text(s.issue, "specification issue");
-  if (typeof s.head !== "string" || typeof s.dirty !== "boolean") fail("Invalid specification head or working tree");
-  for (const k of ["specRevision", "testRevision", "codeRevision", "intentRevision"]) integer(s[k], k);
-  list(s.reference, MAX_BEHAVIORS, "reference behaviors");
+  for (const k of ["specRevision", "testRevision", "codeRevision"]) integer(s[k], k);
   list(s.behaviors, MAX_BEHAVIORS, "saved behaviors");
-  if (!s.behaviors.length || s.reference.length !== s.behaviors.length) fail("Invalid specification reference");
+  if (!s.behaviors.length) fail("Invalid saved behaviors");
   const ids = new Set();
-  for (const [i, b] of s.behaviors.entries()) {
+  for (const b of s.behaviors) {
     keys(b, ["id", "title", "specified", "question", "implementation", "tests"], "saved behavior");
     text(b.id, "behavior ID");
     text(b.title, "behavior title");
@@ -384,6 +380,19 @@ export function validateSpecification(s) {
     ids.add(b.id);
     for (const k of ["specified", "implementation"]) if (b[k] !== null) text(b[k], k);
     validateTests(b.tests);
+  }
+  return ids;
+}
+
+export function validateSpecification(s) {
+  keys(s, ["issue", "head", "dirty", "specRevision", "testRevision", "codeRevision", "intentRevision", "reference", "behaviors",
+    "specAuthor", "reviews", "explorations", "evidence", "findings", "findingSerial", "seconds"], "saved specification");
+  const ids = validateArtifacts(s);
+  if (typeof s.head !== "string" || typeof s.dirty !== "boolean") fail("Invalid specification head or working tree");
+  integer(s.intentRevision, "intentRevision");
+  list(s.reference, MAX_BEHAVIORS, "reference behaviors");
+  if (s.reference.length !== s.behaviors.length) fail("Invalid specification reference");
+  for (const [i, b] of s.behaviors.entries()) {
     const r = s.reference[i];
     keys(r, ["id", "expected", "assumed"], "saved reference");
     if (r.id !== b.id) fail("Invalid reference identity");

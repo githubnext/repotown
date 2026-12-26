@@ -8,6 +8,13 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Git history.** `world.gitRepository()` and the asynchronous `gitLog`
+query expose [Git snapshots](skills/repotown/references/city.md#git-snapshots)
+of published simulation changes and TownByte revisions. Active playbook
+saves now use version 8. Restart older simulations that have already
+pushed work: those saves kept only the latest branch tips. Unassigned
+playbooks and TownByte saves are unchanged.
+
 **Gameplay measurement v2.** Rerun gameplay balance, organizational
 leverage and player mastery studies before comparing results. Unversioned
 rows use the old rules. The leverage grader now reports mean failed PRs

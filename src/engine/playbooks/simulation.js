@@ -32,7 +32,7 @@ import { connect } from "./relationships.js";
 import { accept, cognitive, details as cognition, flowRow, notify, releaseFocus, requestFor, resident, restoreFlow, restoreTask, reviewQueue, service, sufficient } from "./flow.js";
 import { ARTIFACTS, DEVELOPMENT, SPEC_ACTIONS, changeRequirement, createSpecification, publicSpecification, runSpecificationActions, runSpecificationTree,
   specificationBlocked, specificationMetrics, validateSpecification, validateSpecificationTree, workSpecification } from "./specification.js";
-import { commitAndPush, publicGit, settleBranchRuns, validateGit } from "./git.js";
+import { commitAndPush, gitGraph, mergeGit, publicGit, settleBranchRuns, validateGit } from "./git.js";
 import { aiSummary, deliverAI, evaluateOutput, initializeAI, nextAI, observeHead, recordChoice, recordSubmission,
   sampleAI, saveAI, syncAI } from "./ai-metrics.js";
 
@@ -102,7 +102,7 @@ function fresh(host, step, restoring = false) {
     observingSince: now, merges: [], history: host.history, receipts: [], overlaps: {},
     pool: runnerPool(), integration: config.mergeQueue ? integration() : null,
     outcomes: new Map(), specificationOutcomes: new Map(), specificationMain: new Map(), capacitySeconds: 0,
-    branches: new Map(), branchRuns: new Map(), nextCommit: 1,
+    branches: new Map(), branchRuns: new Map(), nextCommit: 1, gitMain: "base", gitHistory: [],
     stats: { managedMerges: 0, defectiveMerges: 0, calls: 0, hits: 0, tokenCost: 0, cacheReads: 0, cacheWrites: 0, inputTokens: 0, outputTokens: 0,
       retries: 0, ciDebtSeconds: 0, prTests: 0, prTestBreaks: 0, prFlakes: 0, prFindingRuns: 0,
       mainTests: 0, mainTestBreaks: 0, mainFlakes: 0, mainFindingRuns: 0,
@@ -117,6 +117,8 @@ function fresh(host, step, restoring = false) {
   for (const e of model.entities) if (e.kind === "pull" && e.state === "merged" && (!ctx.integration || protectedPull(model, e))) {
     mergeFiles(ctx.main, e.work?.files ?? fork(ctx.main, domainOf(e), regionsOf(ctx.seed, e, model.name)));
   }
+  ctx.gitHistory.push({ id: "base", parents: [], by: "RepoTown", at: now, target: model.name,
+    files: [...ctx.main.values()], artifacts: null });
   for (const e of model.entities) if (isTarget(e)) {
     const p = item(ctx, e, true);
     ctx.items.set(e.id, p);
@@ -372,13 +374,18 @@ function restore(host, step, input) {
   const saved = structuredClone(input), ctx = fresh(host, step, true);
   const legacy = saved.version < 6;
   const legacyPipeline = saved.version === 6 && !Object.hasOwn(saved, "pool");
-  if (![4, 5, 6, 7].includes(saved.version) || saved.repo !== ctx.model.name || saved.step !== step ||
+  if (![4, 5, 6, 7, 8].includes(saved.version) || saved.repo !== ctx.model.name || saved.step !== step ||
       !Array.isArray(saved.books) || !saved.books.length || saved.books.length > MAX_BOOKS ||
       !(typeof saved.seed === "string" || Number.isFinite(saved.seed))) fail("Incompatible playbook save");
   ctx.config = settings(saved.config);
   ctx.branches = new Map(saved.branches ?? []);
   ctx.branchRuns = new Map(saved.branchRuns ?? []);
   ctx.nextCommit = saved.nextCommit ?? 1;
+  if (saved.version < 8 && !saved.gitHistory) {
+    if (ctx.nextCommit !== 1) fail("This playbook save predates Git history. Start a new simulation.");
+    ctx.gitHistory[0].files = saved.main;
+    ctx.gitHistory[0].at = saved.now;
+  } else ctx.gitHistory = saved.gitHistory;
   if (saved.specificationMain !== undefined) {
     if (!Array.isArray(saved.specificationMain) || saved.specificationMain.length > 128) fail("Invalid saved default branch specifications");
     for (const [issue, row] of saved.specificationMain) {
@@ -903,9 +910,9 @@ export function createPlaybooks(host, saved) {
             }
             ctx.merges = ctx.merges.filter(m => m.time >= ctx.now - WEEK);
             ctx.merges.push({ time: ctx.now, repo: old.repo || before.name, domain: p.domain, regions: p.regions });
-            mergeFiles(ctx.main, e.work?.files ?? p.files);
-            if (p.specification) ctx.specificationMain.set(p.specification.issue, { id, specification: structuredClone(p.specification) });
             const head = `push:${ctx.model.name}:${ctx.stats.merges + 1}`;
+            mergeGit(ctx, p, e.work?.files ?? p.files, head);
+            if (p.specification) ctx.specificationMain.set(p.specification.issue, { id, specification: structuredClone(p.specification) });
             for (const row of ctx.specificationMain.values()) row.specification.head = head;
             const push = !host.history && workflowCI(model, "push");
             // Only the latest merged head can update Town Hall.
@@ -1851,7 +1858,7 @@ export function createPlaybooks(host, saved) {
   function save() {
     if (!ctx) return unassigned.size ? { version: 1, repo: host.model.name, unassigned: [...unassigned.values()] } : null;
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
-    return structuredClone({ version: 7, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
+    return structuredClone({ version: 8, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
       ...(ctx.adoption && { adoption: ctx.adoption }),
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
@@ -1860,7 +1867,7 @@ export function createPlaybooks(host, saved) {
       outcomes: [...ctx.outcomes.values()], capacitySeconds: ctx.capacitySeconds, community: ctx.community,
       specificationOutcomes: [...ctx.specificationOutcomes],
       specificationMain: [...ctx.specificationMain],
-      branches: [...ctx.branches], branchRuns: [...ctx.branchRuns], nextCommit: ctx.nextCommit,
+      branches: [...ctx.branches], branchRuns: [...ctx.branchRuns], nextCommit: ctx.nextCommit, gitHistory: ctx.gitHistory,
       observingSince: ctx.observingSince, merges: ctx.merges.filter(m => m.time >= now - WEEK),
       quality: ctx.quality, dirty: ctx.dirty || ctx.wake <= now, waiting: [...ctx.waiting], nextChoice: ctx.nextChoice, work: host.saveWork(),
       books: booksOf(ctx), actors: [...ctx.held].map(id => [id, host.actor(id)]), items: [...ctx.items], epochs: [...ctx.epochs],
@@ -1933,6 +1940,7 @@ export function createPlaybooks(host, saved) {
     get version() { return version; }, get settings() { return ctx?.config ?? host.game.simulation; },
   });
   return { api, tick, observe, comment, holds: id => ctx?.held.has(id), pinHead, queueStatus, enqueue: command,
+    gitGraph: () => gitGraph(ctx),
     remove: (id, head, by) => command(id, head, by, true, true),
     get active() { return !!ctx; },
     consequences: id => consequences(ctx?.items.get(id)),

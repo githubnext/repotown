@@ -140,6 +140,8 @@ test("the released game runs from its archive, matching sources and the manifest
   assert.deepEqual(city.release, { repo: "githubnext/repotown", tag: "v1.2.3" });
   assert.ok(Object.isFrozen(city.release));
   assert.equal(city.createWorld({}).game.id, "town");
+  const repository = await city.createWorld({ branch: { files: [{ path: "notes", content: "packaged" }] } }).gitRepository();
+  assert.equal(await repository.read("notes"), "packaged");
   const script = await fetch(new URL("engine/city.js", url));
   assert.deepEqual(runtimeRelease(await script.text()), { repo: "githubnext/repotown", tag: "v1.2.3" });
   assert.equal((await fetch(new URL("src/engine/index.js", url))).status, 404);
