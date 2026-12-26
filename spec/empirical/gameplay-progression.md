@@ -56,19 +56,11 @@ assign anyone, grant credits, approve a PR or retry a failed run.
 
 ### What is estimated, not simulated
 
-* **Learning** is attempt-local, outside the repository. The `levels` query
-  exposes `attempt.estimates`, `evidence`, `unlocked`, `metrics`, `pressure`
-  and `decisions`. Six skills have evidence here; the other ten remain
-  unobserved, not zero. For each proof/domain/outcome keep one observation
-  with tick, target, mode and result. Start at 0.5 on first observation;
-  update toward 0 or 1 with weight 0.30 (0.15 for an explicitly requested
-  hint on that activity). Confidence is `n/(n+3)`; keep the last five results.
-  Both are pedagogical heuristics, not calibrated probabilities. New-domain
-  success after prior success is a transfer **proxy**. Automated successes
-  describe the system the player configured, not independent execution.
-  Only observed misclassification counts as a personal failure here; a
-  stochastic red check is not a failure of the player. Replace `learning`
-  behind its evidence interface only after validating a richer estimator.
+* **Learning** uses the shared [player mastery model](player-mastery.md).
+  The `levels` query exposes attempt-local `estimates`, `evidence`, `unlocked`,
+  `metrics`, `pressure` and `decisions`. Only personal campaign play also
+  contributes to a separate local profile. Role proofs and system outcomes
+  never substitute for independent work. See the [matched learner comparison](player-mastery-study.md).
 * **Maturity** reports demonstrated handoffs separately from skill scores.
   A delivered label supersedes direct intake, a team merge demonstrates
   delegation, and a tested team merge demonstrates supervised verification.
@@ -173,9 +165,8 @@ available. A bot run cannot answer these questions.
 
 ## Independently reviewable next phases
 
-1. **Measurement:** add source-specific evidence for the ten unobserved skills,
-   cross-attempt local profiles, validated estimates, automation maintenance
-   and false-positive/negative costs. Check replay, deletion and no-study writes.
+1. **Measurement:** add source-specific evidence for remaining unobserved skills,
+   human validation, automation maintenance and false-positive/negative costs.
 2. **Balance:** broaden the three policies to the proposed expert/novice
    population, add no-action and specialist controls, longer horizons, and
    fixtures for dominant cards, runaway wealth, debt and collapse. Publish

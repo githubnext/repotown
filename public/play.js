@@ -10,6 +10,7 @@ import { OCTICONS, octiconSvg } from "./engine/modules/octicons.js";
 import citySim from "./examples/index.js";
 import { challengeStorageKey, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
+import { describeMastery, openProfile, profileDashboard } from "./mastery-profile.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 import { checkRecipeSize } from "./engine/modules/random-recipe.js";
 import { startTitleTour, titleTour } from "./title-tour.js";
@@ -609,6 +610,7 @@ window.citySim = citySim;
     const worldSession = generated ? await openWorld(generated, practice || zen) : null;
     const labs = new Set();
     function controls(viewer) {
+      let mentor;
       if (reportCanvasLoad) {
         reportCanvasLoad("viewer-mounted");
         requestAnimationFrame(() => requestAnimationFrame(() => reportCanvasLoad("first-frame")));
@@ -645,7 +647,42 @@ window.citySim = citySim;
         classes.toggle("campaign-economy", active.config.game.features.economy === true);
         menu.querySelector("p").textContent = active.brief;
         mona.start(viewer.world);
-        mission = playLevel(active, viewer.world, showLevels, { keyboardHints: () => keyboardHints });
+        let profile, write;
+        const panel = document.getElementById("mastery");
+        const warn = error => {
+          panel.hidden = false;
+          panel.querySelector("[role=status]").textContent = `Mastery not saved: ${error.message}`;
+          console.warn("Could not save RepoTown mastery", error);
+        };
+        if (!practice && !viewer.world.replay && !options.session && !viewer.director && !study &&
+            window === window.parent && !initialPlaybooks.length &&
+            !["cityTime", "diagnose", "study", "replay", "readonly", "room"].some(key => params.has(key))) {
+          try {
+            profile = openProfile(window.localStorage);
+            write = profile.beginAttempt();
+          } catch (error) { warn(error); }
+          profileDashboard(panel, profile);
+        }
+        mission = playLevel(active, viewer.world, showLevels, {
+          keyboardHints: () => keyboardHints,
+          onEvidence(input) {
+            try { write?.(input); }
+            catch (error) { write = null; warn(error); }
+          },
+        });
+        mentor = input => {
+          const [command, skill] = input.split(" ");
+          if (command === "profile" || command === "evidence" || !input && !mission.mentor) {
+            const snapshot = profile?.snapshot() ?? mission.snapshot();
+            if (!snapshot.estimates) return "No mastery evidence in this session.";
+            const scope = profile ? "Local player profile" : "This attempt only";
+            if (command === "evidence") return [scope, ...snapshot.evidence.filter(e => !skill || e.skill === skill)
+              .slice(-10).map(e => `#${e.attempt} tick ${e.tick} · ${e.skill} · ${e.activity} ${e.target} · ${e.mode} · ${e.consequence}`)].join("\n");
+            return `${scope}\n${describeMastery(snapshot, skill)}`;
+          }
+          const reply = mission.mentor?.(input) ?? "Usage: /mastery profile [skill] or /mastery evidence [skill]";
+          return input ? reply : `${reply}\n/mastery profile [skill] · /mastery evidence [skill]`;
+        };
         levelViewer = viewer;
         tutorial = connectTutorial();
         viewer.world.on("level:briefed", () => viewer.fit());
@@ -673,7 +710,7 @@ window.citySim = citySim;
         labs.add(lab);
         // Clover's local commands work without the Copilot SDK; the clover key adds connected chat.
         if (viewer.world.plan.features?.clover !== false)
-          cloverConsole(viewer, clover || null, footer, lab, mission?.mentor).catch(error => console.error("Clover:", error));
+          cloverConsole(viewer, clover || null, footer, lab, mentor).catch(error => console.error("Clover:", error));
       }
       const version = document.createElement("button");
       version.className = "version";

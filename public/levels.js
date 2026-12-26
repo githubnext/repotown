@@ -15,6 +15,7 @@ import {
 } from "./engine/modules/review-gauntlet.js";
 import "./greenfield.js";
 import "./orchestrator.js";
+import { createMastery } from "./mastery.js";
 
 export { registerChallenge, registerMetric };
 
@@ -104,18 +105,20 @@ export function updateTutorialCopy(campaign, next) {
 
 /** Run one attempt independently of the saved completion count, including on replays.
  * @param {ReturnType<typeof createLevels>[number]} level
- * @param {{ keyboardHints?: () => boolean }} [options] Mention keyboard shortcuts in hints when this returns true.
+ * @param {{ keyboardHints?: () => boolean, onEvidence?: (input: object) => void }} [options]
  */
 export function playLevel(level, world, refresh, options = {}) {
-  return level.kind === "challenge" ? playChallenge(level, world, refresh) : playTutorial(level, world, refresh, options);
+  const mastery = createMastery({ onRecord: world.replay ? undefined : options.onEvidence });
+  if (level.kind === "challenge") return playChallenge(level, world, refresh, mastery);
+  return playTutorial(level, world, refresh, options, mastery);
 }
 
 /** @param {PlayableLevel} level @param {World} world @param {() => void} refresh */
-function playChallenge(level, world, refresh) {
+function playChallenge(level, world, refresh, mastery) {
   const { days, controller } = level.challenge;
   const start = world.time;
   let requested = false, result;
-  const custom = controllers.get(controller)?.({ world, level, refresh, finish: () => { requested = true; } });
+  const custom = controllers.get(controller)?.({ world, level, refresh, mastery, finish: () => { requested = true; } });
   const observations = observeChallenge(world, level);
   const { progress } = observations;
   const day = () => Math.min(days ?? Infinity, Math.floor((world.time - start + 1e-8) / DAY) + 1);
@@ -161,7 +164,7 @@ function playChallenge(level, world, refresh) {
 }
 
 /** @param {PlayableLevel} level */
-function playTutorial(level, world, refresh, options) {
+function playTutorial(level, world, refresh, options, mastery) {
   const { keyboardHints = () => false } = options;
   let index = -1, lot, issue, agentId, pull, reviewing = false;
   const enter = keyLabel("Enter");
@@ -183,6 +186,8 @@ function playTutorial(level, world, refresh, options) {
     const placed = world.plan.lots.get(id);
     if (placed?.x !== lot.x || placed.z !== lot.z) return;
     issue = id;
+    if (world.model.byId.get(id)?.body?.trim()) mastery.record({ activity: "file", target: id, domain: "tutorial",
+      tick: world.frame, difficulty: 1, attempt: 0, assistance: "guide", success: true, consequence: "guided-issue-filed" });
     refresh();
   });
   world.on("issue:edited", ({ id }) => {
@@ -310,7 +315,7 @@ function playTutorial(level, world, refresh, options) {
     action, canBuild,
     result: null, day: null, score: null,
     snapshot() {
-      return { id: level.id, index, step: index < 0 ? "briefing" : step() ?? "complete",
+      return { id: level.id, index, ...mastery.snapshot(), step: index < 0 ? "briefing" : step() ?? "complete",
         action: action()?.label ?? null, issue: issue ?? null, pull: pull ?? null };
     },
     get index() { return index; },

@@ -8,6 +8,14 @@ The Release workflow files these entries under the new version.
 
 ## Unreleased
 
+**Player mastery.** Campaign attempts now contribute to a browser-local
+mastery profile, separate from level completion. Open **Player mastery** in
+the campaign menu to inspect, export, import or reset. Version 1 profile
+imports migrate `frame` to `tick`; old attempt-only estimates were not saved.
+Attempt evidence uses `activity`, `target` and `tick` instead of `id`,
+`issue`/`pull` and `frame`. Read `estimates[skill].dimensions` for personal
+capabilities and `.system` for team or workflow outcomes.
+
 ## v0.4.0
 
 **Spec-driven development and Git publication.** Synthetic towns can opt

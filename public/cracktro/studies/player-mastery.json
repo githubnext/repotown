@@ -1,0 +1,13 @@
+{
+  "model": "./player-mastery.js",
+  "steps": 14,
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "arms": {
+    "Novice": {"learner":"novice"},
+    "Improving learner": {"learner":"improving"},
+    "Experienced player": {"learner":"experienced"},
+    "Hint-dependent player": {"learner":"hinted"},
+    "Automation-dependent player": {"learner":"dependent"},
+    "Expert orchestrator": {"learner":"expert"}
+  }
+}

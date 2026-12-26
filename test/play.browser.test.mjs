@@ -2955,6 +2955,44 @@ cityTest("Factory Tycoon builds and scores a workflow through its month-end resu
   assert.match(attempt.text, /Factory Tycoon results[\s\S]*Personal best[\s\S]*Value per credit[\s\S]*Failed runs[\s\S]*Stalled days/i);
 });
 
+cityTest("campaign mastery persists locally while practice, replay and synthetic clocks stay isolated", async ({ evaluate, navigate }) => {
+  const url = "?level=orchestrator";
+  await navigate(url);
+  const saved = await evaluate(async ({ town, localStorage }) => {
+    await town.viewer.ui.ready;
+    town.viewer.world.editIssue("welcome", { labels: ["documentation"] }, "You");
+    for (let n = 0; n < 100 && !localStorage.getItem("repotown:mastery"); n++)
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    return localStorage.getItem("repotown:mastery");
+  });
+  assert.equal(JSON.parse(saved).evidence[0].target, "welcome");
+  for (const flag of ["practice", "cityTime", "replay"]) {
+    await navigate(`${url}&${flag}`);
+    const result = await evaluate(async ({ town, document, localStorage }) => {
+      const { viewer } = town;
+      await viewer.ui.ready;
+      viewer.world.editIssue("welcome", { labels: ["bug"] }, "You");
+      viewer.world.step();
+      return [document.querySelector("#mastery").hidden, localStorage.getItem("repotown:mastery")];
+    });
+    assert.deepEqual(result, [true, saved]);
+  }
+  await navigate(url);
+  const view = await evaluate(async ({ town, document }) => {
+    await town.viewer.ui.ready;
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    input.value = "/mastery profile community-management";
+    input.form.requestSubmit();
+    const panel = document.querySelector("#mastery");
+    panel.open = true;
+    await new Promise(resolve => panel.addEventListener("toggle", resolve, { once: true }));
+    return { hidden: panel.hidden, profile: panel.querySelector("pre").textContent, chat: document.querySelector(".clover-log").innerText };
+  });
+  assert.equal(view.hidden, false);
+  for (const text of [view.profile, view.chat]) assert.match(text, /execution: Independent/);
+});
+
 cityTest("From Contributor to Orchestrator runs from issue triage to autonomous delivery through player controls", async ({ evaluate, navigate }) => {
   await navigate("?cityTime&level=orchestrator&theme=daylight");
   const result = await evaluate(async ({ town, document, RepoTown }) => {
@@ -3053,9 +3091,10 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
   assert.deepEqual(await evaluate(({ document }) => {
     const menu = document.querySelector("#menu");
     return [menu.open, document.querySelector("main").inert, menu.querySelectorAll("#levels svg").length,
-      menu.querySelectorAll("#levels [aria-disabled]").length, menu.querySelector("details"),
+      menu.querySelectorAll("#levels [aria-disabled]").length,
+      [...menu.querySelectorAll("details")].map(panel => [panel.id, panel.hidden, panel.checkVisibility()]),
       menu.querySelector(".menu-foot").checkVisibility(), menu.querySelector("#creative").checkVisibility()];
-  }), [true, true, campaignCatalog.contributes.length, 7, null, false, true]);
+  }), [true, true, campaignCatalog.contributes.length, 7, [["mastery", true, false]], false, true]);
   for (let n = 1; n <= 3; n++) {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: n === 2 ? "reduce" : "no-preference" }] });
     await navigate(`?level=${["poem-generator", "pages-action", "poem-workflow"][n - 1]}&theme=daylight&cityTime`);

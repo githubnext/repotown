@@ -13,6 +13,9 @@ to propose work and a priority. Select a resident to assign playbooks.
 `craft.recipes` offers workflow presets; it does not assign work to residents.
 Clover's [project prompt guidance](#extend-clovers-chat-prompt) also uses
 `contributes`, but is loaded only by the local preview server.
+The [mastery registry](design.md#author-mastery-evidence) accepts
+`mastery.skills` and `mastery.evidence` in its own versioned contribution
+manifest, not as HUD extensions or executable content in a save.
 
 Playbook actions also support [spec/test/code scenarios](playbooks.md#model-specifications-tests-and-code):
 explicit specification and assertion work, `commitPush`, development-order

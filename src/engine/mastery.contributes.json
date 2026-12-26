@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "contributes": [
+    {
+      "point": "mastery.skills", "id": "issue-authoring", "domain": "software-development", "requires": [],
+      "objective": "File an actionable issue", "opportunity": "A new request",
+      "positive": "Issue accepted with a description", "negative": "Required reproduction steps missing",
+      "difficulty": "Ambiguity of the request", "transfer": "Describe a different product area", "automation": "Issue forms"
+    },
+    {
+      "point": "mastery.skills", "id": "requirements", "domain": "software-development", "requires": ["issue-authoring"],
+      "objective": "Specify acceptance criteria", "opportunity": "A behavior change",
+      "positive": "Criteria discriminate expected behavior", "negative": "An invalid behavior satisfies the criteria",
+      "difficulty": "Interacting requirements", "transfer": "Specify another subsystem", "automation": "Specification checks"
+    },
+    {
+      "point": "mastery.skills", "id": "programming", "domain": "software-development", "requires": ["requirements"],
+      "objective": "Implement behavior", "opportunity": "A failing example",
+      "positive": "Implementation passes independent examples", "negative": "A required example fails",
+      "difficulty": "Change size", "transfer": "Implement in another module", "automation": "Coding playbook"
+    },
+    {
+      "point": "mastery.skills", "id": "code-review", "domain": "quality-verification", "requires": [],
+      "objective": "Review and land the intended revision", "opportunity": "A linked pull request",
+      "positive": "Approved revision merged", "negative": "Superseded head approved",
+      "difficulty": "Patch size and gates", "transfer": "Review in a different area", "automation": "Review playbook"
+    },
+    {
+      "point": "mastery.skills", "id": "testing", "domain": "quality-verification", "requires": ["requirements"],
+      "objective": "Detect a regression", "opportunity": "A specified edge case",
+      "positive": "Test distinguishes the broken revision", "negative": "Test accepts a counterexample",
+      "difficulty": "Boundary cases", "transfer": "Test another feature", "automation": "Regression suite"
+    },
+    {
+      "point": "mastery.skills", "id": "debugging", "domain": "quality-verification", "requires": ["testing"],
+      "objective": "Diagnose and repair a defect", "opportunity": "Reproducible failure",
+      "positive": "Reproduction passes after repair", "negative": "Repair leaves reproduction failing",
+      "difficulty": "Intermittency", "transfer": "Resolve a different failure family", "automation": "Repair playbook"
+    },
+    {
+      "point": "mastery.skills", "id": "ci-cd", "domain": "delivery-operations", "requires": ["testing"],
+      "objective": "Verify the incoming revision", "opportunity": "A pull request check",
+      "positive": "Tests pass on the head", "negative": "Test job fails",
+      "difficulty": "Workflow gates", "transfer": "Run checks for another domain", "automation": "Pull request workflow"
+    },
+    {
+      "point": "mastery.skills", "id": "incident-response", "domain": "delivery-operations", "requires": ["debugging"],
+      "objective": "Restore service", "opportunity": "Pager alert",
+      "positive": "Health recovers after mitigation", "negative": "Mitigation worsens the outage",
+      "difficulty": "Blast radius", "transfer": "Mitigate in a different service", "automation": "Rollback workflow"
+    },
+    {
+      "point": "mastery.skills", "id": "resource-allocation", "domain": "collaboration-management", "requires": [],
+      "objective": "Staff constrained work", "opportunity": "An uncovered shift",
+      "positive": "Shift covered within budget", "negative": "Assignment exceeds the budget",
+      "difficulty": "Remaining capacity", "transfer": "Balance another team", "automation": "Shift scheduler"
+    },
+    {
+      "point": "mastery.skills", "id": "coordination", "domain": "collaboration-management", "requires": ["resource-allocation"],
+      "objective": "Order dependent work", "opportunity": "Blocked change",
+      "positive": "Dependency resolved before landing", "negative": "Landing breaks a dependent change",
+      "difficulty": "Dependency depth", "transfer": "Coordinate another team", "automation": "Merge queue"
+    },
+    {
+      "point": "mastery.skills", "id": "community-management", "domain": "collaboration-management", "requires": [],
+      "objective": "Classify incoming requests", "opportunity": "An unlabeled issue",
+      "positive": "Required label applied", "negative": "Label violates intake policy",
+      "difficulty": "Additional reply policy", "transfer": "Triage another request domain", "automation": "Issues label workflow"
+    },
+    {
+      "point": "mastery.skills", "id": "delegation", "domain": "collaboration-management", "requires": ["code-review"],
+      "objective": "Hand off review", "opportunity": "A review backlog",
+      "positive": "Assigned team lands a change", "negative": "Handoff to an ineligible reviewer",
+      "difficulty": "Reviewer availability", "transfer": "Delegate another area", "automation": "Review assignment"
+    },
+    {
+      "point": "mastery.skills", "id": "automation", "domain": "automation-governance", "requires": ["community-management"],
+      "objective": "Automate intake", "opportunity": "Repeated labeling",
+      "positive": "Triggered label delivered", "negative": "Required output rejected",
+      "difficulty": "Required outputs", "transfer": "Handle another request domain", "automation": "Safe outputs"
+    },
+    {
+      "point": "mastery.skills", "id": "agent-governance", "domain": "automation-governance", "requires": ["automation"],
+      "objective": "Adapt automation to policy", "opportunity": "New reply requirement",
+      "positive": "Updated policy delivers both outputs on tested work", "negative": "Policy omits a required reply",
+      "difficulty": "Concurrent checks and outputs", "transfer": "Supervise another work domain", "automation": "Output guardrails"
+    },
+    {
+      "point": "mastery.skills", "id": "technical-debt", "domain": "architecture-systems", "requires": ["programming"],
+      "objective": "Reduce maintenance cost", "opportunity": "Accumulating interest",
+      "positive": "Remediation reduces measured debt", "negative": "Remediation increases measured debt",
+      "difficulty": "Outstanding minutes", "transfer": "Remediate another component", "automation": "Maintenance playbook"
+    },
+    {
+      "point": "mastery.skills", "id": "systems-thinking", "domain": "architecture-systems", "requires": ["coordination"],
+      "objective": "Predict downstream effects", "opportunity": "A shared dependency change",
+      "positive": "Prediction matches propagation", "negative": "An affected service was missed",
+      "difficulty": "Number of dependent systems", "transfer": "Predict another dependency graph", "automation": "Dependency checks"
+    },
+    { "point": "mastery.evidence", "id": "file", "skill": "issue-authoring", "actor": "player", "dimension": "execution", "source": "issue:filed", "quality": "proxy" },
+    { "point": "mastery.evidence", "id": "intake", "skill": "community-management", "actor": "player", "dimension": "execution", "source": "issue:edited", "quality": "direct" },
+    { "point": "mastery.evidence", "id": "review", "skill": "code-review", "actor": "player", "dimension": "execution", "source": "pull:reviewed+pull:merged", "quality": "direct" },
+    { "point": "mastery.evidence", "id": "judge-change", "skill": "code-review", "actor": "player", "dimension": "knowledge", "source": "review-gauntlet:scoreReviews", "quality": "proxy" },
+    { "point": "mastery.evidence", "id": "team", "skill": "delegation", "actor": "npc", "dimension": "delegation", "source": "pull:merged", "quality": "direct" },
+    { "point": "mastery.evidence", "id": "tests", "skill": "ci-cd", "actor": "workflow", "dimension": "automation", "source": "playbook:checks", "quality": "direct" },
+    { "point": "mastery.evidence", "id": "triage", "skill": "automation", "actor": "workflow", "dimension": "automation", "source": "workflow:triggered+workflow:delivered", "quality": "direct" },
+    { "point": "mastery.evidence", "id": "govern", "skill": "agent-governance", "actor": "system", "dimension": "supervision", "source": "workflow:delivered+pull:merged+playbook:checks", "quality": "proxy" },
+    { "point": "mastery.evidence", "id": "assign-review", "skill": "delegation", "actor": "player", "dimension": "delegation", "source": "playbook:enabled+pull:merged", "quality": "proxy" },
+    { "point": "mastery.evidence", "id": "configure-intake", "skill": "automation", "actor": "player", "dimension": "automation", "source": "workflow:changed+workflow:delivered", "quality": "proxy" },
+    { "point": "mastery.evidence", "id": "adapt-policy", "skill": "agent-governance", "actor": "player", "dimension": "supervision", "source": "workflow:changed+workflow:delivered+pull:merged", "quality": "proxy" }
+  ]
+}

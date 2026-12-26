@@ -3,7 +3,7 @@
 
 /** @type {Map<string, (world: World, level: PlayableLevel) => () => number>} */
 export const metrics = new Map();
-/** @type {Map<string, (context: {world: World, level: PlayableLevel, refresh: () => void, finish: () => void}) => import("./levels.js").ChallengeController>} */
+/** @type {Map<string, (context: {world: World, level: PlayableLevel, refresh: () => void, finish: () => void, mastery: ReturnType<typeof import("./mastery.js").createMastery>}) => import("./levels.js").ChallengeController>} */
 export const controllers = new Map();
 /** @type {Map<string, (config: Record<string, unknown>, level: import("./levels.js").Level) => void>} */
 export const controllerConfigValidators = new Map();

@@ -5,12 +5,10 @@ import { DOMAINS, fields, whole } from "./engine/modules/playbooks/manifest.js";
 import { issueName } from "./engine/modules/safe-names.js";
 import { random } from "./engine/modules/util.js";
 import { toState } from "./engine/modules/workflow.js";
+import { createMastery, registry } from "./mastery.js";
 
 const attempts = new WeakMap();
 const proofs = ["intake", "review", "team", "tests", "triage", "govern"];
-const skills = ["issue-authoring", "requirements", "programming", "code-review", "testing", "debugging",
-  "delegation", "automation", "ci-cd", "resource-allocation", "incident-response", "technical-debt",
-  "coordination", "community-management", "agent-governance", "systems-thinking"];
 
 function validate(config, level) {
   fields(config, ["version", "arrivals", "replyDay", "responsibilities"], "orchestrator");
@@ -26,7 +24,7 @@ function validate(config, level) {
   if (!Array.isArray(config.responsibilities)) throw new Error("expected responsibilities");
   for (const row of config.responsibilities) {
     fields(row, ["id", "role", "skill", "requires", "objective", "handoff"], "responsibility");
-    if (!proofs.includes(row.id) || seen.has(row.id) || !skills.includes(row.skill) ||
+    if (!proofs.includes(row.id) || seen.has(row.id) || registry.activities.get(row.id).skill !== row.skill ||
         ![row.role, row.objective, row.handoff].every(s => typeof s === "string" && s.trim()) ||
         !Array.isArray(row.requires) || row.requires.some(key => !seen.has(key)))
       throw new Error(`invalid responsibility or prerequisite: ${row.id}`);
@@ -65,48 +63,40 @@ function publish(world, rows) {
   world.update(next);
 }
 
-function learning(graph) {
-  const evidence = [], observed = new Set(), unlocked = new Set();
-  const estimates = Object.fromEntries(skills.map(skill => [skill, { estimate: null, confidence: 0, observations: 0,
-    successes: 0, failures: 0, assisted: 0, independent: 0, transfer: 0, recent: [] }]));
-  function record(id, row, frame, mode, success = true) {
-    const key = JSON.stringify([id, row.domain, success]);
-    if (observed.has(key)) return;
-    observed.add(key);
-    const { skill } = graph.find(node => node.id === id);
-    const item = estimates[skill], transfer = success && item.successes > 0 &&
-      !evidence.some(e => e.skill === skill && e.domain === row.domain && e.success);
-    evidence.push({ id, skill, frame, issue: row.issue, pull: row.pull, domain: row.domain, mode, success, transfer });
-    item.observations++;
-    item[success ? "successes" : "failures"]++;
-    if (mode === "assisted" || mode === "independent") item[mode]++;
-    if (transfer) item.transfer++;
-    item.recent = [...item.recent.slice(-4), Number(success)];
-    const weight = mode === "assisted" ? 0.15 : 0.3;
-    item.estimate = (item.estimate ?? 0.5) * (1 - weight) + Number(success) * weight;
-    item.confidence = item.observations / (item.observations + 3);
-    for (const node of graph) {
-      if (node.requires.every(dep => unlocked.has(dep)) && evidence.some(e => e.id === node.id && e.success))
-        unlocked.add(node.id);
-    }
-  }
-  return { evidence, estimates, unlocked, record };
-}
-
-export function startRound(world, config, refresh = () => {}, earnedRecipe = false) {
+export function startRound(world, config, refresh = () => {}, earnedRecipe = false, mastery = createMastery()) {
   const tape = contributions(world.game.seed, config);
   const rows = tape.map(input => ({ ...input, approved: false, manual: false, hand: false, label: false, comment: false,
-    autoLabel: false, autoReply: false, merged: false, verified: false, autonomous: false, failed: false }));
+    autoLabel: false, autoReply: false, adapted: "", merged: false, verified: false, autonomous: false, failed: false }));
   const issues = new Map(rows.map(row => [row.issue, row])), pulls = new Map(rows.map(row => [row.pull, row]));
-  const { evidence, estimates, unlocked, record } = learning(config.responsibilities);
+  const unlocked = new Set(), demonstrated = new Map(), hints = new Set();
   const count = predicate => rows.filter(predicate).length;
   const dayFrames = Math.round(DAY / world.game.step);
   let day = 1, interventions = 0, lastInput = 0, streak = 0, handsOff = 0, recovered = 0;
   let help = "", depth = 0, mode = "off", phase = "discovery", since = 1, ended = false;
   let preference = "balanced";
-  const decisions = [], passed = new Map(), triaging = new Set();
+  const decisions = [], passed = new Map(), triaging = new Map();
+  const assigned = new Set(), reviews = new Map(), factories = new Map();
+  let recipeId;
   const manual = () => rows.some(r => r.manual);
-  const direct = id => help === id ? "assisted" : "independent";
+  function record(activity, row, target, consequence, success = true, assistance = null) {
+    if (hints.has(`${activity}:${target}`)) assistance = "hint";
+    if (success && proofs.includes(activity)) {
+      demonstrated.set(activity, assistance ? "assisted" : "independent");
+      for (const node of config.responsibilities)
+        if (demonstrated.has(node.id) && node.requires.every(dep => unlocked.has(dep))) unlocked.add(node.id);
+    }
+    // Setup evidence belongs to the configuration, not each downstream item's domain.
+    const setup = ["assign-review", "configure-intake", "adapt-policy"].includes(activity);
+    const difficulty = setup ? (activity === "adapt-policy" ? 3 : 2) : row.reply ? 3 : row.size >= 25 ? 2 : 1;
+    mastery.record({ activity, target, tick: world.frame, domain: setup ? "policy" : row.domain, attempt: 0,
+      difficulty, assistance, success, consequence });
+  }
+  function hintIntake(issue) {
+    const row = issues.get(issue);
+    if (!row || row.day > day || row.hand || row.merged) throw new Error("No open classification opportunity");
+    hints.add(`intake:${issue}`);
+    return issue === "welcome" ? "Choose documentation." : "Apply a label to classify the request.";
+  }
   function observe(e) {
     const player = e.by === "You";
     if (player && ["issue:edited", "issue:filed", "comment:added", "pull:reviewed", "pull:merged", "pull:closed"].includes(e.type) ||
@@ -116,33 +106,55 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       lastInput = world.frame;
       streak = 0;
     }
+    if (e.type === "playbook:enabled" && e.id === "town.review") {
+      assigned.clear();
+      for (const id of e.developers) assigned.add(id);
+    }
+    if (e.type === "playbook:disabled" && e.id === "town.review") assigned.clear();
+    if (e.type === "workflow:changed") {
+      const spec = world.model.byId.get(e.id)?.workflow;
+      const previous = factories.get(e.id);
+      if (spec?.on === "issues") {
+        const adapted = day >= config.replyDay && previous?.reply === false && spec.outputs.includes("add-comment");
+        if (spec.outputs.includes("add-labels") && hints.delete("triage")) hints.add(`configure-intake:${e.id}`);
+        if (adapted && hints.delete("govern")) hints.add(`adapt-policy:${e.id}`);
+        factories.set(e.id, { recipe: recipeId === e.id, reply: spec.outputs.includes("add-comment"), adapted });
+      } else factories.delete(e.id);
+    }
     const row = issues.get(e.target ?? e.id) ?? pulls.get(e.target ?? e.id);
     if (!row || row.day > day) return;
-    const frame = world.frame;
     if (player && e.type === "issue:edited" && e.changed.includes("labels")) {
       row.hand = row.issue !== "welcome" ? !!e.labels.length : e.labels.includes("documentation");
       row.label = row.hand;
-      if (e.labels.length) record("intake", row, frame, direct("intake"), row.hand);
+      if (e.labels.length) record("intake", row, row.issue, row.hand ? "classified" : "incorrect-label", row.hand);
     }
     if (player && e.type === "comment:added" && e.target === row.issue) row.comment = true;
     if (e.type === "pull:reviewed") row.approved = player && row.hand && e.verdict === "approved";
+    if (e.type === "playbook:completed" && e.rule === "town.review/review" && assigned.has(e.owner) &&
+        e.result === "Approved") reviews.set(row.pull, e.head);
     if (e.type === "playbook:rerequested" || e.type === "playbook:replaced") {
       row.approved = false;
       passed.delete(row.pull);
+      reviews.delete(row.pull);
     }
     if (e.type === "playbook:checks") {
-      if (e.checks === "failure") row.failed = true;
+      if (e.checks === "failure") {
+        row.failed = true;
+        record("tests", row, row.pull, "failed-check", false);
+      }
       if (e.testPassed && e.checks === "success") {
         passed.set(row.pull, e.head);
-        record("tests", row, frame, "automated");
+        record("tests", row, row.pull, "tested-head");
       } else passed.delete(row.pull);
     }
     if (e.type === "pull:merged") {
       row.merged = true;
       row.manual = player && row.approved && row.hand;
-      if (row.manual) record("review", row, frame, direct("review"));
+      if (row.manual) record("review", row, row.pull, "approved-and-merged");
       if (e.by === "Developers") {
-        record("team", row, frame, "delegated");
+        record("team", row, row.pull, "team-merge");
+        if (reviews.has(row.pull) && reviews.get(row.pull) === e.H?.[1])
+          record("assign-review", row, "town.review", "assigned-reviewer-landed-head");
         row.verified = passed.has(row.pull) && passed.get(row.pull) === e.H?.[1] &&
           world.model.byId.get(row.pull)?.checks === "success";
         if (row.failed && row.verified) recovered++;
@@ -150,19 +162,25 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
     }
     if (e.type === "workflow:triggered" && e.target === row.issue) {
       const key = `${e.id}:${row.issue}`;
-      if (e.trigger === "issues") triaging.add(key);
+      if (e.trigger === "issues") triaging.set(key, factories.get(e.id));
       else triaging.delete(key);
     }
     if (e.type === "workflow:delivered" && triaging.has(`${e.agent}:${row.issue}`)) {
+      const factory = triaging.get(`${e.agent}:${row.issue}`);
       if (e.output === "add-labels") {
         row.label = row.autoLabel = true;
-        record("triage", row, frame, "automated");
+        record("triage", row, row.issue, "label-delivered");
+        if (factory) record("configure-intake", row, e.agent, "configured-label-delivered", true, factory.recipe ? "recipe" : null);
       }
-      if (e.output === "add-comment") row.comment = row.autoReply = true;
+      if (e.output === "add-comment") {
+        row.comment = row.autoReply = true;
+        if (factory?.adapted) row.adapted = e.agent;
+      }
     }
     if (!row.autonomous && row.verified && row.autoLabel && row.autoReply && row.reply) {
       row.autonomous = true;
-      record("govern", row, frame, "supervised");
+      record("govern", row, row.issue, "tested-merge-with-label-and-reply");
+      if (row.adapted) record("adapt-policy", row, row.adapted, "revised-reply-policy-delivered");
       if (manual() && lastInput < (row.day - 1) * dayFrames) streak++;
     }
   }
@@ -174,11 +192,10 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
   });
   function maturity() {
     const { verified, triaged, autonomous } = metrics();
-    const latest = id => evidence.findLast(e => e.id === id && e.success)?.mode;
     return {
-      intake: triaged ? "automated" : latest("intake") ?? "unobserved",
-      review: latest("team") ?? latest("review") ?? "unobserved",
-      verification: verified ? "supervised" : latest("tests") ?? "unobserved",
+      intake: triaged ? "automated" : demonstrated.get("intake") ?? "unobserved",
+      review: demonstrated.has("team") ? "delegated" : demonstrated.get("review") ?? "unobserved",
+      verification: verified ? "supervised" : demonstrated.has("tests") ? "automated" : "unobserved",
       organization: handsOff >= 2 ? "autonomous" : autonomous ? "supervised" : "unobserved",
     };
   }
@@ -262,7 +279,7 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       if (!manual()) return "Complete a manual handoff before installing the recipe.";
       if (world.model.entities.some(e => e.kind === "agent" && e.workflow.on === "issues"))
         return "An Issues workflow already exists. Edit it in the crafting table.";
-      world.addWorkflow({ on: "issues", outputs: ["add-labels", "add-comment"] }, { name: "Contributor intake" });
+      recipeId = world.addWorkflow({ on: "issues", outputs: ["add-labels", "add-comment"] }, { name: "Contributor intake" });
       return "Installed Contributor intake. Inspect its next delivery and spending.";
     }
     if (["shadow", "on", "off", "lighter", "balanced", "stretch"].includes(input)) {
@@ -276,8 +293,14 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
     const [id, label, directions] = focus();
     const node = config.responsibilities.find(n => n.id === id);
     if (input === "hint") {
-      depth = help === id ? Math.min(2, depth + 1) : 0;
-      help = id;
+      const row = rows.find(r => r.day <= day && !r.merged && (id === "review" ? r.hand : !r.hand));
+      const key = `${id}:${id === "review" ? row?.pull : row?.issue}`;
+      depth = help === key ? Math.min(2, depth + 1) : 0;
+      help = key;
+      if (id === "intake" && row) hintIntake(row.issue);
+      if (id === "review" && row) hints.add(key);
+      if (id === "team") hints.add("assign-review:town.review");
+      if (id === "triage" || id === "govern") hints.add(id);
       return [label, `${node.objective}: ${node.handoff}.`, directions][depth];
     }
     if (input === "history") return decisions.length ? decisions.map(d =>
@@ -287,13 +310,16 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
     const { open, red, wallet } = pressure();
     const { verified, triaged, autonomous, interventions } = metrics();
     const last = decisions.at(-1);
+    const { estimates } = mastery.snapshot();
     return [`${open} open PRs · ${red} red · ${wallet} AI Credits left`,
       `${interventions} player operations · ${verified} tested team merges · ${triaged} automatic labels · ${autonomous} autonomous deliveries`,
       Object.entries(maturity()).map(([area, status]) => `${area}: ${status}`).join(" · "),
       ...config.responsibilities.map(n => {
-        const { observations, estimate, confidence } = estimates[n.skill];
-        const score = observations ? `${Math.round(estimate * 100)}%, confidence ${Math.round(confidence * 100)}%, n=${observations}` : "not observed";
-        return `${unlocked.has(n.id) ? "Earned" : "Goal"} · ${n.role}: ${n.objective} (${score})`;
+        const item = estimates[n.skill], axis = registry.activities.get(n.id).dimension;
+        const { observations, estimate, confidence, stage } = item.dimensions[axis];
+        const score = observations ? `${axis}: ${stage} ${Math.round(estimate * 100)}%, confidence ${Math.round(confidence * 100)}%, n=${observations}` : "not observed";
+        const system = item.system.observations ? `; system ${item.system.successes}/${item.system.observations}` : "";
+        return `${unlocked.has(n.id) ? "Earned" : "Goal"} · ${n.role}: ${n.objective} (${score}${system})`;
       }),
       ...(earnedRecipe ? [`Unlocked: ${recipe} Run /mastery install after the manual handoff.`] : []),
       `Next: ${label}. Repeat /mastery hint for details. Daily suggestions: ${mode} (/mastery lighter, balanced, stretch, shadow or off).`,
@@ -302,8 +328,8 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
   }
   return {
     workload: JSON.stringify(tape),
-    action, mentor, metrics,
-    snapshot: () => structuredClone({ metrics: metrics(), maturity: maturity(), estimates, evidence,
+    action, mentor, metrics, hintIntake,
+    snapshot: () => structuredClone({ metrics: metrics(), maturity: maturity(), ...mastery.snapshot(),
       unlocked: [...unlocked], pressure: pressure(), mode, preference, decisions }),
     end() {
       ended = true;
@@ -321,8 +347,8 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
   };
 }
 
-registerChallenge("orchestrator", ({ world, level, refresh }) => {
-  const round = startRound(world, level.challenge.config, refresh, level.complete);
+registerChallenge("orchestrator", ({ world, level, refresh, mastery }) => {
+  const round = startRound(world, level.challenge.config, refresh, level.complete, mastery);
   attempts.set(world, round);
   return round;
 }, validate);

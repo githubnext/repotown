@@ -360,6 +360,17 @@ test("orchestrator rejects impossible intake and cycles; optional help is not in
   assert.deepEqual(attempt.snapshot().decisions, []);
 });
 
+test("an intake hint does not mark later requests as assisted", () => {
+  const { world, attempt, handoff, until } = orchestrator();
+  attempt.mentor("hint");
+  handoff();
+  until(605);
+  world.editIssue("request-1", { labels: ["enhancement"] }, "You");
+  world.step();
+  const rows = attempt.snapshot().evidence.filter(e => e.activity === "intake");
+  assert.deepEqual(rows.map(e => [e.target, e.assistance, e.transfer]), [["welcome", "hint", false], ["request-1", null, false]]);
+});
+
 test("a green build cannot earn verification by editing in a test after dispatch", () => {
   const { world, attempt, handoff, until, assign } = orchestrator();
   handoff();
@@ -398,7 +409,9 @@ test("lean, split and reactive teams can win; only a cleared replay can buy the 
     const snapshot = attempt.snapshot();
     assert.ok(snapshot.unlocked.includes("govern"));
     assert.equal(snapshot.maturity.organization, "autonomous");
-    assert.ok(snapshot.estimates.automation.transfer > 0);
+    assert.equal(snapshot.estimates.automation.estimate, null);
+    assert.equal(snapshot.estimates.automation.dimensions.automation.observations, 1);
+    assert.ok(snapshot.estimates.automation.system.observations > 1);
     if (plan === "reactive") assert.ok(snapshot.metrics.recovered > 0);
   }
   const { attempt, world, handoff } = orchestrator(saved);
@@ -956,7 +969,8 @@ test("the Review Gauntlet withholds its score, explains every problem and reward
   const definition = levels.find(l => l.id === "review-gauntlet");
   const [level] = createLevels([definition], host);
   const world = RepoTown.createWorld(level.config.data, level.config.game);
-  const mission = playLevel(level, world, () => {});
+  const observed = [];
+  const mission = playLevel(level, world, () => {}, { onEvidence: row => observed.push(row) });
   const truth = reviewBatch({ ...definition.challenge.config, seed: String(definition.config.game.seed) });
   const defective = truth.filter(p => p.defect);
   assert.ok(defective.length >= 1 && defective.length < truth.length);
@@ -966,6 +980,7 @@ test("the Review Gauntlet withholds its score, explains every problem and reward
     world.step();
     if (!mission.result) {
       assert.equal(mission.snapshot().score, 0);
+      assert.equal(observed.length, 0);
       const decided = world.model.entities.filter(e => e.kind === "pull" && e.state !== "open").length;
       const action = mission.action();
       assert.equal("progress" in action && action.progress, `${decided} of ${truth.length} PRs decided · score hidden`);
@@ -979,6 +994,7 @@ test("the Review Gauntlet withholds its score, explains every problem and reward
   }
   const { result } = mission;
   assert.ok(result && closed && merges);
+  assert.ok(observed.some(row => row.activity === "judge-change" && row.consequence === "close:needless" && !row.success));
   assert.equal(result.stats.find(s => s.label === "Needless rejections").value, 1);
   assert.ok(result.explanations.some(text => text.startsWith(`${sound.title} by ${sound.author} was sound but closed`)));
   const escaped = result.stats.find(s => s.label === "Defects that escaped").value;
