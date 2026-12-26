@@ -82,7 +82,7 @@ registerChallenge("greenfield", ({ world, level }) => {
         hint: "Open the PR building.", directions: "Try Simulator, choose Review changes, Approve, then Merge pull request." };
       if (openWork("pull") || openWork("issue")?.assignee === "copilot") return { label: "Copilot is working…", title: "Initial commit",
         text: "Copilot is scaffolding the game on a draft pull request." };
-      return { label: "File issue #1", title: "Initial commit", text: "This repository has no commits yet. Ask Copilot to scaffold a TownByte game.",
+      return { label: "File issue #1", title: "Initial commit", text: "Ask Copilot to scaffold a TownByte game. Visitors give you stars when they play it on GitHub Pages without errors.",
         hint: "Choose an empty lot and choose Issue.", directions: "Title it Scaffold the game, under Assignee choose Copilot, then choose File issue." };
     }
     if (!ciWorkflows(model).length) return { label: "Make it testable", title: "Add CI",
@@ -93,7 +93,7 @@ registerChallenge("greenfield", ({ world, level }) => {
       directions: "Choose Run workflow to rerun it, or merge a fix." };
     if (!reached.ciGreen) return { label: "Waiting for CI…", title: "Make it testable", text: "Main's checks are running." };
     if (!reached.deployed) return { label: "Ship it", title: "Deploy to GitHub Pages",
-      text: "Publish the game so visitors can play it.", hint: "Open the Actions crafting table.",
+      text: "Publish the game on Pages. Each visitor can star it once if it runs without errors.", hint: "Open the Actions crafting table.",
       directions: "Add the deploy job (Deploy Pages step) to a push workflow, then merge or run it." };
     if (!reached.team) return { label: "Grow a team", title: "Hire help",
       text: "Visitors are arriving. Add an agentic workflow or hire a resident.", hint: "Choose an empty lot and choose Agentic workflow.",
@@ -101,8 +101,8 @@ registerChallenge("greenfield", ({ world, level }) => {
     if (!reached.released) return { label: "Cut a release", title: "Release v1.0",
       text: "Release once main is green and the site is deployed.", hint: "Open Town Hall.",
       directions: "Enter a tag such as v1.0 and choose Create release." };
-    return { label: "Keep shipping", title: "Earn stars", text: "Visitors star each new version that runs without errors.",
-      hint: "Assign more issues to Copilot and merge them.", directions: "Each merged change redeploys the site for returning visitors." };
+    return { label: "Keep shipping", title: "Earn stars", text: "Each visitor stars the first version they play without errors. Your own star doesn't count.",
+      hint: "Give visitors time to play on GitHub Pages.", directions: "If the game crashes, merge a fix and deploy it to Pages so visitors can try again." };
   }
   return {
     action,

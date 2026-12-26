@@ -1370,7 +1370,9 @@ metrics `firstMerge`, `ciGreen`, `deployed`, `team` and `released` record what
 the repository reaches: a player merge that adds `main.tb`, a passing push
 check on main, a live Pages deployment, an agentic workflow or hired resident,
 and a release made while main is green and deployed. The score is `stars`
-from `stargazer` visitors.
+from `stargazer` visitors. Each visitor stars the first Pages deployment
+they play without errors, at most once. Your own simulated star in Town Hall
+changes the repository count, not the challenge score.
 
 ### Push-to-talk dictation
 

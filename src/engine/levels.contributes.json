@@ -645,7 +645,7 @@
         "icon": "rocket",
         "goal": "Build and ship a TownByte game",
         "features": ["task","merge","issues","editor","npcEditor","minimap"],
-        "brief": "Start from an empty repository, then use real GitHub actions to test, publish and star a TownByte game.",
+        "brief": "Build a TownByte game from an empty repository, test it and publish it on GitHub Pages to earn visitor stars.",
         "changes": "Each milestone comes from a real repository action: a merge, a passing check on main, a Pages deployment, a team and a release. Visitors star a version that runs without errors.",
         "challenge": {
           "days": 30,
@@ -660,10 +660,10 @@
           ],
           "results": [
             {"label":"Uptime","metric":"uptime","decimals":2},
-            {"label":"Stars","metric":"stars"}
+            {"label":"Visitor stars","metric":"stars"}
           ]
         },
-        "metric": {"name":"stars","target":3,"label":"Stars"},
+        "metric": {"name":"stars","target":3,"label":"Visitor stars"},
         "config": {
           "data": {
             "name": "octo/greenfield",

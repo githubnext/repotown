@@ -17,6 +17,23 @@ import campaignCatalog from "../src/engine/levels.contributes.json" with { type:
 
 const chrome = findChrome();
 
+cityTest("Greenfield distinguishes visitor progress from the player's own star", async ({ evaluate, navigate, send }) => {
+  await navigate("?level=greenfield&cityTime");
+  const starred = await evaluate(({ town, document }) => {
+    const v = town.viewer;
+    v.inspect("branch");
+    const buttons = [...document.querySelectorAll("button")];
+    buttons.find(el => el.checkVisibility() && el.textContent.trim() === "Code").click();
+    const star = buttons.find(el => el.getAttribute("aria-label")?.startsWith("Star octo/greenfield"));
+    star.click();
+    v.closeInspector();
+    return star.getAttribute("aria-label");
+  });
+  assert.match(starred, /Unstar .*: 1 star$/);
+  const { nodes } = await send("Accessibility.getFullAXTree");
+  assert.ok(nodes.some(node => !node.ignored && node.name?.value?.includes("Visitor stars: 0 / 3")));
+});
+
 cityTest("Greenfield exposes a unique Apply team changes button after placing a resident", async ({ evaluate, navigate, send }) => {
   await navigate("?level=greenfield&cityTime");
   await evaluate(({ town, document }) => {
@@ -2913,7 +2930,7 @@ cityTest("Challenge results highlight victory and records, and keep defeat goals
     score: "0", target: "Target: 3", best: "None yet", record: null,
     goalsVisible: true, statsVisible: true, notesVisible: false,
     missed: Array(5).fill("Constraint not met"),
-    stats: ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Stars"],
+    stats: ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Visitor stars"],
     focus: "Close", animation: "none", fits: true, replayVisible: true,
   });
   const { nodes } = await send("Accessibility.getFullAXTree");
