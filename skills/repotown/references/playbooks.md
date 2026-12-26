@@ -2033,7 +2033,9 @@ Use resident IDs from the town. `lifecycle`, `knowledge`, `memory`, `social`
 and `reputation` default to true inside `organization`; turn each off separately.
 Lifecycle lets outside authors reply to questions and revise their own PRs
 after actionable feedback. A new head still needs checks and review. A failed
-check alone does not give the contributor hidden information.
+check alone does not give the contributor hidden information. Only an active
+author can abandon their own PR. Dormancy or departure leaves the PR open
+for maintainers to review, merge or close.
 
 Start with the **Community health** dashboard. Inspect a sole owner and a
 component, then mentor a second resident or document it. Compare the time
@@ -2048,6 +2050,8 @@ board.intervene("mentor", "ada", { path, recipient: "bea" });
 
 Use `document`, `decision`, `example`, `investigate`, `read` or `ai-onboard`
 with `{ path }` instead. A participant can only join one project at a time.
+Resident participants must be present in the town; outside contributors
+can join as learners. New hires do not inherit a former resident's history.
 `invite` requires two PRs and a merge; `promote` requires an invitation.
 `resign`, `depart` and `reengage` are distinct: only dormant participants can
 return. These calls take just the action and actor ID. They never grant GitHub

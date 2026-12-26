@@ -826,7 +826,7 @@ export function createPlaybooks(host, saved) {
     if (before.name !== model.name && ctx.org) {
       ctx.community = communityState();
       initializeOrganization(ctx, undefined, []);
-    } else if (before.people !== model.people) syncResidents(ctx);
+    } else if (before.people !== model.people) syncResidents(ctx, before.people);
     syncAI(ctx);
     for (const id of ctx.morale.keys()) if (!people.has(id)) ctx.morale.delete(id);
     for (const id of ctx.minds.keys()) if (!people.has(id)) {
@@ -1920,6 +1920,7 @@ export function createPlaybooks(host, saved) {
       if (workflowCI(ctx.model, "push")) return "running";
       if (ctx.mainCI) return "pending";
     },
+    hasContributor: id => ctx?.org?.actors.has(id),
     removeResident(id) {
       const a = ctx?.org?.actors.get(id);
       if (a) { a.employed = false; changeRole(ctx, id, "depart"); }

@@ -28,7 +28,7 @@ community resilience, mentoring, contributors, knowledge coverage, redundancy, s
   {"type":"text","text":"The first policy drives the live town. Both worker columns use the selected seed. Step 1 day advances all three simulations. Run continues to the end. Stop keeps the last completed day available to inspect. Rerun starts again. Reset or change a selection to return to day zero."},
   {"type":"text","text":"Coverage counts components with at least one available person who knows them. A backup requires two or more. The daily bars show the share with a backup, from zero to 100 percent. Compare this with merged PRs, defects, open issues and PRs, and time spent sharing knowledge. A dash means the measure is unavailable."},
   {"type":"text","text":"For a second experiment, select Departure and Succession. Both lose a knowledgeable maintainer at the start of day 15. Departure favors expert reviewers. Succession spreads reviews around. Try other seeds before drawing conclusions. This is a synthetic model, not a forecast for a real repository."},
-  {"type":"text","text":"Recorded study: across eight paired seeds at day 28, Mentoring averaged 2.1 fewer merges than Delivery. The 95% bootstrap interval runs from 5.6 fewer to 1.3 more, so these runs do not establish a consistent cost in merges."}
+  {"type":"text","text":"Recorded study: across eight paired seeds at day 28, Mentoring averaged 2.4 fewer merges than Delivery. The 95% bootstrap interval runs from 7.1 fewer to 2.8 more, so these runs do not establish a consistent cost in merges."}
 ]
 
 #### Visualization

@@ -46,6 +46,9 @@ still apply. For example, a reported finding can elicit a reply, a new
 author-owned head, new checks and fresh approval. A flaky red check with
 no actionable feedback and no rerun rule can stay red through abandonment.
 Departures remove available expertise and end participation, not artifacts.
+Only an active outside author can abandon their own PR. The patience clock
+continues during dormancy, but the author cannot act until they return.
+Maintainers can still settle the PR while the author is absent.
 
 ## Decisions, learning and emergence
 
@@ -166,30 +169,30 @@ points. The recipe and analysis above reproduce all measures and intervals.
 
 | Treatment vs control | Merges | Open | Investment hours | Selected outcome [95% interval] |
 | --- | ---: | ---: | ---: | --- |
-| Mentoring vs Delivery | -2.13 | +1.38 | +6.50 | Merges -2.13 [-5.63, +1.25] |
-| Distribute vs Expert | +0.25 | +0.38 | 0 | Backup coverage -0.68 pp [-2.63, +1.41] |
-| Document vs Delivery | +2.88 | -5.50 | +16.13 | Documented coverage +14.74 pp [+12.92, +17.12] |
-| Departure vs Expert | -7.25 | +11.38 | 0 | Merges -7.25 [-9.00, -5.13] |
-| Fast response vs Delivery | +2.38 | -0.88 | 0 | Unanswered abandonments -3.25 [-5.38, -1.38] |
-| Reputation vs Lottery | +0.75 | -0.25 | 0 | Network centralization +0.042 [+0.014, +0.074] |
-| Succession vs Departure | +0.75 | 0 | 0 | Defective merges +1.75 [+0.50, +3.25] |
-| AI guide vs Human guide | +0.63 | -1.13 | -1.50 | Retention +2.92 pp [-2.28, +8.20] |
-| Growth vs Delivery | -2.38 | +46.25 | 0 | Fragmentation +35.09 pp [+15.96, +55.43] |
-| Remediation vs Incident | +1.50 | -3.00 | 0 | Trust +6.52 pp [+0.90, +13.96] |
+| Mentoring vs Delivery | -2.38 | +2.88 | +6.75 | Merges -2.38 [-7.13, +2.75] |
+| Distribute vs Expert | +2.25 | -3.00 | 0 | Backup coverage +0.04 pp [-3.22, +3.51] |
+| Document vs Delivery | +0.25 | -2.63 | +15.19 | Documented coverage +15.23 pp [+13.14, +17.74] |
+| Departure vs Expert | -7.00 | +12.63 | 0 | Merges -7.00 [-8.75, -5.00] |
+| Fast response vs Delivery | +1.63 | -0.88 | 0 | Unanswered abandonments -2.13 [-3.63, -0.75] |
+| Reputation vs Lottery | +2.63 | -3.88 | 0 | Network centralization +0.019 [-0.022, +0.059] |
+| Succession vs Departure | +2.00 | -3.50 | 0 | Defective merges +1.13 [0, +2.75] |
+| AI guide vs Human guide | +1.88 | -2.00 | -1.50 | Retention +0.86 pp [-5.21, +8.35] |
+| Growth vs Delivery | -1.75 | +57.63 | 0 | Fragmentation +42.52 pp [+24.85, +62.19] |
+| Remediation vs Incident | +2.75 | -4.13 | 0 | Trust +6.98 pp [-0.51, +14.71] |
 
-Removing a maintainer reduced coverage by 5.66 pp and throughput by 7.25
+Removing a maintainer reduced coverage by 5.94 pp and throughput by 7.00
 merges. The shock removes capacity **as well as** knowledge. In held-out
-towns the merge difference was -3.25 [-7.00, +0.50]. Spreading reviews
+towns the merge difference was -6.75 [-11.00, -2.50]. Spreading reviews
 was not a reliable hedge: the Succession backup-coverage differences at
-30, 90 and 180 days of knowledge half-life were -0.29, -0.99 and -1.04 pp;
-all intervals included zero. The held-out difference was -0.42 pp
-[-1.27, 0]. A request or assignment does not guarantee learning.
+30, 90 and 180 days of knowledge half-life were -0.29, -0.62 and -1.57 pp;
+all intervals included zero. The held-out difference was -0.93 pp
+[-2.79, 0]. A request or assignment does not guarantee learning.
 
-At day 91, Delivery averaged 10.13 active people, 4.88 reactivated and
-still active, and 23.84% retention. Both arms retained both maintainers.
-Mentoring reached 6.88 distinct learners on average but the difference in
-newcomer integration was +1.04 pp [-31.25, +29.17], and in retention
--1.73 pp [-3.48, -0.08]. These runs show neither a self-sustaining pipeline
+At day 91, Delivery averaged 10.13 active people, 4.63 reactivated and
+still active, and 23.57% retention. Both arms retained both maintainers.
+Mentoring reached 7.50 distinct learners on average but the difference in
+newcomer integration was -6.25 pp [-27.08, +16.67], and in retention
++0.24 pp [-1.76, +2.55]. These runs show neither a self-sustaining pipeline
 nor a burnout cascade. Single-owner paths persisted (mean truck factor 1).
 Falling coverage can also reflect new components, not just forgetting;
 fragmentation does not establish cliques or deliberate exclusion. The

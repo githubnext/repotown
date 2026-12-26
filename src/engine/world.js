@@ -718,7 +718,8 @@ function createWorld(state, gameInput, options = {}) {
       }
       const added = avatars.map(avatar => {
         let id;
-        do { id = `${avatar}-${nextResident++}`; } while (model.byId.has(id) || plan.lots.has(id) || npcs.has(id));
+        do { id = `${avatar}-${nextResident++}`; }
+        while (model.byId.has(id) || plan.lots.has(id) || npcs.has(id) || playbooks.hasContributor(id));
         const person = { id, kind: "person", avatar, label: "Contributor", visits: [], script: "idle" };
         byId.set(id, person);
         people.push(person);

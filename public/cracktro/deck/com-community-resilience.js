@@ -83,7 +83,7 @@ window.CracktroDeck.slide({
     ]);
     const status = h("span", { role: "status" });
     const guide = h("p", {}, "A backup means at least two available experts. In Departure and Succession, a maintainer leaves on day 15.");
-    const estimate = h("span", {}, " · 8 paired seeds, day 28. Mentoring averaged 2.1 fewer merges than Delivery (95% bootstrap interval: 5.6 fewer to 1.3 more).");
+    const estimate = h("span", {}, " · 8 paired seeds, day 28. Mentoring averaged 2.4 fewer merges than Delivery (95% bootstrap interval: 7.1 fewer to 2.8 more).");
     const next = button("Step 1 day", null, { class: "rt-btn rt-primary", onclick: () => step(out.sims.clock) });
     const run = button("Run", null, { onclick: () => {
       if (running) {

@@ -4,14 +4,14 @@ import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
 import defects from "../src/engine/playbooks/defects.json" with { type: "json" };
 
-function town({ organization = {}, reach = 0, book = "town.review", flakePercent = 0 } = {}) {
+function town({ organization = {}, reach = 0, book = "town.review", flakePercent = 0, patienceHours = 336 } = {}) {
   const data = { ...C.emptyCity("sample/community"), issues: [], pulls: [],
     people: [{ id: "ada", avatar: "mona", script: "idle" }],
     runs: [{ id: "ci", workflow: { on: ["pull_request", "push"], jobs: ["build", "test"] } }] };
   const w = C.createWorld(data, { step: 1 / 72, seed: 42, simulation: {
     meetings: [], setupMinutes: 0, manualMinutes: 0, focusMinutes: 1, flakePercent,
     organization: { onboardingPercent: 100, replyPercent: 100, exitPerTenThousand: 0, ...organization },
-    community: { pullsPerWeek: 24, newcomerPercent: 100 },
+    community: { pullsPerWeek: 24, newcomerPercent: 100, patienceHours },
     coverage: Object.fromEntries(Object.keys(defects.profiles).map(type => [type, { reach, assertion: 100 }])),
     repair: { sigma: 0, scopeFactor: 0, thoroughness: 300, defectDensity: 20, blockingPercent: 100, repairQuality: 100,
       categories: [{ kind: "logic", weight: 100, meanMinutes: 20, category: "functional" }] },
@@ -87,6 +87,43 @@ test("a player can request a revision and still review the new head after CI", (
   const copy = resume(w);
   until(copy, () => copy.resolve(id).checks === "success");
   assert.ok(copy.approve(id, "You"));
+});
+
+test("only an active outside author can abandon their own PR at the patience deadline", () => {
+  for (const mode of ["active", "departed", "replaced"]) {
+    const w = town({ book: "town.triage", patienceHours: 3 });
+    const { id, work: { authorId } } = first(w);
+    if (mode === "departed") w.playbooks.intervene("depart", authorId);
+    if (mode === "replaced") {
+      const data = structuredClone(C.toState(w.model));
+      const pull = data.pulls.find(p => p.id === id);
+      pull.work.authorId = "ada";
+      pull.work.head = "replacement";
+      w.update(data);
+    }
+    for (let i = 0; i < 300; i++) w.step();
+    assert.deepEqual(w.errors, []);
+    assert.equal(w.resolve(id).state, mode === "active" ? "closed" : "open");
+    assert.equal(w.playbooks.snapshot().trace.some(e => e.type === "abandoned" && e.target === id), mode === "active");
+    if (mode === "departed") {
+      const copy = resume(w);
+      assert.ok(copy.closePull(id, "You"));
+      copy.step();
+      assert.equal(copy.playbooks.community().outcomes.closed, 1);
+    }
+  }
+});
+
+test("a dormant author can reconsider an overdue PR only after returning", () => {
+  const w = town({ book: "town.triage", patienceHours: 96, organization: { dormantDays: 1, returnPercent: 0 } });
+  const { id, work: { authorId } } = first(w);
+  for (let i = 0; i < 7 * 1440; i++) w.step();
+  assert.deepEqual(w.errors, []);
+  assert.equal(w.playbooks.organization().actors.find(a => a.id === authorId).stage, "dormant");
+  assert.equal(w.resolve(id).state, "open");
+  w.playbooks.intervene("reengage", authorId);
+  w.step();
+  assert.equal(w.resolve(id).state, "closed");
 });
 
 test("an unexplained red check is not a finding or a request for a revision", () => {

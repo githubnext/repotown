@@ -55,7 +55,8 @@ export function communityWake(ctx) {
   if (!ctx.config.community) return Infinity;
   let wake = Math.min(c.next.issue ?? Infinity, c.next.pull ?? Infinity);
   if (c.next.issue === null && c.next.pull === null) wake = ctx.now;
-  for (const t of c.tracked) if (t.kind === "pull") wake = Math.min(wake, Math.max(ctx.now + 1, t.since + t.patience));
+  for (const t of c.tracked) if (t.kind === "pull" && availableActor(ctx, t.author))
+    wake = Math.min(wake, Math.max(ctx.now + 1, t.since + t.patience));
   return wake;
 }
 
@@ -164,6 +165,10 @@ export function stepCommunity(ctx, host) {
       else settle(ctx, t, e?.closeReason === "not planned" ? "unresolved" : "resolved");
       continue;
     }
+    if (ctx.config.organization?.lifecycle && (e?.kind !== "pull" || e.work?.authorId !== t.author)) {
+      settle(ctx, t, "closed");
+      continue;
+    }
     if (!e || e.state === "merged" || e.state === "closed") {
       // A review can merge a pull request at once; the merge or a maintainer's close is then the first response.
       if (t.responded === null && e) c.responses = [...c.responses, ctx.now - t.opened].slice(-MAX_SAMPLES);
@@ -179,7 +184,7 @@ export function stepCommunity(ctx, host) {
         c.responses = [...c.responses, ctx.now - t.opened].slice(-MAX_SAMPLES);
       }
     }
-    if (ctx.now < t.since + t.patience) { keep.push(t); continue; }
+    if (!availableActor(ctx, t.author) || ctx.now < t.since + t.patience) { keep.push(t); continue; }
     // The author, not the engine, gives up on a pull request that has waited too long for maintainers.
     if (p && t.followUp?.started != null) {
       for (const reviewer of p.reviewers) connect(ctx, reviewer, t.author, p.domain, "broken");

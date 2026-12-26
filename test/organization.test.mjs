@@ -81,6 +81,38 @@ test("documentation takes capacity, survives its writer and teaches a second res
   assert.equal(w.playbooks.organization().invested, 150 * 60);
   assert.ok(actor(w, "bo").skills[0].value > 0);
 });
+test("roster removal cancels teaching and cannot supply off-roster work", () => {
+  const w = town({}, {}, { people: [{ id: "ada", avatar: "mona" }, { id: "bo", avatar: "ducky" }],
+    issues: [{ id: "menu" }] });
+  const board = w.playbooks, path = board.organization().components[0].path;
+  board.intervene("mentor", "ada", { path, recipient: "bo" });
+  run(w, .01);
+  const spent = board.organization().invested;
+  assert.ok(spent > 0);
+  const data = C.toState(w.model);
+  data.people = data.people.filter(p => p.id !== "bo");
+  w.update(data);
+  run(w, .1);
+  assert.equal(actor(w, "bo").employed, false);
+  assert.equal(board.organization().invested, spent);
+  assert.deepEqual(board.organization().projects, []);
+  assert.throws(() => board.intervene("document", "bo", { path }), /Unavailable/);
+  assert.throws(() => board.intervene("mentor", "ada", { path, recipient: "bo" }), /Unavailable/);
+});
+
+test("hiring after reload does not recycle a departed resident's identity", () => {
+  const w = town({});
+  const [former] = w.updateTeam([], ["ducky"]);
+  w.updateTeam([former], []);
+  const save = JSON.parse(JSON.stringify(saveOf(w)));
+  const copy = C.createWorld(save.data, w.game, { lots: save.lots, playbookState: save.playbooks });
+  const [hire] = copy.updateTeam([], ["ducky"]);
+  assert.notEqual(hire, former);
+  assert.equal(actor(copy, former).employed, false);
+  assert.equal(actor(copy, former).stage, "departed");
+  assert.equal(actor(copy, hire).stage, "user");
+});
+
 test("reading uses access and source type, not expertise or public standing", () => {
   const ctx = context({ humanRetrieval: 100, aiRetrieval: 100, knowledge: false });
   const visitor = register(ctx, "visitor");

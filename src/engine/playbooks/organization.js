@@ -59,8 +59,12 @@ export function trackPaths(ctx, p) {
   if (ctx.org && p.kind !== "hall") for (const path of reviewPaths(ctx, p)) component(ctx, path);
 }
 
-export function syncResidents(ctx) {
+export function syncResidents(ctx, previous = []) {
   if (!ctx.org) return;
+  for (const { id } of previous) {
+    const a = ctx.org.actors.get(id);
+    if (a?.employed && ctx.model.byId.get(id)?.kind !== "person") a.employed = false;
+  }
   for (const id of ctx.roster()) {
     const a = register(ctx, id, "resident");
     if (!a) fail("Contributor limit reached");
@@ -265,13 +269,20 @@ export function steward(ctx, pick, record) {
   return investing(ctx, a.id);
 }
 
+function canInvest(ctx, owner, recipient, roster = new Set(ctx.roster())) {
+  if (!roster.has(owner) || !availableActor(ctx, owner)) return false;
+  if (!recipient) return true;
+  const learner = ctx.org.actors.get(recipient);
+  return availableActor(ctx, recipient) && (learner?.origin === "outside" || roster.has(recipient));
+}
+
 export function invest(ctx, action, owner, { path = null, recipient = null }) {
   const org = ctx.org, c = ctx.config.organization;
   if (!org || !activities.includes(action) || !org.components.has(path) || !org.actors.get(owner)?.employed ||
-      !availableActor(ctx, owner) || investing(ctx, owner) || org.projects.length >= 64) return false;
+      !canInvest(ctx, owner, recipient) || investing(ctx, owner) || org.projects.length >= 64) return false;
   if (action === "mentor") {
     if (!c.knowledge || recipient === owner || !org.actors.has(recipient) || investing(ctx, recipient) ||
-        !availableActor(ctx, recipient) || org.actors.get(recipient).origin === "agent") return false;
+        org.actors.get(recipient).origin === "agent") return false;
   } else if (recipient !== null) return false;
   const writing = ["document", "example", "decision"].includes(action);
   if (writing ? !c.memory : !c.knowledge || !c.memory && ["read", "ai-onboard"].includes(action)) return false;
@@ -282,11 +293,11 @@ export function invest(ctx, action, owner, { path = null, recipient = null }) {
 }
 
 export function settleProjects(ctx, record) {
-  const org = ctx.org;
+  const org = ctx.org, roster = new Set(ctx.roster());
   org.projects = org.projects.filter(j => {
     const { owner, recipient, action, path } = j;
     const a = org.actors.get(owner), c = org.components.get(path);
-    if (!c || !a.employed || !availableActor(ctx, owner) || recipient && !availableActor(ctx, recipient)) {
+    if (!c || !a.employed || !canInvest(ctx, owner, recipient, roster)) {
       record("investment-cancelled", { owner, action, recipient, path });
       return false;
     }
