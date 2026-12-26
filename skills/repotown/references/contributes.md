@@ -526,7 +526,36 @@ removes a copy from the hand or active area without returning it to stock.
 A face needs a `title`. Optional fields are `subtitle`, `body`, a built-in
 Octicon `icon`, a `tile` kind and up to eight `fields` with a `label` and a
 text or numeric `value`. A face with `tile` shows that tile, rendered with the
-town's installed design and theme, in place of its icon. These are descriptive, not commands or game rules. A deck needs a
+town's installed design and theme, in place of its icon. These are descriptive, not commands or game rules.
+
+Hand cards render like a trading card: the title and a round gem in the
+header, an art window with the tile or icon, the subtitle as a type line,
+a rules box with the body and text fields, and a stat chip with an Octicon
+for each other numeric field. Style a face with these optional properties:
+
+- `tone`: a semantic [tone](city.md#theme) (`ok`, `open`, `done`, `run`,
+  `fail`, `warn`, `info`, `agent`, `idle` or `accent`) for the frame,
+  art glow, gem and the card's edge beside town. Pair tone with a field or
+  subtitle that states the same difference in words.
+- `pattern`: art window backdrop, `grid` (default), `dots`, `stripes` or `plain`.
+- `gem`: label of the numeric field shown in the header gem (default
+  `Cost`, case-insensitive). If no field matches, the gem is omitted.
+- `fields[].icon`: a built-in Octicon for that stat. Defaults: Cost `zap`,
+  Points, Score and Value `trophy`, Impact `rocket`, Risk `shield` and
+  Effort `clock`; other fields have no icon.
+
+```json
+{ "id": "hotfix", "point": "city.cards", "view": {
+  "title": "Hotfix", "subtitle": "Patch · urgent", "icon": "tools",
+  "tone": "warn", "pattern": "stripes", "gem": "Risk",
+  "fields": [{ "label": "Risk", "value": 3 }, { "label": "Points", "value": 2 }]
+} }
+```
+
+Skins restyle every card with [`--city-card-*` variables](city.md#theme).
+A card's `tone` takes precedence over the skin's `--city-card-accent`.
+
+A deck needs a
 `title` and 1–128 card IDs from the same manifest, in any declaration order.
 Repeat an ID for each copy. Each draw samples one remaining copy without
 replacement. A face can belong to multiple decks or be awarded separately.

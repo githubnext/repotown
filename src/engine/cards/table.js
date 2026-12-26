@@ -2,10 +2,15 @@ import { elements } from "../dom.js";
 import { OCTICONS, octiconSvg } from "../octicons.js";
 import { clamp, fail } from "../util.js";
 import { drawSide } from "./ground.js";
+import { tones as TONES } from "../render/palette.js";
 import { CSS } from "./style.js";
 
 const text = value => typeof value === "string" && value.trim();
 const swipeDistance = 48;
+const tones = new Set(TONES);
+const patterns = new Set(["grid", "dots", "stripes", "plain"]);
+const octicon = name => text(name) && Object.hasOwn(OCTICONS, name);
+const statIcons = Object.assign(Object.create(null), { cost: "zap", points: "trophy", score: "trophy", value: "trophy", impact: "rocket", risk: "shield", effort: "clock" });
 
 function swipeDirection(dx, dy) {
   if (Math.abs(dy) <= Math.abs(dx) * 1.5) return;
@@ -27,11 +32,12 @@ function validate({ zones, status = "", hint = "" }) {
     if (!text(zone.label) || !["left", "right", "bottom"].includes(zone.placement)) fail(`Invalid card zone: ${zone.id}`);
     unique(zone.cards, ids);
     for (const card of zone.cards) {
-      const { face = "up", title, subtitle = "", body = "", fields = [], icon, image, actions = [] } = card;
-      if (face !== "down" && (face !== "up" || !text(title) || typeof subtitle !== "string" || typeof body !== "string" ||
-          (image !== undefined && !text(image)) ||
-          (icon !== undefined && (!text(icon) || !Object.hasOwn(OCTICONS, icon))) ||
-          !Array.isArray(fields) || fields.some(field => !text(field?.label) || !(text(field.value) || Number.isFinite(field.value)))))
+      const { face = "up", title, subtitle = "", body = "", fields = [], icon, image, tone, pattern, gem = "cost", actions = [] } = card;
+      if ((tone !== undefined && !tones.has(tone)) || (pattern !== undefined && !patterns.has(pattern)) ||
+          (face !== "down" && (face !== "up" || !text(title) || typeof subtitle !== "string" || typeof body !== "string" ||
+          typeof gem !== "string" || (image !== undefined && !text(image)) || (icon !== undefined && !octicon(icon)) ||
+          !Array.isArray(fields) || fields.some(field => !text(field?.label) || !(text(field.value) || Number.isFinite(field.value)) ||
+            (field.icon !== undefined && !octicon(field.icon))))))
         fail(`Invalid card face: ${card.id}`);
       unique(actions);
       const directions = new Set();
@@ -74,14 +80,24 @@ export function createCardTable(map, onIntent) {
   const ground = { left: [], right: [] };
   const canAnimate = () => !doc.hidden && !root.closest(".ccity-no-motion") && !doc.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // Keep "Label: value" in the text so screen readers and copy read each field naturally.
+  const field = ({ label, value, icon: name = statIcons[label.toLowerCase()] }, className) => h("span", { class: className },
+    name ? icon(name) : null,
+    h("span", { class: "card-field-label" }, label, h("span", { class: "card-colon" }, ": ")), h("b", {}, value));
   function face(card) {
-    if (card.face === "down") return [h("strong", {}, "Face down")];
+    if (card.face === "down") return [h("span", { class: "card-pattern" }, icon("stack")), h("strong", {}, "Face down")];
+    const gem = (card.gem ?? "cost").toLowerCase(), fields = card.fields ?? [];
+    const cost = gem && fields.find(item => item.label.toLowerCase() === gem);
+    const stats = fields.filter(item => item !== cost && Number.isFinite(item.value));
+    const notes = fields.filter(item => item !== cost && !Number.isFinite(item.value));
     return [
-      card.image ? h("img", { class: "card-art", src: card.image, alt: "" }) : card.icon && icon(card.icon),
+      h("span", { class: "card-head" }, cost ? field(cost, "card-field card-cost") : null, h("strong", {}, card.title)),
+      h("span", { class: "card-window" }, card.image ? h("img", { class: "card-art", src: card.image, alt: "" }) : icon(card.icon ?? "stack")),
       card.subtitle && h("span", { class: "card-subtitle" }, card.subtitle),
-      h("strong", {}, card.title),
-      card.body && h("span", { class: "card-body" }, card.body),
-      ...(card.fields ?? []).map(field => h("span", { class: "card-field" }, `${field.label}: `, h("b", {}, field.value))),
+      (card.body || notes.length) && h("span", { class: "card-text" },
+        card.body ? h("span", { class: "card-body" }, card.body) : null,
+        ...notes.map(item => field(item, "card-field card-note"))),
+      stats.length && h("span", { class: "card-stats" }, ...stats.map(item => field(item, "card-field card-stat"))),
     ].filter(Boolean);
   }
   function slide(node, direction, remove) {
@@ -250,6 +266,10 @@ export function createCardTable(map, onIntent) {
       control.replaceChildren(...face(card));
       control.setAttribute("aria-pressed", String(control === selected));
       control.classList.toggle("card-back", card.face === "down");
+      for (const key of ["tone", "pattern"]) {
+        if (card[key]) slot.dataset[key] = card[key];
+        else delete slot.dataset[key];
+      }
       control.onclick = () => select(control, card);
       if (control === selected) showActions(card);
     });

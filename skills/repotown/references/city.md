@@ -274,7 +274,8 @@ The loose-card demo below does not enforce match rules.
 Open `/?demo&cards` on the local preview. **Show Hand** slides the cards
 up over the synthetic town. **Swipe up to play** a hand card or **swipe
 down to toss** it. Swipe sideways to scroll the hand. You can also select
-a card to lift and outline it. **Play** and **Toss** slide up on the card.
+a card to lift and outline it. Each hand card shows its title and cost gem,
+an art window, a type line, rules text and stat chips. **Play** and **Toss** slide up on the card.
 Select it again or press **Escape** to hide its actions. An accepted move
 slides the card in the indicated direction and leaves the rest of the
 hand open. **Hide Hand** retracts the row above its fixed handle.
@@ -5555,6 +5556,17 @@ Override per game or skin with these variables:
   `--city-park`.
 - State colours: `--city-ok`, `--city-open`, `--city-done`, `--city-run`,
   `--city-fail`, `--city-warn`, `--city-info`, `--city-agent`, `--city-idle`.
+- Cards: `--city-card-accent` (frame, art glow and gem; defaults to the
+  town accent), `--city-card-paper`, `--city-card-edge`,
+  `--city-card-surface`, `--city-card-ink`, `--city-card-muted`,
+  `--city-card-frame`, `--city-card-art` (art window background),
+  `--city-card-gem`, `--city-card-gem-ink` and `--city-card-back`
+  (face-down background). Layout: `--city-card-width`, `--city-card-height`,
+  `--city-card-compact-height`, `--city-card-art-height`,
+  `--city-card-radius` and `--city-card-shadow`. Type: `--city-card-title-font`,
+  `--city-card-text-font`, `--city-card-label-font` and
+  `--city-card-number-font` (CSS `font` shorthands). A face's
+  [`tone`](contributes.md#cards-and-decks) overrides the accent for that card.
 
 The defaults are GitHub Primer state colours: green open, purple merged or
 closed, red failing, amber running and gray draft. Buildings carry the matching

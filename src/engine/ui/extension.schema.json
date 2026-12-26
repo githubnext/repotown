@@ -196,11 +196,14 @@
       "properties": {
         "title": { "$ref": "#/definitions/caption" }, "subtitle": { "$ref": "#/definitions/caption" },
         "body": { "type": "string", "maxLength": 512 }, "icon": { "type": "string" }, "tile": { "$ref": "#/definitions/tileKind" },
+        "tone": { "$ref": "#/definitions/tone" }, "pattern": { "enum": ["grid", "dots", "stripes", "plain"] },
+        "gem": { "type": "string", "maxLength": 80 },
         "fields": { "type": "array", "maxItems": 8, "items": {
           "type": "object", "additionalProperties": false, "required": ["label", "value"],
           "properties": {
             "label": { "$ref": "#/definitions/caption" },
-            "value": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "type": "number" }] }
+            "value": { "anyOf": [{ "$ref": "#/definitions/caption" }, { "type": "number" }] },
+            "icon": { "type": "string" }
           }
         } }
       }

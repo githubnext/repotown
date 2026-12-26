@@ -148,6 +148,8 @@ function validateManifest(input, picks) {
     ids.add(id);
     if (point === "city.cards") {
       check(view.icon == null || Object.hasOwn(OCTICONS, view.icon), `${path}.view.icon: unknown card icon`);
+      view.fields?.forEach((field, i) =>
+        check(field.icon == null || Object.hasOwn(OCTICONS, field.icon), `${path}.view.fields[${i}].icon: unknown field icon`));
       cards.set(id, view);
       nodes++;
     }
