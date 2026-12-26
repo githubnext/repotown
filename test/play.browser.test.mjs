@@ -1616,7 +1616,7 @@ cityTest("Clover reads live UI and installs or reloads contributions only after 
     v.inspect(id);
     const dialog = document.querySelector(".ccity-details[open]");
     const heading = JSON.parse(dialog.querySelector("pre").textContent).contributes[0].view.heading;
-    const edit = dialog.querySelector(".ccity-memory-files button");
+    const edit = dialog.querySelector(".ccity-extension > button");
     const icon = edit.querySelector('svg[aria-hidden="true"] path').getAttribute("d");
     edit.click();
     return [heading, icon, document.activeElement.value];

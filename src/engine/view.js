@@ -3289,17 +3289,17 @@ function view(container, input, options = {}, surface = {}) {
     if (extension) {
       const games = !readOnly && !observed && cardGames.api.list().filter(game => game.id.startsWith(`${e.id}:`)).map(game => {
         const error = h("span", { role: "alert" });
-        const play = h("button", { type: "button", class: "ccity-session", "data-game": game.id, async onclick() {
+        const play = h("button", { type: "button", class: "ccity-ext-play", "aria-label": `Play ${game.title}`, "data-game": game.id, async onclick() {
           try { await cardGames.api.start(game.id); details.close(); }
           catch (err) { error.textContent = err.message; }
-        } }, octicon("stack", "currentColor"), `Play ${game.title}`);
-        return h("div", { class: "ccity-memory-files" }, play, error);
+        } }, octicon("stack", "currentColor"), h("span", {}, game.title), octicon("arrow-right", "currentColor"));
+        return h("li", {}, play, error);
       });
       const decks = cards.api.decks().filter(deck => deck.id.startsWith(`${e.id}:`)).map(deck =>
-        h("button", { type: "button", class: "ccity-session", disabled: !deck.remaining, "data-deck": deck.id, onclick() {
+        h("li", {}, h("button", { type: "button", class: "ccity-ext-play", "aria-label": `Draw from ${deck.title} · ${deck.remaining} left`, disabled: !deck.remaining, "data-deck": deck.id, onclick() {
           cards.api.draw(deck.id);
           details.close();
-        } }, octicon("stack", "currentColor"), `Draw from ${deck.title} · ${deck.remaining} left`));
+        } }, octicon("stack", "currentColor"), h("span", {}, deck.title), h("small", {}, `${deck.remaining} left`))));
       const scenes = cutScenes.filter(scene => scene.id.startsWith(`${e.id}:`)).map(scene => {
         const inputs = scene.parameters.map(name => h("input", { type: "text", name,
           value: Object.hasOwn(scene.defaults, name) ? scene.defaults[name] : "", placeholder: "Reference or caption text" }));
@@ -3307,20 +3307,23 @@ function view(container, input, options = {}, surface = {}) {
           type: "number", min: 30, max: 400, value: scene.wpm, step: "any",
         });
         const error = h("span", { role: "alert" });
-        const play = h("button", { type: "button", class: "ccity-session", onclick() {
+        const play = h("button", { type: "button", class: "ccity-ext-play", "aria-label": `Play ${scene.title}`, onclick() {
           try {
             playCutScene(scene.id, Object.fromEntries(inputs.map(input => [input.name, input.value.trim()])),
               speed ? { wpm: speed.valueAsNumber } : {});
             details.close();
             stopScene.focus();
           } catch (err) { error.textContent = err.message; }
-        } }, `Play ${scene.title}`);
-        return h("div", { class: "ccity-memory-files" }, inputs.map(input => h("label", {}, input.name, " ", input)),
+        } }, octicon("play", "currentColor"), h("span", {}, scene.title), octicon("arrow-right", "currentColor"));
+        return h("li", { class: "ccity-ext-scene" }, inputs.map(input => h("label", {}, input.name, " ", input)),
           speed && h("label", {}, "Reading speed (words/min) ", speed), play, error);
       });
       const button = !readOnly && planetariums.edit && h("button", { class: "ccity-session", type: "button",
         onclick() { details.close(); planetariums.edit(e.id); } }, octicon("clover", "currentColor"), "Edit with Clover");
-      details.append(h("div", { class: "ccity-memory-files" }, extension.summary, games, decks, scenes,
+      const group = (label, items) => items.length ? h("section", { class: "ccity-ext-group", "aria-label": label },
+        h("h3", {}, label), h("ul", {}, items)) : null;
+      details.append(h("div", { class: "ccity-extension" }, extension.summary,
+        group("Card games", games || []), group("Decks", decks), group("Cut scenes", scenes),
         h("details", {}, h("summary", {}, "Extension JSON"), extension.json), button));
     }
     if (canEditPlaybooks(e)) {

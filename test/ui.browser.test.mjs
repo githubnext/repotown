@@ -14,7 +14,7 @@ cityTest("Planetarium cut scenes are discoverable, playable and stoppable withou
     v.inspect("north");
     const dialog = v.el.querySelector(".ccity-details[open]");
     dialog.querySelector('input[name="pr"]').value = "patch";
-    dialog.querySelector(".ccity-memory-files button").click();
+    dialog.querySelector(".ccity-ext-scene button").click();
     v.snapshot();
     const target = v.mosaic.state()[0].target;
     v.el.querySelector(".ccity-stop-scene").click();
