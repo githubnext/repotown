@@ -249,7 +249,7 @@ export function validateReviewGauntletConfig(config) {
 }
 
 /** A challenge controller for registerChallenge. Options come from challenge.config. */
-export function reviewGauntletChallenge({ world, level, refresh, finish }) {
+export function reviewGauntletChallenge({ world, level, refresh, finish, mastery }) {
   const options = level.challenge.config;
   const round = createGauntlet(world, { ...options, seed: String(level.config.game.seed) });
   rounds.set(world, round);
@@ -270,6 +270,14 @@ export function reviewGauntletChallenge({ world, level, refresh, finish }) {
     end() {
       const result = round.end();
       round.dispose();
+      // Adjudicate only after the hidden scores are final, never during review.
+      for (const row of result.rows) {
+        const pull = round.batch.find(p => p.id === row.pull);
+        const { domain } = KNOBS.find(k => k.name === pull.knob);
+        mastery.record({ activity: "judge-change", target: row.pull, domain, attempt: 0,
+          tick: Math.round(row.at / world.game.step), difficulty: 2, assistance: null,
+          success: row.verdict === "correct", consequence: `${row.action}:${row.verdict}` });
+      }
       return result;
     },
     action() {
@@ -285,7 +293,7 @@ export function reviewGauntletChallenge({ world, level, refresh, finish }) {
         directions: level.changes,
       };
     },
-    snapshot: () => ({ gauntlet: round.state() }),
+    snapshot: () => ({ gauntlet: round.state(), ...round.result() && mastery.snapshot() }),
     report() {
       const result = round.end();
       return {

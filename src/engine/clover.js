@@ -123,7 +123,7 @@ export async function cloverConsole(viewer, key, footer, lab, mentor = null) {
     ["/skills", [
       `Local searches: ${GUIDE} ${GUIDE_DESCRIPTION}`,
       "Local campaign commands: /levels [search] · /level [id]",
-      mentor && "Challenge mentor: /mastery · /mastery hint · /mastery shadow · /mastery off",
+      mentor && "Campaign: /mastery · /mastery profile [skill] · /mastery evidence [skill]",
       "Local studies: /studies list · /studies create ID TEMPLATE · /studies run ID · /studies share ID",
       "Local Lab: /lab opens the control center · /lab draft JSON reviews a swarm or scenario",
       "Keyboard cursor: /cursor · /cursor tile · /cursor move <direction> [steps]",

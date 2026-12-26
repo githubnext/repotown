@@ -17,6 +17,16 @@ export function balanceTown(seed) {
 export function startPolicy(world, { policy, delay }) {
   if (!["manual", "delegated", "automated"].includes(policy) || !Number.isInteger(delay) || delay < 1 || delay > 600)
     throw new Error("Expected a gameplay policy and a decision delay of 1–600 ticks");
+  return player(world, policy, delay);
+}
+
+export function startLearner(world, { learner }) {
+  if (!["novice", "improving", "experienced", "hinted", "dependent", "expert"].includes(learner))
+    throw new Error("Unknown synthetic learner");
+  return player(world, ["dependent", "expert"].includes(learner) ? "automated" : "manual", 90, learner);
+}
+
+function player(world, policy, delay, learner) {
   const round = startRound(world, config);
   const rng = random(JSON.stringify(["player", world.game.seed]));
   const replied = new Set();
@@ -32,7 +42,16 @@ export function startPolicy(world, { policy, delay }) {
   );
   function decide() {
     const { byId, entities } = world.model;
-    const opening = byId.get("guide-fix").state === "open";
+    const opening = learner !== "dependent" && byId.get("guide-fix").state === "open";
+    if (opening && (learner === "novice" || learner === "improving")) {
+      const guide = byId.get("welcome");
+      if (!guide.labels.length) return world.editIssue(guide.id, { labels: ["bug"] }, "You");
+      if (learner === "novice") {
+        // Different edits on the same unresolved classification must not buy confidence.
+        return world.editIssue(guide.id, { labels: [guide.labels.includes("bug") ? "enhancement" : "bug"] }, "You");
+      }
+      if (!guide.labels.includes("documentation")) return world.editIssue(guide.id, { labels: ["documentation"] }, "You");
+    }
     if (!opening && setup.length) return setup.shift()();
     if (!opening && workflow) {
       const spec = byId.get(workflow).workflow;
@@ -44,7 +63,10 @@ export function startPolicy(world, { policy, delay }) {
       if (pull.kind !== "pull" || !pull.closes) continue;
       const issue = byId.get(pull.closes);
       if (!issue) continue;
-      if (!issue.labels.length) return world.editIssue(issue.id, { labels: [opening ? "documentation" : "enhancement"] }, "You");
+      if (!issue.labels.length) {
+        if (learner === "hinted") round.hintIntake(issue.id);
+        return world.editIssue(issue.id, { labels: [opening ? "documentation" : "enhancement"] }, "You");
+      }
       if (issue.body?.includes("reply") && !replied.has(issue.id)) {
         if (world.comment(issue.id, "Thanks for the contribution!", "You")) replied.add(issue.id);
         return;

@@ -318,6 +318,8 @@
   }
   h1 { margin:0; font-size:22px; letter-spacing:-1px }
   #menu p { line-height:1.6 }
+  #mastery summary { cursor:pointer; font-weight:600 }
+  #mastery pre { line-height:1.6 }
   #menu nav:not([hidden]) { display:grid; gap:6px; margin:16px 0 }
   #menu h2 { margin:0; font:700 14px var(--display,system-ui,sans-serif) }
   #levels { display:grid; gap:6px }
@@ -614,6 +616,16 @@
   <nav aria-label="Start a new game">
     <h2>Levels</h2>
     <div id="levels"></div>
+    <details id="mastery" hidden>
+      <summary>Player mastery</summary>
+      <p>Saved in this browser. System outcomes are separate from your skills.</p>
+      <button type="button" data-export>Export profile</button>
+      <button type="button" data-import>Import profile</button>
+      <input type="file" accept=".json,application/json" hidden>
+      <button type="button" data-reset>Reset mastery</button>
+      <div role="status"></div>
+      <pre></pre>
+    </details>
     <a id="creative" href="?creative">Creative<small>All features enabled. Customize them in Settings.</small></a>
     <button id="generate" aria-haspopup="dialog">Random town<small>Generate a synthetic town or resume a previous one.</small></button>
     <a id="studies" href="studies.html" target="_blank" rel="noopener">Studies<small>Run experiments, compare results and share a study.</small></a>

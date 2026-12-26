@@ -40,6 +40,38 @@ engine or a simulated success. Compare `/studies run gameplay-balance` with
 the study design and findings in `spec/empirical/gameplay-balance.md` in
 a source checkout.
 
+### Author mastery evidence
+
+Read `spec/empirical/player-mastery.md` and `src/engine/mastery.contributes.json`
+in a source checkout. Keep the named responsibility's skill aligned with its
+evidence rule. Add a `mastery.skills` contribution before referring to it;
+use one of the six domains, earlier IDs in `requires`, and concrete
+`objective`, `opportunity`, `positive`, `negative`, `difficulty`, `transfer`
+and `automation` descriptions. Define each `mastery.evidence` rule with a
+unique `id`, `skill`, `dimension`, `actor`, `source` and `quality`. For
+example, a separate source-only registry can extend an existing skill:
+
+```js
+import { createMastery, masteryRegistry } from "./mastery.js";
+const catalog = masteryRegistry({ version: 1, contributes: [{
+  point: "mastery.evidence", id: "grade-spec", skill: "requirements",
+  dimension: "knowledge", actor: "player", source: "rubric:graded", quality: "proxy",
+}] });
+const observer = createMastery({ catalog });
+```
+
+In a registered challenge use the injected `mastery` instead. A manifest
+does **not** grade events on its own. In a trusted observer verify the
+actor, target, head, explicit assistance and actual consequence before
+calling `mastery.record({activity, target, domain, tick: world.frame,
+attempt: 0, assistance, difficulty, success, consequence})`. Use stable
+IDs, difficulty 1–3, and `null` for no assistance. Never send chat or issue
+text. Stop observers when the round ends. Expose `mastery.snapshot()` in
+the attempt; never include the persistent profile in a world or study.
+Check wrong actor, duplicates, a correction, new-domain work, hints scoped
+to one target, and absence of writes in a matched replay. Compare
+`/studies run player-mastery` with `spec/empirical/player-mastery-study.md`.
+
 ## Design a scenario
 
 Use the [engine manual](city.md) to author [repository data](city.md#data),

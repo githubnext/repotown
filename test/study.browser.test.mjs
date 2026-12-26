@@ -115,15 +115,24 @@ cityTest("study filters open the selected arm and seed at the recorded step", as
   assert.deepEqual(actual, { timeTravel: true, now: 25 * 3600, seed: 103, metrics: result.metrics });
 });
 
-cityTest("gameplay slide replays the CLI policies and resets the automated town", async ({ evaluate, send, waitForNavigation }) => {
-  const sample = await resolveStudy({ id: "handoff", template: "gameplay-balance", seeds: [101] });
+for (const template of ["gameplay-balance", "player-mastery"]) {
+  cityTest(`${template} slide replays the CLI policies and resets the automated town`, async browser => {
+    await replaySlide(browser, template);
+  });
+}
+
+async function replaySlide({ evaluate, send, waitForNavigation }, template) {
+  const sample = await resolveStudy({ id: "handoff", template, seeds: [101] });
   const rows = await runTrials(sample.design, sample.url, 3);
-  const url = await evaluate(w => w.location.origin + "/cracktro/index.html#com-gameplay-balance");
+  const url = await evaluate(w => {
+    w.localStorage.setItem("repotown:mastery", "untouched");
+    return w.location.origin + "/cracktro/index.html#com-";
+  }) + template;
   const loaded = waitForNavigation();
   await send("Page.navigate", { url });
   await loaded;
-  const step = (action, day) => evaluate(async ({ document }, action, day) => {
-    const slide = document.querySelector('[data-slide-scope="com-gameplay-balance"]');
+  const step = (action, day) => evaluate(async ({ document }, action, day, template) => {
+    const slide = document.querySelector(`[data-slide-scope="com-${template}"]`);
     if (action) [...slide.querySelectorAll("button")].find(b => b.textContent === action).click();
     const status = slide.querySelector('[role="status"]');
     for (let n = 0; n < 500; n++) {
@@ -135,13 +144,16 @@ cityTest("gameplay slide replays the CLI policies and resets the automated town"
       await new Promise(resolve => setTimeout(resolve, 20));
     }
     throw new Error(status.textContent);
-  }, action, day);
+  }, action, day, template);
   const start = await step("", 0);
   assert.equal((await step("Step 1 day", 1)).frame, 600);
-  assert.deepEqual(await step("Finish", 14), { frame: 8400, errors: [], spent: rows[2].state.spent,
-    rows: rows.map(({ state: s }) => [s.arrived, s.merged, s.interventions, s.autonomous, s.spent]) });
+  assert.deepEqual(await step("Finish", 14), { frame: 8400, errors: [], spent: rows.at(-1).state.spent,
+    rows: rows.map(({ state: s }) => template === "player-mastery" ?
+      [s.independent, s.assisted, s.transfer, s.system, s.confidence] :
+      [s.arrived, s.merged, s.interventions, s.autonomous, s.spent]) });
   assert.deepEqual(await step("Reset study", 0), start);
-});
+  assert.equal(await evaluate(w => w.localStorage.getItem("repotown:mastery")), "untouched");
+}
 
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");

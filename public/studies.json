@@ -33,6 +33,15 @@
     "assets": ["balance-town.js"]
   },
   {
+    "id": "player-mastery",
+    "title": "Player mastery",
+    "question": "Can we distinguish independent classification, help and automation on the same incoming work?",
+    "interpretation": "Intake estimates and confidence are percentages, not calibrated probabilities. Estimate −1 means unobserved, never failure. Independent and assisted count successful classifications. System counts retained NPC and workflow outcomes, not manual practice. Difficulty delta compares the same retained evidence scored at minimum difficulty, in percentage points.",
+    "odd": "player-mastery-study.md",
+    "metrics": ["independent", "assisted", "transfer", "system", "confidence", "observations", "recovery", "delegation", "automation", "governance", "difficultyDelta", "completed", "remaining", "spent"],
+    "assets": ["balance-town.js"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",
