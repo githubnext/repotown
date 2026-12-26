@@ -1,0 +1,61 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.adoption",
+  "contributes": [
+    { "id": "overview", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "Product adoption", "dock": "left",
+      "description": "Simulated users, demand and product decisions.",
+      "panels": [
+        { "id": "funnel", "title": "Population funnel", "type": "bar",
+          "description": "Current users in each stage, not cumulative transitions.",
+          "targets": [{ "refId": "Users", "rawSql": "SELECT 'Potential' AS label, potential AS value FROM adoption UNION SELECT 'Trial' AS label, trial AS value FROM adoption UNION SELECT 'Active' AS label, active AS value FROM adoption UNION SELECT 'Dormant' AS label, dormant AS value FROM adoption UNION SELECT 'Former' AS label, former AS value FROM adoption" }]
+        },
+        { "id": "curve", "title": "Active users by day", "type": "line",
+          "options": { "xField": "day", "xUnit": "d", "decimals": 0 },
+          "targets": [{ "refId": "Active", "rawSql": "SELECT day, active AS value FROM adoptionHistory ORDER BY day DESC LIMIT 365" }]
+        },
+        { "id": "cohorts", "title": "Cohort retention", "type": "table",
+          "options": { "columns": [
+            { "name": "cohort", "label": "Cohort" }, { "name": "need", "label": "Need" },
+            { "name": "active", "label": "Active" }, { "name": "retained", "label": "Retained", "unit": "%", "decimals": 1 },
+            { "name": "satisfied", "label": "Satisfaction", "unit": "%", "decimals": 1 }
+          ] },
+          "targets": [{ "refId": "Cohorts", "rawSql": "SELECT cohort, need, active, retention * 100 AS retained, satisfaction * 100 AS satisfied FROM adoptionCohorts ORDER BY active DESC" }]
+        },
+        { "id": "rates", "title": "Retention and satisfaction by day", "type": "line",
+          "options": { "xField": "day", "xUnit": "d", "unit": "%", "decimals": 1 },
+          "targets": [
+            { "refId": "Retention", "rawSql": "SELECT day, retention * 100 AS value FROM adoptionHistory ORDER BY day DESC LIMIT 365" },
+            { "refId": "Satisfaction", "rawSql": "SELECT day, satisfaction * 100 AS value FROM adoptionHistory ORDER BY day DESC LIMIT 365" }
+          ]
+        },
+        { "id": "demand-capabilities", "title": "Unmet demand by capability", "type": "table",
+          "options": { "columns": [
+            { "name": "capability", "label": "Capability" }, { "name": "unmet", "label": "Unmet" },
+            { "name": "availability", "label": "Available", "unit": "%" }, { "name": "usage", "label": "Usage" }
+          ] },
+          "targets": [{ "refId": "Demand", "rawSql": "SELECT capability, unmet, availability * 100 AS availability, usage FROM adoptionCapabilities ORDER BY unmet DESC" }]
+        },
+        { "id": "demand-reports", "title": "Churn and user reports by day", "type": "line",
+          "description": "Users who became dormant and reports filed that day. A departing user need not file a report.",
+          "options": { "xField": "day", "xUnit": "d", "decimals": 0 },
+          "targets": [
+            { "refId": "Churn", "rawSql": "SELECT day, churn AS value FROM adoptionHistory ORDER BY day DESC LIMIT 365" },
+            { "refId": "Reports", "rawSql": "SELECT day, reports AS value FROM adoptionHistory ORDER BY day DESC LIMIT 365" }
+          ]
+        },
+        { "id": "demand-pressure", "title": "Maintenance pressure by day", "type": "line",
+          "description": "Above 100%, the estimated work exceeds a day of team capacity.",
+          "options": { "xField": "day", "xUnit": "d", "unit": "%", "decimals": 1 },
+          "targets": [{ "refId": "Pressure", "rawSql": "SELECT day, pressure * 100 AS value FROM adoptionHistory ORDER BY day DESC LIMIT 365" }]
+        }
+      ]
+    } },
+    { "id": "demand", "point": "minimap.layers", "layer": {
+      "name": "User demand", "legend": "Open issues and pull requests from users",
+      "query": "SELECT title, kind AS status, capability AS value FROM adoptionReports",
+      "tones": { "issue": "info", "pull": "ok" }, "list": true, "empty": "No open user reports or pull requests"
+    } }
+  ]
+}

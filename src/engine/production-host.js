@@ -1,5 +1,5 @@
 import { DAY } from "./economy.js";
-import { createProduction } from "./production.js";
+import { advanceProduction, createProduction } from "./production.js";
 import { freeze } from "./playbooks/manifest.js";
 import { fail, oneOf } from "./util.js";
 import { weatherTypes } from "./playbooks/on-call.js";
@@ -18,13 +18,14 @@ export function productionHost(host, game, browser) {
   let worker, runtime, state = null, truth = null, waiting = false, elapsed = 0, size = 0, serial = 0;
   let commands = [], airport = null, failed = false;
   let submitted = 0;
+  let workload, infrastructure;
   // Merged pull requests waiting for a build, and the pull requests each build first contains.
   let unbuilt = [], builds = [];
   const credit = new Map();
   function receive(data) {
     const before = state;
     state = freeze(data.state);
-    host.sample?.(state);
+    host.sample?.(state, data.usage);
     truth = data.truth;
     waiting = false;
     if (before?.health !== state.health || before?.incident?.stage !== state.incident?.stage ||
@@ -52,6 +53,7 @@ export function productionHost(host, game, browser) {
     worker = runtime = state = truth = airport = null;
     waiting = failed = false;
     elapsed = size = serial = submitted = 0;
+    workload = infrastructure = undefined;
     unbuilt = []; builds = [];
     commands = [];
     credit.clear();
@@ -99,7 +101,8 @@ export function productionHost(host, game, browser) {
   function build(model) {
     if (unbuilt.length) builds.push({ serial: serial + 1, pulls: unbuilt });
     unbuilt = [];
-    return capture(model, `build-${++serial}`, size, host.reliability);
+    const build = capture(model, `build-${++serial}`, size, host.reliability);
+    return host.product ? { ...build, product: structuredClone(host.product) } : build;
   }
   function submit(model, success, candidate = build(model)) {
     if (!airport) return;
@@ -114,14 +117,17 @@ export function productionHost(host, game, browser) {
     const steps = Math.floor(elapsed + 1e-10);
     if (!steps) return;
     elapsed -= steps;
+    if (host.workload != null && (workload !== host.workload || infrastructure !== host.capacity)) {
+      workload = host.workload;
+      infrastructure = host.capacity;
+      if (worker) commands.push({ workload, capacity: infrastructure });
+      else runtime.load(workload, infrastructure);
+    }
     if (worker) {
       waiting = true;
       worker.postMessage({ commands, steps });
       commands = [];
-    } else {
-      for (let i = 0; i < steps; i++) runtime.step();
-      receive({ state: runtime.snapshot(), truth: runtime.truth() });
-    }
+    } else receive(advanceProduction(runtime, steps));
   }
   const capacity = id => state?.engineers.find(e => e.id === id)?.efficiency ?? 1;
   function available(id) {

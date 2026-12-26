@@ -4,6 +4,7 @@ import { fields, freeze, whole, DOMAINS, STRATEGIES, draw, validateMeeting } fro
 import { checkProfiles, pathsOf, validateFiles } from "./coding.js";
 import defects from "./defects.json" with { type: "json" };
 import { communitySettings } from "./community.js";
+import { adoptionSettings } from "./adoption-settings.js";
 import { objectiveSettings } from "./objective.js";
 import { recoverySettings } from "./recovery.js";
 import { specificationSettings } from "./specification.js";
@@ -143,7 +144,7 @@ export function settings(input = {}) {
   // Version 4 worlds also carry the old random bonus settings in game.simulation.
   fields(input, [...Object.keys(bounds), "coverage", "developers", "meetings", "repair", "community", "flowPercent", "focusPercent", "recoveryMinutes",
     "runnerSlots", "mergeQueue", "recovery", "conflictModel", "agentReviewRoute", "reviewerPolicy", "explain", "specifications",
-    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization"], at);
+    "aiTrust", "agentUpgrade", "objective", "cafeteria", "organization", "adoption"], at);
   const { conflictModel = "region", agentReviewRoute = "human", reviewerPolicy = "board", explain = false } = input;
   const { cafeteria = true } = input;
   oneOf(conflictModel, ["region", "pair"], `${at}.conflictModel`);
@@ -153,8 +154,11 @@ export function settings(input = {}) {
   if (typeof cafeteria !== "boolean") fail(`${at}.cafeteria must be a boolean`);
   const values = limits(input, bounds, at);
   const pool = "runnerSlots" in input || "mergeQueue" in input || "recovery" in input;
+  const adoption = input.adoption == null ? null : adoptionSettings(input.adoption);
   const extensions = { conflictModel, agentReviewRoute, reviewerPolicy, explain,
-    ...("organization" in input && { organization: organizationSettings(input.organization) }),
+    ...(adoption && { adoption }),
+    ...("organization" in input || adoption ? { organization: organizationSettings("organization" in input ?
+      input.organization : { exitPerTenThousand: 0 }) } : {}),
     ...("objective" in input && { objective: objectiveSettings(input.objective) }),
     ...("agentUpgrade" in input && { agentUpgrade: agentUpgrade(input.agentUpgrade) }),
     ...("aiTrust" in input && { aiTrust: trustSettings(input.aiTrust) }),
@@ -225,7 +229,8 @@ export function settings(input = {}) {
     if ("teams" in meeting) list(meeting.teams, MAX_PEOPLE, "meeting teams");
   }
   return freeze(structuredClone({ ...values, cafeteria, coverage, developers, meetings, repair: repairSettings(input.repair),
-    community: communitySettings(input.community), specifications: specificationSettings(input.specifications), ...extensions }));
+    community: communitySettings(adoption ? input.community ?? {} : input.community),
+    specifications: specificationSettings(input.specifications), ...extensions }));
 }
 
 export function developer(config, id) {

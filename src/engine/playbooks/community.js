@@ -64,6 +64,7 @@ const rngOf = (ctx, ...key) => random(JSON.stringify([ctx.seed, ctx.model.name, 
 const rate = (config, kind) => config[kind === "issue" ? "issuesPerWeek" : "pullsPerWeek"];
 // A homogeneous Poisson process over the whole week: a distributed community has no shared office hours.
 function schedule(ctx, kind, from) {
+  if (ctx.config.adoption?.mode === "endogenous") return Number.MAX_SAFE_INTEGER;
   const perWeek = rate(ctx.config.community, kind);
   if (!perWeek) return Number.MAX_SAFE_INTEGER;
   const u = rngOf(ctx, "arrival", kind, ctx.community.arrivals[kind])();
@@ -111,11 +112,12 @@ function available(ctx, e) {
 }
 
 // About half the time an outside author fixes something they reported themselves ("scratch an itch").
-function openPull(ctx, host, author, n) {
+function openPull(ctx, host, author, n, target = null) {
   if (!host.canSubmit()) return false;
   const c = ctx.community, mine = new Set(c.tracked.filter(t => t.kind === "issue" && t.author === author.id).map(t => t.id));
   const open = ctx.model.entities.filter(e => available(ctx, e));
-  let issue = open.find(e => mine.has(e.id));
+  let issue = open.find(e => target ? e.id === target : mine.has(e.id));
+  if (target && !issue) return false;
   if (!issue && draw(2, ctx.seed, ctx.model.name, "community", "itch", n) && open.length)
     issue = open[draw(open.length, ctx.seed, ctx.model.name, "community", "pick", n)];
   if (!issue) {
@@ -131,6 +133,31 @@ function openPull(ctx, host, author, n) {
   if (!id) return false;
   track(ctx, "pull", id, author);
   return true;
+}
+
+// A representative can return to fix a problem they reported. Keep the
+// external Poisson clocks and their draw indices independent of these visits.
+export function userReport(ctx, host, group, slot, problem, patch) {
+  const c = ctx.community, key = `user-${group}-${slot}`;
+  if (c.tracked.length >= MAX_TRACKED || !host.canPlan(1)) return null;
+  let author = c.people.find(p => p.user === key);
+  if (!author) {
+    if (c.people.length >= MAX_CONTRIBUTORS) return null;
+    let id = key;
+    while (ctx.org.actors.has(id)) id += "-outside";
+    author = { id, user: key, contributions: 0, merged: 0, active: true };
+    c.people.push(author);
+  }
+  if (!admit(ctx, author.id, `user:${ctx.now}:${problem.key}`)) return null;
+  const { title, body, capability, effect } = problem;
+  const domain = effect === "bug" ? "ops" : effect === "compatibility" ? "api" : "ui";
+  const priority = domain === "ui" ? "ux" : "maintenance";
+  const id = host.fileIssue({ title, body }, author.id, { work: { domain, priority, regions: [capability] } });
+  const newcomer = !author.contributions;
+  track(ctx, "issue", id, author);
+  const pull = patch && c.tracked.length < MAX_TRACKED && openPull(ctx, host, author, `user-${id}`, id) ?
+    c.tracked.at(-1).id : null;
+  return { id, owner: author.id, newcomer, pull };
 }
 
 function settle(ctx, t, outcome) {

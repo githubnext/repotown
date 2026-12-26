@@ -172,6 +172,35 @@ async function replaySlide({ evaluate, send, waitForNavigation }, template, colu
   assert.equal(await evaluate(w => w.localStorage.getItem("repotown:mastery")), "untouched");
 }
 
+cityTest("Price of Success steps the live town and both workers to the CLI cutoff", async ({ evaluate, send, waitForNavigation }) => {
+  const { design, url } = await resolveStudy({ id: "replay", template: "price-of-success",
+    seeds: [101], arms: ["Viral", "Growth"], steps: 1 });
+  const expected = await runTrials(design, url, 2);
+  const target = await evaluate(w => w.location.origin + "/cracktro/index.html#com-price-of-success");
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: target });
+  await loaded;
+  const read = (action, day) => evaluate(async ({ document }, action, day) => {
+    const slide = document.querySelector('[data-slide-scope="com-price-of-success"]');
+    const status = slide.querySelector('[role="status"]');
+    if (action) [...slide.querySelectorAll("button")].find(el => el.textContent === action).click();
+    for (let i = 0; i < 500 && !status.textContent.includes(`Day ${day} of`); i++) {
+      if (status.textContent.includes("failed")) throw new Error(status.textContent);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    const world = slide.querySelector("iframe").contentWindow.town.viewer.world;
+    return { status: status.textContent, now: world.playbooks.room().now, active: world.playbooks.adoption().metrics.active,
+      counts: Array.from(slide.querySelectorAll("tbody tr")).slice(1, 8).map(row =>
+        Array.from(row.cells).slice(1).map(cell => Number(cell.textContent))) };
+  }, action, day);
+  const initial = await read("", 0);
+  assert.deepEqual(await read("Step 1 day", 1), {
+    status: "Seed 101 · Day 1 of 28", now: 32400 + 86400, active: expected[0].state.active,
+    counts: ["acquired", "active", "churned", "reports", "open", "merges", "debt"].map(k => expected.map(r => r.state[k])),
+  });
+  assert.deepEqual(await read("Reset", 0), initial);
+});
+
 cityTest("approval study keeps the live town at the two-vote worker cutoff and resets both arms", async ({ evaluate, send, waitForNavigation }) => {
   const url = await evaluate(({ location }) => location.origin + "/cracktro/index.html#com-review-gates");
   const loaded = waitForNavigation();

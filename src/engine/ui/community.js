@@ -2,7 +2,7 @@ import manifest from "./community.json" with { type: "json" };
 import { DAY } from "../playbooks/settings.js";
 
 export const COMMUNITY = `${manifest.id}:health`;
-const available = a => a.stage !== "departed" && a.stage !== "dormant" && a.origin !== "agent";
+export const available = a => a.stage !== "departed" && a.stage !== "dormant" && a.origin !== "agent";
 const percent = value => value == null ? "—" : `${Math.round(value * 100)}%`;
 const day = at => `Day ${Math.floor(at / DAY) + 1}`;
 const career = a => a.career.map(r => `${day(r.at)} · ${r.event}`).join(" → ");
@@ -120,6 +120,23 @@ const activities = {
   reengage: "Re-engage", invite: "Invite as successor", promote: "Promote to maintainer", resign: "Step down",
 };
 
+export const productWork = {
+  onboarding: "Invest in onboarding", documentation: "Improve documentation",
+  support: "Reduce support workload", infrastructure: "Expand infrastructure",
+};
+
+export function projectProgress(j) {
+  const work = productWork[j.action] ?? activities[j.action];
+  return `${work} · ${j.owner}${j.recipient ? ` → ${j.recipient}` : ""}${j.path ? ` · ${label(j.path)}` : ""} · ${Math.ceil(j.left / 60)} min left`;
+}
+
+export function selectChoices(h, control, entries) {
+  if (control.length === entries.length && entries.every(([value, text], i) =>
+    control.options[i].value === value && control.options[i].textContent === text)) return;
+  const current = control.value;
+  control.replaceChildren(...entries.map(([value, text]) => h("option", { value, selected: current === value }, text)));
+}
+
 export function communityPanel(h, host) {
   const { settings } = host;
   const summary = h("div"), warning = h("p", { "data-warning": "" }), knowledge = h("div"), profile = h("div");
@@ -142,12 +159,7 @@ export function communityPanel(h, host) {
     h("style", {}, css), summary, warning,
     h("article", {}, filters(field(component)), knowledge),
     h("article", {}, filters(field(person)), profile, controls, progress));
-  function choices(control, entries) {
-    if (control.length === entries.length && entries.every(([value, text], i) =>
-      control.options[i].value === value && control.options[i].textContent === text)) return;
-    const current = control.value;
-    control.replaceChildren(...entries.map(([value, text]) => h("option", { value, selected: current === value }, text)));
-  }
+  const choices = (control, entries) => selectChoices(h, control, entries);
   function refresh() {
     const data = host.sample();
     if (!data) { summary.textContent = "Waiting for the community board."; controls.hidden = true; return; }
@@ -186,7 +198,7 @@ export function communityPanel(h, host) {
     profile.replaceChildren(...(a ? [h("p", {}, career(a)),
       h("p", {}, `${prs(a.pulls)} · ${a.merges} merged · ${percent(a.motivation)} motivation · ${percent(a.burnout)} burnout`),
       ...(a.edges.length ? [h("p", {}, relationships(a))] : [])] : []));
-    progress.replaceChildren(...projects.map(j => h("p", {}, `${activities[j.action]} · ${j.owner}${j.recipient ? ` → ${j.recipient}` : ""} · ${label(j.path)} · ${Math.ceil(j.left / 60)} min left`)));
+    progress.replaceChildren(...projects.map(j => h("p", {}, projectProgress(j))));
     controls.hidden = !host.canEdit() || !a;
     if (controls.hidden) return;
     const busy = id => projects.some(j => j.owner === id || j.recipient === id);

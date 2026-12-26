@@ -20,9 +20,11 @@ import { agentJob, coding, copilotPullBody, fork, inCoding, mergeFiles, pathsOf,
 import { assignFindings, consequences, publicRepair, repairRow, scheduledSeconds, waitFor } from "./repairs.js";
 import { assigneeFor, destination } from "./planning.js";
 import { communityState, communitySummary, communityWake, restoreCommunity, stepCommunity } from "./community.js";
+import { adoptionSnapshot, incidentReports, population, restorePopulation, stepPopulation } from "./adoption.js";
+import { observeUsage, productChanges } from "./product.js";
 import { outsideQuestion, outsideWake, stepOutsideReplies, validateOutsideReplies } from "./outside-replies.js";
 import { advanceOrganization, availableActor, changeRole, initializeOrganization, organizationSnapshot, participate, syncResidents } from "./organization.js";
-import { accepted, expertReviewer, invest, investing, register, settleProjects, steward, trackPaths } from "./organization.js";
+import { accepted, expertReviewer, invest, investing, manageProduct, register, settleProjects, steward, trackPaths } from "./organization.js";
 import { evidence } from "./reputation.js";
 import { landKnowledge, practice, remember } from "./knowledge.js";
 import { reviewPaths } from "./decision.js";
@@ -129,6 +131,7 @@ function fresh(host, step, restoring = false) {
   }
   initializeAI(ctx);
   if (!restoring) initializeOrganization(ctx);
+  if (!restoring && config.adoption) ctx.adoption = population(ctx);
   return ctx;
 }
 
@@ -433,6 +436,7 @@ function restore(host, step, input) {
   ctx.merges = saved.merges;
   ctx.fraction = whole(saved.fraction, 0, SCALE - 1, "saved clock fraction");
   ctx.community = restoreCommunity(saved.community, ctx.now);
+  if (ctx.config.adoption || saved.adoption) ctx.adoption = restorePopulation(ctx, saved.adoption);
   if (!!saved.organization !== !!(ctx.config.organization && !ctx.history)) fail("Missing or unexpected organization save");
   initializeOrganization(ctx, saved.organization);
   const outsideRevision = validateOutsideReplies(ctx);
@@ -806,6 +810,10 @@ export function createPlaybooks(host, saved) {
     if (!ctx) return;
     if (before.name !== model.name) ctx.seed = host.game.seed ?? model.name;
     ctx.model = model;
+    if (ctx.adoption) {
+      if (before.name !== model.name) ctx.adoption = population(ctx);
+      else productChanges(ctx, before, host.production);
+    }
     const s = ctx.integration;
     if (s && !landing) {
       const workflows = m => m.entities.filter(e => e.kind === "run" &&
@@ -1332,6 +1340,7 @@ export function createPlaybooks(host, saved) {
     if (ctx.wake <= ctx.now) ctx.dirty = true;
     if (ctx.dirty && !host.history) {
       for (const [type, detail] of stepCommunity(ctx, host)) record(type, detail);
+      if (ctx.adoption) stepPopulation(ctx, host, record);
       stepOutsideReplies(ctx, host, publishRepair, record);
     }
     const run = ctx.mainCI;
@@ -1804,6 +1813,7 @@ export function createPlaybooks(host, saved) {
       groups: ctx.integration.groups.map(g => g.run ? { ...g, run: publicRun(g.run) } : g) };
     return structuredClone({ now, payroll, stats, trace, ledger, runners: runnerTotals(ctx), integration,
       ...(ctx.org && { organization: organizationSnapshot(ctx) }),
+      ...(ctx.adoption && { adoption: adoptionSnapshot(ctx) }),
       ...(ctx.objective && { objective: objectiveSnapshot(ctx) }),
       ...(ctx.config.recovery && { recovery: recoverySnapshot(ctx, runs(ctx)) }),
       overlaps: ctx.overlaps, receipts: ctx.receipts, flow: [...ctx.minds.keys()].map(id => ({ id, ...flowRow(ctx, id) })),
@@ -1819,6 +1829,7 @@ export function createPlaybooks(host, saved) {
     const { seed, config, now, fraction, meeting, reports, trace, payroll, stats, ledger } = ctx;
     return structuredClone({ version: 7, minds: [...ctx.minds], repo: ctx.model.name, main: [...ctx.main.values()], mainCI: ctx.mainCI, seed, config, step, now, fraction, meeting, reports, trace, payroll, stats, ledger,
       ...(ctx.ai && { aiTrust: saveAI(ctx.ai) }),
+      ...(ctx.adoption && { adoption: ctx.adoption }),
       ...(ctx.org && { organization: { ...ctx.org, actors: [...ctx.org.actors.values()], components: [...ctx.org.components.values()] } }),
       ...(ctx.objective && { objective: ctx.objective }),
       morale: [...ctx.morale], pool: ctx.pool, integration: ctx.integration, receipts: ctx.receipts, overlaps: ctx.overlaps, explanation: ctx.explanation ?? null,
@@ -1877,7 +1888,16 @@ export function createPlaybooks(host, saved) {
     if (!availableActor(ctx, id)) for (const job of ctx.jobs.values()) if (job.owner === id) release(job, "Not participating", false);
     record("organization", { action, target: id, by: "You" });
   }
+  function product(action, id) {
+    requireEditor();
+    if (!ctx?.adoption || host.history || host.model.host || !manageProduct(ctx, action, id))
+      fail("Unavailable product action");
+    record("product", { action, target: id, by: "You" });
+    return true;
+  }
+  const busy = id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id));
   const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
+    adoption: () => adoptionSnapshot(ctx), product, busy,
     organization: () => organizationSnapshot(ctx), intervene,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     request, repairs, specifications, git, changeRequirement: changeSpecificationRequirement,
@@ -1893,13 +1913,18 @@ export function createPlaybooks(host, saved) {
     get active() { return !!ctx; },
     consequences: id => consequences(ctx?.items.get(id)),
     reliability: id => ctx?.outcomes.get(id)?.reliability,
+    get product() { return ctx?.adoption?.next; },
+    get workload() { return ctx?.adoption?.metrics.workload; },
+    get capacity() { return ctx?.adoption?.capacity; },
     get pipeline() { return ctx?.pipeline ?? null; },
     shipped(pulls) {
       if (ctx?.config.objective?.boundary !== "production") return;
       shipObjective(ctx, pulls);
       version++;
     },
-    production(state) {
+    incidentReports: incident => ctx?.adoption && incidentReports(ctx, incident),
+    production(state, usage = []) {
+      if (ctx?.adoption) for (const sample of usage) observeUsage(ctx, sample);
       const incident = state?.incidents.at(-1);
       if (ctx?.org && !state) delete ctx.org.resolution;
       if (ctx?.org && incident?.resolved && ctx.org.resolution !== incident.id && availableActor(ctx, incident.owner)) {
@@ -1926,7 +1951,7 @@ export function createPlaybooks(host, saved) {
       if (a) { a.employed = false; changeRole(ctx, id, "depart"); }
       if (ctx) apply(ctx, withAssignments(ctx, id, [], true), "Team");
     },
-    busy: id => ctx && (investing(ctx, id) || ctx.meeting?.people.includes(id) || [...ctx.jobs.values()].some(job => job.owner === id)),
+    busy,
     manages: id => !!ctx?.items.get(id)?.managed,
     permits(id, action) {
       const p = ctx?.items.get(id);

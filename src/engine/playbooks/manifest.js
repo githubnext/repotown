@@ -234,7 +234,8 @@ function graph(rows, replay = false) {
         if (intervention === "request-expert" && !["code", "delegate"].includes(action))
           fail(`${id}.stewardship.request-expert requires code or delegate`);
         if (intervention !== undefined) oneOf(intervention, ["mentor", "read", "ai-onboard", "document", "investigate", "request-expert",
-          "invite", "reengage", "promote", "succession", "transfer"], `${id}.stewardship.action`);
+          "invite", "reengage", "promote", "succession", "transfer", "documentation", "onboarding", "support",
+          "infrastructure", "features", "reliability", "balanced", "rapid", "conservative"], `${id}.stewardship.action`);
         if (prefer !== undefined) oneOf(prefer, ["unanswered", "expert", "apprentice", "reputation"], `${id}.stewardship.prefer`);
         whole(everyDays, 1, 365, `${id}.stewardship.everyDays`);
       }

@@ -74,7 +74,7 @@ export function validatePipeline(ctx, log) {
 export function attachPipeline(ctx, host) {
   if (!ctx.config.explain) return;
   ctx.airport = host.production;
-  ctx.adoption = host.awaitsAdoption;
+  ctx.awaitsAdoption = host.awaitsAdoption;
   const log = ctx.explanation ??= { serial: 0, nextSeq: 1, rows: [], evicted: 0, blockers: {}, stock: stock(ctx),
     exhaustedAt: ctx.payroll.available ? null : ctx.now, budgetRefusals: 0 };
   ctx.lastPeriod = ctx.payroll.period;
@@ -111,7 +111,7 @@ function itemRow(ctx, e, positions) {
     if (!checksAllowMerge(e)) waits.push("ci");
     if (managed ? !p.H || p.votes.length < p.humanGoal || p.botState === "pending" : e.review !== "approved") waits.push("review");
     if (e.stack.conflict || e.sourceMerge?.problem) waits.push("stack");
-    if (ctx.adoption(e.id, H(p))) waits.push("adoption");
+    if (ctx.awaitsAdoption(e.id, H(p))) waits.push("adoption");
     if (ctx.integration && protectedPull(ctx.model, e)) waits.push("integration");
   }
   const stage = waits[0] ?? "ready";

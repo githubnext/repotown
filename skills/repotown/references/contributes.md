@@ -961,6 +961,15 @@ contains a filter, stat panels, a time series and tables.
 IDs are namespaced as `extension-id:contribution-id`; an extension may
 contribute multiple dashboards. SQL runs in the UI worker, not in the renderer.
 
+With [software adoption](playbooks.md#model-software-adoption) enabled,
+use `SELECT active, churned, pressure FROM adoption` for town totals.
+`adoptionHistory` records daily observations, `adoptionCohorts` groups by
+`cohort` and `adoptionCapabilities` by `capability`. These rows point to
+Town Hall. Use `adoptionReports` to select real open issue and PR lots
+by `id`, `kind`, `owner`, `effect`, `capability` and `duplicate` (the
+original issue ID or null). The `adoption` column on individual factory
+outputs still describes the workflow proposal decision, not product use.
+
 Dashboards open as compact graphs docked beside the town, like the
 minimap, so the player can keep panning, zooming and selecting. Use the
 full-size icon in the dashboard header to fill the screen. Select the restore

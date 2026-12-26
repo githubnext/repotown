@@ -18,10 +18,10 @@ function append(rows, row) {
   rows.push(row);
   return row;
 }
-function artifact({ id, debt, quality, size }) {
+function artifact({ id, debt, quality, size, product = null }) {
   if (typeof id !== "string" || !id || ![debt, quality].every(n => Number.isFinite(n) && n >= 0 && n <= 1) ||
       !Number.isSafeInteger(size) || size < 0) fail("Invalid production artifact");
-  return Object.freeze({ id, debt, quality, size });
+  return Object.freeze({ id, debt, quality, size, ...(product && { product: structuredClone(product) }) });
 }
 
 const ambientOf = (u, c) => u < c.stormChance ? "storm" : u < c.stormChance + c.rainChance ? "rain" : "clear";
@@ -61,6 +61,13 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   const measure = observeTraffic(c, stream("traces"));
   let r = c.rollout;
   const traffic = r && rolloutTraffic(seed, c);
+  let workload = null, overload = 0;
+  function load(requests, capacity) {
+    if (!Number.isSafeInteger(requests) || requests < 0 || requests > 1e9 ||
+        !Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1e9) fail("Invalid production workload");
+    workload = requests;
+    overload = Math.min(10, Math.max(0, requests / capacity - 1));
+  }
   function configureRelease({ stages, window, rollbackRate }) {
     if (!r || r.gate !== "fixed" || stage || emergency || !r.compatible && rollbackRate !== null)
       fail("Cannot change release policy");
@@ -230,7 +237,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     }
     weather = override ?? ambient;
     stress = weather === "storm" ? 1 : weather === "rain" ? .4 : 0;
-    const lambda = intensities(version, stress, at, c);
+    const lambda = intensities(version, stress, at, c) * (1 + overload ** 2);
     const responder = engineers.find(e => e.id === owner);
     const effort = incident?.stage === "mitigating" && c.intervention ? 1 - .5 * responder.fatigue : 0;
     const mu = (c.recovery + c.mitigation * effort + relief) / (1 + stress + (fault && !relief ? .5 : 0));
@@ -332,7 +339,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       if (kind === "rollback") planRollback(incident.id, owner);
       if (kind === "fix") {
         const candidate = artifact({ id: `fix-${incident.id}`,
-          debt: version.debt, quality: Math.min(1, version.quality + .1), size: 10 });
+          debt: version.debt, quality: Math.min(1, version.quality + .1), size: 10, product: version.product });
         emergency = { kind, candidate, size: candidate.size, requested: at, success: true, incident: incident.id };
       }
     }
@@ -379,8 +386,10 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     }
     deploy();
     runtime();
-    actual = traffic?.route(at, version, stage, health);
-    ({ telemetry, observation } = measure(at, version.id, health, actual));
+    actual = traffic?.route(at, version, stage, health, workload);
+    ({ telemetry, observation } = measure(at, version.id, health, actual, workload ?? c.traffic));
+    // Review can abort the canary in this same interval. Preserve what was served.
+    const usage = workload == null ? null : { at, version, candidate: stage?.job.candidate, telemetry };
     if (actual) {
       affectedRequests += actual.rows.reduce((s, row) => s + row.affected, 0);
       if (actual.shared) sharedSteps++;
@@ -392,6 +401,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       evaluate(observation);
       policy(observation);
     }
+    if (incident && workload != null) incident.affected = (incident.affected ?? 0) + telemetry.failed;
     staff(engineers, owner, incident, startHours + at, c);
     if (r) review(observation);
     if (observation) respond(observation);
@@ -400,7 +410,9 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
         alert.acknowledged = at;
         alert.state = "acknowledged";
       }
+    return usage;
   }
+
   function snapshot(copy = true) {
     const status = !r || !telemetry.failed ? health : telemetry.success ? "degraded" : "unavailable";
     const state = { seed, config: r === c.rollout ? c : { ...c, rollout: r }, at, startHours, owner, held, remainingHours: week - at % week, rotations, engineers,
@@ -428,11 +440,20 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     if (!r) fail("Enable rollout to journal production commands");
     return structuredClone({ seed, roster, config: c, initial, startHours, commands, at });
   }
-  return { step, snapshot, save, request: record("request", request), setWeather: record("setWeather", setWeather),
+  return { step, snapshot, save, request: record("request", request), load: record("load", load), setWeather: record("setWeather", setWeather),
     hold: record("hold", hold), assign: record("assign", assign), decide: record("decide", decide),
     configureRelease: record("configureRelease", configureRelease),
     truth: () => structuredClone({ faults, fault, ...(r && { actual, affectedRequests, sharedSteps,
       regressions: [...releases].filter(traffic.regresses) }) }) };
+}
+
+export function advanceProduction(runtime, steps, copy = true) {
+  const usage = [];
+  for (let i = 0; i < steps; i++) {
+    const sample = runtime.step();
+    if (sample) usage.push(sample);
+  }
+  return { state: runtime.snapshot(copy), truth: runtime.truth(), usage };
 }
 
 export function restoreProduction(saved) {
@@ -444,7 +465,7 @@ export function restoreProduction(saved) {
   }
   for (const { at, name, args } of saved.commands) {
     until(at);
-    oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease"], "production command");
+    oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease", "load"], "production command");
     runtime[name](...args);
   }
   until(saved.at);
