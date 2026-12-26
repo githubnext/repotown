@@ -122,7 +122,11 @@ export function landKnowledge(ctx, p) {
   if (!ctx.org) return;
   for (const path of reviewPaths(ctx, p)) {
     component(ctx, path).version++;
-    if (p.revision && p.resolved?.length) remember(ctx, path, "fix", p.contributors.at(-1) ?? "unknown", .8);
+    if (p.resolved?.length && ctx.config.organization.memory) {
+      const region = JSON.parse(path)[2];
+      const fix = p.resolved.findLast(b => b.components.includes(region));
+      if (fix) remember(ctx, path, "fix", fix.resolvedBy ?? "unknown", .8);
+    }
     if (p.specification?.seconds?.writeTests) remember(ctx, path, "tests", p.author ?? p.sponsor ?? "unknown", .85);
   }
   const owner = p.author ?? p.sponsor;

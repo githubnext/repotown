@@ -185,6 +185,7 @@ export function revise(ctx, p, fixer, job) {
     }
     b.resolved = true;
     b.resolvingRevision = p.revision;
+    if (ctx.org && (ctx.config.organization.memory || ctx.config.organization.reputation)) b.resolvedBy = fixer.id;
     p.resolved.push(b);
     totals.removed++;
     totals.pending--;
@@ -234,6 +235,7 @@ export function validateDefects(p) {
         ![null, "test", "review"].includes(b.found) || typeof b.blocking !== "boolean" ||
         typeof b.assigned !== "boolean" || !b.found && (b.assigned || b.attempts) ||
         !b.assigned && b.units !== initial || b.resolved !== p.resolved.includes(b) ||
+        b.resolvedBy !== undefined && (!b.resolved || typeof b.resolvedBy !== "string" || !b.resolvedBy) ||
         (b.resolved ? !b.found || b.units || !(b.resolvingRevision > b.origin && b.resolvingRevision <= p.revision) : b.resolvingRevision !== null))
       fail("Invalid saved repair finding");
     ids.add(b.id);

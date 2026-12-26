@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import C from "../public/engine/city.js";
 import { saveOf } from "../src/engine/picker.js";
-import { advanceOrganization, changeRole, expertReviewer, initializeOrganization, participate, register } from "../src/engine/playbooks/organization.js";
+import { accepted, advanceOrganization, changeRole, expertReviewer, initializeOrganization, participate, register } from "../src/engine/playbooks/organization.js";
 import { expertise, knowledge, landKnowledge, practice, remember, retrieve } from "../src/engine/playbooks/knowledge.js";
 import { DAY, settings } from "../src/engine/playbooks/settings.js";
 import { connect, rapport } from "../src/engine/playbooks/relationships.js";
 import { evidence, standingScore } from "../src/engine/playbooks/reputation.js";
 import { reviewerScores } from "../src/engine/playbooks/decision.js";
+import { defectLedger, revise, suites } from "../src/engine/playbooks/quality.js";
 
 const item = { repo: "sample/career", domain: "ui", regions: ["menu"], author: "ada" };
 function context(options = {}) {
@@ -215,6 +216,26 @@ test("a late merge updates an absent author's public history without teaching or
   assert.equal(a.last, 0);
   assert.equal(a.stage, "departed");
   assert.deepEqual(a.skills, []);
+});
+
+test("maintenance credit and component fixes survive a later push by someone else", () => {
+  const ctx = context();
+  ctx.model.byId = new Map();
+  ctx.ledger = defectLedger();
+  ctx.suites = suites(ctx.config);
+  const bugs = ["one", "two"].map(id => ({ id, type: "correctness", components: ["menu"], origin: 0,
+    assigned: true, found: "test", severity: 1, units: 0 }));
+  const p = { ...item, regions: ["menu", "editor"], key: "pr", episode: 1, revision: 0,
+    repair: { initialQuality: 80 }, history: [], bugs, resolved: [] };
+  revise(ctx, p, { id: "bo", skills: { ui: 100 } }, { findings: ["one", "two"], changedLines: 0 });
+  revise(ctx, p, { id: "ada", skills: { ui: 100 } }, { findings: [], changedLines: 0 });
+  landKnowledge(ctx, p);
+  accepted(ctx, p);
+  const credit = id => ctx.org.actors.get(id).evidence.find(r => r.kind === "maintenance" && r.domain === "ui");
+  assert.equal(credit("bo").good, 1);
+  assert.equal(credit("ada"), undefined);
+  const fixes = [...ctx.org.components.values()].flatMap(c => c.sources.filter(s => s.kind === "fix"));
+  assert.deepEqual(fixes.map(s => [JSON.parse(s.path)[2], s.author]), [["menu", "bo"]]);
 });
 
 test("bounded component churn preserves an active writing project and limits expertise and ties", () => {

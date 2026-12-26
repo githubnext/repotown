@@ -2037,6 +2037,10 @@ check alone does not give the contributor hidden information. Only an active
 author can abandon their own PR. Dormancy or departure leaves the PR open
 for maintainers to review, merge or close.
 
+At merge, each person who fixed a confirmed finding gets maintenance credit
+once, even if someone else pushed the final revision. Only affected components
+retain the fix as a knowledge source.
+
 Start with the **Community health** dashboard. Inspect a sole owner and a
 component, then mentor a second resident or document it. Compare the time
 other work waits with the backup's retained knowledge. In JavaScript:

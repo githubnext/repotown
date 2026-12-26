@@ -366,7 +366,8 @@ export function accepted(ctx, p) {
     delete a.mentor;
   }
   if (p.resolved?.length) {
-    evidence(ctx, p.contributors.at(-1), "maintenance", p.domain, true);
+    for (const fixer of new Set(p.resolved.map(b => b.resolvedBy)))
+      evidence(ctx, fixer, "maintenance", p.domain, true);
     for (const reviewer of new Set(p.resolved.filter(b => b.found === "review").map(b => b.detectedBy)))
       evidence(ctx, reviewer, "review", p.domain, true);
   }

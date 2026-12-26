@@ -91,6 +91,9 @@ Maintainers can still settle the PR while the author is absent.
   not undiscovered defects or future departures. Only known defects that
   survive a merge count as negative quality evidence. A reviewer can find a
   problem without the author ever fixing it; credit requires a confirmed fix.
+  At merge, each contributor who resolved a finding gets maintenance credit
+  once. Each affected component retains its most recent confirmed fix and
+  the contributor who made it, even if someone else pushed the final head.
   No contribution count buys approval.
 
 ## Initialization and inputs
@@ -172,22 +175,22 @@ points. The recipe and analysis above reproduce all measures and intervals.
 | Treatment vs control | Merges | Open | Investment hours | Selected outcome [95% interval] |
 | --- | ---: | ---: | ---: | --- |
 | Mentoring vs Delivery | -2.38 | +2.88 | +6.75 | Merges -2.38 [-7.13, +2.75] |
-| Distribute vs Expert | +2.25 | -3.00 | 0 | Backup coverage +0.04 pp [-3.22, +3.51] |
+| Distribute vs Expert | +2.00 | -2.50 | 0 | Backup coverage -0.09 pp [-3.22, +3.25] |
 | Document vs Delivery | +0.25 | -2.63 | +15.19 | Documented coverage +15.23 pp [+13.14, +17.74] |
-| Departure vs Expert | -7.00 | +12.63 | 0 | Merges -7.00 [-8.75, -5.00] |
-| Fast response vs Delivery | +1.63 | -0.88 | 0 | Unanswered abandonments -2.13 [-3.63, -0.75] |
-| Reputation vs Lottery | +2.63 | -3.88 | 0 | Network centralization +0.019 [-0.022, +0.059] |
-| Succession vs Departure | +2.00 | -3.50 | 0 | Defective merges +1.13 [0, +2.75] |
+| Departure vs Expert | -7.25 | +13.00 | 0 | Merges -7.25 [-9.00, -5.25] |
+| Fast response vs Delivery | +1.25 | -0.38 | 0 | Unanswered abandonments -2.13 [-3.63, -0.75] |
+| Reputation vs Lottery | +2.63 | -3.88 | 0 | Network centralization +0.019 [-0.022, +0.058] |
+| Succession vs Departure | +2.00 | -3.38 | 0 | Defective merges +1.00 [-0.13, +2.63] |
 | AI guide vs Human guide | +1.88 | -2.00 | -1.50 | Retention +0.86 pp [-5.21, +8.35] |
 | Growth vs Delivery | -1.75 | +57.63 | 0 | Fragmentation +42.52 pp [+24.85, +62.19] |
 | Remediation vs Incident | +2.75 | -4.13 | 0 | Trust +6.98 pp [-0.51, +14.71] |
 
-Removing a maintainer reduced coverage by 5.94 pp and throughput by 7.00
+Removing a maintainer reduced coverage by 6.90 pp and throughput by 7.25
 merges. The shock removes capacity **as well as** knowledge. In held-out
 towns the merge difference was -6.75 [-11.00, -2.50]. Spreading reviews
 was not a reliable hedge: the Succession backup-coverage differences at
-30, 90 and 180 days of knowledge half-life were -0.29, -0.62 and -1.57 pp;
-all intervals included zero. The held-out difference was -0.93 pp
+30, 90 and 180 days of knowledge half-life were -0.45, -0.78 and -1.73 pp.
+Only the 180-day interval excluded zero [-3.49, -0.04]. The held-out difference was -0.93 pp
 [-2.79, 0]. A request or assignment does not guarantee learning.
 
 At day 91, Delivery averaged 10.13 active people, 4.63 reactivated and
