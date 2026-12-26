@@ -115,6 +115,16 @@ test("mean bars group observations and include both confidence limits on the sig
   assert.equal(data.bars[0].interval, "95% CI -2 to 6");
 });
 
+test("a missing group key cannot pool samples with the literal No data label", () => {
+  const rows = [{ label: null, value: 1 }, { label: "No data", value: 20 }];
+  const data = preparePanel(panel("means", "bar", { meanInterval: true }),
+    [result("seeds", rows, ["label", "value"])], range);
+  assert.ok("bars" in data);
+  assert.deepEqual(data.bars.map(bar => [bar.label, bar.value, bar.count, bar.whisker]), [
+    ["No data (missing)", 1, 1, undefined], ["No data", 20, 1, undefined],
+  ]);
+});
+
 test("rounding cannot place a bootstrap mean outside tightly clustered samples", () => {
   const large = Number.MAX_VALUE / 100 * (1 - Number.EPSILON);
   for (const values of [[...Array(100).fill(0.1), 0.10000000000000002], [large * 0.9999999999999999, ...Array(99).fill(large)]]) {

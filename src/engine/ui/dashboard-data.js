@@ -66,15 +66,17 @@ function sampleGroups(results, options, series) {
     const byLabel = new Map();
     if (!series) byLabel.set(result.id, []);
     for (const row of result.rows) {
-      const label = series ? String(row[series] ?? "No data") : result.id;
-      if (!byLabel.has(label)) byLabel.set(label, []);
+      const key = series ? row[series] ?? null : result.id;
+      if (!byLabel.has(key)) byLabel.set(key, []);
       const value = row[field];
       if (value == null) continue;
       if (!Number.isFinite(value)) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
-      byLabel.get(label).push(value);
+      byLabel.get(key).push(value);
     }
-    for (const [label, values] of byLabel) {
+    for (const [key, values] of byLabel) {
       if (groups.length >= MAX_SERIES) throw new RangeError(`panel exceeds ${MAX_SERIES} series`);
+      const text = String(key ?? "No data");
+      const label = typeof key !== "string" && byLabel.has(text) ? `${text} (${key === null ? "missing" : typeof key})` : text;
       groups.push({ label: series && results.length > 1 ? `${result.id}: ${label}` : label, values });
     }
   }
