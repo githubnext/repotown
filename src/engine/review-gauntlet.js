@@ -17,22 +17,29 @@ export const GAUNTLET_SOURCE = catalog.sources.catch.join("\n");
 // uses categories a knob can express. Good values keep the game playable and readable.
 export const KNOBS = Object.freeze([
   { name: "pw", domain: "ui", titles: ["Resize the paddle", "Widen the paddle"], good: [10, 14, 16],
+    check: "Check that the paddle is visible and has room to move both ways.",
     defects: { ux: { value: 0, symptom: "The paddle disappeared" },
       correctness: { value: 148, symptom: "The paddle can no longer move" } } },
   { name: "pc", domain: "a11y", titles: ["Recolor the paddle", "Improve paddle contrast"], good: [1, 9, 4],
+    check: "Compare the paddle color with the background so the paddle stays visible.",
     defects: { ux: { value: "bg", symptom: "The paddle blends into the background" } } },
   { name: "ps", domain: "ui", titles: ["Tune paddle speed", "Make the paddle snappier"], good: [3, 4],
+    check: "Press Left and Right to check that the paddle moves in the expected direction.",
     defects: { correctness: { value: 0, symptom: "The paddle ignores Left and Right" },
       ux: { value: -2, symptom: "Left and Right are reversed" } } },
   { name: "ds", domain: "api", titles: ["Tune drop speed", "Speed up the drops"], good: [1.5, 2],
+    check: "Watch a drop fall and check that you have time to move under it.",
     defects: { correctness: { value: 0, symptom: "The drop never falls" },
       perf: { value: 26, symptom: "The drop skips frames and is impossible to follow" } } },
   { name: "dc", domain: "a11y", titles: ["Recolor the drop", "Improve drop contrast"], good: [3, 2, 9],
+    check: "Compare the drop color with the background so the drop stays visible.",
     defects: { ux: { value: "bg", symptom: "The drop is invisible" } } },
   { name: "goal", domain: "test", titles: ["Change the winning streak", "Make winning harder"], good: [4, 5],
+    check: "Check that winning takes the stated number of consecutive catches.",
     defects: { correctness: { value: 0, symptom: "The game says you won before any catch" },
       config: { value: -1, symptom: "The win banner never goes away" } } },
   { name: "bg", domain: "ui", titles: ["Recolor the background", "Darken the background"], good: [12, 8],
+    check: "TownByte palette indices must be integers from 0 to 15.",
     defects: { correctness: { value: 16, symptom: "The game stops with an error" } } },
 ]);
 
@@ -200,7 +207,9 @@ export function createGauntlet(world, options) {
     get open() { return [...pulls.values()].filter(p => p.state === "open" || p.state === "rework" || p.state === "queued").length; },
     get done() { return [...pulls.values()].every(p => p.state === "merged" || p.state === "closed"); },
     state() {
+      const ready = [...pulls.values()].filter(p => p.state === "open");
       return { arrived: [...pulls.values()].filter(p => p.state !== "queued").length, total: pulls.size,
+        ready: ready.length, nextTitle: ready[0]?.title,
         decisions: decisions.length, open: this.open, problems: problems.length, ended: !!ended };
     },
     /** Freezes the round. Defects merged but not yet reported still count as escaped. */
@@ -208,7 +217,12 @@ export function createGauntlet(world, options) {
       if (ended) return ended;
       const scored = scoreReviews(decisions, options.rules);
       const unresolved = [...pulls.values()].filter(p => p.state !== "merged" && p.state !== "closed").map(p => p.id);
-      const explanations = [...pulls.values()].map(pull => explain(pull, problems)).filter(Boolean);
+      const explanations = [...pulls.values()].map(pull => {
+        const note = explain(pull, problems);
+        if (!scored.rows.some(row => row.pull === pull.id && row.verdict !== "correct")) return note;
+        const { check } = KNOBS.find(k => k.name === pull.knob);
+        return `${note} In main.tb: ${pull.knob} = ${pull.value}. ${check}`;
+      }).filter(Boolean);
       ended = { ...scored, unresolved, problems: [...problems], explanations };
       return ended;
     },
@@ -258,7 +272,7 @@ export function reviewGauntletChallenge({ world, level, refresh, finish, mastery
   world.onStep(() => {
     if (round.result()) return;
     const current = round.state();
-    if (["arrived", "decisions", "open"].some(key => current[key] !== previous[key])) {
+    if (["arrived", "decisions", "open", "ready"].some(key => current[key] !== previous[key])) {
       previous = current;
       refresh();
     }
@@ -281,15 +295,18 @@ export function reviewGauntletChallenge({ world, level, refresh, finish, mastery
       return result;
     },
     action() {
-      const { arrived, total, decisions, open } = round.state();
+      const { arrived, total, decisions, open, ready, nextTitle } = round.state();
       return {
-        label: `${decisions} decisions · ${open} PRs waiting`,
+        label: `${decisions} decisions · ${ready} ready for review`,
         // The metric reads 0 until the round ends, so show decided pull requests instead of a misleading score.
         progress: `${total - open} of ${total} PRs decided · score hidden`,
         title: level.goal,
         text: level.brief,
-        hint: arrived < total ? `${arrived} of ${total} pull requests have arrived. Open a PR building to review it.` :
-          open ? "Every pull request has arrived. Keep reviewing." : "All pull requests are decided. Watch the town for problems…",
+        hint: ready ? `${ready} ready for review. Open “${nextTitle}” and try it in Simulator.` :
+          !open ? "All pull requests are decided. Watch the town for problems…" :
+          open > total - arrived ? "Waiting for revisions. Check the changes again when they return." :
+          arrived ? "Caught up! Waiting for the next pull request." :
+          "Waiting for the first pull request. Try Catch at Village Hall while you wait.",
         directions: level.changes,
       };
     },

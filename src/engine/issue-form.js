@@ -187,7 +187,7 @@ function createIssueForm(env) {
     const saved = world.model.byId.get(id);
     if (changed) { api.close(); if (changed.length) env.onEdit?.(id, saved, changed); return; }
     const filedAt = lot;
-    api.close(false);
+    api.close(false, true);
     env.onFile?.(id, saved, filedAt);
   }
   changeState.addEventListener("click", () => save(true));
@@ -263,11 +263,12 @@ function createIssueForm(env) {
         strategy: issue.work?.strategy ?? "" }, null, issue);
       return true;
     },
-    close(restore = true) {
+    close(restore = true, filed = false) {
       if (el.hidden) return;
       el.hidden = true; opening++;
       if (restore && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
       returnFocus = null; env.onClose?.(editing);
+      if (!editing && !filed) env.onDiscard?.();
     },
     refresh() {
       if (el.hidden) return;

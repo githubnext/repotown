@@ -1191,8 +1191,10 @@ you approve Copilot's pull request using the visible criteria; Professor Tusk th
 merges it. In the other lessons he reviews and merges it himself.
 Select **Show instructions** or the level button and Professor Tusk explains the step
 in more detail, including any review criteria. **Show less** returns to the
-short conversation; neither performs the task. Choose an outlined
-tile or press `B` to open the issue draft. Review or edit its description,
+short conversation; neither performs the task. Choose an outlined tile,
+select **Choose nearest tile** in the guide, or press `B` with the map
+focused to open the issue draft. If you cancel, the guide returns to
+**Choose a work site** so you can try again. Review or edit the description,
 choose **Copilot** under **Assignee**, then **File issue**. If you
 already filed it, select its plot and press `Enter` (`Return` on Mac) to
 edit it. Choose **Copilot** under **Assignee**, then **Save issue**.
@@ -1233,7 +1235,9 @@ source (`sources.catch`). Its author draws a hidden health from
 `quality.js`; below `shoddy` (default 50) it carries a
 defect whose category comes from the knob's domain mix in
 `playbooks/defects.json`. The town never sees health or defects: play
-the PR in **Simulator** or read `main.tb` under **Files**.
+the PR in **Simulator** or read `main.tb` under **Files**. Mona names the
+first PR ready for review and counts only work you can review now, excluding
+future arrivals and PRs sent back for changes.
 
 Requesting changes sends the PR back to its author for about `rework`
 seconds. A defect is fixed as often as its category's `repair` rate, and
@@ -1248,7 +1252,9 @@ PR, or rejecting a defective one) earns 100 points times a streak
 multiplier that grows by 0.5 every two consecutive good calls, up to 3×.
 An escaped defect costs 150 and a needless rejection 50; both reset the
 streak. The results list each pull request's consequence, including the
-issue each merged defect caused. The best score is saved per level and seed.
+issue each merged defect caused. For escaped defects and needless rejections,
+**Run notes** show the reviewed `main.tb` assignment and a check to try on
+the next run. The best score is saved per level and seed.
 Metrics `reviewScore`, `correctReviews`, `defectsEscaped` and
 `needlessRejections` read 0 until the round ends.
 
@@ -1270,7 +1276,8 @@ prompt or checking the game contents.
 When the pull request merges, the issue closes. Finishing the lesson saves
 progress immediately. Confetti waits until you close any open dialog, such as
 Town Hall or the Pages preview. With reduced motion, only the completion
-message appears. Follow **Next** or select
+message appears. Professor Tusk previews the next lesson or invites you
+to Creative mode at the end of the tutorial. Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
 the selected lessons. Existing standalone `?level=` links open the same lesson
@@ -1367,7 +1374,9 @@ metrics `firstMerge`, `ciGreen`, `deployed`, `team` and `released` record what
 the repository reaches: a player merge that adds `main.tb`, a passing push
 check on main, a live Pages deployment, an agentic workflow or hired resident,
 and a release made while main is green and deployed. The score is `stars`
-from `stargazer` visitors.
+from `stargazer` visitors. Each visitor stars the first Pages deployment
+they play without errors, at most once. Your own simulated star in Town Hall
+changes the repository count, not the challenge score.
 
 ### Push-to-talk dictation
 
@@ -1881,6 +1890,10 @@ from replays in this session. [Configure the town's own rollout](contributes.md#
 to supervise actual playbook-driven builds instead.
 
 ##### Bad weather and deployments
+
+In **Storm Season**, the guide updates the forecast in the heading.
+The conversation tracks incidents, deployment freezes and on-call changes
+without repeating the countdown each hour.
 
 Weather is the simulation's stand-in for outside pressure on the live
 service, such as traffic surges, slow dependencies or provider trouble.
@@ -3244,7 +3257,7 @@ call `attach(world)` and then `active(true)`.
   `onActions(run, spec)`,
   `onEditor(open)` (the crafting table opened or closed),
   `issues: false` (no issue permit), `onIssue(issue)`,
-  `onIssueEdit(issue, changed)`,
+  `onIssueEdit(issue, changed)`, `onIssueDiscard()` (a new issue draft closed without filing),
   `sessions: false` (no simulated session labs), `lotAction(lot)` (return
   a function taking the lot and returning whether it opened, or `null` to
   use the usual build menu; local simulations only),

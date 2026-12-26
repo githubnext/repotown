@@ -26,7 +26,7 @@ cityTest("Planetariums draw independent copies, retain face edits and retire onl
     const entries = RepoTown.query("town", { what: "ui", customOnly: true, match: "city.decks" }).contributions.items;
     v.inspect("north");
     const button = q('[data-deck="north:sky"]');
-    const label = button.textContent;
+    const label = button.getAttribute("aria-label");
     button.click();
     q(".card-handle").click();
     q(".card-bottom .card-face").click();

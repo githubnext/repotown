@@ -475,6 +475,23 @@ dialog.ccity-notice-filter{position:fixed;inset:0;margin:auto;transform:none;wid
 .ccity-work .ccity-memory-files details pre{margin:0;padding:14px;max-height:55dvh;border-radius:0;background:var(--_cc-bg);font-size:13px;white-space:pre}
 .ccity-memory-files summary{cursor:pointer;font:600 13px/1.5 var(--mono,ui-monospace,monospace);display:flex;align-items:center;gap:6px}
 .ccity-memory-files pre{margin:6px 0 0;padding:10px 12px;max-height:40dvh;overflow:auto;white-space:pre-wrap;border-radius:8px;background:var(--_cc-line);font:12px/1.5 var(--mono,ui-monospace,monospace)}
+.ccity-extension{margin-top:16px;padding-top:16px;border-top:1px solid var(--_cc-line);display:grid;gap:16px}
+.ccity-extension>p{margin:0;color:var(--_cc-muted)}.ccity-extension>p:empty{display:none}
+.ccity-ext-group h3{margin:0 0 8px;color:var(--_cc-muted);font:600 11px/1.4 var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase}
+.ccity-ext-group ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ccity-ext-group [role=alert]:empty{display:none}.ccity-ext-group [role=alert]{display:block;margin-top:4px;color:var(--city-fail,#f85149);font-size:12px}
+.ccity-ext-scene{display:grid;gap:8px;padding:12px;border:1px solid var(--_cc-line);border-radius:8px}
+.ccity-ext-scene label{display:grid;gap:4px;color:var(--_cc-muted);font-size:12px}
+.ccity-details button.ccity-ext-play{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:10px 12px;border:1px solid var(--_cc-line);border-radius:8px;background:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));color:inherit;font:600 14px/1.3 var(--sans,system-ui,sans-serif);text-align:left;cursor:pointer;transition:border-color .12s,background-color .12s}
+.ccity-ext-play>span{flex:1;min-width:0;overflow-wrap:anywhere}.ccity-ext-play>svg:first-child{color:var(--_cc-accent)}.ccity-ext-play>svg:last-child:not(:first-child){color:var(--_cc-muted);transition:transform .12s}
+.ccity-ext-play small{color:var(--_cc-muted);font:12px var(--mono,ui-monospace,monospace)}
+.ccity-details button.ccity-ext-play:hover:not(:disabled),.ccity-details button.ccity-ext-play:focus-visible{border-color:var(--_cc-accent);background:color-mix(in srgb,var(--_cc-accent) 12%,var(--_cc-bg))}
+.ccity-ext-play:hover:not(:disabled)>svg:last-child:not(:first-child){color:var(--_cc-accent);transform:translateX(2px)}
+.ccity-details button.ccity-ext-play:disabled{opacity:.55;cursor:default}
+.ccity-extension details{border:1px solid var(--_cc-line);border-radius:8px}.ccity-extension summary{padding:8px 12px;cursor:pointer;color:var(--_cc-muted);font:600 12px/1.5 var(--mono,ui-monospace,monospace)}
+.ccity-extension details pre{margin:0;padding:10px 12px;max-height:40dvh;overflow:auto;white-space:pre-wrap;border-top:1px solid var(--_cc-line);border-radius:0 0 8px 8px;background:color-mix(in srgb,var(--_cc-fg) 4%,var(--_cc-bg));font:12px/1.5 var(--mono,ui-monospace,monospace)}
+.ccity-extension>button.ccity-session{justify-self:start;margin:0}
+@media (prefers-reduced-motion:reduce){.ccity-ext-play,.ccity-ext-play>svg{transition:none!important}.ccity-ext-play:hover>svg:last-child{transform:none!important}}
 .ccity-memory-empty{color:var(--_cc-muted);margin-top:16px}
 .ccity-bank{margin-top:16px;display:grid;gap:8px}
 .ccity-bank-count{min-width:20px;padding:0 6px;border-radius:2em;background:var(--_cc-line);font-size:12px;line-height:18px;text-align:center}
