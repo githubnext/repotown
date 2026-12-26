@@ -3352,6 +3352,11 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       const items = v.model.entities;
       const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
       if (!progress.innerText.includes("Complete") || more()) throw new Error("Goal did not finish");
+      const message = said().split("\n").at(-1);
+      const ref = new URLSearchParams(mona.querySelector(".mona-next").hash.slice(1)).get("level");
+      const nextLesson = RepoTown.query("town", { what: "level", ref });
+      if (!message.includes(nextLesson.level.brief) || message.includes(RepoTown.query("town", "level").level.changes))
+        throw Error(`Expected the next lesson instead of completed review instructions: ${message}`);
       goal.click();
       return [goal.textContent, mona.classList.contains("complete"), celebration, mona.querySelector(".mona-next").hash,
         items.filter(e => e.kind === "pull" && e.state === "merged").length,

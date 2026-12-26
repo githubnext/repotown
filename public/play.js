@@ -469,7 +469,8 @@ window.citySim = citySim;
       if (!action) {
         const next = campaign.slice(active.number).find(level => level.kind !== "challenge" && !level.blockedBy);
         mona.show({
-          key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`, say: `We did it! ${active.changes}`,
+          key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`,
+          say: next ? `Pull request merged! Next up: ${next.brief}` : "Pull request merged! Try your own ideas in Creative mode.",
           link: {
             href: next ? levelUrl(next) : document.getElementById("creative").getAttribute("href"),
             label: next ? `Next: ${next.goal} →` : "Explore Creative mode →",

@@ -1270,7 +1270,8 @@ prompt or checking the game contents.
 When the pull request merges, the issue closes. Finishing the lesson saves
 progress immediately. Confetti waits until you close any open dialog, such as
 Town Hall or the Pages preview. With reduced motion, only the completion
-message appears. Follow **Next** or select
+message appears. Professor Tusk previews the next lesson or invites you
+to Creative mode at the end of the tutorial. Follow **Next** or select
 the completed level button to choose a level. Campaign links use URL fragments
 to switch towns without reloading the page; browser Back and Forward revisit
 the selected lessons. Existing standalone `?level=` links open the same lesson
