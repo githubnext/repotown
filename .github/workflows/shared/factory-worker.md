@@ -30,7 +30,7 @@ safe-outputs:
 pre-agent-steps:
   - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
     with:
-      node-version: 26
+      node-version: '>=26.15.1 <27'
       package-manager-cache: false
 steps:
   - name: Validate assigned factory target
