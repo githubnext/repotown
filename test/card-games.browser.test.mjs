@@ -61,6 +61,77 @@ cityTest("pair choices identify the matching cards in the current hand after a r
     actions: ["Pair with Sun #4", "Discard"] });
 });
 
+cityTest("duplicate game cards have distinct accessible names across hands and played zones", async ({ navigate, evaluate }) => {
+  await navigate("?demo&cardGames&cityTime");
+  const result = await evaluate(async ({ town, document }) => {
+    const board = town.viewer.cardGames;
+    await town.viewer.planetariums.ready;
+    await board.start("workshop:duel", { seed: 1 });
+    async function waitFor(turn) {
+      for (let i = 0; i < 250; i++) {
+        if (board.inspect().match?.turn === turn && document.querySelector(".card-bottom .card-face")) return;
+        await new Promise(r => setTimeout(r, 20));
+      }
+      throw new Error(`Timed out waiting for turn ${turn}`);
+    }
+    const names = () => [...document.querySelectorAll(".card-zone .card-face")].map(button => button.ariaLabel);
+    await waitFor(1);
+    const first = names();
+    const descriptions = [...document.querySelectorAll(".card-bottom .card-face")].map(button => button.getAttribute("aria-description"));
+    document.querySelector(".card-bottom .card-face").click();
+    document.querySelector(".card-action").click();
+    await waitFor(3);
+    const next = names();
+    await board.close();
+    return { first, next, descriptions };
+  });
+  for (const names of [result.first, result.next]) {
+    assert.ok(names.every(name => name && /, (Hand|Seat \d+ \w+) card \d+$/.test(name)));
+    assert.equal(new Set(names).size, names.length);
+  }
+  assert.ok(result.first.some(name => name.endsWith("Hand card 1")));
+  assert.ok(result.next.some(name => name.includes("Seat 1 mat card 1")));
+  assert.ok(result.descriptions.every(description => /Cost: \d+/.test(description) && /Points: \d+/.test(description)));
+});
+
+cityTest("score and energy changes are announced as accessible match status", async ({ navigate, evaluate, send }) => {
+  await navigate("?demo&cardGames&cityTime");
+  await evaluate(async ({ town }) => {
+    await town.viewer.planetariums.ready;
+    town.viewer.closeInspector();
+    await town.viewer.cardGames.start("workshop:duel", { seed: 1 });
+    for (let i = 0; i < 250; i++) {
+      if (town.viewer.cardGames.inspect().match?.revision === 1) return;
+      await new Promise(r => setTimeout(r, 20));
+    }
+    throw new Error("Missing opening turn");
+  });
+  async function scoreboard() {
+    const { nodes } = await send("Accessibility.getFullAXTree");
+    const byId = new Map(nodes.map(node => [node.nodeId, node]));
+    return nodes.filter(node => !node.ignored && node.role?.value === "StaticText" && /^You:/.test(node.name?.value ?? ""))
+      .map(node => ({ text: node.name.value, role: byId.get(node.parentId)?.role?.value }));
+  }
+  const first = await scoreboard();
+  await evaluate(async ({ town, document }) => {
+    document.querySelector(".card-bottom .card-face").click();
+    document.querySelector(".card-action").click();
+    for (let i = 0; i < 250; i++) {
+      if (town.viewer.cardGames.inspect().match?.revision === 5) return;
+      await new Promise(r => setTimeout(r, 20));
+    }
+    throw new Error("Missing next player turn");
+  });
+  const next = await scoreboard();
+  assert.equal(first.length, 1);
+  assert.equal(next.length, 1);
+  assert.equal(first[0].role, "status");
+  assert.equal(next[0].role, "status");
+  assert.match(first[0].text, /^You: 0 points · 3 energy · 3 cards/);
+  assert.match(next[0].text, /^You: 2 points · 3 energy · 3 cards/);
+  assert.notEqual(next[0].text, first[0].text);
+});
+
 cityTest("Play again deals a fresh local match only after the result", async ({ navigate, evaluate }) => {
   await navigate("?demo&cardGames&cityTime");
   const result = await evaluate(async ({ town, document }) => {

@@ -350,6 +350,10 @@ action (including the second card for a pair). A number on a card in your
 hand marks its current position as a legal target. For example, **Pair with
 Sun #4** uses the fourth card. Press Escape to cancel a selection without
 spending a turn. The town keeps running.
+For keyboard or semantic navigation, each game card's accessible name includes
+its zone and current position, such as **Spark, Hand card 1** or
+**Spark, Seat 1 mat card 1**, so identical copies remain distinguishable.
+Score, energy and hand-count updates are exposed as accessible match status.
 **Leave game** closes the match. After a local result, choose **Play again**
 to retry the same deal with reset scores in the current town, or **Close game**
 to return to town. This is separate from drawing loose copies

@@ -32,7 +32,8 @@ function validate({ zones, status = "", hint = "" }) {
     if (!text(zone.label) || !["left", "right", "bottom"].includes(zone.placement)) fail(`Invalid card zone: ${zone.id}`);
     unique(zone.cards, ids);
     for (const card of zone.cards) {
-      const { face = "up", title, subtitle = "", body = "", fields = [], icon, image, tone, pattern, gem = "cost", actions = [] } = card;
+      const { face = "up", title, subtitle = "", body = "", fields = [], icon, image, tone, pattern, gem = "cost", actions = [], accessibleLabel } = card;
+      if (accessibleLabel !== undefined && !text(accessibleLabel)) fail(`Invalid card accessible label: ${card.id}`);
       if ((tone !== undefined && !tones.has(tone)) || (pattern !== undefined && !patterns.has(pattern)) ||
           (face !== "down" && (face !== "up" || !text(title) || typeof subtitle !== "string" || typeof body !== "string" ||
           typeof gem !== "string" || (image !== undefined && !text(image)) || (icon !== undefined && !octicon(icon)) ||
@@ -109,7 +110,7 @@ export function createCardTable(map, onIntent) {
   const icon = name => octiconSvg(doc, OCTICONS[name], "currentColor");
   const button = (className, onclick, ...children) => h("button", { type: "button", class: className, onclick }, children);
   const actions = h("div", { class: "card-actions", role: "group" });
-  const status = h("span", { role: "status" }), hint = h("span", { class: "card-hint" });
+  const status = h("span", { role: "status" }), hint = h("span", { class: "card-hint", role: "status" });
   const area = name => h("div", { class: `card-${name}` });
   const left = area("left"), right = area("right"), bottom = area("bottom");
   const controls = h("div", { class: "card-controls" });
@@ -284,6 +285,13 @@ export function createCardTable(map, onIntent) {
         control.classList.toggle("card-swipe", !!gestures.size);
       }
       control.replaceChildren(...renderFace(h, icon, card));
+      if (card.face !== "down" && card.accessibleLabel) {
+        control.setAttribute("aria-label", card.accessibleLabel);
+        control.setAttribute("aria-description", control.textContent);
+      } else {
+        control.removeAttribute("aria-label");
+        control.removeAttribute("aria-description");
+      }
       control.setAttribute("aria-pressed", String(control === selected));
       control.classList.toggle("card-back", card.face === "down");
       styleSlot(slot, card);
