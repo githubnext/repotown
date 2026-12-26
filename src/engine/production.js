@@ -1,7 +1,7 @@
 import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
 import { observeTraffic, rolloutTraffic } from "./telemetry.js";
-import { evaluateStage, startStage } from "./playbooks/rollout.js";
+import { defineRollout, evaluateStage, startStage } from "./playbooks/rollout.js";
 
 const dt = .25, week = 168;
 const flightStep = throughput => Math.min(.45, throughput / 4);
@@ -59,7 +59,13 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
   const responderDraw = stream("responder");
   const measure = observeTraffic(c, stream("traces"));
-  const r = c.rollout, traffic = r && rolloutTraffic(seed, c);
+  let r = c.rollout;
+  const traffic = r && rolloutTraffic(seed, c);
+  function configureRelease({ stages, window, rollbackRate }) {
+    if (!r || r.gate !== "fixed" || stage || emergency || !r.compatible && rollbackRate !== null)
+      fail("Cannot change release policy");
+    r = defineRollout({ ...r, stages, window, rollbackRate });
+  }
   const commands = [], releases = new Set();
   let stage = null, rollbackAt = null, actual = null;
   const rollout = { approvals: 0, approvalHours: 0, aborted: 0 };
@@ -397,7 +403,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   }
   function snapshot(copy = true) {
     const status = !r || !telemetry.failed ? health : telemetry.success ? "degraded" : "unavailable";
-    const state = { seed, config: c, at, startHours, owner, held, remainingHours: week - at % week, rotations, engineers,
+    const state = { seed, config: r === c.rollout ? c : { ...c, rollout: r }, at, startHours, owner, held, remainingHours: week - at % week, rotations, engineers,
       health: status, healthHistory, version, history, weather, stress, telemetry, observation, flight, incident,
       incidents, alerts, budget: observation?.budget ?? null, freeze, freezes, decisions, metrics,
       ...(r && { stage, rollout, rollbackAt: emergency?.kind === "rollback" ? rollbackAt : null }),
@@ -424,6 +430,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   }
   return { step, snapshot, save, request: record("request", request), setWeather: record("setWeather", setWeather),
     hold: record("hold", hold), assign: record("assign", assign), decide: record("decide", decide),
+    configureRelease: record("configureRelease", configureRelease),
     truth: () => structuredClone({ faults, fault, ...(r && { actual, affectedRequests, sharedSteps,
       regressions: [...releases].filter(traffic.regresses) }) }) };
 }
@@ -437,7 +444,7 @@ export function restoreProduction(saved) {
   }
   for (const { at, name, args } of saved.commands) {
     until(at);
-    oneOf(name, ["request", "hold", "assign", "decide", "setWeather"], "production command");
+    oneOf(name, ["request", "hold", "assign", "decide", "setWeather", "configureRelease"], "production command");
     runtime[name](...args);
   }
   until(saved.at);

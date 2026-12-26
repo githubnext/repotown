@@ -4,6 +4,7 @@ import { directorConfig } from "./gameplay-director.js";
 import director from "./cracktro/studies/optimize-director.json" with { type: "json" };
 import rollout from "./cracktro/studies/optimize-rollout.json" with { type: "json" };
 import robust from "./cracktro/studies/robust.json" with { type: "json" };
+import online from "./cracktro/studies/online.json" with { type: "json" };
 
 // Expand the additive recipes before hashing/checkpointing so exports stand alone.
 function extend(base, recipe) {
@@ -17,6 +18,29 @@ function extend(base, recipe) {
 
 export const benchmarks = new Map(Object.entries({ director, rollout,
   "robust-director": extend(director, robust.director), "robust-rollout": extend(rollout, robust.rollout) }));
+for (const [name, { scenarios, ...settings }] of Object.entries(online)) {
+  const { robust: { reference }, inputs, ...base } = benchmarks.get(`robust-${name}`);
+  benchmarks.set(`online-${name}`, { ...base, ...settings, maxTrials: 256,
+    inputs: { ...inputs, scenarios: { ...inputs.scenarios, ...scenarios } },
+    learning: { ...settings.learning, reference, global: name === "director" ? 3 : 1 } });
+}
+export async function replayCase({ spec, trials, vectors = undefined, history = undefined }, index, grade) {
+  const row = trials[index];
+  if (!row || !Number.isSafeInteger(index) || !row.id) throw new Error("Expected a non-default trial index");
+  const baseline = trials.find(t => !t.id && t.split === row.split && t.replicate === row.replicate &&
+    t.population === row.population && t.scenario === row.scenario);
+  if (!baseline || baseline.populationSeed !== row.populationSeed || baseline.environmentSeed !== row.environmentSeed)
+    throw new Error("Missing matched default");
+  for (const { id, metrics, ...cell } of [baseline, row]) {
+    const actual = await grade((vectors ?? history)[id].parameters, cell, spec);
+    if (spec.learning && JSON.stringify(actual.policyTrace) !== JSON.stringify(metrics.policyTrace))
+      throw new Error(`Trial ${index} diverged on policy trace for vector ${id}`);
+    for (const { metric } of spec.objectives)
+      if (actual[metric] !== metrics[metric]) throw new Error(`Trial ${index} diverged on ${metric} for vector ${id}`);
+  }
+  return [baseline, row];
+}
+
 const defaults = directorConfig();
 const tunable = ["rate", "low", "high", "peak", "dwell", "cooldown", "budget", "recoveryDays",
   ...["weights", "pressureWeights"].flatMap(key => Object.keys(defaults[key]).map(name => `${key}.${name}`))];
@@ -37,6 +61,8 @@ export function benchmarkGrader(run) {
     if (!Object.hasOwn(inputs.scenarios, scenario)) fail(`Unknown scenario: ${scenario}`);
     const settings = inputs.scenarios[scenario];
     const arm = `${population}/${scenario}`;
+    const policy = parameters.online && { ...parameters.online, seed: `${parameters.online.seed}:${seed}` };
+    if (policy) parameters = parameters.settings;
     const model = name => new URL(`./cracktro/studies/${name}.js`, import.meta.url).href;
     if (grader === director.grader) {
       fields(parameters, tunable, "pacing");
@@ -49,16 +75,18 @@ export function benchmarkGrader(run) {
           settings.replyDay !== undefined && (!Number.isInteger(settings.replyDay) || settings.replyDay < 2 || settings.replyDay > 12))
         fail("Invalid director workload");
       const config = { profile: population, playerSeed: populationSeed, learning: true, director: "adaptive",
-        experiment: JSON.stringify({ pacing: pacing(parameters), scenario, runnerSlots }) };
+        experiment: JSON.stringify({ pacing: pacing(parameters), scenario, runnerSlots, online: policy }) };
       const { state, position } = await run({ model: model("adaptive-players"), config, arm, seed, steps: 14 });
       if (position.step !== 14 || state.measurementVersion !== 2 || !state.workload ||
           state.offers && !(state.suitability >= 0 && state.suitability <= 1)) fail("Invalid director observation");
-      return { ...state, suitableOffers: state.offers ? state.offers * state.suitability : 0 };
+      return { ...state, ...(policy && { policyTrace: JSON.parse(state.policyTrace) }),
+        suitableOffers: state.offers ? state.offers * state.suitability : 0 };
     }
     if (grader !== rollout.grader) fail(`Unknown grader: ${grader}`);
     if (!Object.hasOwn(inputs.populations, population)) fail(`Unknown build population: ${population}`);
     const workload = { ...inputs.base, ...settings, ...inputs.populations[population] };
-    const config = { inputs: JSON.stringify(workload), policy: JSON.stringify(parameters), workloadSeed: populationSeed };
+    const config = { inputs: JSON.stringify(workload), policy: JSON.stringify(parameters), workloadSeed: populationSeed,
+      ...(policy && { online: JSON.stringify(policy) }) };
     const { state, position } = await run({ model: model("rollout"), config, arm, seed, steps: 1 });
     if (position.step !== 1) fail("Incomplete production trial");
     return JSON.parse(state.metrics);

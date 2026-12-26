@@ -4,8 +4,10 @@ import { availableParallelism } from "node:os";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { PUBLIC_FILES } from "../src/engine-files.mjs";
 import { optimize } from "../public/optimization.js";
-import { benchmarkGrader, benchmarks } from "../public/optimization-benchmarks.js";
+import { benchmarkGrader, benchmarks, replayCase } from "../public/optimization-benchmarks.js";
 import town from "../public/engine/city.js";
+
+export { replayCase };
 
 const read = file => JSON.parse(readFileSync(file, "utf8"));
 
@@ -62,19 +64,4 @@ export async function optimizeCLI(args, run) {
     process.off("SIGINT", cancel);
     process.off("SIGTERM", cancel);
   }
-}
-
-export async function replayCase({ spec, trials, vectors = undefined, history = undefined }, index, grade) {
-  const row = trials[index];
-  if (!row || !Number.isSafeInteger(index) || !row.id) throw new Error("Expected a non-default trial index");
-  const baseline = trials.find(t => !t.id && t.split === row.split && t.replicate === row.replicate &&
-    t.population === row.population && t.scenario === row.scenario);
-  if (!baseline || baseline.populationSeed !== row.populationSeed || baseline.environmentSeed !== row.environmentSeed)
-    throw new Error("Missing matched default");
-  for (const { id, metrics, ...cell } of [baseline, row]) {
-    const actual = await grade((vectors ?? history)[id].parameters, cell, spec);
-    for (const { metric } of spec.objectives)
-      if (actual[metric] !== metrics[metric]) throw new Error(`Trial ${index} diverged on ${metric} for vector ${id}`);
-  }
-  return [baseline, row];
 }

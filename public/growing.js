@@ -55,7 +55,7 @@ function offerText(c, day, horizon, replyRequired) {
     `${c.solutions.join(" / ")}. ${c.recovery}`;
 }
 
-export function startGrowing(world, config, mastery = createMastery()) {
+export function startGrowing(world, config, mastery = createMastery(), study = undefined) {
   if (world.live || world.replay || !world.canManageTeam || world.model.host || !modes.includes(config.mode))
     throw new Error("Expected a synthetic director attempt");
   const seed = world.game.seed, horizon = config.arrivals.length, frames = Math.round(DAY / world.game.step);
@@ -77,7 +77,8 @@ export function startGrowing(world, config, mastery = createMastery()) {
       objectives: { tested: current.qualified, handsOff: current.automated, audited }, retry, postponed: day <= skip,
       lastOutcome: previous?.closed === day - 1 ? previous.status : null, contracts,
       history: decisions.filter(d => d.selected).map(d => ({ day: d.input.day, id: d.selected, outcome: d.receipt?.status ?? d.outcome })) };
-    const decision = decide(input, pacing);
+    const settings = study && !retry ? study.choose(day, current, input.lastOutcome) : null;
+    const decision = decide(input, settings ? directorConfig(settings) : pacing);
     decisions.push(decision);
     pace = decision.pace;
     if (mode === "adaptive" && decision.selected) offer = decision;

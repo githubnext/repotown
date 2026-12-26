@@ -3,6 +3,7 @@ import { challenges } from "../../difficulty.js";
 import { startDirectorRound } from "./director-town.js";
 import { startOrganizationPolicy } from "./organization-town.js";
 import { learner, population, skills } from "./population.js";
+import { directorPolicy } from "../../online-benchmarks.js";
 import controls from "./organizational-leverage.json" with { type: "json" };
 
 const actions = { label: "community-management", reply: "community-management", approve: "code-review",
@@ -16,7 +17,8 @@ export function startPopulationPolicy(world, config) {
     throw new Error("Invalid population treatment");
   const model = learner(player, learning), mastery = createMastery();
   const experiment = config.experiment ? JSON.parse(config.experiment) : undefined;
-  const round = startDirectorRound(world, director, mastery, experiment);
+  const study = experiment?.online && directorPolicy(experiment.online);
+  const round = startDirectorRound(world, director, mastery, experiment, study);
   const behavior = [], trajectory = [], strategies = [], hints = new Set();
   const draw = name => globalThis.CracktroSim.statistics.stream(playerSeed, `${profile}:${name}:${world.frame}`)();
   let consumed = 0, missed = false, deliveries = 0, failures = 0, audited = 0;
@@ -64,7 +66,8 @@ export function startPopulationPolicy(world, config) {
   }
   function respond() {
     const { director: d, organization: s, estimates } = round.snapshot();
-    if (s.intakeGap?.endsWith("needs a label") && !estimates["community-management"].independentSuccesses &&
+    if (s.intakeGap?.endsWith("needs a label") &&
+        (!estimates["community-management"].independentSuccesses || study?.mentoring()) &&
         draw("help") < player.exploration) {
       hints.add(s.intakeGap.split(":")[0]);
       round.mentor("hint");
@@ -93,6 +96,7 @@ export function startPopulationPolicy(world, config) {
     const trace = { version: 1, config, player, latent: model.latent, updates: model.updates,
       trust: model.trust, preference: model.preference, behavior, strategies, evidence, trajectory, director: decisions };
     return { ...gradePopulation(trace, estimates), measurementVersion: s.measurementVersion,
+      ...(study && { policyTrace: JSON.stringify(study.trace()) }),
       workload: round.workload, trajectory: JSON.stringify(trajectory), trace: JSON.stringify(trace) };
   }
   return { round, state };

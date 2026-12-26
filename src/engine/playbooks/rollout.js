@@ -9,8 +9,14 @@ const defaults = {
 };
 
 export function defineRollout(input) {
-  fields(input, Object.keys(defaults), "rollout");
+  fields(input, [...Object.keys(defaults), "degradation"], "rollout");
   const r = { ...defaults, ...input };
+  if (r.degradation !== undefined) {
+    fields(r.degradation, ["tick", "chance"], "dependency degradation");
+    whole(r.degradation.tick, 1, 10000, "degradation tick");
+    const p = r.degradation.chance;
+    if (!Number.isFinite(p) || p < 0 || p > 1) fail("Invalid dependency degradation");
+  }
   if (!Array.isArray(r.stages) || r.stages.length > 12 ||
       r.stages.some((n, i) => !Number.isFinite(n) || n <= (r.stages[i - 1] ?? 0) || n >= 1))
     fail("Expected increasing fractional rollout stages before full activation");

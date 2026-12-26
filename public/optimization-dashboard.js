@@ -1,7 +1,7 @@
 import { elements } from "./engine/modules/dom.js";
 import town from "./engine/city.js";
 import { runTrial } from "./studies.js";
-import { benchmarkGrader, benchmarks } from "./optimization-benchmarks.js";
+import { benchmarkGrader, benchmarks, replayCase } from "./optimization-benchmarks.js";
 import { design, optimize } from "./optimization.js";
 
 const h = elements(document);
@@ -137,7 +137,78 @@ function robustness(result, download) {
         String(p.id), labels[p.family], p.rule ? `${p.rule.feature} < ${p.rule.threshold} ? ${p.below} : ${p.otherwise}` : String(p.otherwise), format(score)]))));
 }
 
+function learningReview(result, download) {
+  const { trials, spec, proposal: { panels, generalization, online } } = result;
+  const filename = `${spec.grader}-online.json`;
+  const value = n => n == null ? "—" : format(n);
+  const panel = h("select", { "aria-label": "Comparison panel", onchange: draw },
+    ["heldOut", "validation"].map(key => h("option", { value: key }, panelNames[key])));
+  const cases = h("select", { "aria-label": "Decision timeline", onchange: timeline });
+  const summary = h("div"), detail = h("div");
+  function timeline() {
+    const row = trials[Number(cases.value)], trace = row.metrics.policyTrace;
+    const replayStatus = h("span", { role: "status" });
+    const replay = h("button", { async onclick() {
+      replay.disabled = true;
+      replayStatus.textContent = "Replaying both trials…";
+      try {
+        const [base, actual] = await replayCase(result, Number(cases.value), benchmarkGrader(runTrial));
+        replayStatus.textContent = `Traces and objectives match. Default ${format(base.metrics.score)} · Selected ${format(actual.metrics.score)}`;
+      } catch (error) { replayStatus.textContent = error.message; }
+      finally { replay.disabled = false; }
+    } }, "Replay pair");
+    let total = 0, count = 0;
+    const curve = trace.flatMap(d => {
+      if (!d.update) return [];
+      total += d.reward;
+      return [{ id: d.id, x: d.update.at, y: total / ++count, highlight: d.explored }];
+    });
+    detail.replaceChildren(
+      h("p", {}, `Population ${row.populationSeed} · Environment ${row.environmentSeed} · Score ${format(row.metrics.score)}`),
+      h("div", { class: "actions" }, replay, replayStatus),
+      h("pre", {}, `node scripts/study.mjs optimize --replay ${filename} --case ${cases.value}`),
+      h("div", { class: "grid" },
+        h("article", {}, h("h3", {}, "Mean reward by feedback time"),
+          curve.length ? plot("Running mean of observed proxy rewards", curve, true) : "No delivered rewards",
+          h("small", {}, "Squares mark exploration. The upper line tracks the best running mean. Time in ",
+            spec.grader === "adaptive-director" ? "days." : "quarter-hours.")),
+        table("Decision timeline", ["At", "Choice", "P", "Reward", "Update"], trace.map(d => [
+          d.at, `${d.action}${d.explored ? " · explore" : d.abstained ? " · fixed" : ""}`,
+          format(d.probabilities[d.eligible.indexOf(d.action)]), value(d.reward),
+          d.update ? `${d.update.at} · ${d.update.learned ? "fit" : "observe"}` : "Censored"]))),
+      h("details", {}, h("summary", {}, "Context, eligible actions and uncertainty"), h("pre", {}, JSON.stringify(trace, null, 2))));
+  }
+  function draw() {
+    const entries = panels[panel.value], rows = trials.filter(t => t.split === panel.value);
+    const controls = rows.filter(t => t.id === 0);
+    summary.replaceChildren(
+      table("Policy comparison", ["Policy", "Score", "Δ default", "Online minus policy (95% CI)", "Worst 25% Δ", "Transfer gap"],
+        entries.map(({ name, comparison, vsOnline, downside }, i) => [name, format(comparison.metrics.score.candidate),
+          format(comparison.metrics.score.delta), `${format(vsOnline.delta)} (${interval(vsOnline.ci95)})`,
+          format(downside.cvar), format(generalization[i].gap)])),
+      h("p", {}, `Paired over ${controls.length} towns. Transfer gap: held-out minus validation gain over default. No policy installed.`),
+      table("Learning diagnostics", ["Policy", "Regret", "First four", "Stable", "Explorations", "Adapt (n)", "Recover (n)"],
+        entries.map(({ name, grades: g }) => [name, value(g.regret), value(g.efficiency), value(g.stability),
+          value(g.explorations), `${value(g.adaptation)} (${g.adapted})`, `${value(g.recovery)} (${g.recovered})`])),
+      h("small", {}, "Proxy rewards only. Adaptation and recovery are mean decision counts among observed events. — means not observed."));
+    const options = rows.filter(t => t.id).map(t => {
+      const base = controls.find(c => c.replicate === t.replicate && c.population === t.population && c.scenario === t.scenario);
+      const delta = t.metrics.score - base.metrics.score;
+      return { t, delta };
+    }).sort((a, b) => Number(b.t.id === online) - Number(a.t.id === online) || a.delta - b.delta);
+    cases.replaceChildren(...options.map(({ t, delta }) => h("option", { value: trials.indexOf(t) },
+      `${result.vectors[t.id].name} · ${t.population}/${t.scenario} #${t.replicate} · ${delta < 0 ? "Loss" : "Δ"} ${format(delta)}`)));
+    timeline();
+  }
+  draw();
+  return h("section", {}, h("div", { class: "heading" }, h("h2", {}, "Online adaptation"), panel,
+    download("Download proposal", filename, result)), summary,
+  h("div", { class: "heading" }, h("h2", {}, "Decision timeline"), cases), detail,
+  h("details", {}, h("summary", {}, "Run provenance"), h("pre", {}, result.source)));
+}
+
 function review(result, download) {
+  if (result.spec.learning) return learningReview(result, download);
   if (result.spec.robust) return robustness(result, download);
   const { proposal, history, spec, sensitivity, pareto, trials } = result;
   const metrics = spec.objectives.map(o => o.metric);
@@ -203,7 +274,9 @@ export function optimizationDashboard(main, status, download) {
   const select = h("select", { "aria-label": "Benchmark", onchange: setup },
     h("option", { value: "director" }, "Adaptive director"), h("option", { value: "rollout" }, "Progressive deployment"),
     h("option", { value: "robust-director" }, "Robust · adaptive director"),
-    h("option", { value: "robust-rollout" }, "Robust · deployment and rollback"));
+    h("option", { value: "robust-rollout" }, "Robust · deployment and rollback"),
+    h("option", { value: "online-director" }, "Online · adaptive director"),
+    h("option", { value: "online-rollout" }, "Online · deployment and rollback"));
   let controller;
   const start = h("button", { class: "primary", onclick: () => run(false) }, "Run search");
   const resume = h("button", { onclick: () => run(true) }, "Resume");
@@ -216,7 +289,8 @@ export function optimizationDashboard(main, status, download) {
     try {
       const result = JSON.parse(await load.files[0].text());
       design(result.spec);
-      const benchmark = [...benchmarks].find(([, entry]) => entry.grader === result.spec.grader && !!entry.robust === !!result.spec.robust);
+      const benchmark = [...benchmarks].find(([, entry]) => entry.grader === result.spec.grader &&
+        !!entry.robust === !!result.spec.robust && !!entry.learning === !!result.spec.learning);
       if (benchmark) {
         select.value = benchmark[0];
         setup();
@@ -229,7 +303,8 @@ export function optimizationDashboard(main, status, download) {
     output.replaceChildren();
     status.textContent = "";
     const spec = benchmarks.get(select.value);
-    description.textContent = spec.robust ?
+    description.textContent = spec.learning ?
+      `${design(spec).trials} matched trials. Will continued learning beat the same frozen model on unfamiliar towns?` : spec.robust ?
       `Up to ${design(spec).trials} matched trials. Predict which policy will travel best, then compare frozen decisions on unseen towns.` :
       `${spec.search.algorithm} search · up to ${design(spec).trials} matched trials. Only the frozen challenger and defaults see validation and held-out data.`;
     recipe.replaceChildren(download("Download specification", `optimize-${select.value}.json`, spec),
