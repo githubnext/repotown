@@ -46,6 +46,8 @@ Use Node.js 26.15.1+. Choose the path that matches the work:
   explain their choices, formalize constraints and compare scenarios on the same seeds.
   To study rework, [schedule repairs and re-review](references/playbooks.md#schedule-repairs-and-re-review)
   and [inspect repair effort and queues](references/contributes.md#inspect-simulated-pr-repairs).
+  For opt-in, read-only semantic observations and their TownByte mappings, see
+  [issue intelligence](references/playbooks.md).
   To compare code-first, spec-first and test-first work, [model specifications,
   tests and code](references/playbooks.md#model-specifications-tests-and-code), with
   explicit local edits, commit & push, and event-triggered Actions evidence.

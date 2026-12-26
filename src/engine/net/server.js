@@ -14,6 +14,8 @@ import { COLLECTION, rowsOf, splitRows, dataOf, applyOps, overlay, same, clone }
 import { gameMethods } from "../townbyte/stream.js";
 import { cityCardService } from "../cards/service.js";
 import { createIssueDecisions } from "./issue-decisions.js";
+import { createAssessmentIntelligence } from "./assessment-intelligence.js";
+import { createRecordedIntelligence } from "./assessment-replay.js";
 
 // Keep the v1 wire name for existing replicas on a shared room.
 const SERVICE = "cracktro.city.v1.City";
@@ -50,8 +52,21 @@ function createServer(data, gameInput, options = {}) {
   if (options.issueDecisions != null && (typeof options.issueDecisions.listModels !== "function" ||
     typeof options.issueDecisions.ask !== "function" || options.playbooks !== true || replay || data.host !== false))
     throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: issueDecisions requires a Decisions client, playbooks: true and a synthetic city (host: false)");
-  const intelligence = options.issueDecisions && createIssueDecisions(options.issueDecisions,
-    () => world.model, () => watchers.size > 0, message => world.emit("playbook:triage-error", { message }));
+  if (options.assessments != null && (options.issueDecisions != null || options.playbooks !== true || replay || data.host !== false))
+    throw new CityError(Code.INVALID_ARGUMENT, "RepoTown: assessments require playbooks: true and a synthetic city without issueDecisions");
+  let intelligence;
+  try {
+    const settings = options.assessments && { ...options.assessments, simulationNow: () => Math.round(world.time * 1000),
+      report: () => world.emit("playbook:triage-error", { message: "Assessment provider failed or trace is incomplete" }) };
+    if (settings?.mode === "recorded" && settings.provider)
+      throw new TypeError("Recorded assessments cannot use an inference provider");
+    intelligence = settings ? (settings.mode === "recorded" ? createRecordedIntelligence(settings,
+      () => world.model, () => watchers.size > 0) : createAssessmentIntelligence(settings,
+      () => world.model, () => watchers.size > 0)) : options.issueDecisions && createIssueDecisions(options.issueDecisions,
+      () => world.model, () => watchers.size > 0, message => world.emit("playbook:triage-error", { message }));
+  } catch (error) {
+    throw new CityError(Code.INVALID_ARGUMENT, `RepoTown: ${error.message}`);
+  }
   const world = createWorld(dataOf(entries()), game, { replicated: true, replay, playbooks: options.playbooks === true, intelligence });
   const cardGames = replay ? null : cityCardService(world, options, (data.planetariums ?? [])
     .filter(tile => tile.contributes?.some(item => item.point === "city.cardGames")));
@@ -165,6 +180,31 @@ function createServer(data, gameInput, options = {}) {
     return { seq, revision };
   }
 
+  function decisionSnapshot() {
+    if (!options.assessments || !world.playbooks || world.model.host) return null;
+    const entities = [];
+    for (const entity of world.model.entities) {
+      const results = intelligence.read(entity)?.assessments;
+      if (!results || !Object.keys(results).length) continue;
+      const assessments = Object.entries(results).map(([id, result]) => ({
+        id, status: result.status, answer: result.answer, fresh: result.fresh,
+        pending: result.pending === true,
+        reason: ["insufficient-evidence", "budget", "incompatible-provider", "rule-not-configured",
+          "provider-error", "timeout", "cancelled", "stale", "closed"].includes(result.reason) ? result.reason : null,
+        definitionVersion: result.definitionVersion, provider: result.provider ?? null, model: result.model ?? null,
+        evidenceFields: result.evidenceFields ?? [],
+      }));
+      const rules = world.playbooks.inspect(entity.id)?.assessmentRules ?? [];
+      entities.push({ id: entity.id, assessments, rules });
+      if (entities.length === 200) break;
+    }
+    const people = [];
+    for (const person of world.model.people) {
+      const rules = world.playbooks.status(person.id)?.assessmentRules;
+      if (rules?.length) people.push({ id: person.id, rules });
+    }
+    return { version: 1, entities, people, coverage: intelligence.coverage?.() ?? null, metrics: intelligence.metrics?.() ?? null };
+  }
   function snapshot() {
     const npcs = new Map();
     for (const n of world.npcs) {
@@ -176,10 +216,12 @@ function createServer(data, gameInput, options = {}) {
       npcs.set(n.id, { json: JSON.stringify(rec), rec });
     }
     const economy = world.economy();
-    return { npcs, economy, economyKey: JSON.stringify(economy), production: world.production, weather: world.weather ?? null, episodes: world.episodes?.() ?? null,
+    const decisions = decisionSnapshot();
+    return { npcs, economy, economyKey: JSON.stringify(economy), decisions, decisionsKey: JSON.stringify(decisions),
+      production: world.production, weather: world.weather ?? null, episodes: world.episodes?.() ?? null,
       pipeline: world.pipeline ?? null, changes: new Map(), movements: new Map() };
   }
-  function delta(w, { npcs, economy, economyKey, production, weather, episodes, pipeline, changes, movements }) {
+  function delta(w, { npcs, economy, economyKey, decisions, decisionsKey, production, weather, episodes, pipeline, changes, movements }) {
     const full = w.sent === 0, out = { revision, ack: clients.get(w.client)?.ack ?? 0, time: world.time, frame: world.frame };
     let changed = full || out.ack !== w.ack;
     if (full) Object.assign(out, { full: true, game: game.id, features: game.features, map, step: game.step, interval,
@@ -198,6 +240,7 @@ function createServer(data, gameInput, options = {}) {
     }
     // The AI Credits economy is small and changes with runs and days: resend it whole when it differs.
     if (full || economyKey !== w.economy) { out.economy = economy; w.economy = economyKey; changed = true; }
+    if (full || decisionsKey !== w.decisions) { out.decisions = decisions; w.decisions = decisionsKey; changed = true; }
     // The host replaces the frozen public observation independently of repository edits.
     if (full || production !== w.production) { out.production = production; w.production = production; changed = true; }
     if (full || weather !== w.weather) { out.weather = weather; w.weather = weather; changed = true; }
@@ -295,6 +338,7 @@ function createServer(data, gameInput, options = {}) {
     get watchers() { return watchers.size; },
     /** The authoritative repository state as plain data. */
     data() { syncWorld(); return clone(dataOf(entries())); },
+    assessmentMetrics() { return intelligence?.metrics?.() ?? null; },
     transact, watch, flush, cardGames,
     step() { if (!paused) { world.step(); intelligence?.refresh(); } return server; },
     advance(seconds) {
@@ -352,7 +396,7 @@ function createServer(data, gameInput, options = {}) {
       servers.add(rpc);
       return { close(quiet) { servers.delete(rpc); rpc.close(quiet); } };
     },
-    close() { server.stop(); cardGames?.close(); intelligence?.cancel(); world.disposeProduction(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
+    close() { server.stop(); cardGames?.close(); intelligence?.cancel(); intelligence?.close?.(); world.disposeProduction(); for (const s of servers) s.close(); servers.clear(); watchers.clear(); clients.clear(); tombstones.clear(); },
   };
   return server;
 }
