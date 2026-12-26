@@ -774,7 +774,11 @@ window.citySim = citySim;
         labs.add(lab);
         // Clover's local commands work without the Copilot SDK; the clover key adds connected chat.
         if (viewer.world.plan.features?.clover !== false)
-          cloverConsole(viewer, clover || null, footer, lab, mentor, active?.challenge?.controller === "growing")
+          cloverConsole(viewer, clover || null, footer, {
+            lab, mentor, director: active?.challenge?.controller === "growing",
+            pagesUrl: hosted || document.querySelector('meta[name="repotown-no-workshop"]') ? null :
+              () => `pages.html?theme=${encodeURIComponent(theme)}`,
+          })
             .catch(error => console.error("Clover:", error));
       }
       const version = document.createElement("button");

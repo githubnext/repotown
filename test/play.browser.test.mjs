@@ -1345,6 +1345,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   assert.ok(skills.includes("Built-in Copilot SDK commands: /review /plan"));
   const localSkills = skills.find(line => line.startsWith("Additional local skills: "))?.split(" ") ?? [];
   assert.ok(localSkills.includes("/research") && localSkills.includes("/triage"));
+  assert.ok(skills.some(line => line.includes("/pages")));
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("Escape", "Escape", 27);
   await key("/", "Slash", 191, "/");
@@ -1429,6 +1430,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   assert.equal(await evaluate(({ document }) => document.activeElement.value), "draft");
   await key("Escape", "Escape", 27);
   assert.ok(await evaluate(({ document }) => document.activeElement.matches(".ccity-gl") && document.querySelector(".clover-console form").hidden));
+  assert.match(await command("pages"), /Open Pages workshop/);
   await command("help with failing checks");
   assert.deepEqual(await evaluate(window => window.cloverRequests), ["/triage p", "/help with failing checks"]);
   await evaluate(window => window.releaseClover());

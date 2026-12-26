@@ -174,3 +174,70 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   assert.deepEqual(await run("#site"), original);
   assert.deepEqual(await run("#run"), ["null", "Springtown", "12px", "3"]);
 });
+
+cityTest("Clover links to Pages and gives local hints without running or saving the learner's draft", async ({
+  evaluate, send, waitForNavigation,
+}) => {
+  const link = await evaluate(({ document }) => {
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    input.value = "/pag";
+    input.dispatchEvent(new Event("input"));
+    const option = document.querySelector(".clover-commands [role=option]");
+    const description = option.textContent;
+    option.click();
+    input.form.requestSubmit();
+    const a = document.querySelector(".clover-log a");
+    return { description, href: a.href, target: a.target, origin: location.origin };
+  });
+  assert.match(link.description, /\/pages.*HTML, CSS and JavaScript/);
+  assert.equal(link.target, "_blank");
+  assert.equal(link.href, `${link.origin}/pages.html?theme=night`);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url: link.href });
+  await loaded;
+  const result = await evaluate(async ({ document, performance }) => {
+    const find = selector => document.querySelector(selector);
+    const wait = async (selector, text = "") => {
+      for (let i = 0; i < 200 && !find(selector)?.textContent.includes(text); i++) await new Promise(resolve => setTimeout(resolve, 50));
+      return find(selector);
+    };
+    (await wait(".clover-toggle")).click();
+    const input = find(".clover-line input");
+    const ask = text => {
+      input.value = text;
+      input.form.requestSubmit();
+      return find(".clover-log").lastElementChild.textContent;
+    };
+    const frame = find("iframe");
+    const html = ask("/pages");
+    await wait("#checks", "passed");
+    find("#message").value = "My project";
+    find("#message").dispatchEvent(new Event("input"));
+    const ready = !find("#commit").disabled;
+    const publish = ask("/pages publish");
+    find("#files button:nth-child(2)").click();
+    const css = ask("Give me a hint");
+    find("#files button:nth-child(3)").click();
+    const js = ask("/pages");
+    const editor = find("#editor textarea:not([hidden])");
+    const draft = 'const privateDraft = "local only";';
+    editor.value = draft;
+    editor.dispatchEvent(new Event("input"));
+    await wait("#problems button");
+    const checks = ask("/pages checks");
+    const commit = ask("Why can't I commit?");
+    ask("Run draft");
+    return { html, css, js, checks, commit, ready, publish,
+      unchanged: frame === find("iframe") && editor.value === draft && find("#message").value === "My project" && !find("#status").textContent,
+      leaked: find(".clover-log").textContent.includes("privateDraft"),
+      connected: performance.getEntriesByType("resource").some(entry => entry.name.includes("/.repotown/clover")) };
+  });
+  assert.match(result.html, /index\.html.*<h1>/);
+  assert.match(result.publish, /Nothing is pushed to GitHub/);
+  assert.match(result.css, /style\.css.*border-radius/);
+  assert.match(result.js, /main\.js.*next\(\)/);
+  assert.match(result.checks, /ESLint no-unused-vars.*line 1/);
+  assert.match(result.commit, /before committing.*ESLint no-unused-vars/);
+  assert.partialDeepStrictEqual(result, { ready: true, unchanged: true, leaked: false, connected: false });
+});

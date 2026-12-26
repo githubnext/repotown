@@ -22,6 +22,7 @@ field in each `SKILL.md` frontmatter.
 | `/cursor move <left\|right\|up\|down> [steps]` | Local player | Move by 1–999 arrow-key steps (default 1), stopping at the map edge. For example, `/cursor move right 3` moves three steps without clicking. |
 | `/clear` | Player (level 0+) | Clear the conversation log, pending proposal, command history and chat session. Accepts no arguments. |
 | `/levels [search]`, `/level [id]` | Local player | Browse campaign goals or inspect a goal and its review criteria. Runs locally without a model and never starts or completes work. |
+| `/pages` | Local player, when the workshop is available | Get a link to the [Pages workshop](city.md#pages-workshop). Choose **Open Pages workshop** to learn HTML, CSS and JavaScript in a separate tab. |
 | `/mastery profile [skill]` · `/mastery evidence [skill]` | Local campaign operator | Inspect stages and separate system outcomes, or the last ten observations. Try `community-management`. Use **Player mastery** in the campaign menu to export, import or reset. Practice and diagnostic runs use only current-attempt data. |
 | `/mastery organization` · `/mastery dashboard` | Local operator, Orchestrator, The Automation Dividend and The Growing Organization | Inspect player operations, queues, costs and obligations. Compare dispatched intake with hands-off delivery, and unresolved failures with verified fixes and full recoveries. Compare current totals with up to three previous day ends. Reading these reports is free. |
 | `/director [off\|shadow\|advisory\|adaptive\|fixed]` | Local operator, The Growing Organization | Inspect phase, mastery and bottleneck. Stop, log only, advise or offer contracts. `fixed` locks the baseline for the attempt. Mode changes cancel unpublished offers, never published work. |
@@ -43,6 +44,12 @@ players (level 0): assigned chat templates can run `/list`, `/help`,
 operator level 2 or higher. Only the local player has operator privileges
 (level 4). NPC commands never reach Copilot, local model downloads or checkout
 skills.
+
+In the Pages workshop, choose **Chat with Clover**. Use `/pages` for a hint
+about the selected file, `/pages checks` for the first JavaScript problem or
+`/pages publish` for the next local Git or simulated Pages step. Workshop
+chat uses local hints, not Copilot. It never sends files, edits code, runs
+the draft, commits or deploys.
 
 ## Studies
 

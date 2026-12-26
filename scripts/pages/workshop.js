@@ -1,5 +1,6 @@
 import RepoTown from "../../public/engine/city.js";
 import { MAX_MEMORY_FILE } from "../../public/engine/modules/catalog.js";
+import { cloverConsole } from "../../public/engine/modules/clover.js";
 import { trackWorkshop } from "../../public/engine/modules/debug.js";
 import { skins } from "../../public/engine/modules/render/palette.js";
 import { openRepository, paths } from "./repository.js";
@@ -121,6 +122,30 @@ async function start() {
   const failed = "Workflow failed · Run again to retry";
   if (repo.conclusion === "failure") $("status").textContent = failed;
   let active, timer, version = 0, checked = false, saving = false, deploying = null, unavailable = false;
+  let firstProblem;
+  function workshop(question) {
+    const publish = /\b(commit|publish|deploy|deployment|workflow|pages|save|site)\b/i.test(question);
+    if (/\b(checks?|errors?|problems?|typescript|eslint|lint|types?|ts\d+)\b/i.test(question) || (publish && firstProblem && !deploying)) {
+      if (!checked && !firstProblem) return "See JavaScript checks for the current status. Both checks need to pass before you can commit.";
+      if (checked) return "TypeScript and ESLint passed for main.js. That doesn't test the behavior. Run draft and try the button twice.";
+      const { tool, line } = firstProblem;
+      const tip = tool === "TS2345" ? "Compare the argument with the parameter type. The output value is text; Number converts it to a number." :
+        tool.startsWith("TS2304") ? "JavaScript treats an unquoted word as a name. To add two visitors, use the number 2." :
+        tool === "ESLint no-unused-vars" ? "Find the unused name. Use it in the calculation or remove its declaration." :
+        "Read the diagnostic and check that line and the one above it.";
+      return `${publish ? "Fix JavaScript problems before committing. " : ""}${tool} on main.js line ${line}. Select the first problem to jump there. ${tip}`;
+    }
+    if (publish) return [$("status").textContent, $("next").textContent,
+      "Only committed files go to the simulated site. Nothing is pushed to GitHub."].filter(Boolean).join("\n");
+    if (/\b(preview|run|draft)\b/i.test(question))
+      return "Run draft previews your current edits. Run it again after each change. View Pages shows the last successful deployment instead.";
+    const path = /\bhtml\b/i.test(question) ? "index.html" : /\bcss\b/i.test(question) ? "style.css" :
+      /\b(javascript|js)\b/i.test(question) ? "main.js" : active;
+    if (path === "index.html") return "In index.html, find <h1> and </h1>. Change just the text between those tags. Run draft. Did the heading change without changing the button?";
+    if (path === "style.css") return "In style.css, find the button rule. Put border-radius inside its braces, not the body rule. Compare 0 and 12px with Run draft.";
+    return "In main.js, follow the click listener to next(). What does it add to visitors? Change that amount, run the draft and predict the count after two clicks.";
+  }
+  await cloverConsole(viewer, null, $("clover"), { workshop });
   const editors = new Map(), tabs = new Map();
   const lines = $("lines");
   const navigate = trackWorkshop(viewer, () => ({
@@ -163,6 +188,7 @@ async function start() {
   const worker = new Worker(new URL("./checks.js", import.meta.url), { type: "module" });
   worker.onerror = event => {
     navigate("pagesChecks", "unavailable");
+    firstProblem = null;
     unavailable = true;
     checked = false;
     $("checks").textContent = `Checks unavailable: ${event.message || "Could not load the worker"}`;
@@ -170,6 +196,7 @@ async function start() {
   };
   worker.onmessage = ({ data: { id, problems, error } }) => {
     if (id !== version) return;
+    firstProblem = problems?.[0] && { tool: problems[0].tool, line: problems[0].line };
     checked = !error && !problems.length;
     navigate("pagesChecks", error ? "unavailable" : checked ? "passed" : "problems");
     $("checks").textContent = error ? `Checks failed: ${error}` : checked ? "TypeScript and ESLint passed" :
@@ -191,6 +218,7 @@ async function start() {
   };
   function check() {
     if (unavailable) return;
+    firstProblem = null;
     clearTimeout(timer);
     checked = false;
     version++;

@@ -33,6 +33,20 @@
   main:not([hidden]) { min-height:0; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(425px,1fr) }
   #left { display:grid; grid-template-rows:minmax(270px,1.45fr) auto minmax(170px,1fr) auto; min-height:0 }
   #city { min-height:0 }
+  .clover-toggle, .clover-line { display:flex; align-items:center; gap:6px }
+  .clover-toggle img, .clover-who img { width:20px; height:20px; border-radius:50% }
+  .clover-console { position:absolute; z-index:6; inset:auto 8px 8px; max-height:calc(100% - 16px); display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-bg); color:var(--ui-hi); font:14px/1.5 var(--sans) }
+  .clover-console:has(form[hidden]) { display:none }
+  .clover-log { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
+  .clover-log > div + div { margin-top:8px }
+  .clover-who { display:inline-grid; place-items:center; width:20px; height:20px; vertical-align:middle; margin-right:6px }
+  .clover-line input { min-width:0 }
+  .clover-line button { display:grid; place-items:center; padding:8px }
+  .clover-console .ccity-oct { width:16px; height:16px; margin:0 }
+  .clover-commands { max-height:125px; overflow:auto; margin-bottom:6px }
+  .clover-commands [role=option] { display:flex; gap:8px; padding:4px; cursor:pointer }
+  .clover-commands [aria-selected=true] { background:var(--panel); box-shadow:inset 3px 0 var(--ui-accent) }
+  .clover-commands small { display:none }
   #preview-tools { border-block:1px solid var(--ui-line); padding:10px 16px }
   #preview { background:white }
   #preview-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
@@ -67,6 +81,7 @@
 <header>
   <a href="./"><img src="engine/assets/avatars/clover.jpg" width="28" height="28" alt="">RepoTown</a>
   <span class="muted">/</span><h1>Pages workshop</h1>
+  <div id="clover"></div>
   <small>Local Git · Simulated GitHub Pages · <a href="engine/pages/notices.json">Licenses</a></small>
 </header>
 <p id="loading" role="status">Opening the workshop… In a source checkout, run <code>npm ci</code> and <code>npm run build</code> first.</p>

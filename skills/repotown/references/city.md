@@ -1142,8 +1142,8 @@ grant additional tools or permissions.
 
 ### Pages workshop
 
-Choose **Pages workshop** on the title screen or open `pages.html` on
-GitHub Pages or a standalone preview. From source, run `npm ci` before
+Choose **Pages workshop** on the title screen, use `/pages` in Clover, or
+open `pages.html` on GitHub Pages or a standalone preview. From source, run `npm ci` before
 `npm start`. The prebuilt runtime includes the workshop. It uses a
 synthetic town, not a live GitHub repository or a shared room.
 
@@ -1160,6 +1160,10 @@ synthetic town, not a live GitHub repository or a shared room.
    success, compare **View site** at the airport (or **View Pages**)
    with **Run draft**. A failed run leaves the last successful site in
    place. Inspect the factory and rerun it yourself.
+
+Choose **Chat with Clover** for local hints. Try `/pages` for the selected
+file, `/pages checks` to understand a problem, or `/pages publish` for the
+next step. Clover doesn't read your draft or perform these steps for you.
 
 Each file has its own native text area. `main.js` is an ES module, not TypeScript:
 JSDoc annotations are optional. A browser worker runs TypeScript `checkJs`
