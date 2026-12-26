@@ -27,17 +27,16 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   ]), ["light", "allow-scripts", true]);
 
   async function replaceLine(contains, text) {
-    await evaluate(async ({ document }, contains) => {
-      const line = [...document.querySelectorAll(".cm-line")].find(el => el.textContent.includes(contains));
-      const range = document.createRange();
-      range.selectNodeContents(line);
-      const selection = document.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await evaluate(({ document }, contains) => {
+      const editor = document.querySelector("#editor textarea:not([hidden])");
+      const index = editor.value.indexOf(contains);
+      if (index < 0) throw new Error(`No line containing ${contains}`);
+      const end = editor.value.indexOf("\n", index);
+      editor.focus();
+      editor.setSelectionRange(editor.value.lastIndexOf("\n", index) + 1, end < 0 ? editor.value.length : end);
     }, contains);
     await send("Input.insertText", { text });
-    await waitFor(".cm-content", text.split("\n")[0]);
+    assert.ok(await evaluate(({ document }, text) => document.activeElement.value.includes(text), text));
   }
   await click("#files button:nth-child(1)");
   await replaceLine("Welcome to", "  <h1>Springtown</h1>");
@@ -53,8 +52,12 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
     input.dispatchEvent(new Event("input"));
   });
   assert.ok(await evaluate(({ document }) => document.querySelector("#commit").disabled));
+  await click("#files button:first-child");
   await click("#problems button");
-  assert.equal(await evaluate(({ document }) => document.activeElement.getAttribute("aria-label")), "Edit main.js");
+  assert.deepEqual(await evaluate(({ document }) => {
+    const editor = document.activeElement;
+    return [editor.getAttribute("aria-label"), editor.value.slice(editor.selectionStart, editor.selectionStart + 5)];
+  }), ["Edit main.js", '"two"']);
   await replaceLine("const unused", "  // Two visitors at a time");
   await replaceLine("return next", "  return visitors + 2;");
   await replaceLine("if (button", `if (button && count) {

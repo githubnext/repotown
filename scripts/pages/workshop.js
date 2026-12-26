@@ -1,10 +1,3 @@
-import { basicSetup } from "codemirror";
-import { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
-import { oneDark } from "@codemirror/theme-one-dark";
-import { html } from "@codemirror/lang-html";
-import { css } from "@codemirror/lang-css";
-import { javascript } from "@codemirror/lang-javascript";
 import RepoTown from "../../public/engine/city.js";
 import { MAX_MEMORY_FILE } from "../../public/engine/modules/catalog.js";
 import { skins } from "../../public/engine/modules/render/palette.js";
@@ -57,9 +50,9 @@ if (button && count) {
 `,
 };
 const lessons = {
-  "index.html": [html(), "1 · HTML gives the page structure. Rename the town inside <h1>, then run the draft. Try the button before changing its style."],
-  "style.css": [css(), "2 · CSS controls appearance. Add border-radius: 12px; to the button rule. Run the draft and compare the corners."],
-  "main.js": [javascript(), "3 · JavaScript adds behavior. Count two visitors per click. Try passing a string to next() to see how the optional JSDoc type helps, then fix it."],
+  "index.html": "1 · HTML gives the page structure. Rename the town inside <h1>, then run the draft. Try the button before changing its style.",
+  "style.css": "2 · CSS controls appearance. Add border-radius: 12px; to the button rule. Run the draft and compare the corners.",
+  "main.js": "3 · JavaScript adds behavior. Count two visitors per click. Try passing a string to next() to see how the optional JSDoc type helps, then fix it.",
 };
 const $ = id => document.getElementById(id);
 const button = id => /** @type {HTMLButtonElement} */ ($(id));
@@ -117,8 +110,9 @@ async function start() {
   const viewer = window.town.viewer, world = viewer.world;
   const failed = "Workflow failed · Run again to retry";
   if (repo.conclusion === "failure") $("status").textContent = failed;
-  let active, editor, timer, version = 0, checked = false, saving = false, deploying = null, unavailable = false;
-  const states = new Map(), tabs = new Map();
+  let active, timer, version = 0, checked = false, saving = false, deploying = null, unavailable = false;
+  const editors = new Map(), tabs = new Map();
+  const lines = $("lines");
   function refresh() {
     const dirty = paths.filter(path => main?.[path] !== files[path]);
     const large = paths.find(path => files[path].length > MAX_MEMORY_FILE);
@@ -138,12 +132,19 @@ async function start() {
       head === published ? "Choose View site at the airport or View Pages here. Edits won’t change the site until you deploy again." :
       "Run the workflow to deploy main. Follow the Actions factory and look for the Pages airport.";
   }
+  function numberLines(editor) {
+    lines.textContent = editor.value.split("\n").map((_, i) => i + 1).join("\n");
+    lines.scrollTop = editor.scrollTop;
+  }
   function select(path) {
-    if (active) states.set(active, editor.state);
+    if (active) editors.get(active).hidden = true;
     active = path;
-    editor.setState(states.get(path));
-    $("hint").textContent = lessons[path][1];
+    const editor = editors.get(path);
+    editor.hidden = false;
+    numberLines(editor);
+    $("hint").textContent = lessons[path];
     refresh();
+    return editor;
   }
   const worker = new Worker(new URL("./checks.js", import.meta.url), { type: "module" });
   worker.onerror = event => {
@@ -161,10 +162,10 @@ async function start() {
       const problem = document.createElement("button");
       problem.textContent = `main.js:${line}:${column} · ${tool} · ${message}`;
       problem.onclick = () => {
-        select("main.js");
-        const row = editor.state.doc.line(line);
-        editor.dispatch({ selection: { anchor: Math.min(row.to, row.from + column - 1) }, scrollIntoView: true });
+        const editor = select("main.js");
+        const offset = editor.value.split("\n").slice(0, line - 1).reduce((pos, row) => pos + row.length + 1, column - 1);
         editor.focus();
+        editor.setSelectionRange(offset, offset);
       };
       $("problems").append(problem);
     }
@@ -181,22 +182,28 @@ async function start() {
   }
   for (const path of paths) {
     const tab = document.createElement("button");
-    tab.onclick = () => { select(path); editor.focus(); };
+    tab.onclick = () => select(path).focus();
     $("files").append(tab);
     tabs.set(path, tab);
-    states.set(path, EditorState.create({ doc: files[path], extensions: [
-      basicSetup, lessons[path][0], skin.scheme === "dark" ? oneDark : [], EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ "aria-label": `Edit ${path}` }),
-      EditorView.updateListener.of(update => {
-        if (!update.docChanged) return;
-        files[path] = update.state.doc.toString();
-        if (path === "main.js") check();
-        if ($("showing").textContent === "Draft") $("showing").textContent = "Draft · Run again to update";
-        refresh();
-      }),
-    ] }));
+    const editor = document.createElement("textarea");
+    editor.setAttribute("aria-label", `Edit ${path}`);
+    editor.spellcheck = false;
+    editor.autocapitalize = "off";
+    editor.setAttribute("autocorrect", "off");
+    editor.wrap = "off";
+    editor.hidden = true;
+    editor.defaultValue = files[path];
+    editor.onscroll = () => { if (path === active) lines.scrollTop = editor.scrollTop; };
+    editor.oninput = () => {
+      files[path] = editor.value;
+      numberLines(editor);
+      if (path === "main.js") check();
+      if ($("showing").textContent === "Draft") $("showing").textContent = "Draft · Run again to update";
+      refresh();
+    };
+    editors.set(path, editor);
+    $("editor").append(editor);
   }
-  editor = new EditorView({ parent: $("editor"), state: states.get(paths[0]) });
   select(paths[0]);
   check();
   message.oninput = refresh;

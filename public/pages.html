@@ -44,10 +44,10 @@
   #lesson p, #publish p { margin-top:5px }
   #files { gap:6px }
   #files button { font:13px var(--mono) }
-  #editor { flex:1 0 215px; min-height:0; overflow:hidden }
-  #editor .cm-editor { height:100%; background:var(--ui-bg); color:var(--ui-hi) }
-  #editor .cm-scroller { font:14px/1.65 var(--mono) }
-  #editor .cm-gutters { background:var(--panel); color:var(--ui-fg); border-right:1px solid var(--ui-line) }
+  #editor { display:flex; flex:1 0 215px; min-height:0; overflow:hidden }
+  #editor > * { margin:0; padding:8px 10px; font:14px/1.65 var(--mono) }
+  #lines { flex:none; overflow:hidden; text-align:right; user-select:none; background:var(--panel); color:var(--ui-fg); border-right:1px solid var(--ui-line) }
+  #editor textarea { flex:1; min-width:0; border:0; resize:none; tab-size:2; background:var(--ui-bg); color:var(--ui-hi); outline-offset:-2px }
   #problems:not(:empty) { display:grid; gap:6px; margin-top:10px; max-height:112px; overflow:auto }
   #problems button { text-align:left; overflow-wrap:anywhere }
   #publish .row + .row { margin-top:10px }
@@ -87,7 +87,7 @@
       <p id="hint"></p>
     </div>
     <div class="row" id="files" role="group" aria-label="Project files"></div>
-    <div id="editor"></div>
+    <div id="editor"><pre id="lines" aria-hidden="true"></pre></div>
     <div>
       <div class="row"><h2>JavaScript checks</h2><span id="checks" class="muted end" role="status"></span></div>
       <div id="problems"></div>

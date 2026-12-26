@@ -6,7 +6,7 @@ APIs and Node built-ins. npm dependencies support development checks, the
 opt-in [Clover console](skills/repotown/references/city.md#clover-console)
 and the [Pages workshop](skills/repotown/references/city.md#pages-workshop).
 Run `npm ci` before `npm run build` to include the workshop or package a release.
-The workshop bundles its editor, Git and check tools locally; other towns do
+The workshop bundles its Git and check tools locally; other towns do
 not load them. Edit `scripts/pages/` and `public/pages*.html`, not generated
 `public/engine/pages/` files.
 

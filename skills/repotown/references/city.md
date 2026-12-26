@@ -1160,7 +1160,7 @@ synthetic town, not a live GitHub repository or a shared room.
    with **Run draft**. A failed run leaves the last successful site in
    place. Inspect the factory and rerun it yourself.
 
-The editor uses CodeMirror. `main.js` is an ES module, not TypeScript:
+Each file has its own native text area. `main.js` is an ES module, not TypeScript:
 JSDoc annotations are optional. A browser worker runs TypeScript `checkJs`
 with ES2022 and DOM types and ESLint's recommended rules. These local checks
 gate commits, not the simulated workflow outcome. The preview loads the
