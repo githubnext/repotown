@@ -91,6 +91,7 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - name: Run browser tests
         run: node --test --test-name-pattern="$TEST_PATTERN" "test/$TEST_FILE.browser.test.mjs"

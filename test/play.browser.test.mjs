@@ -1345,7 +1345,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   assert.ok(skills.includes("Built-in Copilot SDK commands: /review /plan"));
   const localSkills = skills.find(line => line.startsWith("Additional local skills: "))?.split(" ") ?? [];
   assert.ok(localSkills.includes("/research") && localSkills.includes("/triage"));
-  assert.ok(skills.some(line => line.includes("/pages")));
+  assert.ok(skills.includes("/pages for the local Pages workshop: learn HTML, CSS and JavaScript."));
   assert.deepEqual(await evaluate(window => window.cloverRequests), []);
   await key("Escape", "Escape", 27);
   await key("/", "Slash", 191, "/");
@@ -1362,6 +1362,7 @@ cityTest("Clover keeps focus after Enter and recalls chat without triggering gam
   assert.deepEqual(all.rows.map(([word]) => word), all.rows.map(([word]) => word).sort((a, b) => a.localeCompare(b)));
   assert.deepEqual(all.rows.find(([word]) => word === "/review"), ["/review", "Review a pull request or commit for regressions and missing tests.", "Command"]);
   assert.deepEqual(all.rows.find(([word]) => word === "/research")?.[2], "Skill");
+  assert.deepEqual(all.rows.find(([word]) => word === "/pages"), ["/pages", "Learn HTML, CSS and JavaScript in the local Pages workshop.", "Command"]);
   assert.deepEqual(all.rows.find(([word]) => word === "/clear"), ["/clear", "Clear the conversation.", "Command"]);
   await send("Input.insertText", { text: "r" });
   const words = (await menu()).rows.map(([word]) => word);
