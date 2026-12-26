@@ -15,6 +15,7 @@ import {
 } from "./engine/modules/review-gauntlet.js";
 import "./greenfield.js";
 import "./orchestrator.js";
+import "./dividend.js";
 import { createMastery } from "./mastery.js";
 
 export { registerChallenge, registerMetric };

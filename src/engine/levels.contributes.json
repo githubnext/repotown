@@ -493,6 +493,52 @@
       }
     },
     {
+      "id": "automation-dividend",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "icon": "workflow",
+        "playerMerge": true,
+        "goal": "The Automation Dividend",
+        "features": ["issues","merge","editor","npcEditor","minimap","clover"],
+        "brief": "Pip reviews and Intake labels issues. Can your team keep up as demand triples?",
+        "changes": "After From Contributor to Orchestrator, deliver 14 tested changes in 14 days and keep 10 AI Credits in reserve. A delivery needs a merge, a label and, from day 6, a reply. Earn 3 points per tested delivery, less 1 per operation or unresolved check failure. Ask Clover /mastery for costs and queues.",
+        "metric": {"name":"org-dividend","label":"Dividend points","target":34},
+        "challenge": {
+          "controller":"dividend",
+          "days":14,
+          "config":{"arrivals":[0,1,1,1,1,2,2,2,2,3,3,3,0,0],"replyDay":6,"reviewer":"pip"},
+          "constraints":[
+            {"name":"org-qualified","label":"Tested contributions completed","target":14},
+            {"name":"org-wallet","label":"AI Credits in reserve","target":10}
+          ],
+          "results":[
+            {"label":"Completed","metric":"org-completed"},
+            {"label":"Hands-off completions","metric":"org-automated"},
+            {"label":"Unfinished","metric":"org-remaining"},
+            {"label":"Player operations","metric":"org-interventions"},
+            {"label":"AI Credits spent","metric":"operatingCost","decimals":2}
+          ],
+          "observations":{"operatingCost":{"economy":"spent"}}
+        },
+        "config":{
+          "data":{
+            "name":"octo/dividend","host":false,
+            "people":[{"id":"pip","avatar":"pip","script":"idle"},{"id":"patch","avatar":"patch","script":"idle"},
+              {"id":"beacon","avatar":"beacon","script":"idle"},{"id":"howl","avatar":"howl","script":"idle"}],
+            "agents":[{"id":"intake","name":"Intake","engine":"copilot","status":"idle","workflow":{"on":"issues","outputs":["add-labels"]}}]
+          },
+          "game":{
+            "seed":101,"maxRepos":1,"economy":{"budget":240},
+            "simulation":{"meetings":[],"flakePercent":10,"runnerSlots":1,"buildMinutes":60},
+            "features":{"issues":true,"pulls":true,"people":true,"runs":true,"agents":true,"npcEditor":true,"editor":true,"economy":true},
+            "map":{"grid":"pHp\niir\napp","ring":1,"growTownHall":true}
+          },
+          "links":false,"islands":false
+        }
+      }
+    },
+    {
       "id": "crew-chief",
       "point": "campaign.levels",
       "level": {

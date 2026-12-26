@@ -721,6 +721,7 @@ function createWorld(state, gameInput, options = {}) {
         return id;
       });
       update({ ...model, byId, people, flows: model.flows.filter(f => !leaving.has(f.from) && !leaving.has(f.to)) });
+      if (added.length || leaving.size) emit("team:changed", { added, removed: [...leaving] });
       return added;
     },
     travelers: () => roster().filter(id => !playbooks?.busy(id) && (!production || production.available(id))),

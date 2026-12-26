@@ -1,0 +1,20 @@
+{
+  "model": "./organizational-leverage.js",
+  "steps": 14,
+  "seeds": [101,102,103,104,105,106,107,108],
+  "arms": {
+    "Manual": {"policy":"manual","attention":90},
+    "Delegated": {"policy":"delegated","attention":90},
+    "Automated": {"policy":"automated","attention":90},
+    "No action": {"policy":"idle","attention":90},
+    "Random": {"policy":"random","attention":90},
+    "Novice": {"policy":"novice","attention":165,"competence":55,"risk":80,"cost":55,"horizon":1,"automation":10},
+    "Reactive maintainer": {"policy":"reactive","attention":95,"competence":85,"risk":55,"cost":60,"horizon":1,"automation":25},
+    "Quality specialist": {"policy":"quality","attention":85,"competence":95,"risk":5,"cost":50,"horizon":6,"automation":30},
+    "Cost optimizer": {"policy":"cost","attention":110,"competence":90,"risk":35,"cost":95,"horizon":7,"automation":60},
+    "Automation enthusiast": {"policy":"enthusiast","attention":100,"competence":85,"risk":85,"cost":5,"horizon":8,"automation":100},
+    "Reliability specialist": {"policy":"reliability","attention":80,"competence":95,"risk":5,"cost":25,"horizon":4,"automation":75},
+    "Engineering manager": {"policy":"manager","attention":120,"competence":90,"risk":40,"cost":70,"horizon":10,"automation":50},
+    "Expert": {"policy":"expert","attention":65,"competence":100,"risk":10,"cost":45,"horizon":14,"automation":85}
+  }
+}

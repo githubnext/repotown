@@ -11,6 +11,7 @@ import citySim from "./examples/index.js";
 import { challengeStorageKey, createLevels, guide, levels, playLevel, updateTutorialCopy } from "./levels.js";
 import { monaGuide } from "./mona.js";
 import { describeMastery, openProfile, profileDashboard } from "./mastery-profile.js";
+import { organizationReport } from "./organization.js";
 import { randomWorld, worldDialog, openWorld } from "./random-world.js";
 import { checkRecipeSize } from "./engine/modules/random-recipe.js";
 import { startTitleTour, titleTour } from "./title-tour.js";
@@ -672,6 +673,13 @@ window.citySim = citySim;
         });
         mentor = input => {
           const [command, skill] = input.split(" ");
+          if (input === "dashboard") {
+            const { organization, day } = mission.snapshot();
+            if (!organization) return "Organization history is available in Orchestrator and The Automation Dividend.";
+            const report = organizationReport(organization, viewer.world.game.seed, day);
+            viewer.ui.showStudy(report).catch(error => window.alert(`Cannot open organization dashboard: ${error.message}`));
+            return "Comparing cumulative results for this attempt with previous days.";
+          }
           if (command === "profile" || command === "evidence" || !input && !mission.mentor) {
             const snapshot = profile?.snapshot() ?? mission.snapshot();
             if (!snapshot.estimates) return "No mastery evidence in this session.";

@@ -1,0 +1,249 @@
+import { workflowCI } from "./engine/modules/actions.js";
+
+const roles = ["label", "reply", "review", "test", "repair"];
+const outputs = { "add-labels": "label", "add-comment": "reply" };
+const ratio = (a, b) => b ? a / b : null;
+const money = n => Math.round(n * 100) / 100;
+const done = r => r.merge && r.label && (!r.reply || r.comment);
+const qualified = r => done(r) && r.tested;
+const automatic = r => qualified(r) && r.merge === "team" && r.label === "workflow" &&
+  (!r.reply || r.comment === "workflow") && !r.touched;
+
+// One obligation per contribution and responsibility, even after retries or duplicate deliveries.
+export function observeOrganization(world, tape, assisted = (_role, _row) => false) {
+  const rows = tape.map(input => ({ ...input, failures: new Set(), attempts: new Set(), corrections: new Set() }));
+  const byId = new Map(rows.flatMap(r => [[r.issue, r], [r.pull, r]]));
+  const changed = new Map(), daily = [], audits = new Map();
+  const running = new Set(), intervals = new Map();
+  const agents = () => world.model.entities.filter(e => e.kind === "agent" && e.workflow.on === "issues");
+  const costs = Object.fromEntries(roles.map(role => [role, { setup: 0, maintenance: 0, credits: 0 }]));
+  const affected = e => e?.kind === "run" ? ["test"] : (e?.workflow.outputs ?? []).map(id => outputs[id]).filter(Boolean);
+  for (const e of world.model.entities) if (e.kind === "agent" || e.kind === "run") changed.set(e.id, affected(e));
+  const inherited = new Set(world.playbooks.entries().filter(b => b.enabled).map(b => b.manifest.id));
+  for (const b of world.playbooks.entries()) if (b.enabled)
+    changed.set(b.manifest.id, b.manifest.contributes.map(c => c.rule?.action.id).filter(id => roles.includes(id)));
+  let interventions = 0, setup = 0, maintenance = 0, recoveryOps = 0, capital = 0, recoveryCredits = 0;
+  let streak = 0, autonomousDays = 0, day = 1, ended = false;
+  const active = () => rows.filter(r => r.day <= day);
+  function configure(id, assigned) {
+    const previous = changed.get(id);
+    interventions++;
+    if (previous) maintenance++;
+    else setup++;
+    for (const role of new Set([...(previous ?? []), ...assigned])) costs[role][previous ? "maintenance" : "setup"]++;
+    changed.set(id, assigned);
+  }
+  const off = world.on("*", e => {
+    const player = e.by === "You";
+    if (player && ["issue:edited", "issue:filed", "comment:added", "pull:reviewed", "pull:merged",
+      "pull:repaired", "pull:closed"].includes(e.type) ||
+        e.type === "workflow:triggered" && e.trigger === "workflow_dispatch") interventions++;
+    if (e.type === "workflow:changed") configure(e.id, affected(world.model.byId.get(e.id)));
+    if (e.type === "playbook:enabled" || e.type === "playbook:disabled") {
+      if (e.type === "playbook:enabled" && inherited.delete(e.id)) return;
+      const book = world.playbooks.entries().find(b => b.manifest.id === e.id);
+      configure(e.id, (book?.manifest.contributes ?? []).map(c => c.rule?.action.id).filter(id => roles.includes(id)));
+    }
+    if (e.type === "team:changed") configure("team", ["review", "repair"]);
+    if (e.type === "playbook:capacity") configure("runners", ["test"]);
+    if (e.type === "economy:charged" && e.reason) capital += e.aic;
+    const row = byId.get(e.target || e.id);
+    if (!row || row.day > day) return;
+    const human = role => assisted(role, row) ? "assisted" : "manual";
+    if (player || e.trigger === "workflow_dispatch") row.touched = true;
+    function correct(role) {
+      row.attempts.add(role);
+      if (row.failures.has(role)) {
+        row.corrections.add(role);
+        recoveryOps++;
+      }
+    }
+    if (e.type === "issue:edited" && player && e.changed.includes("labels")) {
+      correct("label");
+      row.label = (row.issue === "welcome" ? e.labels.includes("documentation") : e.labels.length) ? human("label") : null;
+      if (!row.label) row.failures.add("label");
+    }
+    if (e.type === "comment:added" && player && e.target === row.issue) {
+      correct("reply");
+      row.comment = human("reply");
+    }
+    if (e.type === "pull:reviewed" && player) {
+      row.attempts.add("review");
+      row.review = e.verdict === "approved" ? human("review") : null;
+    }
+    if (e.type === "playbook:completed" && e.action === "review") {
+      row.attempts.add("review");
+      if (e.result === "Approved") row.review = "team";
+    }
+    if (e.type === "playbook:replaced" || e.type === "playbook:rerequested") {
+      row.head = row.review = null;
+      if (row.failed) row.repair = "team";
+    }
+    if (e.type === "pull:repaired" && player && row.failed) {
+      row.repair = human("repair");
+      recoveryOps++;
+    }
+    if (e.type === "playbook:checks") {
+      row.head = e.testPassed && e.checks === "success" ? e.head : null;
+      if (row.head || e.checks === "failure") row.attempts.add("test");
+      if (e.checks === "failure") {
+        row.failed = true;
+        row.failures.add("test");
+      }
+    }
+    if (e.type === "pull:merged") {
+      row.merge = player ? human("review") : "team";
+      row.tested = !!row.head && row.head === e.H?.[1] && world.model.byId.get(row.pull)?.checks === "success";
+    }
+    if (e.type === "workflow:triggered") {
+      const key = `${e.id}:${row.issue}`;
+      if (e.trigger === "issues") running.add(key);
+      else running.delete(key);
+    }
+    if (e.type === "workflow:completed" && e.target === row.issue) {
+      const out = world.model.byId.get(e.id)?.workflow.outputs ?? [];
+      if (e.failed || [...row.failures].some(role => out.some(id => outputs[id] === role))) recoveryCredits += e.aic;
+      for (const id of out) {
+        const role = outputs[id];
+        if (!role) continue;
+        costs[role].credits += e.aic / out.length;
+        row.attempts.add(role);
+        if (e.failed) row.failures.add(role);
+      }
+    }
+    if (e.type === "workflow:delivered" && running.has(`${e.agent}:${row.issue}`)) {
+      if (e.output === "add-labels" && row.issue !== "welcome") row.label = "workflow";
+      if (e.output === "add-comment") row.comment = "workflow";
+    }
+  });
+
+  function service(r, role) {
+    if (role === "reply") return r.comment;
+    if (role === "review") return r.merge && r.review;
+    if (role === "test") return r.tested && "workflow";
+    if (role === "repair") return r.tested && r.repair;
+    return r.label;
+  }
+  function responsibilities() {
+    const installed = new Set(agents().flatMap(e => e.workflow.outputs.map(id => outputs[id])));
+    if (workflowCI(world.model, "pull_request")?.test) installed.add("test");
+    for (const b of world.playbooks.entries()) if (b.enabled)
+      for (const c of b.manifest.contributes) if (c.rule) installed.add(c.rule.action.id);
+    return Object.fromEntries(roles.map(role => {
+      const eligible = active().filter(r => role === "reply" ? r.reply : role !== "repair" || r.failed);
+      const count = fn => eligible.filter(fn).length;
+      const served = count(r => service(r, role)), team = count(r => service(r, role) === "team");
+      const workflow = count(r => service(r, role) === "workflow"), exceptions = count(r => r.failures.has(role));
+      const corrections = count(r => r.corrections.has(role)), recovered = count(r => r.failures.has(role) && service(r, role));
+      const manual = count(r => service(r, role) === "manual"), helped = count(r => service(r, role) === "assisted");
+      const attempts = count(r => r.attempts.has(role) || service(r, role));
+      const independent = team + workflow;
+      const audited = audits.get(role) ?? 0;
+      const duration = intervals.get(role)?.best ?? 0;
+      let stage = workflow ? "automated" : team ? "delegated" : manual ? "manual" : helped ? "assisted" : "unobserved";
+      if (team + workflow && audited) stage = "supervised";
+      if (independent >= 2 && duration >= 2) {
+        stage = audited && independent > audited && served === eligible.length && recovered === exceptions ? "governed" : "autonomous";
+      }
+      return [role, { installed: installed.has(role), stage, eligible: eligible.length, served, manual, assisted: helped,
+        team, workflow, attempts, exceptions, corrections, recovered, audited, independent, duration,
+        coverage: ratio(served, eligible.length), reliability: ratio(attempts - exceptions, attempts),
+        correctness: ratio(count(r => service(r, role) && qualified(r)), served),
+        ...costs[role], credits: money(costs[role].credits) }];
+    }));
+  }
+  function counts() {
+    const arrived = active(), count = fn => arrived.filter(fn).length, completed = count(done);
+    const { wallet, spent, runs, failures: runFailures, stalledDays } = world.economy();
+    return { arrived: arrived.length, completed, remaining: arrived.length - completed, qualified: count(qualified),
+      delegated: count(r => done(r) && r.merge === "team"), automated: count(automatic),
+      manual: count(r => done(r) && r.merge !== "team"), interventions, setup, maintenance, recoveryOps,
+      failures: count(r => r.failed), recovered: count(r => r.failed && qualified(r)),
+      missingLabels: count(r => !r.label), missingReplies: count(r => r.reply && !r.comment), open: count(r => !r.merge),
+      wallet, spent, runs, runFailures, stalledDays, capital: money(capital), recoveryCredits: money(recoveryCredits) };
+  }
+  function closeDay() {
+    const current = counts(), previous = daily.at(-1);
+    const quiet = current.interventions === (previous?.interventions ?? 0);
+    streak = quiet && current.automated > (previous?.automated ?? 0) ? streak + 1 : 0;
+    autonomousDays = Math.max(autonomousDays, streak);
+    for (const [role, r] of Object.entries(responsibilities())) {
+      const last = intervals.get(role) ?? { count: 0, days: 0, best: 0 };
+      const days = quiet && r.independent > last.count ? last.days + 1 : 0;
+      intervals.set(role, { count: r.independent, days, best: Math.max(last.best, days) });
+    }
+    daily.push({ day, ...current, streak });
+  }
+  function snapshot() {
+    const c = counts(), board = world.playbooks.snapshot(), stats = board?.stats;
+    const repairSeconds = Math.round((board?.repairs ?? []).reduce((n, r) => n + r.humanMinutes, 0) * 60);
+    const residentSeconds = (stats?.reviewSeconds ?? 0) + repairSeconds;
+    const red = active().filter(r => !r.merge && world.model.byId.get(r.pull)?.checks === "failure").length;
+    const blocked = active().find(r => !r.merge);
+    const gap = active().find(r => (!r.label || r.reply && !r.comment) && world.model.byId.has(r.issue));
+    const wait = blocked && world.playbooks.inspect(blocked.pull)?.reason;
+    const bottlenecks = { red, reviews: c.open - red, labels: c.missingLabels, replies: c.missingReplies,
+      runners: board?.runners.pr.queued ?? 0, stalledDays: c.stalledDays };
+    const bottleneck = Object.entries(bottlenecks).filter(([, n]) => n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
+    const obligations = c.missingLabels + c.missingReplies + c.open;
+    return { ...c, roles: responsibilities(), autonomousDays, streak, obligations, red, bottleneck, bottlenecks,
+      intakeGap: gap ? `${gap.issue}: needs ${!gap.label ? "a label" : "a reply"}` : null,
+      runnerWait: board?.runners.pr.wait ?? 0,
+      waiting: wait ? `${blocked.pull}: ${wait}` : null, residentSeconds, repairSeconds,
+      operationsPerCompletion: ratio(c.interventions, c.completed), creditsPerCompletion: ratio(c.spent, c.completed),
+      effortPerCompletion: ratio(residentSeconds, c.completed), delegatedRate: ratio(c.delegated, c.arrived),
+      automatedRate: ratio(c.automated, c.arrived), backlogGrowth: c.remaining - (daily[0]?.remaining ?? 0),
+      history: structuredClone(daily) };
+  }
+  function audit() {
+    if (ended) return "The attempt is over.";
+    interventions++;
+    for (const [role, r] of Object.entries(responsibilities())) if (r.independent) audits.set(role, r.independent);
+    return organizationText(snapshot());
+  }
+  return { snapshot, counts, closeDay, nextDay() { day++; }, audit, end() { ended = true; off(); } };
+}
+
+export function shadowAdvice(org, estimates) {
+  const mastered = Object.entries(estimates).filter(([, s]) => s.dimensions ?
+    Object.values(s.dimensions).some(d => d.independentSuccesses > 0) : s.independent && s.successes).map(([id]) => id);
+  const health = ratio(org.qualified, org.arrived);
+  const maturity = Object.fromEntries(Object.entries(org.roles).map(([id, r]) => [id, r.stage]));
+  const signals = { health, mastered, maturity, leverage: org.operationsPerCompletion, bottlenecks: org.bottlenecks };
+  if (org.red || org.stalledDays || org.runFailures || org.remaining > 3)
+    return { signals, kind: "recovery", suggestion: org.red ? "Assign Repair findings; confirm a fresh green test." :
+      org.stalledDays || org.runFailures ? "Audit failed runs and the credit cap. Cover missed outputs." : "Compare reviewer coverage with the queue." };
+  if (org.roles.label.manual || org.missingLabels || org.missingReplies || !org.roles.reply.installed)
+    return { signals, kind: "automation", suggestion: "Compare manual intake with an Issues workflow that labels and replies." };
+  return { signals, kind: "responsibility", suggestion: mastered.length && org.qualified ?
+    "Audit verified deliveries and plan capacity for the next burst." : "Verify a team merge against the tested head." };
+}
+
+export function organizationText(s) {
+  const previous = s.history.at(-2);
+  const opportunity = !s.roles.review.installed && s.open ? "Assign Review open PRs to a resident." :
+    s.bottlenecks.runners ? "Compare CI wait with runner capacity." : shadowAdvice(s, {}).suggestion;
+  return [`${s.completed}/${s.arrived} complete · ${s.qualified} tested · ${s.manual} player merges · ${s.delegated} developer merges · ${s.automated} hands-off`,
+    `${s.interventions} operations (${s.setup} setup, ${s.maintenance} maintenance, ${s.recoveryOps} recovery) · ${s.autonomousDays} consecutive hands-off days`,
+    `${s.capital} setup + ${money(s.spent - s.capital)} operating AI Credits · ${Math.round(s.residentSeconds / 60)} resident minutes · ${s.runFailures}/${s.runs} failed runs`,
+    `${s.remaining} unfinished · ${s.open} unmerged · ${s.missingLabels} missing labels · ${s.missingReplies} missing replies · ${s.red} red`,
+    ...(previous ? [`Day ${previous.day}: ${previous.completed} complete, ${previous.remaining} unfinished, ${previous.interventions} operations, ${previous.spent} credits spent.`] : []),
+    ...Object.entries(s.roles).map(([id, r]) => `${id}: ${r.stage} · ${r.installed ? "installed" : "not installed"} · ${r.served}/${r.eligible} served · ${r.exceptions} exceptions · ${r.corrections} corrected`),
+    `CI queue: ${s.bottlenecks.runners} waiting · ${Math.round(s.runnerWait / 60)} minutes accumulated wait`,
+    ...[s.intakeGap, s.waiting].filter(Boolean),
+    `Bottleneck: ${s.bottleneck}. ${opportunity}`].join("\n");
+}
+
+export function organizationReport(s, seed, day) {
+  const metrics = ["completed", "qualified", "manual", "delegated", "automated", "interventions", "setup", "maintenance",
+    "recoveryOps", "spent", "wallet", "remaining", "open", "missingLabels", "missingReplies", "failures", "recovered"];
+  const samples = [...s.history.filter(d => d.day < day).slice(-3), { ...s, day }];
+  const rows = metrics.flatMap(metric => {
+    const peak = Math.max(...samples.map(sample => sample[metric]));
+    return samples.flatMap(sample => {
+      const value = sample[metric], arm = sample.day === day ? "Now" : `End of day ${sample.day}`;
+      return [{ kind: "mean", arm, metric, value, peak }, { kind: "trial", arm, metric, value, seed }];
+    });
+  });
+  return { id: "Organization · cumulative", steps: day, seeds: 1, metrics, rows: rows.map((row, i) => ({ id: String(i), ...row })) };
+}

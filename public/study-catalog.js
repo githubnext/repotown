@@ -17,6 +17,16 @@ const number = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
 const label = name => name[0].toUpperCase() + name.slice(1).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`);
 const quantity = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
+function organizationHistory(state) {
+  const days = JSON.parse(state.history);
+  const roles = Object.entries(JSON.parse(state.roles));
+  return h("details", {}, h("summary", {}, `Bottleneck: ${state.bottleneck}`),
+    h("p", {}, "Completed / tested · operations · AI Credits spent"),
+    ...days.map(d => h("div", {}, `Day ${d.day}: ${d.completed} / ${d.qualified} · ${d.interventions} · ${d.spent}`)),
+    h("p", {}, "Responsibility · served / eligible · exceptions"),
+    ...roles.map(([id, r]) => h("div", {}, `${id}: ${r.stage} · ${r.served} / ${r.eligible} · ${r.exceptions}`)));
+}
+
 function results(study, rows, summary = dashboard(study, rows)) {
   const { design, spec, entry: { metrics } } = study;
   const cards = metrics.map((metric, i) => {
@@ -43,7 +53,8 @@ function results(study, rows, summary = dashboard(study, rows)) {
       url.search = new URLSearchParams({ cityTime: "", arm, seed: String(seed) }).toString();
       return h("tr", {}, h("td", {}, arm), h("td", {}, seed),
         h("td", {}, h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
-          "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗")),
+          "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗"),
+        ...(study.entry.id === "organizational-leverage" ? [organizationHistory(state)] : [])),
         metrics.map(metric => h("td", { title: String(state[metric]) }, number.format(state[metric]))));
     }));
   }
