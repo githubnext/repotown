@@ -652,6 +652,9 @@ disable chat fallback. Ties and refusals count as unknown.
 TownByte offer rules can read `event_issue_impact` (describes a current blocker)
 and `event_issue_ready` (describes a verifiable PR outcome). Both use `1` for
 yes, `0` for no, and `-1` for unknown, unavailable or non-issue targets.
+Their versioned definitions live in `src/engine/net/decision-catalog.js`;
+the catalog describes the existing issue observations, not a general-purpose
+provider or a policy that takes actions.
 For example, a rule can opt to add two points for a documented blocker:
 
 ```text
