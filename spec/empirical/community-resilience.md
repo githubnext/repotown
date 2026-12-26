@@ -116,6 +116,8 @@ node scripts/community-resilience.mjs --jobs 2
 ```
 
 Observe at the end of each 24 h interval; retain all open work at day 28.
+The browser and CLI advance the same worker in batches of at most seven
+days so the higher arrival rate in Growth fits the per-request deadline.
 Predict what will happen on day 15 for seed 101, Expert versus Departure,
 before stepping the illustration. The primary panel is seeds 101–108. Fix
 these treatment minus control contrasts before observing the results:

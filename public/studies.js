@@ -33,7 +33,7 @@ export async function resolveStudy(input) {
       new Set(arms).size !== arms.length || arms.length * seeds.length > 128)
     throw new Error("Choose distinct template arms and at most 128 trials.");
   const selected = Object.fromEntries(arms.map(name => [name, recipe.arms[name]]));
-  const design = { model: recipe.model, seeds, steps, arms: selected };
+  const design = { model: recipe.model, seeds, steps, arms: selected, batchSteps: recipe.batchSteps };
   const runs = trials(design, url);
   return { entry, spec, design, runs, url };
 }
@@ -96,12 +96,12 @@ async function simulator() {
   return globalThis.CracktroSim;
 }
 
-export async function runTrial({ arm, seed, model, config, steps }) {
+export async function runTrial({ arm, seed, model, config, steps, batchSteps = steps }) {
   const runtime = await simulator();
   const sim = runtime.create({ model, config, seed });
   try {
     await sim.ready;
-    const { state, position } = await advance(sim, steps);
+    const { state, position } = await advance(sim, steps, batchSteps);
     return { arm, seed, config, state, position };
   } catch (error) {
     throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });
