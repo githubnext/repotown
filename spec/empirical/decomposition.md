@@ -11,7 +11,7 @@ town. [The runtime schema](../../src/engine/playbooks/objective.js) accepts
 `game.simulation.objective` with stable `id`, decomposition `version`, integer
 `value`, `risk` (0–100), `deadline` (seconds from enrollment), `budget`
 (reserved model compute seconds), `policy`, `join` (`required` or `all`),
-`boundary` (`merge` or `green-main`), `concurrency`, `wip`, `handoff`
+`boundary` (`merge`, `green-main` or `production`), `concurrency`, `wip`, `handoff`
 (seconds per edge), `validate`, `children` and `edges`. The definition is
 deep-frozen. The board saves the evolving state separately, including after
 closed issues disappear from the map. Unconfigured towns retain per-PR value.
@@ -53,7 +53,10 @@ approved redundant solution reserves its logical slot. A blocked winner
 can stall; losers do not earn value. A required join includes transitive
 prerequisites; `all` adds optional work. A green-main boundary waits for
 actual successful post-join push evidence. No configured push check means
-no such delivery. Missing reviewers, budget or recovery can censor a trial.
+no such delivery. A production boundary waits for every required winning
+pull to reach full airport activation; partial traffic, CI success and
+rollback never earn additional value. See [rollout policy](rollout-policy.md).
+Missing reviewers, budget or recovery can censor a trial.
 The deadline is an observation cutoff, not automatic cancellation.
 
 ## Design concepts and decisions

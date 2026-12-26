@@ -1,6 +1,7 @@
 import { clamp, fail, random, oneOf } from "./util.js";
 import { defineProduction, weatherTypes, decideResponse, staff } from "./playbooks/on-call.js";
-import { observeTraffic } from "./telemetry.js";
+import { observeTraffic, rolloutTraffic } from "./telemetry.js";
+import { evaluateStage, startStage } from "./playbooks/rollout.js";
 
 const dt = .25, week = 168;
 const flightStep = throughput => Math.min(.45, throughput / 4);
@@ -48,6 +49,8 @@ export function intensities(v, stress, at, c) {
 export function createProduction({ seed, roster, config = {}, initial, startHours = 0 }) {
   const c = defineProduction(config);
   if (!c) fail("Production disabled");
+  roster = [...roster];
+  initial = artifact(initial);
   const order = c.order.length ? c.order : [...roster];
   if (!order.length || order.some(id => !roster.includes(id)) || new Set(roster).size !== roster.length ||
       roster.some(id => typeof id !== "string" || !id))
@@ -56,6 +59,11 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   const weatherDraw = stream("weather"), failure = stream("failure"), recover = stream("recovery");
   const responderDraw = stream("responder");
   const measure = observeTraffic(c, stream("traces"));
+  const r = c.rollout, traffic = r && rolloutTraffic(seed, c);
+  const commands = [], releases = new Set();
+  let stage = null, rollbackAt = null, actual = null;
+  const rollout = { approvals: 0, approvalHours: 0, aborted: 0 };
+  let affectedRequests = 0, sharedSteps = 0;
   const engineers = roster.map(id => ({ id, activity: "developing", fatigue: 0, restHours: 0,
     interrupted: null, switchLeft: 0, nightPages: 0, sleepInterruptions: 0, contextSwitches: 0,
     operationalHours: 0, recoveryHours: 0, featureHours: 0, efficiency: 1 }));
@@ -84,6 +92,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   function assign(id) {
     if (!engineers.some(e => e.id === id)) fail(`${id} is not an eligible on-call developer`);
     if (id === owner) return;
+    if (stage) delete stage.authorized;
     owner = id;
     append(rotations, { at, owner, incident: incident?.id ?? null, override: true });
     if (incident) incident.owner = owner;
@@ -95,6 +104,11 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       return false;
     }
     if (typeof success !== "boolean") fail("Expected a deployment outcome");
+    if (r && (candidate.id === initial.id || candidate.id === ordinary?.candidate.id ||
+        releases.has(candidate.id) || candidate.id.startsWith("fix-"))) {
+      append(decisions, { at, id: candidate.id, decision: "duplicate" });
+      return false;
+    }
     const size = (ordinary?.size ?? 0) + candidate.size;
     if (!Number.isSafeInteger(size)) fail("Accumulated deployment too large");
     ordinary = { kind: "normal", candidate, success, requested: ordinary?.requested ?? at,
@@ -103,18 +117,77 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     append(decisions, { at, id: candidate.id, decision: freeze || held ? "held" : "queued" });
     return true;
   }
+  function recordStage(decision, reason, by = "policy") {
+    append(decisions, { at, decision, reason, by, id: stage.job.candidate.id, stage: stage.index,
+      requests: stage.requests, failed: stage.failed, matched: stage.matched, excess: stage.excess,
+      wealth: stage.wealth, pBound: stage.pBound, batches: stage.batches });
+  }
+  function abort(reason, by = "policy") {
+    recordStage("abort", reason, by);
+    rollout.aborted++;
+    stage = null;
+  }
+  function advance(by) {
+    recordStage("advance", stage.reason, by);
+    stage.advance = true;
+  }
+  function decide(action, id, index, by) {
+    oneOf(action, ["advance", "hold", "abort", "rollback"], "rollout decision");
+    if (!r || by !== owner || !order.includes(by) || emergency) return false;
+    if (action === "rollback") {
+      if (stage || version.id !== id || !incident || incident.version !== id || !incident.symptoms.length ||
+          !c.rollback || !previous || !r.compatible) return false;
+      planRollback(incident.id, by);
+      return true;
+    }
+    if (!stage || stage.job.candidate.id !== id || stage.index !== index || stage.advance) return false;
+    if (action === "abort") abort("operator", by);
+    else if (action === "hold") {
+      if (r.gate !== "manual") return false;
+      recordStage("hold", "operator", by);
+      stage = startStage(stage.job, index, at + dt, r);
+    } else {
+      if (held || freeze || !stage.ready || r.gate !== "manual" || stage.authorized === owner) return false;
+      stage.authorized = by;
+    }
+    return true;
+  }
+  function planRollback(source, by) {
+    emergency = { kind: "rollback", candidate: previous, size: previous.size, requested: at,
+      success: true, incident: source, ...(r && { target: version.id }) };
+    rollbackAt = at + dt * (r?.rollbackSteps ?? 1);
+    if (r) append(decisions, { at, decision: "rollback", id: version.id, by, incident: source });
+  }
   function deploy() {
-    if (emergency && emergency.incident !== incident?.id) {
+    if (emergency && (emergency.target ? emergency.target !== version.id : emergency.incident !== incident?.id)) {
       append(decisions, { at, decision: "expired", incident: emergency.incident });
       emergency = null;
     }
-    const urgent = emergency && (freeze || held || c.emergencyFirst || !ordinary || emergency.requested <= ordinary.requested);
-    const job = urgent ? emergency : !freeze && !held && ordinary;
+    if (emergency?.kind === "rollback" && at < rollbackAt) return;
+    const urgent = emergency && (emergency.target || freeze || held || c.emergencyFirst || !ordinary ||
+      emergency.requested <= ordinary.requested || stage);
+    if (urgent && stage) abort("incident response", owner);
+    const promoting = !!stage;
+    if (stage && (!stage.advance || freeze || held)) return;
+    if (stage && stage.index + 1 < r.stages.length) {
+      stage = startStage(stage.job, stage.index + 1, at, r);
+      return;
+    }
+    const job = urgent ? emergency : !freeze && !held && (stage?.job ?? ordinary);
     if (!job) return;
     if (urgent) emergency = null;
+    else if (stage) stage = null;
     else ordinary = null;
     const { kind, candidate, requested, size, success } = job;
     const risk = kind === "rollback" ? 0 : riskOf(size);
+    if (!urgent && r && success && !promoting) {
+      releases.add(candidate.id);
+      if (r.stages.length && (r.adaptiveRisk === null || riskOf(candidate.size) >= r.adaptiveRisk)) {
+        stage = startStage(job, 0, at, r);
+        recordStage("start", "canary");
+        return;
+      }
+    }
     const entry = append(history, { at, kind, requested, size, risk, version: candidate.id,
       status: success ? "success" : "failure", incident: job.incident ?? null });
     append(decisions, { at, decision: "admitted", kind, incident: job.incident ?? null });
@@ -133,13 +206,14 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     }
     const old = version;
     version = kind === "rollback" ? candidate :
-      Object.freeze({ ...candidate, at, size, risk, previous: old.id });
+      Object.freeze({ ...candidate, at, size, risk, previous: old.id, ...(r && { release: kind === "normal" }) });
     previous = kind === "rollback" ? null : old;
     entry.snapshot = version;
     if (urgent) {
       if (kind === "rollback") metrics.rollbacks++;
       else metrics.fixes++;
-      append(incident.actions, { at, kind, version: version.id, owner });
+      if (incident && (job.incident === incident.id || job.incident === null))
+        append(incident.actions, { at, kind, version: version.id, owner });
       if (fault?.version === old.id && (kind === "fix" || fault.cause === "regression")) relief = 1;
     }
   }
@@ -191,13 +265,16 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
     }
     if (symptoms.length && !incident) {
       if (c.randomResponder) {
+        if (stage) delete stage.authorized;
         owner = order[Math.floor(responderDraw() * order.length)];
         append(rotations, { at, owner, incident: serial + 1 });
       }
-      incident = append(incidents, { id: ++serial, owner, version: seen.version, detected: at, stage: "detected",
+      const affected = seen.candidate && !seen.rows.some(row => row.version === seen.version && row.failed)
+        ? seen.candidate : seen.version;
+      incident = append(incidents, { id: ++serial, owner, version: affected, detected: at, stage: "detected",
         acknowledged: null, mitigating: null, resolved: null, suspect: "unknown", actions: [], severities: [],
         failed: 0, engineeringHours: 0, freeze: null });
-      if (seen.version === measuredRelease && seen.version === version.id && seen.at - version.at <= 6) {
+      if (affected === measuredRelease && affected === version.id && seen.at - version.at <= 6) {
         delivery.affected++;
         measuredRelease = null;
       }
@@ -237,32 +314,71 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
   function respond(o) {
     if (!incident || incident.detected === at || engineers.find(e => e.id === owner).activity !== "responding") return;
     const next = decideResponse({ stage: incident.stage, symptoms: o.symptoms, weather, version,
-      at, affected: incident.version, rollback: c.rollback && !!previous, allowFix: c.allowFix });
+      at, affected: incident.version, rollback: c.rollback && !!previous && (!r || r.compatible && !stage),
+      allowFix: c.allowFix && !stage && (!r || incident.version === version.id) });
     if (next.stage === incident.stage) return;
     incident.stage = next.stage;
     incident[next.stage] = at;
     if (next.suspect) incident.suspect = next.suspect;
-    if (next.action) {
+    if (next.action && !emergency) {
       const kind = next.action;
       append(incident.actions, { at, kind: `plan:${kind}`, owner });
-      if (kind === "fix" || kind === "rollback") {
-        const candidate = kind === "rollback" ? previous : artifact({ id: `fix-${incident.id}`,
+      if (kind === "rollback") planRollback(incident.id, owner);
+      if (kind === "fix") {
+        const candidate = artifact({ id: `fix-${incident.id}`,
           debt: version.debt, quality: Math.min(1, version.quality + .1), size: 10 });
         emergency = { kind, candidate, size: candidate.size, requested: at, success: true, incident: incident.id };
       }
     }
     if (next.stage === "resolved") incident = null;
   }
+  function review(o) {
+    if (o && stage && !stage.advance && !stage.ready) {
+      const reason = evaluateStage(stage, o.seen, r);
+      if (reason === "error limit" || reason === "sequential alarm") return abort(reason);
+      if (reason && reason !== stage.reason) {
+        stage.reason = reason;
+        stage.ready = reason === "pass";
+        if (!stage.ready || freeze || held || ["human", "manual"].includes(r.gate))
+          recordStage("hold", !stage.ready ? reason : freeze || held ? "freeze" : "approval");
+      }
+    }
+    if (stage?.ready && !stage.advance && !freeze && !held && !emergency) {
+      if (r.gate !== "human" && r.gate !== "manual") return advance("policy");
+      if (!order.includes(owner) || r.gate === "manual" && stage.authorized !== owner) return;
+      const person = engineers.find(e => e.id === owner);
+      if (!person.efficiency) return;
+      person.featureHours -= dt * person.efficiency;
+      person.operationalHours += dt * (1 - c.monitoring);
+      person.efficiency = 0;
+      person.activity = "approving";
+      rollout.approvalHours += dt;
+      if (++stage.approval >= r.approvalSteps) {
+        rollout.approvals++;
+        advance(owner);
+      }
+    }
+    if (!stage && !emergency && c.rollback && r.compatible && previous && r.rollbackRate !== null &&
+        o?.seen.version === version.id && !o.seen.candidate && o.seen.at >= version.at &&
+        o.seen.requests >= r.minRequests && o.seen.failed / o.seen.requests > r.rollbackRate)
+      planRollback(null, "safety threshold");
+  }
   function step() {
     at += dt;
     if (at % week === 0 && !c.randomResponder) {
+      if (stage) delete stage.authorized;
       owner = order[at / week % order.length];
       append(rotations, { at, owner, incident: incident?.id ?? null });
       if (incident) incident.owner = owner;
     }
     deploy();
     runtime();
-    ({ telemetry, observation } = measure(at, version.id, health));
+    actual = traffic?.route(at, version, stage, health);
+    ({ telemetry, observation } = measure(at, version.id, health, actual));
+    if (actual) {
+      affectedRequests += actual.rows.reduce((s, row) => s + row.affected, 0);
+      if (actual.shared) sharedSteps++;
+    }
     flight += flightStep(telemetry.throughput);
     metrics.failed += telemetry.failed;
     metrics.requests += telemetry.requests;
@@ -271,6 +387,7 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       policy(observation);
     }
     staff(engineers, owner, incident, startHours + at, c);
+    if (r) review(observation);
     if (observation) respond(observation);
     if (incident?.acknowledged) for (const alert of alerts)
       if (alert.page && !alert.resolved && !alert.acknowledged) {
@@ -279,9 +396,11 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
       }
   }
   function snapshot(copy = true) {
+    const status = !r || !telemetry.failed ? health : telemetry.success ? "degraded" : "unavailable";
     const state = { seed, config: c, at, startHours, owner, held, remainingHours: week - at % week, rotations, engineers,
-      health, healthHistory, version, history, weather, stress, telemetry, observation, flight, incident,
+      health: status, healthHistory, version, history, weather, stress, telemetry, observation, flight, incident,
       incidents, alerts, budget: observation?.budget ?? null, freeze, freezes, decisions, metrics,
+      ...(r && { stage, rollout, rollbackAt: emergency?.kind === "rollback" ? rollbackAt : null }),
       delivery: { ...delivery, frequencyPerDay: at ? delivery.ordinary * 24 / at : null,
         changeFailureRate: delivery.ordinary ? delivery.affected / delivery.ordinary : null,
         meanLeadHours: delivery.ordinary ? delivery.leadHours / delivery.ordinary : null,
@@ -290,5 +409,37 @@ export function createProduction({ seed, roster, config = {}, initial, startHour
         age: ordinary ? at - ordinary.requested : 0, latest: ordinary?.candidate.id ?? null } };
     return copy ? structuredClone(state) : state;
   }
-  return { step, request, snapshot, setWeather, hold, assign, truth: () => structuredClone({ faults, fault }) };
+  // Production replay uses the same ordered, external commands as the worker.
+  // Reconstruct private RNGs and the undelivered observation queue, not just the public projection.
+  function record(name, fn) {
+    return (...args) => {
+      const result = fn(...args);
+      if (r) commands.push({ at, name, args: structuredClone(args) });
+      return result;
+    };
+  }
+  function save() {
+    if (!r) fail("Enable rollout to journal production commands");
+    return structuredClone({ seed, roster, config: c, initial, startHours, commands, at });
+  }
+  return { step, snapshot, save, request: record("request", request), setWeather: record("setWeather", setWeather),
+    hold: record("hold", hold), assign: record("assign", assign), decide: record("decide", decide),
+    truth: () => structuredClone({ faults, fault, ...(r && { actual, affectedRequests, sharedSteps,
+      regressions: [...releases].filter(traffic.regresses) }) }) };
+}
+
+export function restoreProduction(saved) {
+  const runtime = createProduction(saved);
+  let at = 0;
+  function until(time) {
+    if (!Number.isSafeInteger(time * 4) || time < at || time > saved.at) fail("Invalid production replay time");
+    while (at < time) { runtime.step(); at += dt; }
+  }
+  for (const { at, name, args } of saved.commands) {
+    until(at);
+    oneOf(name, ["request", "hold", "assign", "decide", "setWeather"], "production command");
+    runtime[name](...args);
+  }
+  until(saved.at);
+  return runtime;
 }

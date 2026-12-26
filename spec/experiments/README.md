@@ -29,6 +29,11 @@ run `node scripts/experiments.mjs show 2026-12-23-enterprise-aw` for the four
 planned contrasts and their decision limits. `replay` runs the frozen sprint
 for 500 matched team pairs without retraining the ranking or running live AW.
 
+For the [rollout policy panel](../empirical/rollout-policy.md), use
+`node scripts/experiments.mjs show 2026-12-26-rollout-policy` for paired
+intervals and within-service Pareto membership. The manifest expands to
+matched airport policies; `replay` checks every recorded observation.
+
 ## Record another experiment
 
 Use Node.js 26.15.1+ with committed engine and study code. Put a recipe like

@@ -10,6 +10,7 @@ import { gameBoard } from "./cards/board.js";
 import { canonicalLocale } from "./ui/locales.js";
 import { evaluate, renderTemplate } from "./ui/bindings.js";
 import { actionBrowser } from "./ui/action-browser.js";
+import { openCanary } from "./ui/canary.js";
 import { notificationCenter } from "./ui/notifications.js";
 import { canvasControls, shortcutHint } from "./ui/shortcuts.js";
 import { PHONE, backBar, bindTabs, phoneLayout, pullReview, replayDetails, slideClose, workDetails } from "./ui/dialog.js";
@@ -2901,13 +2902,28 @@ function view(container, input, options = {}, surface = {}) {
     const p = world.production;
     if (!p || !localActions() || typeof world.freezeDeploys !== "function") return [];
     if (item.kind === "deployment" && item.id === airportId()) {
-      return [h("button", { type: "button", "data-control": "airport.hold", class: "ccity-context-action", onclick() {
+      const buttons = [h("button", { type: "button", "data-control": "airport.hold", class: "ccity-context-action", onclick() {
         const now = world.production;
         if (!now || !localActions()) return;
         world.freezeDeploys(!now.held);
         sync();
         refreshDetails?.();
       } }, octicon(p.held ? "rocket" : "lock", "currentColor"), message(p.held ? "airport.release" : "airport.hold"))];
+      buttons.push(h("button", { type: "button", class: "ccity-context-action", "data-control": "airport.canary",
+        onclick: () => { if (localActions()) openCanary(h, host, p.config.order.length ? p.config.order :
+          p.engineers.map(e => e.id)); } }, message("airport.canary")));
+      if (p.config?.rollout) {
+        const stage = p.stage;
+        const choices = stage ? p.config.rollout.gate === "manual" ? ["advance", "observe", "abort"] : ["abort"] :
+          p.incident && p.version.previous && p.config.rollback && p.config.rollout.compatible ? ["rollback"] : [];
+        for (const choice of choices) buttons.push(h("button", { type: "button", class: "ccity-context-action",
+          disabled: !!p.pending.emergency || choice === "advance" && (!stage.ready || !!p.freeze || p.held),
+          onclick() {
+            if (localActions()) world.decideRollout(choice === "observe" ? "hold" : choice,
+              stage?.job.candidate.id ?? p.version.id, stage?.index, p.owner);
+          } }, message(`airport.${choice}`)));
+      }
+      return buttons;
     }
     if (item.kind === "person" && p.owner !== item.id && p.engineers.some(e => e.id === item.id)) {
       return [h("button", { type: "button", "data-control": "airport.page", class: "ccity-context-action", onclick() {
@@ -2929,6 +2945,10 @@ function view(container, input, options = {}, surface = {}) {
     const hours = n => `${numbers.format(n)} h`;
     if (airport) {
       add("health", `${p.health} · ${p.version.id}`);
+      if (p.stage) {
+        add("candidate", `${p.stage.job.candidate.id} · ${percent(p.stage.fraction)} · ${p.stage.reason}`);
+        add("observed", `${p.stage.failed} / ${p.stage.requests}`);
+      }
       add("weather", message("airport.stress").replace("{weather}", message(`weather.${p.weather}`)).replace("{stress}", percent(p.stress)));
       add("traffic", `${numbers.format(p.telemetry.throughput)}/s`);
       add("backlog", numbers.format(p.telemetry.backlog));

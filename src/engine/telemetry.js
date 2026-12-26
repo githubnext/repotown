@@ -1,11 +1,59 @@
+import { random } from "./util.js";
+
+// Prefix routing keeps the same requests and dependency shocks across arms.
+// Compare equal-sized prefixes on either side of the split within each cohort.
+export function rolloutTraffic(seed, c) {
+  const r = c.rollout;
+  const draw = key => random(`${seed}:production:traffic:${key}`);
+  const regresses = id => draw(`artifact:${id}`)() < r.regressionChance;
+  function route(at, version, stage, health) {
+    const tick = at * 4 - 1;
+    const shared = draw(`dependency:${Math.floor(tick / r.sharedSteps)}`)() < r.sharedChance;
+    const observed = draw(`loss:${tick}`)() >= r.loss;
+    const batch = Math.floor(c.traffic * r.batchShare + draw(`mix:${tick}`)());
+    const rows = [], candidate = stage?.job.candidate.id ?? null;
+    const base = health === "healthy" ? 0 : health === "degraded" ? .3 : 1;
+    for (const cohort of ["standard", "batch"]) {
+      const n = cohort === "batch" ? batch : c.traffic - batch;
+      const fraction = stage && (r.cohort === "all" || r.cohort === cohort) ? stage.fraction : 0;
+      const count = Math.floor(n * fraction + draw(`route:${cohort}:${tick}`)());
+      const matched = Math.min(n - count, count);
+      const shock = draw(`shock:${cohort}:${tick}`), fault = draw(`fault:${cohort}:${tick}`);
+      const noise = draw(`noise:${cohort}:${tick}`);
+      for (const [id, requests] of [[candidate, count], [version.id, n - count]]) {
+        if (!requests) continue;
+        const regression = !!(id === candidate || version.release) && regresses(id) &&
+          (r.faultCohort === "all" || r.faultCohort === cohort);
+        const latency = health === "degraded" ? 800 : cohort === "batch" ? 250 : 100;
+        let failed = 0, reported = 0, matchedFailed = 0, affected = 0;
+        const common = shared ? Math.max(base, r.sharedSeverity) : base;
+        if (common || regression || r.noise) for (let i = 0; i < requests; i++) {
+          const external = shock() < common, broken = fault() < r.severity && regression;
+          if (broken && !external) affected++;
+          const error = external || broken;
+          if (error) failed++;
+          if (error !== (noise() < r.noise)) {
+            reported++;
+            if (i < matched) matchedFailed++;
+          }
+        }
+        rows.push({ version: id, cohort, requests, failed, latency, affected, reported, matched, matchedFailed });
+      }
+    }
+    return { rows, candidate, shared, observed };
+  }
+  return { route, regresses };
+}
+
 // One batch represents 900 simulated seconds. Requests time out in their
 // arrival interval; backlog is retry demand, not a second count of failures.
 export function observeTraffic(c, sample) {
   const delay = [], window = [], aggregate = [];
   let requests = 0, failed = 0, backlog = 0;
-  function measure(at, version, health) {
+  function measure(at, version, health, split = null) {
     const n = c.traffic;
-    const errors = health === "healthy" ? 0 : health === "degraded" ? Math.ceil(.3 * n) : n;
+    const errors = split ? split.rows.reduce((s, row) => s + row.failed, 0) :
+      health === "healthy" ? 0 : health === "degraded" ? Math.ceil(.3 * n) : n;
     const success = n - errors, latency = health === "healthy" ? 100 : success ? 800 : 3000;
     backlog = Math.min(n * 4, Math.max(0, backlog + errors - success / 4));
     const attributes = { "service.name": "airport", "service.version": version, "http.request.method": "GET" };
@@ -22,7 +70,31 @@ export function observeTraffic(c, sample) {
       logs: errors ? [{ ...(!success && sampled ? context : {}), attributes, severityText: "ERROR",
         body: "Request timeout", count: errors, at }] : [],
     };
-    delay.push(telemetry);
+    if (split) {
+      const rows = split.rows.map(({ version, cohort, requests, failed, latency }) =>
+        ({ version, cohort, requests, failed, latency: latency + (3000 - latency) * failed / requests }));
+      const histogram = { 100: 0, 250: 0, 800: 0, 3000: errors };
+      let ms = errors * 3000;
+      for (const row of split.rows) {
+        histogram[row.latency] += row.requests - row.failed;
+        ms += (row.requests - row.failed) * row.latency;
+      }
+      const exemplar = split.rows.find(row => row.requests > row.failed) ?? rows[0];
+      const tags = row => ({ ...attributes, "service.version": row.version, "repotown.cohort": row.cohort });
+      if (sampled) Object.assign(telemetry.traces[0], { durationMs: success ? exemplar.latency : 3000,
+        attributes: { ...telemetry.traces[0].attributes, ...tags(exemplar) } });
+      telemetry.logs = rows.filter(row => row.failed).map(row => ({ attributes: tags(row),
+        severityText: "ERROR", body: "Request timeout", count: row.failed, at }));
+      Object.assign(telemetry, { rows, durationMs: histogram, active: Math.ceil(ms / 900000),
+        latency: n ? ms / n : null });
+      const reported = split.rows.map(({ version, cohort, requests, reported, latency, matched, matchedFailed }) =>
+        ({ version, cohort, requests, failed: reported, latency: latency + (3000 - latency) * reported / requests,
+          matched, matchedFailed }));
+      const failed = reported.reduce((s, row) => s + row.failed, 0);
+      delay.push(split.observed ? { at, version, candidate: split.candidate, rows: reported,
+        requests: n, failed, delay: c.delay, latency: n ? reported.reduce((s, row) =>
+          s + row.latency * row.requests, 0) / n : null } : null);
+    } else delay.push(telemetry);
     const seen = delay.length > c.delay ? delay.shift() : null;
     if (!seen) return { telemetry, observation: null };
     window.push(seen);

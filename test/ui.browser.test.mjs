@@ -2286,6 +2286,38 @@ cityTest("the issue timeline shows a Copilot assignment", async ({ evaluate }) =
   }), [false, true]);
 });
 
+cityTest("The Canary compares delayed cohorts and scores transfer without changing town deployments", async ({ evaluate, navigate }) => {
+  await navigate("?demo&production&cityTime");
+  const result = await evaluate(async ({ town, document }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    for (let i = 0; i < 60 && !v.world.production; i++) await new Promise(requestAnimationFrame);
+    v.inspect(v.world.model.entities.find(e => e.kind === "deployment").id);
+    const before = v.world.production.delivery.ordinary;
+    document.querySelector('[data-control="airport.canary"]').click();
+    const dialog = document.querySelector(".ccity-canary");
+    const click = text => [...dialog.querySelectorAll("button")].find(b => b.textContent === text).click();
+    dialog.querySelector('[aria-label="Workload"]').value = "batch";
+    click("Start rollout");
+    const waiting = dialog.textContent.includes("Waiting for telemetry");
+    click("Next 15 min");
+    const batch = dialog.textContent.includes("v2 · batch");
+    click("Run to end");
+    const abort = dialog.textContent.includes("Not delivered");
+    click("Next service");
+    click("Start rollout");
+    click("Run to end");
+    const reversed = dialog.textContent.includes("1 rollback");
+    click("Next service");
+    click("Start rollout");
+    click("Run to end");
+    const assessed = dialog.textContent.includes("First transfer");
+    click("Close");
+    return { waiting, batch, abort, reversed, assessed, deployments: v.world.production.delivery.ordinary - before };
+  });
+  assert.deepEqual(result, { waiting: true, batch: true, abort: true, reversed: true, assessed: true, deployments: 0 });
+});
+
 cityTest("Storm Season lets the player choose a debt strategy when filing an issue", async ({ evaluate, navigate }) => {
   await navigate("?level=storm-season&cityTime");
   const issue = await evaluate(async ({ town }) => {

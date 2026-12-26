@@ -65,7 +65,10 @@ quality, and rollback restores the saved pair. `Flight` compares displacement
 on a three-position route with scaled throughput (0, 1 or 2) every tick,
 including freeze entry and exit. Zero throughput stops the aircraft;
 a deployment freeze alone cannot. Freeze and throughput vary independently.
-This safety check needs no fairness.
+The optional progressive path snapshots the pending pair into one candidate.
+New requests cannot replace it. Start, approval and abort preserve live and
+rollback slots; promotion requires approval and no freeze, consumes the
+candidate and saves its predecessor. This safety check needs no fairness.
 
 These are separate bounded checks, not a proof of their composition or of
 JavaScript. The control model collapses all fixes to one version class; the
@@ -93,7 +96,7 @@ with no deadlock, invariant, action or temporal violation.
 | --- | ---: | ---: | ---: |
 | [Production](Production.cfg) | 1,017,674 | 101,496 | 27 |
 | [ProductionStaff](ProductionStaff.cfg) | 1,079 | 539 | 42 |
-| [ProductionProjection](ProductionProjection.cfg) | 614,596 | 23,040 | 9 |
+| [ProductionProjection](ProductionProjection.cfg) | 3,356,644 | 151,200 | 12 |
 
 During development `Safety` caught an early thaw on the first
 clean observation; grouping the full freeze condition on the right side of
