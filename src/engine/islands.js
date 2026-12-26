@@ -362,7 +362,11 @@ function createIslands(h, home, createViewer, github, { maxRepos, startOnMap, on
     }
     function position(b, p, width, height) {
       const hidden = p.x < 0 || p.x > width || p.y < 0 || p.y > height;
-      if (b.hidden !== hidden) b.hidden = hidden;
+      if (b.hidden !== hidden) {
+        // A hidden control drops keyboard focus to the page; keep stepping through the city instead.
+        if (hidden && b === b.ownerDocument.activeElement) viewers[current].el.querySelector(".ccity-gl").focus({ preventScroll: true });
+        b.hidden = hidden;
+      }
       if (!b.hidden) b.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-50%)`;
     }
     viewers[current].setIslands({
