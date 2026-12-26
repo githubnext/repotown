@@ -398,6 +398,8 @@ function view(container, input, options = {}, surface = {}) {
   const permit = filing || lotAction ? createIssueForm({
     templates: () => issueTemplates,
     h, octicon, world, links: options.links, tableHeader,
+    fields: options.issueFields,
+    ...(options.issueAssignees && { assignees: options.issueAssignees }),
     avatar: id => AVATAR_FILES[id] ? face(id) : id === "copilot" ? octicon("copilot", "currentColor") : null,
     ...(live ? { assignees: LIVE_ASSIGNEES, labels: () => live.labels || [], submit: submitLive } : {}),
     ...(typeof live?.issue === "function" ? { loadIssue: id => live.issue(id) } : {}),

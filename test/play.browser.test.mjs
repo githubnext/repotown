@@ -1088,6 +1088,18 @@ cityTest("guided levels show Mac key names and accept Option+K even when it prod
   }), /press Return/);
 });
 
+cityTest("tutorial issue permits offer only Copilot, without labels or a debt strategy", async ({ evaluate, navigate }) => {
+  await navigate("?practice&level=poem-generator&cityTime");
+  assert.deepEqual(await evaluate(({ RepoTown, town, document }) => {
+    RepoTown.advanceTime("town", { wall: 3 });
+    town.viewer.buildMenu();
+    const permit = document.querySelector(".ccity-is:not([hidden])");
+    const shown = label => [...permit.querySelectorAll("h3")].some(h => h.textContent === label && h.checkVisibility());
+    return { labels: shown("Labels"), strategy: shown("Debt strategy"),
+      assignees: [...permit.querySelectorAll('[aria-label="Assignee"] button')].map(b => b.textContent.trim()) };
+  }), { labels: false, strategy: false, assignees: ["Copilot"] });
+});
+
 cityTest("guided levels can search with Clover without the SDK", async ({ evaluate, navigate }) => {
   await navigate("?level=poem-generator");
   assert.equal(await evaluate(async ({ town, document }) => {

@@ -18,9 +18,10 @@ let forms = 0;
 
 /**
  * Creates the permit form. env: { h, octicon, world, tableHeader, links (false hides the GitHub link), onFile(id, issue),
- * onEdit(id, issue, changed), onOpen(target), onClose(editing), assignees, avatar(id), labels, submit }. Returns { el, open(target, lot),
+ * onEdit(id, issue, changed), onOpen(target), onClose(editing), assignees, avatar(id), labels, fields, submit }. Returns { el, open(target, lot),
  * edit(id), close(), refresh(), isOpen, editing }. Editing needs world.editIssue or submit. assignees ([[id, name]])
- * replaces the assignee chips. labels() returns the label stickers to offer instead of the default ones, as
+ * replaces the assignee chips. fields ({ labels: false, strategy: false }) omits those sections, such as in a tutorial
+ * that does not teach them. labels() returns the label stickers to offer instead of the default ones, as
  * [{ name, color }], such as a real repository's labels; a new permit drops suggested labels that are not among them. submit(kind, id, issue) ("file" or "edit") saves somewhere else than the world, such as GitHub
  * in a live city (see real.js): it returns a promise of { id, changed } once the world shows the result, null when
  * the player called it off, or rejects with the reason to show. loadIssue(id) reads the body and timeline when they
@@ -35,6 +36,7 @@ function createIssueForm(env) {
   let loading = false, loadError = "", originalBody = "";
   let posting = false;
   const choices = env.assignees || ASSIGNEES;
+  const labelsField = env.fields?.labels !== false;
   const offered = () => env.labels ? env.labels() : Object.entries(LABELS).map(([name, color]) => ({ name, color }));
   const shell = dialogForm(env, `ccity-is-title-${n}`, "issue", () => api.close(), () => save(false));
   const { el, header, about, close, back, status, cancel, submit } = shell;
@@ -44,7 +46,7 @@ function createIssueForm(env) {
   // Pressing the selected assignee again unassigns the issue.
   const assignee = createUserPicker(h, "Assignee", id => { draft.assignee = draft.assignee === id ? "" : id; render(); }, env.avatar);
   // Only simulated towns with technical debt offer the strategy; GitHub issues have no such field.
-  const debtStrategy = () => !!world.model.debt && !env.submit;
+  const debtStrategy = () => !!world.model.debt && !env.submit && env.fields?.strategy !== false;
   const strategyGroup = h("div", { class: "ccity-is-chips", role: "group", "aria-label": "Debt strategy" });
   const strategyHelp = h("small", { class: "ccity-is-help" });
   const strategyNodes = [h("h3", {}, "Debt strategy"), strategyGroup, strategyHelp];
@@ -66,6 +68,7 @@ function createIssueForm(env) {
   const toggle = h("button", { type: "button", class: "ccity-is-toggle", "aria-label": "Choose a close reason", "aria-haspopup": "menu",
     "aria-controls": menu.id, "aria-expanded": "false" });
   const split = h("div", { class: "ccity-is-split", hidden: true }, changeState, toggle, menu);
+  for (const node of labels.nodes) node.hidden = !labelsField;
   const dialog = dialogLayout(shell, { ...fields, timeline: [timeline.el], labels: labels.nodes, assignee: [...assignee.nodes, ...strategyNodes] },
     { github, cancel, state: split, submit }, captions);
 
@@ -239,7 +242,7 @@ function createIssueForm(env) {
   const api = {
     el, dialog,
     setLabelsVisible(visible) {
-      for (const node of labels.nodes) node.hidden = !visible;
+      for (const node of labels.nodes) node.hidden = !visible || !labelsField;
     },
     get isOpen() { return !el.hidden; },
     /** The id of the issue being edited, or null. */
@@ -250,7 +253,7 @@ function createIssueForm(env) {
       const next = suggestIssue(target || null, env.templates());
       if (prefill) { next.title = prefill.title; next.body = prefill.body; }
       const names = new Set(offered().map(l => l.name));
-      next.labels = next.labels.filter(l => names.has(l));
+      next.labels = labelsField ? next.labels.filter(l => names.has(l)) : [];
       if (env.assignees && !choices.some(([id]) => id === next.assignee)) next.assignee = "";
       return show(next, at, target || null);
     },
