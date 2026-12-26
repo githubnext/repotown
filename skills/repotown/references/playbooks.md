@@ -1442,6 +1442,10 @@ prefers fewer recent verdicts and current jobs, and `"balanced"` also
 rewards spreading knowledge of paths with one reviewer. The history
 window is seven days. Losing bidders can try another offer without
 reserving pay. Eligibility, author exclusions, focus and budget still apply.
+`"distribute"` favors new reviewers of singly covered paths with lower
+load, `"random"` uses a seeded lottery per head, and `"reputation"` uses
+aged evidence of confirmed review findings. `"expert"` includes retained
+path knowledge when enabled. These policies only arbitrate contested seats.
 
 ### Flaky tests on main
 
@@ -2008,6 +2012,76 @@ perf probe, pass the setting with `--policy`; rows then add outside merges,
 Compare abandonment with response time: impatient authors censor slow
 responses. See `spec/community-model.md` in the source checkout for the
 literature, gaps and a paired study.
+
+### Invest in community health
+
+Omit `organization` for the existing arrival model. For a synthetic town
+with assigned playbooks, add this to `game.simulation`:
+
+```json
+{
+  "community": { "pullsPerWeek": 6, "patienceHours": 72 },
+  "organization": {
+    "maintainers": ["ada"], "dormantDays": 30, "exitPerTenThousand": 3,
+    "mentorMinutes": 60, "documentMinutes": 90, "halfLifeDays": 90
+  },
+  "reviewerPolicy": "distribute"
+}
+```
+
+Use resident IDs from the town. `lifecycle`, `knowledge`, `memory`, `social`
+and `reputation` default to true inside `organization`; turn each off separately.
+Lifecycle lets outside authors reply to questions and revise their own PRs
+after actionable feedback. A new head still needs checks and review. A failed
+check alone does not give the contributor hidden information. Only an active
+author can abandon their own PR. Dormancy or departure leaves the PR open
+for maintainers to review, merge or close.
+
+At merge, each person who fixed a confirmed finding gets maintenance credit
+once, even if someone else pushed the final revision. Only affected components
+retain the fix as a knowledge source.
+
+Start with the **Community health** dashboard. Inspect a sole owner and a
+component, then mentor a second resident or document it. Compare the time
+other work waits with the backup's retained knowledge. In JavaScript:
+
+```js
+const board = world.playbooks;
+const { components, actors, metrics } = board.organization();
+const path = components[0].path;
+board.intervene("mentor", "ada", { path, recipient: "bea" });
+```
+
+Use `document`, `decision`, `example`, `investigate`, `read` or `ai-onboard`
+with `{ path }` instead. A participant can only join one project at a time.
+Resident participants must be present in the town; outside contributors
+can join as learners. New hires do not inherit a former resident's history.
+`invite` requires two PRs and a merge; `promote` requires an invitation.
+`resign`, `depart` and `reengage` are distinct: only dormant participants can
+return. These calls take just the action and actor ID. They never grant GitHub
+permissions. Inspect `projects`, `invested` (person-seconds), `history`
+(weekly), `metrics.cohorts`, `metrics.survival` and `metrics.criticalDependencies`.
+
+To hand off the repeated decision, add this sibling of `action` to the
+`simulation.rules` rule in a copy of **Review open PRs**, then assign it:
+
+```json
+{ "stewardship": { "action": "mentor", "prefer": "unanswered", "everyDays": 2 } }
+```
+
+`prefer` adjusts the bid: `unanswered`, `expert`, `apprentice` or `reputation`.
+`action` can instead be `document`, `read`, `ai-onboard`, `investigate`,
+`transfer` or `succession` (teach a resident without a recent review on
+that path). On code or delegate rules use `request-expert` to request a
+review when a PR opens based on past path reviews and confirmed findings.
+The request uses the existing reviewer avatar bonus, not a vote or a gate.
+Maintainers can choose `invite`, `promote` or `reengage`.
+Use an action, preference or both. The action has a per-actor cooldown
+(default seven days); without a suitable participant or component, normal
+work continues. To delegate an issue, a PM `assign` action can set
+`assignment` to `apprentice` or `reputation` instead of `load` or `available`.
+The source checkout's `spec/empirical/community-resilience.md` explains
+assumptions and replay. A useful comparison is **Departure** vs **Succession**.
 
 ### Why these mechanisms
 

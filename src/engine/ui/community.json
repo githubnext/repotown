@@ -1,0 +1,39 @@
+{
+  "$schema": "./extension.schema.json",
+  "version": 1,
+  "id": "repotown.community",
+  "contributes": [
+    { "id": "health", "point": "dashboards", "view": {
+      "apiVersion": "repotown.dev/v1alpha2", "title": "Community health", "dock": "left",
+      "panels": [
+        { "id": "residents", "title": "Resident coverage", "type": "table",
+          "options": { "columns": [
+            { "name": "id", "label": "Resident" }, { "name": "careerStage", "label": "Stage" },
+            { "name": "expertise", "label": "Peak %" }, { "name": "ownedPaths", "label": "Paths owned" }
+          ] },
+          "targets": [{ "refId": "Residents", "rawSql": "SELECT id, careerStage, expertise, ownedPaths FROM people WHERE careerStage IS NOT NULL ORDER BY ownedPaths DESC, id" }]
+        }
+      ]
+    } },
+    { "id": "knowledge", "point": "minimap.layers", "layer": {
+      "name": "Knowledge", "legend": "Highest retained skill across components (%)",
+      "query": "SELECT title, expertise AS value FROM people WHERE expertise IS NOT NULL",
+      "palette": { "name": "cividis", "min": 0, "max": 100 }, "list": true, "empty": "No active contributors"
+    } },
+    { "id": "ownership", "point": "minimap.layers", "layer": {
+      "name": "Ownership", "legend": "Components at 30% skill or higher · sole means no backup",
+      "query": "SELECT title, ownership AS status, ownedPaths AS value FROM people WHERE ownedPaths > 0",
+      "tones": { "sole": "warn", "shared": "info" }, "list": true, "empty": "No component owners"
+    } },
+    { "id": "social", "point": "minimap.layers", "layer": {
+      "name": "Social", "legend": "Resident collaboration · press Enter on the map for names",
+      "query": "SELECT title, 'connected' AS status, contacts AS value FROM people WHERE contacts IS NOT NULL",
+      "tones": { "connected": "info" }, "list": true, "empty": "No resident relationships"
+    } },
+    { "id": "mentorship", "point": "minimap.layers", "layer": {
+      "name": "Mentorship", "legend": "Mentors and learners · press Enter on the map for direction",
+      "query": "SELECT title, mentoring AS status, partners AS value FROM people WHERE mentoring IS NOT NULL",
+      "tones": { "mentor": "ok", "learner": "info", "both": "agent" }, "list": true, "empty": "No resident mentoring yet"
+    } }
+  ]
+}

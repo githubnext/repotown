@@ -1,5 +1,7 @@
-import { ACTIONS, compare, freeze, isMeeting } from "./manifest.js";
+import { ACTIONS, compare, draw, freeze, isMeeting } from "./manifest.js";
+import { standingScore } from "./reputation.js";
 import { competency, HOUR, WEEK } from "./settings.js";
+import { knowledge } from "./knowledge.js";
 
 // This hook cannot be installed by a JSON game, save, extension or playbook.
 export const STUDY = Symbol("synthetic playbook study");
@@ -33,7 +35,7 @@ export function compareUtility(a, b, left = 0, right = 0) {
 }
 
 export function reviewPaths(ctx, item) {
-  const repo = ctx.model.byId.get(item.id).repo || ctx.model.name;
+  const repo = item.repo || ctx.model.byId.get(item.id)?.repo || ctx.model.name;
   return [...new Set(item.regions)].map(region => JSON.stringify([repo, item.domain, region]));
 }
 
@@ -59,9 +61,12 @@ export function reviewerScores(ctx, policy) {
       else if (owners?.size === 1) single++;
     }
     const n = reviews.get(person.id) ?? 0, j = jobs.get(person.id) ?? 0, f = familiar / paths.length;
-    const E = Math.round((competency(person, item.domain) + 100 * f) / 2);
+    const E = Math.round((competency(person, item.domain) + 100 * Math.max(f, knowledge(ctx, person.id, item))) / 2);
     const L = Math.min(100, 10 * n + 20 * j), B = Math.round(100 * single / paths.length);
-    const score = policy === "expert" ? E : policy === "load" ? 0 - L : policy === "balanced" ? 2 * E - 2 * L + B : null;
+    const score = policy === "expert" ? E : policy === "load" ? 0 - L : policy === "balanced" ? 2 * E - 2 * L + B :
+      policy === "distribute" ? B - L - Math.round(50 * f) :
+      policy === "random" ? draw(10000, ctx.seed, item.key, item.head, person.id, "review-seat") :
+      policy === "reputation" ? standingScore(ctx, person.id, item.domain, "review", .25) : null;
     return { policy, score, E, L, B, n, j, f };
   };
 }

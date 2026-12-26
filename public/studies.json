@@ -74,6 +74,15 @@
     "assets":["population.js","population-town.js","player-profiles.json","director-town.js","organization-town.js","balance-town.js","organizational-leverage.json","director-worker.js"]
   },
   {
+    "id": "community-resilience",
+    "title": "Who knows the code?",
+    "question": "When a maintainer leaves, can the community keep shipping?",
+    "odd": "community-resilience.md",
+    "interpretation": "Synthetic trials. Coverage, redundancy, documentation, retention and trust are fractions; -1 means unavailable. Investment is person-seconds. A merge is not proof of correctness.",
+    "metrics": ["merges", "early", "open", "defective", "active", "coverage", "redundancy", "invested", "trust", "retention", "documentation", "truckFactor", "outsideMerges", "abandoned", "unanswered", "responseHours"],
+    "assets": ["resilience-town.js"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

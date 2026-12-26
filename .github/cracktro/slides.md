@@ -66,6 +66,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-study](slides/com-study.md)
 - [com-review-gates](slides/com-review-gates.md)
 - [com-ai-trust](slides/com-ai-trust.md)
+- [com-community-resilience](slides/com-community-resilience.md)
 - [com-green-storm](slides/com-green-storm.md)
 - [com-gameplay-balance](slides/com-gameplay-balance.md)
 - [com-player-mastery](slides/com-player-mastery.md)

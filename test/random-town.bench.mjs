@@ -312,6 +312,7 @@ function probeTowns() {
     const authors = new Map(), community = { arrivals: 0, contributors: 0, oneTime: 0, returning: 0, merged: 0, closed: 0,
       abandoned: 0, unanswered: 0, responded: 0, responseHours: 0 };
     let communal = false;
+    const organizations = [];
     const ops = { deployments: 0, incidents: 0, requests: 0, failed: 0, frozenHours: 0, debt: 0 };
     let operated = false;
     for (const { world, changed } of towns) {
@@ -326,6 +327,10 @@ function probeTowns() {
       for (const key of Object.keys(stats)) stats[key] += board.stats[key] ?? 0;
       for (const e of items) if (e.kind === "pull" && e.state === "merged") count(authors, e.work?.authorId ?? e.work?.sponsor ?? e.author);
       const c = board.community;
+      if (board.organization) {
+        const { active, coverage, redundancy, churn, truckFactor, density } = board.organization.metrics;
+        organizations.push({ active, coverage, redundancy, churn, truckFactor, density, invested: board.organization.invested });
+      }
       if (c) {
         communal = true;
         community.arrivals += c.arrivals.issue + c.arrivals.pull;
@@ -360,7 +365,7 @@ function probeTowns() {
       seed, repos, days, ci: !!values.ci, ...(mode && { policy: mode }), wallMs: Math.round(performance.now() - started),
       maxTickMs: Number(maxTickMs.toFixed(1)), entities, openIssues, openPulls, red, stale, ...stats,
       repairs, ownRepairShare: repairs ? round3(ownRepairs / repairs) : 0, utilization: busy + waiting ? round3(busy / (busy + waiting)) : 0,
-      coins, npcs, heroShare, ...(communal && { community: community.arrivals, contributors: community.contributors,
+      coins, npcs, heroShare, ...(organizations.length && { organizations }), ...(communal && { community: community.arrivals, contributors: community.contributors,
         oneTimeShare: community.contributors ? round3(community.oneTime / community.contributors) : 0,
         returning: community.returning, outsideMerged: community.merged,
         abandonShare: settled ? round3(community.abandoned / settled) : 0, unanswered: community.unanswered,

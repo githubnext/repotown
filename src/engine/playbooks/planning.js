@@ -1,6 +1,9 @@
 import { compare, PM_ACTIONS } from "./manifest.js";
 import { competency, developer } from "./settings.js";
 import { HALL } from "../catalog.js";
+import { availableActor } from "./organization.js";
+import { standingScore } from "./reputation.js";
+import { reviewPaths } from "./decision.js";
 
 export const isEpic = entity => entity.labels?.includes("epic") || entity.related?.some(link => link.relation === "subIssue");
 export const destination = job => job.action === "place" || job.action === "closeEpic" ? HALL : job.target;
@@ -13,13 +16,18 @@ export function assigneeFor(ctx, issue, assignment = "load") {
   }
   const busy = id => Number(assignment === "available" && (!ctx.capacity(id) || !!ctx.minds.get(id)?.task ||
     ctx.minds.get(id)?.until > ctx.now || !!ctx.meeting?.people.includes(id)));
+  const paths = assignment === "apprentice" ? new Set(reviewPaths(ctx, issue)) : null;
+  const priority = id => paths ? -ctx.receipts.filter(r => r.owner === id && r.paths.some(path => paths.has(path))).length :
+    assignment === "reputation" ? standingScore(ctx, id, issue.domain, "delivery", .5) : 0;
   return ctx.roster().map(id => developer(ctx.config, id)).filter(person =>
+    availableActor(ctx, person.id) &&
     (load.get(person.id) ?? 0) < ctx.config.wipLimit &&
     person.role === "developer" && competency(person, issue.domain) != null &&
     [...ctx.books.values()].some(book => book.enabled && book.developers.some(d => d.id === person.id) &&
       book.rules.some(rule => ["code", "delegate"].includes(rule.action.id) && rule.targets.has(issue.id) &&
         (rule.action.id !== "delegate" || ctx.canDelegate && person.sessionLimit > 0))))
-    .sort((a, b) => busy(a.id) - busy(b.id) || (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || compare(a.id, b.id))[0]?.id;
+    .sort((a, b) => priority(b.id) - priority(a.id) || busy(a.id) - busy(b.id) ||
+      (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || compare(a.id, b.id))[0]?.id;
 }
 
 export function planningBlocker(ctx, person, item, action) {

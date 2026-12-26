@@ -1,5 +1,8 @@
 import { compare, draw, expected, isMeeting, minutes, PM_ACTIONS, quantile } from "./manifest.js";
 import { childGate, dispatchBlock } from "./objective.js";
+import { knowledge } from "./knowledge.js";
+import { rapport } from "./relationships.js";
+import { preferenceFor } from "./organization.js";
 import { DAY, HOUR, WEEK, STEERING, URGENCY, competency, developer, localChecks, protectedPull, sizeOf } from "./settings.js";
 import { aiTerms } from "./ai-trust.js";
 import { threshold } from "./townbyte.js";
@@ -208,11 +211,16 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   const author = review && p.author ? developer(config, p.author) : null;
   // Authors and sponsors usually address feedback on their own pull requests.
   const owns = action === "repair" && (d.id === p.author || d.id === p.sponsor);
+  const experience = ctx.org && (review || coding(action)) ? Math.round(6 * knowledge(ctx, d.id, p)) : 0;
+  const stewardship = preferenceFor(ctx, d, p, rule.stewardship?.prefer);
   const parts = {
+    ...(stewardship && { stewardship }),
+    ...(experience && { experience }),
     base: binding.priority ?? rule.targets.get(p.id),
     preference: quantile(model.preferenceOffset, draw(100, ...key, "preference")),
     affinity: d.affinity[p.domain] ?? 0,
-    relationship: owns ? 4 : !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0,
+    relationship: owns ? 4 : rapport(ctx, d.id, p.identity?.engine ?? author?.id, p.domain,
+      !author ? 0 : d.buddies.includes(author.id) ? 4 : d.team && author.team === d.team ? 2 : 0),
     urgency: triage ? 0 : URGENCY[p.priority],
     risk: review ? -d.riskAversion * (size - 1 + (p.conflicts ? 2 : 0)) : 0,
     switching: plan?.preempt || agent && assigned(ctx, d.id) ? -d.switchCost : 0,
@@ -222,6 +230,7 @@ function price(ctx, d, binding, rule, p, preference, plan) {
   const numerator = Object.values(parts).reduce((sum, n) => sum + n, 0) * expectedMinutes100 + 60000 * pay;
   return { owner: d.id, action, strategy, localChecks: checks, target: p.id, rule: rule.id, seat: group, pay, parts, expectedMinutes100, numerator,
     ...(verificationMinutes && { verificationMinutes }),
+    ...(rule.stewardship && { stewardship: rule.stewardship }),
     ...plan,
     focus: rule.action.focus, assignment: rule.action.assignment, request: null,
     ...(rule.action.development && { development: rule.action.development }),

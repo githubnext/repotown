@@ -23,13 +23,13 @@ function nodeWorker(model) {
   });
 }
 
-export async function run({ model, arm, seed, config, steps }) {
+export async function run({ model, arm, seed, config, steps, batchSteps = steps }) {
   if (!model.startsWith("file:")) throw new Error("Study models must be local files");
   const worker = nodeWorker(model);
   const sim = globalThis.CracktroSim.create({ worker: () => worker, config, seed });
   try {
     await sim.ready;
-    const { position, state } = await advance(sim, steps);
+    const { position, state } = await advance(sim, steps, batchSteps);
     return { arm, seed, config, position, state };
   } catch (error) {
     throw new Error(`${arm} (seed ${seed}): ${error.message}`, { cause: error });

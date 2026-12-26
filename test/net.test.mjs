@@ -465,7 +465,7 @@ test("pipeline Watch coalesces by sent sample, without spending credit on unchan
 });
 
 test("Watch exposes only the assigned board's public pipeline, not its private save", async () => {
-  const server = C.createServer(state({ host: false }), { simulation: { explain: true } }, { playbooks: true });
+  const server = C.createServer(state({ host: false }), { simulation: { explain: true, organization: {} } }, { playbooks: true });
   const { port1, port2 } = new MessageChannel();
   server.serve(port2);
   const client = C.connect(port1, { id: "a" });
@@ -481,7 +481,8 @@ test("Watch exposes only the assigned board's public pipeline, not its private s
     assert.deepEqual(updates, [client.pipeline], "only the delivered replacement notifies");
     assert.equal(client.pipeline.stock.open, 1);
     assert.equal(client.pipeline.items[0].id, "p1");
-    assert.doesNotMatch(JSON.stringify(client.pipeline), /"(bugs|tickets|faults|explanation|prompt|quality|jobs|minds)":/);
+    assert.ok(server.world.playbooks.organization().actors.some(a => a.id === "m"));
+    assert.doesNotMatch(JSON.stringify(client.pipeline), /"(bugs|tickets|faults|explanation|prompt|quality|jobs|minds|motivation|commitments|edges)":/);
     assert.ok(Object.isFrozen(client.pipeline.stock));
     assert.equal("playbooks" in client, false);
   } finally { client.close(); port2.close(); server.close(); }

@@ -25,6 +25,8 @@ import { track, untrack } from "./debug.js";
 import { dashboardOverlay } from "./ui/dashboard-overlay.js";
 import { deliveryManifest, observeDelivery } from "./ui/delivery.js";
 import aiTrustManifest from "./ui/ai-trust.json" with { type: "json" };
+import communityManifest from "./ui/community.json" with { type: "json" };
+import { careerDetails, communityView } from "./ui/community.js";
 import { traceControls } from "./trace-view.js";
 import { createDirector } from "./director.js";
 import { GUIDES, createRig, measure, minimumJerk, smoothDamp } from "./cinematography.js";
@@ -49,7 +51,7 @@ import { buildDescendantLinks, drawSignals } from "./render/layers.js";
 import { seaColor, drawSea, drawSlots, drawShipping, visibleTowns } from "./render/islands.js";
 import { architectureOf } from "./architecture.js";
 import { createEditor, AGENT } from "./editor.js";
-import { createCityDatabase, createMinimap, failing, buildingTone as toneOf, pipelineRows, aiTrustRows } from "./minimap.js";
+import { createCityDatabase, createMinimap, drawNetwork, failing, buildingTone as toneOf, pipelineRows, aiTrustRows } from "./minimap.js";
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
@@ -566,16 +568,20 @@ function view(container, input, options = {}, surface = {}) {
   const localTiles = { lotStyles: new Map(), tileFor: null };
   tileSets.set(host, localTiles);
   // The HUD minimap (minimap.js): the whole city with a data layer; clicks and drags move the camera.
+  const community = board && world.game.simulation?.organization && !observed && !world.model.host ?
+    communityView(world, () => npcEditor && localActions()) : null;
   const cityData = {
     economy: () => ledger,
     production: () => world.production,
     pipeline: () => world.pipeline,
     aiTrust: board && world.game?.simulation?.aiTrust ? () => board.aiTrust?.() : null,
+    network: community?.network,
     repairs: () => board?.repairs() ?? [],
     flow: id => {
       const focus = world.npc(id)?.memory?.focus;
-      return focus ? { cognitiveState: focus.state, cognitiveTask: focus.target, flowLevel: focus.level, flowThreshold: focus.threshold } :
+      const flow = focus ? { cognitiveState: focus.state, cognitiveTask: focus.target, flowLevel: focus.level, flowThreshold: focus.threshold } :
         world.playbooks?.flow(id);
+      return community ? { ...flow, ...community.sample()?.rows.get(id) } : flow;
     },
     delivery: () => world.playbooks?.delivery(),
     model: () => model, tone: toneOf,
@@ -2252,6 +2258,22 @@ function view(container, input, options = {}, surface = {}) {
       const radius = ownerPhotos.get(e.ownerAvatar)?.naturalWidth ? ownerRadius() : signSize;
       if (alpha > 0) drawBar(e.id, project(b, lot.x + signShift(e), signHeight(e, lot), lot.z), radius);
     }
+    if (community && townLayer && communityManifest.contributes.some(c => c.point === "minimap.layers" && c.id === townLayer.data.layer)) {
+      const color = id => {
+        const tone = townLayer.marker(id, T);
+        return tone && hex(readable(tone, INK, 3));
+      };
+      ctx.save();
+      drawNetwork(ctx, townLayer.data.links ?? [], id => npcAt.get(id)?.screen, color, radius);
+      for (const [id, { screen }] of npcAt) {
+        const tone = color(id);
+        if (!tone) continue;
+        ctx.beginPath(); ctx.arc(screen.x, screen.y, radius + 2, 0, Math.PI * 2);
+        ctx.strokeStyle = hex(INK); ctx.lineWidth = 5; ctx.stroke();
+        ctx.strokeStyle = tone; ctx.lineWidth = 3; ctx.stroke();
+      }
+      ctx.restore();
+    }
     for (const n of visibleNpcs()) {
       filter(n.id);
       const at = npcAt.get(n.id);
@@ -3184,6 +3206,7 @@ function view(container, input, options = {}, surface = {}) {
       // Admission and check timeouts can change the command without changing a repository row.
       if (item?.kind === "pull" && localActions() && world.queueStatus?.(item.id)) review?.render(item);
       const rows = item && hasPlaybook ? playbookDetails(world, item) : [];
+      if (community && item?.kind === "person") rows.unshift(...careerDetails(community.sample()?.people.get(item.id)));
       if (item && (item.kind === "person" || item.kind === "deployment")) rows.push(...productionDetails(item));
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
@@ -4638,6 +4661,7 @@ function view(container, input, options = {}, surface = {}) {
     },
     brands, brandsChanged() { editor?.refresh(); uploadAtlas(); schedule(); } });
   dashboardView = dashboardOverlay({ h, doc, map, buttonDock: dashboardDock,
+    community,
     aiTrustSample: cityData.aiTrust && (() => trustSample),
     deliveryHost: { world, model: () => model, message: key => message(key), selected: () => selected,
       focus: id => select(id, true), history: () => deliveryHistory },
@@ -5188,6 +5212,7 @@ function view(container, input, options = {}, surface = {}) {
       }
     }
     if (cityData.aiTrust) hud.ui.install(aiTrustManifest);
+    if (community) hud.ui.install(communityManifest);
     planetariums.sync();
     if (cue) playCutScene(cue.cutScene, cue.args);
     if (new URLSearchParams(win.location.search).has("diagnose")) extensionPreview(h, host, hud, promptSelection);

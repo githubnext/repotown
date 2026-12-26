@@ -1,16 +1,17 @@
 import { projectBoard } from "./project.js";
 import { DELIVERY, deliveryPanel } from "./delivery.js";
 import { AI_TRUST, aiTrustPanel } from "./ai-trust.js";
+import { COMMUNITY, communityPanel } from "./community.js";
 import { activityGrid, activityLegend } from "./activity.js";
 
 const timeRanges = [[300, "Last 5 minutes"], [3600, "Last hour"], [21600, "Last 6 hours"], [86400, "Last day"], [2592000, "Last month"]];
 
 // Dashboards and projects share one non-modal dock. Dashboard snapshots come
 // from the worker; project cards track the viewer's editable model.
-export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null, deliveryHost = null, aiTrustSample = null }) {
+export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, beforeSnapshot, projectHost = null, deliveryHost = null, aiTrustSample = null, community = null }) {
   const win = doc.defaultView;
   const buttons = new Map();
-  let projects = new Map(), board = null, delivery = null, trust = null;
+  let projects = new Map(), board = null, delivery = null, panel = null;
   let dashboards = [], item = null;
   // The title is the collapse toggle, with the same disclosure marker as the minimap's summary.
   const title = h("span", { id: `${dialogId}-title` });
@@ -284,7 +285,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
           data ? renderPanel(data) : h("p", {}, "Panel data unavailable."));
       }));
     }
-    trust?.refresh();
+    panel?.refresh();
     status.textContent = snapshot.study ? `${snapshot.study.id} · Synthetic · Step ${snapshot.study.steps} · ${snapshot.study.seeds} matched ${snapshot.study.seeds === 1 ? "seed" : "seeds"}` :
       snapshot.policy ? `Study ${snapshot.policy.experiment.slice(0, 12)} · ${snapshot.policy.state}` :
       `Simulation time ${snapshot.timeText} s · revision ${snapshot.revision}`;
@@ -333,10 +334,12 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     delivery = id === DELIVERY && deliveryHost ? deliveryPanel({ h, doc, host: deliveryHost }) : null;
     dialog.classList.toggle("ccity-delivery", !!delivery);
     if (delivery) filters.before(delivery.el);
-    trust?.el.remove();
-    trust = id === AI_TRUST && aiTrustSample ? aiTrustPanel({ h, sample: aiTrustSample }) : null;
-    dialog.classList.toggle("ccity-ai-trust", !!trust);
-    if (trust) filters.before(trust.el);
+    panel?.el.remove();
+    panel = id === AI_TRUST && aiTrustSample ? aiTrustPanel({ h, sample: aiTrustSample }) :
+      id === COMMUNITY && community ? communityPanel(h, community) : null;
+    dialog.classList.toggle("ccity-ai-trust", !!panel && id === AI_TRUST);
+    dialog.classList.toggle("ccity-community", !!panel && id === COMMUNITY);
+    if (panel) filters.before(panel.el);
     toggle.dataset.control = project ? "projects.toggle" : "dashboards.toggle";
     panels.className = project ? "ccity-project-columns" : "ccity-dashboard-grid";
     if (project) {
@@ -359,7 +362,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
           if (!constant && value !== null && value.length <= 512) variables[name] = value;
         }
         const hasVariables = Object.keys(variables).length > 0;
-        const hasRange = !dashboard.fixed && !trust && Number.isFinite(initialRange) && initialRange > 0 && initialRange <= 1e9;
+        const hasRange = !dashboard.fixed && !panel && Number.isFinite(initialRange) && initialRange > 0 && initialRange <= 1e9;
         if (hasVariables) {
           await request({ op: "updateVariables", dashboard: id, variables });
           if (!current()) return;
@@ -390,7 +393,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
         });
         controls.push(h("label", {}, `${name} `, input));
       }
-      if (!dashboard.fixed && !trust) {
+      if (!dashboard.fixed && !panel) {
         const duration = dashboard.range.duration;
         const ranges = timeRanges.some(([seconds]) => seconds === duration) ? timeRanges :
           [...timeRanges, [duration, `Last ${duration} seconds`]].sort(([a], [b]) => a - b);
@@ -437,7 +440,7 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     collapse(restore && initialKind === "dashboard" && initialCollapsed);
     present();
     const configured = configure(restore);
-    if ((delivery || trust) && !restore) toggle.focus({ preventScroll: true });
+    if ((delivery || panel) && !restore) toggle.focus({ preventScroll: true });
     return configured;
   }
   function dismissed() {
@@ -449,8 +452,8 @@ export function dashboardOverlay({ h, doc, map, buttonDock, dialogId, request, b
     selected = "";
     delivery?.el.remove();
     delivery = null;
-    trust?.el.remove();
-    trust = null;
+    panel?.el.remove();
+    panel = null;
     if (board) {
       board = null;
       panels.replaceChildren();

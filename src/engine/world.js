@@ -718,7 +718,8 @@ function createWorld(state, gameInput, options = {}) {
       }
       const added = avatars.map(avatar => {
         let id;
-        do { id = `${avatar}-${nextResident++}`; } while (model.byId.has(id) || plan.lots.has(id) || npcs.has(id));
+        do { id = `${avatar}-${nextResident++}`; }
+        while (model.byId.has(id) || plan.lots.has(id) || npcs.has(id) || playbooks.hasContributor(id));
         const person = { id, kind: "person", avatar, label: "Contributor", visits: [], script: "idle" };
         byId.set(id, person);
         people.push(person);
@@ -970,7 +971,7 @@ function createWorld(state, gameInput, options = {}) {
         Object.assign(n, { x, z, px: x, pz: z, dx, dz, lot, seated, walking: !!walk, target: walk?.target ?? null });
         r.walk = walk;
       },
-      publish: workflows.publish, canSubmit: workflows.canSubmit,
+      publish: workflows.publish, canSubmit: workflows.canSubmit, comment: workflows.comment,
       saveWork() {
         return { ...workflows.saveWork(), closures: [...expires].map(([id, deadline]) => [id, deadline - time]) };
       },

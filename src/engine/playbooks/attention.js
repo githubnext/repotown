@@ -3,6 +3,9 @@ import { failedStep } from "../actions.js";
 import { accountChild, claimChild } from "./objective.js";
 import { CAFETERIA } from "../catalog.js";
 import { HOUR, DAY, WEEK, STEERING, competency, developer, regionsOf } from "./settings.js";
+import { expertise, knowledge, practice } from "./knowledge.js";
+import { availableActor, investing } from "./organization.js";
+import { connect } from "./relationships.js";
 import { quoteDebt } from "../debt.js";
 import { compare, draw, isMeeting, minutes, sample } from "./manifest.js";
 import { assigned, attention, suspended, threshold } from "./board.js";
@@ -61,6 +64,13 @@ function share(ctx, reports) {
     for (const r of ctx.reports) if (r.key === report.key) r.to = r.to.filter(id => !report.to.includes(id));
     ctx.reports = ctx.reports.filter(r => r.to.length);
     ctx.reports.push({ ...report, expires: now + config.retentionHours * HOUR });
+    if (ctx.org) {
+      const p = [...ctx.items.values()].find(item => item.key === report.key);
+      if (p) for (const id of report.to) if (id !== p.author) {
+        practice(ctx, id, p, .15);
+        connect(ctx, id, p.author ?? p.sponsor, p.domain, "brief");
+      }
+    }
   }
 }
 
@@ -82,7 +92,7 @@ export function calendar(ctx) {
   if (!onDuty(now)) {
     if (now % DAY === 17 * HOUR) for (const id of ctx.held) interrupt(ctx, id, "shift", "off duty", "shift");
     if (!ctx.history && !ctx.meeting && now % DAY === DINNER - DINNER_WALK) {
-      const invited = ctx.roster();
+      const invited = ctx.roster().filter(id => availableActor(ctx, id));
       const people = invited.filter(id => ctx.capacity(id) && (ctx.held.has(id) || ctx.ready(id)));
       ctx.meeting = { id: "calendar:dinner", action: "dinner", mandatory: false, invited, people,
         diners: people, reports: [], end: now + HOUR + 2 * DINNER_WALK };
@@ -97,7 +107,7 @@ export function calendar(ctx) {
   const attends = id => (!scheduled.teams || scheduled.teams.includes(developer(config, id).team)) &&
     (!scheduled.people || scheduled.people.includes(id));
   const roster = ctx.roster();
-  const people = roster.filter(id => attends(id) && ctx.capacity(id) &&
+  const people = roster.filter(id => availableActor(ctx, id) && attends(id) && ctx.capacity(id) &&
     (scheduled.mandatory !== false || !attention(ctx, id)));
   for (const id of people) interrupt(ctx, id, "meeting", scheduled.action, scheduled.id, scheduled.minutes * 60);
   const reports = briefing(ctx, scheduled, people, roster);
@@ -178,12 +188,14 @@ export function assignment(ctx, offer) {
   const person = developer(ctx.config, owner), item = ctx.items.get(target);
   const samples = [...key, rule];
   const delay = sample(minutes(model, "startDelay"), ...samples, "delay") * 60;
-  const effort = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size;
+  const base = (offer.verificationMinutes ?? sample(minutes(model, "work"), ...samples, "work")) * 60 * size;
+  const effort = action === "code" && ctx.org ? 60 * Math.ceil(base / 60 * (1 - .35 * knowledge(ctx, owner, item))) : base;
   const agent = action === "delegate" || offer.assisted, cognitive = action !== "investigate", task = taskOf(offer);
   const steering = STEERING[person.proficiency];
   const job = {
     owner, target, action, rule, key, strategy: offer.strategy, seat: offer.seat, pay: offer.pay, period: ctx.payroll.period,
     ...(offer.draft && { draft: true }),
+    ...(ctx.org && offer.stewardship?.action === "request-expert" && { requestExpert: true }),
     ...(offer.broadcast && { broadcast: offer.broadcast }),
     ...(offer.reviewRoute && { reviewRoute: offer.reviewRoute }),
     ...(offer.requiredReviewers && { requiredReviewers: offer.requiredReviewers }),
@@ -205,7 +217,7 @@ export function assignment(ctx, offer) {
   if (action === "repair") {
     job.policy = offer.policy;
     job.assisted = !!offer.assisted;
-    job.speed = job.assisted ? ctx.config.repair.agentSpeed : 40 + .6 * competency(person, job.domain) + .3 * offer.familiarity;
+    job.speed = job.assisted ? ctx.config.repair.agentSpeed : 40 + .6 * expertise(ctx, person, item) + .3 * offer.familiarity;
     if (offer.escalate) {
       item.repair.escalations++;
       job.left += ctx.config.repair.transferMinutes * 60;
@@ -382,7 +394,7 @@ function accountDuty(ctx, dt) {
   if (!onDuty(ctx.now)) return;
   for (const id of ctx.held) {
     const m = ctx.minds.get(id);
-    if (!m) continue;
+    if (!m || !availableActor(ctx, id)) continue;
     m.totals.duty += dt;
     if (m.until > ctx.now || !ctx.capacity(id) || meeting(ctx, id) || ctx.waiting.has(id)) m.totals.blocked += dt;
   }
@@ -396,19 +408,23 @@ export function idle(ctx, end) {
 export function interval(ctx, end, host) {
   const deadline = Math.min(calendarDeadline(ctx), ctx.wake);
   let dt = Math.min(end, deadline) - ctx.now;
-  if (!ctx.jobs.size && !ctx.meeting && dt > 0) {
+  if (!ctx.jobs.size && !ctx.meeting && !ctx.org?.projects.length && dt > 0) {
     idle(ctx, ctx.now + dt);
     return deadline;
   }
   const active = [], walkers = ctx.meeting?.room?.walkers ?? {};
   const duty = onDuty(ctx.now);
+  const projects = duty && ctx.org?.projects.length ? ctx.org.projects.filter(j =>
+    [j.owner, j.recipient].every(id => !id || !ctx.org.actors.get(id).employed ||
+      host.capacity(id) && !meeting(ctx, id) && !(ctx.minds.get(id)?.until > ctx.now))) : [];
+  for (const j of projects) dt = Math.min(dt, j.left);
   for (const left of Object.values(walkers)) dt = Math.min(dt, left);
   for (const job of ctx.jobs.values()) {
     if (job.phase === "ci") {
       if (job.ci.due != null) dt = Math.min(dt, job.ci.due - ctx.now);
       continue;
     }
-    if (job.parked || !suspended(job) && (!host.capacity(job.owner) || !duty || meeting(ctx, job.owner) ||
+    if (job.parked || !suspended(job) && (!host.capacity(job.owner) || !duty || meeting(ctx, job.owner) || investing(ctx, job.owner) ||
         ctx.minds.get(job.owner)?.until > ctx.now || attention(ctx, job.owner) !== job)) continue;
     if (!job.returning && cognitive(job)) {
       const m = prepare(ctx, job);
@@ -425,6 +441,13 @@ export function interval(ctx, end, host) {
   }
   if (!(dt > 0)) throw new Error("RepoTown: non-advancing playbook clock");
   accountDuty(ctx, dt);
+  for (const j of projects) {
+    j.left -= dt;
+    ctx.org.invested += dt * (j.recipient ? 2 : 1);
+    ctx.org.actors.get(j.owner).seconds += dt;
+    if (j.recipient) ctx.org.actors.get(j.recipient).seconds += dt;
+    if (!j.left) ctx.dirty = true;
+  }
   const m = ctx.meeting;
   if (m?.action === "dinner") {
     if (ctx.now >= m.room.leave - HOUR && ctx.now < m.room.leave) {
@@ -439,6 +462,11 @@ export function interval(ctx, end, host) {
   }
   for (const job of active) {
     const travel = travelLeft(job);
+    if (ctx.org && !suspended(job)) {
+      const actor = ctx.org.actors.get(job.owner);
+      actor.seconds += dt;
+      actor.last = ctx.now + dt;
+    }
     if (!travel && ctx.objective) accountChild(ctx, job, dt);
     if (job.action === "review" && !travel && cognitive(job) && sufficient(ctx, job)) {
       ctx.stats.reviewSeconds += dt;

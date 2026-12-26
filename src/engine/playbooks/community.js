@@ -1,11 +1,14 @@
 // An open community outside the roster. People who are not residents file issues and open pull
 // requests at random times, decide whether to wait for maintainers and decide whether to come back.
-// The engine never reviews, repairs or merges their work: residents' playbooks do that or nobody does.
+// Residents follow their assigned playbooks. With lifecycle enabled authors can also address public feedback.
 // See spec/community-model.md for the evidence and the uncalibrated choices.
 import { fail, isObject, random } from "../util.js";
 import { issueName } from "../safe-names.js";
 import { DOMAINS, draw, fields, sample, whole } from "./manifest.js";
 import { HOUR, WEEK } from "./settings.js";
+import { admit, availableActor, outcome as recordOutcome, participate } from "./organization.js";
+import { connect } from "./relationships.js";
+import { evidence } from "./reputation.js";
 
 const bounds = {
   issuesPerWeek: [0, 0, 1000], pullsPerWeek: [0, 0, 1000], newcomerPercent: [50, 0, 100],
@@ -52,7 +55,8 @@ export function communityWake(ctx) {
   if (!ctx.config.community) return Infinity;
   let wake = Math.min(c.next.issue ?? Infinity, c.next.pull ?? Infinity);
   if (c.next.issue === null && c.next.pull === null) wake = ctx.now;
-  for (const t of c.tracked) if (t.kind === "pull") wake = Math.min(wake, Math.max(ctx.now + 1, t.since + t.patience));
+  for (const t of c.tracked) if (t.kind === "pull" && availableActor(ctx, t.author))
+    wake = Math.min(wake, Math.max(ctx.now + 1, t.since + t.patience));
   return wake;
 }
 
@@ -69,13 +73,15 @@ function schedule(ctx, kind, from) {
 // Preferential attachment: a returning contributor is drawn in proportion to their past contributions.
 function contributor(ctx, kind) {
   const c = ctx.community, rng = rngOf(ctx, "author", kind, c.arrivals[kind]);
-  const active = c.people.filter(p => p.active);
+  const active = c.people.filter(p => ctx.org && ctx.config.organization.lifecycle ? availableActor(ctx, p.id) : p.active);
   const fresh = !active.length || rng() * 100 < ctx.config.community.newcomerPercent;
   if (fresh && c.people.length < MAX_CONTRIBUTORS) {
     const person = { id: `contributor-${c.people.length + 1}`, contributions: 0, merged: 0, active: true };
+    if (ctx.org) while (ctx.org.actors.has(person.id)) person.id += "-outside";
     c.people.push(person);
     return person;
   }
+  if (!active.length && ctx.org && ctx.config.organization.lifecycle) return null;
   const pool = active.length ? active : c.people;
   let ticket = rng() * pool.reduce((n, p) => n + p.contributions + 1, 0);
   return pool.find(p => (ticket -= p.contributions + 1) < 0) ?? pool.at(-1);
@@ -86,6 +92,7 @@ function track(ctx, kind, id, author, counted = true) {
   const patience = Math.round(patienceHours * HOUR * (0.5 + rngOf(ctx, "patience", id)()));
   c.tracked.push({ id, kind, author: author.id, opened: ctx.now, since: ctx.now, responded: null, patience, progress: "0:0" });
   if (counted) author.contributions++;
+  if (kind === "issue") participate(ctx, author.id, kind);
 }
 
 function fileIssue(ctx, host, author, n, counted = true) {
@@ -137,6 +144,7 @@ function settle(ctx, t, outcome) {
     // Joiners whose first report gets fixed are more than twice as likely to stay (Zhou & Mockus 2012).
     person.active = draw(100, ctx.seed, ctx.model.name, "community", "return", person.id, person.contributions) <
       (success ? mergedReturnPercent : unmergedReturnPercent);
+    recordOutcome(ctx, t, success, success ? mergedReturnPercent : unmergedReturnPercent);
   }
 }
 
@@ -157,6 +165,10 @@ export function stepCommunity(ctx, host) {
       else settle(ctx, t, e?.closeReason === "not planned" ? "unresolved" : "resolved");
       continue;
     }
+    if (ctx.config.organization?.lifecycle && (e?.kind !== "pull" || e.work?.authorId !== t.author)) {
+      settle(ctx, t, "closed");
+      continue;
+    }
     if (!e || e.state === "merged" || e.state === "closed") {
       // A review can merge a pull request at once; the merge or a maintainer's close is then the first response.
       if (t.responded === null && e) c.responses = [...c.responses, ctx.now - t.opened].slice(-MAX_SAMPLES);
@@ -172,8 +184,12 @@ export function stepCommunity(ctx, host) {
         c.responses = [...c.responses, ctx.now - t.opened].slice(-MAX_SAMPLES);
       }
     }
-    if (ctx.now < t.since + t.patience) { keep.push(t); continue; }
+    if (!availableActor(ctx, t.author) || ctx.now < t.since + t.patience) { keep.push(t); continue; }
     // The author, not the engine, gives up on a pull request that has waited too long for maintainers.
+    if (p && t.followUp?.started != null) {
+      for (const reviewer of p.reviewers) connect(ctx, reviewer, t.author, p.domain, "broken");
+      evidence(ctx, t.author, "reliability", p.domain, false);
+    }
     settle(ctx, t, "abandoned");
     host.publish(new Map([[t.id, { state: "closed" }]]), { type: "pull:closed", id: t.id, by: t.author });
     events.push(["abandoned", { target: t.id, owner: t.author, responded: t.responded !== null }]);
@@ -184,7 +200,9 @@ export function stepCommunity(ctx, host) {
       const n = c.arrivals[kind]++;
       c.next[kind] = schedule(ctx, kind, c.next[kind]);
       if (c.tracked.length >= MAX_TRACKED) { c.dropped++; continue; }
-      const author = contributor(ctx, kind), newcomer = author.contributions === 0;
+      const author = contributor(ctx, kind);
+      if (!author || !admit(ctx, author.id, `${kind}:${n}`)) { c.dropped++; continue; }
+      const newcomer = author.contributions === 0;
       const id = kind === "issue" ? fileIssue(ctx, host, author, n) : openPull(ctx, host, author, n) && c.tracked.at(-1).id;
       if (!id) { c.dropped++; continue; }
       events.push(["community", { kind, target: id, owner: author.id, newcomer }]);
@@ -203,7 +221,8 @@ export function communitySummary(ctx) {
   const contributions = people.map(p => p.contributions).sort((a, b) => b - a);
   const total = contributions.reduce((n, k) => n + k, 0), top = Math.ceil(contributions.length / 5);
   return {
-    arrivals: { ...c.arrivals }, dropped: c.dropped, contributors: people.length, active: people.filter(p => p.active).length,
+    arrivals: { ...c.arrivals }, dropped: c.dropped, contributors: people.length,
+    active: people.filter(p => ctx.org && ctx.config.organization.lifecycle ? availableActor(ctx, p.id) : p.active).length,
     oneTime: people.filter(p => p.contributions === 1).length, returning: people.filter(p => p.contributions > 1).length,
     topFifthShare: total ? Math.round(100 * contributions.slice(0, top).reduce((n, k) => n + k, 0) / total) / 100 : null,
     outcomes: { ...c.outcomes, openPulls: c.tracked.filter(t => t.kind === "pull").length,
