@@ -23,7 +23,14 @@ cityTest("Card games on the title screen opens the Workshop and starts a playabl
     const { game, legal, seat, active } = board.inspect().match;
     return { games, game, playable: seat === active && legal.some(move => !move.auto), params: Object.fromEntries(new URLSearchParams(location.search)) };
   });
-  assert.deepEqual(result.games, ["workshop:duel", "workshop:pairs", "workshop:intervention"]);
+  assert.deepEqual(result.games, [
+    "workshop:duel",
+    "workshop:pairs",
+    "workshop:intervention",
+    "workshop:merge-queue",
+    "workshop:conflict-garden",
+    "workshop:incident-runbook",
+  ]);
   assert.equal(result.game, "workshop:duel");
   assert.ok(result.playable);
   assert.deepEqual(result.params, { demo: "", cardGames: "", theme: "daylight", counters: "issues", navigationButtons: "0" });
@@ -88,7 +95,7 @@ cityTest("a human plays in the offline workshop and worker action traces match N
   });
   assert.equal(games.match.turn, 3);
   assert.ok(games.match.players[0].score > 0 && games.match.players[1].score > 0);
-  assert.equal(games.games.length, 3);
+  assert.equal(games.games.length, 6);
   const catalog = gameCatalog();
   for (const { id, strategies } of games.games) {
     const options = { players: strategies.slice(0, 2), seeds: [5, 73], trace: true, town: { issues: 3, pulls: 1, time: 40 } };
@@ -113,5 +120,5 @@ cityTest("a human plays in the offline workshop and worker action traces match N
   }, pack);
   assert.match(edit.error, /unknown input/);
   assert.equal(edit.title, "New game");
-  assert.equal(edit.count, 3);
+  assert.equal(edit.count, 6);
 });

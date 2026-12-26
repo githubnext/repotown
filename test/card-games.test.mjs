@@ -155,6 +155,18 @@ test("paired studies conserve cards, finish and replay with controlled town inpu
   }
 });
 
+test("GitHub workflow games are registered with distinct declarative rules", () => {
+  for (const id of ["merge-queue", "conflict-garden", "incident-runbook"]) {
+    const definition = games.get(id);
+    assert.ok(definition, `missing ${id}`);
+    assert.equal(definition.game.seats.length, 2);
+    assert.equal(definition.game.seats.filter(seat => seat.controller === "human").length, 1);
+  }
+  assert.equal(games.get("merge-queue").game.cards["merge-hotfix"].props.risk, 2);
+  assert.equal(games.get("conflict-garden").game.actions.find(action => action.id === "reconcile").target, "hand");
+  assert.equal(games.get("incident-runbook").game.cards.rollback.props.value, 5);
+});
+
 test("optional child returns only a legal choice and disposes its tool-free session", async () => {
   const calls = [];
   const choose = cardChildSession({
