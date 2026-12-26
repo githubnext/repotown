@@ -23,8 +23,8 @@ function organizationHistory(state) {
   return h("details", {}, h("summary", {}, `Bottleneck: ${state.bottleneck}`),
     h("p", {}, "Completed / tested · operations · AI Credits spent"),
     ...days.map(d => h("div", {}, `Day ${d.day}: ${d.completed} / ${d.qualified} · ${d.interventions} · ${d.spent}`)),
-    h("p", {}, "Responsibility · served / eligible · exceptions"),
-    ...roles.map(([id, r]) => h("div", {}, `${id}: ${r.stage} · ${r.served} / ${r.eligible} · ${r.exceptions}`)));
+    h("p", {}, "Responsibility · served / eligible · exceptions · human corrections"),
+    ...roles.map(([id, r]) => h("div", {}, `${id}: ${r.stage} · ${r.installed ? "installed" : "not installed"} · ${r.served} / ${r.eligible} · ${r.exceptions} · ${r.corrections}`)));
 }
 
 function results(study, rows, summary = dashboard(study, rows)) {
@@ -54,7 +54,7 @@ function results(study, rows, summary = dashboard(study, rows)) {
       return h("tr", {}, h("td", {}, arm), h("td", {}, seed),
         h("td", {}, h("a", { class: "explore", href: url.href, target: "_blank", rel: "noopener",
           "aria-label": `Explore ${arm}, seed ${seed} in RepoTown (new tab)` }, "Explore ↗"),
-        ...(study.entry.id === "organizational-leverage" ? [organizationHistory(state)] : [])),
+          ...(study.entry.id === "organizational-leverage" ? [organizationHistory(state)] : [])),
         metrics.map(metric => h("td", { title: String(state[metric]) }, number.format(state[metric]))));
     }));
   }

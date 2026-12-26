@@ -21,17 +21,18 @@ function validate(input, { challenge, config, playerMerge }) {
         .every(k => config.game.features?.[k])) throw new Error("Expected a reviewer, runner pool, editable town and economy");
 }
 
-function dividend({ world, level, mastery = null }) {
+function dividend({ world, level, mastery }) {
   const { config, days } = level.challenge;
   const tape = contributions(world.game.seed, config).slice(1);
   const frames = Math.round(DAY / world.game.step);
   world.playbooks.enable(RepoTown.playbooks.find(b => b.id === "town.review"), [config.reviewer]);
-  const org = observeOrganization(world, tape);
+  let hinted = false;
+  const org = observeOrganization(world, tape, { mastery, assisted: activity => hinted && activity === "adapt-policy" });
   const decisions = [];
   let day = 1, shadow = false, ended = false;
   const closeDay = () => {
     org.closeDay();
-    if (shadow) decisions.push({ day, ...shadowAdvice(org.snapshot(), mastery?.snapshot().estimates ?? {}) });
+    if (shadow) decisions.push({ day, ...shadowAdvice(org.snapshot(), mastery.snapshot().estimates) });
   };
   const tick = world.onStep(() => {
     if (world.frame % frames || day >= days) return;
@@ -48,7 +49,10 @@ function dividend({ world, level, mastery = null }) {
   attempts.set(world, score);
   const directions = `Pip reviews. Assign Repair findings and add PR tests before day 2. Edit Intake to reply by day ${config.replyDay}. Hire in Town Hall or expand CI with /mastery runner.`;
   function mentor(input) {
-    if (input === "hint") return directions;
+    if (input === "hint") {
+      hinted = true;
+      return directions;
+    }
     if (input === "history") return decisions.map(d => `Day ${d.day} · ${d.kind}: ${d.suggestion}`).join("\n") || "Use /mastery shadow to log advice.";
     if (input === "shadow" || input === "off") {
       shadow = input === "shadow";
@@ -61,7 +65,7 @@ function dividend({ world, level, mastery = null }) {
       world.playbooks.addRunner();
       return `CI now has ${world.playbooks.settings.runnerSlots} runner slots. Expansion costs one player operation.`;
     }
-    if (input && input !== "organization") return "Usage: /mastery [organization|hint|audit|runner|shadow|history|off]";
+    if (input && input !== "organization") return "Usage: /mastery [organization|dashboard|hint|audit|runner|shadow|history|off]";
     return `${organizationText(org.snapshot())}\n${world.playbooks.settings.runnerSlots}/4 CI slots. /mastery runner adds one; /mastery audit records supervision. Each costs one operation. Compare days with /mastery dashboard.`;
   }
   return {
@@ -72,7 +76,7 @@ function dividend({ world, level, mastery = null }) {
         hint: "Ask Clover /mastery for the bottleneck and costs.", directions,
         text: "Earn 3 points per tested completion. Each player operation and unresolved red PR costs 1." };
     },
-    snapshot: () => ({ organization: org.snapshot(), decisions: structuredClone(decisions) }),
+    snapshot: () => ({ organization: org.snapshot(), ...mastery.snapshot(), decisions: structuredClone(decisions) }),
     end() { ended = true; closeDay(); tick(); org.end(); },
     report() {
       const s = org.snapshot();

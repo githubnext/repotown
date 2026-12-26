@@ -79,8 +79,8 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
   const assigned = new Set(), reviews = new Map(), factories = new Map();
   let recipeId;
   const manual = () => rows.some(r => r.manual);
-  const organization = observeOrganization(world, tape, (role, row) =>
-    hints.has(role === "label" ? `intake:${row.issue}` : `${role}:${row.pull}`));
+  const organization = observeOrganization(world, tape, { assisted: (role, row) =>
+    hints.has(role === "label" ? `intake:${row.issue}` : `${role}:${row.pull}`) });
   function record(activity, row, target, consequence, success = true, assistance = null) {
     if (hints.has(`${activity}:${target}`)) assistance = "hint";
     if (success && proofs.includes(activity)) {

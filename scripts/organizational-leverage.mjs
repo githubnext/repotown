@@ -26,11 +26,18 @@ export function gradeOrganization(s, manual) {
   const days = typeof s.history === "string" ? JSON.parse(s.history) : s.history;
   const active = s.completed > 0, delivery = ratio(s.completed, s.arrived);
   const unit = ratio(manual.interventions, manual.completed);
-  const savings = active && unit !== null ? unit * s.completed - s.interventions : null;
-  const marginal = savings === null ? null : (savings + s.setup) / s.completed;
-  const breakEven = s.runs && marginal > 0 ? Math.ceil(s.setup / marginal) : null;
   const paid = !s.runs || s.spent > s.capital;
   const healthy = active && delivery >= 0.8 && paid && !s.stalledDays && s.wallet > 0;
+  const savings = healthy && unit !== null ? unit * s.completed - s.interventions : null;
+  const leverage = savings > 0 && s.completed >= manual.completed && s.qualified >= manual.qualified;
+  // First productive day after the last deficit, not a projection from the terminal average.
+  let breakEven = null;
+  if (leverage && s.automated) {
+    for (const d of days) {
+      if (!d.automated || d.interventions > unit * d.completed) breakEven = null;
+      else breakEven ??= d.completed;
+    }
+  }
   const growing = (d, i) => d.remaining > days[i - 1].remaining;
   const runaway = days.some((d, i) => i >= 3 && d.remaining >= 4 &&
     growing(d, i) && growing(days[i - 1], i - 1) && growing(days[i - 2], i - 2));
@@ -40,11 +47,11 @@ export function gradeOrganization(s, manual) {
     delivery, operationsPerCompletion: ratio(s.interventions, s.completed),
     creditsPerCompletion: ratio(s.spent, s.completed), effortPerCompletion: ratio(s.residentSeconds, s.completed),
     delegatedRate: ratio(s.delegated, s.arrived), automatedRate: ratio(s.automated, s.arrived),
-    savings, breakEven, leverage: healthy && savings > 0 && s.completed >= manual.completed && s.qualified >= manual.qualified,
-    effectiveness: s.runs && paid ? s.automated / s.arrived : null,
+    savings, breakEven, leverage,
+    effectiveness: s.runs && paid ? ratio(s.automated, s.arrived) : null,
     sustainability: healthy, recoverability: ratio(s.recovered, s.failures),
     backlogStable: active && s.remaining <= days[0].remaining && !runaway,
-    autonomy: active && s.autonomousDays >= 2, governance: healthy && s.qualified / s.completed >= 0.8 &&
+    autonomy: healthy && s.autonomousDays >= 2, governance: healthy && s.automated > 0 && s.qualified / s.completed >= 0.8 &&
       s.failures === s.recovered && !s.red && !s.missingLabels && !s.missingReplies,
     runaway, spiral,
   };
@@ -77,14 +84,16 @@ export function analyzeOrganizations(rows, design) {
     assert.equal(position.step, design.steps, `Wrong cutoff ${key}`);
     for (const k of ["completed", "arrived", "remaining", "qualified", "interventions", "setup", "maintenance",
       "runs", "runFailures", "residentSeconds", "automated", "manual", "delegated", "failures", "recovered",
-      "autonomousDays", "stalledDays", "obligations", "missingLabels", "missingReplies", "open", "red"])
+      "autonomousDays", "stalledDays", "obligations", "missingLabels", "missingReplies", "open", "red", "repairSeconds",
+      "reviewWaitTicks", "runnerWait", "corrections", "recoveryOps"])
       assert(Number.isSafeInteger(s[k]) && s[k] >= 0, `Invalid ${k} at ${key}`);
     for (const k of ["spent", "capital", "wallet", "recoveryCredits"])
       assert(Number.isFinite(s[k]) && s[k] >= 0, `Invalid ${k} at ${key}`);
     assert(s.arrived && s.completed + s.remaining === s.arrived && s.completed === s.manual + s.delegated &&
       s.qualified <= s.completed && s.automated <= Math.min(s.qualified, s.delegated) && s.runFailures <= s.runs &&
       s.recovered <= Math.min(s.failures, s.qualified) && s.setup + s.maintenance <= s.interventions &&
-      s.obligations === s.open + s.missingLabels + s.missingReplies && s.autonomousDays <= s.automated,
+      s.obligations === s.open + s.missingLabels + s.missingReplies && s.autonomousDays <= s.automated &&
+      s.capital + s.recoveryCredits <= s.spent + 0.001 && Math.abs(s.wallet + s.spent - (config.budget ?? 180)) < 0.001,
     `Inconsistent outcomes ${key}`);
     const history = JSON.parse(s.history);
     assert(history.length === design.steps && history.every((d, i) => d.day === i + 1 &&
@@ -101,9 +110,10 @@ export function analyzeOrganizations(rows, design) {
   })]));
   assert.equal(trials.size, design.seeds.length * Object.keys(design.arms).length, "Unexpected trials");
   const metrics = ["delivery", "completed", "qualified", "remaining", "obligations", "interventions", "setup", "maintenance",
-    "residentSeconds", "repairSeconds", "reviewWait", "spent", "recoveryOps", "recoveryCredits", "operationsPerCompletion",
+    "residentSeconds", "repairSeconds", "reviewWaitTicks", "runnerWait", "spent", "recoveryOps", "recoveryCredits", "operationsPerCompletion",
     "creditsPerCompletion", "effortPerCompletion", "automatedRate", "delegatedRate", "autonomousDays", "effectiveness",
-    "recoverability", "sustainability", "leverage", "backlogStable", "governance", "autonomy", "runaway", "spiral"];
+    "recoverability", "sustainability", "leverage", "backlogStable", "governance", "autonomy", "runaway", "spiral",
+    "backlogGrowth", "capital", "corrections", "runFailures"];
   const arms = Object.fromEntries(Object.entries(matched).map(([arm, samples]) => {
     const seeds = fn => samples.filter(fn).map(r => r.seed);
     const means = Object.fromEntries(metrics.map(key => [key, mean(samples.flatMap(s => s[key] === null ? [] : [+s[key]]))]));
@@ -111,7 +121,8 @@ export function analyzeOrganizations(rows, design) {
       [k, interval(samples.map((r, i) => r[k] - matched.Manual[i][k]))]));
     return [arm, { ...means, paired, savings: interval(samples.map(s => s.savings)), breakEven: interval(samples.map(s => s.breakEven)),
       failures: { inactive: seeds(s => !s.completed), unfinished: seeds(s => s.remaining), unpriced: seeds(s => s.runs && s.spent <= s.capital),
-        unrecovered: seeds(s => s.failures > s.recovered), runaway: seeds(s => s.runaway), spiral: seeds(s => s.spiral) } }];
+        unrecovered: seeds(s => s.failures > s.recovered), noPayback: seeds(s => s.runs && s.breakEven === null),
+        runaway: seeds(s => s.runaway), spiral: seeds(s => s.spiral) } }];
   }));
   return { arms, ...strategyGrades(arms) };
 }

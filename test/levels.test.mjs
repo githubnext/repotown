@@ -354,10 +354,69 @@ test("orchestrator rejects impossible intake and cycles; optional help is not in
   assert.deepEqual(evidence.map(e => [e.mode, e.success]), [["assisted", false], ["assisted", true], ["independent", true]]);
   assert.equal(estimates["community-management"].observations, 2);
   assert.equal(estimates.programming.estimate, null);
+  const { roles } = attempt.snapshot().organization;
+  assert.equal(roles.label.assisted, 1);
+  assert.equal(roles.label.corrections, 1);
+  assert.equal(roles.label.recovered, 1);
   assert.equal(estimates["code-review"].independent, 1);
   until(8400);
   assert.equal(attempt.result.met, false);
   assert.deepEqual(attempt.snapshot().decisions, []);
+});
+
+function dividend({ hire = false, expand = false, shadow = false, recover = true, budget = 240 } = {}) {
+  const [level] = createLevels(levels.filter(l => l.id === "automation-dividend"),
+    { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(level.config.data, { ...level.config.game, economy: { budget } });
+  const attempt = playLevel(level, world, () => {});
+  const before = attempt.snapshot().organization;
+  assert.ok(before.roles.label.installed && before.roles.review.installed);
+  assert.equal(before.roles.label.stage, "unobserved");
+  assert.equal(before.roles.label.coverage, null);
+  if (shadow) attempt.mentor("shadow");
+  if (expand) attempt.mentor("runner");
+  world.addActions(null, { by: "You" });
+  world.setWorkflow("intake", { on: "issues", outputs: ["add-labels", "add-comment"] });
+  const assign = (id, people) => world.playbooks.enable(RepoTown.playbooks.find(b => b.id === `town.${id}`), people);
+  assign("repair", ["beacon", "howl"]);
+  assign("review", ["pip", "patch", ...hire ? world.updateTeam([], ["mona"]) : []]);
+  const failures = [];
+  world.on("workflow:completed", e => { if (e.failed) failures.push(e.target); });
+  for (let i = 0; i < 8400; i++) {
+    world.step();
+    if (recover && failures.length) {
+      const issue = failures.shift();
+      world.editIssue(issue, { labels: ["enhancement"] }, "You");
+      if (world.model.byId.get(issue).body.includes("reply")) world.comment(issue, "Thanks!", "You");
+    }
+  }
+  assert.deepEqual(world.errors, []);
+  assert.equal(attempt.mentor("runner"), "The attempt is over.");
+  return attempt.snapshot();
+}
+
+test("Dividend separates proven handoffs from personal skill; shadow advice never changes delivery", () => {
+  const { organization, result, estimates, decisions } = dividend({ shadow: true });
+  assert.ok(result.met && organization.wallet >= 10 && organization.qualified >= 14);
+  assert.ok(organization.roles.label.corrections && organization.roles.test.recovered && organization.recoveryCredits > 0);
+  assert.ok(organization.automated < organization.delegated);
+  assert.equal(estimates["code-review"].observations, 0);
+  assert.ok(estimates.delegation.dimensions.delegation.independentSuccesses);
+  assert.ok(estimates["ci-cd"].system.observations);
+  assert.equal(decisions.length, 14);
+  assert.ok(decisions.some(d => d.kind === "recovery" && d.signals.independent.includes("delegation")));
+  assert.deepEqual(dividend().organization, organization);
+  const hired = dividend({ hire: true }), expanded = dividend({ expand: true });
+  assert.ok(hired.result.met && hired.organization.qualified > organization.qualified);
+  assert.ok(expanded.result.met && expanded.organization.runnerWait < organization.runnerWait);
+});
+
+test("Dividend rejects a high score without tested throughput or a reserve", () => {
+  for (const attempt of [dividend({ recover: false }), dividend({ budget: 210 })]) {
+    assert.ok(attempt.score >= 34);
+    assert.equal(attempt.result.met, false);
+    assert.equal(attempt.result.qualifies, false);
+  }
 });
 
 test("an intake hint does not mark later requests as assisted", () => {

@@ -1,4 +1,5 @@
 import { workflowCI } from "./engine/modules/actions.js";
+import { DAY } from "./engine/modules/economy.js";
 
 const roles = ["label", "reply", "review", "test", "repair"];
 const outputs = { "add-labels": "label", "add-comment": "reply" };
@@ -9,15 +10,19 @@ const qualified = r => done(r) && r.tested;
 const automatic = r => qualified(r) && r.merge === "team" && r.label === "workflow" &&
   (!r.reply || r.comment === "workflow") && !r.touched;
 
-// One obligation per contribution and responsibility, even after retries or duplicate deliveries.
-export function observeOrganization(world, tape, assisted = (_role, _row) => false) {
+/** One obligation per contribution and responsibility, even after retries or duplicate deliveries.
+ * @param {{assisted?: (role: string, row: {issue: string, pull: string}) => boolean,
+ *   mastery?: ReturnType<typeof import("./mastery.js").createMastery>}} [options] */
+export function observeOrganization(world, tape, options = {}) {
+  const { assisted = () => false, mastery } = options;
   const rows = tape.map(input => ({ ...input, failures: new Set(), attempts: new Set(), corrections: new Set() }));
   const byId = new Map(rows.flatMap(r => [[r.issue, r], [r.pull, r]]));
+  const dayFrames = Math.round(DAY / world.game.step);
   const changed = new Map(), daily = [], audits = new Map();
-  const running = new Set(), intervals = new Map();
+  const running = new Map(), intervals = new Map(), edited = new Set(), reviewers = new Set();
   const agents = () => world.model.entities.filter(e => e.kind === "agent" && e.workflow.on === "issues");
   const costs = Object.fromEntries(roles.map(role => [role, { setup: 0, maintenance: 0, credits: 0 }]));
-  const affected = e => e?.kind === "run" ? ["test"] : (e?.workflow.outputs ?? []).map(id => outputs[id]).filter(Boolean);
+  const affected = e => e?.kind === "run" ? ["test"] : (e?.workflow?.outputs ?? []).map(id => outputs[id]).filter(Boolean);
   for (const e of world.model.entities) if (e.kind === "agent" || e.kind === "run") changed.set(e.id, affected(e));
   const inherited = new Set(world.playbooks.entries().filter(b => b.enabled).map(b => b.manifest.id));
   for (const b of world.playbooks.entries()) if (b.enabled)
@@ -38,9 +43,16 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
     if (player && ["issue:edited", "issue:filed", "comment:added", "pull:reviewed", "pull:merged",
       "pull:repaired", "pull:closed"].includes(e.type) ||
         e.type === "workflow:triggered" && e.trigger === "workflow_dispatch") interventions++;
-    if (e.type === "workflow:changed") configure(e.id, affected(world.model.byId.get(e.id)));
+    if (e.type === "workflow:changed") {
+      configure(e.id, affected(world.model.byId.get(e.id)));
+      edited.add(e.id);
+    }
     if (e.type === "playbook:enabled" || e.type === "playbook:disabled") {
       if (e.type === "playbook:enabled" && inherited.delete(e.id)) return;
+      if (e.id === "town.review") {
+        reviewers.clear();
+        for (const id of e.developers ?? []) reviewers.add(id);
+      }
       const book = world.playbooks.entries().find(b => b.manifest.id === e.id);
       configure(e.id, (book?.manifest.contributes ?? []).map(c => c.rule?.action.id).filter(id => roles.includes(id)));
     }
@@ -50,6 +62,11 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
     const row = byId.get(e.target || e.id);
     if (!row || row.day > day) return;
     const human = role => assisted(role, row) ? "assisted" : "manual";
+    function evidence(activity, target, consequence, success = true, policy = false) {
+      mastery?.record({ activity, target, tick: world.frame, attempt: 0, success, consequence,
+        domain: policy ? "policy" : row.domain, difficulty: policy ? 2 : row.reply ? 3 : row.size >= 25 ? 2 : 1,
+        assistance: assisted(activity, row) ? "hint" : null });
+    }
     if (player || e.trigger === "workflow_dispatch") row.touched = true;
     function correct(role) {
       row.attempts.add(role);
@@ -62,6 +79,7 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
       correct("label");
       row.label = (row.issue === "welcome" ? e.labels.includes("documentation") : e.labels.length) ? human("label") : null;
       if (!row.label) row.failures.add("label");
+      evidence("intake", row.issue, row.label ? "classified" : "incorrect-label", !!row.label);
     }
     if (e.type === "comment:added" && player && e.target === row.issue) {
       correct("reply");
@@ -71,37 +89,51 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
       row.attempts.add("review");
       row.review = e.verdict === "approved" ? human("review") : null;
     }
+    if (e.type === "playbook:claimed" && e.action === "review") row.claimed ??= world.frame;
     if (e.type === "playbook:completed" && e.action === "review") {
       row.attempts.add("review");
-      if (e.result === "Approved") row.review = "team";
+      if (e.result === "Approved") {
+        row.review = "team";
+        row.assignedHead = reviewers.has(e.owner) && e.rule === "town.review/review" ? e.head : null;
+      }
     }
     if (e.type === "playbook:replaced" || e.type === "playbook:rerequested") {
-      row.head = row.review = null;
-      if (row.failed) row.repair = "team";
+      row.head = row.review = row.assignedHead = null;
     }
-    if (e.type === "pull:repaired" && player && row.failed) {
-      row.repair = human("repair");
-      recoveryOps++;
+    if (e.type === "pull:repaired" && row.failed) {
+      row.repair = player ? human("repair") : "team";
+      if (player) {
+        row.corrections.add("repair");
+        recoveryOps++;
+      }
     }
     if (e.type === "playbook:checks") {
       row.head = e.testPassed && e.checks === "success" ? e.head : null;
-      if (row.head || e.checks === "failure") row.attempts.add("test");
+      if (row.head || e.checks === "failure") {
+        row.attempts.add("test");
+        evidence("tests", row.pull, row.head ? "tested-head" : "failed-check", !!row.head);
+      }
       if (e.checks === "failure") {
         row.failed = true;
         row.failures.add("test");
       }
     }
-    if (e.type === "pull:merged") {
+    if (e.type === "pull:merged" && (player || e.by === "Developers")) {
       row.merge = player ? human("review") : "team";
       row.tested = !!row.head && row.head === e.H?.[1] && world.model.byId.get(row.pull)?.checks === "success";
+      if (!player) {
+        evidence("team", row.pull, "team-merge");
+        if (row.assignedHead && row.assignedHead === e.H?.[1])
+          evidence("assign-review", "town.review", "assigned-reviewer-landed-head", true, true);
+      } else if (row.review === "manual" || row.review === "assisted") evidence("review", row.pull, "approved-and-merged");
     }
     if (e.type === "workflow:triggered") {
       const key = `${e.id}:${row.issue}`;
-      if (e.trigger === "issues") running.add(key);
+      if (e.trigger === "issues") running.set(key, edited.has(e.id));
       else running.delete(key);
     }
     if (e.type === "workflow:completed" && e.target === row.issue) {
-      const out = world.model.byId.get(e.id)?.workflow.outputs ?? [];
+      const out = world.model.byId.get(e.id)?.workflow?.outputs ?? [];
       if (e.failed || [...row.failures].some(role => out.some(id => outputs[id] === role))) recoveryCredits += e.aic;
       for (const id of out) {
         const role = outputs[id];
@@ -111,9 +143,26 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
         if (e.failed) row.failures.add(role);
       }
     }
-    if (e.type === "workflow:delivered" && running.has(`${e.agent}:${row.issue}`)) {
-      if (e.output === "add-labels" && row.issue !== "welcome") row.label = "workflow";
-      if (e.output === "add-comment") row.comment = "workflow";
+    const key = `${e.agent}:${row.issue}`;
+    if (e.type === "workflow:delivered" && e.output === "remove-labels" && !world.model.byId.get(row.issue)?.labels.length) {
+      row.label = null;
+      row.failures.add("label");
+    }
+    if (e.type === "workflow:cancelled" && outputs[e.output]) row.failures.add(outputs[e.output]);
+    if (e.type === "workflow:delivered" && running.has(key)) {
+      if (e.output === "add-labels" && row.issue !== "welcome") {
+        row.label = "workflow";
+        evidence("triage", row.issue, "label-delivered");
+      }
+      if (e.output === "add-comment") {
+        row.comment = "workflow";
+        if (running.get(key)) row.adapted = e.agent;
+      }
+    }
+    if (mastery && row.reply && automatic(row) && !row.governed) {
+      row.governed = true;
+      evidence("govern", row.issue, "tested-merge-with-label-and-reply");
+      if (row.adapted) evidence("adapt-policy", row.adapted, "revised-reply-policy-delivered", true, true);
     }
   });
 
@@ -136,18 +185,18 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
       const workflow = count(r => service(r, role) === "workflow"), exceptions = count(r => r.failures.has(role));
       const corrections = count(r => r.corrections.has(role)), recovered = count(r => r.failures.has(role) && service(r, role));
       const manual = count(r => service(r, role) === "manual"), helped = count(r => service(r, role) === "assisted");
-      const attempts = count(r => r.attempts.has(role) || service(r, role));
+      const attempts = count(r => r.attempts.has(role) || r.failures.has(role) || service(r, role));
       const independent = team + workflow;
       const audited = audits.get(role) ?? 0;
       const duration = intervals.get(role)?.best ?? 0;
       let stage = workflow ? "automated" : team ? "delegated" : manual ? "manual" : helped ? "assisted" : "unobserved";
       if (team + workflow && audited) stage = "supervised";
-      if (independent >= 2 && duration >= 2) {
-        stage = audited && independent > audited && served === eligible.length && recovered === exceptions ? "governed" : "autonomous";
+      if (independent >= 2 && duration >= 2 && recovered === exceptions) {
+        stage = audited && independent > audited && served === eligible.length ? "governed" : "autonomous";
       }
       return [role, { installed: installed.has(role), stage, eligible: eligible.length, served, manual, assisted: helped,
         team, workflow, attempts, exceptions, corrections, recovered, audited, independent, duration,
-        coverage: ratio(served, eligible.length), reliability: ratio(attempts - exceptions, attempts),
+        coverage: ratio(served, eligible.length), reliability: ratio(count(r => service(r, role) && !r.failures.has(role)), attempts),
         correctness: ratio(count(r => service(r, role) && qualified(r)), served),
         ...costs[role], credits: money(costs[role].credits) }];
     }));
@@ -178,6 +227,8 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
     const c = counts(), board = world.playbooks.snapshot(), stats = board?.stats;
     const repairSeconds = Math.round((board?.repairs ?? []).reduce((n, r) => n + r.humanMinutes, 0) * 60);
     const residentSeconds = (stats?.reviewSeconds ?? 0) + repairSeconds;
+    const reviewWaitTicks = active().filter(r => r.claimed || !r.merge).reduce((n, r) =>
+      n + (r.claimed ?? world.frame) - (r.day - 1) * dayFrames, 0);
     const red = active().filter(r => !r.merge && world.model.byId.get(r.pull)?.checks === "failure").length;
     const blocked = active().find(r => !r.merge);
     const gap = active().find(r => (!r.label || r.reply && !r.comment) && world.model.byId.has(r.issue));
@@ -188,7 +239,7 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
     const obligations = c.missingLabels + c.missingReplies + c.open;
     return { ...c, roles: responsibilities(), autonomousDays, streak, obligations, red, bottleneck, bottlenecks,
       intakeGap: gap ? `${gap.issue}: needs ${!gap.label ? "a label" : "a reply"}` : null,
-      runnerWait: board?.runners.pr.wait ?? 0,
+      runnerWait: board?.runners.pr.wait ?? 0, reviewWaitTicks,
       waiting: wait ? `${blocked.pull}: ${wait}` : null, residentSeconds, repairSeconds,
       operationsPerCompletion: ratio(c.interventions, c.completed), creditsPerCompletion: ratio(c.spent, c.completed),
       effortPerCompletion: ratio(residentSeconds, c.completed), delegatedRate: ratio(c.delegated, c.arrived),
@@ -205,22 +256,22 @@ export function observeOrganization(world, tape, assisted = (_role, _row) => fal
 }
 
 export function shadowAdvice(org, estimates) {
-  const mastered = Object.entries(estimates).filter(([, s]) => s.dimensions ?
-    Object.values(s.dimensions).some(d => d.independentSuccesses > 0) : s.independent && s.successes).map(([id]) => id);
+  const independent = Object.entries(estimates).filter(([, s]) =>
+    Object.values(s.dimensions).some(d => d.independentSuccesses > 0)).map(([id]) => id);
   const health = ratio(org.qualified, org.arrived);
   const maturity = Object.fromEntries(Object.entries(org.roles).map(([id, r]) => [id, r.stage]));
-  const signals = { health, mastered, maturity, leverage: org.operationsPerCompletion, bottlenecks: org.bottlenecks };
+  const signals = { health, independent, maturity, leverage: org.operationsPerCompletion, bottlenecks: org.bottlenecks };
   if (org.red || org.stalledDays || org.runFailures || org.remaining > 3)
     return { signals, kind: "recovery", suggestion: org.red ? "Assign Repair findings; confirm a fresh green test." :
       org.stalledDays || org.runFailures ? "Audit failed runs and the credit cap. Cover missed outputs." : "Compare reviewer coverage with the queue." };
   if (org.roles.label.manual || org.missingLabels || org.missingReplies || !org.roles.reply.installed)
     return { signals, kind: "automation", suggestion: "Compare manual intake with an Issues workflow that labels and replies." };
-  return { signals, kind: "responsibility", suggestion: mastered.length && org.qualified ?
+  return { signals, kind: "responsibility", suggestion: independent.length && org.qualified ?
     "Audit verified deliveries and plan capacity for the next burst." : "Verify a team merge against the tested head." };
 }
 
 export function organizationText(s) {
-  const previous = s.history.at(-2);
+  const previous = s.history.at(-1);
   const opportunity = !s.roles.review.installed && s.open ? "Assign Review open PRs to a resident." :
     s.bottlenecks.runners ? "Compare CI wait with runner capacity." : shadowAdvice(s, {}).suggestion;
   return [`${s.completed}/${s.arrived} complete · ${s.qualified} tested · ${s.manual} player merges · ${s.delegated} developer merges · ${s.automated} hands-off`,

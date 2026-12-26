@@ -115,14 +115,15 @@ cityTest("study filters open the selected arm and seed at the recorded step", as
   assert.deepEqual(actual, { timeTravel: true, now: 25 * 3600, seed: 103, metrics: result.metrics });
 });
 
-for (const template of ["gameplay-balance", "player-mastery"]) {
+for (const template of ["gameplay-balance", "player-mastery", "organizational-leverage"]) {
   cityTest(`${template} slide replays the CLI policies and resets the automated town`, async browser => {
     await replaySlide(browser, template);
   });
 }
 
 async function replaySlide({ evaluate, send, waitForNavigation }, template) {
-  const sample = await resolveStudy({ id: "handoff", template, seeds: [101] });
+  const arms = template === "organizational-leverage" ? ["Manual", "Automated", "Expert"] : undefined;
+  const sample = await resolveStudy({ id: "handoff", template, seeds: [101], arms });
   const rows = await runTrials(sample.design, sample.url, 3);
   const url = await evaluate(w => {
     w.localStorage.setItem("repotown:mastery", "untouched");
@@ -149,7 +150,8 @@ async function replaySlide({ evaluate, send, waitForNavigation }, template) {
   assert.equal((await step("Step 1 day", 1)).frame, 600);
   assert.deepEqual(await step("Finish", 14), { frame: 8400, errors: [], spent: rows.at(-1).state.spent,
     rows: rows.map(({ state: s }) => template === "player-mastery" ?
-      [s.independent, s.assisted, s.transfer, s.system, s.confidence] :
+      [s.independent, s.assisted, s.transfer, s.system, s.confidence] : template === "organizational-leverage" ?
+      [s.arrived, s.completed, s.qualified, s.interventions, s.spent, s.wallet, s.autonomousDays] :
       [s.arrived, s.merged, s.interventions, s.autonomous, s.spent]) });
   assert.deepEqual(await step("Reset study", 0), start);
   assert.equal(await evaluate(w => w.localStorage.getItem("repotown:mastery")), "untouched");

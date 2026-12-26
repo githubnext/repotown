@@ -3,7 +3,7 @@
 const counters = ["arrived", "completed", "qualified", "remaining", "manual", "delegated", "automated",
   "interventions", "setup", "maintenance", "recoveryOps", "residentSeconds", "repairSeconds", "autonomousDays",
   "failures", "recovered", "obligations", "runs", "runFailures", "stalledDays", "missingLabels", "missingReplies",
-  "open", "red", "runnerWait", "reviewWait", "unverified", "corrections"];
+  "open", "red", "runnerWait", "reviewWaitTicks", "unverified", "corrections"];
 CracktroSim.simulator({
   service: "repotown.study.v1.OrganizationalLeverage",
   model: "fixed-step", capabilities: { deterministic: true }, dt: 1,
@@ -38,8 +38,7 @@ CracktroSim.simulator({
   publicState({ world, round }) {
     const s = round.organization.snapshot(), board = world.playbooks.snapshot();
     if (board?.error) throw new Error(board.error);
-    const state = { ...s, runnerWait: board?.runners.pr.wait ?? 0,
-      reviewWait: Math.round((board?.repairs ?? []).reduce((n, r) => n + r.reviewWaitMinutes, 0)),
+    const state = { ...s,
       unverified: s.completed - s.qualified, corrections: Object.values(s.roles).reduce((n, r) => n + r.corrections, 0) };
     return { ...Object.fromEntries(counters.map(k => [k, state[k]])), spent: s.spent, wallet: s.wallet,
       capital: s.capital, recoveryCredits: s.recoveryCredits, backlogGrowth: s.backlogGrowth,

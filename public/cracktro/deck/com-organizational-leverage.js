@@ -15,7 +15,7 @@ window.CracktroDeck.slide({
   scope: true,
   css: `
     .rt-body { grid-template-columns: 792px 1fr; }
-    .rt-side { gap: 18px; padding: 6px; font-size: 24px; }
+    .rt-side { gap: 18px; padding: 6px; font-size: 24px; background: var(--rt-panel); }
     .rt-side .rt-note { font-size: 21px; }
     .rt-tags { gap: 14px; }
     [role=status] { font-weight: 700; }
