@@ -1186,8 +1186,11 @@ Draft and published previews get the same isolation (`src/pages-preview.js`):
   Images are limited to `data:` URLs. Inline handler attributes, `eval` and
   `<base>` are blocked. The preview removes `<script>`, `<meta>`, `<link>`,
   `<base>` and embedded frames from `index.html` before rendering.
-- The frame accepts the project once, from the parent only. It returns
-  feedback over a dedicated `MessageChannel`. The workshop accepts bounded
+- Before rendering, the frame restricts script execution to the SHA-256
+  hash of the selected `main.js`. Computing the hash requires HTTPS or
+  a local preview on localhost or loopback.
+- The frame accepts one project over a dedicated `MessageChannel` from
+  the parent and returns feedback on that channel. The workshop accepts bounded
   status strings and three event names, not messages posted to its window.
 - Link clicks are cancelled with a runtime message. If `main.js` navigates
   or reloads the frame, the workshop closes the preview and reports it.

@@ -92,11 +92,21 @@ function preview(files, label, navigate) {
     }
   };
   let loaded = false;
-  frame.addEventListener("load", () => {
+  frame.addEventListener("load", async () => {
     if (!frame.isConnected || port !== previewPort) return;
     if (!loaded) {
       loaded = true;
-      frame.contentWindow.postMessage(files, "*", [channel.port2]);
+      if (!crypto.subtle) {
+        $("runtime").textContent = "Previews require HTTPS or localhost.";
+        return;
+      }
+      // Authorize exactly the module selected for this run before handing over the project.
+      const source = new TextEncoder().encode(files["main.js"]);
+      const digest = await crypto.subtle.digest("SHA-256", source);
+      if (!frame.isConnected || port !== previewPort) return;
+      const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+      frame.contentWindow.postMessage(hash, "*", [channel.port2]);
+      port.postMessage(files);
       return;
     }
     // A second load means the learner's code navigated or reloaded the frame. Close it rather than show another page.

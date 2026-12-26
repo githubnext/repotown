@@ -271,9 +271,11 @@ cityTest("Pages previews run in an opaque, permissionless sandbox and close when
     return { attributes, runtime: document.querySelector("#runtime").textContent, frames: document.querySelectorAll("iframe").length };
   }, files, wait);
   const html = body => `<!doctype html><html lang="en"><head><script type="module" src="./main.js"></script></head><body>${body}</body></html>`;
-  const probe = await draft({ 0: html("<h1>Probe</h1>"), 2: `const attempt = async run => { try { return await run(); } catch { return "blocked"; } };
+  const probe = await draft({ 0: html('<h1 onclick="">Probe</h1><iframe></iframe>'), 2: `const attempt = async run => { try { return await run(); } catch { return "blocked"; } };
 parent.postMessage({
   origin: self.origin,
+  heading: document.querySelector("h1")?.textContent,
+  activeMarkup: !!document.querySelector("[onclick], iframe, script[src]"),
   features: document.featurePolicy?.allowedFeatures() ?? null,
   fetch: await attempt(() => fetch("/preview.json").then(() => "loaded")),
   image: await new Promise(resolve => Object.assign(new Image(), { onload: () => resolve("loaded"), onerror: () => resolve("blocked"), src: "/engine/assets/avatars/clover.jpg" })),
@@ -286,6 +288,7 @@ parent.postMessage({
   assert.ok(Array.isArray(probe.data.features), "Chrome reports the frame's permissions policy");
   assert.deepEqual(probe.data.features.filter(feature => PAGES_PREVIEW_FEATURES.includes(feature)), []);
   assert.deepEqual({ ...probe.data, features: undefined }, {
+    heading: "Probe", activeMarkup: false,
     origin: "null", features: undefined, fetch: "blocked", image: "blocked", parent: "blocked", storage: "blocked", popup: "blocked",
   });
 
