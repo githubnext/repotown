@@ -49,6 +49,15 @@ test successes or failed checks, delivered labels and composite policy
 outcomes. A red check is not a personal failure. Direct evidence means an
 observable action/result, not necessarily a direct measure of cognition.
 
+In [The Automation Dividend](organizational-leverage.md), Pip's initial
+assignment and Intake's inherited labels are system work, not player setup.
+Adding replies before day six can improve delivery without demonstrating a
+response to changed requirements. A later no-reply to reply change needs a
+matching hands-off tested delivery. Bind assistance at configuration time,
+not when the courier arrives. Both campaigns use the same local profile;
+the shadow director sees only the current attempt. An audit alone adds no
+personal mastery.
+
 ## Ledger and estimation
 
 [The reducer](../../public/mastery.js) has no clock, RNG, world or storage.

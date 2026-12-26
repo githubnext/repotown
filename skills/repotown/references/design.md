@@ -40,6 +40,23 @@ engine or a simulated success. Compare `/studies run gameplay-balance` with
 the study design and findings in `spec/empirical/gameplay-balance.md` in
 a source checkout.
 
+In **The Automation Dividend** (`?level=automation-dividend`), start with
+an assigned reviewer and an Issues workflow. Add tests and repair capacity,
+then compare hiring, changing playbook assignments and expanding the runner
+pool. Inspect `/mastery organization` before spending an operation on
+`/mastery runner` or `/mastery audit`. An installed policy is not a delivery:
+check that labels and replies actually arrived and that the merged revision
+passed tests. A missed request may still need a manual correction. Compare
+days with `/mastery dashboard`; `/mastery shadow` only logs suggestions.
+
+For a variant, keep `dividend`'s named `reviewer`, inherited labeling
+workflow and runner pool. Use 4–30 days with 0–4 arrivals per day, none on
+day one and some from `replyDay` onward. Keep minimum tested output and
+reserve constraints separate from the score. For a from-scratch comparison
+use `/studies run organizational-leverage` and the paired graders in
+`spec/empirical/organizational-leverage.md`. Keep personal evidence separate
+from system throughput; never use the workload tape to make player decisions.
+
 ### Author mastery evidence
 
 Read `spec/empirical/player-mastery.md` and `src/engine/mastery.contributes.json`

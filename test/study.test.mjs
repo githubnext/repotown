@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runTrials, study } from "../scripts/study.mjs";
 import { analyze, balanceWarnings, grade } from "../scripts/gameplay-balance.mjs";
+import { analyzeOrganizations, gradeOrganization, panel, strategyGrades } from "../scripts/organizational-leverage.mjs";
 import { catalog, dashboard, resolveStudy, shareLink } from "../public/studies.js";
 
 const recipe = fileURLToPath(new URL("../public/cracktro/studies/dummy.json", import.meta.url));
@@ -49,6 +50,46 @@ test("gameplay warnings flag stalling, unpaid automation, failed recovery and re
   assert.deepEqual(balanceWarnings(base, idle), ["no delivery", "delivery regression"]);
   assert.deepEqual(balanceWarnings(base, { ...base, runs: 5, spent: 0, failures: 2, recovered: 0 }),
     ["unpriced automation", "no player leverage", "no observed recovery"]);
+});
+
+test("organization trials replay serially, retain idle and insolvent arms, and require matched demand", async () => {
+  const { url } = await resolveStudy("organizational-leverage");
+  const design = panel("constrained");
+  design.seeds = [101];
+  design.arms = Object.fromEntries(["Manual", "Automated", "No action", "Random", "Expert"].map(id => [id, design.arms[id]]));
+  const rows = await runTrials(design, url, 3);
+  assert.deepEqual(await runTrials(design, url, 1), rows);
+  const { arms, frontier } = analyzeOrganizations(rows, design);
+  assert.equal(gradeOrganization(rows[2].state, rows[0].state).operationsPerCompletion, null);
+  assert.equal(arms["No action"].savings.n, 0);
+  assert.equal(arms["No action"].missing.operationsPerCompletion, 1);
+  assert.deepEqual(arms.Automated.failures.spiral, [101]);
+  assert.equal(arms.Automated.breakEven.n, 0);
+  assert.ok(!frontier.includes("No action") && !frontier.includes("Automated"));
+  assert.throws(() => analyzeOrganizations(rows.slice(1), design), /Missing trial/);
+  rows.at(-1).state.workload = "another town";
+  assert.throws(() => analyzeOrganizations(rows, design), /Unmatched demand/);
+});
+
+test("payback requires sustained savings, priced runs, and delivery parity; tied profiles add no diversity", () => {
+  const manual = { completed: 4, interventions: 12, qualified: 0 };
+  const history = [1, 2, 3, 4].map(completed => ({ completed, automated: completed, remaining: 0,
+    interventions: [3, 7, 8, 9][completed - 1], wallet: 20, stalledDays: 0 }));
+  const trial = { arrived: 4, completed: 4, qualified: 4, interventions: 9, history, automated: 4, delegated: 4,
+    runs: 4, spent: 8, capital: 2, wallet: 20, remaining: 0, failures: 1, recovered: 1, autonomousDays: 2, residentSeconds: 100 };
+  const grade = gradeOrganization(trial, manual);
+  assert.equal(grade.breakEven, 3);
+  assert.equal(grade.savings, 3);
+  assert.ok(grade.governance && grade.leverage && grade.backlogStable && grade.autonomy);
+  for (const changes of [{ spent: 2 }, { wallet: 0 }, { completed: 1 }, { stalledDays: 2 }]) {
+    const failed = gradeOrganization({ ...trial, ...changes }, manual);
+    assert.equal(failed.breakEven, null);
+    assert.ok(!failed.leverage && !failed.sustainability);
+  }
+  const efficient = { ...trial, ...grade }, expensive = { ...efficient, spent: 14 };
+  assert.equal(strategyGrades({ efficient, expensive }).dominant, "efficient");
+  assert.equal(strategyGrades({ efficient, copy: efficient }).diversity, 1);
+  assert.equal(strategyGrades({ efficient, cheaper: { ...efficient, spent: 2, interventions: 20 } }).diversity, 2);
 });
 
 test("portable entries select only bounded, matched trials of trusted models", async () => {

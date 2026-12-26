@@ -1795,7 +1795,16 @@ export function createPlaybooks(host, saved) {
     notify(ctx, recipient, { source: agent ? "agent" : "question", activity: agent ? "read comment" : "answer question",
       target, seconds: bot ? ctx.config.botReadSeconds : 60 }, bot);
   }
-  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, currentWork, status, inspect, snapshot, delivery, save, room,
+  function addRunner() {
+    requireEditor();
+    if (!ctx?.config.runnerSlots || host.history || host.model.host || !host.game.playerActions)
+      fail("Runner expansion requires an active synthetic runner pool");
+    const runnerSlots = whole(ctx.config.runnerSlots + 1, 1, 100, "runnerSlots");
+    ctx.config = { ...ctx.config, runnerSlots };
+    ctx.dirty = true;
+    record("capacity", { runnerSlots });
+  }
+  const api = Object.freeze({ pin, enable, disable, preview, previewAssignments, setAssignments, addRunner, currentWork, status, inspect, snapshot, delivery, save, room,
     aiTrust: () => aiSummary(ctx, delivery()?.teamValue),
     request, repairs, specifications, git, changeRequirement: changeSpecificationRequirement,
     flow: id => flowRow(ctx, id), community: () => ctx ? structuredClone(communitySummary(ctx)) : null,

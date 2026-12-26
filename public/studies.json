@@ -42,6 +42,15 @@
     "assets": ["balance-town.js"]
   },
   {
+    "id": "organizational-leverage",
+    "title": "The Automation Dividend",
+    "question": "Who keeps delivering tested contributions when the workload grows and player attention is scarce?",
+    "interpretation": "Completed requires the merge, label and any required reply. Qualified also requires a passing test on the merged revision. Automated is the hands-off subset of delegated work. Compare remaining work and qualified output before celebrating fewer actions. Resident seconds cover review and human repair. See the ODD for paired savings, uncertainty and sensitivity panels.",
+    "odd": "organizational-leverage.md",
+    "metrics": ["completed","qualified","remaining","manual","delegated","automated","interventions","setup","maintenance","corrections","autonomousDays","obligations","spent","residentSeconds","recovered","failures","runFailures"],
+    "assets": ["organization-town.js","balance-town.js"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

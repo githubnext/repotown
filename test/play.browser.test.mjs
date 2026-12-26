@@ -3050,6 +3050,52 @@ cityTest("From Contributor to Orchestrator runs from issue triage to autonomous 
   assert.match(result.text, /Victory[\s\S]*Hands-off deliveries[\s\S]*AI Credits spent/i);
 });
 
+cityTest("The Automation Dividend exposes the missed delivery and its history before a player recovery", async ({ evaluate, navigate }) => {
+  await navigate("?cityTime&level=automation-dividend&theme=daylight");
+  const result = await evaluate(async ({ town, document, RepoTown }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    const click = selector => document.querySelector(selector).click();
+    const choose = (kind, key) => v.el.querySelector(`[data-table="${kind}"] [data-inv="${key}"]`)
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true, detail: 1 }));
+    for (const [person, rule] of [["patch", "review"], ["beacon", "repair"], ["howl", "repair"]]) {
+      v.editPlaybooks(person);
+      choose("person", `playbook:town.${rule}`);
+      click('[data-control="playbooks.apply"]');
+      v.closeEditor();
+    }
+    v.buildMenu();
+    click('.ccity-build [data-kind="run"]');
+    v.closeEditor();
+    v.editWorkflow("intake");
+    choose("agent", "out:add-comment");
+    v.closeEditor();
+    RepoTown.advanceTime("town", { game: 88 });
+    click(".clover-toggle");
+    const input = document.querySelector(".clover-line input");
+    for (const command of ["organization", "dashboard"]) {
+      input.value = `/mastery ${command}`;
+      input.form.requestSubmit();
+    }
+    const mentor = document.querySelector(".clover-log").innerText;
+    const dock = document.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 200 && !dock.open; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const history = dock.innerText;
+    dock.close();
+    click(".clover-toggle");
+    v.editIssue("request-4");
+    [...document.querySelectorAll(".ccity-is button")].find(b => b.textContent === "enhancement").click();
+    click('[data-control="issue.submit"]');
+    v.closeInspector();
+    RepoTown.advanceTime("town", { game: 193 });
+    return { mentor, history, result: document.querySelector("#challenge-results").innerText, errors: v.world.errors };
+  });
+  assert.deepEqual(result.errors, []);
+  assert.match(result.mentor, /request-4: needs a label/);
+  assert.match(result.history, /End of day 4[\s\S]*Now/);
+  assert.match(result.result, /Victory[\s\S]*14 \/ 14[\s\S]*AI Credits in reserve/);
+});
+
 cityTest("Crew Chief allows crafting but not direct repository actions, and replays the seeded challenge", async ({ evaluate, navigate }) => {
   const url = "?cityTime&level=crew-chief";
   await navigate(url);

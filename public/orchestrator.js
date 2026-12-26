@@ -6,6 +6,7 @@ import { issueName } from "./engine/modules/safe-names.js";
 import { random } from "./engine/modules/util.js";
 import { toState } from "./engine/modules/workflow.js";
 import { createMastery, registry } from "./mastery.js";
+import { observeOrganization, organizationText, shadowAdvice } from "./organization.js";
 
 const attempts = new WeakMap();
 const proofs = ["intake", "review", "team", "tests", "triage", "govern"];
@@ -39,7 +40,7 @@ function validate(config, level) {
 }
 
 // Generate the entire arrival tape before anyone acts. Neither a policy nor a hint consumes this stream.
-function contributions(seed, { arrivals, replyDay }) {
+export function contributions(seed, { arrivals, replyDay }) {
   const rng = random(JSON.stringify(["orchestrator", 1, seed]));
   const rows = [{ issue: "welcome", pull: "guide-fix", domain: "docs", day: 1, reply: false }];
   arrivals.forEach((count, index) => {
@@ -53,7 +54,7 @@ function contributions(seed, { arrivals, replyDay }) {
   return rows;
 }
 
-function publish(world, rows) {
+export function publish(world, rows) {
   const next = toState(world.model);
   for (const { issue, pull, title, domain, size, reply } of rows) {
     next.issues.push({ id: issue, title, body: reply ? "Please label this request and reply to the contributor." : "Please label this request." });
@@ -78,6 +79,8 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
   const assigned = new Set(), reviews = new Map(), factories = new Map();
   let recipeId;
   const manual = () => rows.some(r => r.manual);
+  const organization = observeOrganization(world, tape, { assisted: (role, row) =>
+    hints.has(role === "label" ? `intake:${row.issue}` : `${role}:${row.pull}`) });
   function record(activity, row, target, consequence, success = true, assistance = null) {
     if (hints.has(`${activity}:${target}`)) assistance = "hint";
     if (success && proofs.includes(activity)) {
@@ -227,7 +230,9 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       suggestion = unlocked.has("govern") ? "Try to finish every contribution. Check earlier requests for missing labels or replies." :
         "Can you meet the reply policy without adding another factory? Compare safe outputs and run costs.";
     }
-    decisions.push({ day, mode, preference, phase, signals, unlocked: [...unlocked], candidates: choices.map(n => n.id), suggestion });
+    const shadow = mode === "shadow" ? shadowAdvice(organization.snapshot(), mastery.snapshot().estimates) : null;
+    decisions.push({ day, mode, preference, phase, signals, unlocked: [...unlocked], candidates: choices.map(n => n.id),
+      ...(shadow && { shadow }), suggestion: shadow?.suggestion ?? suggestion });
   }
   const off = world.on("*", observe);
   const settle = () => {
@@ -241,8 +246,10 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       if (label !== lastLabel) { lastLabel = label; refresh(); }
     }
     if (world.frame % dayFrames || day >= config.arrivals.length) return;
+    organization.closeDay();
     day++;
     if (mode !== "off") recommend();
+    organization.nextDay();
     const arrivals = tape.filter(row => row.day === day);
     if (arrivals.length) publish(world, arrivals);
   });
@@ -272,6 +279,7 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
       text: mode === "on" && last?.mode === "on" ? `${last.phase}: ${last.suggestion}` : `Day ${config.replyDay}: contributors will also need a reply. Each agent run spends AI Credits.` };
   }
   function mentor(input) {
+    if (input === "organization") return `${organizationText(organization.snapshot())}\nCompare days with /mastery dashboard.`;
     const recipe = "Build a Copilot workflow on Issues with Add labels and Add comment for the normal factory cost and per-run AI Credits.";
     if (input === "install") {
       if (ended) return "Start another attempt before installing a workflow.";
@@ -306,7 +314,7 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
     if (input === "history") return decisions.length ? decisions.map(d =>
       `Day ${d.day} · ${d.mode} · ${d.preference} · ${d.phase}: ${d.signals.open} open, ${d.signals.red} red, ${d.signals.wallet} credits. Eligible: ${d.candidates.join(", ") || "none"}. ${d.suggestion}`).join("\n") :
       "No suggestions recorded. Use /mastery shadow to log them without changing the guide.";
-    if (input) return "Usage: /mastery [hint|on|lighter|balanced|stretch|shadow|off|history|install]";
+    if (input) return "Usage: /mastery [organization|dashboard|hint|on|lighter|balanced|stretch|shadow|off|history|install]";
     const { open, red, wallet } = pressure();
     const { verified, triaged, autonomous, interventions } = metrics();
     const last = decisions.at(-1);
@@ -322,18 +330,20 @@ export function startRound(world, config, refresh = () => {}, earnedRecipe = fal
         return `${unlocked.has(n.id) ? "Earned" : "Goal"} · ${n.role}: ${n.objective} (${score}${system})`;
       }),
       ...(earnedRecipe ? [`Unlocked: ${recipe} Run /mastery install after the manual handoff.`] : []),
-      `Next: ${label}. Repeat /mastery hint for details. Daily suggestions: ${mode} (/mastery lighter, balanced, stretch, shadow or off).`,
+      `Next: ${label}. Repeat /mastery hint for details. Daily suggestions: ${mode} (/mastery lighter, balanced, stretch, shadow or off). See /mastery organization for costs and queues.`,
       ...(mode === "on" && last?.mode === "on" ? [`Day ${last.day} · ${last.phase} · pressure ${last.signals.value.toFixed(2)}: ${last.suggestion}`] : []),
       ...(decisions.length ? ["Inspect recorded recommendations with /mastery history."] : [])].join("\n");
   }
   return {
     workload: JSON.stringify(tape),
-    action, mentor, metrics, hintIntake,
-    snapshot: () => structuredClone({ metrics: metrics(), maturity: maturity(), ...mastery.snapshot(),
+    action, mentor, metrics, hintIntake, organization,
+    snapshot: () => structuredClone({ metrics: metrics(), maturity: maturity(), organization: organization.snapshot(), ...mastery.snapshot(),
       unlocked: [...unlocked], pressure: pressure(), mode, preference, decisions }),
     end() {
       ended = true;
       settle();
+      organization.closeDay();
+      organization.end();
       off();
       tick();
     },
