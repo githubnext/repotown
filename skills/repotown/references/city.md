@@ -1248,7 +1248,9 @@ PR, or rejecting a defective one) earns 100 points times a streak
 multiplier that grows by 0.5 every two consecutive good calls, up to 3×.
 An escaped defect costs 150 and a needless rejection 50; both reset the
 streak. The results list each pull request's consequence, including the
-issue each merged defect caused. The best score is saved per level and seed.
+issue each merged defect caused. For escaped defects and needless rejections,
+**Run notes** show the reviewed `main.tb` assignment and a check to try on
+the next run. The best score is saved per level and seed.
 Metrics `reviewScore`, `correctReviews`, `defectsEscaped` and
 `needlessRejections` read 0 until the round ends.
 

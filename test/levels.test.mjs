@@ -1392,7 +1392,9 @@ test("the Review Gauntlet withholds its score, explains every problem and reward
   assert.ok(result && closed && merges);
   assert.ok(observed.some(row => row.activity === "judge-change" && row.consequence === "close:needless" && !row.success));
   assert.equal(result.stats.find(s => s.label === "Needless rejections").value, 1);
-  assert.ok(result.explanations.some(text => text.startsWith(`${sound.title} by ${sound.author} was sound but closed`)));
+  const note = result.explanations.find(text => text.startsWith(`${sound.title} by ${sound.author} was sound but closed`));
+  assert.ok(note && note.includes(`${sound.knob} = ${sound.value}`));
+  assert.match(note, /consecutive catches/);
   const escaped = result.stats.find(s => s.label === "Defects that escaped").value;
   assert.equal(result.explanations.filter(text => text.includes("merged a defect")).length, escaped);
   assert.equal(world.model.entities.filter(e => e.kind === "issue").length <= escaped, true);
@@ -1422,6 +1424,7 @@ test("merging an escaped Gauntlet defect causes a later issue and identifies its
   assert.equal(result.problems.length, 1);
   assert.equal(result.problems[0].issue, issue.ref || null);
   assert.ok(result.explanations.some(text => text.includes(pull.label) && text.includes(issue.label)));
+  assert.ok(result.explanations[0].includes(`main.tb: ${hidden.knob} = ${hidden.value}`));
   round.dispose();
 
   const scored = scoreReviews([
