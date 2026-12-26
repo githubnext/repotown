@@ -1150,10 +1150,11 @@ synthetic town, not a live GitHub repository or a shared room.
 1. In the right-hand editor, change the `<h1>` in `index.html`. Choose
    **Run draft**. In `style.css`, add `border-radius: 12px;` to `button`
    and run again. Which change affected the text, and which changed its shape?
-2. In `main.js`, make `next` add two. Try `next("two")` instead of
-   `next(Number(count.value))`. Select the TypeScript diagnostic to jump
-   to the call. Try an unused variable to see an ESLint diagnostic.
-   Fix both and click the preview button twice: the count should be four.
+2. In `main.js`, change `+ 1` to `+ 2` inside `next`. Choose **Run draft**
+   and sign twice: the count should be four. To try a type error, replace
+   `Number(count.value)` in the click handler with `"two"`. Choose **Go to**
+   to select the argument, then type `Number(count.value)` to restore it.
+   Try an unused variable to see a separate ESLint diagnostic.
 3. Enter a message and **Commit to main**. **Run Pages workflow** queues
    the factory with that commit. Make another edit during the run. After
    success, compare **View site** at the airport (or **View Pages**)
@@ -1167,6 +1168,10 @@ gate commits, not the simulated workflow outcome. The preview loads the
 linked `style.css` and module `main.js` in a sandboxed frame with an opaque
 origin. Use the three local files only (4,000 characters each); external
 imports and network resources aren't supported.
+
+The `navigation` query includes the workshop's active file and editor or
+preview focus. Its bounded history records check results, diagnostic
+locations and preview interactions, not source text or field values.
 
 The workshop stores local Git commits, the last completed workflow result
 and the last published revision in IndexedDB for this browser and origin.

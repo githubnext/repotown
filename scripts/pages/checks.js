@@ -37,14 +37,20 @@ self.onmessage = async ({ data: { id, source } }) => {
     version++;
     const problems = [...service.getSyntacticDiagnostics(entry), ...service.getSemanticDiagnostics(entry)].map(d => {
       const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
-      return { line: line + 1, column: character + 1, tool: `TS${d.code}`, message: ts.flattenDiagnosticMessageText(d.messageText, "\n") };
+      return { line: line + 1, column: character + 1, length: d.length, tool: `TS${d.code}`, message: ts.flattenDiagnosticMessageText(d.messageText, "\n") };
     });
     const lint = linter.verify(source, {
       languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: globals.browser },
       rules: js.configs.recommended.rules,
     }, { filename: entry, allowInlineConfig: false });
-    for (const { line, column, message, ruleId } of lint) {
-      problems.push({ line, column, message, tool: ruleId ? `ESLint ${ruleId}` : "ESLint" });
+    for (const { line, column, endLine, endColumn, message, ruleId } of lint) {
+      const duplicate = ruleId === "no-undef" && problems.find(p => p.line === line && p.column === column && p.tool === "TS2304");
+      if (duplicate) {
+        duplicate.tool += " + ESLint no-undef";
+        continue;
+      }
+      const length = endLine === line && endColumn ? endColumn - column : 0;
+      problems.push({ line, column, length, message, tool: ruleId ? `ESLint ${ruleId}` : "ESLint" });
     }
     self.postMessage({ id, problems });
   } catch (error) {

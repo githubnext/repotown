@@ -1,5 +1,6 @@
 import RepoTown from "../../public/engine/city.js";
 import { MAX_MEMORY_FILE } from "../../public/engine/modules/catalog.js";
+import { trackWorkshop } from "../../public/engine/modules/debug.js";
 import { skins } from "../../public/engine/modules/render/palette.js";
 import { openRepository, paths } from "./repository.js";
 
@@ -50,9 +51,9 @@ if (button && count) {
 `,
 };
 const lessons = {
-  "index.html": "1 · HTML gives the page structure. Rename the town inside <h1>, then run the draft. Try the button before changing its style.",
-  "style.css": "2 · CSS controls appearance. Add border-radius: 12px; to the button rule. Run the draft and compare the corners.",
-  "main.js": "3 · JavaScript adds behavior. Count two visitors per click. Try passing a string to next() to see how the optional JSDoc type helps, then fix it.",
+  "index.html": "1 · Rename the town inside <h1> and choose Run draft. Open style.css to change the look or main.js to change how the button counts.",
+  "style.css": "2 · Add border-radius: 12px; to the button rule. Run the draft and compare the corners. Open main.js to count visitors in pairs.",
+  "main.js": '3 · In next(), change + 1 to + 2. Run the draft and sign twice. Expect 4 visitors. Optional: in the click handler, replace Number(count.value) with "two". Select the error and type Number(count.value) to fix it.',
 };
 const $ = id => document.getElementById(id);
 const button = id => /** @type {HTMLButtonElement} */ ($(id));
@@ -63,7 +64,7 @@ document.documentElement.style.colorScheme = skin.scheme;
 for (const [key, value] of Object.entries(skin.tokens)) document.documentElement.style.setProperty(key, value);
 
 let previewPort;
-function preview(files, label) {
+function preview(files, label, navigate) {
   previewPort?.close();
   const frame = document.createElement("iframe");
   frame.title = `${label} preview`;
@@ -71,10 +72,19 @@ function preview(files, label) {
   frame.referrerPolicy = "no-referrer";
   frame.src = "pages-preview.html";
   $("runtime").textContent = "";
+  $("preview-status").textContent = "";
   $("showing").textContent = label;
   const channel = new MessageChannel();
   previewPort = channel.port1;
-  previewPort.onmessage = ({ data }) => { $("runtime").textContent = data; };
+  previewPort.onmessage = ({ data }) => {
+    if (typeof data === "string") {
+      $("runtime").textContent = data;
+      navigate("pagesPreview", "error");
+    } else {
+      if (typeof data?.status === "string") $("preview-status").textContent = data.status.slice(0, 128);
+      if (["button", "activate", "output"].includes(data?.event)) navigate("pagesPreview", data.event);
+    }
+  };
   frame.addEventListener("load", () => {
     if (frame.isConnected) frame.contentWindow.postMessage(files, "*", [channel.port2]);
   }, { once: true });
@@ -113,6 +123,10 @@ async function start() {
   let active, timer, version = 0, checked = false, saving = false, deploying = null, unavailable = false;
   const editors = new Map(), tabs = new Map();
   const lines = $("lines");
+  const navigate = trackWorkshop(viewer, () => ({
+    file: active,
+    focused: document.activeElement === editors.get(active) ? active : $("preview").contains(document.activeElement) ? "preview" : null,
+  }));
   function refresh() {
     const dirty = paths.filter(path => main?.[path] !== files[path]);
     const large = paths.find(path => files[path].length > MAX_MEMORY_FILE);
@@ -148,6 +162,7 @@ async function start() {
   }
   const worker = new Worker(new URL("./checks.js", import.meta.url), { type: "module" });
   worker.onerror = event => {
+    navigate("pagesChecks", "unavailable");
     unavailable = true;
     checked = false;
     $("checks").textContent = `Checks unavailable: ${event.message || "Could not load the worker"}`;
@@ -156,16 +171,19 @@ async function start() {
   worker.onmessage = ({ data: { id, problems, error } }) => {
     if (id !== version) return;
     checked = !error && !problems.length;
+    navigate("pagesChecks", error ? "unavailable" : checked ? "passed" : "problems");
     $("checks").textContent = error ? `Checks failed: ${error}` : checked ? "TypeScript and ESLint passed" :
       problems.length === 1 ? "1 problem" : `${problems.length} problems`;
-    for (const { line, column, tool, message } of problems ?? []) {
+    for (const { line, column, length, tool, message } of problems ?? []) {
       const problem = document.createElement("button");
-      problem.textContent = `main.js:${line}:${column} · ${tool} · ${message}`;
+      const location = `main.js:${line}:${column}`;
+      problem.textContent = `Go to ${location} · ${tool} · ${message}`;
       problem.onclick = () => {
         const editor = select("main.js");
         const offset = editor.value.split("\n").slice(0, line - 1).reduce((pos, row) => pos + row.length + 1, column - 1);
         editor.focus();
-        editor.setSelectionRange(offset, offset);
+        editor.setSelectionRange(offset, offset + length);
+        navigate("pagesProblem", location);
       };
       $("problems").append(problem);
     }
@@ -187,6 +205,8 @@ async function start() {
     tabs.set(path, tab);
     const editor = document.createElement("textarea");
     editor.setAttribute("aria-label", `Edit ${path}`);
+    editor.setAttribute("aria-describedby", "hint");
+    editor.onfocus = () => navigate("pagesEditor", path);
     editor.spellcheck = false;
     editor.autocapitalize = "off";
     editor.setAttribute("autocorrect", "off");
@@ -207,9 +227,13 @@ async function start() {
   select(paths[0]);
   check();
   message.oninput = refresh;
-  button("run").onclick = () => preview({ ...files }, "Draft");
+  button("run").onclick = () => {
+    navigate("pagesPreview", "draft");
+    preview({ ...files }, "Draft", navigate);
+  };
   button("site").onclick = () => {
-    preview(site, `Pages · ${short(published)}`);
+    navigate("pagesPreview", "published");
+    preview(site, `Pages · ${short(published)}`, navigate);
     $("preview").querySelector("iframe").focus();
   };
   button("commit").onclick = async () => {
@@ -266,10 +290,14 @@ async function start() {
     }
   });
   // Never run a saved project just because the page was opened.
-  if (!head) preview(starter, "Draft");
+  if (!head) preview(starter, "Draft", navigate);
 }
 
-start().catch(error => {
+window.RepoTown = RepoTown;
+// The diagnostics client waits on town.loading while IndexedDB opens, before mount replaces this handle.
+const loading = start();
+Object.assign(window, { town: { loading } });
+loading.catch(error => {
   $("loading").hidden = false;
   $("loading").textContent = `Could not open the workshop: ${error.message}`;
   console.error(error);

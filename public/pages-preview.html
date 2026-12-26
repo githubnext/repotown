@@ -23,6 +23,21 @@ if (window.parent !== window && window.origin === "null") {
     document.documentElement.lang = page.documentElement.lang;
     document.head.append(...page.head.childNodes);
     document.body.replaceWith(page.body);
+    // The outer page's accessibility snapshot stops at the sandbox boundary.
+    const output = document.querySelector("output");
+    function describeFocus(event) {
+      const button = document.activeElement?.closest("button");
+      if (!button) return;
+      const count = output?.value.trim();
+      const result = /^\d{1,12}$/.test(count) ? ` · Visitors: ${count}` : "";
+      port.postMessage({ event, status: `${button.textContent.trim().slice(0, 80)} focused${result}` });
+    }
+    document.addEventListener("focusin", () => describeFocus("button"));
+    document.addEventListener("focusout", () => port.postMessage({ status: "" }));
+    document.addEventListener("click", event => {
+      if (event.isTrusted && event.target.closest("button")) port.postMessage({ event: "activate" });
+    }, true);
+    if (output) new MutationObserver(() => describeFocus("output")).observe(output, { childList: true, subtree: true, characterData: true });
     if (css) {
       const style = document.createElement("style");
       style.textContent = files["style.css"];
@@ -34,6 +49,7 @@ if (window.parent !== window && window.origin === "null") {
       script.textContent = files["main.js"];
       document.body.append(script);
     } else report('Load main.js with <script type="module" src="./main.js">.');
+    port.postMessage({ status: "Preview ready" });
   }, { once: true });
 }
 </script>

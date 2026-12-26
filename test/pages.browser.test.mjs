@@ -13,6 +13,10 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   });
   await click(".landing-pages");
   await loaded;
+  assert.equal(await evaluate(async window => {
+    await window.town?.loading;
+    return window.RepoTown.query("town", { what: "state" }).live;
+  }), false);
   const waitFor = (selector, value) => evaluate(async ({ document }, selector, value) => {
     for (let i = 0; i < 200; i++) {
       if (document.querySelector(selector)?.textContent.includes(value)) return;
@@ -43,6 +47,37 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   await click("#files button:nth-child(2)");
   await replaceLine("padding:", "  border-radius: 12px;");
   await click("#files button:nth-child(3)");
+  await replaceLine("return visitors", "  return visitors + two;");
+  await waitFor("#problems", "ESLint no-undef");
+  assert.deepEqual(await evaluate(({ document }) => [
+    document.querySelector("#problems").childElementCount,
+    document.querySelector("#problems button").textContent.includes("TS2304"),
+  ]), [1, true]);
+  await click("#problems button");
+  await send("Input.insertText", { text: "2" });
+  await waitFor("#checks", "TypeScript and ESLint passed");
+  await evaluate(({ document }) => document.querySelector("#run").focus());
+  const press = async (key, windowsVirtualKeyCode) => {
+    const event = { key, code: key, windowsVirtualKeyCode };
+    await send("Input.dispatchKeyEvent", { ...event, type: "keyDown", text: key === "Enter" ? "\r" : "" });
+    await send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+  };
+  await press("Enter", 13);
+  await waitFor("#preview-status", "Preview ready");
+  await press("Tab", 9);
+  await waitFor("#preview-status", "Sign the visitor book");
+  for (const count of [2, 4]) {
+    await press("Enter", 13);
+    await waitFor("#preview-status", `Visitors: ${count}`);
+  }
+  await click("#files button:nth-child(3)");
+  const navigation = await evaluate(({ RepoTown }) => RepoTown.query("town", { what: "navigation", after: 0 }));
+  assert.equal(navigation.workshop.focused, "main.js");
+  assert.deepEqual(navigation.items.filter(row => row.type === "pagesChecks").map(row => row.id), ["passed", "problems", "passed"]);
+  assert.ok(navigation.items.some(row => row.type === "pagesProblem" && row.id === "main.js:6:21"));
+  assert.deepEqual(navigation.items.filter(row => row.type === "pagesPreview").reverse().map(row => row.id),
+    ["draft", "button", "activate", "output", "activate", "output"]);
+  assert.doesNotMatch(JSON.stringify(navigation), /Springtown|return visitors|Cannot find name/);
   await replaceLine("return visitors", '  const unused = 0;\n  return next("two");');
   await waitFor("#problems", "TS2345");
   await waitFor("#problems", "ESLint no-unused-vars");
@@ -56,7 +91,7 @@ cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the
   await click("#problems button");
   assert.deepEqual(await evaluate(({ document }) => {
     const editor = document.activeElement;
-    return [editor.getAttribute("aria-label"), editor.value.slice(editor.selectionStart, editor.selectionStart + 5)];
+    return [editor.getAttribute("aria-label"), editor.value.slice(editor.selectionStart, editor.selectionEnd)];
   }), ["Edit main.js", '"two"']);
   await replaceLine("const unused", "  // Two visitors at a time");
   await replaceLine("return next", "  return visitors + 2;");
