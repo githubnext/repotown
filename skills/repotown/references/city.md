@@ -3333,7 +3333,8 @@ motion setting). Cracktro uses its own motion setting on guided slides so
 paused towns can still fade. System reduced motion always skips the fade.
 
 The building list gives keyboard and screen-reader access to every lot. Without
-WebGL the city falls back to the HUD and that list.
+WebGL the city falls back to the HUD and that list. On the standalone page, the
+open list stays above the footer so the version button can still open the menu.
 
 The vital signs that count buildings or people (open issues, PRs, merged,
 features, blocked PRs, builds running, failing, agents and people) are
