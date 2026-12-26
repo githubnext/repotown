@@ -40,9 +40,10 @@ export function gameBoard(map, world, changed, art, disabled) {
         const hand = i === own && id === "hand";
         zones.push({ id: `${i}:${id}`, label: hand ? "Hand" : `Seat ${i + 1} ${id}`, open: true,
           placement: hand ? "bottom" : i === own ? "right" : "left",
-          cards: cards.map(card => {
+          cards: cards.map((card, index) => {
             const face = catalog[card.definitionId], image = face.tile && art(face.tile);
             return { ...face, title: handLabels.get(card.id) ?? face.title, id: card.id,
+              accessibleLabel: `${face.title}, ${hand ? "Hand" : `Seat ${i + 1} ${id}`} card ${index + 1}`,
               ...(image && { image }), actions: actions.filter(a => a.card === card.id) };
           }) });
       }
