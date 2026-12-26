@@ -1,5 +1,5 @@
 ---
-name: All You Can Eat
+name: Playtest All You Can Eat
 description: Play synthetic towns and bundle up to five verified gameplay improvements in one draft PR.
 intent: Help RepoTown players stay engaged, learn from their choices and grow into new responsibilities.
 on:
