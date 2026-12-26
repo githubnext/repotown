@@ -20,14 +20,21 @@ function revision() {
 export async function optimizeCLI(args, run) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     jobs: { type: "string" }, checkpoint: { type: "string" }, resume: { type: "boolean" }, replay: { type: "boolean" },
+    case: { type: "string" },
   } });
   const [id] = positionals, file = values.checkpoint;
-  if (positionals.length !== 1 || values.resume && !file || !benchmarks.has(id) && !id.endsWith(".json") ||
+  if (positionals.length !== 1 || values.resume && !file || values.case !== undefined && !values.replay ||
+      !benchmarks.has(id) && !id.endsWith(".json") ||
       values.replay && (!id.endsWith(".json") || file))
-    throw new Error("Expected director, rollout or spec.json; --resume requires --checkpoint FILE; --replay takes a proposal.json without a checkpoint");
+    throw new Error("Expected a benchmark or spec.json; --resume requires --checkpoint FILE; --replay takes a proposal.json and optional --case INDEX");
   const original = values.replay ? read(id) : undefined;
   const spec = values.replay ? original.spec : benchmarks.get(id) ?? read(id);
   const source = revision();
+  if (values.case !== undefined) {
+    const pair = await replayCase(original, Number(values.case), benchmarkGrader(run));
+    console.log(JSON.stringify({ source, archived: original.source, pair }));
+    return;
+  }
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.on("SIGINT", cancel);
@@ -55,4 +62,19 @@ export async function optimizeCLI(args, run) {
     process.off("SIGINT", cancel);
     process.off("SIGTERM", cancel);
   }
+}
+
+export async function replayCase({ spec, trials, vectors = undefined, history = undefined }, index, grade) {
+  const row = trials[index];
+  if (!row || !Number.isSafeInteger(index) || !row.id) throw new Error("Expected a non-default trial index");
+  const baseline = trials.find(t => !t.id && t.split === row.split && t.replicate === row.replicate &&
+    t.population === row.population && t.scenario === row.scenario);
+  if (!baseline || baseline.populationSeed !== row.populationSeed || baseline.environmentSeed !== row.environmentSeed)
+    throw new Error("Missing matched default");
+  for (const { id, metrics, ...cell } of [baseline, row]) {
+    const actual = await grade((vectors ?? history)[id].parameters, cell, spec);
+    for (const { metric } of spec.objectives)
+      if (actual[metric] !== metrics[metric]) throw new Error(`Trial ${index} diverged on ${metric} for vector ${id}`);
+  }
+  return [baseline, row];
 }

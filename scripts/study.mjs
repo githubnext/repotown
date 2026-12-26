@@ -127,7 +127,7 @@ async function main() {
     const { entry, spec, design } = await lookup(id);
     console.log(command === "share" ? shareLink(spec) : JSON.stringify({ ...entry, ...spec, ...design }, null, 2));
   } else {
-    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | optimize director|rollout|spec.json [--jobs N] [--checkpoint FILE] [--resume] | recipe.json [--jobs N] | --preview [ID]");
+    throw new Error("Usage: npm run study -- list | register entry.json | show ID | share ID | run ID|entry.json [--jobs N] | optimize director|rollout|robust-director|robust-rollout|spec.json [--jobs N] [--checkpoint FILE] [--resume] | optimize --replay proposal.json [--case INDEX] | recipe.json [--jobs N] | --preview [ID]");
   }
 }
 

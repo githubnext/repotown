@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { optimize, design } from "../public/optimization.js";
 import { benchmarkGrader, benchmarks } from "../public/optimization-benchmarks.js";
+import { action, risk } from "../public/optimization-robust.js";
 import { directorConfig } from "../public/gameplay-director.js";
 import { defineRollout } from "../src/engine/playbooks/rollout.js";
 import { runRollout } from "../scripts/rollout-policy.mjs";
@@ -26,6 +27,98 @@ const fixture = {
   maxTrials: 100, draws: 200, search: { algorithm: "grid", evaluations: 5, restarts: 1 },
 };
 const grade = ({ load, cost }, cell) => ({ gain: load * (cell.split === "development" ? 1 : -1) + cost, cost });
+
+const robust = {
+  ...fixture, parameters: { choice: { distribution: "choice", values: [0, 1, 2], initial: 0 } },
+  constraints: [], search: { algorithm: "grid", evaluations: 2, restarts: 1 },
+  panels: { ...fixture.panels, development: { populations: ["a"], scenarios: ["quiet", "active"], replications: 6 } },
+  robust: {
+    reference: 1, folds: 2, repeats: 3, looks: [4, 6], alpha: .05, tail: .25, clip: 1, tolerance: .5,
+    weights: { expected: 1 }, mass: { development: [2, 1], validation: [1], heldOut: [1] }, shifts: [[1, 2]],
+    cohort: { feature: "capacity", threshold: 2 }, rules: [{ feature: "workload", threshold: 5 }],
+    context: { quiet: { capacity: 1, workload: 1 }, active: { capacity: 2, workload: 5 },
+      busy: { capacity: 3, workload: 4 }, rare: { capacity: 1, workload: 6 } },
+  },
+};
+const routeGrade = ({ choice }, { scenario }) => ({
+  gain: choice === 0 ? 0 : (scenario === "quiet") === (choice === 1) ? 1 : -1, cost: 0,
+});
+
+test("weighted lower tail splits ties at the mass boundary and penalizes only strict regressions", () => {
+  const points = [{ delta: -2, weight: 1, stratum: 0 }, { delta: -1, weight: 2, stratum: 0 },
+    { delta: 4, weight: 1, stratum: 1 }];
+  assert.deepEqual(risk(points, { tail: .5, tolerance: 1 }), {
+    expected: 0, worst: -4 / 3, cvar: -1.5, regret: 1, variance: 5.5, regression: .25,
+  });
+});
+
+test("downside weighting can reject the mean winner without clipping the reported gain", async () => {
+  const spec = { ...robust, robust: { ...robust.robust, weights: { expected: 1, cvar: 1 } } };
+  const result = await optimize(spec, ({ choice }, { scenario }) => ({
+    gain: choice === 1 ? scenario === "quiet" ? 2 : -1 : choice === 2 ? .25 : 0, cost: 0,
+  }), { source });
+  assert.equal(result.proposal.frozen.expected.otherwise, 1);
+  assert.equal(result.proposal.frozen.global.otherwise, 2);
+  assert.equal(result.proposal.panels.development.expected.distribution.expected, 1);
+  assert.equal(result.pilot[0].bounded.expected, 1 / 3);
+});
+
+test("blocked cross-fitting, shift sensitivity and frozen routing cannot see test outcomes", async () => {
+  const a = await optimize(robust, routeGrade, { source });
+  const { frozen, panels } = a.proposal;
+  assert.equal(frozen.global.otherwise, 1);
+  assert.equal(a.analysis.shifts[0].winners.global.policy.otherwise, 2);
+  assert.equal(panels.development.global.metrics.score.delta, 1 / 3);
+  assert.equal(panels.development.conditional.distribution.expected, 1);
+  assert.equal(panels.heldOut.cohort.gap, 2);
+  assert.equal(panels.heldOut.conditional.gap, 0);
+  assert.equal(action(frozen.conditional, { workload: 5 }), 2);
+  assert.equal(a.folds.length, 10);
+  for (let i = 0; i < 3; i++)
+    assert.deepEqual(a.folds.filter(f => f.repeat === i).flatMap(f => f.blocks).sort(), [0, 1, 2, 3]);
+  const b = await optimize(robust, (p, cell) => cell.split === "development" ? routeGrade(p, cell) :
+    { gain: p.choice * 20, cost: 0 }, { source });
+  assert.deepEqual(b.proposal.frozen, frozen);
+  assert.deepEqual(b.race, a.race);
+  assert.deepEqual(b.folds, a.folds);
+  assert.notDeepEqual(b.proposal.panels.heldOut, panels.heldOut);
+  const fold = a.folds.find(f => f.stratum === 0);
+  const changed = await optimize(robust, (p, cell) => cell.scenario === "quiet" || fold.blocks.includes(cell.replicate) ?
+    { gain: -p.choice, cost: 0 } : routeGrade(p, cell), { source });
+  const refit = changed.folds.find(f => f.stratum === 0);
+  assert.deepEqual(refit.results.global, { ...fold.results.global, test: -2, gap: 3 });
+});
+
+test("simultaneous racing spends fewer blocks only after separation and replays across job counts", async () => {
+  const spec = { ...robust, maxTrials: 6200,
+    panels: { ...robust.panels, development: { ...robust.panels.development, replications: 1024 } },
+    robust: { ...robust.robust, looks: [4, 512, 1024] } };
+  const result = await optimize(spec, routeGrade, { source, jobs: 32 });
+  assert.equal(result.stop, "separated");
+  assert.equal(result.race[0].eliminated.length, 0);
+  assert.equal(result.race.at(-1).n, 512);
+  assert.equal(result.race.at(-1).remaining, 3);
+  assert.ok(result.trials.length < design(spec).trials);
+  const controller = new AbortController();
+  let resume, calls = 0;
+  const grader = (p, c) => { calls++; return routeGrade(p, c); };
+  await assert.rejects(optimize(robust, grader, { source, jobs: 3, signal: controller.signal,
+    checkpoint(state) { resume = structuredClone(state); if (state.cache.length > 36) controller.abort(); } }), /abort/i);
+  const restored = await optimize(robust, grader, { source, resume, jobs: 4 });
+  assert.equal(restored.stop, "budget");
+  assert.equal(calls, restored.trials.length);
+  assert.deepEqual(restored, await optimize(robust, routeGrade, { source }));
+});
+
+test("robust routing rejects latent labels, invalid weights, non-fixed searches and excess budgets", () => {
+  const check = changes => design({ ...robust, robust: { ...robust.robust, ...changes } });
+  assert.throws(() => check({ rules: [{ feature: "populationSeed", threshold: 1 }] }), /observable/);
+  assert.throws(() => check({ context: { ...robust.robust.context, rare: { ...robust.robust.context.rare, quality: 1 } } }), /quality/);
+  assert.throws(() => check({ mass: { ...robust.robust.mass, development: [1, 0] } }), /mass/);
+  assert.throws(() => check({ looks: [4, 4, 6] }), /looks/);
+  assert.throws(() => design({ ...robust, search: { ...robust.search, algorithm: "hill" } }), /fixed grid/);
+  assert.throws(() => design({ ...robust, maxTrials: 53 }), /maxTrials/);
+});
 
 test("a constrained grid freezes a development trade-off, reports paired losses and never selects on test", async () => {
   const result = await optimize(fixture, grade, { source, jobs: 2 });

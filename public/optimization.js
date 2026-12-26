@@ -2,6 +2,7 @@ import { bootstrap, group, mean, sum } from "./engine/modules/experiment-statist
 import { fields, freeze, whole } from "./engine/modules/playbooks/manifest.js";
 import { fail, hash, oneOf } from "./engine/modules/util.js";
 import { pareto, searchCandidates, searchSpace } from "./optimization-search.js";
+import { generalize, validateRobust } from "./optimization-robust.js";
 
 const splits = ["development", "validation", "heldOut"];
 const named = value => typeof value === "string" && value.trim().length > 0;
@@ -11,7 +12,7 @@ const map = (keys, fn) => Object.fromEntries(keys.map(key => [key, fn(key)]));
 
 export function design(spec) {
   fields(spec, ["version", "grader", "inputs", "parameters", "constraints", "objectives", "search",
-    "panels", "seeds", "draws", "maxTrials"], "optimization");
+    "panels", "seeds", "draws", "maxTrials", "robust"], "optimization");
   if (spec.version !== 1 || !named(spec.grader)) fail("Expected a v1 optimization with a grader");
   const space = searchSpace(spec);
   const { panels, seeds, objectives } = spec;
@@ -40,9 +41,11 @@ export function design(spec) {
         seen.add(id);
       }
     }
+    const arms = spec.search.evaluations + 1;
     trials += panel.replications * panel.populations.length * panel.scenarios.length *
-      (split === "development" ? spec.search.evaluations + 1 : 2);
+      (split === "development" ? arms : spec.robust ? Math.min(arms, 6) : 2);
   }
+  if (spec.robust !== undefined) validateRobust(spec);
   if (trials > spec.maxTrials) fail(`Design requires up to ${trials} trials, exceeding maxTrials`);
   const streams = new Set();
   const cells = map(splits, split => {
@@ -62,14 +65,16 @@ export function design(spec) {
   return { space, cells, trials };
 }
 
-function compare(spec, cells, baseline, rows) {
+function compare(spec, cells, baseline, rows, mass = undefined) {
   const keys = [...spec.objectives.map(o => o.metric), "score"];
   const summarize = indices => map(keys, key => {
     const a = indices.map(i => baseline[i][key]), b = indices.map(i => rows[i][key]);
-    const differences = indices.map((i, j) => ({ block: cells[i].replicate, delta: b[j] - a[j] }));
+    const differences = indices.map((i, j) => ({ block: cells[i].replicate, delta: b[j] - a[j], weight: mass?.[i % mass.length] }));
+    const average = xs => mass ? sum(xs.map((v, i) => v * differences[i].weight)) / sum(differences.map(d => d.weight)) : mean(xs);
     // Scenarios and cohorts share a draw. Never bootstrap them as independent players.
-    const blocks = Object.values(group(differences, d => d.block, block => mean(block.map(d => d.delta))));
-    return { baseline: mean(a), candidate: mean(b), delta: mean(blocks),
+    const blocks = Object.values(group(differences, d => d.block, block => mass ?
+      sum(block.map(d => d.weight * d.delta)) / sum(block.map(d => d.weight)) : mean(block.map(d => d.delta))));
+    return { baseline: average(a), candidate: average(b), delta: mean(blocks),
       ci95: bootstrap(blocks, json([spec.seeds.analysis, cells[0].split]), spec.draws) };
   });
   const indices = cells.map((_, i) => i);
@@ -107,9 +112,9 @@ export async function optimize(input, grade, options) {
     return { ...map(keys, key => metrics[key]), score };
   }
   const trials = [];
-  async function measure(split, parameters, id) {
-    const panel = cells[split], rows = [];
-    const key = i => json([split, parameters, i]);
+  async function measure(split, parameters, id, indices = undefined) {
+    const panel = indices ? indices.map(i => cells[split][i]) : cells[split], rows = [];
+    const key = i => json([split, parameters, indices ? indices[i] : i]);
     for (let start = 0; start < panel.length; start += jobs) {
       signal?.throwIfAborted();
       const block = panel.slice(start, start + jobs);
@@ -136,6 +141,7 @@ export async function optimize(input, grade, options) {
     }
     return rows;
   }
+  if (spec.robust) return generalize(identity, space, cells, measure, trials, compare);
   const development = [];
   async function evaluate(parameters, metadata) {
     const rows = await measure("development", parameters, metadata.id);

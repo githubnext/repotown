@@ -1,0 +1,65 @@
+{
+  "director": {
+    "parameters": {"budget":2,"rate":0.04},
+    "scenarios": {
+      "parallel":{"runnerSlots":2},
+      "shortWeek":{"runnerSlots":2,"replyDay":3,"arrivals":[0,2,2,2,1,1,2,1,1,0,0,0,0,0]}
+    },
+    "panels": {
+      "development":{"populations":["Explorer"],"scenarios":["standard","frontloaded","parallel","shortWeek"],"replications":6},
+      "validation":{"populations":["Specialist"],"scenarios":["earlyReplies"],"replications":4},
+      "heldOut":{"populations":["Manager"],"scenarios":["lateSurge"],"replications":8}
+    },
+    "maxTrials":144,
+    "seeds":{"search":701,"population":702,"environment":703,"analysis":704},
+    "robust": {
+      "reference":1,"folds":2,"repeats":3,"looks":[4,6],"alpha":0.05,
+      "clip":1,"tail":0.25,"tolerance":0.02,
+      "weights":{"expected":1,"worst":0.25,"cvar":0.5,"regret":0.25,"variance":0.1,"regression":0.02},
+      "mass":{"development":[4,2,3,1],"validation":[1],"heldOut":[1]},
+      "shifts":[[1,4,1,4],[1,1,4,4]],
+      "cohort":{"feature":"capacity","threshold":2},
+      "rules":[{"feature":"workload","threshold":2},{"feature":"mastery","threshold":0.6},{"feature":"pressure","threshold":0.8}],
+      "context":{
+        "standard":{"capacity":1,"workload":1,"mastery":0.4,"pressure":0.3},
+        "frontloaded":{"capacity":1,"workload":3,"mastery":0.7,"pressure":0.6},
+        "parallel":{"capacity":2,"workload":1,"mastery":0.75,"pressure":0.3},
+        "shortWeek":{"capacity":2,"workload":2,"mastery":0.5,"pressure":0.9},
+        "earlyReplies":{"capacity":1,"workload":1,"mastery":0.6,"pressure":0.8},
+        "lateSurge":{"capacity":1,"workload":1,"mastery":0.55,"pressure":0.4}
+      }
+    }
+  },
+  "rollout": {
+    "parameters":{"stages":[0.1],"rollbackRate":0.05},
+    "scenarios":{
+      "solo":{"roster":["mona"],"every":8,"traffic":120},
+      "onCall":{"roster":["mona","pip","patch"],"every":8,"traffic":900,"delay":2}
+    },
+    "panels":{
+      "development":{"populations":["standard","small"],"scenarios":["checkout","quiet","solo","onCall"],"replications":12},
+      "validation":{"populations":["mixed"],"scenarios":["dependency"],"replications":8},
+      "heldOut":{"populations":["large"],"scenarios":["rush","archive"],"replications":16}
+    },
+    "maxTrials":544,
+    "seeds":{"search":711,"population":712,"environment":713,"analysis":714},
+    "robust":{
+      "reference":1,"folds":3,"repeats":3,"looks":[6,9,12],"alpha":0.05,
+      "clip":5,"tail":0.25,"tolerance":0.5,
+      "weights":{"expected":1,"worst":0.25,"cvar":0.5,"regret":0.25,"variance":0.1,"regression":0.5},
+      "mass":{"development":[4,2,2,2,2,1,1,1],"validation":[1],"heldOut":[1,1]},
+      "shifts":[[1,1,4,4,1,1,4,4],[1,1,1,1,4,4,4,4]],
+      "cohort":{"feature":"capacity","threshold":2},
+      "rules":[{"feature":"workload","threshold":20},{"feature":"evidence","threshold":100},{"feature":"pressure","threshold":0.8}],
+      "context":{
+        "checkout":{"capacity":2,"workload":12,"evidence":600,"pressure":0.3},
+        "quiet":{"capacity":2,"workload":12,"evidence":12,"pressure":0.2},
+        "solo":{"capacity":1,"workload":24,"evidence":120,"pressure":0.9},
+        "onCall":{"capacity":3,"workload":24,"evidence":900,"pressure":0.6},
+        "dependency":{"capacity":2,"workload":12,"evidence":600,"pressure":0.5},
+        "rush":{"capacity":2,"workload":39,"evidence":600,"pressure":0.9},
+        "archive":{"capacity":2,"workload":12,"evidence":90,"pressure":0.4}
+      }
+    }
+  }
+}

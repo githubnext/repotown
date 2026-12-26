@@ -127,6 +127,28 @@ holdout after inspecting results. Report each objective, negative results,
 uncertainty and failure seeds; simulated engagement is not human enjoyment.
 The engine makes **no** change to your town or policy registry.
 
+For **Robust · adaptive director** or **Robust · deployment and rollback**,
+download the expanded specification or run `node scripts/study.mjs optimize
+robust-rollout --jobs 2 > rollout.json` (also `robust-director`). In the
+Cracktro demonstration, predict whether the gain will survive, compare
+**Pilot** with **Held out**, then switch policies and inspect the cohort
+heatmap. Expand a loss and replay both sides with `node scripts/study.mjs
+optimize --replay rollout.json --case INDEX` using its zero-based trial index.
+
+In a v1 specification add `robust` as in the downloaded examples. Use a
+fixed grid (at most 16 challengers), a reference vector index, increasing
+block `looks` ending at the development replication limit, and a first look
+large enough for `folds`. Set `repeats`, `alpha`, clipping magnitude, lower
+tail mass, unacceptable loss tolerance and risk weights before sampling.
+Supply a positive `mass` per population × scenario in panel order and
+alternative development `shifts`. Declare a `cohort` threshold and candidate
+`rules` using only observable pre-trial `context` (mastery, capacity, workload,
+pressure, evidence). Do not encode identity, privileged outcomes or future
+events as ratings. Each rule must split development scenarios. Treat every
+inspected confirmation panel as retired, including when a result disappoints.
+See `spec/empirical/robust-optimization.md` for limits, formulas and the
+versioned archive.
+
 In a source checkout see `spec/empirical/optimization.md` for the ODD,
 grader interface and stopping rules. Add domain logic to a trusted adapter
 and reusable worker, not the optimizer. Check the same synthetic trial in

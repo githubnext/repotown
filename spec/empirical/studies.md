@@ -10,6 +10,8 @@ To tune policies with the same workers, see the [optimization API, matched
 benchmarks and ODD](optimization.md). The [dashboard](https://githubnext.github.io/repotown/studies.html#optimize)
 and [adaptive players slide](https://githubnext.github.io/repotown/cracktro/#com-adaptive-players)
 run the same search locally.
+For stratified scenario distributions, observable policy rules and
+out-of-cohort evaluation see the [robust optimization ODD and archive](robust-optimization.md).
 
 ## Register, run and share
 
