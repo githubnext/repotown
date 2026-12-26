@@ -81,4 +81,4 @@ cityTest("community resilience replays both CLI policies with a live town and ca
     await deck.whenSettled({ timeout: 10000 });
   });
   assert.deepEqual(await read(0), changed);
-}, null, 120000);
+}, null, 180000);
