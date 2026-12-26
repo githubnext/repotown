@@ -49,8 +49,18 @@ export function intervention(e, maintenance = false, correction = false) {
  *   mastery?: ReturnType<typeof import("./mastery.js").createMastery>}} [options] */
 export function observeOrganization(world, tape, options = {}) {
   const { assisted = () => false, mastery } = options;
-  const rows = tape.map(input => ({ ...input, failures: new Set(), attempts: new Set(), corrections: new Set() }));
-  const byId = new Map(rows.flatMap(r => [[r.issue, r], [r.pull, r]]));
+  const rows = [], byId = new Map();
+  function add(batch) {
+    for (const input of batch) {
+      if (byId.has(input.issue) || byId.has(input.pull)) throw new Error("Duplicate contribution");
+      const row = { ...input, failures: new Set(), attempts: new Set(), corrections: new Set() };
+      rows.push(row);
+      byId.set(row.issue, row);
+      byId.set(row.pull, row);
+    }
+    rows.sort((a, b) => a.day - b.day);
+  }
+  add(tape);
   const dayFrames = Math.round(DAY / world.game.step);
   const changed = new Map(), daily = [], audits = new Map();
   const running = new Map(), intervals = new Map(), reviewers = new Set();
@@ -364,7 +374,13 @@ export function observeOrganization(world, tape, options = {}) {
     return organizationText(snapshot());
   }
   const open = () => active().filter(r => !r.merge).map(r => ({ issue: r.issue, pull: r.pull, hand: humanService(r.label) }));
-  return { snapshot, counts, roundMetrics, manual, open, closeDay, nextDay() { day++; }, audit, end() { ended = true; off(); } };
+  function outcome(issue) {
+    const row = byId.get(issue);
+    if (!row || row.day > day) throw new Error("Unknown contribution");
+    return { complete: !!done(row), qualified: !!qualified(row), automatic: !!automatic(row),
+      delegated: !!done(row) && row.merge === "team", labeled: row.label === "workflow", reviewed: service(row, "review") === "team" };
+  }
+  return { snapshot, counts, roundMetrics, manual, open, closeDay, nextDay() { day++; }, audit, add, outcome, end() { ended = true; off(); } };
 }
 
 export function shadowAdvice(org, estimates) {
@@ -407,20 +423,31 @@ export function organizationText(s) {
     `Bottleneck: ${s.bottleneck}. ${opportunity}`].join("\n");
 }
 
-export function organizationReport(s, seed, day) {
+export function organizationReport(s, seed, day, director = null) {
   const metrics = ["completed", "qualified", "manual", "delegated", "workflowCompleted", "automated", "interventions", "setup", "maintenance",
     "recoveryOps", "capital", "spent", "recoveryCredits", "wallet", "runs", "runFailures", "remaining", "open",
     "missingLabels", "missingReplies", "incompleteIntake", "failures", "unresolved", "verifiedRepairs", "recovered", "streak"];
   const categories = Object.keys(s.operations);
   metrics.push(...categories.filter(k => k !== "maintenance" && k !== "recovery"));
-  const samples = [...s.history.filter(d => d.day < day).slice(-3), { ...s, day }];
+  const samples = [...s.history.filter(d => d.day < day).slice(-3).map(d => ({ ...d })), { ...s, day }];
+  const decision = director?.decisions.at(-1);
+  if (decision && director.mode !== "off" && director.mode !== "fixed") {
+    const axes = ["pressure", "capacity", "readiness", "recovery", "target"];
+    metrics.unshift(...axes);
+    for (const sample of samples) {
+      const d = director.decisions.findLast(row => row.input.day === sample.day);
+      for (const key of axes) sample[key] = d ? Math.round(100 * (key === "target" ? d.pace.target : d.estimates[key])) : null;
+    }
+  }
   const rows = metrics.flatMap(metric => {
-    const valueOf = sample => sample[metric] ?? sample.operations[metric];
+    const valueOf = sample => Object.hasOwn(sample, metric) ? sample[metric] : sample.operations[metric];
     const peak = Math.max(...samples.map(valueOf));
     return samples.flatMap(sample => {
       const value = valueOf(sample), arm = sample.day === day ? "Now" : `End of day ${sample.day}`;
+      if (value == null) return [];
       return [{ kind: "mean", arm, metric, value, peak }, { kind: "trial", arm, metric, value, seed }];
     });
   });
-  return { id: "Organization · cumulative", steps: day, seeds: 1, metrics, rows: rows.map((row, i) => ({ id: String(i), ...row })) };
+  const id = metrics.includes("pressure") ? `Director · ${decision.pace.phase} · ${s.bottleneck}` : "Organization · cumulative";
+  return { id, steps: day, seeds: 1, metrics, rows: rows.map((row, i) => ({ id: String(i), ...row })) };
 }

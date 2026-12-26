@@ -60,6 +60,7 @@ window.CracktroVoice = {"version":1,"config":"526d7bfb8f9e","slides":{"title":["
   "com-study":["3fda679b",37.289],
   "com-player-mastery":["ef553cab",30.869],
   "com-organizational-leverage":["26bec8ab",29.915],
+  "com-adaptive-director":["a67feec3",33.838],
   "band-automation":["06b9a1f8",6.619],
   "auto-factory":["d26044b5",45.51],
   "auto-craft":["59f81966",22.824],

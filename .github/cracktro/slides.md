@@ -70,6 +70,7 @@ A playable field guide to synthetic towns, programmable inhabitants and communit
 - [com-gameplay-balance](slides/com-gameplay-balance.md)
 - [com-player-mastery](slides/com-player-mastery.md)
 - [com-organizational-leverage](slides/com-organizational-leverage.md)
+- [com-adaptive-director](slides/com-adaptive-director.md)
 - [band-automation](slides/band-automation.md)
 - [auto-factory](slides/auto-factory.md)
 - [auto-craft](slides/auto-craft.md)

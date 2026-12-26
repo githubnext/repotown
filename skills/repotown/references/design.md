@@ -69,6 +69,39 @@ use `/studies run organizational-leverage` and the paired graders in
 `spec/empirical/organizational-leverage.md`. Keep personal evidence separate
 from system throughput; never use the workload tape to make player decisions.
 
+### Author a director contract
+
+In **The Growing Organization** (`?level=growing-organization`), start
+with the guide fix, assign review and repair, set up PR tests and build an
+Issues workflow. `/difficulty challenging ci-cd` favors verification;
+try `delegation`, `automation` or `agent-governance` for other paths.
+`/director explain` shows what is safe now. Inspect `/contracts` before
+accepting: a new offer expires at day end. Delivery is rechecked tomorrow.
+Use `/mastery organization` to find missed outputs and `/mastery audit`
+after independent work. To play only the baseline choose `/director fixed`
+before accepting. The same objectives can be met without a bonus.
+
+In a source checkout:
+
+1. In `src/engine/growing-organization.json`, extend named profiles in
+   order. Override bands (0–3) explicitly. Supply a stable id, version,
+   registered skill, mastery target (0–1), capabilities, observed service
+   minima in `after`, objective, two viable solutions, risk, recovery,
+   handoff, cooldown in days and valid `next` ids. Bump the version when
+   the workload or evidence requirement changes.
+2. Check the resolved vector against `spec/empirical/gameplay-director.md`.
+   Explain the whole obligation in the objective, including test, review
+   and supervision requirements. Use the observed result of the specific
+   published batch, not total merges or installed policies. Never edit a
+   check, actor, existing request, eligibility rule or simulation parameter.
+3. Keep the fixed `arrivals` tape and `replyDay` in the `growing` level.
+   Test opt-out parity, consent, pressure rechecks, missed deadlines and
+   actual deliveries in `test/director.test.mjs`. Run `npm run build`,
+   export with `/director export` and run
+   `node scripts/adaptive-director.mjs repotown-director.json`. Replaying
+   frozen inputs checks decisions, not what a different world would do.
+   Use `spec/empirical/adaptive-director.md` for matched study comparisons.
+
 ### Author mastery evidence
 
 Read `spec/empirical/player-mastery.md` and `src/engine/mastery.contributes.json`

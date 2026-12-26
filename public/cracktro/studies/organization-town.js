@@ -10,7 +10,7 @@ export function organizationTown(seed, { team = 4, budget = 180 }) {
   return { data: { ...data, people }, game: { ...game, economy: { budget } }, playbooks: [] };
 }
 
-export function startOrganizationPolicy(world, options) {
+export function startOrganizationPolicy(world, options, treatment = undefined) {
   const { policy, attention, competence, risk, cost, horizon, automation, load = 1, supervise = true, weeks = 2 } = options;
   if (![1, 2].includes(load) || ![2, 4].includes(weeks) || !Number.isInteger(attention) || attention < 1 || attention > 600)
     throw new Error("Invalid workload, horizon or attention interval");
@@ -21,7 +21,7 @@ export function startOrganizationPolicy(world, options) {
   if (!baseline && (!["novice", "reactive", "quality", "cost", "enthusiast", "reliability", "manager", "expert"].includes(policy) ||
     ![competence, risk, cost, automation].every(x => Number.isInteger(x) && x >= 0 && x <= 100) ||
     !Number.isInteger(horizon) || horizon < 1 || horizon > 28)) throw new Error("Invalid player profile");
-  const round = startRound(world, config);
+  const round = treatment?.round ?? startRound(world, config);
   const rng = random(JSON.stringify(["player", world.game.seed]));
   const choice = random(JSON.stringify(["decisions", world.game.seed]));
   const team = world.model.people.map(p => p.id), split = team.length / 2;
@@ -30,7 +30,7 @@ export function startOrganizationPolicy(world, options) {
   const stop = world.on("workflow:delivered", e => { if (e.output === "add-comment") replied.add(e.target); });
   let next = 1, factory, review = false, repair = false, testing = false;
   function decide() {
-    if (policy === "idle" || !baseline && 100 * choice() >= competence) return;
+    if (policy === "idle" || !baseline && 100 * choice() >= (treatment?.competence() ?? competence)) return;
     const { byId, entities } = world.model;
     const pulls = entities.filter(e => e.kind === "pull" && e.closes);
     const opening = byId.get("guide-fix")?.state === "open";

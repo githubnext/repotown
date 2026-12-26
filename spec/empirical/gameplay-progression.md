@@ -177,9 +177,10 @@ available. A bot run cannot answer these questions.
 2. **Balance:** extend the [13-policy comparison](organizational-leverage.md)
    beyond 28 days and add fixtures for dominant cards, runaway wealth and
    debt. Backlog growth and credit stalls alone do not measure these risks.
-3. **Director:** add validated, composable 18-axis profiles and optional future
-   contracts, logged rejections, pacing experiments and replay of recorded
-   decisions. Require no-op, shared-policy and fixed-benchmark equivalence.
+3. **Director:** [The Growing Organization](gameplay-director.md) introduces
+   composable 18-axis profiles, optional future contracts, logged rejections,
+   [pacing experiments](adaptive-director.md) and replay of recorded decisions.
+   Require no-op, shared-policy and fixed-benchmark equivalence.
 4. **Campaign:** extend the responsibility graph to the other career paths,
    cards and island expansion. Split the ten standalone contracts into intake,
    review, CI and agent demand; debt, release and community; multi-team,
