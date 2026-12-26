@@ -17,7 +17,9 @@ function validate(input, { challenge, config, playerMerge }) {
       arrivals.some(n => !Number.isInteger(n) || n < 0 || n > 4) || !arrivals.slice(replyDay - 1).some(Boolean))
     throw new Error("Expected daily arrivals (0–4), none on day one and demand under the reply policy");
   if (!config.data.people?.some(p => p.id === reviewer) || !config.game.simulation?.runnerSlots ||
-      !playerMerge || config.game.economy === false || !["people", "issues", "pulls", "npcEditor", "agents", "runs", "economy"]
+      !config.data.agents?.some(a => a.workflow?.on === "issues" && a.workflow.outputs?.includes("add-labels")) ||
+      !playerMerge || config.game.playerActions === false || config.game.economy === false ||
+      !["people", "issues", "pulls", "npcEditor", "agents", "runs", "economy"]
         .every(k => config.game.features?.[k])) throw new Error("Expected a reviewer, runner pool, editable town and economy");
 }
 
@@ -47,7 +49,7 @@ function dividend({ world, level, mastery }) {
     return { ...c, dividend: Math.max(0, 3 * c.qualified - c.interventions - (c.failures - c.recovered)) };
   }
   attempts.set(world, score);
-  const directions = `Pip reviews. Assign Repair findings and add PR tests before day 2. Edit Intake to reply by day ${config.replyDay}. Hire in Town Hall or expand CI with /mastery runner.`;
+  const directions = `Assign Repair findings and add PR tests before day 2. Edit Intake to reply by day ${config.replyDay}. Hire in Town Hall or expand CI with /mastery runner.`;
   function mentor(input) {
     if (input === "hint") {
       hinted = true;

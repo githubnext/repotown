@@ -395,6 +395,28 @@ function dividend({ hire = false, expand = false, shadow = false, recover = true
   return attempt.snapshot();
 }
 
+test("Dividend audits require subsequent service and lose governed status on a missed output", () => {
+  const [level] = createLevels(levels.filter(l => l.id === "automation-dividend"),
+    { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  const attempt = playLevel(level, world, () => {});
+  const label = () => attempt.snapshot().organization.roles.label;
+  while (world.frame < 1150) world.step();
+  assert.equal(label().stage, "automated");
+  assert.equal(attempt.snapshot().organization.interventions, 0);
+  attempt.mentor("audit");
+  assert.equal(label().stage, "supervised");
+  while (world.frame < 2800) world.step();
+  assert.equal(label().stage, "governed");
+  attempt.mentor("audit");
+  assert.equal(label().stage, "governed");
+  while (world.frame < 3599) world.step();
+  assert.ok(label().exceptions && label().coverage < 1);
+  assert.equal(label().stage, "supervised");
+  assert.equal(attempt.snapshot().organization.interventions, 2);
+  assert.deepEqual(world.errors, []);
+});
+
 test("Dividend separates proven handoffs from personal skill; shadow advice never changes delivery", () => {
   const { organization, result, estimates, decisions } = dividend({ shadow: true });
   assert.ok(result.met && organization.wallet >= 10 && organization.qualified >= 14);
@@ -428,6 +450,8 @@ test("an intake hint does not mark later requests as assisted", () => {
   world.step();
   const rows = attempt.snapshot().evidence.filter(e => e.activity === "intake");
   assert.deepEqual(rows.map(e => [e.target, e.assistance, e.transfer]), [["welcome", "hint", false], ["request-1", null, false]]);
+  const { manual, assisted } = attempt.snapshot().organization.roles.label;
+  assert.deepEqual([manual, assisted], [1, 1]);
 });
 
 test("a green build cannot earn verification by editing in a test after dispatch", () => {

@@ -116,10 +116,13 @@ export function analyzeOrganizations(rows, design) {
     "backlogGrowth", "capital", "corrections", "runFailures"];
   const arms = Object.fromEntries(Object.entries(matched).map(([arm, samples]) => {
     const seeds = fn => samples.filter(fn).map(r => r.seed);
-    const means = Object.fromEntries(metrics.map(key => [key, mean(samples.flatMap(s => s[key] === null ? [] : [+s[key]]))]));
+    const values = metrics.map(key => [key, samples.flatMap(s => s[key] === null ? [] : [+s[key]])]);
+    const means = Object.fromEntries(values.map(([key, xs]) => [key, mean(xs)]));
+    const missing = Object.fromEntries(values.filter(([, xs]) => xs.length < samples.length)
+      .map(([key, xs]) => [key, samples.length - xs.length]));
     const paired = Object.fromEntries(["completed", "qualified", "interventions", "spent"].map(k =>
       [k, interval(samples.map((r, i) => r[k] - matched.Manual[i][k]))]));
-    return [arm, { ...means, paired, savings: interval(samples.map(s => s.savings)), breakEven: interval(samples.map(s => s.breakEven)),
+    return [arm, { ...means, missing, paired, savings: interval(samples.map(s => s.savings)), breakEven: interval(samples.map(s => s.breakEven)),
       failures: { inactive: seeds(s => !s.completed), unfinished: seeds(s => s.remaining), unpriced: seeds(s => s.runs && s.spent <= s.capital),
         unrecovered: seeds(s => s.failures > s.recovered), noPayback: seeds(s => s.runs && s.breakEven === null),
         runaway: seeds(s => s.runaway), spiral: seeds(s => s.spiral) } }];

@@ -6,6 +6,9 @@ It asks whether a player who has handled one contribution can make the
 same process work for a community. It does not assume that fewer decisions
 make a better game. See the [paired results](gameplay-balance.md) and
 [authoring checklist](../../skills/repotown/references/design.md#design-for-mastery).
+The follow-up, [The Automation Dividend](organizational-leverage.md), starts
+with inherited automation and compares operating costs, sustained delivery
+and corrective work. Its study measures the cost of starting from scratch.
 
 ## Baseline and integration boundaries
 
@@ -167,10 +170,9 @@ available. A bot run cannot answer these questions.
 
 1. **Measurement:** add source-specific evidence for remaining unobserved skills,
    human validation, automation maintenance and false-positive/negative costs.
-2. **Balance:** broaden the three policies to the proposed expert/novice
-   population, add no-action and specialist controls, longer horizons, and
-   fixtures for dominant cards, runaway wealth, debt and collapse. Publish
-   grader contracts before interpreting choice, fairness or learning.
+2. **Balance:** extend the [13-policy comparison](organizational-leverage.md)
+   beyond 28 days and add fixtures for dominant cards, runaway wealth and
+   debt. Backlog growth and credit stalls alone do not measure these risks.
 3. **Director:** add validated, composable 18-axis profiles and optional future
    contracts, logged rejections, pacing experiments and replay of recorded
    decisions. Require no-op, shared-policy and fixed-benchmark equivalence.

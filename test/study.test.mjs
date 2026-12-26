@@ -62,6 +62,7 @@ test("organization trials replay serially, retain idle and insolvent arms, and r
   const { arms, frontier } = analyzeOrganizations(rows, design);
   assert.equal(gradeOrganization(rows[2].state, rows[0].state).operationsPerCompletion, null);
   assert.equal(arms["No action"].savings.n, 0);
+  assert.equal(arms["No action"].missing.operationsPerCompletion, 1);
   assert.deepEqual(arms.Automated.failures.spiral, [101]);
   assert.equal(arms.Automated.breakEven.n, 0);
   assert.ok(!frontier.includes("No action") && !frontier.includes("Automated"));

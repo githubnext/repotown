@@ -1,4 +1,5 @@
 import { elements } from "./engine/modules/dom.js";
+import { responsibilityText } from "./organization.js";
 import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
 
 const h = elements(document);
@@ -23,8 +24,8 @@ function organizationHistory(state) {
   return h("details", {}, h("summary", {}, `Bottleneck: ${state.bottleneck}`),
     h("p", {}, "Completed / tested · operations · AI Credits spent"),
     ...days.map(d => h("div", {}, `Day ${d.day}: ${d.completed} / ${d.qualified} · ${d.interventions} · ${d.spent}`)),
-    h("p", {}, "Responsibility · served / eligible · exceptions · human corrections"),
-    ...roles.map(([id, r]) => h("div", {}, `${id}: ${r.stage} · ${r.installed ? "installed" : "not installed"} · ${r.served} / ${r.eligible} · ${r.exceptions} · ${r.corrections}`)));
+    ...roles.map(([id, r]) => h("div", {}, responsibilityText(id, r),
+      h("div", {}, `${r.setup} setup · ${r.maintenance} maintenance · ${r.credits} AI Credits · ${r.residentSeconds} resident seconds`))));
 }
 
 function results(study, rows, summary = dashboard(study, rows)) {

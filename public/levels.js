@@ -25,6 +25,7 @@ export { registerChallenge, registerMetric };
  * @typedef {"tile" | "task" | "review" | "guide-merge" | "play-main" | "play-pages"} LevelEvent
  * @typedef {{
  *   data: {name: string, host: boolean, branch?: {files: {path: string, content: string}[]},
+ *     agents?: {id: string, workflow?: {on: string, outputs: string[]}}[],
  *     people?: {id: string, avatar: string, label?: string, script?: string, visits?: string[]}[]},
  *   game: {seed: string | number, maxRepos: number, playerActions?: boolean, economy?: boolean | {budget?: number, maxAic?: number, maxDailyAic?: number, build?: number}, map: {grid: string, ring: number,
  *     townHall?: "village" | "city" | "capital", growTownHall?: boolean}, features?: Partial<Record<keyof typeof RepoTown.features, boolean>>,
