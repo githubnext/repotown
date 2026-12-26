@@ -277,7 +277,7 @@ function playTutorial(level, world, refresh, options, mastery) {
         canDraft: !item,
         title: item?.label ?? level.goal, text: level.brief, hint: item ? edit : draft,
         directions: `Under Assignee, choose Copilot. Check the description, then choose ${item ? "Save issue" : "File issue"}.`,
-        ...(step() === "task" && !item && { mona: { say: "Great spot! Under Assignee, choose Copilot, then choose File issue." } }),
+        ...(step() === "task" && lot && !item && { mona: { say: "Great spot! Under Assignee, choose Copilot, then choose File issue." } }),
       };
     }
     if (!pull) return { label: "Copilot is working…", mona: { say: "Copilot is working on your issue. I'll tell you when its pull request is ready." } };
@@ -326,6 +326,12 @@ function playTutorial(level, world, refresh, options, mastery) {
     get busy() {
       const current = action();
       return !!current && !current.directions;
+    },
+    discardDraft() {
+      if (step() !== "task" || issue || !lot) return;
+      lot = null;
+      if (level.events[index - 1] === "tile") index--;
+      refresh();
     },
     choose(tile) {
       const free = lotAt(world.plan, tile.x, tile.z);

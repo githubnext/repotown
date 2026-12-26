@@ -328,6 +328,7 @@ window.citySim = citySim;
               return { top: head?.width > innerWidth / 2 ? head.bottom : 48, bottom: 42 };
             },
             lotAction: lot => mission?.canBuild(lot) ? mission.choose : null,
+            onIssueDiscard: () => mission?.discardDraft?.(),
             onSimulatorReady: item => mission?.played(item),
           };
         }

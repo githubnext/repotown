@@ -423,6 +423,7 @@ function view(container, input, options = {}, surface = {}) {
       if (issue) options.onIssue?.(issue);
     },
     onEdit: issueEdited,
+    onDiscard: options.onIssueDiscard,
     onClose: id => { navigate("closeIssue", id); schedule(); },
   }) : null;
   function issueEdited(id, issue, changed) {

@@ -1189,8 +1189,8 @@ Select **Show instructions** or the level button and Professor Tusk explains the
 in more detail, including any review criteria. **Show less** returns to the
 short conversation; neither performs the task. Choose an outlined tile,
 select **Choose nearest tile** in the guide, or press `B` with the map
-focused to open the issue draft. If you cancel, the guide offers the tile
-button again. Review or edit the description,
+focused to open the issue draft. If you cancel, the guide returns to
+**Choose a work site** so you can try again. Review or edit the description,
 choose **Copilot** under **Assignee**, then **File issue**. If you
 already filed it, select its plot and press `Enter` (`Return` on Mac) to
 edit it. Choose **Copilot** under **Assignee**, then **Save issue**.
@@ -3242,7 +3242,7 @@ call `attach(world)` and then `active(true)`.
   `onActions(run, spec)`,
   `onEditor(open)` (the crafting table opened or closed),
   `issues: false` (no issue permit), `onIssue(issue)`,
-  `onIssueEdit(issue, changed)`,
+  `onIssueEdit(issue, changed)`, `onIssueDiscard()` (a new issue draft closed without filing),
   `sessions: false` (no simulated session labs), `lotAction(lot)` (return
   a function taking the lot and returning whether it opened, or `null` to
   use the usual build menu; local simulations only),

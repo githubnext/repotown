@@ -3289,6 +3289,8 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       if (!progress.innerText.includes(`Step 2 of ${n < 3 ? 4 : 3} · Assign work to Copilot`)) throw new Error("Tile selection did not advance the challenge");
       if (!said().includes("Under Assignee, choose Copilot, then choose File issue")) throw Error("Mona did not guide the draft");
       click('[data-control="issue.cancel"]', permit);
+      if (!progress.innerText.includes("Step 1") || !said().trimEnd().endsWith("Choose an outlined tile to open the issue draft."))
+        throw Error("Cancelling left the player with assignment instructions outside the draft");
       more().click();
       if (!expanded() || !said().includes("File issue") || v.world.model.entities.some(e => e.kind === "issue")) throw Error("Instructions filed an issue");
       more().click();
