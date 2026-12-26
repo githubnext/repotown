@@ -44,6 +44,7 @@ tools:
     - "kill:*"
     - "npm ci"
     - "node --test test/city.browser.test.mjs"
+    - "node --test test/ui.browser.test.mjs"
     - "node --test test/playbooks.test.mjs"
     - "node --test test/diagnose.test.mjs"
     - "node --test test/play.browser.test.mjs"
