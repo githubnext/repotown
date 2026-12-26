@@ -3,10 +3,12 @@ import { reviewTown } from "./cracktro/studies/review-town.js";
 import { greenStormTown } from "./cracktro/studies/green-storm-town.js";
 import { aiTrustTown, advanceTrust } from "./cracktro/studies/ai-trust-town.js";
 import { runTrial } from "./studies.js";
+import { balanceTown, startPolicy } from "./cracktro/studies/balance-town.js";
 
 async function scenario(id, trial) {
   const { seed, config } = trial;
   switch (id) {
+    case "gameplay-balance": return balanceTown(seed);
     case "review-gates": return reviewTown(seed, config.requiredReviewers);
     case "green-storm": return greenStormTown(seed, config);
     case "ai-trust": return aiTrustTown(seed, config);
@@ -35,7 +37,11 @@ export async function explore(container, id, trial) {
   }
   await viewer.ui.ready;
   if (id === "dummy") return;
-  if (id === "ai-trust") {
+  if (id === "gameplay-balance") {
+    startPolicy(world, config);
+    RepoTown.advanceTime("town", { game: steps * 20 });
+    if (world.frame !== steps * 600 || world.errors.length) throw new Error(world.errors[0]?.message ?? "Missed gameplay cutoff.");
+  } else if (id === "ai-trust") {
     for (let day = 0; day < steps; day++)
       advanceTrust(RepoTown, world, seed, config, day, () => RepoTown.advanceTime("town", { game: 20 }));
   } else {

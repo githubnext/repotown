@@ -22,6 +22,7 @@ field in each `SKILL.md` frontmatter.
 | `/cursor move <left\|right\|up\|down> [steps]` | Local player | Move by 1–999 arrow-key steps (default 1), stopping at the map edge. For example, `/cursor move right 3` moves three steps without clicking. |
 | `/clear` | Player (level 0+) | Clear the conversation log, pending proposal, command history and chat session. Accepts no arguments. |
 | `/levels [search]`, `/level [id]` | Local player | Browse campaign goals or inspect a goal and its review criteria. Runs locally without a model and never starts or completes work. |
+| `/mastery [hint\|on\|lighter\|balanced\|stretch\|shadow\|off\|history\|install]` | Local operator, From Contributor to Orchestrator only | Show evidence and outstanding work. Repeat `hint` for more detail. `on` suggests a daily focus; choose `lighter`, `balanced` or `stretch` for more support, a new objective or extra challenges. `shadow` only records advice, `history` inspects decisions and `off` stops suggestions (default). On a cleared replay, `install` buys the intake workflow after the manual handoff. |
 | `/studies` | Local player | List, create, run and share synthetic studies and inspect dashboards. |
 | `/lab`, `/lab draft JSON` | Local player | Open the Lab control center or review a synthetic swarm or scenario draft. |
 | `/weather <clear\|rain\|storm\|auto>` | Operator (level 2+) | In a local simulated town, override the [weather](city.md#weather) or return control to the simulation. With simulated production, this also sets the airport's external stress. |

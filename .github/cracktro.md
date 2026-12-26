@@ -56,7 +56,7 @@ Check the split with
 `node .agents/skills/cracktro/build/cli.mjs --check --lint`. After reordering
 slides by hand, run `node .agents/skills/cracktro/scaffold.mjs --sync-scripts`.
 Then restore `type="module"` instead of `defer` on `com-review-gates`,
-`com-ai-trust` and `com-green-storm`; those slides use static imports.
+`com-ai-trust`, `com-green-storm` and `com-gameplay-balance`; those slides use static imports.
 To reorder visually, preview with `serve.mjs --edit`, press **G**, and use
 **Organize slides** → **Save**. Refresh the static metadata before publishing.
 

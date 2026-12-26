@@ -431,6 +431,68 @@
       }
     },
     {
+      "id": "orchestrator",
+      "point": "campaign.levels",
+      "level": {
+        "kind": "challenge",
+        "icon": "workflow",
+        "playerMerge": true,
+        "goal": "From Contributor to Orchestrator",
+        "features": ["issues","merge","editor","npcEditor","minimap","clover"],
+        "brief": "Label and review a documentation fix. Then put residents, PR tests and an agentic workflow in charge of incoming contributions for two days.",
+        "changes": "New contributions arrive on days 2–12. From day 6, contributors also want a reply. Earn two verified team deliveries with labels and replies in one hands-off stretch of at least two days. Ask Clover /mastery for evidence or /mastery hint for help.",
+        "metric": {"name":"handsOff","label":"Hands-off deliveries","target":2},
+        "challenge": {
+          "controller":"orchestrator",
+          "days":14,
+          "config":{
+            "version":1,
+            "arrivals":[0,1,2,1,1,1,2,1,1,1,1,1,0,0],
+            "replyDay":6,
+            "responsibilities":[
+              {"id":"intake","role":"Contributor","skill":"community-management","requires":[],"objective":"Classify an incoming issue","handoff":"Issues → Add labels"},
+              {"id":"review","role":"Reviewer","skill":"code-review","requires":["intake"],"objective":"Approve and merge a linked change","handoff":"Review open PRs"},
+              {"id":"team","role":"Tech lead","skill":"delegation","requires":["review"],"objective":"Have residents land a change","handoff":"Review and repair playbooks"},
+              {"id":"tests","role":"Maintainer","skill":"ci-cd","requires":["review"],"objective":"Verify a PR with tests","handoff":"Pull request → test"},
+              {"id":"triage","role":"Automation specialist","skill":"automation","requires":["intake"],"objective":"Deliver a label automatically","handoff":"Agentic issue workflow"},
+              {"id":"govern","role":"Agent orchestrator","skill":"agent-governance","requires":["team","tests","triage"],"objective":"Meet the new reply policy on a verified team merge","handoff":"Add labels and Add comment"}
+            ]
+          },
+          "constraints":[
+            {"name":"manualHandoff","label":"Label, approve and merge by hand","target":1},
+            {"name":"verifiedTeam","label":"Verified team merges","target":2}
+          ],
+          "results":[
+            {"label":"Contributions completed","metric":"intakeComplete"},
+            {"label":"Player operations","metric":"playerOperations"},
+            {"label":"AI Credits spent","metric":"intakeCost","decimals":2},
+            {"label":"Failed agent runs","metric":"intakeFailures"}
+          ],
+          "observations":{"intakeCost":{"economy":"spent"},"intakeFailures":{"economy":"failures"}}
+        },
+        "config":{
+          "data":{
+            "name":"octo/orchestrator","host":false,
+            "issues":[{"id":"welcome","title":"Correct the installation guide","body":"The setup example still names the old start command. Please label this documentation."}],
+            "pulls":[{"id":"guide-fix","title":"Use npm start in the installation guide","body":"Replace the old startup command with npm start.","author":"ducky","closes":"welcome","size":8}],
+            "people":[
+              {"id":"pip","avatar":"pip","script":"idle"},
+              {"id":"patch","avatar":"patch","script":"idle"},
+              {"id":"beacon","avatar":"beacon","script":"idle"},
+              {"id":"howl","avatar":"howl","script":"idle"}
+            ]
+          },
+          "game":{
+            "seed":101,"maxRepos":1,"economy":{"budget":180},
+            "simulation":{"meetings":[],"flakePercent":10},
+            "features":{"issues":true,"pulls":true,"people":true,"runs":true,"agents":true,"npcEditor":true,"editor":true,"economy":true},
+            "map":{"grid":"pHp\niir\napp","ring":1,"growTownHall":true}
+          },
+          "links":false,"islands":false
+        }
+      }
+    },
+    {
       "id": "crew-chief",
       "point": "campaign.levels",
       "level": {

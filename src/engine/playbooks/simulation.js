@@ -137,7 +137,7 @@ function pendingChecks(ctx) {
 }
 // All heads see the same query results. Publishing one finding at a time would change the
 // denominator or threshold halfway through enrollment and make the result depend on row order.
-function checkBatch(ctx, preview = false) {
+function checkBatch(ctx, preview = false, passedTests = null) {
   const changes = new Map();
   for (const [id, item] of ctx.items) {
     if (item.kind !== "pull" || item.tested) continue;
@@ -241,6 +241,8 @@ function checkBatch(ctx, preview = false) {
     p.openingResult = p.failedCheck || finding ? "failure" : "success";
     if (timed?.episodeId && p.openingResult === "failure") p.recoveryId = timed.episodeId;
     const checks = p.readyRun ? "pending" : p.openingResult === "failure" || p.readyResult === "failure" ? "failure" : "success";
+    // Report what actually ran, even if the workflow was edited while this head was in CI.
+    if (timed?.test && checks === "success") passedTests?.add(id);
     p.tested = !p.readyRun && !p.failedRun && !p.failedReadyRun && (managed || !!p.specification);
     if (checks !== e.checks) changes.set(id, { checks });
   }
@@ -1263,12 +1265,14 @@ export function createPlaybooks(host, saved) {
     }
   }
   function checks() {
-    const changes = checkBatch(ctx);
+    const passedTests = new Set();
+    const changes = checkBatch(ctx, false, passedTests);
     if (changes.size) {
       host.publish(changes);
       for (const [id, { checks }] of changes) {
         const p = ctx.items.get(id);
-        record("checks", { target: id, head: p.head, checks, findings: known(p).map(b => b.type) });
+        record("checks", { target: id, head: p.head, checks, findings: known(p).map(b => b.type),
+          ...(passedTests.has(id) && { testPassed: true }) });
       }
     }
   }

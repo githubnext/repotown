@@ -5,6 +5,41 @@ GitHub and Copilot terms and let players assign work, follow progress, and
 review results by interacting with the town. Design with
 [GitHub branding](branding.md), including dark and light themes.
 
+## Design for mastery
+
+Yesterday's gameplay becomes tomorrow's automation. For every new mechanic,
+scenario, card, campaign, NPC rule or workflow, answer:
+
+1. Which engineering responsibility does the player own? What does doing it
+   by hand teach? Which observable consequence demonstrates mastery?
+2. Who can take it over, through which playbook? Which repeated decision can
+   a player automate? Keep the manual route and let the player opt in.
+3. What does the player now supervise? What costs, exceptions and competing
+   choices remain? How can the player diagnose a failure and verify a repair?
+4. How does this enable a larger town or a new responsibility? How will you
+   compare it with manual work on identical seeds, including unfinished work?
+
+In **From Contributor to Orchestrator** (`?level=orchestrator`), label the
+guide issue **documentation**, approve and merge its linked PR, then assign
+**Review open PRs** and **Repair findings** in the residents' playbook editor.
+On empty lots build an Actions workflow with a PR test and an Issues-triggered
+agentic workflow with **Add labels**. On day 6 check whether replies are being
+delivered; add **Add comment** if needed. Preventing this gap up front also
+works. Watch two tested team contributions land with both outputs in a
+two-day stretch without repository or policy edits. A win unlocks an optional
+paid recipe on replay. Reading Clover or inspecting the town is free.
+
+To author a variant, copy the `orchestrator` contribution and use the
+[challenge validator](#author-a-declarative-challenge). Version 1 uses one
+`arrivals` count per day (0–3, none on day one), `replyDay` and six ordered
+`responsibilities`. Each `id` names an evidence rule; `requires` can only
+refer to earlier IDs. Give each a `role`, `skill`, observable `objective`
+and concrete `handoff`. Keep the opening pair and named residents for this
+scenario. A new kind of proof needs an event observer and tests, not a new
+engine or a simulated success. Compare `/studies run gameplay-balance` with
+the study design and findings in `spec/empirical/gameplay-balance.md` in
+a source checkout.
+
 ## Design a scenario
 
 Use the [engine manual](city.md) to author [repository data](city.md#data),
