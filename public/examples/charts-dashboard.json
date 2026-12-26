@@ -38,6 +38,11 @@
             "targets": [{ "refId": "PRs", "rawSql": "SELECT size AS x, health AS value, state FROM pulls" }]
           },
           {
+            "id": "spread", "type": "boxplot", "title": "PR health by state",
+            "options": { "seriesField": "state", "unit": "%" },
+            "targets": [{ "refId": "Health", "rawSql": "SELECT state, health AS value FROM pulls" }]
+          },
+          {
             "id": "distribution", "type": "histogram", "title": "Distribution of PR health",
             "options": { "bins": 5, "unit": "%" },
             "targets": [{ "refId": "Health", "rawSql": "SELECT health AS value FROM pulls" }]

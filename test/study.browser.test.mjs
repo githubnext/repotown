@@ -35,14 +35,17 @@ cityTest("Clover registers and runs a study locally; the dashboard shares inputs
       if (!select) throw new Error(dock.textContent);
       select.value = "waiting";
       select.dispatchEvent(new Event("change"));
-      const values = () => Array.from(dock.querySelectorAll('[data-panel="comparison"] strong'), el => el.textContent);
-      for (let i = 0; i < 200 && values()[0] !== "5 / 5"; i++) await new Promise(resolve => setTimeout(resolve, 20));
+      const values = () => Array.from(dock.querySelectorAll('[data-panel="comparison"] b'), el => el.textContent);
+      for (let i = 0; i < 200 && values()[0] !== "5"; i++) await new Promise(resolve => setTimeout(resolve, 20));
       const snapshot = await RepoTown.query(town.viewer.debugId, { what: "dashboardSnapshot", ref: "repotown.studies:results" });
       return { open: dock.open, values: values(), metric: snapshot.variables.metric, errors: snapshot.results.map(row => row.error),
+        widths: [...dock.querySelectorAll(".ccity-mean-bars .track span")].map(bar => bar.style.width),
+        intervals: dock.querySelectorAll(".ccity-mean-ci, .ccity-mean-details").length,
         trials: snapshot.results.find(row => row.panel === "trials").rows.map(row => [row.seed, row.value]),
         range: !!dock.querySelector('input[type="range"]') };
     });
-    assert.deepEqual(report, { open: true, values: ["5 / 5", "0 / 5"], metric: "waiting", errors: [null, null, null],
+    assert.deepEqual(report, { open: true, values: ["5", "0"], metric: "waiting", errors: [null, null, null],
+      widths: ["100%", "0%"], intervals: 0,
       trials: [[7, 5], [7, 0]], range: false });
   };
   await checkDock();
@@ -91,6 +94,16 @@ cityTest("study filters open the selected arm and seed at the recorded step", as
     document.querySelector(".primary").click();
     for (let i = 0; i < 500 && !document.querySelector(".explore"); i++) await new Promise(resolve => setTimeout(resolve, 20));
     const all = [...document.querySelectorAll("tbody tr")];
+    const whisker = document.querySelector(".ccity-mean-ci");
+    const fill = whisker.parentElement.querySelector("span").getBoundingClientRect();
+    const { left, right } = whisker.getBoundingClientRect();
+    if (!(fill.width > 0 && left < fill.right && fill.right < right))
+      throw new Error("Expected the confidence interval to span the mean bar's endpoint");
+    const details = whisker.closest("article").querySelector("details");
+    if (details.open) throw new Error("Interval details should start collapsed");
+    details.querySelector("summary").click();
+    if (!details.innerText.includes("n=2") || !details.innerText.includes("95% CI") || details.querySelector("svg"))
+      throw new Error("Expected sample counts and interval limits without a second chart");
     const [arm, seed] = document.querySelectorAll("select");
     arm.value = "Two approvals";
     arm.dispatchEvent(new Event("change"));

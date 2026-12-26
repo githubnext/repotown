@@ -1,5 +1,6 @@
-// Runs in the analytics worker, never in the renderer.
+// TownSignal prepares panel data in the analytics worker. The standalone study catalog shares the statistics.
 import { activityClock, activityLevel, activitySpan } from "./activity.js";
+import { bootstrap, percentile } from "../experiment-statistics.js";
 
 const MAX_CELLS = 50000, MAX_SERIES = 64, MAX_DISPLAY_ROWS = 1000;
 const numberFormats = [new Intl.NumberFormat("en-US"), ...Array.from({ length: 7 }, (_, digits) =>
@@ -36,22 +37,107 @@ function fraction(value, min, max) {
 
 function barChart(results, options) {
   const field = options.xField ?? "label", valueField = options.valueField ?? "value";
-  let min = 0, max = 0;
   const bars = results.flatMap(result => {
     requireColumn(result, field);
     requireColumn(result, valueField);
     return result.rows.map(row => {
       const label = formatted(row[field], {}), value = row[valueField] ?? null;
-      if (value !== null) {
-        if (!Number.isFinite(value)) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
-        min = Math.min(min, value);
-        max = Math.max(max, value);
-      }
+      if (value !== null && !Number.isFinite(value)) throw new TypeError(`query ${result.id}: ${valueField} must be numeric`);
       return { label: results.length > 1 ? `${result.id}: ${label}` : label, value, text: chartNumber(value, options) };
     });
   });
-  const zero = fraction(0, min, max);
-  return { zero, bars: bars.map(bar => ({ ...bar, end: bar.value === null ? null : fraction(bar.value, min, max) })) };
+  return scaleBars(bars);
+}
+
+function scaleBars(bars) {
+  const limits = bars.flatMap(bar => bar.value === null ? [] : [bar.value, ...(bar.ci95 ?? [])]);
+  const min = Math.min(0, ...limits), max = Math.max(0, ...limits);
+  const position = value => fraction(value, min, max);
+  return { zero: position(0), bars: bars.map(bar => ({ ...bar, end: bar.value === null ? null : position(bar.value),
+    ...(bar.ci95 && { whisker: bar.ci95.map(position) }) })) };
+}
+
+function sampleGroups(results, options, series) {
+  const field = options.valueField ?? "value";
+  const groups = [];
+  for (const result of results) {
+    requireColumn(result, field);
+    if (series) requireColumn(result, series);
+    const byLabel = new Map();
+    if (!series) byLabel.set(result.id, []);
+    for (const row of result.rows) {
+      const label = series ? String(row[series] ?? "No data") : result.id;
+      if (!byLabel.has(label)) byLabel.set(label, []);
+      const value = row[field];
+      if (value == null) continue;
+      if (!Number.isFinite(value)) throw new TypeError(`query ${result.id}: ${field} must be numeric`);
+      byLabel.get(label).push(value);
+    }
+    for (const [label, values] of byLabel) {
+      if (groups.length >= MAX_SERIES) throw new RangeError(`panel exceeds ${MAX_SERIES} series`);
+      groups.push({ label: series && results.length > 1 ? `${result.id}: ${label}` : label, values });
+    }
+  }
+  return groups;
+}
+
+// Compensate for cancellation and bound rounding drift, including in resamples.
+function sampleMean(values) {
+  let sum = 0, correction = 0;
+  for (const value of values) {
+    const next = sum + value;
+    correction += Math.abs(sum) >= Math.abs(value) ? (sum - next) + value : (value - next) + sum;
+    sum = next;
+  }
+  return Math.max(Math.min(...values), Math.min(Math.max(...values), (sum + correction) / values.length));
+}
+
+function sampleStats(sorted, options) {
+  const min = sorted[0], max = sorted.at(-1);
+  // Leave headroom for intermediate sums and rounding when a resample repeats the largest value.
+  const magnitude = Math.max(-min, max);
+  const scale = magnitude > Number.MAX_VALUE / (2 * sorted.length) ? 2 ** Math.ceil(Math.log2(2 * sorted.length)) : 1;
+  const scaled = scale === 1 ? sorted : sorted.map(value => value / scale);
+  const restore = value => Math.max(min, Math.min(max, value * scale));
+  const mean = restore(sampleMean(scaled));
+  const ci95 = options.meanInterval && min !== max ?
+    bootstrap(scaled, "TownSignal", 1000, 0.05, sampleMean).map(restore) : null;
+  const interval = ci95 ? `95% CI ${chartNumber(ci95[0], options)} to ${chartNumber(ci95[1], options)}` : null;
+  return { mean, ci95, interval };
+}
+
+function boxPlotData(groups, options) {
+  const samples = groups.flatMap(group => group.values);
+  const low = Math.min(...samples), high = Math.max(...samples);
+  const format = value => chartNumber(value, options);
+  const boxes = groups.map(({ label, values }) => {
+    const count = values.length;
+    if (!count) return { label, count, text: "No data" };
+    const sorted = values.toSorted((a, b) => a - b);
+    const min = sorted[0], max = sorted.at(-1);
+    const q1 = percentile(sorted, 0.25), median = percentile(sorted, 0.5), q3 = percentile(sorted, 0.75);
+    const position = value => fraction(value, low, high);
+    const x = { min: position(min), q1: position(q1), median: position(median), q3: position(q3), max: position(max) };
+    const { mean, ci95, interval } = sampleStats(sorted, options);
+    const text = count === 1 ? `Single observation: ${format(min)}` :
+      `Min ${format(min)} · Q1 ${format(q1)} · Median ${format(median)} · Q3 ${format(q3)} · Max ${format(max)}`;
+    return { label, count, min, q1, median, q3, max, mean, ci95,
+      x: ci95 ? { ...x, mean: position(mean), ci95: ci95.map(position) } : x, text,
+      center: `Median ${format(median)}`, average: format(mean), interval };
+  });
+  const domain = samples.length ? { start: format(low), end: format(high) } : null;
+  const readings = boxes.filter(box => box.min !== box.max).map(box => `${box.label}\n${box.text}`).join("\n");
+  return { boxes, domain, readings };
+}
+
+export function meanBarData(groups, options = {}) {
+  const bars = groups.map(({ label, values }) => {
+    const count = values.length;
+    if (!count) return { label, count, value: null, text: "No data" };
+    const { mean, ci95, interval } = sampleStats(values.toSorted((a, b) => a - b), { ...options, meanInterval: true });
+    return { label, count, value: mean, text: chartNumber(mean, options), ci95, interval };
+  });
+  return { ...scaleBars(bars), meanInterval: true };
 }
 
 function histogram(result, options) {
@@ -192,7 +278,12 @@ export function preparePanel(panel, results, range) {
       return { id, kind, tables, error: null };
     }
     if (kind === "activity") return { id, kind, grids: results.map(result => activity(result, options, range)), error: null };
-    if (kind === "bar") return { id, kind, ...barChart(results, options), error: null };
+    if (kind === "bar") {
+      const data = options.meanInterval ? meanBarData(sampleGroups(results, options, options.xField ?? "label"), options) :
+        barChart(results, options);
+      return { id, kind, ...data, error: null };
+    }
+    if (kind === "boxplot") return { id, kind, ...boxPlotData(sampleGroups(results, options, options.seriesField), options), error: null };
     if (kind === "histogram") return { id, kind, histograms: results.map(result => histogram(result, options)), error: null };
     const timed = kind === "timeseries", log = kind === "logline";
     const xField = timed ? options.timeField ?? "time" : options.xField ?? "x", valueField = options.valueField ?? "value";
@@ -253,7 +344,11 @@ export function preparePanel(panel, results, range) {
       minimum: minValue === Infinity ? "No data" : format(minValue, options),
       maximum: maxValue === -Infinity ? "No data" : format(maxValue, options),
     } : null;
-    return { id, kind, series, domain, error: null };
+    const distribution = boxPlotData(series.map(({ query, label, points }) => ({
+      label: options.seriesField && results.length > 1 ? `${query}: ${label}` : label,
+      values: points.filter(point => point.y !== null).map(point => point.value),
+    })), options);
+    return { id, kind, series, domain, distribution, error: null };
   } catch (error) {
     return { id, kind, error: error.message };
   }

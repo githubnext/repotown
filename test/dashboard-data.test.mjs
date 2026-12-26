@@ -61,6 +61,7 @@ test("time series share a domain, sort points and preserve missing observations"
     { time: 12, value: 4, x: 1, y: 1, text: "12 s: 4 PRs" },
   ]);
   assert.equal(data.series[1].points[0].y, 0);
+  assert.deepEqual(data.distribution.boxes.map(box => [box.label, box.count, box.median]), [["A", 1, 4], ["B", 1, 2]]);
 });
 
 test("fixed-axis lines and scatter keep out-of-window and coincident points on a shared scale", () => {
@@ -81,6 +82,7 @@ test("log lines space powers evenly, keep original readings and leave gaps at no
   const data = plot([1, 10, 100, 0, -1, null]);
   assert.deepEqual(data.series[0].points.map(p => p.y), [0, 0.5, 1, null, null, null]);
   assert.equal(data.series[0].points[4].text, "4: -1 lines");
+  assert.deepEqual([data.distribution.boxes[0].count, data.distribution.boxes[0].median], [3, 10]);
   assert.deepEqual(data.domain, { start: "0", end: "5", minimum: "1 lines", maximum: "100 lines" });
   assert.equal(plot([0, 0.1]).series[0].points[1].y, 0.5);
   assert.equal(plot([0.00001, 1]).domain.minimum, "1e-5 lines");
@@ -100,6 +102,31 @@ test("bars keep query order and scale both signs from a common zero", () => {
   assert.match(plot(["three"]).error, /delta must be numeric/);
 });
 
+test("mean bars group observations and include both confidence limits on the signed scale", () => {
+  const rows = [8, -4, null, 0, 4].map(value => ({ arm: "varying", value }));
+  rows.push({ arm: "same", value: 4 }, { arm: "same", value: 4 }, { arm: "empty", value: null });
+  const data = preparePanel(panel("means", "bar", { xField: "arm", meanInterval: true }),
+    [result("seeds", rows, ["arm", "value"])], range);
+  assert.ok("bars" in data);
+  assert.equal(data.zero, 0.25);
+  assert.deepEqual(data.bars.map(bar => [bar.label, bar.count, bar.value, bar.end, bar.whisker]), [
+    ["varying", 4, 2, 0.5, [0, 1]], ["same", 2, 4, 0.75, undefined], ["empty", 0, null, null, undefined],
+  ]);
+  assert.equal(data.bars[0].interval, "95% CI -2 to 6");
+});
+
+test("rounding cannot place a bootstrap mean outside tightly clustered samples", () => {
+  const large = Number.MAX_VALUE / 100 * (1 - Number.EPSILON);
+  for (const values of [[...Array(100).fill(0.1), 0.10000000000000002], [large * 0.9999999999999999, ...Array(99).fill(large)]]) {
+    const data = preparePanel(panel("spread", "boxplot", { meanInterval: true }),
+      [result("seeds", values.map(value => ({ value })), ["value"])], range);
+    assert.ok("boxes" in data);
+    const { mean, ci95, x } = data.boxes[0];
+    for (const value of [mean, ...ci95]) assert.ok(value >= values[0] && value <= values.at(-1));
+    for (const position of [x.mean, ...x.ci95]) assert.ok(position >= 0 && position <= 1);
+  }
+});
+
 test("histograms count each sample once, including boundaries, empty bins and constant inputs", () => {
   const plot = (values, bins = undefined) => preparePanel(panel("dist", "histogram", { valueField: "size", bins }),
     [result("q", values.map(size => ({ size })), ["size"])], range);
@@ -113,6 +140,44 @@ test("histograms count each sample once, including boundaries, empty bins and co
   assert.deepEqual(plot([7, 7], 8).histograms[0].bins.map(b => b.count), [2]);
   assert.deepEqual(plot([null]).histograms[0].bins, []);
   assert.match(plot(["many"]).error, /size must be numeric/);
+});
+
+test("box plots interpolate quartiles and share a scale across targets without pooling series", () => {
+  const plot = values => preparePanel(panel("spread", "boxplot", {
+    valueField: "delta", seriesField: "arm", unit: "s", decimals: 1, meanInterval: true,
+  }), [
+    result("a", [...values.map(delta => ({ arm: "left", delta })), { arm: "right", delta: 12 }], ["arm", "delta"]),
+    result("b", [{ arm: "left", delta: null }], ["arm", "delta"]),
+  ], range);
+  const data = plot([8, -4, null, 0, 4]);
+  assert.ok("boxes" in data);
+  assert.deepEqual(data.domain, { start: "-4.0 s", end: "12.0 s" });
+  const [left, right, missing] = data.boxes;
+  assert.deepEqual([left.label, left.count, left.min, left.q1, left.median, left.q3, left.max, left.mean],
+    ["a: left", 4, -4, -1, 2, 5, 8, 2]);
+  assert.deepEqual([left.x.min, left.x.median, left.x.max, right.x.median], [0, 0.375, 0.75, 1]);
+  assert.deepEqual(left.ci95, [-2, 6]);
+  assert.deepEqual(left.x.ci95, [0.125, 0.625]);
+  assert.deepEqual(plot([-4, 0, 4, 8]), data);
+  assert.match(data.readings, /Q1 -1\.0 s · Median 2\.0 s · Q3 5\.0 s/);
+  assert.equal(right.ci95, null);
+  assert.deepEqual(missing, { label: "b: left", count: 0, text: "No data" });
+  assert.match(plot(["4"]).error, /delta must be numeric/);
+});
+
+test("box plots distinguish empty, constant and extreme samples and bound group count", () => {
+  const plot = values => preparePanel(panel("spread", "boxplot"), [result("q", values.map(value => ({ value })), ["value"])], range);
+  assert.equal(plot([]).domain, null);
+  const same = plot([7, 7, 7]), wide = plot([-Number.MAX_VALUE, Number.MAX_VALUE]);
+  assert.ok("boxes" in same && "boxes" in wide);
+  const constant = same.boxes[0];
+  assert.deepEqual([constant.count, constant.x.min, constant.x.max, constant.ci95], [3, 0.5, 0.5, null]);
+  const extremes = wide.boxes[0];
+  assert.deepEqual([extremes.median, extremes.x.median, extremes.ci95], [0, 0.5, null]);
+  assert.ok(Number.isFinite(extremes.q1) && Number.isFinite(extremes.q3));
+  const rows = Array.from({ length: 65 }, (_, arm) => ({ arm, value: 1 }));
+  assert.match(preparePanel(panel("spread", "boxplot", { seriesField: "arm" }),
+    [result("q", rows, ["arm", "value"])], range).error, /64 series/);
 });
 
 test("presentation reports invalid data and bounded result violations", () => {
@@ -132,6 +197,9 @@ test("time-series rate uses simulation seconds and leaves gaps for missing or re
   ], range);
   assert.equal(data.error, null);
   assert.deepEqual(data.series[0].points.map(point => point.value), [null, 1, null, null, 0.5, null, 1]);
+  assert.equal(data.distribution.boxes[0].count, 3);
+  assert.equal(data.distribution.boxes[0].q1, 0.75);
+  assert.equal(data.distribution.boxes[0].ci95, null);
   assert.equal(data.domain.maximum, "1 pulls/s");
 });
 

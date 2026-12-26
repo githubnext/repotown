@@ -54,6 +54,14 @@
   summary { cursor:pointer; width:fit-content }
   details { margin-top:1rem }
   pre { overflow:auto }
+  .ccity-mean-details > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 .5rem; font-variant-numeric:tabular-nums }
+  .ccity-mean-key { display:none }
+  .ccity-mean-bars .track { position:relative }
+  .ccity-mean-zero { position:absolute; inset-block:-2px; border-left:1px solid var(--ui-muted) }
+  .ccity-mean-ci { position:absolute; inset-block:-2px; border-inline:1px solid currentColor }
+  .ccity-mean-ci::before { content:""; position:absolute; inset:5px 0; border-top:1px solid currentColor; outline:1px solid var(--ui-bg) }
+  .ccity-dashboard-readings { margin-top:.5rem }
+  .ccity-dashboard-readings[open] summary { margin-bottom:.5rem }
   .track { height:7px; background:var(--ui-inset); border-radius:4px; margin:.35rem 0 .75rem }
   .track:last-child { margin-bottom:0 }
   .track span { display:block; height:100%; border-radius:inherit; background:var(--ui-accent) }

@@ -210,7 +210,7 @@ cityTest("dashboard label columns and progress stats render semantic tones", asy
   assert.deepEqual(labels, { progress: ["ok", "9 / 10 findings", "90%"], cells: ["PENDING:run", "low:info", "api:idle"], colored: true });
 });
 
-cityTest("dashboard plots distinguish lines, log scales, ordered bars, scatter markers and histogram bins", async ({ evaluate, navigate }) => {
+cityTest("dashboard plots distinguish lines, log scales, ordered bars, scatter markers, box plots and histogram bins", async ({ evaluate, navigate }) => {
   const config = JSON.parse(await readFile(new URL("../public/examples/charts-dashboard.json", import.meta.url), "utf8"));
   await navigate(`?cityTime&config=${encodeURIComponent(JSON.stringify(config))}&dashboard=charts:pulls`);
   const result = await evaluate(async ({ town, document }) => {
@@ -221,7 +221,11 @@ cityTest("dashboard plots distinguish lines, log scales, ordered bars, scatter m
     const scatter = plot("scatter");
     const details = dock.querySelector('[data-kind="histogram"] details');
     details.querySelector("summary").click();
+    const spread = dock.querySelector('[data-kind="boxplot"]');
+    spread.querySelector("summary").click();
     return {
+      boxes: [...spread.querySelectorAll("svg")].map(svg => svg.getAttribute("aria-label")),
+      quartiles: spread.querySelector("details[open] pre").textContent,
       range: !!dock.querySelector('input[type="range"]'),
       line: plot("line").querySelector("path").getAttribute("d"),
       log: plot("logline").getAttribute("aria-label"),
@@ -234,6 +238,10 @@ cityTest("dashboard plots distinguish lines, log scales, ordered bars, scatter m
     };
   });
   assert.equal(result.range, false);
+  assert.equal(result.boxes.length, 3);
+  assert.match(result.boxes[0], /merged: Min 85 % · Q1 88.25 % · Median 91.5 % · Q3 94.75 % · Max 98 %/);
+  assert.match(result.quartiles, /merged\nMin 85 % · Q1 88.25 %/);
+  assert.doesNotMatch(result.quartiles, /draft/);
   assert.equal(result.line.split("L").length, 6);
   assert.match(result.log, /logarithmic Y axis/);
   assert.deepEqual(result.bars.map(([name, count]) => [name, count]), [["open", "3"], ["merged", "2"], ["draft", "1"]]);
@@ -566,6 +574,9 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     const toggle = dialog.querySelector('[data-control="dashboards.toggle"]');
     toggle.focus();
     const card = chart.closest("section"), table = dialog.querySelector(".ccity-dashboard-table");
+    const distribution = card.querySelector("details");
+    distribution.querySelector("summary").click();
+    const previousBox = distribution.querySelector(".ccity-boxplot");
     card.style.height = "60px"; table.style.width = "60px";
     card.scrollTop = 20; table.scrollLeft = 10;
     const status = dialog.querySelector('[role="status"]'), previous = status.textContent;
@@ -574,6 +585,8 @@ cityTest("community dashboard supports filters and renders accessible, responsiv
     for (let i = 0; i < 120 && status.textContent === previous; i++) await frames2();
     visual.interaction = [status.textContent !== previous, !chart.isConnected, toggle === document.activeElement,
       card.scrollTop, table.scrollLeft, table.isConnected];
+    if (!distribution.isConnected || !distribution.open || !previousBox || previousBox.isConnected ||
+      !distribution.querySelector(".ccity-boxplot svg")) throw new Error("Distribution did not refresh in place");
     card.style.height = ""; table.style.width = "";
     const history = await RepoTown.query(viewer.debugId, { what: "dashboardHistory", ref: "community:open-pulls" });
     const metrics = await RepoTown.query(viewer.debugId, { what: "dashboardMetrics" });

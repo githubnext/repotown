@@ -1,4 +1,6 @@
 import { elements } from "./engine/modules/dom.js";
+import { meanBarData } from "./engine/modules/ui/dashboard-data.js";
+import { meanBars } from "./engine/modules/ui/boxplot.js";
 import { responsibilityText } from "./organization.js";
 import { catalog, dashboard, lastRun, registerStudy, resolveStudy, runStudy, savedStudies, shareLink, studyLink } from "./studies.js";
 
@@ -30,14 +32,9 @@ function organizationHistory(state) {
 
 function results(study, rows, summary = dashboard(study, rows)) {
   const { design, spec, entry: { metrics } } = study;
-  const cards = metrics.map((metric, i) => {
-    const peak = Math.max(...summary.map(item => Math.abs(item.means[i])));
-    return h("article", {}, h("h3", {}, label(metric)), summary.map(({ arm, means }) => [
-      h("div", { class: "measure" }, arm, h("b", {}, number.format(means[i]))),
-      h("div", { class: "track", "aria-hidden": "true" },
-        h("span", { style: { width: `${peak ? 100 * Math.abs(means[i]) / peak : 0}%` } })),
-    ]));
-  });
+  const plots = metrics.map((_, i) => meanBarData(summary.map(({ arm, observations }) =>
+    ({ label: arm, values: observations[i] }))));
+  const cards = metrics.map((metric, i) => h("article", {}, h("h3", {}, label(metric)), meanBars(h, plots[i])));
   const body = h("tbody");
   const count = h("small", { "aria-live": "polite" });
   const filter = (name, items) => h("select", { "aria-label": `Filter by ${name}`, onchange: update },
@@ -63,7 +60,8 @@ function results(study, rows, summary = dashboard(study, rows)) {
   return h("section", {},
     h("div", { class: "heading" }, h("h2", {}, "Results"),
       download("Download results", `${spec.id}-results.json`, { study: spec, design, rows })),
-    h("p", { class: "hint" }, `Means across ${quantity(design.seeds.length, "matched seed")}. Bars show magnitude relative to the largest mean in each card.`),
+    h("p", { class: "hint" }, `Means across ${quantity(design.seeds.length, "matched seed")}.`,
+      plots.some(plot => plot.bars.some(bar => bar.whisker)) ? " Whiskers show 95% bootstrap confidence intervals." : ""),
     ...(study.entry.interpretation ? [h("p", {}, study.entry.interpretation)] : []),
     h("div", { class: "grid" }, cards),
     h("div", { class: "heading" }, h("h2", {}, "Attempts"), h("div", { class: "actions" }, count, armFilter, seedFilter)),

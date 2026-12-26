@@ -43,17 +43,23 @@ test("study results install beside Creative, workflow and delivery dashboards; o
   const load = rows => worker.dispatch({ op: "loadStudy", report: { id: "test", steps: 4, seeds: 1, metrics: ["reviews"], rows } });
   const read = () => worker.dispatch({ op: "dashboardSnapshot", dashboard });
   const means = Array.from({ length: 8 }, (_, i) => ({ id: String(i), arm: `Arm ${i}`, kind: "mean", metric: "reviews", value: i + 1, peak: 8 }));
-  load(means);
+  const trials = means.map(({ arm, value }, i) => ({
+    id: `trial-${i}`, kind: "trial", arm, seed: 1, metric: "reviews", value: i ? value : null,
+  }));
+  load([...means, ...trials]);
   worker.dispatch({ op: "updateVariables", dashboard, variables: { metric: "reviews" } });
   const first = read();
-  assert.equal(first.panelsById.comparison.values.length, 8);
-  assert.equal(first.panelsById.comparison.values[3].progress.percent, 50);
+  const { bars } = first.panelsById.comparison;
+  assert.equal(bars.length, 8);
+  assert.equal(bars[0].count, 0);
+  assert.equal(bars[0].end, null);
+  assert.equal(bars[3].end, 0.5);
   assert.throws(() => load([{ ...means[0], value: "invalid" }]), /Invalid study/);
   assert.equal(read().contextRevision, first.contextRevision);
-  load(means.slice(-1));
+  load([means.at(-1), trials.at(-1)]);
   const next = read();
   assert.ok(next.contextRevision > first.contextRevision);
-  assert.deepEqual(next.panelsById.comparison.values.map(item => item.query), ["Arm 7"]);
+  assert.deepEqual(next.panelsById.comparison.bars.map(item => item.label), ["Arm 7"]);
 });
 
 test("contextual dashboards bind the selected id and invalidate results when selection changes", () => {
@@ -237,6 +243,8 @@ test("fixed plots only need a time range when SQL uses it, and bin settings are 
     return dispatch({ op: "getDashboard", dashboard: "town:plots" })["fixed"];
   };
   assert.equal(install("histogram", { bins: 8 }), true);
+  assert.equal(install("boxplot", { meanInterval: true }), true);
+  assert.throws(() => install("histogram", { meanInterval: true }), /meanInterval: requires boxplot/);
   assert.equal(install("line", {}, "SELECT time AS x, value FROM observations WHERE time >= :range_start"), false);
   assert.throws(() => install("histogram", { bins: 65 }), /bins: out of range/);
   assert.throws(() => install("histogram", { bins: 1.5 }), /bins: expected integer/);
@@ -257,6 +265,7 @@ test("panel field bindings are checked before committing replacement or approvin
     ["bar", {}, "SELECT COUNT(*) AS value FROM pulls", "label"],
     ["scatter", { seriesField: "team" }, "SELECT time AS x, value FROM observations", "team"],
     ["histogram", { valueField: "size" }, "SELECT health FROM pulls", "size"],
+    ["boxplot", { seriesField: "state" }, "SELECT health AS value FROM pulls", "state"],
     ["table", { columns: [{ name: "state", label: "State" }] }, "SELECT title FROM pulls", "state"],
   ]) {
     const definition = dashboard(), panel = definition.panels[0];
@@ -314,7 +323,7 @@ test("dashboard reload is atomic and snapshots share query results with subscrib
   assert.equal(listing.dashboards[0].contribution, "community");
   assert.equal(listing.language, "TownSignal");
   assert.deepEqual(listing.schemaVersions, ["repotown.dev/v1alpha2"]);
-  assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table", "activity", "line", "logline", "bar", "scatter", "histogram"]);
+  assert.deepEqual(listing.visualizations, ["stat", "timeseries", "table", "activity", "line", "logline", "bar", "scatter", "histogram", "boxplot"]);
   const panel = runtime.dispatch({ op: "getPanel", dashboard: "sample:community", panel: "pulls" });
   assert.ok("panel" in panel && "queries" in panel);
   assert.equal(panel.queries[0].sql, sql);
