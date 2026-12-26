@@ -3,6 +3,7 @@ import { MAX_MEMORY_FILE } from "../../public/engine/modules/catalog.js";
 import { cloverConsole } from "../../public/engine/modules/clover.js";
 import { trackWorkshop } from "../../public/engine/modules/debug.js";
 import { skins } from "../../public/engine/modules/render/palette.js";
+import { PAGES_PREVIEW_FEATURES } from "../../src/pages-preview.js";
 import { openRepository, paths } from "./repository.js";
 
 const starter = {
@@ -65,30 +66,47 @@ document.documentElement.style.colorScheme = skin.scheme;
 for (const [key, value] of Object.entries(skin.tokens)) document.documentElement.style.setProperty(key, value);
 
 let previewPort;
+const sandboxed = PAGES_PREVIEW_FEATURES.map(feature => `${feature} 'none'`).join("; ");
+const text = (value, max) => typeof value === "string" ? value.slice(0, max) : "";
 function preview(files, label, navigate) {
   previewPort?.close();
   const frame = document.createElement("iframe");
   frame.title = `${label} preview`;
   frame.setAttribute("sandbox", "allow-scripts");
+  frame.allow = sandboxed;
   frame.referrerPolicy = "no-referrer";
   frame.src = "pages-preview.html";
   $("runtime").textContent = "";
   $("preview-status").textContent = "";
   $("showing").textContent = label;
   const channel = new MessageChannel();
-  previewPort = channel.port1;
-  previewPort.onmessage = ({ data }) => {
+  const port = previewPort = channel.port1;
+  // The frame runs learner code: accept only bounded strings and known event names.
+  port.onmessage = ({ data }) => {
     if (typeof data === "string") {
-      $("runtime").textContent = data;
+      $("runtime").textContent = text(data, 500);
       navigate("pagesPreview", "error");
-    } else {
-      if (typeof data?.status === "string") $("preview-status").textContent = data.status.slice(0, 128);
-      if (["button", "activate", "output"].includes(data?.event)) navigate("pagesPreview", data.event);
+    } else if (data && typeof data === "object") {
+      if (typeof data.status === "string") $("preview-status").textContent = text(data.status, 128);
+      if (["button", "activate", "output"].includes(data.event)) navigate("pagesPreview", data.event);
     }
   };
+  let loaded = false;
   frame.addEventListener("load", () => {
-    if (frame.isConnected) frame.contentWindow.postMessage(files, "*", [channel.port2]);
-  }, { once: true });
+    if (!frame.isConnected || port !== previewPort) return;
+    if (!loaded) {
+      loaded = true;
+      frame.contentWindow.postMessage(files, "*", [channel.port2]);
+      return;
+    }
+    // A second load means the learner's code navigated or reloaded the frame. Close it rather than show another page.
+    port.close();
+    previewPort = null;
+    frame.remove();
+    $("preview-status").textContent = "";
+    $("runtime").textContent = "The preview tried to open another page and was closed. Previews stay on this page; run it again.";
+    navigate("pagesPreview", "navigated");
+  });
   $("preview").replaceChildren(frame);
 }
 

@@ -3,23 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; script-src-attr 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="referrer" content="no-referrer">
 <title>Workshop preview</title>
 </head>
 <body>
 <script>
-// Only a sandboxed, opaque-origin frame can receive one learner project.
+// Only a sandboxed, opaque-origin frame can receive one learner project, and only from its parent.
+const names = ["index.html", "style.css", "main.js"];
 if (window.parent !== window && window.origin === "null") {
-  window.addEventListener("message", event => {
-    if (event.source !== parent || event.origin !== location.origin || !event.ports[0]) return;
+  window.addEventListener("message", function receive(event) {
+    const files = event.data;
+    if (event.source !== parent || event.origin !== location.origin || !event.ports[0] ||
+      !files || typeof files !== "object" || !names.every(name => typeof files[name] === "string")) return;
+    window.removeEventListener("message", receive);
     const port = event.ports[0];
     const report = message => port.postMessage(String(message).slice(0, 500));
     addEventListener("error", error => report(error.message));
     addEventListener("unhandledrejection", error => report(error.reason));
-    const files = event.data;
     const page = new DOMParser().parseFromString(files["index.html"], "text/html");
     const css = page.querySelector('link[rel="stylesheet"]:is([href="style.css"],[href="./style.css"])');
     const js = page.querySelector('script[type="module"]:is([src="main.js"],[src="./main.js"])');
-    for (const el of page.querySelectorAll("base, meta, link, script, iframe, object, embed")) el.remove();
+    for (const el of page.querySelectorAll("base, meta, link, script, iframe, frame, frameset, object, embed, portal, fencedframe")) el.remove();
     document.documentElement.lang = page.documentElement.lang;
     document.head.append(...page.head.childNodes);
     document.body.replaceWith(page.body);
@@ -35,7 +39,12 @@ if (window.parent !== window && window.origin === "null") {
     document.addEventListener("focusin", () => describeFocus("button"));
     document.addEventListener("focusout", () => port.postMessage({ status: "" }));
     document.addEventListener("click", event => {
-      if (event.isTrusted && event.target.closest("button")) port.postMessage({ event: "activate" });
+      // Links would replace this page, so the workshop closes the preview. Explain instead of following them.
+      if (event.target.closest?.("a[href], area[href]")) {
+        event.preventDefault();
+        report("Links don't open in the preview. Only index.html, style.css and main.js run here.");
+      }
+      if (event.isTrusted && event.target.closest?.("button")) port.postMessage({ event: "activate" });
     }, true);
     if (output) new MutationObserver(() => describeFocus("output")).observe(output, { childList: true, subtree: true, characterData: true });
     if (css) {
@@ -50,7 +59,7 @@ if (window.parent !== window && window.origin === "null") {
       document.body.append(script);
     } else report('Load main.js with <script type="module" src="./main.js">.');
     port.postMessage({ status: "Preview ready" });
-  }, { once: true });
+  });
 }
 </script>
 </body>

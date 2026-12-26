@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { cityTest } from "./city-browser.mjs";
+import { PAGES_PREVIEW_FEATURES } from "../src/pages-preview.js";
 
 cityTest("Pages workshop checks JavaScript, runs isolated drafts and deploys the committed revision", async ({
   evaluate, send, navigate, waitForNavigation,
@@ -240,4 +241,60 @@ cityTest("Clover links to Pages and gives local hints without running or saving 
   assert.match(result.checks, /ESLint no-unused-vars.*line 1/);
   assert.match(result.commit, /before committing.*ESLint no-unused-vars/);
   assert.partialDeepStrictEqual(result, { ready: true, unchanged: true, leaked: false, connected: false });
+});
+
+cityTest("Pages previews run in an opaque, permissionless sandbox and close when learner code navigates", async ({
+  evaluate, navigate, waitForNavigation,
+}) => {
+  await navigate();
+  const loaded = waitForNavigation();
+  await evaluate(({ location }) => { location.href = "pages.html?theme=night"; });
+  await loaded;
+  const draft = (files, wait) => evaluate(async ({ document }, files, wait) => {
+    await window.town?.loading;
+    for (const [index, value] of Object.entries(files)) {
+      document.querySelector(`#files button:nth-child(${Number(index) + 1})`).click();
+      const editor = document.querySelector("#editor textarea:not([hidden])");
+      editor.value = value;
+      editor.dispatchEvent(new Event("input"));
+    }
+    const message = new Promise(resolve => window.addEventListener("message", function receive(event) {
+      if (event.source !== document.querySelector("iframe")?.contentWindow) return;
+      window.removeEventListener("message", receive);
+      resolve(event.data);
+    }));
+    document.querySelector("#run").click();
+    const frame = document.querySelector("iframe");
+    const attributes = [frame.getAttribute("sandbox"), frame.allow, frame.referrerPolicy];
+    if (!wait) return { attributes, data: await message };
+    for (let i = 0; i < 200 && !document.querySelector("#runtime").textContent.includes(wait); i++) await new Promise(r => setTimeout(r, 50));
+    return { attributes, runtime: document.querySelector("#runtime").textContent, frames: document.querySelectorAll("iframe").length };
+  }, files, wait);
+  const html = body => `<!doctype html><html lang="en"><head><script type="module" src="./main.js"></script></head><body>${body}</body></html>`;
+  const probe = await draft({ 0: html("<h1>Probe</h1>"), 2: `const attempt = async run => { try { return await run(); } catch { return "blocked"; } };
+parent.postMessage({
+  origin: self.origin,
+  features: document.featurePolicy?.allowedFeatures() ?? null,
+  fetch: await attempt(() => fetch("/preview.json").then(() => "loaded")),
+  image: await new Promise(resolve => Object.assign(new Image(), { onload: () => resolve("loaded"), onerror: () => resolve("blocked"), src: "/engine/assets/avatars/clover.jpg" })),
+  parent: await attempt(() => parent.document.title),
+  storage: await attempt(() => typeof localStorage.length),
+  popup: window.open("about:blank") ? "opened" : "blocked",
+}, "*");` });
+  assert.deepEqual(probe.attributes.slice(0, 1).concat(probe.attributes[2]), ["allow-scripts", "no-referrer"]);
+  for (const feature of PAGES_PREVIEW_FEATURES) assert.ok(probe.attributes[1].includes(`${feature} 'none'`), feature);
+  assert.ok(Array.isArray(probe.data.features), "Chrome reports the frame's permissions policy");
+  assert.deepEqual(probe.data.features.filter(feature => PAGES_PREVIEW_FEATURES.includes(feature)), []);
+  assert.deepEqual({ ...probe.data, features: undefined }, {
+    origin: "null", features: undefined, fetch: "blocked", image: "blocked", parent: "blocked", storage: "blocked", popup: "blocked",
+  });
+
+  const link = await draft({ 0: html('<a href="./index.html">Home</a>'), 2: 'document.querySelector("a")?.click();' }, "Links don't open");
+  assert.deepEqual([link.runtime, link.frames], ["Links don't open in the preview. Only index.html, style.css and main.js run here.", 1]);
+  const left = await draft({ 2: 'location.href = "./pages-preview.html?elsewhere";' }, "closed");
+  assert.equal(left.frames, 0);
+  assert.match(left.runtime, /tried to open another page and was closed/);
+  const navigation = await evaluate(({ RepoTown }) => RepoTown.query("town", { what: "navigation", after: 0 }));
+  assert.ok(navigation.items.some(row => row.type === "pagesPreview" && row.id === "navigated"));
+  assert.doesNotMatch(JSON.stringify(navigation), /elsewhere|Probe/);
 });

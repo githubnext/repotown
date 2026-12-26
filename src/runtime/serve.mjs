@@ -21,6 +21,7 @@ import { discoverPlaybooks, PLAYBOOKS_PATH } from "../server/playbooks.mjs";
 import { directLoopback, localAccessError } from "../server/local-access.mjs";
 import createDebug from "../debug.mjs";
 import { createHostedAuth } from "../hosted.mjs";
+import { PAGES_PREVIEW_CSP, PAGES_PREVIEW_FEATURES } from "../pages-preview.js";
 import { createTelemetry } from "../server/hosted-otel.mjs";
 
 const log = createDebug("repotown:serve");
@@ -274,6 +275,15 @@ export async function startPreview({ cwd = process.cwd(), port = 4329, room: roo
     if (!inside(root, path)) throw failure(403, "Symlink escapes server root");
     const body = await readFile(path);
     log("%s %s -> %s (%d bytes)", req.method, pathname, path, body.length);
+    if (pathname === "/pages-preview.html") {
+      // Replace hosted page headers: the workshop must frame this document and run its inline bootstrap.
+      res.removeHeader("X-Frame-Options");
+      res.setHeader("Content-Security-Policy", `${PAGES_PREVIEW_CSP}${hosted ? "; frame-ancestors 'self'" : ""}`);
+      res.setHeader("Permissions-Policy", PAGES_PREVIEW_FEATURES.map(feature => `${feature}=()`).join(", "));
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    }
     res.writeHead(200, {
       "Content-Type": TYPES[extname(path).toLowerCase()] || "application/octet-stream",
       "Content-Length": body.length,
