@@ -17,6 +17,23 @@ import campaignCatalog from "../src/engine/levels.contributes.json" with { type:
 
 const chrome = findChrome();
 
+cityTest("Greenfield distinguishes visitor progress from the player's own star", async ({ evaluate, navigate, send }) => {
+  await navigate("?level=greenfield&cityTime");
+  const starred = await evaluate(({ town, document }) => {
+    const v = town.viewer;
+    v.inspect("branch");
+    const buttons = [...document.querySelectorAll("button")];
+    buttons.find(el => el.checkVisibility() && el.textContent.trim() === "Code").click();
+    const star = buttons.find(el => el.getAttribute("aria-label")?.startsWith("Star octo/greenfield"));
+    star.click();
+    v.closeInspector();
+    return star.getAttribute("aria-label");
+  });
+  assert.match(starred, /Unstar .*: 1 star$/);
+  const { nodes } = await send("Accessibility.getFullAXTree");
+  assert.ok(nodes.some(node => !node.ignored && node.name?.value?.includes("Visitor stars: 0 / 3")));
+});
+
 cityTest("Greenfield exposes a unique Apply team changes button after placing a resident", async ({ evaluate, navigate, send }) => {
   await navigate("?level=greenfield&cityTime");
   await evaluate(({ town, document }) => {
@@ -2840,6 +2857,21 @@ cityTest("Storm Season shows both goals and updates uptime during the round", as
   });
   assert.match(progress.initial, /Features shipped: 0 \/ 32 · Uptime %: 100 \/ 97\.5/);
   assert.match(progress.current, /Day 1 of 30 · Features shipped: 0 \/ 32 · Uptime %: 75 \/ 97\.5/);
+  const guide = await evaluate(async ({ document, RepoTown }) => {
+    const mona = document.querySelector("#mona");
+    mona.querySelector(".mona-more").click();
+    const heading = () => mona.querySelector(".mona-heading").textContent;
+    const start = heading();
+    for (let i = 0; i < 12 && heading() === start; i++) {
+      RepoTown.advanceTime("town", { game: 12 });
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    mona.querySelector(".mona-log").click();
+    return { start, current: heading(), lines: [...mona.querySelectorAll(".mona-sr")].map(line => line.textContent) };
+  });
+  assert.notEqual(guide.current, guide.start);
+  assert.equal(guide.lines.filter(line => line.includes("Open the airport")).length, 1);
+  assert.ok(!guide.lines.some(line => line.includes(guide.start)));
 });
 
 cityTest("Challenge results highlight victory and records, and keep defeat goals and actions accessible", async ({
@@ -2898,7 +2930,7 @@ cityTest("Challenge results highlight victory and records, and keep defeat goals
     score: "0", target: "Target: 3", best: "None yet", record: null,
     goalsVisible: true, statsVisible: true, notesVisible: false,
     missed: Array(5).fill("Constraint not met"),
-    stats: ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Stars"],
+    stats: ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Visitor stars"],
     focus: "Close", animation: "none", fits: true, replayVisible: true,
   });
   const { nodes } = await send("Accessibility.getFullAXTree");
@@ -3260,7 +3292,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       return [...before, mona.querySelector(".mona-heading").textContent, mona.querySelector(".mona-progress").innerText,
         action.checkVisibility(), action.innerText, buttons, mona.dataset.state];
     }), [true, "Hi, I'm Professor Tusk! I'm on my way to Town Hall…", false, false, ["Draw a paddle", "Add an Action for Pages", "Add an Agentic Workflow"][n - 1],
-      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less"], "open"]);
+      `Level ${n} · Step 1 of ${n < 3 ? 4 : 3} · Choose a work site`, true, "Show instructions", ["Show less", "Choose nearest tile"], "open"]);
     if (n === 1) {
       const point = await evaluate(({ town }) => {
         const v = town.viewer, canvas = v.el.querySelector("canvas.ccity-gl"), r = canvas.getBoundingClientRect();
@@ -3303,16 +3335,21 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         click('[data-control="inspector.close"]', inspector);
         await closed;
       }
-      if (n !== 1) key("b");
+      if (n === 2) click(".mona-tile", mona);
+      if (n === 3) key("b");
+      if (mona.querySelector(".mona-tile")?.checkVisibility()) throw Error("Offered a second draft inside the first");
       if (!permit.checkVisibility() || expanded()) throw Error("Missing issue draft");
       const progress = mona.querySelector(".mona-progress");
       if (!progress.innerText.includes(`Step 2 of ${n < 3 ? 4 : 3} · Assign work to Copilot`)) throw new Error("Tile selection did not advance the challenge");
       if (!said().includes("Under Assignee, choose Copilot, then choose File issue")) throw Error("Mona did not guide the draft");
       click('[data-control="issue.cancel"]', permit);
+      if (!progress.innerText.includes("Step 1") || !said().trimEnd().endsWith("Choose an outlined tile to open the issue draft."))
+        throw Error("Cancelling left the player with assignment instructions outside the draft");
       more().click();
       if (!expanded() || !said().includes("File issue") || v.world.model.entities.some(e => e.kind === "issue")) throw Error("Instructions filed an issue");
       more().click();
-      key("b");
+      click(".mona-tile", mona);
+      if (!permit.checkVisibility()) throw Error("Could not reopen the draft from the guide");
       if (n === 1) {
         click('[data-control="issue.submit"]', permit);
         RepoTown.advanceTime("town", { game: 1 });
@@ -3342,7 +3379,7 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
         said();
         const criteria = mona.querySelector(".mona-criteria");
         if (!criteria || criteria.querySelectorAll("li").length !== 2) throw new Error("Review criteria are missing");
-        if (mona.querySelectorAll(".mona-actions button").length !== 1 || !said().includes("Review changes") || !said().includes("Submit review")) throw Error("Missing PR directions");
+        if (mona.querySelectorAll(".mona-actions button:not([hidden])").length !== 1 || !said().includes("Review changes") || !said().includes("Submit review")) throw Error("Missing PR directions");
         await openPR();
         await new Promise(requestAnimationFrame);
         const inspector = document.querySelector("dialog:modal");
@@ -3369,6 +3406,11 @@ cityTest("the campaign teaches review and Professor Tusk merges before unlocking
       const items = v.model.entities;
       const celebration = !!document.querySelector(".confetti")?.getAnimations().length;
       if (!progress.innerText.includes("Complete") || more()) throw new Error("Goal did not finish");
+      const message = said().split("\n").at(-1);
+      const ref = new URLSearchParams(mona.querySelector(".mona-next").hash.slice(1)).get("level");
+      const nextLesson = RepoTown.query("town", { what: "level", ref });
+      if (!message.includes(nextLesson.level.brief) || message.includes(RepoTown.query("town", "level").level.changes))
+        throw Error(`Expected the next lesson instead of completed review instructions: ${message}`);
       goal.click();
       return [goal.textContent, mona.classList.contains("complete"), celebration, mona.querySelector(".mona-next").hash,
         items.filter(e => e.kind === "pull" && e.state === "merged").length,

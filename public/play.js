@@ -328,6 +328,7 @@ window.citySim = citySim;
               return { top: head?.width > innerWidth / 2 ? head.bottom : 48, bottom: 42 };
             },
             lotAction: lot => mission?.canBuild(lot) ? mission.choose : null,
+            onIssueDiscard: () => mission?.discardDraft?.(),
             onSimulatorReady: item => mission?.played(item),
           };
         }
@@ -468,7 +469,8 @@ window.citySim = citySim;
       if (!action) {
         const next = campaign.slice(active.number).find(level => level.kind !== "challenge" && !level.blockedBy);
         mona.show({
-          key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`, say: `We did it! ${active.changes}`,
+          key: "complete", progress, complete: true, heading: `Level ${active.number} complete!`,
+          say: next ? `Pull request merged! Next up: ${next.brief}` : "Pull request merged! Try your own ideas in Creative mode.",
           link: {
             href: next ? levelUrl(next) : document.getElementById("creative").getAttribute("href"),
             label: next ? `Next: ${next.goal} →` : "Explore Creative mode →",
@@ -481,6 +483,7 @@ window.citySim = citySim;
       const { say, at } = action.mona ?? {};
       mona.show({
         key: `${index}:${action.label}`, progress, heading: active.goal, at, say: say ?? action.hint ?? action.label,
+        chooseTile: action.canDraft ? () => levelViewer.buildMenu() : undefined,
         ...(!mission.busy && {
           more: action.criteria?.length ? "Show review criteria" : "Show instructions",
           details: { title: action.title, text: action.text, directions: action.directions, criteria: action.criteria },
@@ -576,7 +579,7 @@ window.citySim = citySim;
               mona.show({
                 key: action.label, progress: `Day ${mission.day}${duration} · ${score}`,
                 heading: action.title ?? level.goal, say: action.hint ?? action.label,
-                details: { title: action.title, text: action.text ?? level.brief, directions: action.directions ?? level.changes },
+                details: { text: action.text ?? level.brief, directions: action.directions ?? level.changes },
               });
             } else if (!celebrated) {
               celebrated = true;

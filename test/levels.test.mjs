@@ -1267,7 +1267,7 @@ test("Storm Season scores shipped features and uptime from production, with the 
   const world = RepoTown.createWorld(level.config.data, level.config.game);
   const mission = playLevel(level, world, () => {});
   assert.ok(world.playbooks.roster().length >= 6);
-  assert.match(mission.action().hint, /Storm|No storm/);
+  assert.match(mission.action().title, /Storm|No storm/);
   world.freezeDeploys(true);
   world.setOnCall("howl");
   assert.equal(mission.snapshot().owner, "howl");
@@ -1339,6 +1339,26 @@ test("Review Gauntlet batches are seeded, keep quality hidden and author playabl
   assert.equal(level.config.merge, true);
 });
 
+test("Review Gauntlet guidance follows available reviews, including returning revisions", () => {
+  const [level] = createLevels([levels.find(l => l.id === "review-gauntlet")],
+    { localStorage: { getItem: () => null, setItem() {} } });
+  const world = RepoTown.createWorld(level.config.data, level.config.game);
+  let hint = "";
+  const mission = playLevel(level, world, () => { hint = mission.action().hint; });
+  assert.match(mission.action().hint, /Waiting for the first pull request/);
+  while (world.time < 11) world.step();
+  const first = world.model.byId.get("gauntlet-1");
+  assert.ok(hint.includes(first.label));
+  assert.ok(world.requestChanges(first.id, "You", "Check the win condition."));
+  world.step();
+  assert.match(hint, /Waiting for revisions/);
+  while (world.model.byId.get(first.id).review === "changes" && world.time < 35) world.step();
+  assert.ok(hint.includes(first.label));
+  assert.ok(world.closePull(first.id, "You"));
+  world.step();
+  assert.match(hint, /Caught up/);
+});
+
 test("the Review Gauntlet withholds its score, explains every problem and rewards well-judged reviews", () => {
   const saved = new Map();
   const host = { localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) } };
@@ -1372,7 +1392,9 @@ test("the Review Gauntlet withholds its score, explains every problem and reward
   assert.ok(result && closed && merges);
   assert.ok(observed.some(row => row.activity === "judge-change" && row.consequence === "close:needless" && !row.success));
   assert.equal(result.stats.find(s => s.label === "Needless rejections").value, 1);
-  assert.ok(result.explanations.some(text => text.startsWith(`${sound.title} by ${sound.author} was sound but closed`)));
+  const note = result.explanations.find(text => text.startsWith(`${sound.title} by ${sound.author} was sound but closed`));
+  assert.ok(note && note.includes(`${sound.knob} = ${sound.value}`));
+  assert.match(note, /consecutive catches/);
   const escaped = result.stats.find(s => s.label === "Defects that escaped").value;
   assert.equal(result.explanations.filter(text => text.includes("merged a defect")).length, escaped);
   assert.equal(world.model.entities.filter(e => e.kind === "issue").length <= escaped, true);
@@ -1402,6 +1424,7 @@ test("merging an escaped Gauntlet defect causes a later issue and identifies its
   assert.equal(result.problems.length, 1);
   assert.equal(result.problems[0].issue, issue.ref || null);
   assert.ok(result.explanations.some(text => text.includes(pull.label) && text.includes(issue.label)));
+  assert.ok(result.explanations[0].includes(`main.tb: ${hidden.knob} = ${hidden.value}`));
   round.dispose();
 
   const scored = scoreReviews([
@@ -1479,7 +1502,7 @@ test("Greenfield grows an empty repository through player actions, never scripte
   assert.equal(result.score, world.model.stars);
   assert.ok(result.score >= 3, "visitors star a deployed game that plays without errors");
   assert.deepEqual(result.goals.map(goal => goal.value), [result.score, 1, 1, 1, 1, 1]);
-  assert.deepEqual(result.stats.map(stat => stat.label), ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Stars"]);
+  assert.deepEqual(result.stats.map(stat => stat.label), ["Days to release", "Credits per merged PR", "Skyline", "Uptime", "Visitor stars"]);
   assert.ok(Number(result.stats.find(stat => stat.label === "Uptime").value) <= 100);
   assert.equal(level.best, result.score);
   assert.deepEqual(world.errors, []);
