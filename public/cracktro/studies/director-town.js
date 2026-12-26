@@ -18,11 +18,11 @@ export function directorTown(seed) {
   return { data, game: { ...game, seed }, playbooks: [] };
 }
 
-export function startDirectorRound(world, policy, mastery = undefined, experiment = undefined) {
+export function startDirectorRound(world, policy, mastery = undefined, experiment = undefined, study = undefined) {
   if (!Object.hasOwn(treatments, policy)) throw new Error("Unknown director treatment");
   return startGrowing(world, { ...level.challenge.config,
     ...experiment?.scenario, mode: policy === "fixed" ? "fixed" : "adaptive",
-    pacing: experiment?.pacing ?? treatments[policy] }, mastery);
+    pacing: experiment?.pacing ?? treatments[policy] }, mastery, study);
 }
 
 export function startDirectorPolicy(world, { policy }) {

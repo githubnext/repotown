@@ -17,7 +17,7 @@ export function workload(seed, inputs) {
   return jobs;
 }
 
-export function runRollout(seed, { inputs, policy }, workloadSeed = seed) {
+export function runRollout(seed, { inputs, policy }, workloadSeed = seed, controller = undefined) {
   const { steps, every, roster, traffic, delay, maxSize, maxValue, debtPerLine,
     laborCost, requestCost, repairCost, ...environment } = inputs;
   if (!Number.isSafeInteger(steps) || steps < 1 || steps > 10000 || !Number.isSafeInteger(every) || every < 1 ||
@@ -33,6 +33,11 @@ export function runRollout(seed, { inputs, policy }, workloadSeed = seed) {
   let arrived = 0, delivered = 0, queueHours = 0, last = "base", peak = 0;
   const deliveryTimes = [];
   for (let tick = 0; tick < steps; tick++) {
+    if (controller && tick % 16 === 0) {
+      const s = sim.snapshot(false);
+      const change = controller.choose(tick, !!s.stage || !!s.pending.emergency, s.config.rollout.compatible);
+      if (change) sim.configureRelease(change);
+    }
     if (jobs[arrived]?.tick === tick) sim.request(jobs[arrived++].artifact);
     sim.step();
     const s = sim.snapshot(false), { at, version, observation } = s;
@@ -50,6 +55,8 @@ export function runRollout(seed, { inputs, policy }, workloadSeed = seed) {
       last = version.id;
     }
     const queue = s.pending.ordinary + (s.stage?.job.count ?? 0);
+    if (controller) controller.observe(tick + 1, observation?.seen, !!s.incident, queue,
+      sum(s.engineers.map(e => e.operationalHours)), s.metrics.rollbacks + s.rollout.aborted);
     queueHours += queue / 4;
     peak = Math.max(peak, queue);
     if (s.incident) incidents.set(s.incident.id, s.incident);
@@ -75,6 +82,7 @@ export function runRollout(seed, { inputs, policy }, workloadSeed = seed) {
   const failed = regressed.filter(j => activated.has(j.artifact.id));
   const restored = failed.filter(j => recovered.has(j.artifact.id));
   return {
+    ...(controller && { policyTrace: controller.trace() }),
     arrivals: arrived, objectives: delivered, value: sum(jobs.slice(0, delivered).map(j => j.value)),
     objectiveHours: mean(deliveryTimes),
     exposed: releases.length, activations: activated.size, frequency: s.delivery.frequencyPerDay,
