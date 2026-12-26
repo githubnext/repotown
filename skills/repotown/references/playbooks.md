@@ -2119,7 +2119,7 @@ literature, gaps and a paired study.
 
 ### Model software adoption
 
-Start with [the synthetic Atlas town](../../../public/examples/adoption.json)
+Start with [the synthetic Atlas town](https://github.com/githubnext/repotown/blob/main/public/examples/adoption.json)
 in a source checkout. Load its JSON as the town configuration, or add
 this to `game.simulation` in a town with assigned playbooks:
 
@@ -2162,7 +2162,7 @@ Delegate through a rule with `"stewardship": { "action": "support",
 "everyDays": 7 }`. Read `world.playbooks.adoption()` for a detached
 snapshot, not the [factory ledger](city.md#ai-credits-economy). Run
 `/studies run price-of-success` for matched scenarios. See the source
-checkout's [model specification](../../../spec/empirical/adoption.md)
+checkout's [model specification](https://github.com/githubnext/repotown/blob/main/spec/empirical/adoption.md)
 for units, caps, assumptions and replay limits.
 
 ### Invest in community health
