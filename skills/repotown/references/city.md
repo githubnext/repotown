@@ -2704,7 +2704,7 @@ This ledger is **workflow adoption**, not [software adoption](playbooks.md#model
 A factory PR may be accepted at merge without reaching any users. The
 population model's downloads, usage, report decisions and session utility
 never count as safe-output acceptance or gh-aw attributed value. See the
-[delivery crosswalk](../../../spec/empirical/adoption.md#delivery-and-adoption-three-distinct-ledgers).
+[delivery crosswalk](https://github.com/githubnext/repotown/blob/main/spec/empirical/adoption.md#delivery-and-adoption-three-distinct-ledgers).
 
 Issues and pull requests opened by `create-issue` or `create-pull-request`
 keep the factory id as `agentWorkflow`, with or without the economy. City SQL
