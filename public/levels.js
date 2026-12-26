@@ -434,6 +434,11 @@ export function createLevels(definitions, host = window) {
         sessions: (challenge ? switches?.sessions : undefined) ?? enabled("sessions"),
         minimap: (challenge ? switches?.minimap : undefined) ?? enabled("minimap"),
         merge: challenge && definition.playerMerge === true,
+        // Tutorials teach assigning work to Copilot: the issue permit omits labels, the debt strategy and absent residents.
+        ...(!challenge && {
+          issueFields: { labels: false, strategy: false },
+          issueAssignees: [["copilot", "Copilot"], ...people.map(person => [person.id, person.label ?? person.id])],
+        }),
         game: {
           ...definition.config.game,
           ...(!challenge && { simulation: { ...definition.config.game.simulation, meetings: [], cafeteria: false } }),

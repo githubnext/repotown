@@ -3258,6 +3258,8 @@ call `attach(world)` and then `active(true)`.
   `onEditor(open)` (the crafting table opened or closed),
   `issues: false` (no issue permit), `onIssue(issue)`,
   `onIssueEdit(issue, changed)`, `onIssueDiscard()` (a new issue draft closed without filing),
+  `issueFields` (`{ labels: false, strategy: false }` omits those permit sections),
+  `issueAssignees` (`[[id, name]]` replaces the assignee chips),
   `sessions: false` (no simulated session labs), `lotAction(lot)` (return
   a function taking the lot and returning whether it opened, or `null` to
   use the usual build menu; local simulations only),
