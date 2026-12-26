@@ -120,9 +120,11 @@ work with one client, run `npm run --silent perf -- --repos 100 --playbooks mixe
 See the [performance skill](.github/skills/perf/SKILL.md)
 for workload controls and how to compare the JSON probes.
 
-City CI runs lint and type checking alongside four test shards. Reproduce
-one shard with `NODE_OPTIONS=--test-shard=1/4 npm test` (replace `1` with
-the shard number). Node splits by file; `npm test` alone runs all tests.
+[City CI](.github/workflows/ci.yml) splits tests by file across five shards
+and runs the `play` and `ui` browser suites separately. After `npm ci --ignore-scripts`
+and `npm run build`, reproduce a shard with the workflow's **Run test shard**
+script, replacing the `--test-shard` argument with e.g. `--test-shard=1/5`.
+`npm test` runs all tests.
 Browser tests use the local Chrome DevTools pipe, skip if no browser is found
 and accept `CHROME_PATH`. Keep real GitHub and billable operations mocked.
 
