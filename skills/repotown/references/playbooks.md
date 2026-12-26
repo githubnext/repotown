@@ -652,6 +652,10 @@ disable chat fallback. Ties and refusals count as unknown.
 TownByte offer rules can read `event_issue_impact` (describes a current blocker)
 and `event_issue_ready` (describes a verifiable PR outcome). Both use `1` for
 yes, `0` for no, and `-1` for unknown, unavailable or non-issue targets.
+Definitions live in `src/engine/net/decision-catalog.js`; call
+`decisionCatalogDocumentation()` to generate a catalog reference. Definitions
+describe observations, not permissions or simulation actions. Only impact and
+readiness are enabled by the existing Decisions integration.
 For example, a rule can opt to add two points for a documented blocker:
 
 ```text
@@ -668,6 +672,99 @@ timeout emit `playbook:triage-error`. Losing the last watcher cancels the
 request. Previews can read cached facts but never call the provider.
 Leave the callback out for deterministic studies: live responses and timing
 are external inputs, not seeded simulation draws.
+
+Source integrations may instead opt a synthetic, watched city into
+`assessments` when creating its server. Supply `decisionIds`, an explicit
+provider, a request `budget`, `concurrency` and `timeoutMs`. The local rules
+provider runs only explicitly supplied rules; the Copilot adapter lives on the
+trusted server and uses the existing model discovery and chat fallback. This
+path projects issue title, body and labels, and pull request titles, bodies,
+linked issue text and changed file paths when those observations exist.
+It does not treat an aggregate check status as test evidence or arbitrary
+comments as review findings. It is not configured by a JSON playbook. It
+cannot be combined with `issueDecisions`. Transient unavailable results retry
+after `retryAfterMs` (15 minutes by default), subject to the same budget.
+Missing evidence, incompatible providers, unconfigured rules and exhausted
+budgets do not retry until the evidence or configuration changes.
+
+The catalog declares TownByte inputs for each assessment, plus `_available`
+and `_fresh` flags. An unanswered, stale, tied, refused or unknown result is
+`-1`; availability and freshness are `0` or `1`. Binary answers use `1` for
+YES and `0` for NO. Other answers use their one-based option order excluding
+UNKNOWN: agent suitability is `1` suitable, `2` requires supervision, `3`
+unsuitable. A rule still chooses an eligible action; assessments never perform
+it. Disabled and unsupported assessments remain unknown.
+
+On the authoritative synthetic city, `playbooks.inspect(entityId)` includes
+available assessment results and their definition version, provider, freshness
+and projected evidence field names. It also reports the assessment inputs
+actually read by each evaluated rule, that rule's offer and TownByte priority.
+`playbooks.status(personId)` includes the same rule evaluations for assigned
+playbooks; `previewSelected` describes the current preview, not a historical
+action or proof that an assessment caused it. These diagnostics omit raw
+evidence and limit rule evaluations to 32 entries.
+The authoritative server's `assessmentMetrics()` returns provider-level
+request, cache, failure, timeout, cancellation and latency counters, or `null`
+when the configured intelligence has no runtime metrics.
+Connected players can inspect the same public assessment summaries and rule
+reads on issues, pull requests and residents. The compact activity summary
+counts eligible assessments with available results, inference calls, cache
+hits, failures, timeouts, unknowns, ties, refusals and mean provider latency.
+It contains no raw evidence and displays at most 200 entities.
+
+For an explicitly assigned **delegate** rule, a conservative strategy requires
+both readiness and independent suitability:
+
+```text
+offer = event_issue_ready == 1 and event_issue_agent_suitability == 1
+priority = event_priority
+```
+
+An autonomous strategy can delegate unless the issue is explicitly unsuitable.
+This intentionally permits unknown answers; the player accepts that risk:
+
+```text
+offer = event_issue_agent_suitability != 3
+priority = event_priority
+```
+
+For supervision-heavy triage, assign a separate **clarify** rule with this
+program and a delegate rule requiring explicit suitability:
+
+```text
+offer = event_delegation_clarification != 0 or event_delegation_supervision != 0
+priority = event_priority
+```
+
+These are offer conditions, not approval or verification. Enable their
+corresponding decision IDs in the server configuration; otherwise inputs are
+unknown. All actions remain subject to the ordinary eligibility rules. The
+playbook gallery includes editable conservative, autonomous and
+supervision-heavy examples.
+
+In a source preview, open `/examples/decision-intelligence.html` to try an
+offline synthetic town. Edit the issue and inspect its assessment, assigned
+delegation rule and subsequent agent work. Its deliberately simple local
+heuristic checks for words indicating an outcome and a test; it is not a
+semantic model or evidence that an agent can actually implement the issue.
+
+Pass a recorder from `assessment-trace.js` in the `assessments` options to
+record request and availability simulation times without raw evidence. When an
+NPC claims work, the trace also links assessment inputs that its selected rule
+actually read to the actor, rule and action. This records use, not proof of
+causation; it does not include rules that lost or work selected by other means.
+Unavailable results retain recognized operational reasons such as timeout or
+budget exhaustion; arbitrary provider messages are not exported.
+To replay in a matching synthetic city, supply `mode: "recorded"`, the trace,
+and the same `decisionIds` instead of a provider. Replay uses simulation time
+and never calls inference. Missing requests emit an error and stay unavailable;
+definitions with timed expiry are not supported in recorded mode. A matched
+study is not yet implemented. Custom
+catalogs must be supplied consistently to the recorder, live runtime and
+recorded replay so that decision versions and answer options can be validated.
+Fingerprints are not anonymization:
+predictable evidence can be guessed. Treat exported traces as potentially
+sensitive, including their entity, actor, policy and model identifiers.
 
 ### Time, attention and money
 

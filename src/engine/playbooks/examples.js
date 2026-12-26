@@ -16,6 +16,17 @@ const repair = (policy, title, conditions) => book(`repair.${policy}`, title, op
   offer("fix", "repair", "open", 12, { action: { id: "repair", targets: "open", policy }, repair: conditions }));
 
 export const EXAMPLES = [
+  book("decision-conservative", "Conservative delegation", open("issue"),
+    offer("delegate", "delegate", "open", 10, { townbyte:
+      "offer = event_issue_ready == 1 and event_issue_agent_suitability == 1\npriority = event_priority" })),
+  book("decision-autonomous", "Autonomous delegation", open("issue"),
+    offer("delegate", "delegate", "open", 10, { townbyte:
+      "offer = event_issue_agent_suitability != 3\npriority = event_priority" })),
+  book("decision-supervised", "Supervision-heavy delegation", open("issue"),
+    offer("clarify", "clarify", "open", 20, { townbyte:
+      "offer = event_delegation_clarification != 0 or event_delegation_supervision != 0\npriority = event_priority" }),
+    offer("delegate", "delegate", "open", 10, { townbyte:
+      "offer = event_issue_agent_suitability == 1\npriority = event_priority" })),
   ...["spec-first", "test-first"].map(development => book(development, development === "spec-first" ? "Spec-first development" : "Test-first development",
     open("issue"),
     offer("specify", "specify", "open", 18), offer("clarify", "clarify", "open", 22),

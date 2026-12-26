@@ -42,6 +42,10 @@ The opt-in [software adoption ODD+D](adoption.md) generates demand from
 user experience and deployed versions. It is off for the observed-demand
 fit. [The Price of Success](price-of-success.md) compares both processes.
 
+The opt-in [assessment runtime](../../skills/repotown/references/playbooks.md#city-wide-issue-intelligence)
+is not part of this demand-fitting study. Its recorded traces are observations,
+not evidence that any assessment or downstream policy improves outcomes.
+
 ## Design concepts
 
 Queues emerge from competition for attention, eligibility and repository

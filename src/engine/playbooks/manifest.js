@@ -424,18 +424,20 @@ export function materialize(manifest, model, intelligence = null) {
   const rules = rows.filter(r => r.rule).map(({ id, rule }) => {
     const key = `${manifest.id}/${id}`, run = offerTrigger(rule.townbyte, key);
     const targets = sets.get(rule.action.targets);
-    const priorities = new Map();
+    const priorities = new Map(), assessments = new Map();
     let dirty = true, error = null, revision;
     function refresh() {
       if (!dirty && revision === intelligence?.revision) return;
       revision = intelligence?.revision;
       dirty = false;
       priorities.clear();
+      assessments.clear();
       error = null;
       for (const target of targets) {
         try {
           const entity = entities.get(target);
-          const priority = decideTarget(run, rule, entity, open.size, failed.size, intelligence?.read(entity));
+          const priority = decideTarget(run, rule, entity, open.size, failed.size, intelligence?.read(entity),
+            intelligence && ((inputs, offered, score) => { if (inputs.length) assessments.set(target, { inputs, offered, priority: score }); }));
           if (priority != null) priorities.set(target, priority);
         } catch (err) {
           if (!(err instanceof RangeError)) throw err;
@@ -450,6 +452,7 @@ export function materialize(manifest, model, intelligence = null) {
       checkRepair: rule.repair && repairTrigger(rule.repair, REPAIR_CONDITIONS, key),
       invalidate() { dirty = true; },
       get targets() { refresh(); return priorities; },
+      get assessments() { refresh(); return assessments; },
       get error() { refresh(); return error; },
     };
   });

@@ -44,7 +44,12 @@ export function compileTrigger(source, inputs, outputs, revision = null) {
   for (const name of outputs) if (!defined.has(name))
     throw new SyntaxError(`${revision}: set ${name} on every path.`);
   const { trigger } = runner(program, revision, null);
-  return event => trigger(event, outputs);
+  const execute = event => trigger(event, outputs);
+  execute.trace = event => {
+    const reads = new Set(), values = trigger(event, outputs, reads);
+    return { values, reads: [...reads] };
+  };
+  return execute;
 }
 
 /** One run of a pinned main.tb. The worker owns the clock and copies published frames for delivery. */
@@ -54,7 +59,7 @@ export function createMachine(source, revision = null) {
 
 function runner(program, revision, screen) {
   const start = link(program.body), variables = new Map();
-  let pc = start, frame = 0, work = 0, error = null, inputs;
+  let pc = start, frame = 0, work = 0, error = null, inputs, inputReads;
   let down = 0, edges = 0, held = 0, pressed = 0;
 
   function fault({ start, end, name }, code, message) {
@@ -67,6 +72,7 @@ function runner(program, revision, screen) {
     if (node.kind === "literal") return node.value;
     if (node.kind === "read") {
       if (!screen && node.name.startsWith("event_")) {
+        inputReads?.add(node.name);
         const n = inputs[node.name];
         if (typeof n !== "number") fault(node, "INPUT", `Expected a number for ${node.name}.`);
         return n;
@@ -141,12 +147,14 @@ function runner(program, revision, screen) {
       error = err;
     }
   }
-  function trigger(event, outputs) {
+  function trigger(event, outputs, reads = null) {
     variables.clear();
     inputs = event;
+    inputReads = reads;
     pc = start; work = 0; error = null;
     run(2048);
     inputs = null;
+    inputReads = null;
     if (error) throw error;
     return outputs.map(name => variables.get(name));
   }

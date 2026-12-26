@@ -5,6 +5,98 @@ import { signHeight } from "../src/engine/render/atlas.js";
 import { cityTest, pageEvaluator } from "./city-browser.mjs";
 import { MOTION_TRAIL, MOTION_TRAIL_SPEED, MOTION_TRAIL_STILL } from "../src/engine/render/materials.js";
 
+cityTest("local assessments run in the browser without external inference", async ({ evaluate }) => {
+  const result = await evaluate(async window => {
+    const root = "/engine/modules/net/";
+    const { createAssessmentRuntime } = await import(`${root}assessment-runtime.js`);
+    const { ruleAssessmentProvider } = await import(`${root}assessment-providers.js`);
+    const original = window.fetch;
+    let requests = 0;
+    window.fetch = (...args) => { requests++; return original(...args); };
+    const runtime = createAssessmentRuntime({
+      provider: ruleAssessmentProvider({ "issue.impact": () => ({ status: "unknown", answer: null }) }),
+      timeoutMs: 1000, budget: 1, concurrency: 1, report: error => { throw error; },
+    });
+    try {
+      const answer = await runtime.assess({ decisionId: "issue.impact", entityId: "i",
+        entity: { kind: "issue", state: "open", label: "Fix login", body: "Show an error.", labels: [] } });
+      return { status: answer.status, requests };
+    } finally { runtime.close(); window.fetch = original; }
+  });
+  assert.deepEqual(result, { status: "unknown", requests: 0 });
+});
+
+cityTest("replicated assessment provenance appears in an issue inspector", async ({ evaluate }) => {
+  const { before, after } = await evaluate(async window => {
+    const C = (await import("/engine/city.js")).default;
+    let finish;
+    const server = C.createServer({ name: "test/decisions", host: false,
+      issues: [{ id: "i", title: "Improve checkout", body: "Show an error when payment fails." }] },
+    { simulation: { meetings: [] } }, { playbooks: true, assessments: {
+      decisionIds: ["issue.agent-suitability"], timeoutMs: 15000, budget: 1, concurrency: 1,
+      provider: { id: "rules", evaluate() { return new Promise(resolve => { finish = resolve; }); } },
+    } });
+    const channel = new MessageChannel();
+    server.serve(channel.port2);
+    const client = C.connect(channel.port1);
+    await client.ready;
+    const element = window.document.createElement("div");
+    window.document.body.append(element);
+    const viewer = C.view(element, null, { world: client });
+    viewer.inspect("i");
+    server.step();
+    for (let i = 0; i < 100 && !finish; i++)
+      await new Promise(resolve => setTimeout(resolve, 5));
+    server.flush();
+    if (!finish) throw new Error("Assessment provider did not start");
+    for (let i = 0; i < 100 && !client.decisions?.entities[0]?.assessments[0]?.pending; i++)
+      await new Promise(resolve => setTimeout(resolve, 5));
+    await window.frames2();
+    const before = element.innerText;
+    finish({ status: "answered", answer: "SUITABLE" });
+    for (let i = 0; i < 100 && !server.assessmentMetrics().statuses.answered; i++)
+      await new Promise(resolve => setTimeout(resolve, 5));
+    server.flush();
+    for (let i = 0; i < 100 && client.decisions?.entities[0]?.assessments[0]?.status !== "answered"; i++)
+      await new Promise(resolve => setTimeout(resolve, 5));
+    try {
+      await window.frames2();
+      return { before, after: element.innerText };
+    } finally {
+      viewer.destroy();
+      element.remove();
+      client.close();
+      server.close();
+      channel.port1.close();
+      channel.port2.close();
+    }
+  });
+  assert.match(before, /Pending/);
+  assert.match(after, /Assessment: issue\.agent-suitability/);
+  assert.match(after, /SUITABLE · Fresh · v1 · rules/);
+  assert.match(after, /1\/1 eligible assessments available/);
+});
+
+cityTest("the playable decision example delegates only after the player improves the issue", async ({ evaluate, send, waitForNavigation }) => {
+  const url = await evaluate(({ location }) => new URL("/examples/decision-intelligence.html", location.href).href);
+  const loaded = waitForNavigation();
+  await send("Page.navigate", { url });
+  await loaded;
+  const result = await evaluate(async ({ document }) => {
+    const status = document.getElementById("status"), body = document.getElementById("body");
+    for (let i = 0; i < 100 && status.textContent.includes("Starting"); i++)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    const initial = status.textContent;
+    body.value = "Show a clear payment error and verify it with a test.";
+    document.getElementById("issue").requestSubmit();
+    for (let i = 0; i < 200 && !/claimed delegation|simulation opened/.test(status.textContent); i++)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    return { initial, after: status.textContent };
+  });
+  assert.match(result.initial, /Waiting for an eligible delegation offer/);
+  assert.match(result.after, /claimed delegation|simulation opened/);
+});
+
 cityTest("a story can cue an installed cut scene, seek it and recast without remounting", async ({ navigate, evaluate }) => {
   const extensions = [{ version: 1, id: "film", contributes: [{ id: "tour", point: "city.cutScenes",
     view: { title: "A tour", scenes: [{ at: 0, target: "$tile" }, { at: 2, target: "$npc" }], defaults: { tile: "#1" } } }] }];

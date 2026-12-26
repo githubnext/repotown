@@ -26,4 +26,5 @@ export const PUBLIC_FILES = Object.freeze([
   "engine/assets/avatars/beacon.jpg", "engine/assets/avatars/howl.jpg",
   "engine/fictional.html", "engine/fictional.js",
   "examples/index.js", "examples/history.json", "examples/crew.json",
+  "examples/decision-intelligence.html", "examples/decision-intelligence.js",
 ]);

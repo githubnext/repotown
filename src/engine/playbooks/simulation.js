@@ -1473,6 +1473,14 @@ export function createPlaybooks(host, saved) {
       ctx.payroll.available -= job.pay;
       ctx.payroll.reserved += job.pay;
       ctx.jobs.set(job.seat, job);
+      if (host.intelligence?.consume) {
+        for (const book of ctx.books.values()) {
+          const rule = book.rules.find(candidate => candidate.id === pick.rule);
+          const evaluation = rule?.assessments.get(pick.target);
+          if (evaluation) host.intelligence.consume({ entityId: pick.target, actorId: id, policy: pick.rule,
+            action: pick.action, decisionIds: evaluation.inputs.map(input => input.decisionId) });
+        }
+      }
       if (ctx.note) job.cause = ctx.note("rule", "claimed", { actor: id, target: job.target, rule: job.rule,
         parts: { ...describe(pick).parts, ...pick.arbitration },
         ...(pick.when && { gate: { metric: pick.when.metric, numerator: pick.when.counts[0],
@@ -1697,6 +1705,19 @@ export function createPlaybooks(host, saved) {
     const job = attention(ctx, id);
     return job ? activity(job) : null;
   }
+  function assessmentRules(target = null, person = null, pick = null) {
+    const rows = [];
+    for (const book of ctx.books.values()) {
+      if (!book.enabled || person && !book.developers.some(developer => developer.id === person)) continue;
+      for (const rule of book.rules) for (const [id, evaluation] of rule.assessments) {
+        if (target && id !== target) continue;
+        rows.push({ rule: rule.id, target: id, ...evaluation,
+          ...(person && { previewSelected: pick?.rule === rule.id && pick?.target === id }) });
+        if (rows.length === 32) return rows;
+      }
+    }
+    return rows;
+  }
   function status(id) {
     if (!ctx || !host.roster().includes(id)) return null;
     const claims = rememberedClaims(ctx, id);
@@ -1715,11 +1736,13 @@ export function createPlaybooks(host, saved) {
       awaitingCI: awaitingCI(ctx, id), sessions: sessions(ctx, id).map(job => ({ ...details(job), phase: job.phase })),
       paused: paused(id), rememberedClaims: claims,
       reason: result.reason, todo: result.todo.map(describe), rejected: result.reasons, last: ctx.last.get(id),
+      ...(host.intelligence && { assessmentRules: assessmentRules(null, id, result.pick) }),
     });
   }
   function inspect(id) {
     const p = ctx?.items.get(id);
     if (!p) return null;
+    const assessments = host.intelligence?.read(ctx.model.byId.get(id))?.assessments;
     const owners = [...ctx.jobs.values()].filter(job => job.target === id).map(j => j.owner);
     const managed = p.kind === "pull" && policy(ctx, p);
     let reason = ctx.error;
@@ -1733,6 +1756,7 @@ export function createPlaybooks(host, saved) {
       phase: job && activity(job).phase, flow: job && cognitive(job) && sufficient(ctx, job), paused: job && !agentJob(job) ?
         paused(job.owner) || (job.parked ? "Reviewing another PR" : attention(ctx, job.owner) !== job ? "Steering an agent" : null) : null };
     return structuredClone({ managed, head: p.head, domain: p.domain, files, owners, reason, votes: p.votes, required: p.required,
+      ...(assessments && { assessments, assessmentRules: assessmentRules(id) }),
       specification: publicSpecification(p.specification),
       workingSpecification: publicSpecification(p.workingSpecification),
       git: publicGit(ctx).find(g => g.target === id || g.target === ctx.model.byId.get(id)?.closes) ?? null,

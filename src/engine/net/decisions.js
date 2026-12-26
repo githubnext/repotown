@@ -3,11 +3,12 @@
 /** @typedef {import("@github/copilot-sdk").DecisionModelInfo} Model */
 /** @typedef {Pick<Model, "id" | "isDefault"> & {limits: Omit<Model["limits"], "minLevels" | "maxLevels">}} ChoiceModel */
 /** @typedef {{name: string, kind: "choice", value: string, tied: boolean} | {name: string, kind: "refused"}} Answer */
+/** @typedef {{status: "answered" | "unknown" | "tied" | "refused", answer: string | null, model?: string}} ChoiceResult */
 /**
  * @typedef {{
  *   listModels: (request: object, options?: {signal?: AbortSignal}) => Promise<ChoiceModel[]>,
  *   ask: (request: Request, options?: {signal?: AbortSignal}) =>
- *     Promise<{answers: (Answer | import("@github/copilot-sdk").DecisionAnswer)[]}>,
+ *     Promise<{answers: (Answer | import("@github/copilot-sdk").DecisionAnswer)[], model?: string}>,
  *   fallbackTimeoutMs?: number
  * }} Decisions
  */
@@ -29,7 +30,11 @@ function readChoices(questions, response) {
       typeof answer.tied !== "boolean" || !options.some(option => option.value === answer.value))))
       throw new Error("Copilot Decisions returned an invalid answer");
     pending.delete(answer.name);
-    answers.set(answer.name, answer.kind === "refused" || answer.tied ? "UNKNOWN" : answer.value);
+    /** @type {ChoiceResult} */
+    const result = answer.kind === "refused" ? { status: "refused", answer: null } :
+      answer.tied ? { status: "tied", answer: null } : answer.value === "UNKNOWN" ?
+        { status: "unknown", answer: null } : { status: "answered", answer: answer.value };
+    answers.set(answer.name, result);
   }
   return answers;
 }
@@ -40,7 +45,8 @@ function readChoices(questions, response) {
  * @param {{record: Record<string, string | number | string[]>, questions: Choice[]}[]} groups
  * @param {{purpose: string, timeoutMs: number, signal?: AbortSignal, singleBatch?: boolean}} options
  */
-export async function askChoices(decisions, groups, { purpose, timeoutMs, signal, singleBatch }) {
+export async function askChoiceResults(decisions, groups, { purpose, timeoutMs, signal, singleBatch }) {
+  /** @type {Map<string, ChoiceResult>} */
   const answers = new Map();
   if (!groups.length) return answers;
   const models = await decisions.listModels({}, { signal });
@@ -77,9 +83,22 @@ export async function askChoices(decisions, groups, { purpose, timeoutMs, signal
     if (!count) throw new DecisionInputError("One record exceeds the Copilot decision model's request limits");
     signal?.throwIfAborted();
     const response = await decisions.ask(request, { signal });
-    for (const [name, value] of readChoices(request.questions, response)) answers.set(name, value);
+    const actualModel = response.model ?? model.id;
+    if (typeof actualModel !== "string" || !actualModel.length || actualModel.length > 256)
+      throw new Error("Copilot Decisions returned an invalid model identity");
+    for (const [name, value] of readChoices(request.questions, response)) answers.set(name, { ...value, model: actualModel });
     if (singleBatch) break;
     start += count;
   }
   return answers;
+}
+
+/**
+ * @param {Decisions} decisions
+ * @param {{record: Record<string, string | number | string[]>, questions: Choice[]}[]} groups
+ * @param {{purpose: string, timeoutMs: number, signal?: AbortSignal, singleBatch?: boolean}} options
+ */
+export async function askChoices(decisions, groups, options) {
+  const results = await askChoiceResults(decisions, groups, options);
+  return new Map([...results].map(([name, result]) => [name, result.answer ?? "UNKNOWN"]));
 }

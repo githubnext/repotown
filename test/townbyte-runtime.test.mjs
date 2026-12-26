@@ -24,6 +24,18 @@ test("triggers finish at EOF, reset after faults and never expose the game conso
   assert.throws(() => compile("offer = event_unknown"), /event_unknown/);
 });
 
+test("trigger traces contain only inputs actually read, including short-circuit branches", () => {
+  const run = compileTrigger("offer = event_available and event_answer\npriority = event_priority",
+    ["event_available", "event_answer", "event_priority"], ["offer", "priority"], "test");
+  assert.deepEqual(run.trace({ event_available: 0, event_answer: 1, event_priority: 7 }), {
+    values: [0, 7], reads: ["event_available", "event_priority"],
+  });
+  assert.deepEqual(run.trace({ event_available: 1, event_answer: 1, event_priority: 7 }), {
+    values: [1, 7], reads: ["event_available", "event_answer", "event_priority"],
+  });
+  assert.deepEqual(run({ event_available: 0, event_answer: 1, event_priority: 7 }), [0, 7]);
+});
+
 test("a stalled viewer catches up to the latest complete picture without retransmitting identical frames", () => {
   const host = createTownByteHost(), frames = [];
   const port = { postMessage(data, transfer) { frames.push(structuredClone(data, { transfer })); } };
