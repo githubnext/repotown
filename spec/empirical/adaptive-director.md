@@ -91,4 +91,38 @@ Trial `traceGzip` holds gzip-compressed UTF-8 JSON encoded as Base64.
 The analyzer replays all recorded policy choices, checks consent and
 publication receipts, then pairs by seed and checks player and fixed tape.
 Missing denominators are excluded; no paired estimate without a reference.
-The browser's **Download results** retains the same traces.
+The browser's **Download results** retains the same traces; pass its JSON
+file to the same analyzer. The v2 organizational ledger and role evidence
+travel with the trace and must pass `assertMeasurement` before analysis.
+
+## Reference results · measurement v2
+
+The 80 trials produced identical ordered JSONL with one and four jobs.
+Replaying 1,008 decisions across the nine director arms reproduced 185
+offers covering all eight topics. Of 133 published batches, 74 met their
+own goals by the deadline. These are repeated observations within towns,
+not 1,008 independent trials. The table reports means over eight seeds.
+
+| Policy | Arrivals | Qualified | Unfinished | AI Credits | Recovery days | Target reversals |
+|---|---:|---:|---:|---:|---:|---:|
+| Fixed | 12 | 6.375 | 1.75 | 13.387 | 0 | 0 |
+| Adaptive | 14 | 7.25 | 2.375 | 16.000 | 6.25 | 3.875 |
+| Assigned | 14 | 7.25 | 2.375 | 15.761 | 6.25 | 3.875 |
+| Constant | 14.625 | 7.875 | 2.25 | 18.009 | 0 | 5.75 |
+| Linear | 13.875 | 7.25 | 2.25 | 16.045 | 6 | 3.625 |
+| Static help | 14 | 7.25 | 2.375 | 16.000 | 6.25 | 3.875 |
+| No learning | 14 | 7.25 | 2.625 | 16.000 | 6.25 | 3.625 |
+| Fast adjustment | 14 | 7.25 | 2.375 | 16.000 | 6.25 | 4.625 |
+| Short recovery | 14.125 | 7.25 | 2.5 | 17.300 | 6.25 | 4 |
+| Long cooldown | 13.875 | 7.25 | 2.375 | 16.385 | 5.875 | 3.875 |
+
+**No general improvement.** Adaptive added 0.875 qualified deliveries
+(paired 95% bootstrap interval 0.375–1.375) but also 0.625 unfinished
+requests (0.25–1.125) versus Fixed. Seeds 102, 103 and 105 had no
+qualified delivery under Adaptive; seed 103 left six requests unfinished.
+Constant had greater output but higher spending and more reversals. A
+faster target adjustment also added reversals without more tested output.
+The zero recovery count for Fixed means no controller, not no strain.
+The fixed calendar was revised during development to make space for
+advanced contracts; these same seeds are development evidence, not an
+independent evaluation or a reason to deploy the policy to other towns.

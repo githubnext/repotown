@@ -15,7 +15,7 @@ CracktroSim.simulator({
   types: {
     Config: { policy: [1, "string"] },
     State: { ...Object.fromEntries(metrics.map((key,i) => [key, [i+1, "double"]])),
-      player: [22, "string"], workload: [23, "string"], traceGzip: [24, "string"] },
+      player: [22, "string"], workload: [23, "string"], traceGzip: [24, "string"], measurementVersion: [25, "uint32"] },
   },
   config: "Config", state: "State",
   async init(config, { seed }) {

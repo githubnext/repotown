@@ -55,6 +55,7 @@
   },
   {
     "id":"adaptive-director",
+    "measurementVersion": 2,
     "title":"The Growing Organization",
     "question":"Can a team accept new responsibilities without accumulating unfinished work?",
     "interpretation":"Matched synthetic players, not enjoyment. Compare extra arrivals and tested delivery with remaining work and spend. Fit and novelty are undefined (−1) without offers, leverage without operations. Recovery days include unfinished spells. See the ODD for paired contrasts.",

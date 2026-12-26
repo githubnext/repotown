@@ -239,8 +239,10 @@ export function startGrowing(world, config, mastery = createMastery()) {
     return "Use /director [off|shadow|advisory|adaptive|fixed|history|explain|export], /contracts or /mastery [hint|organization|dashboard|runner|audit].";
   }
   function snapshot() {
-    return { ...mastery.snapshot(), organization: organization.snapshot(),
-      director: structuredClone({ version: 1, seed, mode, preference: choice, pace, decisions, contracts, events, day,
+    const report = organization.snapshot();
+    return { ...mastery.snapshot(), organization: report,
+      director: structuredClone({ version: 1, measurement: { ...organization.counts(), roles: report.roles },
+        seed, mode, preference: choice, pace, decisions, contracts, events, day,
         offer: offer?.selected ?? null, pending: pending?.selected ?? null }) };
   }
   return { organization, mentor, metrics, snapshot, workload: JSON.stringify(tape),

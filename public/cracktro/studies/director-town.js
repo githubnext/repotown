@@ -60,6 +60,7 @@ function grade(round, player, pressures, competence) {
   const variation = pressures.slice(1).reduce((n, p, i) => n + Math.abs(p - pressures[i]), 0);
   const won = round.metrics().won;
   return {
+    measurementVersion: s.measurementVersion,
     arrived: s.arrived, qualified: s.qualified, remaining: s.remaining, spent: s.spent, operations: s.interventions,
     offers: offers.length, applied: contracts.length, won, competence,
     fit: offers.length ? terms.reduce((n,t) => n + t.alignment, 0) / offers.length : -1,

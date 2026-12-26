@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { isMain } from "../src/is-main.mjs";
+import { assertMeasurement } from "./measurement.mjs";
 import { bootstrap, mean } from "./policy/statistics.mjs";
 import { catalog } from "../public/studies.js";
 import { challenges } from "../public/difficulty.js";
@@ -13,6 +14,7 @@ const { metrics } = catalog.get("adaptive-director");
 
 export function replayDirector(trace) {
   assert.equal(trace.version, 1, "Unsupported director trace");
+  assertMeasurement(trace.measurement, `director:${trace.seed}`);
   let publications = 0;
   for (const { receipt, ...decision } of trace.decisions) {
     assert.equal(decision.input.seed, trace.seed);
@@ -51,6 +53,9 @@ export function analyzeDirector(rows, design = recipe) {
     assert(state.workload && state.player && state.won <= state.applied && state.applied <= state.offers &&
       state.qualified + state.remaining <= state.arrived, `Invalid delivery ${key}`);
     const trace = JSON.parse(gunzipSync(Buffer.from(state.traceGzip, "base64")).toString());
+    for (const key of ["measurementVersion", "arrived", "qualified", "remaining", "spent"])
+      assert.equal(state[key], trace.measurement[key], `Mismatched ${key} for ${arm}:${seed}`);
+    assert.equal(state.operations, trace.measurement.interventions);
     assert.equal(trace.seed, seed);
     assert.equal(trace.mode, config.policy === "fixed" ? "fixed" : "adaptive");
     assert.equal(trace.decisions.length, trace.mode === "fixed" ? 0 : trace.day);
