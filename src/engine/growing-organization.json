@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "profiles": {
+    "intake": {"demand":1,"complexity":1,"novelty":1},
+    "team": {"extends":["intake"],"coordination":1,"autonomy":1,"scale":1,"trust":1,"severity":1},
+    "workflow": {"extends":["intake"],"automation":1,"scarcity":1,"dependencies":1,"uncertainty":1},
+    "tested": {"extends":["team"],"trust":2,"automation":2,"reliability":1,"diagnosis":2,"complexity":2},
+    "governed": {"extends":["workflow","tested"],"governance":2,"autonomy":2,"dependencies":3,"severity":2,"coordination":2},
+    "expansion": {"extends":["governed"],"governance":3,"automation":3,"trust":3,"autonomy":3,"demand":2,"concurrency":2,"scale":2,"novelty":3,"severity":3}
+  },
+  "challenges": [
+    {
+      "id":"maintainer","version":1,"title":"The overwhelmed maintainer","skill":"community-management",
+      "objective":"Classify and land the guide follow-up.","profile":"intake","requires":["issues","pulls"],"after":{},"mastery":0,
+      "solutions":["Label and merge by hand","Use an Issues workflow and resident review"],
+      "handoff":"Simplify intake with one label rule.","risk":"Unclassified work stays unfinished.",
+      "recovery":"Filter unlabeled issues and supply the missing label.","cooldown":3,"next":["review","automation"]
+    },
+    {
+      "id":"review","version":1,"title":"The review bottleneck","skill":"delegation",
+      "objective":"Land a labeled PR through resident review.","profile":"team","requires":["npcEditor"],"after":{"completed":1},"mastery":0.15,
+      "solutions":["Assign Review open PRs to Pip","Split review and repair across residents"],
+      "handoff":"Delegate review, then watch the verification queue.","risk":"One reviewer can block delivery.",
+      "recovery":"Add review coverage and inspect red checks.","cooldown":3,"next":["ci","influx"]
+    },
+    {
+      "id":"automation","version":1,"title":"The automation boom","skill":"automation",
+      "objective":"Set up Issues → Add labels before arrival. Deliver an automatic label, a reply and a merge.","profile":"workflow","requires":["agents"],"after":{"completed":1},"mastery":0.2,
+      "solutions":["Automate labels and reply manually","Deliver both outputs with one Issues workflow"],
+      "handoff":"Automate intake before the next arrival; supervise missed replies.","risk":"A late workflow cannot label past requests automatically.",
+      "recovery":"Cover missed outputs manually and prepare the next run.","cooldown":3,"next":["review","governance"]
+    },
+    {
+      "id":"ci","version":1,"title":"The CI traffic jam","skill":"ci-cd",
+      "objective":"Land two labeled, tested team changes.","profile":"tested","difficulty":{"demand":2,"concurrency":2,"time":1,"reliability":2},
+      "requires":["runs","npcEditor"],"after":{"delegated":1},"mastery":0.3,
+      "solutions":["Expand runner capacity with /mastery runner","Keep one slot and split repair from review"],
+      "handoff":"Supervise PR tests and runner wait.","risk":"Queued retries can consume the delivery window.",
+      "recovery":"Assign Repair findings and verify the new head.","cooldown":3,"next":["governance","autonomous"]
+    },
+    {
+      "id":"debt","version":1,"title":"The technical debt trap","skill":"ci-cd",
+      "objective":"Verify a large maintenance PR under review.","profile":"tested","difficulty":{"debt":1,"complexity":3,"diagnosis":3},
+      "requires":["runs","npcEditor"],"after":{"qualified":1},"mastery":0.35,
+      "solutions":["Dedicate a repair resident","Share review and repair with a second reviewer"],
+      "handoff":"Check remediation exposure before expanding scope.","risk":"Large changes compete with existing maintenance.",
+      "recovery":"Protect review time and clear outstanding checks.","cooldown":4,"next":["ci","governance"]
+    },
+    {
+      "id":"influx","version":1,"title":"The contributor influx","skill":"delegation",
+      "objective":"Coordinate two resident merges with labels and replies.","profile":"team","difficulty":{"uncertainty":1,"demand":2,"scale":2,"concurrency":2,"coordination":3,"novelty":2},
+      "requires":["npcEditor","issues"],"after":{"completed":2},"mastery":0.3,
+      "solutions":["Staff two reviewers and handle intake yourself","Automate responses and rotate reviewers"],
+      "handoff":"Coordinate a wider team across requests.","risk":"Contributor replies may be missed.",
+      "recovery":"Find missing replies in /mastery organization.","cooldown":3,"next":["governance","ci"]
+    },
+    {
+      "id":"governance","version":1,"title":"The governance challenge","skill":"agent-governance",
+      "objective":"Audit after arrival and land a tested team change with a label and reply.","profile":"governed","requires":["agents","runs","npcEditor"],"after":{"qualified":1,"delegated":1},"mastery":0.45,
+      "solutions":["Audit with /mastery audit and handle replies yourself","Audit both workflow outputs and delegate repair"],
+      "handoff":"Govern exceptions by checking delivered outputs.","risk":"An installed policy may not deliver.",
+      "recovery":"Audit the queue and correct missing responses.","cooldown":3,"next":["autonomous"]
+    },
+    {
+      "id":"autonomous","version":1,"title":"The self-running town","skill":"agent-governance",
+      "objective":"Audit after arrival and deliver two tested hands-off merges with both outputs.","profile":"expansion","requires":["agents","runs","npcEditor"],"after":{"automated":2},"mastery":0.55,
+      "solutions":["Scale the runner pool before accepting","Separate review and repair teams and automate both outputs"],
+      "handoff":"Expand hands-off service to a larger batch.","risk":"Direct edits to a target end its hands-off eligibility.",
+      "recovery":"Finish missed work manually; retry with stronger coverage.","cooldown":4,"next":["governance","ci"]
+    }
+  ]
+}

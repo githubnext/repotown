@@ -54,6 +54,16 @@
     "assets": ["organization-town.js","balance-town.js"]
   },
   {
+    "id":"adaptive-director",
+    "measurementVersion": 2,
+    "title":"The Growing Organization",
+    "question":"Can a team accept new responsibilities without accumulating unfinished work?",
+    "interpretation":"Matched synthetic players, not enjoyment. Compare extra arrivals and tested delivery with remaining work and spend. Fit and novelty are undefined (−1) without offers, leverage without operations. Recovery days include unfinished spells. See the ODD for paired contrasts.",
+    "odd":"adaptive-director.md",
+    "metrics":["arrived","qualified","remaining","spent","operations","offers","applied","won","competence","fit","progression","learning","stability","recoveryDays","oscillation","frequency","novelty","diversity","leverage","sustainable","irrecoverable"],
+    "assets":["director-town.js","organization-town.js","balance-town.js","organizational-leverage.json"]
+  },
+  {
     "id": "dummy",
     "title": "Review capacity",
     "question": "Can a fixed daily review budget clear variable demand in a toy queue?",

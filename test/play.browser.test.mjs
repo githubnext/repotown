@@ -3050,6 +3050,53 @@ cityTest("From Contributor to Orchestrator runs from issue triage to autonomous 
   assert.match(result.text, /Victory[\s\S]*Hands-off deliveries[\s\S]*AI Credits spent/i);
 });
 
+cityTest("The Growing Organization explains consent, publishes next day and charts pressure in Clover", async ({ evaluate, navigate }) => {
+  await navigate("?cityTime&level=growing-organization&theme=daylight");
+  const result = await evaluate(async ({ town, document, RepoTown }) => {
+    const v = town.viewer;
+    await v.ui.ready;
+    document.querySelector(".clover-toggle").click();
+    const input = document.querySelector(".clover-line input");
+    const send = text => {
+      input.value = text;
+      input.form.requestSubmit();
+    };
+    send("/difficulty custom 40 delegation");
+    RepoTown.advanceTime("town", { game: 20 });
+    send("/director");
+    send("/contracts");
+    send("/contracts accept");
+    const before = v.world.model.byId.has("offer-3-0");
+    RepoTown.advanceTime("town", { game: 20 });
+    send("/contracts");
+    send("/director explain");
+    const click = HTMLAnchorElement.prototype.click;
+    const download = { name: "", href: "" };
+    HTMLAnchorElement.prototype.click = function () {
+      download.name = this.download;
+      download.href = this.href;
+    };
+    try { send("/director export"); }
+    finally { HTMLAnchorElement.prototype.click = click; }
+    const trace = await (await fetch(download.href)).json();
+    const chat = document.querySelector(".clover-log").innerText;
+    send("/director dashboard");
+    const dock = document.querySelector(".ccity-dashboard");
+    for (let i = 0; i < 200 && !dock.open; i++) await new Promise(r => setTimeout(r, 20));
+    return { before, after: v.world.model.byId.has("offer-3-0"), chat, dashboard: dock.innerText, errors: v.world.errors,
+      name: download.name, receipt: trace.decisions[1].receipt.status, issues: trace.contracts[0].issues };
+  });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.before, false);
+  assert.equal(result.after, true);
+  assert.equal(result.name, "repotown-director.json");
+  assert.equal(result.receipt, "published");
+  assert.deepEqual(result.issues, ["offer-3-0"]);
+  assert.match(result.chat, /Readiness/);
+  assert.match(result.chat, /custom · 40% delegation[\s\S]*pressure[\s\S]*overwhelmed maintainer[\s\S]*offer-3-0/);
+  assert.match(result.dashboard, /pressure/i);
+});
+
 cityTest("The Automation Dividend exposes the missed delivery and its history before a player recovery", async ({ evaluate, navigate }) => {
   await navigate("?cityTime&level=automation-dividend&theme=daylight");
   const result = await evaluate(async ({ town, document, RepoTown }) => {

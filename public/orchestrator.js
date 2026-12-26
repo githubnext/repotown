@@ -56,10 +56,10 @@ export function contributions(seed, { arrivals, replyDay }) {
 
 export function publish(world, rows) {
   const next = toState(world.model);
-  for (const { issue, pull, title, domain, size, reply } of rows) {
+  for (const { issue, pull, title, domain, size, reply, refactor } of rows) {
     next.issues.push({ id: issue, title, body: reply ? "Please label this request and reply to the contributor." : "Please label this request." });
     next.pulls.push({ id: pull, title, author: "ducky", closes: issue, size,
-      work: { domain, regions: [issue], head: pull } });
+      work: { domain, regions: refactor ?? [issue], head: pull, ...(refactor && { strategy: "refactor" }) } });
   }
   world.update(next);
 }

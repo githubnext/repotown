@@ -16,6 +16,7 @@ import {
 import "./greenfield.js";
 import "./orchestrator.js";
 import "./dividend.js";
+import "./growing.js";
 import { createMastery } from "./mastery.js";
 
 export { registerChallenge, registerMetric };
