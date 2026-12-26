@@ -1,6 +1,6 @@
 import { fail, random } from "../util.js";
 import { createCardSupply } from "./supply.js";
-import { createCardTable } from "./table.js";
+import { cardPreview, createCardTable } from "./table.js";
 export { margin } from "./ground.js";
 
 const areas = [
@@ -83,6 +83,11 @@ export function createCardHost(map, seed, changed, art = () => null) {
     return decks.get(id) ?? fail(`Unknown card deck: ${id}`);
   }
   const api = {
+    // Render unsaved faces, e.g. a Clover proposal, exactly as the hand would, without dealing them.
+    preview: faces => cardPreview(map.ownerDocument, faces.map(face => {
+      const image = face.tile && art(face.tile);
+      return { ...face, ...(image && { image }) };
+    })),
     list: () => structuredClone(Object.entries(catalog).map(([id, face]) => ({ id, ...face }))),
     decks: () => Array.from(decks, ([id, entry]) => ({
       id, title: entry.title, cards: entry.cards.map(key => `${entry.extension}:${key}`), remaining: entry.supply.remaining(id),
