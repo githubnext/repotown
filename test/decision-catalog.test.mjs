@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionCatalog, validateDecisionCatalog } from "../src/engine/net/decision-catalog.js";
+import { decisionCatalog, decisionCatalogDocumentation, validateDecisionCatalog } from "../src/engine/net/decision-catalog.js";
 
 test("the built-in decision catalog is valid and immutable", () => {
   assert.doesNotThrow(() => validateDecisionCatalog(decisionCatalog));
-  assert.deepEqual(decisionCatalog.map(({ id, version }) => [id, version]), [
+  assert.deepEqual(decisionCatalog.slice(0, 2).map(({ id, version }) => [id, version]), [
     ["issue.impact", 1], ["issue.readiness", 1],
   ]);
+  assert.equal(decisionCatalog.length, 18);
   assert.throws(() => decisionCatalog[0].options.push("MAYBE"), TypeError);
+  assert.match(decisionCatalogDocumentation(), /issue\.agent-suitability \(v1\)/);
 });
 
 test("catalog rejects ambiguous bindings, versions, evidence and answers", () => {
@@ -17,8 +19,10 @@ test("catalog rejects ambiguous bindings, versions, evidence and answers", () =>
     catalog => { catalog[0].version = 0; },
     catalog => { catalog[1].townbyte = catalog[0].townbyte; },
     catalog => { catalog[0].evidence.push("hiddenDefects"); },
+    catalog => { catalog[0].required.push("hiddenDefects"); },
     catalog => { catalog[0].options.pop(); },
     catalog => { catalog[0].refresh.push("future"); },
+    catalog => { catalog[0].priority = 101; },
   ];
   for (const change of invalid) {
     const catalog = copy();

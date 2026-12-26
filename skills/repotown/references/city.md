@@ -4920,6 +4920,9 @@ API:
   A trusted server host can also supply `issueDecisions: copilotDecisions(client)` for
   [city-wide issue intelligence](playbooks.md#city-wide-issue-intelligence) in a
   synthetic city. This is off by default and is not a client or game option.
+  Alternatively, `assessments` opts into the catalog-based runtime with an
+  explicit provider and budget; see the same guide for supported evidence,
+  TownByte values and recording limitations.
   `watch({ clientId }, send)` delivers an isolated full snapshot followed by
   deltas. Use the returned handle's `ack(n)` to return credit and `close()`
   to disconnect. If `send` throws, the server disconnects that watcher.

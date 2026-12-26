@@ -478,6 +478,37 @@ export function createResidentTable(env) {
   };
 }
 
+export function decisionDetails(world, item) {
+  const snapshot = world.decisions;
+  if (!snapshot) return [];
+  const record = (item.kind === "person" ? snapshot.people : snapshot.entities).find(row => row.id === item.id);
+  if (!record) return [];
+  const rows = [];
+  for (const result of record.assessments ?? []) {
+    const outcome = result.pending ? "Pending" : result.status === "answered" ? result.answer :
+      `${result.status}${result.reason ? ` (${result.reason})` : ""}`;
+    rows.push([`Assessment: ${result.id}`, `${outcome} · ${result.fresh ? "Fresh" : "Unavailable or stale"} · ` +
+      `v${result.definitionVersion} · ${result.provider ?? "No provider"}${result.model ? ` / ${result.model}` : ""} · ` +
+      `Evidence fields: ${result.evidenceFields.join(", ") || "none"}`]);
+  }
+  for (const rule of record.rules.slice(0, 6)) {
+    rows.push(["Assessment rule", `${rule.rule} · ${rule.offered ? "Offered" : "Not offered"} · priority ${rule.priority}` +
+      `${rule.previewSelected ? " · Selected in preview" : ""} · ` +
+      rule.inputs.map(input => `${input.input.replace(/^event_/, "")}=${input.value}`).join(", ")]);
+  }
+  const metrics = snapshot.metrics;
+  if (metrics) {
+    const coverage = snapshot.coverage ? `${snapshot.coverage.available}/${snapshot.coverage.eligible} eligible assessments available · ` : "";
+    rows.push(["Decision intelligence", `${coverage}${metrics.calls} inference calls · ` +
+      `${metrics.hits} cache hits · ${metrics.failures} failures · ${metrics.timeouts} timeouts · ` +
+      `${metrics.statuses.unknown} unknown · ${metrics.statuses.tied} tied · ${metrics.statuses.refused} refused` +
+      ` · ${metrics.calls ? Math.round(metrics.latencyMs / metrics.calls) : 0} ms mean latency`]);
+    const domains = Object.entries(metrics.consumption).map(([domain, count]) => `${domain}: ${count}`).join(", ");
+    if (domains) rows.push(["Assessment use", domains]);
+  }
+  return rows;
+}
+
 export function workDetails(world, item) {
   const board = world.playbooks;
   const task = job => `${job.action} ${ref(world, job.target)}`;

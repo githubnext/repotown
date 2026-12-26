@@ -141,4 +141,5 @@ message Delta {
   google.protobuf.Struct episodes = 19;
   bool replay = 20;                     // full only: historical replay; no prediction or client writes
   google.protobuf.Value pipeline = 21;  // full or changed only: bounded public decision sample, null when disabled
+  google.protobuf.Value decisions = 22; // full or changed only: public assessment observations and operational metrics
 }

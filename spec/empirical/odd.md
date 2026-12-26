@@ -38,6 +38,10 @@ The [rollout ODD+D](rollout-policy.md) separates applied builds, concurrent
 versions, observed cohort evidence, authorization and full activation. It
 uses its own synthetic release panel, not the demand-fitting cohort.
 
+The opt-in [assessment runtime](../../skills/repotown/references/playbooks.md#city-wide-issue-intelligence)
+is not part of this demand-fitting study. Its recorded traces are observations,
+not evidence that any assessment or downstream policy improves outcomes.
+
 ## Design concepts
 
 Queues emerge from competition for attention, eligibility and repository

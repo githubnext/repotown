@@ -53,7 +53,7 @@ import { createCityDatabase, createMinimap, failing, buildingTone as toneOf, pip
 import { rows } from "./query.js";
 import { stackBlockerReason } from "./model.js";
 import { createQueueTable } from "./queue-table.js";
-import { createPlaybookTable, createResidentTable, DEV_STATE, workDetails as playbookDetails } from "./playbooks/table.js";
+import { createPlaybookTable, createResidentTable, DEV_STATE, decisionDetails, workDetails as playbookDetails } from "./playbooks/table.js";
 import { inspectorTabs } from "./ui/team.js";
 import { createSimulator } from "./townbyte/simulator.js";
 import { openPromptByte } from "./townbyte/editor.js";
@@ -3174,7 +3174,7 @@ function view(container, input, options = {}, surface = {}) {
       if (details.open && item?.kind === "deployment") showDetails(item);
     } });
     const hasPlaybook = board && ["person", "issue", "pull", "meeting"].includes(e.kind);
-    const activity = (hasPlaybook || e.kind === "deployment" || e.kind === "person") && h("dl", { class: "ccity-pb-activity" });
+    const activity = (hasPlaybook || ["deployment", "person", "issue", "pull"].includes(e.kind)) && h("dl", { class: "ccity-pb-activity" });
     const renderRun = latestRun ? () => {
       const item = model.byId.get(e.id);
       if (item?.kind === "run") latestRun.render(item, world.runStatus?.(item.id), pagesDeployment(item));
@@ -3184,6 +3184,7 @@ function view(container, input, options = {}, surface = {}) {
       // Admission and check timeouts can change the command without changing a repository row.
       if (item?.kind === "pull" && localActions() && world.queueStatus?.(item.id)) review?.render(item);
       const rows = item && hasPlaybook ? playbookDetails(world, item) : [];
+      if (item) rows.push(...decisionDetails(world, item));
       if (item && (item.kind === "person" || item.kind === "deployment")) rows.push(...productionDetails(item));
       activity.hidden = !rows.length;
       activity.replaceChildren(...rows.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
@@ -4800,6 +4801,7 @@ function view(container, input, options = {}, surface = {}) {
   }
   unsync.push(world.on("episodes:changed", refreshEpisodes));
   unsync.push(world.on("pipeline:changed", schedule));
+  unsync.push(world.on("decisions:changed", () => { if (details.open) refreshWork?.(); schedule(); }));
   // Following the real repository: every new poll updates the city and the live chip.
   function refreshLive(townChanged = false) {
     notifications?.update(inRoom() ? null : live.notifications, townChanged);

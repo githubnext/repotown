@@ -6,6 +6,7 @@ import { autosave, loadOf, saveOf } from "../src/engine/picker.js";
 import { draw, materialize, quantile, REPLAY_BOOKS, ticket } from "../src/engine/playbooks/manifest.js";
 import { createPlaybookTiles } from "../src/engine/playbooks/tiles.js";
 import { EXAMPLES } from "../src/engine/playbooks/examples.js";
+import { decideTarget, offerTrigger } from "../src/engine/playbooks/townbyte.js";
 import { filtersFor, projectPlaybook, rename, sourcesFor, toManifest } from "../src/engine/playbooks/language.js";
 import { agentCost, buildBand, onDuty } from "../src/engine/playbooks/attention.js";
 import { DAY, HOUR, WEEK, settings } from "../src/engine/playbooks/settings.js";
@@ -29,6 +30,22 @@ const json = value => JSON.parse(JSON.stringify(value));
 const claims = b => b.snapshot().trace.filter(e => e.type === "claimed");
 const restore = (save, options) => C.createWorld(save.data, options, { lots: save.lots, playbookState: save.playbooks });
 const corpus = [...C.playbooks, ...EXAMPLES.map(e => e.manifest)];
+
+test("decision gallery strategies make distinct choices for unknown and supervised work", () => {
+  const evaluate = (id, ruleId, assessments) => {
+    const book = EXAMPLES.find(example => example.manifest.id === `example.decision-${id}`).manifest;
+    const rule = book.contributes.find(row => row.id === ruleId).rule;
+    return decideTarget(offerTrigger(rule.townbyte, book.id), rule, { state: "open" }, 1, 0, { assessments });
+  };
+  const answer = value => ({ status: "answered", answer: value, fresh: true });
+  assert.equal(evaluate("conservative", "delegate", {}), null);
+  assert.equal(evaluate("autonomous", "delegate", {}), 10);
+  assert.equal(evaluate("autonomous", "delegate", { "issue.agent-suitability": answer("UNSUITABLE") }), null);
+  assert.equal(evaluate("conservative", "delegate", { "issue.agent-suitability": answer("SUITABLE"),
+    "issue.readiness": answer("YES") }), 10);
+  assert.equal(evaluate("supervised", "clarify", { "delegation.clarification": answer("YES") }), 20);
+  assert.equal(evaluate("supervised", "delegate", { "issue.agent-suitability": answer("REQUIRES_SUPERVISION") }), null);
+});
 
 const suitesCI = [{ id: "ci", workflow: { on: ["pull_request", "merge_group", "push"], jobs: ["build", "test"] } }];
 const readyPull = id => ({ ...green(id), review: "approved", work: { domain: "ui", regions: [id] } });

@@ -161,3 +161,26 @@ test("a disabled Decisions call falls back but rate limits, sign-in failures and
   assert.equal(fixture.create.mock.callCount(), 2);
   assert.equal(fixture.remove.mock.callCount(), 2);
 });
+
+test("chat fallback keeps heterogeneous assessment choices distinct and reports the actual model", async t => {
+  const { ResponseError } = await import("vscode-jsonrpc/node");
+  const { copilotAssessmentProvider } = await import("../src/server/assessment-provider.mjs");
+  const { decisionCatalog } = await import("../src/engine/net/decision-catalog.js");
+  const fixture = await sdkFixture(t, [decisionModel()], async () => {
+    throw new ResponseError(-32603, "notEnabled", { kind: "notEnabled" });
+  });
+  fixture.send.mock.mockImplementation(async () => ({
+    data: { content: '{"assessment_0":"YES","assessment_1":"SUITABLE"}' },
+  }));
+  const provider = copilotAssessmentProvider(fixture.decisions, 1000), signal = new AbortController().signal;
+  const definitions = ["issue.impact", "issue.agent-suitability"].map(id => decisionCatalog.find(row => row.id === id));
+  const answers = await Promise.all(definitions.map(definition => provider.evaluate({
+    definition, evidence: { title: "Checkout", body: "Show an error.", labels: [] },
+  }, { signal })));
+  assert.deepEqual(answers.map(answer => [answer.answer, answer.model]), [["YES", "gpt-6-luna"], ["SUITABLE", "gpt-6-luna"]]);
+  const schema = fixture.send.mock.calls[0].arguments[0].responseSchema;
+  assert.deepEqual(schema.$defs.options_0.enum, ["YES", "NO", "UNKNOWN"]);
+  assert.deepEqual(schema.$defs.options_1.enum, ["SUITABLE", "REQUIRES_SUPERVISION", "UNSUITABLE", "UNKNOWN"]);
+  assert.equal(schema.properties.assessment_0.$ref, "#/$defs/options_0");
+  assert.equal(schema.properties.assessment_1.$ref, "#/$defs/options_1");
+});

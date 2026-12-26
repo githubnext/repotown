@@ -7,6 +7,7 @@ import C from "../public/engine/city.js";
 import { hostPlayers } from "../src/engine/net/play.js";
 import { pipelineSample } from "./fixtures/pipeline.mjs";
 import { choice, decisionModel } from "./fixtures/decisions.mjs";
+import { createAssessmentTrace } from "../src/engine/net/assessment-trace.js";
 
 const state = (extra = {}) => ({
   name: "octo-org/net",
@@ -141,6 +142,138 @@ test("one watched city publishes facts that only opted-in TownByte rules consume
   for (let i = 0; i < 3000 && !server.model.entities.some(e => e.closes === "b"); i++) server.step();
   assert.equal(server.data().pulls.find(p => p.closes === "b")?.author, "mona");
   assert.equal(requests.length, 1);
+});
+
+test("opted-in assessments update TownByte after issue evidence changes", async t => {
+  const data = { ...issueTown(), issues: [{ id: "b", title: "Blocked checkout", body: "Please fix it." }] };
+  const requests = [], recorder = createAssessmentTrace();
+  const server = C.createServer(data, { simulation: { meetings: [] } }, {
+    playbooks: true,
+    assessments: {
+      decisionIds: ["issue.agent-suitability"], timeoutMs: 1000, budget: 4, concurrency: 1, recorder,
+      provider: { id: "rules", async evaluate({ evidence }) {
+        requests.push(evidence);
+        return { status: "answered", answer: evidence.body.includes("acceptance") ? "SUITABLE" : "UNSUITABLE" };
+      } },
+    },
+  });
+  t.after(() => server.close());
+  const updates = [];
+  server.watch({ clientId: "player" }, update => updates.push(update));
+  const book = structuredClone(codeIssues);
+  book.id = "test.assessment";
+  book.contributes[1].rule.townbyte = `offer = event_issue_agent_suitability_available == 1 and event_issue_agent_suitability_fresh == 1 and event_issue_agent_suitability == 1
+priority = event_priority`;
+  server.world.playbooks.enable(book, ["d"]);
+  server.step();
+  await until(() => requests.length === 1);
+  await wait(0);
+  server.step();
+  assert.deepEqual(issueClaims(server.world.playbooks), []);
+  server.transact({ clientId: "player", seq: 1, ops: [{ op: "merge", key: "issues/b",
+    value: { body: "Add acceptance criteria: show the checkout error and test it." } }] });
+  server.flush();
+  assert.deepEqual(updates.at(-1).decisions.entities, []);
+  assert.deepEqual(updates.at(-1).decisions.coverage, { eligible: 1, available: 0 });
+  server.step();
+  await until(() => requests.length === 2);
+  await wait(0);
+  server.step();
+  assert.equal(issueClaims(server.world.playbooks)[0].target, "b");
+  assert.equal(requests[1].body, "Add acceptance criteria: show the checkout error and test it.");
+  const inspection = server.world.playbooks.inspect("b");
+  assert.ok(inspection.assessments);
+  const assessment = inspection.assessments["issue.agent-suitability"];
+  assert.equal(assessment.answer, "SUITABLE");
+  assert.equal(assessment.provider, "rules");
+  assert.equal(assessment.definitionVersion, 1);
+  assert.deepEqual(assessment.evidenceFields, ["title", "body", "labels"]);
+  assert.doesNotMatch(JSON.stringify(assessment), /checkout error/);
+  const evaluation = inspection.assessmentRules.find(row => row.rule.startsWith("test.assessment/"));
+  assert.equal(evaluation.offered, true);
+  assert.ok(evaluation.inputs.some(input => input.input === "event_issue_agent_suitability" && input.value === 1));
+  const npcEvaluation = server.world.playbooks.status("d").assessmentRules.find(row => row.target === "b");
+  assert.equal(npcEvaluation.previewSelected, false);
+  const metrics = server.assessmentMetrics();
+  assert.equal(metrics.calls, 2);
+  assert.equal(metrics.statuses.answered, 2);
+  server.flush();
+  const published = updates.at(-1).decisions;
+  assert.equal(published.entities[0].assessments[0].answer, "SUITABLE");
+  assert.ok(published.entities[0].rules.some(row => row.rule === "test.assessment/code"));
+  assert.doesNotMatch(JSON.stringify(published), /checkout error/);
+  const { port1, port2 } = new MessageChannel();
+  server.serve(port2);
+  const client = C.connect(port1, { id: "observer" });
+  t.after(() => { client.close(); port1.close(); port2.close(); });
+  await client.ready;
+  assert.equal(client.decisions.entities[0].assessments[0].answer, "SUITABLE");
+  assert.ok(Object.isFrozen(client.decisions));
+  const trace = recorder.export();
+  assert.equal(trace.entries.length, 2);
+  assert.equal(trace.consumptions.length, 1);
+  assert.deepEqual({ actorId: trace.consumptions[0].actorId, entityId: trace.consumptions[0].entityId,
+    policy: trace.consumptions[0].policy, action: trace.consumptions[0].action },
+  { actorId: "d", entityId: "b", policy: "test.assessment/code", action: "code" });
+  assert.equal(metrics.consumption.issue, 1);
+  assert.notEqual(trace.entries[0].evidenceFingerprint, trace.entries[1].evidenceFingerprint);
+  assert.ok(trace.entries.every(row => row.requestedAt <= row.availableAt));
+  assert.doesNotMatch(JSON.stringify(trace), /checkout error/);
+
+  const replay = C.createServer(data, { simulation: { meetings: [] } }, {
+    playbooks: true, assessments: { mode: "recorded", decisionIds: ["issue.agent-suitability"], trace },
+  });
+  t.after(() => replay.close());
+  const replayErrors = [];
+  replay.world.on("playbook:triage-error", event => replayErrors.push(event.message));
+  replay.watch({ clientId: "player" }, () => {});
+  replay.world.playbooks.enable(book, ["d"]);
+  replay.step();
+  replay.step();
+  assert.deepEqual(issueClaims(replay.world.playbooks), []);
+  replay.transact({ clientId: "player", seq: 1, ops: [{ op: "merge", key: "issues/b",
+    value: { body: "Add acceptance criteria: show the checkout error and test it." } }] });
+  replay.step();
+  replay.step();
+  assert.equal(issueClaims(replay.world.playbooks)[0].target, "b");
+  assert.deepEqual(replayErrors, []);
+  const replayChannel = new MessageChannel();
+  replay.serve(replayChannel.port2);
+  const replayClient = C.connect(replayChannel.port1, { id: "replay-observer" });
+  t.after(() => { replayClient.close(); replayChannel.port1.close(); replayChannel.port2.close(); });
+  await replayClient.ready;
+  assert.equal(replayClient.decisions.entities[0].assessments[0].answer, "SUITABLE");
+  assert.equal(replayClient.decisions.metrics, null);
+});
+
+test("review playbooks consume only available pull request assessments", async t => {
+  const observations = [];
+  const data = { name: "test/review", host: false,
+    branch: { files: [{ path: "login.js", content: "old" }] },
+    issues: [{ id: "i", title: "Fix login", body: "Show an error on failure." }],
+    pulls: [{ id: "p", title: "Fix login", body: "Add an error message.", closes: "i",
+      checks: "success", files: [{ path: "login.js", content: "new" }] }],
+    people: [{ id: "d", avatar: "ducky", script: "idle" }] };
+  const server = C.createServer(data, { simulation: { meetings: [] } }, { playbooks: true,
+    assessments: { decisionIds: ["review.intent-alignment"], timeoutMs: 1000, budget: 2, concurrency: 1,
+      provider: { id: "rules", async evaluate({ evidence }) {
+        observations.push(evidence);
+        return { status: "answered", answer: "YES" };
+      } } },
+  });
+  t.after(() => server.close());
+  server.watch({ clientId: "player" }, () => {});
+  const book = structuredClone(C.playbooks.find(item => item.id === "town.review"));
+  book.id = "test.review-assessment";
+  book.contributes.find(item => item.point === "simulation.rules").rule.townbyte =
+    "offer = event_review_intent_alignment_available == 1 and event_review_intent_alignment == 1\npriority = event_priority";
+  server.world.playbooks.enable(book, ["d"]);
+  server.step();
+  await until(() => observations.length === 1);
+  await wait(0);
+  server.step();
+  assert.equal(issueClaims(server.world.playbooks)[0].target, "p");
+  assert.deepEqual(observations[0].changedFiles, ["login.js"]);
 });
 
 test("triage drops changed evidence and does not re-query within the city cooldown", async t => {
@@ -551,6 +684,27 @@ test("invalid pipeline bounds fail the Watch before installing or notifying any 
       assert.ok(client.model.byId.has("p1"));
     } finally { client.close(); port2.close(); server.close(); }
   }
+});
+
+test("invalid assessment snapshots cannot partially replace a client state", async () => {
+  const server = C.createServer(state()), { port1, port2 } = new MessageChannel();
+  const client = C.connect(port1, { id: "a" });
+  try {
+    const send = p => port2.postMessage(frame({ k: "msg", id: 1, p }));
+    const initial = { version: 1, entities: [], people: [], coverage: null, metrics: null };
+    server.watch({ clientId: "a" }, delta => send({ ...delta, decisions: initial }));
+    await client.ready;
+    let changes = 0;
+    client.on("decisions:changed", () => { changes++; });
+    send({ revision: 2, ack: 0, removed: ["pulls/p1"],
+      decisions: { ...initial, entities: Array(201).fill({}) } });
+    await until(() => !client.connected);
+    assert.match(client.errors.at(-1).message, /invalid decision intelligence/);
+    assert.deepEqual(client.decisions, initial);
+    assert.equal(client.revision, 1);
+    assert.equal(changes, 0);
+    assert.ok(client.model.byId.has("p1"));
+  } finally { client.close(); port2.close(); server.close(); }
 });
 
 test("a full replacement resets the previous pipeline even if the field is absent", async () => {

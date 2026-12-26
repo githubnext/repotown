@@ -27,6 +27,39 @@ const MAX_ERRORS = 50, MAX_SAMPLES = 8, MAX_EXTRAPOLATE = 0.25;
 const personOf = rec => ({ id: rec.id, kind: "person", avatar: [...AVATARS, ...ENGINES].includes(rec.avatar) ? rec.avatar : "mona",
   label: typeof rec.label === "string" && rec.label ? rec.label.slice(0, 60) : rec.id, visits: [], script: rec.script || "" });
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+const decisionText = value => typeof value === "string" && value.length > 0 && value.length <= 256;
+function readDecisions(value) {
+  if (value == null) return null;
+  const invalid = () => { throw new CityError(Code.INTERNAL, "RepoTown: invalid decision intelligence snapshot"); };
+  if (!isObject(value) || value.version !== 1 || !Array.isArray(value.entities) || value.entities.length > 200 ||
+      !Array.isArray(value.people)) return invalid();
+  const rules = rows => Array.isArray(rows) && rows.length <= 32 && rows.every(row =>
+    isObject(row) && decisionText(row.rule) && decisionText(row.target) && typeof row.offered === "boolean" &&
+    Number.isFinite(row.priority) && Array.isArray(row.inputs) && row.inputs.length <= 128 &&
+    row.inputs.every(input => isObject(input) && decisionText(input.decisionId) && decisionText(input.input) &&
+      Number.isFinite(input.value)) && (row.previewSelected === undefined || typeof row.previewSelected === "boolean"));
+  const nonnegative = number => typeof number === "number" && Number.isFinite(number) && number >= 0;
+  const metrics = value.metrics;
+  const coverage = value.coverage;
+  const validMetrics = metrics === null || isObject(metrics) &&
+    ["calls", "hits", "failures", "timeouts", "latencyMs"].every(key => nonnegative(metrics[key])) &&
+    isObject(metrics.statuses) && ["answered", "unknown", "tied", "refused", "unavailable"].every(key => nonnegative(metrics.statuses[key])) &&
+    isObject(metrics.consumption) && Object.values(metrics.consumption).every(nonnegative);
+  if (!value.entities.every(row => isObject(row) && decisionText(row.id) && rules(row.rules) &&
+      Array.isArray(row.assessments) && row.assessments.length <= 128 && row.assessments.every(result =>
+        isObject(result) && decisionText(result.id) && ["answered", "unknown", "tied", "refused", "unavailable"].includes(result.status) &&
+        (result.answer === null || decisionText(result.answer)) && typeof result.fresh === "boolean" &&
+        typeof result.pending === "boolean" && (!result.pending || result.status === "unavailable" && !result.fresh) &&
+        (result.reason === null || ["insufficient-evidence", "budget", "incompatible-provider", "rule-not-configured",
+          "provider-error", "timeout", "cancelled", "stale", "closed"].includes(result.reason)) &&
+        Number.isSafeInteger(result.definitionVersion) && result.definitionVersion > 0 &&
+        (result.provider === null || decisionText(result.provider)) && (result.model === null || decisionText(result.model)) &&
+        Array.isArray(result.evidenceFields) && result.evidenceFields.length <= 128 && result.evidenceFields.every(decisionText))) ||
+      !value.people.every(row => isObject(row) && decisionText(row.id) && rules(row.rules)) || !validMetrics ||
+      !(coverage === null || isObject(coverage) && Number.isSafeInteger(coverage.eligible) &&
+        Number.isSafeInteger(coverage.available) && coverage.available >= 0 && coverage.eligible >= coverage.available)) return invalid();
+  return freeze(value);
+}
 
 /**
  * Connects to a city server over an endpoint (a MessagePort, a Worker or { post, listen }). options: id (client id),
@@ -41,7 +74,7 @@ function connect(endpoint, options = {}) {
   let pending = [], seq = 0, revision = 0, ack = 0, time = 0, frame = 0, interval = 0.05, map = null, game = null, closed = null;
   let visible = new Map(), model = null, plan = null, recvAt = null, lastTime = 0, readyDone = false, economy = null;
   let features = defineFeatures(), production = null, weather = null, episodes = null, renderedAt = null, replay = false;
-  let pipeline = null, gap = 0;
+  let pipeline = null, gap = 0, decisions = null;
   let resolveReady, rejectReady;
   const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
   ready.catch(() => {});
@@ -95,6 +128,8 @@ function connect(endpoint, options = {}) {
 
   function onDelta(d) {
     if (!isObject(d)) throw new CityError(Code.INTERNAL, "RepoTown: invalid delta from server");
+    const hasDecisions = d.full || Object.hasOwn(d, "decisions");
+    const nextDecisions = hasDecisions ? readDecisions(d.decisions) : decisions;
     const hasPipeline = d.full || Object.hasOwn(d, "pipeline");
     if (hasPipeline) {
       const next = readPipeline(Object.hasOwn(d, "pipeline") ? d.pipeline : null);
@@ -121,6 +156,7 @@ function connect(endpoint, options = {}) {
     if (Object.hasOwn(d, "economy")) economy = isObject(d.economy) ? Object.freeze(d.economy) : null;
     if (d.full || Object.hasOwn(d, "production")) production = isObject(d.production) ? freeze(d.production) : null;
     if (d.full || Object.hasOwn(d, "weather")) weather = weatherTypes.includes(d.weather) ? d.weather : null;
+    if (hasDecisions) decisions = nextDecisions;
     const hasEpisodes = d.full || Object.hasOwn(d, "episodes");
     if (hasEpisodes) episodes = freeze(d.episodes);
     revision = d.revision;
@@ -151,6 +187,7 @@ function connect(endpoint, options = {}) {
     time = lastTime = d.time; frame = d.frame; recvAt = clock();
     renderedAt = null;
     if (!readyDone) { readyDone = true; resolveReady(client); }
+    if (hasDecisions) notify("decisions:changed", { type: "decisions:changed", revision });
     if (hasEpisodes) notify("episodes:changed", { type: "episodes:changed", revision });
     if (hasPipeline) {
       if (gap) record({ event: "pipeline:changed", message: `${gap} pipeline decisions missing` });
@@ -229,6 +266,7 @@ function connect(endpoint, options = {}) {
     episodes: () => episodes,
     get production() { return production; },
     get pipeline() { return pipeline; },
+    get decisions() { return decisions; },
     get pipelineGap() { return gap; },
     /** The server's town weather, or null when the game turns it off. */
     get weather() { return weather; },

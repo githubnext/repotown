@@ -1,5 +1,6 @@
 import { compileTrigger } from "../townbyte/runtime.js";
 import { AVATARS, ENGINES } from "../catalog.js";
+import { decisionCatalog } from "../net/decision-catalog.js";
 
 const authorKind = e => ENGINES.includes(e.author) ? "agent" : AVATARS.includes(e.author) || e.work?.authorId ? "human" : "unknown";
 
@@ -40,22 +41,43 @@ priority = event_priority`;
 
 export const OFFER_INPUTS = ["event_priority", "event_open_count", "event_failed_count", "event_checks_failed",
   "event_open", "event_draft", "event_security", "event_size", "event_debt", "event_forecast",
-  "event_issue_impact", "event_issue_ready"];
+  ...decisionCatalog.flatMap(({ townbyte }) => [townbyte, `${townbyte}_available`, `${townbyte}_fresh`])];
+const assessmentInputs = new Map(decisionCatalog.flatMap(({ id, townbyte }) =>
+  [townbyte, `${townbyte}_available`, `${townbyte}_fresh`].map(input => [input, id])));
 
 export function offerTrigger(source, id) {
   return compileTrigger(source, OFFER_INPUTS, ["offer", "priority"], id);
 }
 
-export function decideTarget(run, rule, e, open, failed, intelligence) {
-  const [offer, priority] = run({
+export function decideTarget(run, rule, e, open, failed, intelligence, observe) {
+  const assessments = {};
+  for (const definition of decisionCatalog) {
+    const result = intelligence?.assessments?.[definition.id];
+    const legacy = definition.id === "issue.impact" ? intelligence?.impact :
+      definition.id === "issue.readiness" ? intelligence?.ready : undefined;
+    const fresh = result ? result.fresh === true : legacy !== undefined;
+    const available = result ? result.status !== "unavailable" : legacy !== undefined;
+    const values = definition.options.filter(option => option !== "UNKNOWN");
+    const index = values.indexOf(result?.answer);
+    const answer = !fresh || result?.status !== "answered" || index < 0 ? -1 :
+      result.answer === "YES" ? 1 : result.answer === "NO" ? 0 : index + 1;
+    assessments[definition.townbyte] = legacy ?? answer;
+    assessments[`${definition.townbyte}_available`] = Number(available);
+    assessments[`${definition.townbyte}_fresh`] = Number(fresh);
+  }
+  const event = {
     event_priority: rule.priority, event_open_count: open, event_failed_count: failed,
     event_checks_failed: +(e.checks === "failure"), event_open: +(e.state === "open"), event_draft: +(e.state === "draft"),
     event_security: +(e.work?.priority === "security"), event_size: e.size ?? 0,
     event_debt: e.debtMetrics?.principal ?? 0, event_forecast: e.debtMetrics?.forecast ?? 0,
-    event_issue_impact: intelligence?.impact ?? -1, event_issue_ready: intelligence?.ready ?? -1,
-  });
+    ...assessments,
+  };
+  const trace = observe ? run.trace(event) : null;
+  const [offer, priority] = trace ? trace.values : run(event);
   if (offer !== 0 && offer !== 1) throw new RangeError("TownByte offer must be 0 or 1.");
   if (!Number.isFinite(priority) || priority < -100 || priority > 100) throw new RangeError("TownByte priority must be between -100 and 100.");
+  if (trace) observe(trace.reads.filter(input => assessmentInputs.has(input))
+    .map(input => ({ decisionId: assessmentInputs.get(input), input, value: event[input] })), offer === 1, priority);
   return offer ? priority : null;
 }
 
